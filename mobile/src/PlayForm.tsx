@@ -1,0 +1,329 @@
+import React from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {CardRow} from './CardRow';
+import {resources, c, type, layout} from './design';
+import {messageText} from './game';
+import type {Card, PlayerView, Prompt, Units} from './game';
+import PlayMap from './PlayMap';
+import {amount, child, withChild, paymentFor, target, type Draft} from './decisions';
+
+type Unit = keyof Units;
+const units = Object.keys(resources) as Unit[];
+const warnings: Record<string, string> = {
+  pass: 'Passing ends your actions for this generation.',
+  maxtemp: 'The temperature is already at its maximum.',
+  maxoxygen: 'Oxygen is already at its maximum.',
+  'maxoxygen-reduce': 'Oxygen cannot decrease after it reaches the goal.',
+  maxoceans: 'All ocean tiles are already on Mars.',
+  decreaseOwnProduction: 'Only your production can be reduced.',
+  removeOwnPlants: 'You will lose your own plants.',
+  preludeFizzle: 'This Prelude will be discarded for 15 M€.',
+  deckTooSmall: 'There are too few cards to complete this draw.',
+  cannotAffordBoardOfDirectors: 'You need 12 M€ to act on a Prelude.',
+  marsIsTerraformed: 'Mars is already terraformed.',
+  noMatchingCards: 'No cards will receive this reward.',
+  noEffect: 'This action has no effect.',
+  selfTarget: 'You will target yourself.',
+};
+
+function Warnings({codes}: {codes?: string[]}) {
+  return (
+    codes?.map((code) => (
+      <Text key={code} style={s.warning}>
+        {warnings[code] ?? code}
+      </Text>
+    )) ?? null
+  );
+}
+
+function Counter({
+  resource,
+  label,
+  count,
+  min,
+  max,
+  onChange,
+}: {
+  resource?: string;
+  label: string;
+  count: number;
+  min: number;
+  max: number;
+  onChange: (n: number) => void;
+}) {
+  const item = resource ? resources[resource as Unit] : undefined;
+  return (
+    <View style={s.row}>
+      {item && <Ionicons name={item.icon} color={item.color} size={18} />}
+      <Text style={[s.body, s.grow]}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Decrease ${label}`}
+        style={[s.counter, count <= min && s.locked]}
+        disabled={count <= min}
+        onPress={() => onChange(count - 1)}
+      >
+        <Ionicons name="remove" color="#fff" size={20} />
+      </Pressable>
+      <Text style={s.amount}>{count}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Increase ${label}`}
+        style={[s.counter, count >= max && s.locked]}
+        disabled={count >= max}
+        onPress={() => onChange(count + 1)}
+      >
+        <Ionicons name="add" color="#fff" size={20} />
+      </Pressable>
+    </View>
+  );
+}
+
+type Props = {view: PlayerView; prompt: Prompt; draft: Draft; onChange: (choice: Draft) => void};
+
+function Payment({view, prompt, draft, onChange, card}: Props & {card?: Card}) {
+  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+  return (
+    <View style={s.card}>
+      <Text style={s.name}>Pay {cost} M€</Text>
+      {methods.map(({key, label, rate, max}) => (
+        <Counter
+          key={key}
+          resource={key}
+          label={`${label} · ${rate} M€ each`}
+          count={payment[key]}
+          min={0}
+          max={short + payment.megacredits > 0 ? max : payment[key]}
+          onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
+        />
+      ))}
+      <Text style={s.body}>
+        From your balance · {payment.megacredits} of {view.thisPlayer.megacredits} M€
+      </Text>
+      {short < 0 && <Text style={s.warning}>You will overpay by {-short} M€.</Text>}
+    </View>
+  );
+}
+
+export default function PlayForm(props: Props) {
+  const {prompt, view, draft, onChange} = props;
+  const selected = draft.cards ?? [];
+  const options = prompt.options ?? [];
+  function subform(index: number) {
+    return (
+      <PlayForm
+        view={view}
+        prompt={options[index]}
+        draft={child(draft, index)}
+        onChange={(next) => onChange(withChild(draft, index, next))}
+      />
+    );
+  }
+  function content() {
+    switch (prompt.type) {
+      case 'or': {
+        const index = draft.index;
+        if (index !== undefined && options[index])
+          return (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                style={[s.choice, s.selected]}
+                onPress={() => onChange({...draft, index: undefined})}
+              >
+                <Text style={[s.grow, s.name]}>{messageText(options[index].title)}</Text>
+                <Text style={s.link}>Change</Text>
+              </Pressable>
+              {subform(index)}
+            </>
+          );
+        return options.map((option, index) => (
+          <Pressable
+            key={index}
+            accessibilityRole="button"
+            onPress={() => onChange({...draft, index})}
+            style={({pressed}) => [s.choice, pressed && s.pressed]}
+          >
+            <Text style={[s.grow, s.name]}>{messageText(option.title) || option.buttonLabel}</Text>
+            <Ionicons name="chevron-forward" size={20} color={c.mint} />
+          </Pressable>
+        ));
+      }
+      case 'and':
+        return options.map((option, index) => (
+          <View key={index} style={s.stack}>
+            <Text style={s.name}>{messageText(option.title)}</Text>
+            {subform(index)}
+          </View>
+        ));
+      case 'card':
+      case 'projectCard': {
+        const max = prompt.max ?? 1;
+        const project = prompt.type === 'projectCard';
+        const cards = prompt.cards ?? [];
+        const chosen = cards.find((c) => c.name === selected[0]);
+        return (
+          <>
+            {!project && max > 1 && (
+              <Text style={s.link}>
+                {selected.length} of {max} selected
+                {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
+              </Text>
+            )}
+            {cards.map((card, index) => {
+              const checked = selected.includes(card.name);
+              return (
+                <View key={index} style={s.stack}>
+                  <CardRow
+                    card={card}
+                    limit={!checked && max > 1 && selected.length >= max}
+                    warnings={<Warnings codes={card.warnings} />}
+                    selected={checked}
+                    onPress={() => {
+                      const cards = checked
+                        ? selected.filter((name) => name !== card.name)
+                        : max === 1
+                          ? [card.name]
+                          : selected.length < max
+                            ? [...selected, card.name]
+                            : selected;
+                      onChange({cards});
+                    }}
+                  />
+                  {project && checked && <Payment {...props} card={chosen} />}
+                </View>
+              );
+            })}
+          </>
+        );
+      }
+      case 'payment':
+        return <Payment {...props} />;
+      case 'option':
+        return null;
+      case 'amount':
+        return (
+          <Counter
+            min={prompt.min ?? 0}
+            max={prompt.max ?? 0}
+            count={amount(prompt, draft)}
+            label={`Amount · ${prompt.min}–${prompt.max}`}
+            onChange={(n) => onChange({amount: n})}
+          />
+        );
+      case 'player':
+      case 'resource':
+        return (prompt.players ?? prompt.include ?? []).map((value) => (
+          <Pressable
+            key={value}
+            accessibilityRole="radio"
+            aria-checked={draft.value === value}
+            onPress={() => onChange({value})}
+            style={[s.choice, draft.value === value && s.selected]}
+          >
+            <Text style={[s.name, s.grow]}>
+              {prompt.type === 'player'
+                ? (view.players.find((p) => p.color === value)?.name ?? value)
+                : (resources[value as Unit]?.label ?? value)}
+            </Text>
+            {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}
+          </Pressable>
+        ));
+      case 'resources':
+      case 'productionToLose': {
+        const total = Object.values(draft.counts ?? {}).reduce((a, b) => a + b, 0);
+        return (
+          <>
+            <Text style={s.link}>
+              {total} of {target(prompt)} selected
+            </Text>
+            {units.map((key) => {
+              const count = draft.counts?.[key] ?? 0;
+              const available = prompt.payProduction
+                ? prompt.payProduction.units[key] + (key === 'megacredits' ? 5 : 0)
+                : target(prompt);
+              return (
+                <Counter
+                  key={key}
+                  resource={key}
+                  label={resources[key].label}
+                  count={count}
+                  min={0}
+                  max={Math.min(target(prompt) - total + count, available)}
+                  onChange={(n) => onChange({counts: {...draft.counts, [key]: n}})}
+                />
+              );
+            })}
+          </>
+        );
+      }
+      case 'space':
+        return (
+          <PlayMap
+            view={view}
+            allowed={prompt.spaces}
+            selected={draft.value}
+            onPick={(value) => onChange({value})}
+          />
+        );
+      default:
+        return <Text style={s.warning}>This choice requires a newer version of the app.</Text>;
+    }
+  }
+  return (
+    <View style={s.stack}>
+      {!!prompt.warning && <Text style={s.warning}>{messageText(prompt.warning)}</Text>}
+      <Warnings codes={prompt.warnings} />
+      {content()}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  grow: {flex: 1},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  stack: {gap: 10},
+  card: {
+    gap: 8,
+    backgroundColor: c.panel,
+    borderRadius: 16,
+    borderColor: c.line,
+    borderWidth: 1,
+    padding: 15,
+  },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: c.panel,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.line,
+    padding: 15,
+    minHeight: 56,
+  },
+  selected: {backgroundColor: c.selected, borderColor: c.mint},
+  locked: {opacity: 0.5},
+  pressed: {opacity: 0.72},
+  name: type.strong,
+  warning: {fontSize: 14, lineHeight: 20, color: c.warning},
+  link: {fontSize: 15, fontWeight: '600', color: c.mint},
+  body: type.body,
+  counter: {
+    width: layout.tap,
+    height: layout.tap,
+    backgroundColor: '#283f50',
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amount: {
+    fontVariant: ['tabular-nums'],
+    fontSize: 18,
+    color: 'white',
+    fontWeight: '600',
+    minWidth: 32,
+    textAlign: 'center',
+  },
+});

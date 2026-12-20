@@ -49,8 +49,8 @@ export class SelectInitialCards extends OptionsInput<undefined> {
         }),
     );
 
-    // Give each player Merger in this variant
-    if (game.gameOptions.twoCorpsVariant) {
+    // A pending player's hand already includes Merger when restoring a partially completed setup.
+    if (game.gameOptions.twoCorpsVariant && !player.dealtPreludeCards.some((card) => card.name === CardName.MERGER)) {
       player.dealtPreludeCards.push(new Merger());
     }
 

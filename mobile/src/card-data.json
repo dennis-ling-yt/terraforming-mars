@@ -1,0 +1,2665 @@
+{
+  "Adaptation Technology": {
+    "type": "active",
+    "description": "+/- 2 Effect: Your global requirements are +2 or -2 steps, your choice in each case. 1 VP",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Adapted Lichen": {
+    "type": "automated",
+    "description": "Increase your plant production 1 step.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Advanced Ecosystems": {
+    "type": "automated",
+    "description": "Requires a plant tag, a microbe tag, and an animal tag. 3 VP",
+    "tags": [
+      "plant",
+      "microbe",
+      "animal"
+    ],
+    "requirements": "1 plant tag · 1 animal tag · 1 microbe tag",
+    "cost": 11
+  },
+  "Aerobraked Ammonia Asteroid": {
+    "type": "event",
+    "description": "Increase your heat production 3 steps and your plant production 1 step. Add 2 microbes to ANOTHER card.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 26
+  },
+  "Ants": {
+    "type": "active",
+    "description": "Requires 4% oxygen. Action: Remove 1 microbe from any card to add 1 to this card. 1 VP per 2 microbes on this card.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Min 4% oxygen",
+    "cost": 9
+  },
+  "Aquifer Pumping": {
+    "type": "active",
+    "description": "Action: Spend 8 M€ to place 1 ocean tile. STEEL MAY BE USED as if you were playing a building card.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 18
+  },
+  "Algae": {
+    "type": "automated",
+    "description": "Requires 5 ocean tiles. Gain 1 plant and increase your plant production 2 steps.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 5 oceans",
+    "cost": 10
+  },
+  "ArchaeBacteria": {
+    "type": "automated",
+    "description": "It must be -18 C or colder. Increase your plant production 1 step.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Max -18°C temperature",
+    "cost": 6
+  },
+  "Arctic Algae": {
+    "type": "active",
+    "description": "It must be -12 C or colder to play. Gain 1 plant. Effect: When anyone places an ocean tile, gain 2 plants.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Max -12°C temperature",
+    "cost": 12
+  },
+  "Artificial Lake": {
+    "type": "automated",
+    "description": "Requires -6 C or warmer. Place 1 ocean tile ON AN AREA NOT RESERVED FOR OCEAN. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "Min -6°C temperature",
+    "cost": 15
+  },
+  "Artificial Photosynthesis": {
+    "type": "automated",
+    "description": "Increase your plant production 1 step or your energy production 2 steps.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Asteroid": {
+    "type": "event",
+    "description": "Raise temperature 1 step and gain 2 titanium. Remove up to 3 plants from any player.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 14
+  },
+  "Asteroid Mining": {
+    "type": "automated",
+    "description": "Increase your titanium production 2 steps. 2 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 30
+  },
+  "Beam From A Thorium Asteroid": {
+    "type": "automated",
+    "description": "Requires a Jovian tag. Increase your heat production and energy production 3 steps each. 1 VP",
+    "tags": [
+      "jovian",
+      "space",
+      "power"
+    ],
+    "requirements": "1 jovian tag",
+    "cost": 32
+  },
+  "Big Asteroid": {
+    "type": "event",
+    "description": "Raise temperature 2 steps and gain 4 titanium. Remove up to 4 plants from any player.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 27
+  },
+  "Biomass Combustors": {
+    "type": "automated",
+    "description": "Requires 6% oxygen. Decrease any plant production 1 step and increase your energy production 2 steps. -1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "Min 6% oxygen",
+    "cost": 4
+  },
+  "Birds": {
+    "type": "active",
+    "description": "Action: Add an animal to this card. (Requires 13% oxygen. Decrease any plant production 2 steps.) (1 VP for each animal on this card.)",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 13% oxygen",
+    "cost": 10
+  },
+  "Black Polar Dust": {
+    "type": "automated",
+    "description": "Place an ocean tile. Decrease your M€ production 2 steps and increase your heat production 3 steps.",
+    "tags": [],
+    "requirements": "",
+    "cost": 15
+  },
+  "Breathing Filters": {
+    "type": "automated",
+    "description": "Requires 7% oxygen. 2 VP",
+    "tags": [
+      "science"
+    ],
+    "requirements": "Min 7% oxygen",
+    "cost": 11
+  },
+  "Bushes": {
+    "type": "automated",
+    "description": "Requires -10 C or warmer. Increase your plant production 2 steps. Gain 2 plants.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -10°C temperature",
+    "cost": 10
+  },
+  "Capital": {
+    "type": "automated",
+    "description": "Requires 4 ocean tiles. Place this tile. Decrease your energy production 2 steps and increase your M€ production 5 steps. 1 additional VP for each ocean tile adjacent to this city tile.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "Min 4 oceans",
+    "cost": 26
+  },
+  "Carbonate Processing": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your heat production 3 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Cloud Seeding": {
+    "type": "automated",
+    "description": "Requires 3 ocean tiles. Decrease your M€ production 1 step and any heat production 1 step. Increase your plant production 2 steps.",
+    "tags": [],
+    "requirements": "Min 3 oceans",
+    "cost": 11
+  },
+  "Colonizer Training Camp": {
+    "type": "automated",
+    "description": "Oxygen must be 5% or less. 2 VP",
+    "tags": [
+      "jovian",
+      "building"
+    ],
+    "requirements": "Max 5% oxygen",
+    "cost": 8
+  },
+  "Comet": {
+    "type": "event",
+    "description": "Raise temperature 1 step and place an ocean tile. Remove up to 3 plants from any player.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 21
+  },
+  "Convoy From Europa": {
+    "type": "event",
+    "description": "Place 1 ocean tile and draw 1 card.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 15
+  },
+  "Cupola City": {
+    "type": "automated",
+    "description": "Oxygen must be 9% or less. Place a city tile. Decrease your energy production 1 step and increase your M€ production 3 steps.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "Max 9% oxygen",
+    "cost": 16
+  },
+  "Decomposers": {
+    "type": "active",
+    "description": "Requires 3% oxygen. Effect: When you play an animal, plant, or microbe tag, including this, add a microbe to this card. 1 VP per 3 microbes on this card.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Min 3% oxygen",
+    "cost": 5
+  },
+  "Deep Well Heating": {
+    "type": "automated",
+    "description": "Increase your energy production 1 step. Increase temperature 1 step.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Deimos Down": {
+    "type": "event",
+    "description": "Raise temperature 3 steps and gain 4 steel. Remove up to 8 plants from any player.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 31
+  },
+  "Designed Microorganisms": {
+    "type": "automated",
+    "description": "It must be -14 C or colder. Increase your plant production 2 steps.",
+    "tags": [
+      "science",
+      "microbe"
+    ],
+    "requirements": "Max -14°C temperature",
+    "cost": 16
+  },
+  "Domed Crater": {
+    "type": "automated",
+    "description": "Oxygen must be 7% or less. Gain 3 plants. Place a city tile. Decrease your energy production 1 step and increase your M€ production 3 steps. 1 VP",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "Max 7% oxygen",
+    "cost": 24
+  },
+  "Dust Seals": {
+    "type": "automated",
+    "description": "Requires 3 or less ocean tiles. 1 VP",
+    "tags": [],
+    "requirements": "Max 3 oceans",
+    "cost": 2
+  },
+  "Ecological Zone": {
+    "type": "active",
+    "description": "Effect: When you play an animal or plant tag INCLUDING THESE, add an animal to this card. Requires that YOU have a greenery tile. Place this tile adjacent to ANY greenery. 1 VP per 2 animals on this card.",
+    "tags": [
+      "animal",
+      "plant"
+    ],
+    "requirements": "Min 1 greeneries",
+    "cost": 12
+  },
+  "Energy Saving": {
+    "type": "automated",
+    "description": "Increase your energy production 1 step for each city tile in play.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 15
+  },
+  "Eos Chasma National Park": {
+    "type": "automated",
+    "description": "Requires -12 C or warmer. Add 1 animal TO ANY ANIMAL CARD. Gain 3 plants. Increase your M€ production 2 steps. 1 VP",
+    "tags": [
+      "plant",
+      "building"
+    ],
+    "requirements": "Min -12°C temperature",
+    "cost": 16
+  },
+  "Equatorial Magnetizer": {
+    "type": "active",
+    "description": "Action: Decrease your energy production 1 step to increase your terraform rating 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Extreme-Cold Fungus": {
+    "type": "active",
+    "description": "It must be -10 C or colder. Action: Gain 1 plant, or add 2 microbes to ANOTHER card.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Max -10°C temperature",
+    "cost": 13
+  },
+  "Farming": {
+    "type": "automated",
+    "description": "Requires +4° C or warmer. Increase your M€ production 2 steps and your plant production 2 steps. Gain 2 plants. 2 VP",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 4°C temperature",
+    "cost": 16
+  },
+  "Fish": {
+    "type": "active",
+    "description": "Requires +2 C° or warmer. Decrease any plant production 1 step. Action: Add 1 animal to this card. 1 VP for each animal on this card.",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 2°C temperature",
+    "cost": 9
+  },
+  "Flooding": {
+    "type": "event",
+    "description": "Place an ocean tile. IF THERE ARE TILES ADJACENT TO THIS OCEAN TILE, YOU MAY REMOVE 4 M€ FROM THE OWNER OF ONE OF THOSE TILES. -1 VP",
+    "tags": [],
+    "requirements": "",
+    "cost": 7
+  },
+  "Food Factory": {
+    "type": "automated",
+    "description": "Decrease your plant production 1 step and increase your M€ production 4 steps. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Fusion Power": {
+    "type": "automated",
+    "description": "Requires 2 power tags. Increase your energy production 3 steps.",
+    "tags": [
+      "science",
+      "power",
+      "building"
+    ],
+    "requirements": "2 power tag",
+    "cost": 14
+  },
+  "Fueled Generators": {
+    "type": "automated",
+    "description": "Decrease your M€ production 1 step and increase your energy production 1 steps.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 1
+  },
+  "Ganymede Colony": {
+    "type": "automated",
+    "description": "Place a city tile ON THE RESERVED AREA. 1 VP per Jovian tag you have.",
+    "tags": [
+      "jovian",
+      "space",
+      "city"
+    ],
+    "requirements": "",
+    "cost": 20
+  },
+  "Geothermal Power": {
+    "type": "automated",
+    "description": "Increase your energy production 2 steps.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "GHG Factories": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your heat production 4 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "GHG Producing Bacteria": {
+    "type": "active",
+    "description": "Requires 4% oxygen. Action: Add 1 microbe to this card, or remove 2 microbes to raise temperature 1 step.",
+    "tags": [
+      "science",
+      "microbe"
+    ],
+    "requirements": "Min 4% oxygen",
+    "cost": 8
+  },
+  "Giant Ice Asteroid": {
+    "type": "event",
+    "description": "Raise temperature 2 steps and place 2 ocean tiles. Remove up to 6 plants from any player.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 36
+  },
+  "Giant Space Mirror": {
+    "type": "automated",
+    "description": "Increase your energy production 3 steps.",
+    "tags": [
+      "power",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 17
+  },
+  "Grass": {
+    "type": "automated",
+    "description": "Requires -16° C or warmer. Increase your plant production 1 step. Gain 3 plants.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -16°C temperature",
+    "cost": 11
+  },
+  "Great Dam": {
+    "type": "automated",
+    "description": "Requires 4 ocean tiles. Increase your energy production 2 steps. 1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "Min 4 oceans",
+    "cost": 12
+  },
+  "Greenhouses": {
+    "type": "automated",
+    "description": "Gain 1 plant for each city tile in play.",
+    "tags": [
+      "plant",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Heather": {
+    "type": "automated",
+    "description": "Requires -14 C° or warmer. Increase your plant production 1 step. Gain 1 plant.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -14°C temperature",
+    "cost": 6
+  },
+  "Heat Trappers": {
+    "type": "automated",
+    "description": "Decrease any heat production 2 steps and increase your energy production 1 step. -1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Herbivores": {
+    "type": "active",
+    "description": "Requires 8% oxygen. +1 animal to this card. -1 any plant production Effect: When you place a greenery tile, add an animal to this card. 1 VP per 2 animals on this card.",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 8% oxygen",
+    "cost": 12
+  },
+  "Ice Asteroid": {
+    "type": "event",
+    "description": "Place 2 ocean tiles.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 23
+  },
+  "Ice Cap Melting": {
+    "type": "event",
+    "description": "Requires +2 C or warmer. Place 1 ocean tile.",
+    "tags": [],
+    "requirements": "Min 2°C temperature",
+    "cost": 5
+  },
+  "Immigrant City": {
+    "type": "active",
+    "description": "Decrease your energy production 1 step and decrease your M€ production 2 steps. Place a city tile. Effect: When a city tile is placed, including this, increase your M€ production 1 step.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Immigration Shuttles": {
+    "type": "automated",
+    "description": "Increase your M€ production 5 steps. 1 VP for every 3rd city in play.",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 31
+  },
+  "Imported GHG": {
+    "type": "event",
+    "description": "Increase your heat production 1 step and gain 3 heat.",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Imported Hydrogen": {
+    "type": "event",
+    "description": "Gain 3 plants, or add 3 microbes or 2 animals to ANOTHER card. Place an ocean tile.",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 16
+  },
+  "Imported Nitrogen": {
+    "type": "event",
+    "description": "Raise your TR 1 step and gain 4 plants. Add 3 microbes to ANOTHER card and 2 animals to ANOTHER card.",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 23
+  },
+  "Import of Advanced GHG": {
+    "type": "event",
+    "description": "Increase your heat production 2 steps.",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Industrial Microbes": {
+    "type": "automated",
+    "description": "Increase your energy production and your steel production 1 step each.",
+    "tags": [
+      "microbe",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Insects": {
+    "type": "automated",
+    "description": "Requires 6% oxygen. Increase your plant production 1 step for each plant tag you have.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Min 6% oxygen",
+    "cost": 9
+  },
+  "Insulation": {
+    "type": "automated",
+    "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps. -X +",
+    "tags": [],
+    "requirements": "",
+    "cost": 2
+  },
+  "Ironworks": {
+    "type": "active",
+    "description": "Action: Spend 4 energy to gain 1 steel and raise oxygen 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Kelp Farming": {
+    "type": "automated",
+    "description": "Requires 6 ocean tiles. Increase your M€ production 2 steps and your plant production 3 steps. Gain 2 plants. 1 VP",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 6 oceans",
+    "cost": 17
+  },
+  "Lake Marineris": {
+    "type": "automated",
+    "description": "Requires 0° C or warmer. Place 2 ocean tiles. 2 VP",
+    "tags": [],
+    "requirements": "Min 0°C temperature",
+    "cost": 18
+  },
+  "Large Convoy": {
+    "type": "event",
+    "description": "Place an ocean tile and draw 2 cards. Gain 5 plants or add 4 animals to ANOTHER card. 2 VP",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 36
+  },
+  "Lava Flows": {
+    "type": "event",
+    "description": "Raise temperature 2 steps and place this tile ON EITHER THARSIS THOLUS, ASCRAEUS MONS, PAVONIS MONS OR ARSIA MONS.",
+    "tags": [],
+    "requirements": "",
+    "cost": 18
+  },
+  "Lichen": {
+    "type": "automated",
+    "description": "Requires -24 C or warmer. Increase your plant production 1 step.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -24°C temperature",
+    "cost": 7
+  },
+  "Livestock": {
+    "type": "active",
+    "description": "Requires 9% oxygen. Decrease your plant production 1 step and increase your M€ production 2 steps. Action: Add 1 animal to this card. 1 VP for each animal on this card.",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 9% oxygen",
+    "cost": 13
+  },
+  "Local Heat Trapping": {
+    "type": "event",
+    "description": "Spend 5 heat to gain either 4 plants, or to add 2 animals to ANOTHER card.",
+    "tags": [],
+    "requirements": "",
+    "cost": 1
+  },
+  "Lunar Beam": {
+    "type": "automated",
+    "description": "Decrease your M€ production 2 steps and increase your heat production and energy production 2 steps each.",
+    "tags": [
+      "earth",
+      "power"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Magnetic Field Dome": {
+    "type": "automated",
+    "description": "Decrease your energy production 2 steps and increase your plant production 1 step. Raise your TR 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 5
+  },
+  "Magnetic Field Generators": {
+    "type": "automated",
+    "description": "Decrease your energy production 4 steps and increase your plant production 2 steps. Raise your TR 3 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 20
+  },
+  "Mangrove": {
+    "type": "automated",
+    "description": "Requires +4 C or warmer. Place a greenery tile ON AN AREA RESERVED FOR OCEAN and raise oxygen 1 step. Disregard normal placement restrictions for this. 1 VP",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 4°C temperature",
+    "cost": 12
+  },
+  "Martian Rails": {
+    "type": "active",
+    "description": "Action: Spend 1 energy to gain 1 M€ for each city tile ON MARS.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Methane From Titan": {
+    "type": "automated",
+    "description": "Requires 2% oxygen. Increase your heat production 2 steps and your plant production 2 steps. 2 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "Min 2% oxygen",
+    "cost": 28
+  },
+  "Micro-Mills": {
+    "type": "automated",
+    "description": "Increase your heat production 1 step.",
+    "tags": [],
+    "requirements": "",
+    "cost": 3
+  },
+  "Mining Expedition": {
+    "type": "event",
+    "description": "Raise oxygen 1 step. Remove 2 plants from any player. Gain 2 steel.",
+    "tags": [],
+    "requirements": "",
+    "cost": 12
+  },
+  "Mining Rights": {
+    "type": "automated",
+    "description": "Place this tile on an area with a steel or titanium placement bonus. Increase that production 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Mohole Area": {
+    "type": "automated",
+    "description": "Increase your heat production 4 steps. Place this tile ON AN AREA RESERVED FOR OCEAN.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 20
+  },
+  "Moss": {
+    "type": "automated",
+    "description": "Requires 3 ocean tiles and that you lose 1 plant. Increase your plant production 1 step.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 3 oceans",
+    "cost": 4
+  },
+  "Natural Preserve": {
+    "type": "automated",
+    "description": "Oxygen must be 4% or less. Place this tile NEXT TO NO OTHER TILE. Increase your M€ production 1 step. 1 VP",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "Max 4% oxygen",
+    "cost": 9
+  },
+  "Nitrite Reducing Bacteria": {
+    "type": "active",
+    "description": "Add 3 microbes to this card. Action: Add 1 microbe to this card, or remove 3 microbes to increase your TR 1 step.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Nitrogen-Rich Asteroid": {
+    "type": "event",
+    "description": "Raise your terraforming rating 2 steps and temperature 1 step. Increase your plant production 1 step, or 4 steps if you have 3 plant tags.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 31
+  },
+  "Nitrophilic Moss": {
+    "type": "automated",
+    "description": "Requires 3 ocean tiles and that you lose 2 plants. Increase your plant production 2 steps.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min 3 oceans",
+    "cost": 8
+  },
+  "Noctis City": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your M€ production 3 steps. Place a city tile ON THE RESERVED AREA, disregarding normal placement restrictions.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 18
+  },
+  "Noctis Farming": {
+    "type": "automated",
+    "description": "Requires -20 C or warmer. Increase your M€ production 1 step and gain 2 plants. 1 VP",
+    "tags": [
+      "plant",
+      "building"
+    ],
+    "requirements": "Min -20°C temperature",
+    "cost": 10
+  },
+  "Nuclear Power": {
+    "type": "automated",
+    "description": "Decrease your M€ production 2 steps and increase your energy production 3 steps.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Nuclear Zone": {
+    "type": "automated",
+    "description": "Place this tile and raise temperature 2 steps. -2 VP",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Open City": {
+    "type": "automated",
+    "description": "Requires 12% oxygen. Gain 2 plants. Place a city tile. Decrease your energy production 1 step and increase your M€ production 4 steps. 1 VP",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "Min 12% oxygen",
+    "cost": 23
+  },
+  "Optimal Aerobraking": {
+    "type": "active",
+    "description": "Effect: When you play a space event, you gain 3 M€ and 3 heat.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Ore Processor": {
+    "type": "active",
+    "description": "Action: Spend 4 energy to gain 1 titanium and increase oxygen 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Permafrost Extraction": {
+    "type": "event",
+    "description": "Requires -8 C or warmer. Place 1 ocean tile.",
+    "tags": [],
+    "requirements": "Min -8°C temperature",
+    "cost": 8
+  },
+  "Peroxide Power": {
+    "type": "automated",
+    "description": "Decrease your M€ production 1 step and increase your energy production 2 steps.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Pets": {
+    "type": "active",
+    "description": "Add 1 animal to this card. Effect: When any city tile is placed, add an animal to this card. Animals may not be removed from this card 1 VP per 2 animals here.",
+    "tags": [
+      "earth",
+      "animal"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Phobos Space Haven": {
+    "type": "automated",
+    "description": "Increase your titanium production 1 step and place a city tile ON THE RESERVED AREA. 3 VP",
+    "tags": [
+      "space",
+      "city"
+    ],
+    "requirements": "",
+    "cost": 25
+  },
+  "Plantation": {
+    "type": "automated",
+    "description": "Requires 2 science tags. Place a greenery tile and raise oxygen 1 step.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "2 science tag",
+    "cost": 15
+  },
+  "Power Grid": {
+    "type": "automated",
+    "description": "Increase your energy production step for each power tag you have, including this.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 18
+  },
+  "Power Plant": {
+    "type": "automated",
+    "description": "Increase your energy production 1 step.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Predators": {
+    "type": "active",
+    "description": "Requires 11% oxygen. Action: Remove 1 animal from any card and add it to this card. 1 VP per animal on this card.",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 11% oxygen",
+    "cost": 14
+  },
+  "Protected Valley": {
+    "type": "automated",
+    "description": "Increase your M€ production 2 steps. Place a greenery tile ON AN AREA RESERVED FOR OCEAN, disregarding normal placement restrictions, and increase oxygen 1 step.",
+    "tags": [
+      "plant",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 23
+  },
+  "Rad-Chem Factory": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step. Raise your TR 2 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 8
+  },
+  "Regolith Eaters": {
+    "type": "active",
+    "description": "Action: Add 1 microbe to this card, or remove 2 microbes from this card to raise oxygen level 1 step.",
+    "tags": [
+      "science",
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Release of Inert Gases": {
+    "type": "event",
+    "description": "Raise your terraforming rating 2 steps.",
+    "tags": [],
+    "requirements": "",
+    "cost": 14
+  },
+  "Research Outpost": {
+    "type": "active",
+    "description": "Place a city tile NEXT TO NO OTHER TILE. Effect: When you play a card, you pay 1 M€ less for it.",
+    "tags": [
+      "science",
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 18
+  },
+  "Rover Construction": {
+    "type": "active",
+    "description": "Effect: When any city tile is placed, gain 2 M€. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 8
+  },
+  "Search For Life": {
+    "type": "active",
+    "description": "Oxygen must be 6% or less. Action: Spend 1 M€ to reveal the top card of the draw deck. If that card has a microbe tag, add a science resource here. 3 VPs if you have one or more science resources here.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "Max 6% oxygen",
+    "cost": 3
+  },
+  "Shuttles": {
+    "type": "active",
+    "description": "Requires 5% oxygen. Decrease your energy production 1 step and increase your M€ production 2 steps. Effect: When you play a space card, you pay 2 M€ less for it. 1 VP",
+    "tags": [
+      "space"
+    ],
+    "requirements": "Min 5% oxygen",
+    "cost": 10
+  },
+  "Small Animals": {
+    "type": "active",
+    "description": "Requires 6% oxygen. Decrease any plant production 1 step. Action: Add 1 animal to this card. 1 VP per 2 animals on this card.",
+    "tags": [
+      "animal"
+    ],
+    "requirements": "Min 6% oxygen",
+    "cost": 6
+  },
+  "Soil Factory": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your plant production 1 step. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Solar Power": {
+    "type": "automated",
+    "description": "Increase your energy production 1 step. 1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Solar Wind Power": {
+    "type": "automated",
+    "description": "Increase your energy production 1 step and gain 2 titanium.",
+    "tags": [
+      "science",
+      "space",
+      "power"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Soletta": {
+    "type": "automated",
+    "description": "Increase your heat production 7 steps.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 35
+  },
+  "Space Mirrors": {
+    "type": "active",
+    "description": "Action: Spend 7 M€ to increase your energy production 1 step.",
+    "tags": [
+      "power",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 3
+  },
+  "Special Design": {
+    "type": "event",
+    "description": "The next card you play this generation is +2 or -2 steps in global requirements, your choice. +/- 2",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Steelworks": {
+    "type": "active",
+    "description": "Action: Spend 4 energy to gain 2 steel and increase oxygen 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 15
+  },
+  "Strip Mine": {
+    "type": "automated",
+    "description": "Decrease your energy production 2 steps. Increase your steel production 2 steps and your titanium production 1 step. Raise oxygen 2 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 25
+  },
+  "Subterranean Reservoir": {
+    "type": "event",
+    "description": "Place 1 ocean tile.",
+    "tags": [],
+    "requirements": "",
+    "cost": 11
+  },
+  "Symbiotic Fungus": {
+    "type": "active",
+    "description": "Requires -14 C° or warmer. Action: Add a microbe to ANOTHER card.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Min -14°C temperature",
+    "cost": 4
+  },
+  "Tectonic Stress Power": {
+    "type": "automated",
+    "description": "Requires 2 science tags. Increase your energy production 3 steps. 1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "2 science tag",
+    "cost": 18
+  },
+  "Towing A Comet": {
+    "type": "event",
+    "description": "Gain 2 plants. Raise oxygen level 1 step and place an ocean tile.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 23
+  },
+  "Trees": {
+    "type": "automated",
+    "description": "Requires -4 C or warmer. Increase your plant production 3 steps. Gain 1 plant. 1 VP",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -4°C temperature",
+    "cost": 13
+  },
+  "Tundra Farming": {
+    "type": "automated",
+    "description": "Requires -6° C or warmer. Increase your plant production 1 step and your M€ production 2 steps. Gain 1 plant. 2 VP",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "Min -6°C temperature",
+    "cost": 16
+  },
+  "Underground City": {
+    "type": "automated",
+    "description": "Place a city tile. Decrease your energy production 2 steps and increase your steel production 2 steps.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 18
+  },
+  "Underground Detonations": {
+    "type": "active",
+    "description": "Action: Spend 10M€ to increase your heat production 2 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Urbanized Area": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your M€ production 2 steps. Place a city tile ADJACENT TO AT LEAST 2 OTHER CITY TILES.",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Water Import From Europa": {
+    "type": "active",
+    "description": "Action: Pay 12 M€ to place an ocean tile. TITANIUM MAY BE USED as if playing a space card. 1 VP for each Jovian tag you have.",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 25
+  },
+  "Water Splitting Plant": {
+    "type": "active",
+    "description": "Requires 2 ocean tiles. Action: Spend 3 energy to raise oxygen 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "Min 2 oceans",
+    "cost": 12
+  },
+  "Wave Power": {
+    "type": "automated",
+    "description": "Requires 3 ocean tiles. Increase your energy production 1 step. 1 VP",
+    "tags": [
+      "power"
+    ],
+    "requirements": "Min 3 oceans",
+    "cost": 8
+  },
+  "Windmills": {
+    "type": "automated",
+    "description": "Requires 7% oxygen. Increase your energy production 1 step. 1 VP",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "Min 7% oxygen",
+    "cost": 6
+  },
+  "Worms": {
+    "type": "automated",
+    "description": "Requires 4% oxygen. Increase your plant production 1 step for every 2 microbe tags you have, including this.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Min 4% oxygen",
+    "cost": 8
+  },
+  "Zeppelins": {
+    "type": "automated",
+    "description": "Requires 5% oxygen. Increase your M€ production 1 step for each city tile ON MARS. 1 VP",
+    "tags": [],
+    "requirements": "Min 5% oxygen",
+    "cost": 13
+  },
+  "CrediCor": {
+    "type": "corporation",
+    "description": "You start with 57 M€. Effect: After you pay for a card or standard project with a basic cost of 20M€ or more, you gain 4 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 57
+  },
+  "Ecoline": {
+    "type": "corporation",
+    "description": "You start with 2 plant production, 3 plants, and 36 M€. Effect: You may always pay 7 plants, instead of 8, to place greenery.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 36
+  },
+  "Helion": {
+    "type": "corporation",
+    "description": "You start with 3 heat production and 42 M€. x Effect: You may use heat as M€. You may not use M€ as heat.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 42
+  },
+  "Interplanetary Cinematics": {
+    "type": "corporation",
+    "description": "You start with 20 steel and 30 M€. Effect: Each time you play an event, you gain 2 M€.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 30
+  },
+  "Inventrix": {
+    "type": "corporation",
+    "description": "As your first action in the game, draw 3 cards. Start with 45 M€. +/- 2 Effect: Your temperature, oxygen, ocean, and Venus requirements are +2 or -2 steps, your choice in each case.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 45
+  },
+  "Mining Guild": {
+    "type": "corporation",
+    "description": "You start with 30 M€, 5 steel and 1 steel production. Effect: Each time you place a tile on an area with a steel or titanium placement bonus, increase your steel production 1 step",
+    "tags": [
+      "building",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 30
+  },
+  "PhoboLog": {
+    "type": "corporation",
+    "description": "You start with 10 titanium and 23 M€. Effect: Your titanium resources are each worth 1 M€ extra.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 23
+  },
+  "Tharsis Republic": {
+    "type": "corporation",
+    "description": "You start with 40 M€. As your first action in the game, place a city tile. Effect: When any city tile is placed ON MARS, increase your M€ production 1 step. When you place a city tile, gain 3 M€.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 40
+  },
+  "ThorGate": {
+    "type": "corporation",
+    "description": "You start with 1 energy production and 48 M€. Effect: When playing a power card OR THE STANDARD PROJECT POWER PLANT, you pay 3 M€ less for it.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 48
+  },
+  "United Nations Mars Initiative": {
+    "type": "corporation",
+    "description": "You start with 40 M€. Action: If your Terraform Rating was raised this generation, you may pay 3 M€ to raise it 1 step more.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 40
+  },
+  "Acquired Company": {
+    "type": "automated",
+    "description": "Increase your M€ production 3 steps.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Advanced Alloys": {
+    "type": "active",
+    "description": "Effect: Each titanium you have is worth 1 M€ extra. Effect: Each steel you have is worth 1 M€ extra.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "AI Central": {
+    "type": "active",
+    "description": "Action: Draw 2 cards. Requires 3 science tags to play. Decrease your energy production 1 step. 1 VP",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "3 science tag",
+    "cost": 21
+  },
+  "Anti-Gravity Technology": {
+    "type": "active",
+    "description": "Requires 7 science tags. Effect: When you play a card, you pay 2 M€ less for it. 3 VP",
+    "tags": [
+      "science"
+    ],
+    "requirements": "7 science tag",
+    "cost": 14
+  },
+  "Asteroid Mining Consortium": {
+    "type": "automated",
+    "description": "Requires that you have titanium production. Decrease any titanium production 1 step and increase your own 1 step. 1 VP",
+    "tags": [
+      "jovian"
+    ],
+    "requirements": "1 titanium production",
+    "cost": 13
+  },
+  "Bribed Committee": {
+    "type": "event",
+    "description": "Raise your TR 2 steps. -2 VP",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Building Industries": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your steel production 2 steps.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Business Contacts": {
+    "type": "event",
+    "description": "Look at the top 4 cards from the deck. Take 2 of them into hand and discard the other 2.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Business Network": {
+    "type": "active",
+    "description": "Decrease your M€ production 1 step. Action: Look at the top card and either buy it or discard it",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Callisto Penal Mines": {
+    "type": "automated",
+    "description": "Increase your M€ production 3 steps. 2 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 24
+  },
+  "Caretaker Contract": {
+    "type": "active",
+    "description": "Requires 0° C or warmer. Action: Spend 8 heat to increase your terraform rating 1 step.",
+    "tags": [],
+    "requirements": "Min 0°C temperature",
+    "cost": 3
+  },
+  "Cartel": {
+    "type": "automated",
+    "description": "Increase your M€ production 1 step for each Earth tag you have, including this.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 8
+  },
+  "CEO's Favorite Project": {
+    "type": "event",
+    "description": "Add 1 resource to a card with at least 1 resource on it",
+    "tags": [],
+    "requirements": "",
+    "cost": 1
+  },
+  "Commercial District": {
+    "type": "automated",
+    "description": "Place this tile. Decrease your energy production 1 step and increase your M€ production 4 steps. 1 VP per adjacent city tile.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 16
+  },
+  "Corporate Stronghold": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your M€ production 3 steps. Place a city tile. -2 VP",
+    "tags": [
+      "city",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Development Center": {
+    "type": "active",
+    "description": "Action: Spend 1 energy to draw a card.",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Earth Catapult": {
+    "type": "active",
+    "description": "Effect: When you play a card, you pay 2 M€ less for it. 2 VP",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 23
+  },
+  "Earth Office": {
+    "type": "active",
+    "description": "Effect: When you play an Earth tag, you pay 3 M€ less for it.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 1
+  },
+  "Electro Catapult": {
+    "type": "active",
+    "description": "Action: Spend 1 plant or 1 steel to gain 7 M€. Oxygen must be 8% or less. Decrease your energy production 1 step. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "Max 8% oxygen",
+    "cost": 17
+  },
+  "Energy Tapping": {
+    "type": "automated",
+    "description": "Decrease any energy production 1 step and increase your own 1 step. -1 VP",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 3
+  },
+  "Fuel Factory": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your titanium and your M€ production 1 step each.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Gene Repair": {
+    "type": "automated",
+    "description": "Requires 3 science tags. Increase your M€ production 2 steps. 2 VP",
+    "tags": [
+      "science"
+    ],
+    "requirements": "3 science tag",
+    "cost": 12
+  },
+  "Great Escarpment Consortium": {
+    "type": "automated",
+    "description": "Requires that you have steel production. Decrease any steel production 1 step and increase your own 1 step.",
+    "tags": [],
+    "requirements": "1 steel production",
+    "cost": 6
+  },
+  "Hackers": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and any M€ production 2 steps. Increase your M€ production 2 steps. -1 VP",
+    "tags": [],
+    "requirements": "",
+    "cost": 3
+  },
+  "Hired Raiders": {
+    "type": "event",
+    "description": "Steal up to 2 steel, or 3 M€ from any player. steal",
+    "tags": [],
+    "requirements": "",
+    "cost": 1
+  },
+  "Indentured Workers": {
+    "type": "event",
+    "description": "The next card you play this generation costs 8 M€ less. next card -1 VP",
+    "tags": [],
+    "requirements": "",
+    "cost": 0
+  },
+  "Industrial Center": {
+    "type": "active",
+    "description": "Place this tile adjacent to a city tile. Action: Spend 7 M€ to increase your steel production 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Interstellar Colony Ship": {
+    "type": "event",
+    "description": "Requires that you have 5 science tags. 4 VP",
+    "tags": [
+      "earth",
+      "space"
+    ],
+    "requirements": "5 science tag",
+    "cost": 24
+  },
+  "Invention Contest": {
+    "type": "event",
+    "description": "Look at the top 3 cards from the deck. Take 1 of them into hand and discard the other two",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 2
+  },
+  "Inventors' Guild": {
+    "type": "active",
+    "description": "Action: Look at the top card and either buy it or discard it",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Investment Loan": {
+    "type": "event",
+    "description": "Decrease your M€ production 1 step. Gain 10 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 3
+  },
+  "Io Mining Industries": {
+    "type": "automated",
+    "description": "Increase your titanium production 2 steps and your M€ production 2 steps. 1 VP per Jovian tag you have.",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 41
+  },
+  "Lagrange Observatory": {
+    "type": "automated",
+    "description": "Draw 1 card. 1 VP",
+    "tags": [
+      "science",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Land Claim": {
+    "type": "event",
+    "description": "Place your marker on a non-reserved area. Only you may place a tile there.",
+    "tags": [],
+    "requirements": "",
+    "cost": 1
+  },
+  "Lightning Harvest": {
+    "type": "automated",
+    "description": "Requires 3 science tags. Increase your energy production and your M€ production one step each. 1 VP",
+    "tags": [
+      "power"
+    ],
+    "requirements": "3 science tag",
+    "cost": 8
+  },
+  "Mars University": {
+    "type": "active",
+    "description": "Effect: When you play a science tag, including this, you may discard a card from hand to draw a card. 1 VP",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 8
+  },
+  "Mass Converter": {
+    "type": "active",
+    "description": "Requires 5 science tags. Increase your energy production 6 steps. Effect: When you play a space card, you pay 2 M€ less for it.",
+    "tags": [
+      "science",
+      "power"
+    ],
+    "requirements": "5 science tag",
+    "cost": 8
+  },
+  "Media Archives": {
+    "type": "automated",
+    "description": "Gain 1 M€ for each event EVER PLAYED by all players.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 8
+  },
+  "Media Group": {
+    "type": "active",
+    "description": "Effect: After you play an event card, you gain 3 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Medical Lab": {
+    "type": "automated",
+    "description": "Increase your M€ production 1 step for every 2 building tags you have, including this. 1 VP",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Mine": {
+    "type": "automated",
+    "description": "Increase your steel production 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Mineral Deposit": {
+    "type": "event",
+    "description": "Gain 5 steel.",
+    "tags": [],
+    "requirements": "",
+    "cost": 5
+  },
+  "Mining Area": {
+    "type": "automated",
+    "description": "Place this tile on an area with a steel or titanium placement bonus, adjacent to another of your tiles. Increase your production of that resource 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Miranda Resort": {
+    "type": "automated",
+    "description": "Increase your M€ production 1 step for each Earth tag you have. 1 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Olympus Conference": {
+    "type": "active",
+    "description": "When you play a science tag, including this, either add a science resource to this card, or remove a science resource from this card to draw a card. 1 VP",
+    "tags": [
+      "science",
+      "earth",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Physics Complex": {
+    "type": "active",
+    "description": "Action: Spend 6 energy to add a science resource to this card. 2 VP for each science resource on this card.",
+    "tags": [
+      "science",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Power Infrastructure": {
+    "type": "active",
+    "description": "x Action: Spend any amount of energy and gain that amount of M€.",
+    "tags": [
+      "power",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Power Supply Consortium": {
+    "type": "automated",
+    "description": "Requires 2 power tags. Decrease any energy production 1 step and increase your own 1 step.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "2 power tag",
+    "cost": 5
+  },
+  "Protected Habitats": {
+    "type": "active",
+    "description": "Opponents may not remove your plants, animals, or microbes.",
+    "tags": [],
+    "requirements": "",
+    "cost": 5
+  },
+  "Quantum Extractor": {
+    "type": "active",
+    "description": "Requires 4 science tags. Increase your energy production 4 steps. Effect: When you play a space card, you pay 2 M€ less for it.",
+    "tags": [
+      "science",
+      "power"
+    ],
+    "requirements": "4 science tag",
+    "cost": 13
+  },
+  "Rad-Suits": {
+    "type": "automated",
+    "description": "Requires two cities in play. Increase your M€ production 1 step. 1 VP",
+    "tags": [],
+    "requirements": "Min 2 cities in play",
+    "cost": 6
+  },
+  "Research": {
+    "type": "automated",
+    "description": "Counts as playing 2 science cards. Draw 2 cards. 1 VP",
+    "tags": [
+      "science",
+      "science"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Restricted Area": {
+    "type": "active",
+    "description": "Place this tile. Action: Spend 2 M€ to draw a card.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 11
+  },
+  "Robotic Workforce": {
+    "type": "automated",
+    "description": "Duplicate only the production box of one of your building cards. Copy A",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Sabotage": {
+    "type": "event",
+    "description": "Remove up to 3 titanium from any player, or 4 steel, or 7 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 1
+  },
+  "Satellites": {
+    "type": "automated",
+    "description": "Increase your M€ production 1 step for each space tag you have, including this one.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Security Fleet": {
+    "type": "active",
+    "description": "Action: Spend 1 titanium to add 1 fighter resource to this card. 1 VP for each fighter resource on this card.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Space Elevator": {
+    "type": "active",
+    "description": "Increase your titanium production 1 step. Action: Spend 1 steel to gain 5 M€. 2 VP",
+    "tags": [
+      "space",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 27
+  },
+  "Space Station": {
+    "type": "active",
+    "description": "Effect: When you play a space card, you pay 2 M€ less for it. 1 VP",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Sponsors": {
+    "type": "automated",
+    "description": "Increase your M€ production 2 steps.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Standard Technology": {
+    "type": "active",
+    "description": "Effect: After you pay for a standard project, except selling patents, you gain 3 M€.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Tardigrades": {
+    "type": "active",
+    "description": "Action: Add 1 microbe to this card. 1 VP per 4 Microbes on this card.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Technology Demonstration": {
+    "type": "event",
+    "description": "Draw two cards.",
+    "tags": [
+      "science",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 5
+  },
+  "Terraforming Ganymede": {
+    "type": "automated",
+    "description": "Raise your TR 1 step for each Jovian tag you have, including this. 2 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 33
+  },
+  "Titanium Mine": {
+    "type": "automated",
+    "description": "Increase your titanium production 1 step.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "Toll Station": {
+    "type": "automated",
+    "description": "Increase your M€ production 1 step for each space tag your OPPONENTS have.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 12
+  },
+  "Trans-Neptune Probe": {
+    "type": "automated",
+    "description": "1 VP",
+    "tags": [
+      "science",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 6
+  },
+  "Tropical Resort": {
+    "type": "automated",
+    "description": "Reduce your heat production 2 steps and increase your M€ production 3 steps. 2 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 13
+  },
+  "Vesta Shipyard": {
+    "type": "automated",
+    "description": "Increase your titanium production 1 step. 1 VP",
+    "tags": [
+      "jovian",
+      "space"
+    ],
+    "requirements": "",
+    "cost": 15
+  },
+  "Viral Enhancers": {
+    "type": "active",
+    "description": "Effect: When you play a plant, microbe, or an animal tag, including this, gain 1 plant or add 1 resource to THAT CARD.",
+    "tags": [
+      "science",
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 9
+  },
+  "Virus": {
+    "type": "event",
+    "description": "Remove up to 2 animals or 5 plants from any player.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 1
+  },
+  "Saturn Systems": {
+    "type": "corporation",
+    "description": "You start with 1 titanium production and 42 M€. Effect: Each time any Jovian tag is put into play, including this, increase your M€ production 1 step.",
+    "tags": [
+      "jovian"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 42
+  },
+  "Teractor": {
+    "type": "corporation",
+    "description": "You start with 60 M€. Effect: When you play an Earth tag, you pay 3 M€ less for it.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 60
+  },
+  "SF Memorial": {
+    "type": "automated",
+    "description": "Draw 1 card. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 7
+  },
+  "House Printing": {
+    "type": "automated",
+    "description": "Increase your steel production 1 step. 1 VP",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 10
+  },
+  "Space Hotels": {
+    "type": "automated",
+    "description": "Requires 2 Earth tags. Increase M€ production 4 steps.",
+    "tags": [
+      "space",
+      "earth"
+    ],
+    "requirements": "2 earth tag",
+    "cost": 12
+  },
+  "Martian Survey": {
+    "type": "event",
+    "description": "Oxygen must be 4% or lower. Draw two cards. 1 VP",
+    "tags": [
+      "science"
+    ],
+    "requirements": "Max 4% oxygen",
+    "cost": 9
+  },
+  "Research Coordination": {
+    "type": "automated",
+    "description": "After being played, when you perform an action, the wild tag counts as any tag of your choice.",
+    "tags": [
+      "wild"
+    ],
+    "requirements": "",
+    "cost": 4
+  },
+  "Lava Tube Settlement": {
+    "type": "automated",
+    "description": "Decrease your energy production 1 step and increase your M€ production 2 steps. Place a city tile on a VOLCANIC AREA regardless of adjacent cities.",
+    "tags": [
+      "building",
+      "city"
+    ],
+    "requirements": "",
+    "cost": 15
+  },
+  "Psychrophiles": {
+    "type": "active",
+    "description": "Temperature must be -20 C or lower. Action: Add 1 microbe to this card. Effect: When paying for a plant card, microbes here may be used as 2 M€ each.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "Max -20°C temperature",
+    "cost": 2
+  },
+  "Cheung Shing MARS": {
+    "type": "corporation",
+    "description": "You start with 3 M€ production and 44 M€. Effect: When you play a building tag, you pay 2 M€ less for it.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 44
+  },
+  "Point Luna": {
+    "type": "corporation",
+    "description": "You start with 1 titanium production and 38 M€. Effect: When you play an Earth tag, including this, draw a card.",
+    "tags": [
+      "space",
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 38
+  },
+  "Robinson Industries": {
+    "type": "corporation",
+    "description": "You start with 47 M€. Action: Spend 4 M€ to increase (one of) your LOWEST production 1 step.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 47
+  },
+  "Valley Trust": {
+    "type": "corporation",
+    "description": "You start with 37 M€. As your first action, draw 3 Prelude cards, and play one of them. Discard the other two. Effect: When you play a science tag, you pay 2M€ less for it.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 37
+  },
+  "Vitor": {
+    "type": "corporation",
+    "description": "You start with 45 M€. As your first action, fund an award for free. Effect: When you play a card with a NON-NEGATIVE VP icon, including this, gain 3 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 48
+  },
+  "Allied Bank": {
+    "type": "prelude",
+    "description": "Increase your M€ production 4 steps. Gain 3 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 3
+  },
+  "Biosphere Support": {
+    "type": "prelude",
+    "description": "Increase your plant production 2 steps. Decrease your M€ production 1 step.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Aquifer Turbines": {
+    "type": "prelude",
+    "description": "Place an ocean tile. Increase your energy production 2 steps. Pay 3 M€.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -3
+  },
+  "Mohole Excavation": {
+    "type": "prelude",
+    "description": "Increase your steel production 1 step and heat production 2 steps. Gain 2 heat.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Early Settlement": {
+    "type": "prelude",
+    "description": "Increase your plant production 1 step. Place a city tile.",
+    "tags": [
+      "building",
+      "city"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Biofuels": {
+    "type": "prelude",
+    "description": "Increase your energy and plant production 1 step. Gain 2 plants.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Power Generation": {
+    "type": "prelude",
+    "description": "Increase your energy production 3 steps.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Self-Sufficient Settlement": {
+    "type": "prelude",
+    "description": "Increase your M€ production 2 steps. Place a city tile.",
+    "tags": [
+      "building",
+      "city"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Mining Operations": {
+    "type": "prelude",
+    "description": "Increase your steel production 2 steps. Gain 4 steel.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "UNMI Contractor": {
+    "type": "prelude",
+    "description": "Increase your TR 3 steps. Draw a card.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Dome Farming": {
+    "type": "prelude",
+    "description": "Increase your M€ production 2 steps and plant production 1 step.",
+    "tags": [
+      "plant",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Business Empire": {
+    "type": "prelude",
+    "description": "Increase your M€ production 6 steps. Pay 6 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -6
+  },
+  "Donation": {
+    "type": "prelude",
+    "description": "Gain 21 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 21
+  },
+  "Nitrogen Shipment": {
+    "type": "prelude",
+    "description": "Increase your plant production 1 step. Increase your TR 1 step. Gain 5 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 5
+  },
+  "Smelting Plant": {
+    "type": "prelude",
+    "description": "Raise oxygen 2 steps. Gain 5 steel.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Supplier": {
+    "type": "prelude",
+    "description": "Increase your energy production 2 steps. Gain 4 steel.",
+    "tags": [
+      "power"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Supply Drop": {
+    "type": "prelude",
+    "description": "Gain 3 titanium, 8 steel and 3 plants.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Great Aquifer": {
+    "type": "prelude",
+    "description": "Place 2 ocean tiles.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Biolab": {
+    "type": "prelude",
+    "description": "Increase your plant production 1 step. Draw 3 cards.",
+    "tags": [
+      "science"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Martian Industries": {
+    "type": "prelude",
+    "description": "Increase your energy and steel production 1 step. Gain 6 M€.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 6
+  },
+  "Io Research Outpost": {
+    "type": "prelude",
+    "description": "Increase your titanium production 1 step. Draw a card.",
+    "tags": [
+      "jovian",
+      "science"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Polar Industries": {
+    "type": "prelude",
+    "description": "Increase your heat production 2 steps. Place an ocean tile.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Society Support": {
+    "type": "prelude",
+    "description": "Increase your plant, energy and heat production 1 step. Decrease M€ production 1 step.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Galilean Mining": {
+    "type": "prelude",
+    "description": "Increase your titanium production 2 steps. Pay 5 M€.",
+    "tags": [
+      "jovian"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -5
+  },
+  "Huge Asteroid": {
+    "type": "prelude",
+    "description": "Increase temperature 3 steps. Pay 5 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -5
+  },
+  "Metals Company": {
+    "type": "prelude",
+    "description": "Increase your M€, steel and titanium production 1 step.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Loan": {
+    "type": "prelude",
+    "description": "Gain 30 M€. Decrease your M€ production 2 steps.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 30
+  },
+  "Mohole": {
+    "type": "prelude",
+    "description": "Increase your heat production 3 steps. Gain 3 heat.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Metal-Rich Asteroid": {
+    "type": "prelude",
+    "description": "Increase temperature 1 step. Gain 4 titanium and 4 steel.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Orbital Construction Yard": {
+    "type": "prelude",
+    "description": "Increase your titanium production 1 step. Gain 4 titanium.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Acquired Space Agency": {
+    "type": "prelude",
+    "description": "Gain 6 titanium. Reveal cards until you reveal two cards with space tags. Take them into your hand, discard the rest.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Research Network": {
+    "type": "prelude",
+    "description": "Increase your M€ production 1 step. Draw 3 cards. After being played, when you perform an action, the wild tag counts as any tag of your choice.",
+    "tags": [
+      "wild"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Eccentric Sponsor": {
+    "type": "prelude",
+    "description": "Play a card from hand, reducing its cost by 25 M€",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Ecology Experts": {
+    "type": "prelude",
+    "description": "Increase your plant production 1 step. PLAY A CARD FROM HAND, IGNORING GLOBAL REQUIREMENTS.",
+    "tags": [
+      "plant",
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Experimental Forest": {
+    "type": "prelude",
+    "description": "Place 1 greenery tile and raise oxygen 1 step. Reveal cards until you reveal two cards with plant tags on them. Take them into your hand and discard the rest.",
+    "tags": [
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Nirgal Enterprises": {
+    "type": "corporation",
+    "description": "You start with 30 M€. Increase your energy, plant, and steel production 1 step each. Effect: AWARDS AND MILESTONES ALWAYS COST 0 M€ FOR YOU.",
+    "tags": [
+      "power",
+      "plant",
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 30
+  },
+  "Palladin Shipping": {
+    "type": "corporation",
+    "description": "You start with 36 M€. Gain 5 titanium. Effect: When you play a space event, gain 1 titanium. Action: Spend 2 titanium to raise the temperature 1 step.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 36
+  },
+  "Sagitta Frontier Services": {
+    "type": "corporation",
+    "description": "You start with 31 M€. Increase energy production 1 step and M€ production 2 steps. Draw a card that has no tag. Effect: When you play a card with no tags, including this, gain 4 M€. Effect: When you play a card with EXACTLY 1 TAG, you gain 1 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 31
+  },
+  "EcoTec": {
+    "type": "corporation",
+    "description": "You start with 42 M€. Increase your plant production 1 step. Effect: When you play a bio tag, gain 1 plant or add a microbe to ANY card.",
+    "tags": [
+      "microbe",
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 42
+  },
+  "Spire": {
+    "type": "corporation",
+    "description": "You start with 50 M€. As your first action, draw 4 cards, then discard 3 cards from your hand. Effect: When you play a card with at least 2 tags. including this, add 1 science resource here. Effect: When you pay for a standard project, science resources here may be used as 2 M€ each.",
+    "tags": [
+      "city",
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 50
+  },
+  "Applied Science": {
+    "type": "prelude",
+    "description": "Add 6 science resources here. Action: Remove 1 resource here to either add 1 resource to ANY CARD WITH A RESOURCE or gain 1 standard resource.",
+    "tags": [
+      "wild"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Board of Directors": {
+    "type": "prelude",
+    "description": "Add 4 director resources here. ACTION: DRAW 1 PRELUDE CARD: EITHER DISCARD IT, OR PAY 12 M€ AND REMOVE 1 DIRECTOR RESOURCE HERE TO PLAY IT.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Floating Trade Hub": {
+    "type": "prelude",
+    "description": "X Action: Add 2 floaters to ANY card, or remove any number of floaters here to gain that many of one standard resource.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Focused Organization": {
+    "type": "prelude",
+    "description": "Action: Discard 1 card and spend 1 standard resource to draw 1 card and gain 1 standard resource. Draw 1 card and gain 1 standard resource.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Industrial Complex": {
+    "type": "prelude",
+    "description": "Lose 18 M€. INCREASE ALL YOUR PRODUCTIONS THAT ARE LOWER THAN 1, TO 1.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -18
+  },
+  "Main Belt Asteroids": {
+    "type": "prelude",
+    "description": "Lose 5 M€. 1 VP per 2 asteroids here. Action: Gain 1 asteroid to ANY CARD. Effect: When gaining an asteroid HERE, gain 1 titanium.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": -5
+  },
+  "Nobel Prize": {
+    "type": "prelude",
+    "description": "Gain 5 M€. Draw 2 cards with requirements. 2 VP",
+    "tags": [
+      "wild"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 5
+  },
+  "Preservation Program": {
+    "type": "prelude",
+    "description": "Raise your TR 5 steps. Effect: SKIP THE FIRST TR YOU GAIN IN EACH GENERATION'S ACTION PHASE.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Project Eden": {
+    "type": "prelude",
+    "description": "Place 1 ocean tile, 1 city tile, and 1 greenery tile. Discard 3 cards. -3",
+    "tags": [
+      "city",
+      "plant"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Recession": {
+    "type": "prelude",
+    "description": "EACH OPPONENT loses 5 M€ and decreases their M€ production 1 step. You gain 10 M€.",
+    "tags": [],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 10
+  },
+  "Soil Bacteria": {
+    "type": "prelude",
+    "description": "Draw 2 microbe cards and gain 3 plants. Effect: When playing a plant tag or a microbe tag, including this, gain 1 plant.",
+    "tags": [
+      "microbe"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Space Lanes": {
+    "type": "prelude",
+    "description": "Gain 3 titanium. Effect: When you play a Jovian, Earth, or Venus tag, you pay 2 M€ less for it.",
+    "tags": [
+      "space"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Suitable Infrastructure": {
+    "type": "prelude",
+    "description": "Gain 5 steel. Effect: Once per action you take, gain 2 M€ if you increase any productions.",
+    "tags": [
+      "building"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "Terraforming Deal": {
+    "type": "prelude",
+    "description": "Effect: Each step your TR is raised, you gain 2 M€.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  },
+  "World Government Advisor": {
+    "type": "prelude",
+    "description": "Raise your TR 2 steps. Draw 1 card. Action: RAISE 1 GLOBAL PARAMETER WITHOUT GETTING ANY TR OR OTHER BONUSES.",
+    "tags": [
+      "earth"
+    ],
+    "requirements": "",
+    "cost": 0,
+    "startingMegaCredits": 0
+  }
+}

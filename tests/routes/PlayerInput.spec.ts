@@ -7,7 +7,8 @@ import {OrOptions} from '../../src/server/inputs/OrOptions';
 import {UndoActionOption} from '../../src/server/inputs/UndoActionOption';
 import {SelectOption} from '../../src/server/inputs/SelectOption';
 import {RouteTestScaffolding} from './RouteTestScaffolding';
-import {cast} from '@/common/utils/utils';
+import {cast, toName} from '@/common/utils/utils';
+import {testGame} from '../TestGame';
 import {OrOptionsResponse} from '../../src/common/inputs/InputResponse';
 import {CardName} from '../../src/common/cards/CardName';
 import {Payment} from '../../src/common/inputs/Payment';
@@ -32,6 +33,48 @@ describe('PlayerInput', () => {
     expect(res.statusCode).eq(statusCode.badRequest);
     expect(res.content).eq('Bad request: missing id parameter');
   });
+
+  for (const twoCorpsVariant of [false, true]) {
+    it(`saves a confirmed opening hand while another player is choosing (two corps: ${twoCorpsVariant})`, async () => {
+      const [game, first, second] = testGame(2, {
+        skipInitialCardSelection: false,
+        expansions: {prelude: true, prelude2: true},
+        twoCorpsVariant,
+      });
+      await scaffolding.ctx.gameLoader.add(game);
+      let snapshot = JSON.stringify(game.serialize());
+      scaffolding.ctx.gameLoader.saveGame = async (current) => {
+        await Promise.resolve();
+        expect(res.headersSent).is.false;
+        snapshot = JSON.stringify(current.serialize());
+      };
+
+      const corporation = first.dealtCorporationCards[0].name;
+      const preludes = first.dealtPreludeCards.slice(0, 2).map(toName);
+      const projects = first.dealtProjectCards.slice(0, 1).map(toName);
+      scaffolding.url = '/player/input?id=' + first.id;
+      const post = scaffolding.post(PlayerInput.INSTANCE, res);
+      await Promise.resolve();
+      req.emitString(JSON.stringify({
+        requestId: first.requestId,
+        type: 'initialCards',
+        responses: [[corporation], preludes, projects].map((cards) => ({type: 'card', cards})),
+      }));
+      req.emitter.emit('end');
+      await post;
+      expect(res.statusCode).eq(statusCode.ok);
+
+      const restored = Game.deserialize(JSON.parse(snapshot));
+      const confirmed = restored.getPlayerById(first.id);
+      expect(confirmed.pickedCorporationCard?.name).eq(corporation);
+      expect(confirmed.preludeCardsInHand.map(toName)).deep.eq(preludes);
+      expect(confirmed.cardsInHand.map(toName)).deep.eq(projects);
+      expect(confirmed.getWaitingFor()).is.undefined;
+      const pending = restored.getPlayerById(second.id);
+      expect(pending.getWaitingFor()?.type).eq('initialCards');
+      expect(pending.dealtPreludeCards.map(toName)).deep.eq(second.dealtPreludeCards.map(toName));
+    });
+  }
 
   it('performs undo action', async () => {
     const player = TestPlayer.BLUE.newPlayer({beginner: true});

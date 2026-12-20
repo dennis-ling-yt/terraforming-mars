@@ -1,5 +1,7 @@
 # <a name="README"> Terraforming Mars Open-source
 
+This fork includes [Mars Table for iPhone](mobile/README.md), a local React Native and Expo client for asynchronous games with both Prelude sets.
+
 <div align="center">
   <img src="https://raw.githubusercontent.com/bafolts/terraforming-mars/main/assets/expansion_icons/expansion_icon_corporateEra.png">
   <img src="https://raw.githubusercontent.com/bafolts/terraforming-mars/main/assets/expansion_icons/expansion_icon_venus.png">

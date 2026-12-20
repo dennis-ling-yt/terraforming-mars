@@ -1,0 +1,77 @@
+# Mars Table for iPhone
+
+Local React Native and Expo client based on Terraforming Mars revision [b2783365](https://github.com/dennis-ling-yt/terraforming-mars/tree/b27833656df8b781a9e5010c6b7c7b7594dc2a3b). Mars Table is a working title. The server remains in charge of the rules. The mobile app reads the server’s decisions and submits choices with the current request identifier.
+
+## Run from a fresh checkout
+
+Use Node 26 for both packages, including the engine’s native SQLite dependency. From the repository root, install each lockfile and build the game.
+
+```sh
+npm ci
+npm run build
+cd mobile
+npm ci
+npm run local
+```
+
+Keep that terminal open. The launcher starts the game engine on 127.0.0.1 port 38786 and the account service on port 38787. It saves local games and accounts under the ignored `mobile/.local/` directory. The launcher links the engine’s build and assets folders into this directory so the web client can use the same files. Press Ctrl+C to stop both services. Use test usernames and throwaway passwords. Keep the game engine and the development account service on loopback.
+
+### iOS simulator
+
+With Xcode and CocoaPods installed on a Mac, run these commands in a second terminal from `mobile/`.
+
+```sh
+npx expo prebuild --platform ios --no-install
+(cd ios && pod install)
+```
+
+Use `ios/MarsTable.xcworkspace` and the MarsTable scheme with the Release configuration and an iPhone simulator destination. Use local simulator signing so the app can access Keychain. The default service URL points to the Mac. A physical device needs a reachable HTTPS gateway, device signing and an approved bundle identifier.
+
+### Two-player browser preview
+
+From `mobile/` in another terminal, serve the exported app on the origin allowed by the gateway.
+
+```sh
+npx expo export -p web
+python3 -m http.server 8090 --bind 127.0.0.1 --directory dist
+```
+
+Open http://127.0.0.1:8090 in two tabs. Create a different account in each. On the host account, create a table using the other username. Refresh the second lobby and accept. Both players can make their opening choices separately. After signing out, sign back in to recover your games. Web sessions last only in the open page. The native client uses Expo SecureStore.
+
+## Verification
+
+After building the repository root and installing both packages, run these commands in `mobile/`. The integration tests use temporary databases, synthetic accounts and local listeners. No real alerts are sent.
+
+```sh
+npm run typecheck
+npm test
+npm run test:integration
+```
+
+The restart regression test verifies that the server restores one player's submitted starting cards while another player is still choosing. The two-account test verifies seat ownership, invite acceptance, simulated alert cancellation, rejection of stale choices, a game process restart, account sign-in, activity and both submitted opening hands. The full-game test uses the mobile decision code against the real engine with a limited opening pool and standard projects through scoring. It exercises one strategy. Exhaustive card interactions, later simultaneous research recovery, failed writes, concurrent games, long-term storage and physical-device delivery remain unverified.
+
+## Scope and release blockers
+
+- Tharsis, Corporate Era, both Prelude sets, two to five players, host first and optional later project drafting. No other expansions. The client uses illustrated rows with text summaries, tags and costs for 287 cards. Check complex cards against the source before claiming exact parity. Unsupported prompts display a notice.
+- Username and password are the chosen sign-in method. Passwords are hashed with scrypt and per-account salts. Sessions expire after 30 days. Recovery, deletion, handling unavailable invitees, abuse controls, hosting and backups are pending. Keep the raw engine isolated because its original seat links grant control of players.
+- The iOS client and gateway use direct Apple Push Notification service (APNs). The local launcher always disables delivery. Tests use simulated connections. Actual delivery, receipt on the lock screen and notification routing on a physical phone are unverified. The server polls every 30 seconds and verifies a decision is still pending before sending. The account database and game saves are separate, so a crash during delivery could result in a duplicate alert.
+- The restart fix covers opening choices while another player is choosing. The engine can suppress database write errors. Keep active games safe from the PostgreSQL default purge before any hosted trial.
+- This is a local prototype. Hosting, TestFlight distribution and physical device provisioning are pending. Keep upstream attribution and licensing. Verify applicable rights for names, card content and other assets before distribution.
+
+## Card design system
+
+The palette, typography scale, spacing, card types, six resources and eleven tag icons live in src/design.ts. Space Grotesk Bold is bundled for headings, labels and card names. System text is used for rules and inputs. Orange indicates the primary action. Mint with a checkmark marks a selection. Cost uses a gold M€ label. The muted stock number is signed production per generation. The alert icon on a card indicates requirements in the detail view. Tag names are printed next to icons in that view.
+
+src/UI.tsx supplies shared fields, buttons, switches, icon controls and headers. src/CardRow.tsx is shared by setup, play, hand and player views. The card image and name open the detail sheet without changing the draft. A separate circle selects or deselects. The sheet can change a choice when allowed. The selection limit and server-disabled cards still allow inspection. Confirmation stays separate.
+
+Each compact row includes a short effect from src/effects.ts and the category files it imports. The summaries highlight one or more main effects for comparison. Open the details for conditions, secondary effects and timing. The effects use the exact engine names, including the separate standard project identifiers. The app reads the summary in the accessibility label and allows larger text to wrap. When the deck changes, review the summaries alongside the regenerated descriptions and run `npm test` for coverage and identity checks.
+
+The app includes the generated card data and art. After a change to the engine’s deck, rebuild the engine and run `npm run cards` from `mobile/` to refresh the summaries from `src/genfiles/cards.json` in the repository root. Review the resulting card changes.
+
+scripts/subjects.cjs assigns 215 projects, 22 corporations, 50 Preludes and six standard projects to 23 visual subjects. scripts/art.cjs draws original vector scenes with a deterministic seed based on the card name. Run `npm run art` after changing a scene or mapping. It renders 293 distinct 800 × 400 PNGs plus the header into src/art and generates src/artwork.ts for Metro. The artwork is decorative. The engine determines legal choices. Do not edit the generated files. Run `npm test` to check manifest coverage, duplicate images, dimensions, supported tag names and resources.
+
+## Apple notification configuration
+
+No credentials are included. The direct provider is in server/apns.mjs. The Expo notifications library supplies the native iOS token, permissions and tap listener. The gateway sends the request over HTTP/2 directly to Apple. Each signed-in installation opts in independently. Users may choose one reminder after 12, 24 or 48 hours or turn it off. Quiet hours defer sends from 10 pm until 8 am in the selected time zone. A table can be muted. The payload contains a generic message and a table reference. The client checks membership before opening the game.
+
+The simulator build uses a placeholder bundle identifier. A device build needs an approved identifier and matching push entitlement, a reachable HTTPS endpoint in EXPO_PUBLIC_TABLE_URL and the matching development or production environment. If a distribution profile omits its environment, set EXPO_PUBLIC_APNS_ENVIRONMENT at build time. The gateway entry point in server/index.mjs keeps APNs off unless MARS_ENABLE_APNS equals yes. It requires MARS_APNS_ENVIRONMENT, MARS_APNS_BUNDLE_ID, MARS_APNS_TEAM_ID, MARS_APNS_KEY_ID and MARS_APNS_KEY_PATH pointing to a protected external Apple signing key. Keep all key material outside the workspace and the client bundle. Obtain the device owner's explicit permission before each physical iPhone test.

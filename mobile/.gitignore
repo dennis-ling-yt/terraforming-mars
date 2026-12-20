@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+*.db*
+*.sqlite*
+*.log
+.env*
+
+.local/
+*.p8
+*.p12
+*.mobileprovision

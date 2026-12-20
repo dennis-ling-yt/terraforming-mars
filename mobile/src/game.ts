@@ -1,0 +1,422 @@
+// A small, dependency-free boundary for the uploaded server's guest protocol.
+// Only the gateway needs the guest URLs. A seat ID grants control of that seat.
+export type Seat = {id: string; name: string; color: string};
+export type CreatedGame = {
+  id: string;
+  name: string;
+  players: Seat[];
+  spectatorId: string;
+  phase: string;
+  activePlayer: string;
+  expectedPurgeTimeMs: number;
+  gameOptions: GameOptions;
+};
+export type Units = Record<'megacredits' | 'steel' | 'titanium' | 'plants' | 'energy' | 'heat', number>;
+export type Payment = ReturnType<typeof emptyPayment>;
+
+// The server requires every payment key, even those for disabled expansions.
+export function emptyPayment() {
+  return {
+    megacredits: 0,
+    steel: 0,
+    titanium: 0,
+    heat: 0,
+    plants: 0,
+    microbes: 0,
+    floaters: 0,
+    lunaArchivesScience: 0,
+    spireScience: 0,
+    seeds: 0,
+    auroraiData: 0,
+    graphene: 0,
+    kuiperAsteroids: 0,
+  };
+}
+
+export type Card = {
+  name: string;
+  calculatedCost?: number;
+  resources?: number;
+  isDisabled?: boolean;
+  warnings?: string[];
+  reserveUnits?: Units;
+  standardProjectCanPayWith?: Partial<Record<keyof Payment, boolean>>;
+};
+
+export type Message = {message: string; data: {type: number; value: string | number | string[]}[]};
+export function messageText(msg?: Message | string): string {
+  if (typeof msg === 'string') return msg;
+  if (!msg) return '';
+  return msg.message.replace(/\$\{(\d+)\}/g, (token, index) => {
+    const value = msg.data[Number(index)]?.value;
+    return Array.isArray(value) ? value.join(', ') : String(value ?? token);
+  });
+}
+
+export type Prompt = {
+  type: string;
+  title: string | Message;
+  buttonLabel: string;
+  warning?: string | Message;
+  warnings?: string[];
+  optional?: boolean;
+  options?: Prompt[];
+  initialIdx?: number;
+  cards?: Card[];
+  min?: number;
+  max?: number;
+  maxByDefault?: boolean;
+  spaces?: string[];
+  players?: string[];
+  amount?: number;
+  include?: (keyof Units)[];
+  count?: number;
+  paymentOptions?: Partial<Record<keyof Payment | 'lunaTradeFederationTitanium', boolean>>;
+  reserveUnits?: Units;
+  payProduction?: {cost: number; units: Units};
+  microbes?: number;
+  floaters?: number;
+  spireScience?: number;
+  selectBlueCardAction?: boolean;
+};
+
+export type Action = {type: string; [key: string]: unknown};
+export type InputResponse = Action;
+
+export type PublicPlayer = Units & {
+  id?: string;
+  name: string;
+  color: string;
+  isActive: boolean;
+  needsToDraft?: boolean;
+  needsToResearch?: boolean;
+  actionsTakenThisRound: number;
+  cardsInHandNbr: number;
+  cardCost: number;
+  steelValue: number;
+  titaniumValue: number;
+  megacreditProduction: number;
+  steelProduction: number;
+  titaniumProduction: number;
+  plantProduction: number;
+  energyProduction: number;
+  heatProduction: number;
+  tableau: Card[];
+  terraformRating: number;
+  lastCardPlayed?: string;
+  tags: Record<string, number>;
+  victoryPointsBreakdown: Record<
+    'total' | 'terraformRating' | 'milestones' | 'awards' | 'greenery' | 'city' | 'victoryPoints',
+    number
+  >;
+};
+
+export type Space = {
+  id: string;
+  a9?: string;
+  spaceType: string;
+  bonus: number[];
+  color?: string;
+  tileType?: number;
+  highlight?: 'noctis' | 'volcanic';
+};
+type Goal = {
+  name: string;
+  playerName?: string;
+  color?: string;
+  scores: {color: string; score: number; claimable?: boolean}[];
+};
+type GameOptions = {
+  boardName: string;
+  expansions: Record<string, boolean>;
+  draftVariant: boolean;
+  initialDraftVariant: boolean;
+  preludeDraftVariant: boolean;
+  startingCorporations: number;
+  startingPreludes: number;
+  showVP: string;
+};
+export type Game = {
+  name: string;
+  phase: string;
+  generation: number;
+  step: number;
+  expectedPurgeTimeMs: number;
+  gameOptions: GameOptions;
+  spectatorId: string;
+  passedPlayers: string[];
+  temperature: number;
+  oceans: number;
+  oxygenLevel: number;
+  spaces: Space[];
+  awards: Goal[];
+  milestones: Goal[];
+  deckSize: number;
+  discardPileSize: number;
+};
+export type PlayerView = {
+  id: string;
+  color: string;
+  requestId?: string;
+  game: Game;
+  players: PublicPlayer[];
+  thisPlayer: PublicPlayer;
+  waitingFor?: Prompt;
+  dealtCorporationCards: Card[];
+  dealtPreludeCards: Card[];
+  dealtProjectCards: Card[];
+  cardsInHand: Card[];
+  preludeCardsInHand: Card[];
+  draftedCards: Card[];
+  pickedCorporationCard: Card[];
+};
+
+export class GameError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'GameError';
+    this.status = status;
+  }
+}
+
+export class StaleTurnError extends GameError {
+  constructor() {
+    super(409, 'The turn has changed. Refresh the game before you play.');
+    this.name = 'StaleTurnError';
+  }
+}
+
+// Mirror NewGameConfig. The server reads players[].first to set the first seat.
+// Drafting applies to research in later generations only.
+export function gameConfig(names: readonly string[], draft = false) {
+  const colors = ['red', 'green', 'yellow', 'blue', 'black'];
+  if (!Array.isArray(names) || names.length < 2 || names.length > colors.length) {
+    throw new GameError(400, 'Choose two to five players.');
+  }
+  if (typeof draft !== 'boolean') throw new GameError(400, 'Choose whether to draft.');
+  const players = names.map((raw, index) => {
+    const name = typeof raw === 'string' ? raw.trim() : '';
+    if (!name || name.length > 20) {
+      throw new GameError(400, 'Use 1 to 20 characters per player name.');
+    }
+    return {name, color: colors[index]!, beginner: false, handicap: 0, first: index === 0};
+  });
+  if (new Set(players.map((p) => p.name.toLowerCase())).size !== players.length) {
+    throw new GameError(400, 'Use a different name for each player.');
+  }
+  return {
+    players,
+    boards: ['Tharsis'],
+    randomFirstPlayer: false,
+    seed: Math.random(),
+    expansions: {
+      corpera: true,
+      prelude: true,
+      prelude2: true,
+      promo: false,
+      venus: false,
+      colonies: false,
+      turmoil: false,
+      community: false,
+      ares: false,
+      moon: false,
+      pathfinders: false,
+      ceo: false,
+      starwars: false,
+      underworld: false,
+      deltaProject: false,
+      extras: false,
+    },
+    startingCorporations: 2,
+    startingPreludes: 4,
+    startingCeos: 3,
+    draftVariant: draft,
+    initialDraft: false,
+    preludeDraftVariant: false,
+    ceosDraftVariant: false,
+    undoOption: false,
+    showTimers: false,
+    fastModeOption: false,
+    showVP: 'yours',
+    shuffleMapOption: false,
+    randomMA: 'No randomization',
+    modularMA: false,
+    includeFanMA: false,
+    solarPhaseOption: false,
+    soloTR: false,
+    twoCorpsVariant: false,
+    aresExtremeVariant: false,
+    politicalAgendasExtension: 'Standard',
+    removeNegativeGlobalEventsOption: false,
+    requiresMoonTrackCompletion: false,
+    requiresVenusTrackCompletion: false,
+    moonStandardProjectVariant: false,
+    moonStandardProjectVariant1: false,
+    altVenusBoard: false,
+    customCorporationsList: [],
+    customColoniesList: [],
+    customPreludes: [],
+    customCeos: [],
+    bannedCards: [],
+    includedCards: [],
+  };
+}
+
+// SelectInitialCards.process consumes these responses in positional order.
+export function initialChoice(
+  corporation: string,
+  preludes: readonly string[],
+  projects: readonly string[],
+) {
+  const choices = [[corporation], [...preludes], [...projects]];
+  if (
+    preludes.length !== 2 ||
+    projects.length > 10 ||
+    choices.some((group) => group.some((name) => !name.trim()) || new Set(group).size !== group.length)
+  ) {
+    throw new GameError(400, 'Choose a corporation, two different preludes, and up to ten projects.');
+  }
+  return {type: 'initialCards', responses: choices.map((cards) => ({type: 'card', cards}))};
+}
+
+export function normalizeServer(server: string): string {
+  let url: URL;
+  try {
+    url = new URL(server.trim());
+  } catch {
+    throw new GameError(400, 'Enter the full server URL.');
+  }
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    !url.hostname ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new GameError(400, 'Use an HTTP or HTTPS server URL without credentials, query, or fragment.');
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
+function seatQuery(id: string) {
+  if (!/^p[a-zA-Z0-9]+$/.test(id)) throw new GameError(400, 'Invalid player link.');
+  return '?id=' + encodeURIComponent(id);
+}
+
+export function playerUrl(server: string, id: string) {
+  return normalizeServer(server) + '/player' + seatQuery(id);
+}
+
+function record(data: unknown): data is Record<string, unknown> {
+  return typeof data === 'object' && data !== null && !Array.isArray(data);
+}
+
+function serverError(status: number, body: unknown) {
+  if (status === 400 && record(body)) {
+    if (body.id === '#invalid-request-id') return new StaleTurnError();
+    if (body.id === '#responding-too-quickly') return new GameError(429, 'Wait a moment and try again.');
+    if (body.message === 'Too many cards selected')
+      return new GameError(400, 'Choose fewer projects to fit your starting budget.');
+  }
+  if (status === 401 || status === 403)
+    return new GameError(status, 'This game requires a different account or seat.');
+  if (status === 404) return new GameError(404, 'Game or player not found. Check your invitation.');
+  if (status === 429) return new GameError(429, 'The server is busy. Please wait before trying again.');
+  if (status === 400)
+    return new GameError(400, 'The server rejected this choice. Refresh and check your selection.');
+  return new GameError(
+    502,
+    'The game server could not complete the request. Refresh before trying again.',
+  );
+}
+
+function invalidData() {
+  return new GameError(502, 'Unexpected game data. Check the game server and refresh.');
+}
+
+// Never retry a mutation automatically. A lost reply may mean the turn already advanced.
+async function request(url: string, body?: object): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      method: body ? 'POST' : 'GET',
+      headers: body ? {'Content-Type': 'application/json'} : {'Cache-Control': 'no-cache'},
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'omit',
+      redirect: 'error',
+    });
+    const data: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) throw serverError(response.status, data);
+    if (!record(data)) throw invalidData();
+    return data;
+  } catch (error) {
+    if (error instanceof GameError) throw error;
+    throw new GameError(502, 'Could not reach the game server. Check your connection and refresh.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createGame(
+  server: string,
+  names: readonly string[],
+  draft = false,
+): Promise<CreatedGame> {
+  const config = gameConfig(names, draft);
+  const data = await request(normalizeServer(server) + '/api/creategame', config);
+  // Never assign invites by index unless the response preserves the expected seats.
+  if (
+    !record(data) ||
+    typeof data.id !== 'string' ||
+    typeof data.spectatorId !== 'string' ||
+    !Array.isArray(data.players) ||
+    data.players.length !== config.players.length ||
+    !data.players.every(
+      (seat, i) =>
+        record(seat) &&
+        typeof seat.id === 'string' &&
+        /^p[a-zA-Z0-9]+$/.test(seat.id) &&
+        seat.name === config.players[i]!.name &&
+        seat.color === config.players[i]!.color,
+    ) ||
+    new Set(data.players.map((seat) => seat.id)).size !== config.players.length
+  ) {
+    throw invalidData();
+  }
+  return data as CreatedGame;
+}
+
+function privateView(data: unknown, id: string): PlayerView {
+  if (
+    !record(data) ||
+    data.id !== id ||
+    !record(data.thisPlayer) ||
+    !record(data.game) ||
+    data.color !== data.thisPlayer.color ||
+    !Array.isArray(data.players) ||
+    !Array.isArray(data.game.spaces) ||
+    !Array.isArray(data.cardsInHand) ||
+    !Array.isArray(data.dealtCorporationCards) ||
+    !Array.isArray(data.dealtPreludeCards) ||
+    !Array.isArray(data.dealtProjectCards) ||
+    !Array.isArray(data.preludeCardsInHand) ||
+    (data.waitingFor !== undefined && (!record(data.waitingFor) || typeof data.requestId !== 'string'))
+  ) {
+    throw invalidData();
+  }
+  return data as PlayerView;
+}
+
+export async function getPlayer(server: string, id: string): Promise<PlayerView> {
+  return privateView(await request(normalizeServer(server) + '/api/player' + seatQuery(id)), id);
+}
+
+export async function submit(server: string, view: PlayerView, response: Action): Promise<PlayerView> {
+  if (!view.waitingFor || !view.requestId) throw new StaleTurnError();
+  const url = normalizeServer(server) + '/player/input' + seatQuery(view.id);
+  return privateView(await request(url, {...response, requestId: view.requestId}), view.id);
+}

@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Mars Table",
+    "slug": "mars-table",
+    "scheme": "marstable",
+    "version": "0.1.0",
+    "userInterfaceStyle": "dark",
+    "platforms": ["ios", "android", "web"],
+    "ios": {"supportsTablet": false, "bundleIdentifier": "dev.local.marstable"},
+    "plugins": ["expo-secure-store", "expo-font", "expo-notifications"]
+  }
+}

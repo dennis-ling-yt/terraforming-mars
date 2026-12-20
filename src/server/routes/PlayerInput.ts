@@ -103,6 +103,11 @@ export class PlayerInput extends Handler {
         await this.performUndo(req, res, ctx, player);
       } else {
         player.process(entity);
+        // The first action saves the completed setup. Until then, a friend may
+        // spend days choosing, so save each confirmed hand before replying.
+        if (entity.type === 'initialCards' && player.game.players.some((p) => p.getWaitingFor()?.type === 'initialCards')) {
+          await ctx.gameLoader.saveGame(player.game);
+        }
         responses.writeJson(res, Server.getPlayerModel(player));
       }
     } catch (e) {

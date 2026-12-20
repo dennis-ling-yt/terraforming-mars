@@ -1,6 +1,7 @@
 .github
 .dockerignore
 Dockerfile
+mobile/
 *.md
 .nvmrc
 LICENSE
