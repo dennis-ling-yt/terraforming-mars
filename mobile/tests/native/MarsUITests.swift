@@ -60,7 +60,10 @@ final class MarsUITests: XCTestCase {
         add(shot)
     }
 
-    private func register(_ name: String) {
+    // Each XCTest uses its own disposable account. Keep its password only for this test.
+    private let disposablePassword = String((0..<20).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! })
+
+    private func authenticate(_ name: String) {
         let username = find("field.Username")
         username.tap()
         let value = username.value as? String ?? ""
@@ -74,13 +77,18 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(username.value as? String == name, "Unexpected QA username")
         let password = find("auth.password")
         password.tap()
-        // Let the secure field take focus before sending input. Verify the form
-        // enables submission before asking the keyboard to submit.
+        // The signup keyboard can consume this first keystroke to open the
+        // strong password sheet. The sign-in keyboard inserts it instead.
         password.typeText("a")
         if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
             app.buttons["xmark"].tap()
         }
-        password.typeText(String((0..<20).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! }))
+        // Delete the focus keystroke if it landed, then enter the complete
+        // disposable password in both modes. Never log the field contents.
+        password.typeText(XCUIKeyboardKey.delete.rawValue)
+        password.typeText(disposablePassword)
+        XCTAssertTrue((password.value as? String)?.count == disposablePassword.count,
+                      "Unexpected secure field length")
         let submit = find("auth.submit")
         XCTAssertTrue(submit.isEnabled || submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         password.typeText("\n")
@@ -137,7 +145,7 @@ final class MarsUITests: XCTestCase {
         let state = try progress()
         if !control("lobby.create").waitForExistence(timeout: 2) {
             if control("Create a new account").exists { tap("Create a new account") }
-            register(seat == 0 ? "sol" : "luna")
+            authenticate(seat == 0 ? "sol" : "luna")
         }
         if state.status == "register" && seat == 0 {
             _ = try until("second account", seconds: 110) { $0.users == 2 }
@@ -249,7 +257,28 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
-    private func projects(_ seat: Int) throws {
+    private func signBackIn(_ seat: Int, revision: Int) throws {
+        let message = seat == 0 ? "Your session expired. Sign in again to continue." : "Sign in again to continue."
+        let alert = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", message))
+        XCTAssertTrue(alert.firstMatch.waitForExistence(timeout: 10), "Missing session expiration notice")
+        XCTAssertEqual(find("auth.submit").label, "Sign in")
+        XCTAssertFalse(control("turn.submit").exists)
+        capture("Expired session")
+        let name = seat == 0 ? "sol" : "luna"
+        authenticate(name)
+        tap("Settings")
+        find("@" + name)
+        capture("Restored preferences")
+        tap("Back to games")
+        tap("lobby.open")
+        find("game.phase")
+        find("turn.submit")
+        let resumed = try progress()
+        XCTAssertEqual(resumed.revision, revision)
+        XCTAssertEqual(resumed.seat, seat)
+    }
+
+    private func projects(_ seat: Int, returning: Bool = false) throws {
         continueAfterFailure = false
         try lobby(seat, title: "Orbital exchange")
         var previous = -1
@@ -266,13 +295,22 @@ final class MarsUITests: XCTestCase {
             }
             let revision = try XCTUnwrap(state.revision)
             print("Seat \(seat), decision \(revision), project scenario")
-            if !control("turn.submit").exists { tap("Refresh") }
+            if returning && revision == 9 {
+                tap("Refresh")
+                try signBackIn(seat, revision: revision)
+            } else if !control("turn.submit").exists {
+                tap("Refresh")
+            }
             find("turn.submit")
             // A cold launch during Asteroid must return to the target choice.
             if revision == 7 {
                 app.terminate()
                 app.launch()
-                tap("lobby.open")
+                if returning {
+                    try signBackIn(seat, revision: revision)
+                } else {
+                    tap("lobby.open")
+                }
                 find("Asteroid")
                 find("Remove 2 plants from luna")
                 capture("Asteroid target after relaunch")
@@ -401,6 +439,9 @@ final class MarsUITests: XCTestCase {
     func testDirectorsHost() throws { try directors(0) }
     func testDirectorsGuest() throws { try directors(1) }
 
+    func testReturningHost() throws { try projects(0, returning: true) }
+    func testReturningGuest() throws { try projects(1, returning: true) }
+
     func testProjectsHost() throws { try projects(0) }
     func testProjectsGuest() throws { try projects(1) }
     #endif
@@ -411,7 +452,7 @@ final class MarsUITests: XCTestCase {
         continueAfterFailure = false
         app.activate()
         // Attaching to a running app can preserve a partially filled signup.
-        // Switching modes clears the password. register replaces the username.
+        // Switching modes clears the password. authenticate replaces the username.
         #if targetEnvironment(simulator)
         if control("Create a new account").waitForExistence(timeout: 2) { tap("Create a new account") }
         tap("field.Username")
@@ -421,7 +462,7 @@ final class MarsUITests: XCTestCase {
         if control("Sign in instead").waitForExistence(timeout: 3) { tap("Sign in instead") }
         tap("Create a new account")
         XCTAssertFalse(find("auth.submit").isEnabled)
-        register("sol")
+        authenticate("sol")
         invite()
         tap("lobby.open")
         find("game.phase")

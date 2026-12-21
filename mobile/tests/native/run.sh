@@ -4,9 +4,10 @@ set -euo pipefail
 case "${1:-full}" in
   full) scenario='' ;;
   projects) scenario='Projects' ;;
+  returning) scenario='Returning' ;;
   compact) scenario='Projects' ;;
   directors) scenario='Directors' ;;
-  *) echo 'Select full, projects, compact or directors' >&2; exit 1 ;;
+  *) echo 'Select full, projects, returning, compact or directors' >&2; exit 1 ;;
 esac
 compact=no
 if [[ "${1:-}" == compact ]]; then
@@ -50,7 +51,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-node tests/native/service.mjs > "$run/service.log" 2>&1 &
+node tests/native/service.mjs "$scenario" > "$run/service.log" 2>&1 &
 service=$!
 for i in {1..60}; do
   if grep -q 'QA service ready' "$run/service.log"; then break; fi

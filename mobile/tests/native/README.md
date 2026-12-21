@@ -29,6 +29,17 @@ amounts and checks both players' resources at each handoff.
 - Target the host with Hired Raiders, earn the Terraforming Deal bonus on two
   TR, then use Space Elevator's action to exchange one steel for 5 M€.
 
+Run `npm run test:native -- returning` to play the same 13 decisions across a
+simulated 31-day break. Only this scenario advances the local service clock.
+Both 30-day sessions expire after the Asteroid payment, before target selection.
+The host relaunches the app and the guest taps Refresh when play reaches them.
+Each must see the sign-in notice, sign back in with the original disposable
+account, and reopen the table at the same decision. The suite checks the acting
+player, move number, balances and each account's reminder interval. The
+“Restored preferences” screenshots show the host's 12-hour reminder and the
+guest's 24-hour reminder for visual review.
+This scenario uses simulated alerts and does not contact Apple.
+
 Run `npm run test:native -- compact` for the same project sequence on a third-generation iPhone SE host and iPhone 15 Pro guest. Both simulators use the largest standard Dynamic Type size. The test checks the accessible remaining balance, keeps the cash total on screen above the submit button and verifies that the button is reachable. It creates its own temporary simulators so existing simulator settings stay unchanged.
 
 Run `npm test` in `mobile/cloudflare` for the same deal with five lost move
