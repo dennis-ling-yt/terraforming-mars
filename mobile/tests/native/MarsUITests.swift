@@ -95,7 +95,10 @@ final class MarsUITests: XCTestCase {
     }
 
     private func invite(_ title: String = "First landing") {
+        capture("Lobby before settings")
         tap("Settings")
+        capture("After tapping settings")
+        find("Preferences")
         find("reminder.12")
         tap("reminder.12")
         capture("Reminder settings")
@@ -224,6 +227,15 @@ final class MarsUITests: XCTestCase {
         button.tap()
     }
 
+    private func checkPayment(_ label: String, remaining: String) {
+        let cash = find(label)
+        let submit = find("turn.submit")
+        XCTAssertEqual(cash.value as? String, remaining)
+        XCTAssertTrue(app.frame.contains(cash.frame), "Cash total is off screen")
+        XCTAssertLessThanOrEqual(cash.frame.maxY, submit.frame.minY)
+        XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
+    }
+
     private func projects(_ seat: Int) throws {
         continueAfterFailure = false
         try lobby(seat, title: "Orbital exchange")
@@ -278,6 +290,7 @@ final class MarsUITests: XCTestCase {
                 tap("Back to games")
                 tap("lobby.open")
                 find("From your balance · 9 of 33 M€")
+                checkPayment("From your balance · 9 of 33 M€", remaining: "24 M€ left")
                 capture("Restored Asteroid payment")
             case 7:
                 XCTAssertEqual(find("turn.submit").label, "Remove 2 plants from luna")
@@ -297,6 +310,7 @@ final class MarsUITests: XCTestCase {
                 tap("tab.2")
                 tap("tab.0")
                 find("From your balance · 21 of 24 M€")
+                checkPayment("From your balance · 21 of 24 M€", remaining: "3 M€ left")
                 capture("Space Elevator payment")
             case 10:
                 find("Hired Raiders")

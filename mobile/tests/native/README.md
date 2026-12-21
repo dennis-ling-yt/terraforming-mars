@@ -29,6 +29,8 @@ amounts and checks both players' resources at each handoff.
 - Target the host with Hired Raiders, earn the Terraforming Deal bonus on two
   TR, then use Space Elevator's action to exchange one steel for 5 M€.
 
+Run `npm run test:native -- compact` for the same project sequence on a third-generation iPhone SE host and iPhone 15 Pro guest. Both simulators use the largest standard Dynamic Type size. The test checks the accessible remaining balance, keeps the cash total on screen above the submit button and verifies that the button is reachable. It creates its own temporary simulators so existing simulator settings stay unchanged.
+
 Run `npm test` in `mobile/cloudflare` for the same deal with five lost move
 replies and Worker restarts. Another case submits competing payment choices
 from two signed-in clients and checks that only one payment takes effect.

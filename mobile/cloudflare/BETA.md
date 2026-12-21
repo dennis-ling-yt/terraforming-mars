@@ -26,6 +26,8 @@ node build-beta.mjs
 wrangler deploy --config wrangler.beta.jsonc --no-bundle --dry-run
 ```
 
+Run `node check-beta.mjs` from `mobile/cloudflare` to check the deployed release on demand. It sends one public GET to `/health` with a ten-second timeout. A failed HTTP request, unexpected service or release, or missing no-store policy exits unsuccessfully. This check covers public reachability and release identity only. Use the multiplayer suite for storage and gameplay checks and a separately approved device run for real notification delivery.
+
 The beta bundle lives under mobile/.local/beta. Set EXPO_PUBLIC_MARS_BETA=1 and EXPO_PUBLIC_TABLE_URL to the HTTPS Worker origin when building the client. Only the local workerd configuration binds MARS_LOCAL to pilot. Never enable that binding in a hosted deployment. The browser preview origin is http://127.0.0.1:8090.
 
 A release must preserve the existing Directory and Table bindings and migration history. Set MARS_RELEASE to a fresh release identifier. Verify the intended account and live version before deploying. Check GET /health and recover a two-seat test game across releases. Do not replace the directory or reset the Durable Objects to work around a compatibility error.

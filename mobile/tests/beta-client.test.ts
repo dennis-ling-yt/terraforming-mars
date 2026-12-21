@@ -63,3 +63,45 @@ test('friends can say a four- or five-letter invite word without spelling out ca
     assert.equal(normalizeInvite(invalid), '');
   }
 });
+
+test('an interrupted move tells the player to refresh and never auto-submits twice', async t => {
+  const service = await client('https://table.example.invalid', '1');
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (path === '/move') return new Response('{"waitingFor":', {status: 200});
+    return Response.json({requestId: 'next'});
+  });
+  await assert.rejects(service.request('', '/move', {requestId: 'first'}), /Refresh before repeating a move/);
+  assert.deepEqual(calls, ['/move']);
+  assert.deepEqual(await service.request('', '/view'), {requestId: 'next'});
+  assert.deepEqual(calls, ['/move', '/view']);
+});
+
+test('timed out moves cancel the pending request and a stale retry preserves the conflict status', async t => {
+  const service = await client('https://table.example.invalid', '1');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let attempts = 0;
+  let aborted = false;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (++attempts === 1) {
+      return new Promise((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('Interrupted'));
+        });
+      });
+    }
+    return Response.json({message: 'This turn has changed. Refresh to continue.'}, {status: 409});
+  });
+  const action = {requestId: 'old'};
+  const pending = service.request('', '/move', action);
+  t.mock.timers.tick(25000);
+  await assert.rejects(pending, /Refresh before repeating a move/);
+  assert.equal(aborted, true);
+  assert.equal(attempts, 1);
+  await assert.rejects(service.request('', '/move', action),
+    e => e instanceof service.RequestFailure && e.status === 409 && e.message.includes('Refresh'));
+  assert.equal(attempts, 2);
+});

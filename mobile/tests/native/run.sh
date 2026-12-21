@@ -4,8 +4,17 @@ set -euo pipefail
 case "${1:-full}" in
   full) scenario='' ;;
   projects) scenario='Projects' ;;
-  *) echo 'Select full or projects' >&2; exit 1 ;;
+  compact) scenario='Projects' ;;
+  *) echo 'Select full, projects or compact' >&2; exit 1 ;;
 esac
+compact=no
+if [[ "${1:-}" == compact ]]; then
+  compact=yes
+  if [[ -n "${MARS_QA_HOST:-}" || -n "${MARS_QA_GUEST:-}" ]]; then
+    echo 'Compact checks require new temporary simulators.' >&2
+    exit 1
+  fi
+fi
 umask 077
 cd "$(dirname "$0")/../.."
 export EXPO_NO_TELEMETRY=1 CI=1 NODE_ENV=production EXPO_PUBLIC_MARS_BETA=0
@@ -56,11 +65,19 @@ if [[ -n "${MARS_QA_HOST:-}" && -n "${MARS_QA_GUEST:-}" ]]; then
   xcrun simctl list devices | grep -F "Mars QA Host ($host) (Booted)" > /dev/null
   xcrun simctl list devices | grep -F "Mars QA Guest ($guest) (Booted)" > /dev/null
 else
-  host=$(xcrun simctl create 'Mars QA Host' com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "${IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}")
+  model=com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro
+  if [[ $compact == yes ]]; then model=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; fi
+  host=$(xcrun simctl create 'Mars QA Host' "$model" "${IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}")
   guest=$(xcrun simctl create 'Mars QA Guest' com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "${IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}")
   for sim in "$host" "$guest"; do xcrun simctl boot "$sim"; done
 fi
 for sim in "$host" "$guest"; do xcrun simctl bootstatus "$sim" >> "$run/boot.log"; done
+if [[ $compact == yes ]]; then
+  for sim in "$host" "$guest"; do
+    xcrun simctl ui "$sim" content_size extra-extra-extra-large
+    xcrun simctl ui "$sim" content_size | grep -Fx 'extra-extra-extra-large'
+  done
+fi
 play() {
   exec xcodebuild test-without-building -xctestrun "${spec[0]}" \
     -destination "platform=iOS Simulator,id=$2" -parallel-testing-enabled NO -collect-test-diagnostics never \
