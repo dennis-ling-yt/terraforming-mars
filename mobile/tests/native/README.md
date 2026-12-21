@@ -108,6 +108,12 @@ use the same helper with `--approved-device <device-udid>` instead of
 XCTest result and the partner's verified opening message. Stop the partner on
 success or failure. It also shuts down automatically after 15 minutes.
 
+## Physical notification recovery
+
+The [device alert runbook](device-alerts.md) covers a separate development
+build, the local rehearsal, and a supervised lock-screen check using Apple's
+sandbox. Preparing the scripts grants no permission to execute them.
+
 ## Investigating a failure
 
 The runner prints the result directory under `mobile/.local/native`. Open Host.xcresult and Guest.xcresult in Xcode. The logs identify the seat, generation, decision number and prompt. Check the recording and the other seat's log before classifying a stalled request. The suite intentionally fails if a move does not advance the revision. A new run starts a fresh game.

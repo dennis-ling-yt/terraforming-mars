@@ -2,19 +2,25 @@
 require 'xcodeproj'
 Dir.chdir(File.expand_path('../../ios', __dir__))
 device = ENV['MARS_QA_DEVICE_BUILD'] == '1'
+alerts = ENV['MARS_QA_DEVICE_ALERTS'] == '1'
+abort 'Device alerts require the physical QA target' if alerts && !device
 platform = device ? 'iphoneos' : 'iphonesimulator'
-name = device ? 'MarsDeviceQA' : 'MarsQA'
+name = alerts ? 'MarsAlertsQA' : (device ? 'MarsDeviceQA' : 'MarsQA')
 qa = name + '.xcodeproj'
 project = Xcodeproj::Project.open('MarsTable.xcodeproj')
 app = project.targets.find { |t| t.name == 'MarsTable' } or abort 'Run Expo iOS prebuild first'
 info = Xcodeproj::Plist.read_from_path('MarsTable/Info.plist')
-info['CFBundleDisplayName'] = 'Mars QA'
+info['CFBundleDisplayName'] = alerts ? 'Mars Alerts QA' : 'Mars QA'
 info.delete('CFBundleURLTypes')
 info['NSLocalNetworkUsageDescription'] = 'Play a temporary test game on your Mac over Wi-Fi.' if device
 Xcodeproj::Plist.write_to_path(info, name + '-Info.plist')
+if alerts
+  Xcodeproj::Plist.write_to_path({'aps-environment' => 'development'}, name + '.entitlements')
+end
 app.build_configurations.each do |c|
   c.build_settings['INFOPLIST_FILE'] = name + '-Info.plist'
   c.build_settings.delete('CODE_SIGN_ENTITLEMENTS')
+  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = name + '.entitlements' if alerts
   c.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
   c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.dennisling.marstable.qa'
   c.build_settings['SUPPORTED_PLATFORMS'] = platform

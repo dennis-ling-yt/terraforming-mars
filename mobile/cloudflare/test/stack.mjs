@@ -15,7 +15,7 @@ async function availablePort() {
   return port;
 }
 
-export async function startPilot({port, entry, inviteHash} = {}) {
+export async function startPilot({port, entry, inviteHash, qaDelivery} = {}) {
   port ??= await availablePort();
   const url = 'http://127.0.0.1:' + port;
   const dir = await mkdtemp(join(tmpdir(), 'mars-pilot-'));
@@ -51,11 +51,21 @@ export async function startPilot({port, entry, inviteHash} = {}) {
   }
   async function close() {
     await stop();
+    if (qaDelivery?.listening) {
+      const closed = once(qaDelivery, 'close');
+      qaDelivery.close();
+      qaDelivery.closeAllConnections();
+      await closed;
+    }
     await rm(dir, {recursive: true, force: true});
   }
   try {
     await bundle(dir, entry);
-    await configure(dir, port, undefined, inviteHash);
+    if (qaDelivery) {
+      qaDelivery.listen(join(dir, 'delivery.sock'));
+      await once(qaDelivery, 'listening');
+    }
+    await configure(dir, port, undefined, inviteHash, !!qaDelivery);
     await start();
   } catch (e) {
     await close();

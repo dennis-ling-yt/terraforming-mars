@@ -45,10 +45,11 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
   });
 }
 
-export async function configure(dest, port = 38789, testStep, inviteHash) {
+export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false) {
   if (inviteHash !== undefined && !/^[a-f0-9]{64}$/.test(inviteHash)) throw Error("Expected a test digest");
   if (testStep && !['prepare','verify'].includes(testStep)) throw Error('Unknown test stage');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid loopback port');
+  if (qaDelivery && (!inviteHash || testStep)) throw Error('Expected isolated beta QA service');
   await mkdir(resolve(dest, 'data'), {recursive: true, mode: 0o700});
   await writeFile(resolve(dest, 'local.capnp'), `using Workerd = import "/workerd/workerd.capnp";
 const local :Workerd.Config = (
@@ -62,12 +63,14 @@ const local :Workerd.Config = (
       ],
       durableObjectStorage = (localDisk = "disk"),
       bindings = [
+        ${qaDelivery ? '(name = "QA_DELIVERY", service = "qa-delivery"),' : ''}
         ${inviteHash ? '(name = "MARS_INVITE_HASH", text = "' + inviteHash + '"),' : '(name = "MARS_LOCAL", text = "pilot"),'}
         ${testStep ? '(name = "STEP", text = "' + testStep + '"),' : ''}
         (name = "DIRECTORY", durableObjectNamespace = (className = "Directory")),
         (name = "TABLE", durableObjectNamespace = (className = "Table"))
       ]
     )),
+    ${qaDelivery ? '(name = "qa-delivery", external = (address = "unix:delivery.sock", http = ())),' : ''}
     (name = "disk", disk = (path = "data", writable = true))
   ],
   sockets = [${testStep ? '' : '(name = "http", address = "127.0.0.1:' + port + '", http = (), service = "mars")'}]
