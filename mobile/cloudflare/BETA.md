@@ -9,6 +9,8 @@ The signed iPhone app, iOS Simulator app and local Expo preview use the same hos
 3. Once everyone has registered, create a table and invite the other players by username. Each player can refresh and accept their seat. Reopening the app refreshes the lobby. The web preview keeps the session in memory and requires a new login on reload. iOS uses SecureStore. Server sessions expire after 30 days.
 4. On an iPhone using TestFlight or a signed development build, open Settings, enable Turn notifications and tap Allow. Choose one reminder after 12, 24 or 48 hours, or turn reminders off. Quiet hours defer alerts from 10 pm until 8 am local time. You can mute individual games. Use Refresh to check for turns at any time. The Mac can be off while games are waiting.
 
+With the updated iOS client, an active notification setting is remembered on this iPhone for the last opted-in account. After session expiration, signing in again with the same username restores alerts if iOS still permits them. A temporary registration failure retries on the next foreground event. Recovery preserves existing quiet hours and reminders. Signing out deliberately or turning off alerts clears recovery. Older clients that never recorded an opt-in need to enable alerts in Settings once if their session has already expired.
+
 ## Change the invite word
 
 The word is easy to guess. Anyone who learns it can create an account. Joining a private game still requires an invitation to that username.
@@ -33,6 +35,17 @@ The beta bundle lives under mobile/.local/beta. Set EXPO_PUBLIC_MARS_BETA=1 and 
 A release must preserve the existing Directory and Table bindings and migration history. Set MARS_RELEASE to a fresh release identifier. Verify the intended account and live version before deploying. Check GET /health and recover a two-seat test game across releases. Do not replace the directory or reset the Durable Objects to work around a compatibility error.
 
 The account directory stores salted password verifiers, session digests, consumed invite digests, device registrations and memberships. Each table saves state and pending decisions separately. The rules compatibility ID in checkpoint.mjs is distinct from the deployment version. Compatible version 1 saves upgrade on the next accepted move. For incompatible card, rule or replay changes, preserve the compatible engine or supply a tested migration before rollout. A 503 compatibility failure protects the previous save and requires operator intervention.
+
+## Investigating gameplay and delivery failures
+
+The proposed Worker configuration enables Workers Logs and disables invocation logs and traces. After deployment, filter the Worker's logs for `service` equal to `mars-table`. Group by `event` and use `game` to follow a single table. The application emits a table UUID, failure category and selected fields such as seat count, generation, notification kind and attempt number. It omits player names, device tokens, session data, exception text, cards and move contents. Cloudflare may attach its own platform metadata.
+
+- `no_pending_decision` means the table is unfinished, everyone joined and no seat owes a required decision. This is checked on writes and lobby reads. A player taking days to answer is normal.
+- `move_rejected` means validation rejected a move. Check for repeat failures on the same game. `move_failed` and `table_unavailable` warrant checking Worker errors. Stale replies (409) are expected and excluded.
+- `incompatible_save` means recovery could not reproduce a saved decision. Preserve the save and check the rules version before deploying a compatible build.
+- `push_retry` indicates a retryable delivery problem. `push_exhausted` means the last attempt failed. `push_registration_removed` means an installation became invalid. `push_rejected` means the provider rejected delivery. `alarm_failed` indicates the table failed to obtain a delivery result. Inspect subsequent events for the same game before taking action.
+
+These are diagnostic events. They do not page anyone, poll dormant tables or send extra pushes. The public health endpoint does not expose them.
 
 ## Apple delivery
 

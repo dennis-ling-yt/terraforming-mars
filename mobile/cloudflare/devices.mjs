@@ -1,3 +1,4 @@
+import {deliveryFailure} from './monitor.mjs';
 import {payload} from '../server/turns.mjs';
 import {validDevice} from './apns.mjs';
 import {check} from './protocol.mjs';
@@ -118,12 +119,14 @@ export function createDevices(sql, provider, now = Date.now) {
       if (!registration) continue;
       if (outcome.result === 'remove') {
         if (outcome.timestamp == null || outcome.timestamp >= registration.registered) {
+          deliveryFailure(table, kind, outcome.result, claim.tries, maxAttempts);
           remove(session);
           continue;
         }
         // A 410 can refer to the same token before its latest registration.
         outcome = {result: 'retry', delay: 900000};
       }
+      deliveryFailure(table, kind, outcome.result, claim.tries, maxAttempts);
       const delay = Math.max(outcome.delay ?? 0, Math.min(3600000, 30000 * 2 ** (claim.tries - 1)));
       sql.exec('UPDATE push_receipts SET due=?, accepted=? WHERE ' + match + ' AND attempt=?',
         outcome.result === 'retry' && claim.tries < maxAttempts ? now() + delay : null,

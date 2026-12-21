@@ -5,6 +5,7 @@ import {activityEntry} from '../server/log.mjs';
 import {needsAction} from '../server/turns.mjs';
 import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
+import {alarmFailure, checkProgress} from './monitor.mjs';
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
 function publicView({id, game, players, thisPlayer, ...rest}, log, marker) {
@@ -57,6 +58,7 @@ export class Table extends DurableObject {
   }
 
   async persist(table, state, actor) {
+    if (this.live) checkProgress(table);
     const {jobs, due, sent} = this.plan(table, actor);
     table.jobs = jobs;
     for (const {name, kind, at} of this.live ? [] : sent) {
@@ -105,7 +107,13 @@ export class Table extends DurableObject {
     for (const job of ready) {
       const {name, requestId, kind, version} = job;
       if (!this.isPending(name, requestId, kind, version)) continue;
-      const result = await this.env.DIRECTORY.getByName('friends').deliver({...job, table: table.id});
+      let result;
+      try {
+        result = await this.env.DIRECTORY.getByName('friends').deliver({...job, table: table.id});
+      } catch (error) {
+        alarmFailure(table.id);
+        throw error;
+      }
       const current = this.metadata();
       const pending = current.jobs.find(j => j.name === name && j.requestId === requestId);
       if (!pending || !this.isPending(name, requestId, kind, version)) continue;
@@ -130,6 +138,7 @@ export class Table extends DurableObject {
       if (updated) seat.profile = profile;
       if (path === '/summary') {
         if (updated) await this.persist(table);
+        else if (this.live) checkProgress(table);
         return summary(table, seat);
       }
       if (path === '/join') {

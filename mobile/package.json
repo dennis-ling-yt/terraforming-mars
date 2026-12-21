@@ -15,7 +15,8 @@
     "art": "node scripts/art.cjs",
     "test:multiplayer": "node --import tsx --test tests/multiplayer.mjs tests/long-game.mjs",
     "test:cards": "cd .. && node --import tsx --test mobile/tests/qa-cards.test.cjs",
-    "test:native": "bash tests/native/run.sh"
+    "test:native": "bash tests/native/run.sh",
+    "test:visual": "python3 -B tests/native/test_visual.py && MARS_QA_VISUAL=1 bash tests/native/run.sh projects && MARS_QA_VISUAL=1 bash tests/native/run.sh compact"
   },
   "dependencies": {
     "@expo-google-fonts/space-grotesk": "^0.4.1",

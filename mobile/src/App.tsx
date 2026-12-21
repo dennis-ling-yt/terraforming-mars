@@ -18,9 +18,10 @@ import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
 import {SpaceGrotesk_700Bold} from '@expo-google-fonts/space-grotesk/700Bold';
-import {listen, register, watchDevice} from './alerts';
+import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {styles as s, c, Banner, Tool, Button, Field, Toggle} from './UI';
-import {beta, normalizeInvite, recall, remember, request, RequestFailure, type Home, type Table} from './client';
+import {changeAlerts} from './alertRecovery';
+import {beta, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import Play from './Play';
@@ -552,6 +553,7 @@ function AppContent() {
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
   const [invited, setInvited] = useState<string[]>([]);
   const [history, setHistory] = useState(false);
+  const restoreFor = useRef('');
   const active = useRef(false);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
   function showView(id: string, next: PlayerView) {
@@ -559,6 +561,7 @@ function AppContent() {
     setView(next);
   }
   async function clear() {
+    restoreFor.current = '';
     drafts.clear();
     setSavedTurn(undefined);
     setCreatingAccount(false);
@@ -688,12 +691,55 @@ function AppContent() {
     };
   }, [token, screen, game?.id, view?.requestId, error, manualRefresh]);
   useEffect(() => {
-    if (!nativeAlerts || Platform.OS !== 'ios' || !token || !home?.enabled || !home.pushAvailable) return;
-    return watchDevice(async (device) => {
+    if (!nativeAlerts || Platform.OS !== 'ios' || !token || !home?.pushAvailable) return;
+    if (!home.enabled) {
+      if (restoreFor.current !== home.name) return;
+      let current = true;
+      const isCurrent = () => current && restoreFor.current === home.name;
+      let running = false;
+      const recover = async () => {
+        if (running || !isCurrent()) return;
+        running = true;
+        try {
+          const restored = await previousAlerts.restore(home, authorizedDevice,
+            async device => { await api('/device', {device}); }, isCurrent);
+          if (restored && isCurrent()) setHome(prev => prev && {...prev, enabled: true});
+        } catch {
+          // Leave gameplay available and try again on the next foreground event.
+        } finally {
+          running = false;
+        }
+      };
+      void recover();
+      const listener = AppState.addEventListener('change', state => {
+        if (state === 'active') void recover();
+      });
+      return () => {
+        current = false;
+        listener.remove();
+      };
+    }
+    restoreFor.current = '';
+    void previousAlerts.remember(home.name);
+    let current = true;
+    const stop = watchDevice(async (device) => {
       await api('/device', {device, refresh: true});
-      if (!device) setHome((prev) => prev && {...prev, enabled: false});
+      if (!device && current) {
+        void previousAlerts.remember(null);
+        setHome((prev) => prev && {...prev, enabled: false});
+      }
     });
-  }, [nativeAlerts, token, home?.enabled, home?.pushAvailable]);
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [nativeAlerts, token, home?.enabled, home?.pushAvailable, home?.name]);
+  const setAlerts = (enable: boolean) => run(async () => {
+    if (!home) return;
+    restoreFor.current = '';
+    await changeAlerts(home, enable, register, api, previousAlerts.remember);
+    await reload();
+  });
   const preferences = (reminder: number, sleep: boolean) =>
     run(async () => {
       await api('/preferences', {
@@ -740,19 +786,7 @@ function AppContent() {
                   ? 'Apple notifications aren’t available in this beta yet.'
                   : 'Push delivery is off in this local build.'
             }
-            onChange={(enable) =>
-              run(async () => {
-                const device = enable ? await register() : null;
-                if (enable)
-                  await api('/preferences', {
-                    reminder: home.reminder,
-                    sleep: home.sleep,
-                    zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-                  });
-                await api('/device', {device});
-                await reload();
-              })
-            }
+            onChange={setAlerts}
           />
         </View>
       )}
@@ -808,6 +842,8 @@ function AppContent() {
         disabled={busy}
         onPress={() =>
           run(async () => {
+            restoreFor.current = '';
+            await previousAlerts.remember(null);
             await api('/logout');
             await clear();
           })
@@ -922,6 +958,7 @@ function AppContent() {
                     try {
                       const next = await request<Home>(session, '/home');
                       await remember(session);
+                      restoreFor.current = create ? '' : next.name;
                       setToken(session);
                       setHome(next);
                     } catch {

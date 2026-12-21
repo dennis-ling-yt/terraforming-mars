@@ -38,6 +38,14 @@ A separate test uses a simulated clock and a fake
 Apple provider to verify notification recipients, table links, reminder timing
 and cancellation. No external Apple service participates in either test.
 
+## Visual regression checks
+
+Run `npm run test:visual` with Python 3 and Pillow (tested with 12.3.0). Leave `MARS_QA_HOST` and `MARS_QA_GUEST` unset. The runner plays the project scenario on two temporary pairs. It checks six screenshots per pair, covering invitations, payments, attacks and returning turns. The standard pair uses iPhone 15 Pro simulators. The compact pair uses an iPhone SE host and iPhone 15 Pro guest with extra-extra-extra-large text. The reviewed references use iOS 26.5.
+
+For a single profile, run `MARS_QA_VISUAL=1 npm run test:native -- projects` or substitute `compact`. A mismatch produces the actual screenshot and a pixel difference image in the run's `visual` directory. A missing image, unexpected device size, wrong test or a single changed RGB pixel below the iOS status bar fails the check.
+
+To compare a saved successful run, use `python3 tests/native/visual.py projects /path/to/results`. Use `compact` for the larger text run. Inspect all six screenshots before intentionally regenerating a profile with `--record`. Check in changes to the references only when the rendered changes are intended.
+
 ## Chained Prelude effects
 
 Run `npm run test:native -- directors` to play 18 decisions on two simulators. Check the discard and purchase labels on a private Board of Directors draw, pay 9 M€ and 3 heat, then relaunch between the two Great Aquifer placements. The other player must receive both Arctic Algae rewards despite the relaunch. Verify that Focused Organization requires both the resource and the card before submitting the exchange.

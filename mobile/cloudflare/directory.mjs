@@ -1,3 +1,4 @@
+import {tableFailure} from './monitor.mjs';
 import {derive} from './passwords.mjs';
 import {DurableObject} from 'cloudflare:workers';
 import {configuredProviders} from './apns.mjs';
@@ -211,6 +212,7 @@ export class Directory extends DurableObject {
         try {
           return unwrap(await this.table(game).seat('/summary', name, profile, {}));
         } catch {
+          tableFailure(game, '/summary', 500);
           return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
         }
       }));
@@ -222,7 +224,15 @@ export class Directory extends DurableObject {
     }
     check(['/join', '/mute', '/view', '/move', '/activity'].includes(path), 'Unknown route.', 404);
     check(typeof body.id === 'string' && tables.some(row => row.game === body.id), 'Table unavailable.', 404);
-    return unwrap(await this.table(body.id).seat(path, name, profile, body));
+    let result;
+    try {
+      result = await this.table(body.id).seat(path, name, profile, body);
+    } catch (error) {
+      tableFailure(body.id, path, 500);
+      throw error;
+    }
+    if (result.status !== 200) tableFailure(body.id, path, result.status);
+    return unwrap(result);
   }
 
   request(path, token, body, address, invite) {

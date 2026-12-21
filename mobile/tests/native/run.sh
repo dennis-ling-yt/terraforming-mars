@@ -97,4 +97,7 @@ wait "$watch_host" "$watch_guest"
 for seat in Host Guest; do
   grep -E "Test Case .*test${scenario}$seat.* passed" "$run/$seat.log" || failed=1
 done
+if [[ "$failed" == 0 && "${MARS_QA_VISUAL:-0}" == 1 && "$scenario" == Projects ]]; then
+  python3 tests/native/visual.py "$1" "$run"
+fi
 exit "$failed"

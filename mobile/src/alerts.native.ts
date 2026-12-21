@@ -25,10 +25,20 @@ async function deviceInfo() {
   return {environment, bundleId};
 }
 export async function register() {
-  const info = await deviceInfo();
   let status = await Notifications.getPermissionsAsync();
   if (!status.granted && status.canAskAgain) status = await Notifications.requestPermissionsAsync();
   if (!status.granted) throw new Error('Allow notifications in iPhone Settings to receive alerts.');
+  return installation();
+}
+
+// Recovery must never trigger an iOS prompt. Only the Settings toggle may ask.
+export async function authorizedDevice() {
+  const status = await Notifications.getPermissionsAsync();
+  return status.granted ? installation() : null;
+}
+
+async function installation() {
+  const info = await deviceInfo();
   const device = await Notifications.getDevicePushTokenAsync();
   if (device.type !== 'ios') throw new Error('Use the iPhone app to enable alerts.');
   return {...info, token: device.data};

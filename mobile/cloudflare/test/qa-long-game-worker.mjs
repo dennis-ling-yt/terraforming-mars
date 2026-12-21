@@ -2,6 +2,7 @@
 // alarm asleep while the tests drive the real alarm handler at exact times.
 import gateway, {Directory as Accounts, Table as Game} from './qa-recovery-worker.mjs';
 import {createDevices} from '../devices.mjs';
+import {deal} from '../../tests/native/projects.mjs';
 import {dealDirectors} from '../../tests/native/directors.mjs';
 
 let now = Date.UTC(2099, 0, 1);
@@ -29,7 +30,15 @@ export class Table extends Game {
     const result = await super.initialize(...args);
     if (result.status !== 200) return result;
     const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
-    dealDirectors(state.saved);
+    if (args[1] === 'Advisors') {
+      deal(state.saved, 'Corporation', [['CrediCor'], ['Helion']]);
+      deal(state.saved, 'Prelude', [
+        ['Main Belt Asteroids', 'Applied Science'], ['Terraforming Deal', 'World Government Advisor'],
+      ]);
+      deal(state.saved, 'Project', [[], ['Asteroid']]);
+    } else {
+      dealDirectors(state.saved);
+    }
     this.sql.exec('UPDATE game SET state=? WHERE id=1', JSON.stringify(state));
     return result;
   }

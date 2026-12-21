@@ -5,6 +5,8 @@ import {test} from 'node:test';
 import {randomBytes} from 'node:crypto';
 import {group} from '../cloudflare/test/qa-group.mjs';
 import {decide} from '../src/decisions.ts';
+import {alertRecovery} from '../src/alertRecovery.ts';
+import {messageText} from '../src/game.ts';
 import {EXPIRED, restoreSession} from '../src/startup.ts';
 import {SessionDrafts} from '../src/turnDraft.ts';
 
@@ -20,9 +22,9 @@ function menu(view, name, type = 'projectCard') {
   return {index, children: {[index]: {cards: [name]}}};
 }
 
-async function begin(t) {
+async function table(t, title) {
   const {api, post, users, tokens, stack} = await group(t, ['sol', 'luna'], 'test/qa-long-game-worker.mjs');
-  const {id} = await api(0, 'create', {title: 'Directors', friends: ['luna']});
+  const {id} = await api(0, 'create', {title, friends: ['luna']});
   await api(1, 'join', {id});
   const view = seat => api(seat, 'view', {id});
   const activity = seat => api(seat, 'activity', {id, generation: 1});
@@ -54,6 +56,12 @@ async function begin(t) {
     assert.deepEqual(names(resumed.cardsInHand), names(pending.cardsInHand));
     return resumed;
   }
+  return {api, post, users, tokens, id, view, activity, clock, restart, move, play, interrupted};
+}
+
+async function begin(t) {
+  const game = await table(t, 'Directors');
+  const {play, interrupted, view, activity} = game;
   await play(0, {children: [{cards: ['CrediCor']}, {cards: ['Focused Organization', 'Recession']},
     {cards: ['Arctic Algae', 'Protected Habitats']}]});
   await play(1, {children: [{cards: ['Helion']}, {cards: ['Board of Directors', 'Mohole']},
@@ -79,7 +87,7 @@ async function begin(t) {
   assert.equal(offer.waitingFor.min, 0);
   assert.equal(offer.thisPlayer.megacredits, 20);
   assert.doesNotMatch(JSON.stringify(await activity(0)), /Great Aquifer/);
-  return {api, post, users, tokens, id, view, activity, clock, restart, move, play, interrupted};
+  return game;
 }
 
 test('discarding a private Prelude after restart costs nothing and returns the turn', async t => {
@@ -99,6 +107,14 @@ test('a 36-day game resumes payment after sign-in expiry, then finishes two ocea
   const device = {environment: 'production', bundleId: 'test.app', token: randomBytes(32).toString('hex')};
   await api(1, 'preferences', {reminder: 24, sleep: false, zone: 'UTC'});
   await api(1, 'device', {device});
+  let localName = null;
+  const history = alertRecovery({
+    read: async () => localName,
+    write: async name => { localName = name; },
+  });
+  const active = await api(1, 'home');
+  assert.equal(active.enabled, true);
+  await history.remember(active.name);
   const first = {game: id, title: 'Still your turn', at: start + day};
   assert.deepEqual(await clock(first.at - 1, true), {due: first.at, events: []});
   await restart(first.at);
@@ -138,13 +154,20 @@ test('a 36-day game resumes payment after sign-in expiry, then finishes two ocea
     tokens[seat] = (await api(null, 'login', users[seat])).token;
     const home = await api(seat, 'home');
     assert.equal(home.enabled, false);
+    assert.equal(await history.matches(home), seat === 1);
     assert.deepEqual(home.games.map(g => [g.id, g.turn]), [[id, seat === 1]]);
   }
   const restored = await view(1);
   assert.equal(restored.requestId, payment.requestId);
   assert.deepEqual(restored.waitingFor, payment.waitingFor);
   assert.deepEqual([directors(restored), restored.thisPlayer.megacredits, restored.thisPlayer.heat], [4, 20, 3]);
-  await api(1, 'device', {device});
+  const returning = await api(1, 'home');
+  assert.equal(await history.restore(returning, async () => device,
+    registration => api(1, 'device', {device: registration}), () => true), true);
+  const reconnected = await api(1, 'home');
+  assert.equal(reconnected.enabled, true);
+  assert.equal(await history.matches(reconnected), false);
+  assert.deepEqual([reconnected.sleep, reconnected.reminder], [false, 24]);
   const events = [first, {game: id, title: 'Still your turn', at: resume}];
   assert.deepEqual(await clock(resume, true), {due: null, events});
   assert.deepEqual(await clock(resume, true), {due: null, events});
@@ -200,3 +223,52 @@ test('a 36-day game resumes payment after sign-in expiry, then finishes two ocea
   assert.equal(done.thisPlayer.plants, 5);
   assert.equal(done.waitingFor.type, 'or');
 });
+
+for (const [parameter, title, expected] of [
+  ['temperature', 'Increase temperature', -28],
+  ['oxygenLevel', 'Increase oxygen', 1],
+  ['oceans', 'Add an ocean', 1],
+]) {
+  test('World Government Advisor raises ' + parameter + ' without paying a Terraforming Deal bonus', async t => {
+    const {play, view, interrupted} = await table(t, 'Advisors');
+    const belt = 'Main Belt Asteroids';
+    const science = 'Applied Science';
+    const advisor = 'World Government Advisor';
+    await play(0, {children: [{cards: ['CrediCor']}, {cards: [belt, science]}, {cards: []}]});
+    await play(1, {children: [{cards: ['Helion']}, {cards: ['Terraforming Deal', advisor]}, {cards: ['Asteroid']}]});
+    await play(0, {cards: [belt]});
+    await play(0, {cards: [science]});
+    await play(1, {cards: ['Terraforming Deal']});
+    const guest = await play(1, {cards: [advisor]});
+    assert.deepEqual([guest.thisPlayer.terraformRating, guest.thisPlayer.megacredits], [22, 43]);
+
+    const host = await play(0, menu(await view(0), belt, 'card'));
+    const stock = (v, name) => v.thisPlayer.tableau.find(c => c.name === name).resources;
+    assert.deepEqual([stock(host, belt), stock(host, science), host.thisPlayer.titanium], [1, 6, 1]);
+    const choice = await interrupted(0, menu(host, science, 'card'), start);
+    const convert = parameter !== 'temperature';
+    const branch = choice.waitingFor.options.findIndex(o =>
+      messageText(o.title, choice).includes(convert ? 'ANY CARD' : 'standard resource'));
+    assert.ok(branch >= 0, 'Missing science conversion');
+    const target = await interrupted(0, {index: branch}, start);
+    assert.equal(target.waitingFor.type, convert ? 'card' : 'resource');
+    const result = await interrupted(0, convert ? {cards: [belt]} : {value: 'steel'}, start);
+    assert.deepEqual([stock(result, belt), stock(result, science), result.thisPlayer.titanium, result.thisPlayer.steel],
+      convert ? [2, 5, 2, 0] : [1, 5, 1, 1]);
+    assert.equal(result.waitingFor, undefined);
+
+    const solar = await interrupted(1, menu(await view(1), advisor, 'card'), start);
+    assert.equal(solar.game.phase, 'solar');
+    const index = solar.waitingFor.options.findIndex(o => messageText(o.title, solar) === title);
+    assert.ok(index >= 0, title);
+    const change = await interrupted(1, {index, children: {[index]: {value: '04'}}}, start);
+    assert.equal(change.game.phase, 'action');
+    assert.equal(change.game[parameter], expected);
+    assert.deepEqual([change.thisPlayer.terraformRating, change.thisPlayer.megacredits, change.thisPlayer.steel],
+      [22, 43, 0]);
+    // Ordinary terraforming immediately afterward must still earn TR and the 2 M€ bonus.
+    const asteroid = await interrupted(1, menu(change, 'Asteroid'), start);
+    assert.deepEqual([asteroid.thisPlayer.terraformRating, asteroid.thisPlayer.megacredits], [23, 31]);
+    assert.ok((await view(0)).waitingFor);
+  });
+}

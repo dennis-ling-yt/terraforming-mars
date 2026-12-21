@@ -1,5 +1,6 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
+import {alertRecovery} from './alertRecovery.ts';
 const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
 export const beta = endpoint.startsWith('https://') && process.env.EXPO_PUBLIC_MARS_BETA === '1';
 // Only the isolated development app can contact a Mac test fixture over Wi-Fi.
@@ -46,6 +47,16 @@ export type Home = {
   reminder: number;
   sleep: boolean;
 };
+const alertKey = key + '.alerts.' + (process.env.EXPO_PUBLIC_APNS_ENVIRONMENT || 'default');
+export const previousAlerts = alertRecovery({
+  read: async () => Platform.OS === 'ios' && beta ? Store.getItemAsync(alertKey) : null,
+  write: async (name) => {
+    if (Platform.OS !== 'ios' || !beta) return;
+    if (name) await Store.setItemAsync(alertKey, name, {keychainAccessible: Store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
+    else await Store.deleteItemAsync(alertKey);
+  },
+});
+
 export async function recall() {
   return Platform.OS === 'web' ? null : Store.getItemAsync(key);
 }
