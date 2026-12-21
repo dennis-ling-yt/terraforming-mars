@@ -3,18 +3,18 @@ import {ActivityIndicator, Modal, ScrollView, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {request} from './client';
 import {styles as s, c, Tool} from './UI';
+import type {ActivityEntry} from './game';
 
-type Entry = {text: string; timestamp: number; private: boolean};
 type Props = {id: string; token: string; generation: number; onClose: () => void};
 export default function Activity({id, token, generation, onClose}: Props) {
   const [current, setCurrent] = useState(generation);
-  const [entries, setEntries] = useState<Entry[]>();
+  const [entries, setEntries] = useState<ActivityEntry[]>();
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
     setEntries(undefined);
     setError('');
-    request<Entry[]>(token, '/activity', {id, generation: current})
+    request<ActivityEntry[]>(token, '/activity', {id, generation: current})
       .then((result) => {
         if (alive) setEntries(result);
       })

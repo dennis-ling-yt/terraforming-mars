@@ -12,12 +12,31 @@ const {
 const {setTemperature} = require('../../tests/TestingUtils.ts');
 const {ALL_MODULE_MANIFESTS} = require('../../src/server/cards/AllManifests.ts');
 const {isIActionCard} = require('../../src/server/cards/ICard.ts');
-const {decide, buttonTitle} = require('../src/decisions.ts');
+const {decide, buttonTitle, lossPreview} = require('../src/decisions.ts');
 const expected = require('./qa-cards-outcomes.cjs');
 const data = require('../src/card-data.json');
 const all = [...projects, ...corporations, ...preludes];
 const checked = {projects: 0, corporations: 0, preludes: 0, actions: 0, initialActions: 0, standards: 0};
 const hasFirstAction = card => card.initialAction !== undefined && card.initialActionText !== undefined;
+
+test('card choices use the resolved loss and distinguish self, opponent and skip', () => {
+  const players = [{name: 'Alex', color: 'red', plants: 4}, {name: 'Ben', color: 'blue', plants: 2}];
+  const game = {color: 'red', players};
+  const attack = (target) => ({
+    title: {message: 'Remove ${0} plants from ${1}', data: [{type: 1, value: 2}, {type: 2, value: target}]},
+    type: 'option', buttonLabel: 'Remove plants', loss: {target, resource: 'plants', amount: 2},
+  });
+  const prompt = {sourceCard: 'Asteroid', title: '', type: 'or', buttonLabel: 'Save',
+    options: [attack('red'), attack('blue'), {type: 'option', title: 'Skip removing plants', buttonLabel: 'Confirm'}]};
+  assert.equal(buttonTitle(prompt, {index: 0}, game), 'Remove 2 plants from Alex (you)');
+  assert.equal(buttonTitle(prompt, {index: 1}, game), 'Remove 2 plants from Ben');
+  assert.equal(buttonTitle(prompt, {index: 2}, game), 'Skip removal');
+  assert.equal(lossPreview(attack('red'), game), 'Your own plants · 4 → 2');
+  assert.equal(lossPreview(attack('blue'), game), '2 plants → 0');
+  assert.equal(buttonTitle({type: 'player', buttonLabel: 'Save'}, {value: 'red'}, game), 'Choose · Alex (you)');
+  assert.equal(lossPreview(attack('unavailable'), game), undefined);
+  assert.equal(lossPreview({...attack('blue'), loss: undefined}, game), undefined);
+});
 
 test('the mobile catalog and expected outcomes cover the enabled engine decks exactly', () => {
   assert.deepEqual(Object.keys(data).sort(), names(all).sort());

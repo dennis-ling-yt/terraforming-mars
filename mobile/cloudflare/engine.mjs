@@ -2,6 +2,8 @@
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
+import {GameLogs} from '../../src/server/routes/GameLogs.ts';
+import {activityEntry} from '../server/log.mjs';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {globalInitialize} from '../../src/server/globalInitialize.ts';
 import {StrongRandom} from '../../src/common/utils/Random.ts';
@@ -168,6 +170,15 @@ export function play(state, seatIndex, action) {
   };
   return envelope(game, revision, requestIds,
     {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]});
+}
+
+// Use the same visibility rules as Activity before limiting the result.
+export function recapFor(id, players, log, marker) {
+  const sinceMove = Number.isSafeInteger(marker) && marker >= 0 && marker <= log.length;
+  const gameLog = sinceMove ? log.slice(marker) : log;
+  const visible = new GameLogs().getLogsForGameView(id, {gameLog}, undefined);
+  if (!visible.length) return undefined;
+  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players))};
 }
 
 export function inspect(state) {

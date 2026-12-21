@@ -7,6 +7,7 @@ import {Warning} from '../../common/cards/Warning';
 import {InputError} from './InputError';
 
 export class SelectOption extends BasePlayerInput<undefined> {
+  private loss?: SelectOptionModel['loss'];
   private goal?: SelectOptionModel['goal'];
   public warnings: ReadonlyArray<Warning> | undefined = undefined;
   constructor(
@@ -19,6 +20,11 @@ export class SelectOption extends BasePlayerInput<undefined> {
     this.warnings = warnings;
   }
 
+  public setLoss(loss: NonNullable<SelectOptionModel['loss']>): this {
+    this.loss = loss;
+    return this;
+  }
+
   public setGoal(action: 'Claim' | 'Fund', description: string, cost: number): this {
     this.goal = {action, description, cost};
     return this;
@@ -29,6 +35,7 @@ export class SelectOption extends BasePlayerInput<undefined> {
       buttonLabel: this.buttonLabel,
       type: 'option',
       warnings: this.warnings,
+      ...(this.loss ? {loss: this.loss} : {}),
       ...(this.goal ? {goal: this.goal} : {}),
     };
   }

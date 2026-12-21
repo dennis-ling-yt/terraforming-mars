@@ -62,6 +62,8 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
 }
 
 export type Prompt = {
+  sourceCard?: string;
+  loss?: {target: string; resource: keyof Units; amount: number};
   type: string;
   title: string | Message;
   buttonLabel: string;
@@ -165,7 +167,9 @@ export type Game = {
   deckSize: number;
   discardPileSize: number;
 };
+export type ActivityEntry = {text: string; timestamp: number; private: boolean};
 export type PlayerView = {
+  recap?: {sinceMove: boolean; entries: ActivityEntry[]};
   id: string;
   color: string;
   requestId?: string;

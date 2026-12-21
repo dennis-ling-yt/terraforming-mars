@@ -46,6 +46,7 @@ export class PlaceOceanTile extends DeferredAction<Space | undefined> {
     }
 
     return new SelectSpace(title, availableSpaces)
+      .setButtonLabel('Place ocean')
       .andThen((space) => {
         this.creditedPlayer.game.addOcean(this.creditedPlayer, space);
         this.creditedPlayer.defer(this.cb(space));

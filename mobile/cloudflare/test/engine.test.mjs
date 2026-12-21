@@ -21,6 +21,24 @@ const card = (...cards) => ({type: 'card', cards});
 const move = (state, seat, command) => cold(engine.play(cold(state), seat, command));
 const views = (state) => engine.inspect(cold(state)).views;
 
+test('recap limits visible entries per seat and handles legacy or invalid cursors', () => {
+  const log = ['Earlier', 'First', 'Second', 'Private draw', 'Other draw'].map((message, timestamp) =>
+    ({message, data: [], timestamp, playerId: [undefined, undefined, undefined, 'a', 'b'][timestamp]}));
+  const entries = [
+    {text: 'First', private: false, timestamp: 1},
+    {text: 'Second', private: false, timestamp: 2},
+    {text: 'Private draw', private: true, timestamp: 3},
+  ];
+  for (const cursor of [undefined, -1, 10, null, 1.5]) {
+    assert.deepEqual(engine.recapFor('a', [], log, cursor), {sinceMove: false, entries});
+  }
+  assert.deepEqual(engine.recapFor('a', [], log, 0), {sinceMove: true, entries});
+  assert.deepEqual(engine.recapFor('a', [], log, 2), {sinceMove: true, entries: entries.slice(1)});
+  assert.equal(engine.recapFor('a', [], log, 4), undefined);
+  assert.deepEqual(engine.recapFor('b', [], log, 3), {sinceMove: true,
+    entries: [{text: 'Other draw', private: true, timestamp: 4}]});
+});
+
 // Arrange known opening choices without duplicating cards in the shuffled deck.
 function arrange(saved, field, deck, choices) {
   const hands = saved.players.map((p) => p[field]);

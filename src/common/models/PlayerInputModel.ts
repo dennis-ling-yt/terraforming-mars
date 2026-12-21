@@ -1,3 +1,5 @@
+import {CardName} from '../cards/CardName';
+import {Resource} from '../Resource';
 import {CardModel} from './CardModel';
 import {ColonyModel} from './ColonyModel';
 import {Color, ColorWithNeutral} from '../Color';
@@ -26,6 +28,7 @@ export type AndOptionsModel = BaseInputModel & {
 
 export type OrOptionsModel = BaseInputModel & {
   type: 'or';
+  sourceCard?: CardName;
   options: Array<PlayerInputModel>;
   // When set, initialIdx represents the option within `options` that should be
   // shows as the default selection.
@@ -39,6 +42,7 @@ export type SelectInitialCardsModel = BaseInputModel & {
 
 export type SelectOptionModel = BaseInputModel & {
   type: 'option';
+  loss?: {target: Color, resource: Resource, amount: number};
   goal?: {action: 'Claim' | 'Fund', description: string, cost: number};
   warnings?: ReadonlyArray<Warning>;
 }

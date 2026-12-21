@@ -34,7 +34,7 @@ export class Sabotage extends Card implements IProjectCard {
   }
 
   public override bespokePlay(player: IPlayer) {
-    const availableActions = new OrOptions();
+    const availableActions = new OrOptions().setSourceCard(this.name);
 
     if (player.game.isSoloMode()) {
       const option = player.resolveNeutralPlayerAttack('Remove resources from the neutral opponent');
@@ -46,28 +46,34 @@ export class Sabotage extends Card implements IProjectCard {
         if (target.titanium > 0 && !target.alloysAreProtected()) {
           const amountRemoved = Math.min(3, target.titanium);
           const optionTitle = this.title(amountRemoved, 'titanium', target);
-          availableActions.options.push(new SelectOption(optionTitle).andThen(() => {
-            target.attack(player, Resource.TITANIUM, 3, {log: true});
-            return undefined;
-          }));
+          availableActions.options.push(new SelectOption(optionTitle)
+            .setLoss({target: target.color, resource: Resource.TITANIUM, amount: amountRemoved})
+            .andThen(() => {
+              target.attack(player, Resource.TITANIUM, 3, {log: true});
+              return undefined;
+            }));
         }
 
         if (target.steel > 0 && !target.alloysAreProtected()) {
           const amountRemoved = Math.min(4, target.steel);
           const optionTitle = this.title(amountRemoved, 'steel', target);
-          availableActions.options.push(new SelectOption(optionTitle).andThen(() => {
-            target.attack(player, Resource.STEEL, 4, {log: true});
-            return undefined;
-          }));
+          availableActions.options.push(new SelectOption(optionTitle)
+            .setLoss({target: target.color, resource: Resource.STEEL, amount: amountRemoved})
+            .andThen(() => {
+              target.attack(player, Resource.STEEL, 4, {log: true});
+              return undefined;
+            }));
         }
 
         if (target.megaCredits > 0) {
           const amountRemoved = Math.min(7, target.megaCredits);
           const optionTitle = this.title(amountRemoved, 'M€', target);
-          availableActions.options.push(new SelectOption(optionTitle).andThen(() => {
-            target.attack(player, Resource.MEGACREDITS, 7, {log: true});
-            return undefined;
-          }));
+          availableActions.options.push(new SelectOption(optionTitle)
+            .setLoss({target: target.color, resource: Resource.MEGACREDITS, amount: amountRemoved})
+            .andThen(() => {
+              target.attack(player, Resource.MEGACREDITS, 7, {log: true});
+              return undefined;
+            }));
         }
       });
     }

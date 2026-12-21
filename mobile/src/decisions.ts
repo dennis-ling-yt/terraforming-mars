@@ -1,5 +1,5 @@
 import {cardInfo} from './cards.ts';
-import {emptyPayment} from './game.ts';
+import {emptyPayment, messageText} from './game.ts';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
 
 // A draft belongs to one server request. Each nested choice has its own draft
@@ -156,9 +156,36 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
   }
 }
 
-export function buttonTitle(prompt: Prompt, draft: Draft): string {
+export function lossPreview(option: Prompt, view: PlayerView) {
+  const loss = option.loss;
+  if (!loss) return;
+  const player = view.players.find((p) => p.color === loss.target);
+  const before = player?.[loss.resource];
+  if (before === undefined || loss.amount > before || loss.amount <= 0) return;
+  const resource = loss.resource === 'megacredits' ? 'M€' : loss.resource;
+  if (loss.target === view.color) return `Your own ${resource} · ${before} → ${before - loss.amount}`;
+  const unit = resource === 'plants' && before === 1 ? 'plant' : resource;
+  return `${before} ${unit} → ${before - loss.amount}`;
+}
+
+export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): string {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
-    return buttonTitle(prompt.options[draft.index], child(draft, draft.index));
+    const choice = prompt.options[draft.index];
+    if (choice.type === 'option' && !choice.goal) {
+      if (choice.title === 'Skip removing plants') return 'Skip removal';
+      const targeted = typeof choice.title !== 'string' && choice.title.data.some((d) => d.type === 2);
+      if (prompt.sourceCard || choice.loss || (view && targeted)) {
+        return messageText(choice.title, view) || choice.buttonLabel || 'Confirm';
+      }
+    }
+    return buttonTitle(choice, child(draft, draft.index), view);
+  }
+  if (prompt.type === 'player' && view && draft.value) {
+    const target = view.players.find((p) => p.color === draft.value);
+    if (target) {
+      const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
+      return `${action} · ${target.name}${target.color === view.color ? ' (you)' : ''}`;
+    }
   }
   if (prompt.goal && typeof prompt.title === 'string') {
     return `${prompt.goal.action} ${prompt.title} · ${prompt.goal.cost} M€`;

@@ -234,64 +234,93 @@ function Login({
     </>
   );
 }
+function lobbyGroup(g: Table) {
+  if (g.offline) return 4;
+  if (!g.joined) return 1;
+  if (g.phase === 'end') return 3;
+  return g.turn ? 0 : 2;
+}
+
 function Lobby({
-  home,
-  open,
-  create,
-  busy,
+  home, open, create, busy, invited, retry,
 }: {
   home: Home;
   open: (table: Table) => void;
   create: () => void;
   busy: boolean;
+  invited: string[];
+  retry: () => void;
 }) {
-  const games = [...home.games].sort((a, b) => Number(b.turn ?? false) - Number(a.turn ?? false));
-  const pending = games.filter((g) => g.turn).length;
+  const games = [...home.games].sort((a, b) => lobbyGroup(a) - lobbyGroup(b));
+  const pending = games.filter((g) => lobbyGroup(g) === 0).length;
   return (
     <>
-      <Banner title="My games" tag={pending ? pending + ' awaiting you' : '@' + home.name} />
-      {(home.pilot || home.beta) && <Text style={s.muted}>Tap Refresh to check for turns and invitations.</Text>}
-      <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
-      {!games.length && (
-        <View style={s.panel}>
-          <Ionicons name="planet-outline" size={28} color={c.mint} />
-          <Text style={s.head}>Your first table</Text>
-          <Text style={s.muted}>
-            Invite a friend by username or have them invite @{home.name}. Invitations will appear here.
-          </Text>
-        </View>
-      )}
-      {games.map((g) => (
-        <View style={s.panel} key={g.id}>
-          <Text style={[s.label, {color: g.turn ? c.hot : c.mint}]}>
-            {!g.joined
-              ? 'Invitation from @' + g.host
-              : g.offline
-                ? 'Unavailable'
-                : g.phase === 'end'
-                  ? 'Finished'
-                  : g.turn
-                    ? 'Your move'
-                    : 'Waiting for players'}
-          </Text>
-          <Text style={s.head}>{g.title}</Text>
-          <Text style={s.muted}>
-            {g.generation ? 'Generation ' + g.generation + '  ·  ' : ''}
-            {g.names.map((n) => n.name + (n.joined ? '' : ' (invited)')).join(', ')}
-          </Text>
-          <Button
-            testID={g.joined ? 'lobby.open' : 'lobby.join'}
-            label={g.joined ? 'Open game' : 'Accept invitation'}
-            soft={!g.turn && g.joined}
-            icon="arrow-forward"
-            onPress={() => open(g)}
+      {games.length ? (
+        <View style={s.row}>
+          <Text style={[s.title, {flex: 1}]}>My games</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New game"
+            testID="lobby.create"
             disabled={busy}
-          />
+            onPress={create}
+            style={[s.row, {minHeight: 44, gap: 4}]}
+          >
+            <Ionicons name="add-circle-outline" size={21} color={c.mint} />
+            <Text style={[s.head, {color: c.mint}]}>New game</Text>
+          </Pressable>
         </View>
-      ))}
+      ) : (
+        <Banner title="My games" tag={'@' + home.name} />
+      )}
+      {invited.length > 0 ? (
+        <Text accessibilityLiveRegion="polite" style={[s.text, {color: c.mint}]}>
+          You can choose your opening now. Ask {invited.join(', ')} to refresh My games to accept.
+        </Text>
+      ) : (home.pilot || home.beta) && <Text style={s.muted}>Tap Refresh to check for turns and invitations.</Text>}
+      {!games.length && (
+        <>
+          <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
+          <View style={s.panel}>
+            <Ionicons name="planet-outline" size={28} color={c.mint} />
+            <Text style={s.head}>Your first table</Text>
+            <Text style={s.muted}>
+              Invite a friend by username or have them invite @{home.name}. Invitations will appear here.
+            </Text>
+          </View>
+        </>
+      )}
+      {games.map((g) => {
+        const ready = lobbyGroup(g) === 0;
+        return (
+          <View style={[s.panel, ready && {borderColor: c.hot}, !g.joined && {borderColor: c.mint}]} key={g.id}>
+            <Text style={[s.label, {color: ready ? c.hot : c.mint}]}>
+              {g.offline ? 'Unavailable' : !g.joined ? 'Invitation from @' + g.host :
+                g.phase === 'end' ? 'Finished' : ready ?
+                  'Your move' + (pending > 1 ? ' · ' + pending + ' awaiting you' : '') : 'Waiting for players'}
+            </Text>
+            <Text style={s.head}>{g.title}</Text>
+            {!g.offline && (
+              <Text style={s.muted}>
+                {g.generation ? 'Generation ' + g.generation + '  ·  ' : ''}
+                {g.names.map((n) => n.name + (n.joined ? '' : ' (invited)')).join(', ')}
+              </Text>
+            )}
+            <Button
+              testID={g.offline ? 'lobby.retry' : g.joined ? 'lobby.open' : 'lobby.join'}
+              label={g.offline ? 'Retry' : g.joined ? 'Open game' : 'Accept invitation'}
+              soft={!ready}
+              icon={g.offline ? 'refresh' : 'arrow-forward'}
+              onPress={g.offline ? retry : () => open(g)}
+              disabled={busy}
+            />
+          </View>
+        );
+      })}
     </>
   );
 }
+
 // Keep one pending attempt per service and account. When a new matching table
 // appears in My games, submitting the same form again is a new invitation.
 async function createTable(
@@ -521,6 +550,7 @@ function AppContent() {
     [pending, setPending] = useState('');
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
+  const [invited, setInvited] = useState<string[]>([]);
   const [history, setHistory] = useState(false);
   const active = useRef(false);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
@@ -532,6 +562,7 @@ function AppContent() {
     drafts.clear();
     setSavedTurn(undefined);
     setCreatingAccount(false);
+    setInvited([]);
     setHistory(false);
     setToken('');
     setHome(undefined);
@@ -564,9 +595,11 @@ function AppContent() {
     const next = await api<PlayerView>('/view', {id: g.id});
     setGame({...g, joined: true});
     showView(g.id, next);
+    setInvited([]);
     setScreen('game');
   };
   const back = () => {
+    setInvited([]);
     setScreen('home');
     setGame(undefined);
     setView(undefined);
@@ -576,7 +609,10 @@ function AppContent() {
   const refresh = () =>
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
-      else await reload();
+      else {
+        await reload();
+        setInvited([]);
+      }
     });
   const reconnect = () =>
     run(async () => {
@@ -840,6 +876,7 @@ function AppContent() {
         {screen === 'game' && game && view ? (
           <Play
             key={game.id + ':' + turnKey(view)}
+            onActivity={() => setHistory(true)}
             initial={savedTurn}
             save={(value) => drafts.save(game.id, view, value)}
             view={view}
@@ -905,6 +942,7 @@ function AppContent() {
                 onCreate={(title, friends, draft) =>
                   run(async () => {
                     await createTable(home, title, friends, draft, (body) => api('/create', body));
+                    setInvited(friends.map((name) => '@' + name.trim().toLowerCase()));
                     setScreen('home');
                     await reload();
                   })
@@ -914,6 +952,8 @@ function AppContent() {
               settings
             ) : (
               <Lobby
+                invited={invited}
+                retry={refresh}
                 home={home}
                 busy={busy}
                 create={() => setScreen('new')}

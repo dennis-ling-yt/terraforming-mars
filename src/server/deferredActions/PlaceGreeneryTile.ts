@@ -23,6 +23,7 @@ export class PlaceGreeneryTile extends DeferredAction<Space | undefined> {
     }
 
     return new SelectSpace(this.getTitle(), filtered)
+      .setButtonLabel('Place greenery')
       .andThen((space) => {
         this.player.game.addGreenery(this.player, space);
         this.cb(space);

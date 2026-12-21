@@ -27,6 +27,7 @@ export class PlaceCityTile extends DeferredAction<Space | undefined> {
       return undefined;
     }
     return new SelectSpace(title, spaces)
+      .setButtonLabel('Place city')
       .andThen((space) => {
         this.player.game.addCity(this.player, space);
         this.cb(space);

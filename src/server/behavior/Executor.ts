@@ -554,7 +554,7 @@ export class Executor implements BehaviorExecutor {
       player.game.defer(new DecreaseAnyProduction(player, behavior.decreaseAnyProduction.type, {count: behavior.decreaseAnyProduction.count}));
     }
     if (behavior.removeAnyPlants !== undefined) {
-      player.game.defer(new RemoveAnyPlants(player, behavior.removeAnyPlants));
+      player.game.defer(new RemoveAnyPlants(player, behavior.removeAnyPlants, undefined, card.name));
     }
     if (behavior.colonies !== undefined) {
       const colonies = behavior.colonies;

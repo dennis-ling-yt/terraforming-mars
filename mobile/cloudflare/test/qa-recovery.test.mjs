@@ -90,6 +90,19 @@ test('project payments and target choices survive dropped replies and cold start
       assert.equal(status, 'projectsComplete');
       return;
     }
+    const current = views[seat];
+    if (revision === 7 || revision === 10) {
+      assert.equal(current.waitingFor.sourceCard, revision === 7 ? 'Asteroid' : 'Hired Raiders');
+      assert.deepEqual(current.waitingFor.options[response.index].loss, {
+        target: views[1 - seat].color, resource: revision === 7 ? 'plants' : 'steel', amount: 2,
+      });
+      assert.equal(current.recap, undefined);
+    }
+    if (revision === 12) {
+      const activity = await api(seat, 'activity', {id, generation: 1});
+      assert.deepEqual(current.recap, {sinceMove: true, entries: activity.slice(0, 3).reverse()});
+      assert.deepEqual((await read())[seat].recap, current.recap);
+    }
     const requestId = views[seat].requestId;
     const move = {id, requestId, action: response};
     if (revision === 8) {
@@ -100,6 +113,7 @@ test('project payments and target choices survive dropped replies and cold start
       const retry = refreshed[seat];
       assert.equal(retry.requestId, requestId);
       assert.deepEqual(retry.waitingFor, views[seat].waitingFor);
+      assert.deepEqual(retry.recap, current.recap);
       projectStep(refreshed, revision);
     }
     // Interrupt twice mid-effect, twice at a handoff and once after the blue-card action.
@@ -111,6 +125,7 @@ test('project payments and target choices survive dropped replies and cold start
       (await read()).forEach((v, i) => {
         assert.equal(v.requestId, pending[i].requestId);
         assert.deepEqual(v.waitingFor, pending[i].waitingFor);
+        assert.deepEqual(v.recap, pending[i].recap);
       });
     } else {
       await api(seat, 'move', move);
@@ -205,6 +220,11 @@ test('three players resume two tables through lost replies, draft changes and a 
 
   const draft = await all();
   assert.ok(draft.every(v => v.game.generation === 2 && v.game.phase === 'drafting'));
+  const generations = await Promise.all([1, 2].map(generation => api(0, 'activity', {id, generation})));
+  assert.deepEqual(draft[0].recap, {
+    sinceMove: true, entries: [...generations[1], ...generations[0]].slice(0, 3).reverse(),
+  });
+  assert.equal(draft[2].recap, undefined);
   const pick = v => card(v.waitingFor.cards[0].name);
   await move(0, draft[0], pick(draft[0]));
   const change = await view(0);

@@ -58,7 +58,7 @@ export class Virus extends Card implements IProjectCard {
       return undefined;
     }
 
-    const orOptions = new OrOptions();
+    const orOptions = new OrOptions().setSourceCard(this.name);
     if (removeAnimals !== undefined) {
       orOptions.options.push(removeAnimals);
     }

@@ -83,7 +83,13 @@ export function describe(space: Space, view: PlayerView) {
               ? 'Off Mars'
               : 'Land';
   const owner = view.players.find((p) => p.color === space.color)?.name;
-  const bonus = type === undefined ? space.bonus.map((b) => bonuses[b] ?? 'Bonus').join(' + ') : '';
+  const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
+    const count = space.bonus.filter((item) => item === b).length;
+    const name = bonuses[b] ?? 'Bonus';
+    if (name === 'Card') return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
+    if (count === 1) return name;
+    return `${count} ${name === 'Plant' ? 'plants' : name.toLowerCase()}`;
+  }).join(' + ') : '';
   return [location(space), name, owner, bonus].filter(Boolean).join(' · ');
 }
 
@@ -99,21 +105,20 @@ function marker(space: Space) {
             : 'star';
     return <Ionicons name={icon} size={17} color="white" />;
   }
-  if (space.bonus.length)
-    return (
+  const terrain = space.spaceType === 'ocean' ? '≋' : space.highlight === 'volcanic' ? '△' :
+    space.highlight === 'noctis' ? 'N' : '';
+  if (!terrain && !space.bonus.length) return <Text style={s.code}>·</Text>;
+  return (
+    <View style={{alignItems: 'center'}}>
+      {!!terrain && <Text allowFontScaling={false} style={s.reserve}>{terrain}</Text>}
       <View style={s.line}>
-        {space.highlight === 'noctis' && <Text style={s.reserve}>N</Text>}
         {space.bonus.map((b, i) => (
-          <Ionicons
-            key={i}
-            name={symbols[b] ?? 'add'}
-            size={space.bonus.length === 1 ? 15 : 11}
-            color="#ffeedf"
-          />
+          <Ionicons key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
+            color="#ffeedf" />
         ))}
       </View>
-    );
-  return <Text style={s.code}>{space.highlight === 'noctis' ? 'N' : '·'}</Text>;
+    </View>
+  );
 }
 
 function tone(space: Space) {
@@ -160,9 +165,12 @@ type Props = {
 
 export default function PlayMap({view, allowed, selected, onPick, pinned}: Props) {
   const [width, setWidth] = useState(0);
+  const [list, setList] = useState(false);
   const [zoom, setZoom] = useState(false);
   const [inspecting, setInspecting] = useState<string>();
-  const focus = view.game.spaces.find((space) => space.id === (onPick ? selected : inspecting));
+  const focus = view.game.spaces.find((space) =>
+    space.id === (onPick ? selected : inspecting) && (!allowed || allowed.includes(space.id)));
+  const legal = onPick && allowed ? view.game.spaces.filter((space) => allowed.includes(space.id)) : undefined;
   const land = view.game.spaces.filter((space) => space.spaceType !== 'colony');
   const orbit = view.game.spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
@@ -199,52 +207,86 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
   }
   return (
     <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <View style={s.line}>
-        <Text style={[s.body, {flex: 1}]} accessibilityLiveRegion="polite">
-          {focus && !pinned
-            ? describe(focus, view)
-            : allowed ? `${allowed.length} available · Tap a space` : 'Tap a space to inspect it'}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
-          <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
-          <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
-        </Pressable>
-      </View>
-      {size > 3 && (
-        <ScrollView key={String(zoom)} horizontal scrollEnabled={zoom} contentContainerStyle={s.map}>
-          {rows.map((row, i) => (
-            <View key={i} style={s.line}>
-              {row.map(cell)}
-            </View>
+      {legal && (
+        <View style={[s.line, {gap: 8}]}>
+          {['Map', 'List'].map((label, i) => (
+            <Pressable key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
+              accessibilityState={{selected: list === !!i}} onPress={() => setList(!!i)}
+              style={[s.space, s.mode, list === !!i && s.focus]}>
+              <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
+              <Text style={[s.link, {color: list === !!i ? c.hot : c.muted}]}>{label}</Text>
+            </Pressable>
           ))}
-        </ScrollView>
+        </View>
       )}
-      <View style={[s.line, {gap: 10, flexWrap: 'wrap'}]}>
-        {[2, 1, 0, 3].map((b) => (
-          <View style={[s.line, {gap: 3}]} key={b}>
-            <Ionicons name={symbols[b]} size={14} color={c.muted} />
-            <Text style={s.body}>{bonuses[b]}</Text>
+      {list && legal ? (
+        <>
+          <Text style={s.body}>{legal.length} available · Choose a space</Text>
+          {legal.map((space) => {
+            const active = focus?.id === space.id;
+            return (
+              <Pressable key={space.id} accessibilityRole="radio" accessibilityState={{checked: active}}
+                testID={`list.${space.id}`} onPress={() => onPick?.(space.id)}
+                style={[s.space, s.line, {gap: 10, minHeight: 52}, active && s.focus]}>
+                <Text style={[s.body, {flex: 1, color: c.white}]}>{describe(space, view)}</Text>
+                <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
+                  color={active ? c.hot : c.muted} />
+              </Pressable>
+            );
+          })}
+        </>
+      ) : (
+        <>
+          <View style={s.line}>
+            <Text style={[s.body, {flex: 1}]} accessibilityLiveRegion="polite">
+              {focus && !pinned
+                ? describe(focus, view)
+                : allowed ? `${allowed.length} available · Tap a space` : 'Tap a space to inspect it'}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
+              <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
+              <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
+            </Pressable>
           </View>
-        ))}
-        <Text style={s.body}>N · Noctis</Text>
-      </View>
-      {orbit.map((space) => {
-        const enabled = !allowed || allowed.includes(space.id);
-        if (!enabled && space.tileType === undefined) return null;
-        return (
-          <Pressable
-            key={space.id}
-            accessibilityRole="button"
-            disabled={!enabled}
-            aria-pressed={focus?.id === space.id}
-            accessibilityState={{selected: focus?.id === space.id, disabled: !enabled}}
-            onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
-            style={[s.space, focus?.id === space.id && s.focus]}
-          >
-            <Text style={s.body}>{describe(space, view)}</Text>
-          </Pressable>
-        );
-      })}
+          {size > 3 && (
+            <ScrollView key={String(zoom)} horizontal scrollEnabled={zoom} contentContainerStyle={s.map}>
+              {rows.map((row, i) => (
+                <View key={i} style={s.line}>
+                  {row.map(cell)}
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          <View style={[s.line, {gap: 10, flexWrap: 'wrap'}]}>
+            {[2, 1, 0, 3].map((b) => (
+              <View style={[s.line, {gap: 3}]} key={b}>
+                <Ionicons name={symbols[b]} size={14} color={c.muted} />
+                <Text style={s.body}>{bonuses[b]}</Text>
+              </View>
+            ))}
+            <Text style={s.body}>≋ Ocean reserve</Text>
+            <Text style={s.body}>△ Volcanic</Text>
+            <Text style={s.body}>N · Noctis</Text>
+          </View>
+          {orbit.map((space) => {
+            const enabled = !allowed || allowed.includes(space.id);
+            if (!enabled && space.tileType === undefined) return null;
+            return (
+              <Pressable
+                key={space.id}
+                accessibilityRole="button"
+                disabled={!enabled}
+                aria-pressed={focus?.id === space.id}
+                accessibilityState={{selected: focus?.id === space.id, disabled: !enabled}}
+                onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
+                style={[s.space, focus?.id === space.id && s.focus]}
+              >
+                <Text style={s.body}>{describe(space, view)}</Text>
+              </Pressable>
+            );
+          })}
+        </>
+      )}
     </View>
   );
 }
@@ -266,7 +308,8 @@ const s = StyleSheet.create({
   },
   code: {fontSize: 12, fontWeight: '800', color: '#ffe7d7'},
   body: {fontSize: 14, lineHeight: 20, color: c.muted},
-  reserve: {fontSize: 10, fontWeight: '800', color: c.white},
+  reserve: {fontSize: 14, lineHeight: 15, fontWeight: '800', color: c.white},
+  mode: {flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: 14, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 62},
   space: {

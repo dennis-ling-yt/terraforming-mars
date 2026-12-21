@@ -40,6 +40,18 @@ test('a pending payment survives lobby navigation and is cleared on sign-out', (
   assert.equal(store.restore('mars', paying), undefined);
 });
 
+test('a changed placement clears the shared map and list draft even within one request', () => {
+  const store = new SessionDrafts();
+  const placement = (spaces: string[]) => ({
+    ...view, waitingFor: {...view.waitingFor!, type: 'or', options: [{type: 'space', spaces, title: '', buttonLabel: 'Place'}]},
+  });
+  const selected = {step: 0, draft: {index: 0, children: {0: {value: '04'}}}};
+  store.save('mars', placement(['04', '06']), selected);
+  assert.deepEqual(store.restore('mars', placement(['04', '06'])), selected);
+  assert.equal(store.restore('mars', placement(['06'])), undefined);
+  assert.equal(store.restore('mars', placement(['04', '06'])), undefined);
+});
+
 test('only player placeholders turn seat colors into names', () => {
   const roster = {color: 'red', players: [player, {name: 'Ben', color: 'blue'}]};
   assert.equal(messageText({

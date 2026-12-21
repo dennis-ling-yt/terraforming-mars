@@ -11,7 +11,7 @@ export class RemoveAnyPlants extends DeferredAction {
   private title: string | Message;
   private count: number;
 
-  constructor(player: IPlayer, count: number = 1, title?: string | Message) {
+  constructor(player: IPlayer, count: number = 1, title?: string | Message, private readonly sourceCard?: CardName) {
     super(player, Priority.ATTACK_OPPONENT);
     this.count = count;
     this.title = title ?? message('Select player to remove up to ${0} plants', (b) => b.number(count));
@@ -31,11 +31,12 @@ export class RemoveAnyPlants extends DeferredAction {
         .player(target)
         .getMessage();
 
-    return new SelectOption(
-      message, 'Remove plants').andThen(() => {
-      target.attack(this.player, Resource.PLANTS, qtyToRemove, {log: true});
-      return undefined;
-    });
+    return new SelectOption(message, 'Remove plants', target === this.player ? ['removeOwnPlants'] : undefined)
+      .setLoss({target: target.color, resource: Resource.PLANTS, amount: qtyToRemove})
+      .andThen(() => {
+        target.attack(this.player, Resource.PLANTS, qtyToRemove, {log: true});
+        return undefined;
+      });
   }
 
   public execute() {
@@ -57,29 +58,7 @@ export class RemoveAnyPlants extends DeferredAction {
     }
 
     const candidates = player.opponents.filter((p) => !p.plantsAreProtected() && p.plants > 0);
-    removalOptions.push(...candidates.map((target) => {
-      let qtyToRemove = Math.min(target.plants, this.count);
-
-      // Botanical Experience hook.
-      if (target.tableau.has(CardName.BOTANICAL_EXPERIENCE)) {
-        qtyToRemove = Math.ceil(qtyToRemove / 2);
-      }
-
-      const message =
-        new MessageBuilder('Remove ${0} plants from ${1}')
-          .number(qtyToRemove)
-          .player(target)
-          .getMessage();
-
-      return new SelectOption(
-        message,
-        'Remove plants',
-        (target === player) ? ['removeOwnPlants'] : undefined)
-        .andThen(() => {
-          target.attack(player, Resource.PLANTS, qtyToRemove, {log: true});
-          return undefined;
-        });
-    }));
+    removalOptions.push(...candidates.map((target) => this.createOption(target)));
 
     removalOptions.push(new SelectOption('Skip removing plants').andThen(() => {
       return undefined;
@@ -90,11 +69,9 @@ export class RemoveAnyPlants extends DeferredAction {
     }
 
     if (this.player.plants > 0) {
-      const option = this.createOption(player);
-      option.warnings = ['removeOwnPlants'];
-      removalOptions.push(option);
+      removalOptions.push(this.createOption(player));
     }
 
-    return new OrOptions(...removalOptions).setTitle(this.title);
+    return new OrOptions(...removalOptions).setTitle(this.title).setSourceCard(this.sourceCard);
   }
 }

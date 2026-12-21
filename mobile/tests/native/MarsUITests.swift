@@ -112,6 +112,8 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(lost.waitForExistence(timeout: 10), "Expected an interrupted creation reply")
         tap("table.invite")
         find("lobby.open")
+        find("You can choose your opening now. Ask @luna to refresh My games to accept.")
+        capture("Invitation sent")
     }
 
     private func lobby(_ seat: Int, title: String = "First landing") throws {
@@ -176,6 +178,28 @@ final class MarsUITests: XCTestCase {
                 tap("tab.1")
                 capture("Board")
                 tap("tab.0")
+                let cell = try XCTUnwrap(taps.first { $0.hasPrefix("map.") })
+                let row = "list." + cell.dropFirst(4)
+                tap(cell)
+                XCTAssertTrue(find("turn.submit").isEnabled)
+                tap("map.list")
+                find(row)
+                if cell == "map.04" {
+                    XCTAssertEqual(find("turn.submit").label, "Place ocean")
+                    tap("list.06")
+                    find("A4 · Ocean reserve · Draw 1 card")
+                    tap("map.show")
+                    XCTAssertTrue(find("map.06").isSelected)
+                    tap("map.list")
+                    tap(row)
+                    find("A2 · Ocean reserve · 2 steel")
+                }
+                XCTAssertTrue(find("turn.submit").isEnabled)
+                capture("Legal spaces")
+                tap(row)
+                tap("map.show")
+                XCTAssertTrue(find(cell).isSelected)
+                capture("Selected space")
                 checkedMap = true
             }
             for id in taps { tap(id) }
@@ -224,8 +248,24 @@ final class MarsUITests: XCTestCase {
                 app.terminate()
                 app.launch()
                 tap("lobby.open")
+                find("Asteroid")
                 find("Remove 2 plants from luna")
                 capture("Asteroid target after relaunch")
+                tap("Skip removal")
+                XCTAssertEqual(find("turn.submit").label, "Skip removal")
+                tap("choice.change")
+                tap("Remove 3 plants from sol (you)")
+                find("You will lose your own plants.")
+                XCTAssertEqual(find("turn.submit").label, "Remove 3 plants from sol (you)")
+                tap("choice.change")
+            }
+            if revision == 12 {
+                find("recap.toggle")
+                capture("Returning turn")
+                tap("recap.all")
+                tap("Close activity")
+                tap("recap.toggle")
+                XCTAssertFalse(control("recap.all").exists)
             }
             for id in try XCTUnwrap(state.taps) { tap(id) }
             switch revision {
@@ -239,6 +279,9 @@ final class MarsUITests: XCTestCase {
                 tap("lobby.open")
                 find("From your balance · 9 of 33 M€")
                 capture("Restored Asteroid payment")
+            case 7:
+                XCTAssertEqual(find("turn.submit").label, "Remove 2 plants from luna")
+                capture("Confirm removal")
             case 8:
                 find("Add 3 M€ to pay.")
                 XCTAssertFalse(find("turn.submit").isEnabled)
@@ -256,6 +299,8 @@ final class MarsUITests: XCTestCase {
                 find("From your balance · 21 of 24 M€")
                 capture("Space Elevator payment")
             case 10:
+                find("Hired Raiders")
+                XCTAssertEqual(find("turn.submit").label, "Steal 2 steel from sol")
                 capture("Hired Raiders target")
             default:
                 break

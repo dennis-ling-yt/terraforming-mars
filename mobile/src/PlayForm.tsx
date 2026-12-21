@@ -6,7 +6,7 @@ import {resources, c, type, layout} from './design';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap from './PlayMap';
-import {amount, child, withChild, paymentFor, target, type Draft} from './decisions';
+import {amount, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -60,6 +60,7 @@ function Counter({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
+        accessibilityValue={{text: `${count} selected`}}
         style={[s.counter, count <= min && s.locked]}
         disabled={count <= min}
         onPress={() => onChange(count - 1)}
@@ -70,6 +71,7 @@ function Counter({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
+        accessibilityValue={{text: `${count} selected`}}
         style={[s.counter, count >= max && s.locked]}
         disabled={count >= max}
         onPress={() => onChange(count + 1)}
@@ -101,7 +103,29 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-export function Payment({view, prompt, draft, onChange, card}: Props & {card?: Card}) {
+type PaymentProps = Props & {card?: Card};
+
+export function CashSummary({view, prompt, draft, card}: Omit<PaymentProps, 'onChange'>) {
+  const {payment, short, cost} = paymentFor(view, prompt, draft, card);
+  const cash = payment.megacredits;
+  const balance = view.thisPlayer.megacredits;
+  const paid = cost - short - cash;
+  return (
+    <View style={{gap: 3}} accessibilityLiveRegion="polite">
+      {paid > 0 && <Text style={s.link}>{paid} M€ from resources</Text>}
+      <Text
+        style={s.name}
+        accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
+        accessibilityValue={{text: `${balance - cash} M€ left`}}
+      >
+        Pay {cash} M€ · {balance - cash} M€ left
+      </Text>
+      {short < 0 && <Text style={s.warning}>You will overpay by {-short} M€.</Text>}
+    </View>
+  );
+}
+
+export function Payment({view, prompt, draft, onChange, card, pinned}: PaymentProps) {
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   return (
     <View style={s.card}>
@@ -112,22 +136,20 @@ export function Payment({view, prompt, draft, onChange, card}: Props & {card?: C
         <Counter
           key={key}
           resource={key}
-          label={`${label} · ${max} available · ${rate} M€ each`}
+          label={`${label} · ${rate} M€ each · ${max} available`}
           count={payment[key]}
           min={0}
           max={short + payment.megacredits > 0 ? max : payment[key]}
           onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
         />
       ))}
-      <Text style={s.body}>
-        From your balance · {payment.megacredits} of {view.thisPlayer.megacredits} M€
-      </Text>
-      {short < 0 && <Text style={s.warning}>You will overpay by {-short} M€.</Text>}
+      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} />}
     </View>
   );
 }
 
 function optionLabel(option: Prompt, view: PlayerView) {
+  if (option.title === 'Skip removing plants') return 'Skip removal';
   const title = messageText(option.title, view) || option.buttonLabel;
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
@@ -156,12 +178,14 @@ export default function PlayForm(props: Props) {
             <>
               <Pressable
                 accessibilityRole="button"
+                testID="choice.change"
                 style={[s.choice, s.selected]}
                 onPress={() => onChange({...draft, index: undefined})}
               >
                 <Text style={[s.grow, s.name]}>{optionLabel(options[index], view)}</Text>
                 <Text style={s.link}>Change</Text>
               </Pressable>
+              {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{options[index].goal.description}</Text>}
               {subform(index)}
             </>
@@ -172,11 +196,15 @@ export default function PlayForm(props: Props) {
             accessibilityRole="button"
             testID={`option.${index}`}
             accessibilityLabel={[optionLabel(option, view), option.goal?.description].filter(Boolean).join('. ')}
+            accessibilityHint={lossPreview(option, view)}
             onPress={() => onChange({...draft, index})}
             style={({pressed}) => [s.choice, pressed && s.pressed]}
           >
             <View style={[s.grow, {gap: 4}]}>
               <Text style={s.name}>{optionLabel(option, view)}</Text>
+              {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
+                {lossPreview(option, view)}
+              </Text>}
               {option.goal && <Text style={s.body}>{option.goal.description}</Text>}
             </View>
             <Ionicons name="chevron-forward" size={20} color={c.mint} />
@@ -249,7 +277,7 @@ export default function PlayForm(props: Props) {
         );
       }
       case 'payment':
-        return <Payment {...props} />;
+        return props.pinned ? null : <Payment {...props} />;
       case 'option':
         return null;
       case 'amount':
@@ -274,7 +302,7 @@ export default function PlayForm(props: Props) {
           >
             <Text style={[s.name, s.grow]}>
               {prompt.type === 'player'
-                ? (view.players.find((p) => p.color === value)?.name ?? value)
+                ? (view.players.find((p) => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
                 : (resources[value as Unit]?.label ?? value)}
             </Text>
             {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}

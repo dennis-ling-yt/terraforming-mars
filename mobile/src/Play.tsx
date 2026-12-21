@@ -1,9 +1,9 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer} from './game';
-import PlayForm, {activeChoice, Payment} from './PlayForm';
+import PlayForm, {activeChoice, CashSummary, Payment} from './PlayForm';
 import type {TurnDraft} from './turnDraft';
 import {CardRow} from './CardRow';
 import {resources, c, type, layout} from './design';
@@ -13,6 +13,7 @@ import PlayMap, {describe, playerColor} from './PlayMap';
 
 type Props = {
   view: PlayerView;
+  onActivity: () => void;
   onSubmit: (input: InputResponse) => void;
   busy: boolean;
   initial?: TurnDraft;
@@ -367,7 +368,40 @@ function Opening({
   );
 }
 
-function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Prompt}) {
+function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; onActivity: () => void}) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <View style={[s.panel, {paddingVertical: 4}]}>
+      <Pressable
+        testID="recap.toggle"
+        accessibilityRole="button"
+        accessibilityState={{expanded}}
+        onPress={() => setExpanded(!expanded)}
+        style={[s.row, {minHeight: layout.tap}]}
+      >
+        <Ionicons name="time-outline" color={c.mint} size={19} />
+        <Text style={[s.strong, s.grow]}>{recap.sinceMove ? 'Since your last move' : 'Recent activity'}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
+      </Pressable>
+      {expanded && (
+        <>
+          {recap.entries.map((entry, i) => (
+            <Text key={i} style={s.body}>
+              {entry.private && <Text style={s.mint}>Only you · </Text>}{entry.text}
+            </Text>
+          ))}
+          <Pressable testID="recap.all" accessibilityRole="button" onPress={onActivity}
+            style={[s.row, {minHeight: layout.tap}]}>
+            <Text style={s.mint}>View all activity</Text>
+            <Ionicons name="arrow-forward" color={c.mint} size={18} />
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}
+
+function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props & {prompt: Prompt}) {
   const [{step, draft}, setTurn] = useState<TurnDraft>(() => initial ?? {step: 0, draft: {}});
   function update(value: TurnDraft) {
     setTurn(value);
@@ -375,11 +409,16 @@ function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Pr
   }
   const setStep = (step: number) => update({step, draft});
   const setDraft = (draft: Draft) => update({step, draft});
+  const {height, fontScale} = useWindowDimensions();
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
   const project = choice.prompt.type === 'projectCard'
     ? choice.prompt.cards?.find((card) => card.name === choice.draft.cards?.[0] && !card.isDisabled)
     : undefined;
-  const space = choice.prompt.type === 'space'
+  const paying = !!project || choice.prompt.type === 'payment';
+  // When the counters need more than the compact panel, give them the full
+  // turn scroll area. Keep the cash summary and submit button outside it.
+  const expandedPayment = paying && 228 * fontScale > height * 0.36;
+  const space = choice.prompt.type === 'space' && choice.prompt.spaces?.includes(choice.draft.value ?? '')
     ? view.game.spaces.find((s) => s.id === choice.draft.value)
     : undefined;
   const opening = prompt.type === 'initialCards';
@@ -398,10 +437,10 @@ function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Pr
       ? step === count - 1
         ? 'Review opening'
         : 'Continue'
-      : buttonTitle(prompt, draft);
+      : buttonTitle(prompt, draft, view);
   return (
     <>
-      <ScrollView key={step} contentContainerStyle={s.content} style={s.grow}>
+      <ScrollView key={expandedPayment ? project?.name ?? 'payment' : step} contentContainerStyle={s.content} style={s.grow}>
         {opening ? (
           <Opening
             view={view}
@@ -413,16 +452,28 @@ function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Pr
           />
         ) : (
           <>
+            {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
             <Text style={s.heading}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+            {view.recap && (
+              <View style={paying ? s.hidden : undefined}>
+                <Recap recap={view.recap} onActivity={onActivity} />
+              </View>
+            )}
+            {expandedPayment && <Payment {...choice} card={project} pinned />}
             <PlayForm view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned />
           </>
         )}
       </ScrollView>
       <View style={s.footer}>
-        {project && (
-          <ScrollView key={project.name} style={{maxHeight: 228}} nestedScrollEnabled>
-            <Payment {...choice} card={project} />
-          </ScrollView>
+        {paying && (
+          <>
+            {!expandedPayment && (
+              <ScrollView key={project?.name ?? 'payment'} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
+                <Payment {...choice} card={project} pinned />
+              </ScrollView>
+            )}
+            <CashSummary {...choice} card={project} />
+          </>
         )}
         {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
         {budget && budget.balance !== undefined && (
@@ -433,7 +484,7 @@ function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Pr
           </Text>
         )}
         {!!result.issue && (
-          <Text accessibilityLiveRegion="polite" style={s.small}>
+          <Text accessibilityLiveRegion="polite" style={paying ? s.active : s.small}>
             {result.issue}
           </Text>
         )}
@@ -572,6 +623,6 @@ const s = StyleSheet.create({
     minHeight: 52,
     backgroundColor: c.hot,
   },
-  buttonLabel: {...type.strong, color: c.ink},
+  buttonLabel: {...type.strong, color: c.ink, textAlign: 'center'},
   disabled: {backgroundColor: c.raised},
 });

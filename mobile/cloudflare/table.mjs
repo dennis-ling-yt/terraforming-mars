@@ -1,5 +1,5 @@
 import {DurableObject} from 'cloudflare:workers';
-import {create, play, inspect} from './engine.mjs';
+import {create, play, inspect, recapFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
 import {needsAction} from '../server/turns.mjs';
@@ -7,7 +7,10 @@ import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView({id, game, players, thisPlayer, ...rest}) {
+function publicView({id, game, players, thisPlayer, ...rest}, log, marker) {
+  if (rest.waitingFor && rest.waitingFor.type !== 'initialCards') {
+    rest.recap = recapFor(id, players, log, marker);
+  }
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => player;
   return {...rest, game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
@@ -146,15 +149,17 @@ export class Table extends DurableObject {
         check(state.requestIds[index] && state.requestIds[index] === body.requestId,
           'This turn has changed. Refresh to continue.', 409);
         const next = play(state, index, body.action);
-        const {views} = inspect(next);
+        const {views, log} = inspect(next);
+        // Commit the acting seat's cursor with the move, even if its reply is lost.
+        seat.lastMoveLogLength = log.length;
         boardSummary(table, views);
         await this.persist(table, next, name);
-        return publicView(views[index]);
+        return publicView(views[index], log, seat.lastMoveLogLength);
       }
       const {views, log} = inspect(state);
       const view = views[index];
       if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view);
+      if (path === '/view') return publicView(view, log, seat.lastMoveLogLength);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');

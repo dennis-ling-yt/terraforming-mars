@@ -81,6 +81,31 @@ export function service({
     else run('UPDATE seats SET since=NULL,stage=0 WHERE seat=?', seat.seat);
     return view;
   }
+  async function activity(view, generation) {
+    const query = new URLSearchParams({id: view.id});
+    if (generation !== undefined) query.set('generation', String(generation));
+    const response = await fetch(engine + '/api/game/logs?' + query, {
+      signal: AbortSignal.timeout(generation === undefined ? 1500 : 10000),
+      redirect: 'error',
+    });
+    check(response.ok, 'The game log is unavailable.', 502);
+    const log = await response.json();
+    return log
+      .filter((item) => item.playerId === undefined || item.playerId === view.id)
+      .map((item) => activityEntry(item, view.players));
+  }
+
+  async function phoneView(view) {
+    const result = sanitized(view);
+    if (view.waitingFor && view.waitingFor.type !== 'initialCards') {
+      // The local HTTP engine cannot atomically capture a cursor with a move.
+      // A missing history response must never block or invalidate an accepted move.
+      const entries = await activity(view).catch(() => []);
+      if (entries.length) result.recap = {sinceMove: false, entries: entries.slice(-3)};
+    }
+    return result;
+  }
+
   async function alertTick() {
     run('DELETE FROM sessions WHERE expires<=?', now());
     if (!deliver) return;
@@ -370,18 +395,9 @@ export function service({
         Number.isInteger(b.generation) && b.generation >= 1 && b.generation <= view.game.generation,
         'Unknown generation.',
       );
-      const response = await fetch(
-        engine + '/api/game/logs?id=' + encodeURIComponent(seat.seat) + '&generation=' + b.generation,
-        {signal: AbortSignal.timeout(10000), redirect: 'error'},
-      );
-      check(response.ok, 'The game log is unavailable.', 502);
-      const log = await response.json();
-      return log
-        .filter((item) => !item.playerId || item.playerId === seat.seat)
-        .reverse()
-        .map((item) => activityEntry(item, view.players));
+      return (await activity(view, b.generation)).reverse();
     }
-    if (path === '/view') return sanitized(await refresh(seat));
+    if (path === '/view') return phoneView(await refresh(seat));
     if (path === '/move') {
       const latest = await refresh(seat);
       check(
@@ -398,7 +414,7 @@ export function service({
         needsAction(view) ? 1 : 0,
         seat.seat,
       );
-      return sanitized(view);
+      return phoneView(view);
     }
     throw new Problem(404, 'Unknown route.');
   }
