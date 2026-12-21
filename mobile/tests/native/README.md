@@ -1,0 +1,71 @@
+# Mars Table native regression suite
+
+Run `npm run test:native` in `mobile` on an Apple silicon Mac with Xcode, the iOS 26.5 simulator runtime, CocoaPods and Node 26. Install the root, mobile and mobile/cloudflare dependencies first. If the generated Expo iOS project is absent, run `npx expo prebuild --platform ios --no-install` in mobile and `pod install` in mobile/ios.
+
+The runner builds an isolated Release target with the bundle ID `com.dennisling.marstable.qa`. The Ruby generator reads the Expo project and writes a separate ignored workspace. Neither the UI tests nor the scenario endpoints are part of a normal app or Worker build.
+
+Two dedicated iPhone 15 Pro simulators use disposable accounts and an isolated workerd process on 127.0.0.1 port 38835. The runner creates and cleans up its own simulator pair. Set `IOS_RUNTIME` to a compatible installed CoreSimulator runtime identifier to select another iOS version. The test never selects a physical device. If Xcode reports a simulator Instruments connection failure and leaves a QA process stopped, the helper resumes only the suspended test runner or QA app in that simulator.
+
+## Coverage
+
+- Register both players with the secure keyboard, inspect settings, invite the second player, and accept through the lobby.
+- Lose the first table creation acknowledgment. Retry through the form and require exactly one table and the original creation request ID.
+- Verify the opening cannot be confirmed without required selections. Inspect corporations, choose two Preludes, review the opening and relaunch the host from the saved session.
+- Follow an arranged deal through Great Aquifer, ocean placements, standard projects, research, production and final scoring. The coordinator reads game state and describes taps. Only the client sends moves. The test compares each submitted response with the planned engine choice and checks final global parameters and visible scores.
+- Test direct Apple notifications separately with an authorized physical device. No push keys, live accounts or network peers are needed by the simulator suite.
+
+## Project cards and payments
+
+Run `npm run test:native -- projects` for a separate two-player opening with
+13 decisions. The host buys Asteroid, Space Elevator and Mine. The guest buys
+Hired Raiders and Release of Inert Gases. Both players use real controls.
+The test service checks the submitted payments against explicit expected
+amounts and checks both players' resources at each handoff.
+
+- Leave the table with a mixed Asteroid payment selected. Reopen the game,
+  confirm the payment, then cold-launch the app before choosing the target.
+- Try Space Elevator with insufficient funds, add and remove titanium, then
+  combine steel, titanium, heat and M€. Check the selection after visiting the hand.
+- Target the host with Hired Raiders, earn the Terraforming Deal bonus on two
+  TR, then use Space Elevator's action to exchange one steel for 5 M€.
+
+Run `npm test` in `mobile/cloudflare` for the same deal with five lost move
+replies and Worker restarts. Another case submits competing payment choices
+from two signed-in clients and checks that only one payment takes effect.
+A separate test uses a simulated clock and a fake
+Apple provider to verify notification recipients, table links, reminder timing
+and cancellation. No external Apple service participates in either test.
+
+## Separate Wi-Fi opening test
+
+The optional `testWiFiOpening` checks registration, settings, a lost create reply,
+two ocean placements separated by a relaunch, the handoff and activity. The Mac
+plays the other seat. Rehearse with `node tests/native/wifi.mjs --simulator`
+and run only `MarsUITests/MarsUITests/testWiFiOpening` on the simulator target.
+The rehearsal starts with an existing username to exercise interrupted signup.
+Use `python3 tests/native/opening.py --simulator <simulator-id> <plan.xctestrun> <output.xcresult>`.
+The helper watches the test log and reopens the QA bundle exactly once after
+XCTest confirms that it terminated. Running this test directly from Xcode
+will time out waiting for the Mac to relaunch the app.
+
+For a physical run, generate the isolated workspace with
+`MARS_QA_DEVICE_BUILD=1 ruby tests/native/project.rb`. Build the MarsDeviceQA
+scheme for testing in Release with the QA development profiles, Node in production
+mode, `EXPO_PUBLIC_MARS_QA=1`, `EXPO_PUBLIC_MARS_BETA=0`, and
+`EXPO_PUBLIC_TABLE_URL=http://<Mac-local-hostname>.local:38836`. Verify the QA
+bundle ID and local URL before installation. Do not use production accounts.
+
+Get permission for each device run. On a trusted private network, start
+`node tests/native/wifi.mjs --wifi` on the Mac. Only the disposable host seat
+is exposed over HTTP on the private IPv4 address of en0. The guest and test
+coordinator stay on loopback. Launch the installed Mars QA app directly, then
+use the same helper with `--approved-device <device-udid>` instead of
+`--simulator <simulator-id>` and the MarsDeviceQA plan. Allow Local Network if prompted. Require both a passing
+XCTest result and the partner's verified opening message. Stop the partner on
+success or failure. It also shuts down automatically after 15 minutes.
+
+## Investigating a failure
+
+The runner prints the result directory under `mobile/.local/native`. Open Host.xcresult and Guest.xcresult in Xcode. The logs identify the seat, generation, decision number and prompt. Check the recording and the other seat's log before classifying a stalled request. The suite intentionally fails if a move does not advance the revision. A new run starts a fresh game.
+
+Run `npm run test:cards` in mobile for the card fixtures, `npm test` in mobile and mobile/cloudflare for unit and Worker tests, and `npm run test:integration` in mobile for the original Node integration suite. Card fixtures compare specific paths with recorded game outcomes. They do not independently verify the rulebook or render every combination in the native app.

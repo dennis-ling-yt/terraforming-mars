@@ -921,6 +921,7 @@ describe('Game', () => {
       'inDoubleDown',
       'inputsThisRound',
       'inTurmoil',
+      'latestSave', // The in-flight database write belongs only to this process.
       'marsBotPlayer',
       'playersPlusMarsBot',
       'playersInGenerationOrder',

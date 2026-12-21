@@ -1,0 +1,181 @@
+// The Worker build substitutes inert GameLoader and Database implementations.
+// Only the caller persists the returned JSON and decides which seat may see it.
+import {Game} from '../../src/server/Game.ts';
+import {Player} from '../../src/server/Player.ts';
+import {Server} from '../../src/server/models/ServerModel.ts';
+import {globalInitialize} from '../../src/server/globalInitialize.ts';
+import {StrongRandom} from '../../src/common/utils/Random.ts';
+import {Timer} from '../../src/common/Timer.ts';
+import {Phase} from '../../src/common/Phase.ts';
+import {GameError} from '../src/game.ts';
+import {checkEnvelope, checkResume, envelope, incompatible, preset} from './checkpoint.mjs';
+
+globalInitialize();
+
+const copy = (value) => JSON.parse(JSON.stringify(value));
+
+// A live game includes callbacks that serialize() deliberately omits. Only
+// compact the action history when the engine can rebuild the current prompt.
+function canCheckpoint(game, before) {
+  if (game.phase === Phase.END) return true;
+  if (game.deferredActions.length) return false;
+  if (game.phase === Phase.DRAFTING) return true;
+  if (game.phase === Phase.RESEARCH) {
+    if (game.generation === 1) {
+      return game.players.every((p) => p.pickedCorporationCard || p.getWaitingFor()?.type === 'initialCards');
+    }
+    return game.players.every((p) => game.hasResearched(p) || p.pendingResearch);
+  }
+
+  const active = game.activePlayer;
+  const prompt = active.getWaitingFor();
+  if (!prompt || game.players.some((p) => p !== active && p.getWaitingFor())) return false;
+  if (game.phase === Phase.PRELUDES) {
+    // A response to a prelude (for example, the second ocean of Great
+    // Aquifer) is different from the next top-level prelude selection.
+    return prompt.type === 'card' && prompt.cards === active.preludeCardsInHand;
+  }
+  if (game.phase === Phase.PRODUCTION) {
+    return game.gameIsOver() && prompt.type === 'or' && prompt.title === 'Place any final greenery from plants';
+  }
+  return game.phase === Phase.ACTION && prompt.type === 'or' &&
+    (game.phase !== before.phase || active !== before.active ||
+     active.actionsTakenThisGame > before.count || game.latestSave !== before.save);
+}
+
+function checkpoint(game) {
+  // A card's warnings belong to the live instance, not the serialized name.
+  const warnings = [];
+  game.players.forEach((p, seat) => {
+    p.cardsInHand.forEach((card, index) => {
+      if (card.warnings.size) warnings.push([seat, index, card.name, [...card.warnings]]);
+    });
+  });
+  return {saved: copy(game.serialize()), warnings, tail: []};
+}
+
+function restoreTimers(game, timers) {
+  game.players.forEach((p, i) => {
+    p.timer = Timer.deserialize(timers[i]);
+  });
+}
+
+function restore(state) {
+  try {
+    checkEnvelope(state);
+    const game = replay(state);
+    checkResume(game, state);
+    return game;
+  } catch {
+    // Never expose engine errors containing private state or replace a game
+    // when a newer Worker cannot faithfully recover the previous decision.
+    throw incompatible();
+  }
+}
+
+function replay(state) {
+  // Deserialization rebuilds inputs, may save again, and mutates its argument.
+  // Our snapshots store the live save cursor rather than a database row ID.
+  const game = Game.deserialize(copy(state.saved));
+  game.lastSaveId = state.saved.lastSaveId;
+  restoreTimers(game, state.saved.players.map((p) => p.timer));
+  for (const [seat, index, name, warnings] of state.warnings) {
+    const card = game.players[seat].cardsInHand[index];
+    if (card?.name !== name) throw new Error('Saved hand does not match this engine version.');
+    card.clearWarnings();
+    for (const warning of warnings) card.addWarning(warning);
+  }
+  for (const event of state.tail) {
+    if (!Number.isInteger(event.seat) || !isCommand(event.cmd) || !Array.isArray(event.times) ||
+        !event.times.every(Number.isSafeInteger) || event.timers?.length !== game.players.length) {
+      throw incompatible();
+    }
+    const offset = game.gameLog.length;
+    game.players[event.seat].process(copy(event.cmd));
+    if (game.gameLog.length - offset !== event.times.length) throw new Error('Game history changed during replay.');
+    event.times.forEach((time, i) => {
+      game.gameLog[offset + i].timestamp = time;
+    });
+    restoreTimers(game, event.timers);
+  }
+  return game;
+}
+
+// The engine regenerates IDs on deserialization. Track prompt identity across
+// a single live transition instead, so a different seat's pick cannot cancel
+// a decision already open on a friend's phone.
+function decisions(game, previous = [], ids = [], actingSeat = -1) {
+  return game.players.map((player, seat) => {
+    const prompt = player.getWaitingFor();
+    if (!prompt) return null;
+    return seat !== actingSeat && prompt === previous[seat] ? ids[seat] : crypto.randomUUID();
+  });
+}
+
+// Validate container types here. Some engine inputs check lengths and iterate
+// over the provided values, which also works on an unintended scalar string.
+function isCommand(action) {
+  if (!action || typeof action !== 'object' || Array.isArray(action) || typeof action.type !== 'string') return false;
+  switch (action.type) {
+    case 'initialCards':
+    case 'and':
+      return Array.isArray(action.responses) && action.responses.every(isCommand);
+    case 'or':
+      return Number.isSafeInteger(action.index) && action.index >= 0 && isCommand(action.response);
+    case 'card':
+      return Array.isArray(action.cards) && action.cards.every((name) => typeof name === 'string');
+    default:
+      return true; // The engine validates every command against the actual prompt.
+  }
+}
+
+export function create(names, draft = false) {
+  const {players, options} = preset(names, draft);
+  const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
+  const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
+    options, StrongRandom.newInstance());
+  return envelope(game, 0, decisions(game), checkpoint(game));
+}
+
+export function play(state, seatIndex, action) {
+  const game = restore(state);
+  if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
+    throw new GameError(400, 'Invalid seat.');
+  }
+  if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
+  if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
+  const previous = game.players.map((p) => p.getWaitingFor());
+  const before = {
+    phase: game.phase, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
+    save: game.latestSave, logLength: game.gameLog.length,
+  };
+  const cmd = copy(action);
+  try {
+    game.players[seatIndex].process(copy(cmd));
+  } catch {
+    throw new GameError(400, 'The game rejected this choice. Review your selection and try again.');
+  }
+  const requestIds = decisions(game, previous, state.requestIds, seatIndex);
+  const revision = state.revision + 1;
+  if (canCheckpoint(game, before)) return envelope(game, revision, requestIds, checkpoint(game));
+
+  // Keep just the inputs after the last safe checkpoint. Replaying them with
+  // its saved RNG rebuilds nested choices without inventing new log times.
+  const event = {
+    seat: seatIndex, cmd,
+    times: game.gameLog.slice(before.logLength).map((entry) => entry.timestamp),
+    timers: game.players.map((p) => p.timer.serialize()),
+  };
+  return envelope(game, revision, requestIds,
+    {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]});
+}
+
+export function inspect(state) {
+  const game = restore(state);
+  const views = game.players.map((p, i) => {
+    const view = Server.getPlayerModel(p);
+    view.requestId = state.requestIds[i] ?? undefined;
+    return view;
+  });
+  return copy({views, log: game.gameLog});
+}

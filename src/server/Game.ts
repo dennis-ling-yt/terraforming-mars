@@ -114,6 +114,7 @@ export class Game implements IGame, Logger {
 
   // Game-level data
   public lastSaveId: number = 0;
+  public latestSave?: Promise<void>;
   private clonedGamedId: string | undefined;
   public rng: GameRandom;
   public spectatorId: SpectatorId;
@@ -469,7 +470,7 @@ export class Game implements IGame, Logger {
   }
 
   public save(): void {
-    GameLoader.getInstance().saveGame(this);
+    this.latestSave = GameLoader.getInstance().saveGame(this);
   }
 
   public serialize(): SerializedGame {
@@ -776,10 +777,11 @@ export class Game implements IGame, Logger {
   public gotoResearchPhase(): void {
     this.phase = Phase.RESEARCH;
     this.researchedPlayers.clear();
-    this.save();
     this.players.forEach((player) => {
+      player.pendingResearch = undefined;
       player.runResearchPhase();
     });
+    this.save();
   }
 
   private gotoDraftPhase(): void {
@@ -1063,6 +1065,8 @@ export class Game implements IGame, Logger {
 
   public playerIsFinishedWithResearchPhase(player: IPlayer): void {
     this.deferredActions.runAllFor(player, () => {
+      const regularResearch = player.pendingResearch !== undefined;
+      player.pendingResearch = undefined;
       this.researchedPlayers.add(player.id);
       if (this.researchedPlayers.size === this.players.length) {
         this.researchedPlayers.clear();
@@ -1071,6 +1075,9 @@ export class Game implements IGame, Logger {
         this.potentiallyChangeFirstPlayer();
 
         this.startActionsForPlayer(this.first);
+      } else if (regularResearch) {
+        // The last buyer is saved by takeAction. Earlier buyers may wait days.
+        this.save();
       }
     });
   }
@@ -1864,10 +1871,19 @@ export class Game implements IGame, Logger {
       } else {
         game.gotoInitialResearchPhase();
       }
-    } else if (game.phase === Phase.DRAFTING) {
-      newStandardDraft(game).restoreDraft();
-    } else if (game.phase === Phase.RESEARCH) {
-      game.gotoResearchPhase();
+    } else if (game.phase === Phase.DRAFTING || game.phase === Phase.RESEARCH) {
+      // The checkpoint contains its own ID. Resume at the next ID without
+      // overwriting the stored turn or issuing a new save just to restore it.
+      game.lastSaveId++;
+      if (game.phase === Phase.DRAFTING) {
+        newStandardDraft(game).restoreDraft();
+      } else {
+        for (const player of game.players) {
+          if (!game.hasResearched(player)) {
+            player.runResearchPhase();
+          }
+        }
+      }
     } else if (game.phase === Phase.PRODUCTION) {
       if (game.gameIsOver() && game.isDoneWithFinalProduction()) {
         game.takeNextFinalGreeneryAction();

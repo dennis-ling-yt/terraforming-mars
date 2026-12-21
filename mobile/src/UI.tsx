@@ -82,6 +82,7 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   );
 }
 export function Button({
+  testID,
   label,
   icon,
   onPress,
@@ -89,6 +90,7 @@ export function Button({
   disabled = false,
 }: {
   label: string;
+  testID?: string;
   icon?: Icon;
   onPress: () => void;
   soft?: boolean;
@@ -101,6 +103,7 @@ export function Button({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
+      testID={testID}
       style={({pressed}) => [
         s.button,
         {backgroundColor: soft ? c.line : c.hot, opacity: disabled ? 0.45 : pressed ? 0.7 : 1},
@@ -139,6 +142,7 @@ export function Field({label, ...props}: TextInputProps & {label: string}) {
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: 15}]}>{label}</Text>
       <TextInput
+        testID={`field.${label}`}
         autoCapitalize="none"
         autoCorrect={false}
         placeholderTextColor="#91a7b8"

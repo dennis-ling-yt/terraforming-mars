@@ -1,0 +1,38 @@
+// Only bundled by qa-recovery.test.mjs. Arrange known choices in an otherwise
+// normal new table. Swap cards with their original owners to conserve the deck.
+import gateway, {Table as Game} from '../worker.mjs';
+import {deal, dealProjects, projectTable} from '../../tests/native/projects.mjs';
+export {Directory} from '../worker.mjs';
+
+export class Table extends Game {
+  async initialize(...args) {
+    const result = await super.initialize(...args);
+    if (result.status !== 200) return result;
+    // Simulate an interrupted RPC after the table exists but before the
+    // directory can publish its seats. A second initialize will return 409.
+    if (args[1] === 'Interrupted setup') return {status: 500, data: {message: 'Test interruption'}};
+    const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
+    if (args[1] === projectTable) {
+      dealProjects(state.saved);
+      this.sql.exec('UPDATE game SET state=? WHERE id=1', JSON.stringify(state));
+    } else if (state.saved.players.length === 3) {
+      deal(state.saved, 'Corporation',
+        [['CrediCor'], ['Helion'], ['Interplanetary Cinematics']]);
+      deal(state.saved, 'Prelude', [
+        ['Great Aquifer', 'Donation'], ['Mining Operations', 'Power Generation'],
+        ['Allied Bank', 'Metals Company'],
+      ]);
+      this.sql.exec('UPDATE game SET state=? WHERE id=1', JSON.stringify(state));
+    }
+    return result;
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const response = await gateway.fetch(request, env);
+    // The commit has finished, but the client never gets its response body.
+    if (request.headers.has('x-qa-lost-reply') && response.ok) return new Response(null, {status: 504});
+    return response;
+  },
+};

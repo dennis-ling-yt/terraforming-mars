@@ -1,0 +1,339 @@
+import XCTest
+
+// Both test cases run at once on separate simulators, each with its own keychain.
+// The local coordinator only reports which controls to use. Every move must come
+// from the real app, through the production gateway and engine.
+final class MarsUITests: XCTestCase {
+    #if targetEnvironment(simulator)
+    private let app = XCUIApplication()
+    #else
+    private let app = XCUIApplication(bundleIdentifier: "com.dennisling.marstable.qa")
+    #endif
+    private struct Progress: Decodable {
+        let status: String
+        let users, revision, seat, generation: Int?
+        let type, phase: String?
+        let taps: [String]?
+        let scores: [Int]?
+    }
+    private func progress() throws -> Progress {
+        let url = URL(string: "http://127.0.0.1:38835/qa")!
+        return try JSONDecoder().decode(Progress.self, from: Data(contentsOf: url))
+    }
+
+    private func until(_ reason: String, seconds: TimeInterval = 45,
+                       _ condition: (Progress) -> Bool) throws -> Progress {
+        let deadline = Date().addingTimeInterval(seconds)
+        repeat {
+            let state = try progress()
+            if condition(state) { return state }
+            Thread.sleep(forTimeInterval: 0.35)
+        } while Date() < deadline
+        XCTFail("Timed out waiting for " + reason)
+        throw URLError(.timedOut)
+    }
+
+    private func control(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @discardableResult private func find(_ id: String) -> XCUIElement {
+        let e = control(id)
+        XCTAssertTrue(e.exists || e.waitForExistence(timeout: 12), "Missing control " + id)
+        return e
+    }
+
+    private func tap(_ id: String) {
+        let e = find(id)
+        XCTAssertTrue(e.isEnabled || e.wait(for: \.isEnabled, toEqual: true, timeout: 6), "Disabled control " + id)
+        if ["turn.submit", "Settings", "Refresh", "Back to games"].contains(id) {
+            XCTAssertTrue(e.isHittable || e.wait(for: \.isHittable, toEqual: true, timeout: 5),
+                          "Unreachable control " + id)
+        }
+        e.tap()
+    }
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func register(_ name: String) {
+        let username = find("field.Username")
+        username.tap()
+        let value = username.value as? String ?? ""
+        if !value.isEmpty && value != username.placeholderValue {
+            // QA names are a single word. Replace the whole word even when
+            // a previous interrupted run left the insertion point mid-name.
+            username.doubleTap()
+            username.typeText(XCUIKeyboardKey.delete.rawValue)
+        }
+        username.typeText(name + "\n")
+        XCTAssertTrue(username.value as? String == name, "Unexpected QA username")
+        let password = find("auth.password")
+        password.tap()
+        // Let the secure field take focus before sending input. Verify the form
+        // enables submission before asking the keyboard to submit.
+        password.typeText("a")
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
+            app.buttons["xmark"].tap()
+        }
+        password.typeText(String((0..<20).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! }))
+        let submit = find("auth.submit")
+        XCTAssertTrue(submit.isEnabled || submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        password.typeText("\n")
+        find("lobby.create")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 6))
+        // Reused test devices can offer to update their generated password.
+        let later = app.buttons["Not Now"]
+        if later.waitForExistence(timeout: 2) &&
+            (app.buttons["Update"].exists || app.buttons["Save Password"].exists) {
+            later.tap()
+        }
+    }
+
+    private func invite(_ title: String = "First landing") {
+        tap("Settings")
+        find("reminder.12")
+        tap("reminder.12")
+        capture("Reminder settings")
+        tap("Back to games")
+
+        tap("lobby.create")
+        tap("field.Game name")
+        control("field.Game name").typeText(title + "\n")
+        tap("field.Friend 1")
+        control("field.Friend 1").typeText("luna\n")
+        tap("table.invite")
+        let lost = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Could not confirm the change")).firstMatch
+        XCTAssertTrue(lost.waitForExistence(timeout: 10), "Expected an interrupted creation reply")
+        tap("table.invite")
+        find("lobby.open")
+    }
+
+    private func lobby(_ seat: Int, title: String = "First landing") throws {
+        app.launch()
+        let state = try progress()
+        if !control("lobby.create").waitForExistence(timeout: 2) {
+            if control("Create a new account").exists { tap("Create a new account") }
+            register(seat == 0 ? "sol" : "luna")
+        }
+        if state.status == "register" && seat == 0 {
+            _ = try until("second account", seconds: 110) { $0.users == 2 }
+            invite(title)
+        }
+        if seat == 1 {
+            let now = try until("invitation", seconds: 140) { $0.status != "register" }
+            tap("Refresh")
+            if now.status == "invite" {
+                tap("lobby.join")
+            } else {
+                tap("lobby.open")
+            }
+        } else {
+            tap("lobby.open")
+        }
+        find("game.phase")
+    }
+
+    private func play(_ seat: Int) throws {
+        continueAfterFailure = false
+        try lobby(seat)
+        var previous = -1
+        var checkedMap = false
+        for _ in 0..<220 {
+            let state = try until("turn or scoring", seconds: 180) {
+                $0.status == "end" || ($0.seat == seat && ($0.revision ?? -1) > previous)
+            }
+            if state.status == "end" {
+                tap("Refresh")
+                find("scores.final")
+                let scores = try XCTUnwrap(state.scores)
+                XCTAssertEqual(scores.count, 2)
+                for points in scores {
+                    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "\(points) VP")).count > 0 ||
+                        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "\(points) VP")).count > 0)
+                }
+                capture("Final scores")
+                return
+            }
+
+            let revision = try XCTUnwrap(state.revision)
+            let taps = try XCTUnwrap(state.taps)
+            print("Seat \(seat), decision \(revision), generation \(state.generation ?? 0), \(state.type ?? "")")
+            if !control("turn.submit").exists { tap("Refresh") }
+            find("turn.submit")
+            if state.type == "initialCards" {
+                XCTAssertFalse(control("turn.submit").isEnabled)
+                tap("details." + (seat == 0 ? "CrediCor" : "Helion"))
+                capture("Corporation details")
+                tap("Close details")
+            }
+            if state.type == "space" && !checkedMap {
+                tap("tab.1")
+                capture("Board")
+                tap("tab.0")
+                checkedMap = true
+            }
+            for id in taps { tap(id) }
+            if state.type == "initialCards" { capture("Opening review") }
+            tap("turn.submit")
+            _ = try until("accepted move \(revision)", seconds: 12) { ($0.revision ?? -1) > revision }
+            previous = revision
+            if revision == 0 {
+                app.terminate()
+                app.launch()
+                tap("lobby.open")
+                find("game.phase")
+            }
+        }
+        XCTFail("Move bound reached without scoring")
+    }
+
+    #if targetEnvironment(simulator)
+    private func counter(_ label: String) {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label + " ·")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 4) && button.isEnabled, "Unavailable counter " + label)
+        button.tap()
+    }
+
+    private func projects(_ seat: Int) throws {
+        continueAfterFailure = false
+        try lobby(seat, title: "Orbital exchange")
+        var previous = -1
+        for _ in 0..<14 {
+            let state = try until("project action or final resource checks", seconds: 100) {
+                $0.status == "projectsComplete" || ($0.seat == seat && ($0.revision ?? -1) > previous)
+            }
+            if state.status == "projectsComplete" {
+                tap("Refresh")
+                tap("tab.3")
+                find("players.order")
+                capture("After exchange")
+                return
+            }
+            let revision = try XCTUnwrap(state.revision)
+            print("Seat \(seat), decision \(revision), project scenario")
+            if !control("turn.submit").exists { tap("Refresh") }
+            find("turn.submit")
+            // A cold launch during Asteroid must return to the target choice.
+            if revision == 7 {
+                app.terminate()
+                app.launch()
+                tap("lobby.open")
+                find("Remove 2 plants from luna")
+                capture("Asteroid target after relaunch")
+            }
+            for id in try XCTUnwrap(state.taps) { tap(id) }
+            switch revision {
+            case 6:
+                counter("Increase Titanium")
+                counter("Increase Heat")
+                counter("Increase Heat")
+                find("From your balance · 9 of 33 M€")
+                // A temporary visit to the lobby should retain the exact draft.
+                tap("Back to games")
+                tap("lobby.open")
+                find("From your balance · 9 of 33 M€")
+                capture("Restored Asteroid payment")
+            case 8:
+                find("Add 3 M€ to pay.")
+                XCTAssertFalse(find("turn.submit").isEnabled)
+                counter("Increase Steel")
+                find("Add 1 M€ to pay.")
+                XCTAssertFalse(find("turn.submit").isEnabled)
+                counter("Increase Titanium")
+                XCTAssertTrue(find("turn.submit").isEnabled)
+                counter("Decrease Titanium")
+                XCTAssertFalse(find("turn.submit").isEnabled)
+                counter("Increase Titanium")
+                counter("Increase Heat")
+                tap("tab.2")
+                tap("tab.0")
+                find("From your balance · 21 of 24 M€")
+                capture("Space Elevator payment")
+            case 10:
+                capture("Hired Raiders target")
+            default:
+                break
+            }
+            tap("turn.submit")
+            _ = try until("accepted project action \(revision)", seconds: 12) { ($0.revision ?? -1) > revision }
+            previous = revision
+        }
+        XCTFail("Project sequence did not finish")
+    }
+
+    func testProjectsHost() throws { try projects(0) }
+    func testProjectsGuest() throws { try projects(1) }
+    #endif
+
+    // One controlled device run. The Mac supplies a disposable guest and
+    // checks the committed game state independently after each native move.
+    func testWiFiOpening() {
+        continueAfterFailure = false
+        app.activate()
+        // Attaching to a running app can preserve a partially filled signup.
+        // Switching modes clears the password. register replaces the username.
+        #if targetEnvironment(simulator)
+        if control("Create a new account").waitForExistence(timeout: 2) { tap("Create a new account") }
+        tap("field.Username")
+        control("field.Username").typeText("sol")
+        XCTAssertEqual(control("field.Username").value as? String, "sol")
+        #endif
+        if control("Sign in instead").waitForExistence(timeout: 3) { tap("Sign in instead") }
+        tap("Create a new account")
+        XCTAssertFalse(find("auth.submit").isEnabled)
+        register("sol")
+        invite()
+        tap("lobby.open")
+        find("game.phase")
+        tap("details.CrediCor")
+        tap("Close details")
+        tap("select.CrediCor")
+        tap("turn.submit")
+        tap("select.Great Aquifer")
+        tap("select.Donation")
+        tap("turn.submit")
+        tap("turn.submit")
+        capture("Device opening")
+        tap("turn.submit")
+        tap("Refresh")
+        find("select.Great Aquifer")
+        tap("select.Great Aquifer")
+        tap("turn.submit")
+        tap("map.04")
+        tap("turn.submit")
+        find("map.06")
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 8))
+        // The Mac launches the installed QA bundle outside XCTest. On a
+        // paired device XCTest can lose the process during a cold launch.
+        XCTContext.runActivity(named: "Mars QA ready for direct reopen") { _ in
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        }
+        tap("lobby.open")
+        tap("tab.1")
+        capture("Device board")
+        tap("tab.2")
+        tap("tab.3")
+        find("players.order")
+        tap("tab.0")
+        tap("map.06")
+        tap("turn.submit")
+        find("select.Donation")
+        tap("select.Donation")
+        tap("turn.submit")
+        find("Refresh")
+        tap("Game activity")
+        find("Close activity")
+        capture("Device activity")
+        tap("Close activity")
+    }
+
+    func testHost() throws { try play(0) }
+    func testGuest() throws { try play(1) }
+}

@@ -68,7 +68,7 @@ const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos S
 function location(space: Space) {
   return colonies[space.id] ?? space.a9 ?? space.id;
 }
-function describe(space: Space, view: PlayerView) {
+export function describe(space: Space, view: PlayerView) {
   const type = space.tileType;
   const name =
     type !== undefined
@@ -102,6 +102,7 @@ function marker(space: Space) {
   if (space.bonus.length)
     return (
       <View style={s.line}>
+        {space.highlight === 'noctis' && <Text style={s.reserve}>N</Text>}
         {space.bonus.map((b, i) => (
           <Ionicons
             key={i}
@@ -153,10 +154,11 @@ type Props = {
   view: PlayerView;
   allowed?: readonly string[];
   selected?: string;
+  pinned?: boolean;
   onPick?: (id: string) => void;
 };
 
-export default function PlayMap({view, allowed, selected, onPick}: Props) {
+export default function PlayMap({view, allowed, selected, onPick, pinned}: Props) {
   const [width, setWidth] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [inspecting, setInspecting] = useState<string>();
@@ -172,6 +174,8 @@ export default function PlayMap({view, allowed, selected, onPick}: Props) {
         key={space.id}
         disabled={!enabled}
         accessibilityRole="button"
+        testID={`map.${space.id}`}
+        aria-pressed={active}
         accessibilityLabel={describe(space, view)}
         accessibilityState={{selected: active, disabled: !enabled}}
         onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
@@ -196,8 +200,10 @@ export default function PlayMap({view, allowed, selected, onPick}: Props) {
   return (
     <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <View style={s.line}>
-        <Text style={[s.body, {flex: 1}]}>
-          {allowed ? `${allowed.length} available · Tap a space` : 'Tap a space to inspect it'}
+        <Text style={[s.body, {flex: 1}]} accessibilityLiveRegion="polite">
+          {focus && !pinned
+            ? describe(focus, view)
+            : allowed ? `${allowed.length} available · Tap a space` : 'Tap a space to inspect it'}
         </Text>
         <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
           <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
@@ -230,6 +236,8 @@ export default function PlayMap({view, allowed, selected, onPick}: Props) {
             key={space.id}
             accessibilityRole="button"
             disabled={!enabled}
+            aria-pressed={focus?.id === space.id}
+            accessibilityState={{selected: focus?.id === space.id, disabled: !enabled}}
             onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
             style={[s.space, focus?.id === space.id && s.focus]}
           >
@@ -237,11 +245,6 @@ export default function PlayMap({view, allowed, selected, onPick}: Props) {
           </Pressable>
         );
       })}
-      {focus && (
-        <Text style={s.info} accessibilityLiveRegion="polite">
-          {describe(focus, view)}
-        </Text>
-      )}
     </View>
   );
 }
@@ -263,7 +266,7 @@ const s = StyleSheet.create({
   },
   code: {fontSize: 12, fontWeight: '800', color: '#ffe7d7'},
   body: {fontSize: 14, lineHeight: 20, color: c.muted},
-  info: {fontSize: 16, color: '#ffbf99', fontWeight: '600'},
+  reserve: {fontSize: 10, fontWeight: '800', color: c.white},
   link: {fontSize: 14, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 62},
   space: {

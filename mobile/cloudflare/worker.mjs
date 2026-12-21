@@ -1,0 +1,57 @@
+import {check, respond, unwrap} from './protocol.mjs';
+import {inviteWord, normalizeInvite} from '../src/invite.ts';
+export {Directory} from './directory.mjs';
+export {Table} from './table.mjs';
+
+async function readBody(request) {
+  check(request.method === 'POST' && request.headers.get('content-type')?.split(';')[0].trim() === 'application/json',
+    'JSON POST required.');
+  const decoder = new TextDecoder();
+  let size = 0, text = '';
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    check(size <= 64000, 'Request too large.', 413);
+    text += decoder.decode(chunk, {stream: true});
+  }
+  let body;
+  try { body = JSON.parse(text + decoder.decode()); } catch { check(false, 'Invalid body.'); }
+  check(body && typeof body === 'object' && !Array.isArray(body), 'Invalid body.');
+  return body;
+}
+
+export default {
+  async fetch(request, env) {
+    const headers = new Headers({'Cache-Control': 'no-store'});
+    const origin = request.headers.get('origin');
+    if (origin === 'http://127.0.0.1:8090') {
+      headers.set('Access-Control-Allow-Origin', origin);
+      headers.set('Access-Control-Allow-Headers', 'authorization,content-type');
+      headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    }
+    if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
+    const {status, data} = await respond(async () => {
+      const path = new URL(request.url).pathname;
+      if (path === '/health' && request.method === 'GET') {
+        return {service: 'mars-table', release: env.MARS_RELEASE ?? 'local'};
+      }
+      check(!origin || headers.has('Access-Control-Allow-Origin'), 'Origin unavailable.', 403);
+      const body = await readBody(request);
+      const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1] ?? '';
+      let invite;
+      if (path === '/signup' && env.MARS_LOCAL !== 'pilot') {
+        const code = normalizeInvite(body.invite);
+        delete body.invite;
+        if (code) {
+          const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))).toHex();
+          // Read the binding from this deployment, not from a long-lived object.
+          if (hash === env.MARS_INVITE_HASH) {
+            invite = inviteWord(code) ? {kind: 'word'} : {kind: 'single', hash};
+          }
+        }
+      }
+      const address = request.headers.get('CF-Connecting-IP') ?? 'local';
+      return unwrap(await env.DIRECTORY.getByName('friends').request(path, token, body, address, invite));
+    });
+    return Response.json(data, {status, headers});
+  },
+};

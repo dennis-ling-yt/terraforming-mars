@@ -55,6 +55,12 @@ export interface SerializedPlayer extends DeprecatedFields{
   needsToDraft: boolean | undefined;
   oceanBonus: number;
   pendingInitialActions: Array<CardName> | undefined;
+  /** The research offer is held by input callbacks, which are not serialized. */
+  pendingResearch?: {
+    cards: Array<CardName>;
+    replaced?: boolean;
+    awaitingPayment?: Array<CardName>;
+  };
   pickedCorporationCard: CardName | undefined;
   plantProduction: number;
   plants: number;

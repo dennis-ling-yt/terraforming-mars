@@ -1,8 +1,54 @@
 # Mars Table for iPhone
 
-Local React Native and Expo client based on Terraforming Mars revision [b2783365](https://github.com/dennis-ling-yt/terraforming-mars/tree/b27833656df8b781a9e5010c6b7c7b7594dc2a3b). Mars Table is a working title. The server remains in charge of the rules. The mobile app reads the server’s decisions and submits choices with the current request identifier.
+React Native and Expo client based on Terraforming Mars revision [b2783365](https://github.com/dennis-ling-yt/terraforming-mars/tree/b27833656df8b781a9e5010c6b7c7b7594dc2a3b). Mars Table is a working title. The server remains in charge of the rules. The mobile app reads the server’s decisions and submits choices with the current request identifier.
 
-## Run from a fresh checkout
+For TestFlight installation, account setup and Apple push delivery, see the [hosted beta guide](cloudflare/BETA.md). The local servers below have separate storage and notification behavior.
+
+## Try the local Cloudflare pilot
+
+The pilot runs the rules inside Cloudflare's local `workerd` runtime. It uses its own throwaway accounts, game data and simulator sign-in. The original Node services remain available below. Keep both on loopback. No Cloudflare login or Apple keys are needed.
+
+On the prepared Mac, run **Start-Mars-Table.command** next to the repository. Keep it in that folder. It uses the local toolchain and the exported Expo app. Wait for the Terminal message, then open http://127.0.0.1:8090 in two tabs or use one tab and the pilot simulator app. The browser and simulator connect to port 38789. The simulator build targets Apple Silicon and uses the same app identifier as the previous build, so installing it replaces that app on the selected simulator.
+
+1. Register a different test username in each tab. Use a unique throwaway password of at least 12 characters. The pilot does not import existing accounts.
+2. Open **Settings** and enable **Simulated alerts** for each test account. Turn off quiet hours if you want an immediate test during the night.
+3. Create a table in one tab. Invite the other username without the @. In the second tab, tap **Refresh** and accept. Choose the opening cards for one seat and submit.
+4. Leave the second seat open. Press Control+C in Terminal, start the launcher again, and wait for it to be ready. Submit the second seat's choices. A submitted choice survives a restart. Unsubmitted selections survive returning to the lobby and reopening the same decision in this app session. Sign-out, a new decision, or closing the app clears them. Reloading a browser tab requires signing back in.
+5. Tap **Refresh** to see other players' changes. In **Settings**, open a record under **Recent simulations** to return to its table. The pilot also refreshes on return to the foreground. Press Control+C when finished.
+
+### Rebuild the pilot
+
+From the repository root with Node 26, run the following commands. Skip the first three if the engine is built and mobile dependencies are installed.
+
+```sh
+npm ci
+npm run build
+npm --prefix mobile ci
+cd mobile
+npm --prefix cloudflare ci
+EXPO_PUBLIC_TABLE_URL=http://127.0.0.1:38789 npx expo export -p web --output-dir .local/pilot-web
+node cloudflare/local.mjs --preview
+```
+
+For the backend alone, run `npm --prefix cloudflare start` from `mobile/`. Set the same `EXPO_PUBLIC_TABLE_URL` when bundling a new simulator build. Run `npm --prefix cloudflare test` to exercise the engine, account and invitation flow, competing moves, restart recovery and a real local alarm with an accelerated reminder. The tests use temporary storage.
+
+### What the pilot demonstrates
+
+Each table has a SQLite-backed Durable Object. It saves a game checkpoint, the subsequent choices needed to restore a multi-step action, and the decision ID for each player. One person's submission can leave another person's valid decision open. Repeating an accepted submission returns HTTP 409. The directory holds usernames, sessions, preferences and table memberships. The local data stays under `mobile/.local/cloudflare/data/`. Keep that directory private.
+
+The table saves the pending reminders as part of the move and schedules its earliest alarm. The pilot records simulated deliveries per account, with one optional reminder after 12, 24 or 48 hours. Muting, quiet hours and answered decisions affect these records. No Apple push requests are sent. While the local runtime is stopped, it cannot process alarms. Due work can resume when it restarts. There is no periodic game scan or extra Node game service.
+
+This is a local prototype. Keep test games on the same rules build. Checkpoint detection still depends on specific engine prompts. Undo and the original server's statistics are disabled. Table creation and directory registration are separate writes. An interruption between them could leave an unlisted table. A failed settings update may take another lobby or table request to reach every game. Hosted resource limits, migration between engine versions and direct Apple delivery need separate validation.
+
+### Check Apple push transport locally
+
+From `mobile/cloudflare/`, run `npm run probe:transport` with Node 26 and OpenSSL 3 or newer on the path. The script creates a temporary certificate and a separate test signing key. A loopback server records the HTTP version, TLS version and negotiated protocol for the existing Node sender and a local Worker sending the same synthetic turn payload. It checks the payload and headers. It never contacts Apple or changes the system trust store.
+
+The normal command succeeds when it finishes measuring both requests. Use `npm run probe:transport -- --require-http2` to require HTTP/2 from the local Worker. In the pinned local runtime, Node negotiated HTTP/2 and Worker fetch used HTTP/1.1. The latter does not meet [Apple's provider requirements](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns). [Cloudflare documents its HTTP/2 module as a stub](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#enable-nodehttp2-module). A deployed Worker can use a different outbound path. A hosted protocol check needs separate approval.
+
+A response from Apple's sandbox would establish reachability only. Before enabling live notifications, bind each device registration to its authenticated installation, require explicit opt-in, and recheck the decision and preferences at dispatch. Save pending sends and retries separately from simulation history. Measure acceptance by Apple separately from receipt and opening on a phone.
+
+## Run the original Node backend from a fresh checkout
 
 Use Node 26 for both packages, including the engine’s native SQLite dependency. From the repository root, install each lockfile and build the game.
 
@@ -38,6 +84,8 @@ python3 -m http.server 8090 --bind 127.0.0.1 --directory dist
 
 Open http://127.0.0.1:8090 in two tabs. Create a different account in each. On the host account, create a table using the other username. Refresh the second lobby and accept. Both players can make their opening choices separately. After signing out, sign back in to recover your games. Web sessions last only in the open page. The native client uses Expo SecureStore.
 
+On iPhone, launching without a connection keeps the saved sign-in and offers **Try again**. Returning to the foreground after a failed launch also retries. These attempts only load the lobby. They never repeat a move. If the server reports an expired session, the app asks the player to sign in again.
+
 ## Verification
 
 After building the repository root and installing both packages, run these commands in `mobile/`. The integration tests use temporary databases, synthetic accounts and local listeners. No real alerts are sent.
@@ -48,15 +96,17 @@ npm test
 npm run test:integration
 ```
 
-The restart regression test verifies that the server restores one player's submitted starting cards while another player is still choosing. The two-account test verifies seat ownership, invite acceptance, simulated alert cancellation, rejection of stale choices, a game process restart, account sign-in, activity and both submitted opening hands. The full-game test uses the mobile decision code against the real engine with a limited opening pool and standard projects through scoring. It exercises one strategy. Exhaustive card interactions, later simultaneous research recovery, failed writes, concurrent games, long-term storage and physical-device delivery remain unverified.
+The restart regression test verifies that the server restores one player's submitted starting cards while another player is still choosing. The two-account test verifies seat ownership, invite acceptance, alert cancellation, rejection of stale choices, a game process restart, account sign-in, activity and both submitted opening hands. A simulated clock takes two accounts through quiet hours and several days of gateway restarts. It checks that a delayed first alert starts a full reminder interval and that answering a turn cancels the reminder.
 
-## Scope and release blockers
+The full-game test uses the mobile decision code against the real engine with a limited opening pool and standard projects through scoring. It restarts the engine after one player buys a project during setup and again during later research. It compares the buyer's cards and credits and the other player's outstanding choices before and after each restart. The engine tests in `tests/ResearchRecovery.spec.ts` also cover draft picks, pending payments and older saves. Exhaustive card interactions, concurrent games, extended storage and physical-device delivery remain unverified.
+
+## Game scope and local Node server limitations
 
 - Tharsis, Corporate Era, both Prelude sets, two to five players, host first and optional later project drafting. No other expansions. The client uses illustrated rows with text summaries, tags and costs for 287 cards. Check complex cards against the source before claiming exact parity. Unsupported prompts display a notice.
 - Username and password are the chosen sign-in method. Passwords are hashed with scrypt and per-account salts. Sessions expire after 30 days. Recovery, deletion, handling unavailable invitees, abuse controls, hosting and backups are pending. Keep the raw engine isolated because its original seat links grant control of players.
 - The iOS client and gateway use direct Apple Push Notification service (APNs). The local launcher always disables delivery. Tests use simulated connections. Actual delivery, receipt on the lock screen and notification routing on a physical phone are unverified. The server polls every 30 seconds and verifies a decision is still pending before sending. The account database and game saves are separate, so a crash during delivery could result in a duplicate alert.
-- The restart fix covers opening choices while another player is choosing. The engine can suppress database write errors. Keep active games safe from the PostgreSQL default purge before any hosted trial.
-- This is a local prototype. Hosting, TestFlight distribution and physical device provisioning are pending. Keep upstream attribution and licensing. Verify applicable rights for names, card content and other assets before distribution.
+- The engine records pending research offers, selected cards awaiting payment and completed purchases. The input route waits for research and draft saves and reports an error if a save rejects. The underlying database can still suppress write errors. Before hosting, test disk failures and restoring accounts and games together. Protect active games from the default purge if using PostgreSQL.
+- The Node server is a local prototype. The hosted beta runs on Cloudflare Workers. Keep upstream attribution and licensing. Verify applicable rights for names, card content and other assets before distribution.
 
 ## Card design system
 
@@ -70,8 +120,8 @@ The app includes the generated card data and art. After a change to the engine�
 
 scripts/subjects.cjs assigns 215 projects, 22 corporations, 50 Preludes and six standard projects to 23 visual subjects. scripts/art.cjs draws original vector scenes with a deterministic seed based on the card name. Run `npm run art` after changing a scene or mapping. It renders 293 distinct 800 × 400 PNGs plus the header into src/art and generates src/artwork.ts for Metro. The artwork is decorative. The engine determines legal choices. Do not edit the generated files. Run `npm test` to check manifest coverage, duplicate images, dimensions, supported tag names and resources.
 
-## Apple notification configuration
+## Apple notification configuration for the Node backend
 
-No credentials are included. The direct provider is in server/apns.mjs. The Expo notifications library supplies the native iOS token, permissions and tap listener. The gateway sends the request over HTTP/2 directly to Apple. Each signed-in installation opts in independently. Users may choose one reminder after 12, 24 or 48 hours or turn it off. Quiet hours defer sends from 10 pm until 8 am in the selected time zone. A table can be muted. The payload contains a generic message and a table reference. The client checks membership before opening the game.
+No credentials are included. The direct provider is in server/apns.mjs. The Expo notifications library supplies the native iOS token, permissions and tap listener. The gateway sends the request over HTTP/2 directly to Apple. Each signed-in installation opts in independently. Users may choose one reminder after 12, 24 or 48 hours or turn it off. The interval starts when Apple accepts the initial alert for that device. Acceptance does not confirm delivery to the phone. Older records without an acceptance time use the time the turn began. Quiet hours defer sends from 10 pm until 8 am in the selected time zone. A table can be muted. The payload contains a generic message and a table reference. The client checks membership before opening the game.
 
-The simulator build uses a placeholder bundle identifier. A device build needs an approved identifier and matching push entitlement, a reachable HTTPS endpoint in EXPO_PUBLIC_TABLE_URL and the matching development or production environment. If a distribution profile omits its environment, set EXPO_PUBLIC_APNS_ENVIRONMENT at build time. The gateway entry point in server/index.mjs keeps APNs off unless MARS_ENABLE_APNS equals yes. It requires MARS_APNS_ENVIRONMENT, MARS_APNS_BUNDLE_ID, MARS_APNS_TEAM_ID, MARS_APNS_KEY_ID and MARS_APNS_KEY_PATH pointing to a protected external Apple signing key. Keep all key material outside the workspace and the client bundle. Obtain the device owner's explicit permission before each physical iPhone test.
+A device build needs an approved identifier and matching push entitlement, a reachable HTTPS endpoint in EXPO_PUBLIC_TABLE_URL and the matching development or production environment. If a distribution profile omits its environment, set EXPO_PUBLIC_APNS_ENVIRONMENT at build time. The gateway entry point in server/index.mjs keeps APNs off unless MARS_ENABLE_APNS equals yes. It requires MARS_APNS_ENVIRONMENT, MARS_APNS_BUNDLE_ID, MARS_APNS_TEAM_ID, MARS_APNS_KEY_ID and MARS_APNS_KEY_PATH pointing to a protected external Apple signing key. Keep all key material outside the workspace and the client bundle. Obtain the device owner's explicit permission before each physical iPhone test.

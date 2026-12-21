@@ -15,6 +15,8 @@ import {Payment} from '../../src/common/inputs/Payment';
 import {statusCode} from '@/common/http/statusCode';
 import {FakeClock} from '../common/FakeClock';
 import {INVALID_REQUEST_ID, RESPONDING_TOO_QUICKLY} from '@/common/app/AppErrorId';
+import {SelectCard} from '../../src/server/inputs/SelectCard';
+import {restoreTestGameLoader, setTestGameLoader} from '../testing/setup';
 
 describe('PlayerInput', () => {
   let scaffolding: RouteTestScaffolding;
@@ -32,6 +34,50 @@ describe('PlayerInput', () => {
     await scaffolding.post(PlayerInput.INSTANCE, res);
     expect(res.statusCode).eq(statusCode.badRequest);
     expect(res.content).eq('Bad request: missing id parameter');
+  });
+
+  describe('simultaneous choices', () => {
+    afterEach(restoreTestGameLoader);
+
+    async function submitPick(draftVariant: boolean) {
+      const [game, player] = testGame(2, {draftVariant});
+      game.players.forEach((p) => game.playerHasPassed(p));
+      game.playerIsFinishedTakingActions();
+      const card = cast(player.getWaitingFor(), SelectCard).cards[0].name;
+      await scaffolding.ctx.gameLoader.add(game);
+      setTestGameLoader(scaffolding.ctx.gameLoader);
+      scaffolding.url = '/player/input?id=' + player.id;
+      const post = scaffolding.post(PlayerInput.INSTANCE, res);
+      await Promise.resolve();
+      req.emitString(JSON.stringify({requestId: player.requestId, type: 'card', cards: [card]}));
+      req.emitter.emit('end');
+      await post;
+    }
+
+    for (const draft of [false, true]) {
+      it('waits for one ' + (draft ? 'draft' : 'research') + ' save before replying', async () => {
+        let saves = 0;
+        let completed = false;
+        scaffolding.ctx.gameLoader.saveGame = async () => {
+          saves++;
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          completed = true;
+        };
+        await submitPick(draft);
+        expect(saves).eq(1);
+        expect(completed).is.true;
+        expect(res.statusCode).eq(statusCode.ok);
+      });
+    }
+
+    it('does not acknowledge a rejected checkpoint', async () => {
+      scaffolding.ctx.gameLoader.saveGame = async () => {
+        throw new Error('simulated storage failure');
+      };
+      await submitPick(false);
+      expect(res.statusCode).eq(statusCode.internalServerError);
+      expect(res.content).not.to.contain('simulated storage failure');
+    });
   });
 
   for (const twoCorpsVariant of [false, true]) {

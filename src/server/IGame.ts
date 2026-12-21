@@ -49,6 +49,8 @@ export interface IGame extends Logger {
   readonly gameOptions: Readonly<GameOptions>;
   // Game-level data
   lastSaveId: number;
+  /** Completion of the most recent checkpoint initiated by save(). */
+  readonly latestSave?: Promise<void>;
   readonly rng: GameRandom;
   readonly spectatorId: SpectatorId;
   deferredActions: DeferredActionsQueue;

@@ -12,7 +12,9 @@
     "cards": "node scripts/cards.cjs",
     "gateway": "node server/index.mjs",
     "local": "node scripts/local.mjs",
-    "art": "node scripts/art.cjs"
+    "art": "node scripts/art.cjs",
+    "test:cards": "cd .. && node --import tsx --test mobile/tests/qa-cards.test.cjs",
+    "test:native": "bash tests/native/run.sh"
   },
   "dependencies": {
     "@expo-google-fonts/space-grotesk": "^0.4.1",
@@ -35,6 +37,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",
+    "pngjs": "7.0.0",
     "typescript": "~6.0.3"
   }
 }

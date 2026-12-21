@@ -4,9 +4,15 @@
     "slug": "mars-table",
     "scheme": "marstable",
     "version": "0.1.0",
+    "icon": "./icon.png",
     "userInterfaceStyle": "dark",
     "platforms": ["ios", "android", "web"],
-    "ios": {"supportsTablet": false, "bundleIdentifier": "dev.local.marstable"},
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.dennisling.marstable",
+      "buildNumber": "3",
+      "config": {"usesNonExemptEncryption": false}
+    },
     "plugins": ["expo-secure-store", "expo-font", "expo-notifications"]
   }
 }

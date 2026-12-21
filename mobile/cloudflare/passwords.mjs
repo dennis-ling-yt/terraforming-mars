@@ -1,0 +1,21 @@
+import {pbkdf2} from '@noble/hashes/pbkdf2.js';
+import {sha256} from '@noble/hashes/sha2.js';
+
+const encoder = new TextEncoder();
+const iterations = 600000;
+
+// Some hosted Web Crypto implementations cap the iteration count. Use
+// the same algorithm, bytes and cost in both paths so saves stay portable.
+export async function derive(password, salt, subtle = crypto.subtle) {
+  const bytes = encoder.encode(password);
+  const rawSalt = Uint8Array.fromHex(salt);
+  const key = await subtle.importKey('raw', bytes, 'PBKDF2', false, ['deriveBits']);
+  try {
+    return new Uint8Array(await subtle.deriveBits({
+      name: 'PBKDF2', hash: 'SHA-256', iterations, salt: rawSalt,
+    }, key, 256));
+  } catch (error) {
+    if (error.name !== 'NotSupportedError') throw error;
+    return pbkdf2(sha256, bytes, rawSalt, {c: iterations, dkLen: 32});
+  }
+}

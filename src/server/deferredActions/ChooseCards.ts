@@ -59,7 +59,10 @@ export class ChooseCards extends DeferredAction {
     const min = options.paying ? 0 : options.keepMax;
 
     const button = max === 0 ? 'Ok' : (options.paying ? 'Buy' : 'Select');
-    return new SelectCard(msg, button, cards, {max, min, played: !options.paying})
+    return new SelectCard(msg, button, cards, {
+      max, min, played: !options.paying,
+      purchaseCost: options.paying ? player.cardCost : undefined,
+    })
       .andThen((selected) => {
         if (selected.length > max) {
           throw new Error('Selected too many cards');

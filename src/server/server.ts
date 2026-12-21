@@ -146,13 +146,13 @@ async function start() {
     console.log(`Starting server on port ${port}`);
   }
 
-  server.listen({port: port, host: host});
+  // The mobile launcher starts accepting requests when it sees this message.
+  server.listen({port: port, host: host}, () => console.log('Server is ready.'));
 
   if (!process.env.SERVER_ID) {
     console.log(`The secret serverId for this server is ${ansi.style.bold}${serverId}${ansi.style.reset}.`);
     console.log(`Administrative routes can be found at admin?serverId=${serverId}`);
   }
-  console.log('Server is ready.');
 }
 
 try {

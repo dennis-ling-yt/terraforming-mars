@@ -140,6 +140,7 @@ export class Player implements IPlayer {
   public ceoCardsInHand: Set<ICeoCard> = new Set();
   public playedCards: PlayedCards = new PlayedCards();
   public draftedCards: Array<IProjectCard> = [];
+  public pendingResearch?: SerializedPlayer['pendingResearch'];
   public draftHand: Array<IProjectCard> = [];
   public cardCost: number = constants.CARD_COST;
   public needsToDraft?: boolean;
@@ -676,18 +677,20 @@ export class Player implements IPlayer {
   }
 
   public runResearchPhase(): void {
-    if (!this.game.gameOptions.draftVariant || this.game.isSoloMode()) {
-      this.draftedCards = newStandardDraft(this.game).draw(this);
-    }
+    // Older checkpoints precede the deal. A saved offer (even an empty one)
+    // already came out of the deck, so it must never be drawn a second time.
+    const pending = this.pendingResearch;
+    const cards = pending !== undefined ? cardsFromJSON(pending.cards) :
+      (!this.game.gameOptions.draftVariant || this.game.isSoloMode()) ?
+        newStandardDraft(this.game).draw(this) : copyAndClear(this.draftedCards);
+    this.pendingResearch = pending ?? {cards: cards.map(toName)};
 
     // If there are 4 cards to choose from, choose 4. If there are 5 because of Mars maths or Luna Project Office,
     // choose 4. If there are fewer cards because of an exhausted draw pile, draw whatever is available.
-    let selectable = this.draftedCards.length;
+    let selectable = cards.length;
     if (this.playedCards.has(CardName.MARS_MATHS) && !this.playedCards.has(CardName.LUNA_PROJECT_OFFICE)) {
       selectable = Math.min(selectable, 4);
     }
-
-    const cards = copyAndClear(this.draftedCards);
 
     const chooseCardsToBuy = () => {
       // TODO(kberg): Using .execute to rely on directly calling setWaitingFor is not great.
@@ -703,12 +706,19 @@ export class Player implements IPlayer {
       action.cb = ((response) => {
         saved(response);
         this.game.playerIsFinishedWithResearchPhase(this);
+        if (this.pendingResearch !== undefined && this.getWaitingFor()?.type === 'payment' && !pending?.awaitingPayment) {
+          this.pendingResearch = {...this.pendingResearch, awaitingPayment: response.map(toName)};
+          this.game.save();
+        }
         return undefined;
       });
       return action;
     };
 
-    if (this.game.underworldDraftEnabled &&
+    if (pending?.awaitingPayment) {
+      // Rebuild the deferred payment, without committing the purchase until the player pays.
+      chooseCardsToBuy().process({type: 'card', cards: pending.awaitingPayment});
+    } else if (!pending?.replaced && this.game.underworldDraftEnabled &&
       this.underworldData.corruption > 0 &&
       cards.length >= 2 &&
       this.game.projectDeck.size() >= 2) {
@@ -723,7 +733,9 @@ export class Player implements IPlayer {
         }
         // Drawing from the top to maintain seeds.
         cards.push(...this.game.projectDeck.drawN(this.game, 2, 'top'));
+        this.pendingResearch = {cards: cards.map(toName), replaced: true};
         this.setWaitingFor(chooseCardsToBuy());
+        this.game.save();
 
         return undefined;
       }));
@@ -1102,6 +1114,13 @@ export class Player implements IPlayer {
     return [];
   }
 
+  private claimCost(milestone: IMilestone) {
+    if (this.playedCards.has(CardName.VANALLEN)) {
+      return 0;
+    }
+    return this.milestoneCost() + (milestone.name === 'Briber' ? 12 : 0);
+  }
+
   private claimMilestone(milestone: IMilestone) {
     if (this.game.milestoneClaimed(milestone)) {
       throw new Error(milestone.name + ' is already claimed');
@@ -1110,8 +1129,7 @@ export class Player implements IPlayer {
     if (this.playedCards.has(CardName.VANALLEN)) {
       this.game.claimMilestone(this, milestone);
     } else {
-      const baseCost = this.milestoneCost();
-      const cost = baseCost + ((milestone.name === 'Briber') ? 12 : 0);
+      const cost = this.claimCost(milestone);
       const reserveUnits = (milestone instanceof BaseMerchant) ? milestone.reserveUnits : Units.EMPTY;
       this.game.defer(new SelectPaymentDeferred(this, cost, {title: 'Select how to pay for milestone', reserveUnits: reserveUnits})).andThen(() => {
         this.game.claimMilestone(this, milestone);
@@ -1145,11 +1163,13 @@ export class Player implements IPlayer {
   }
 
   private fundAward(award: IAward): PlayerInput {
-    return new SelectOption(award.name, 'Fund - ' + '(' + award.name + ')').andThen(() => {
-      this.game.defer(new SelectPaymentDeferred(this, this.awardFundingCost(), {title: 'Select how to pay for award'}));
-      this.game.fundAward(this, award);
-      return undefined;
-    });
+    return new SelectOption(award.name, 'Fund - ' + '(' + award.name + ')')
+      .setGoal('Fund', award.description, this.awardFundingCost())
+      .andThen(() => {
+        this.game.defer(new SelectPaymentDeferred(this, this.awardFundingCost(), {title: 'Select how to pay for award'}));
+        this.game.fundAward(this, award);
+        return undefined;
+      });
   }
 
   private endTurnOption(): PlayerInput {
@@ -1588,10 +1608,12 @@ export class Player implements IPlayer {
     if (claimableMilestones.length > 0) {
       const milestoneOption = new OrOptions().setTitle('Claim a milestone');
       milestoneOption.options = claimableMilestones.map(
-        (milestone) => new SelectOption(milestone.name, 'Claim - ' + '('+ milestone.name + ')').andThen(() => {
-          this.claimMilestone(milestone);
-          return undefined;
-        }));
+        (milestone) => new SelectOption(milestone.name, 'Claim - ' + '('+ milestone.name + ')')
+          .setGoal('Claim', milestone.description, this.claimCost(milestone))
+          .andThen(() => {
+            this.claimMilestone(milestone);
+            return undefined;
+          }));
       action.options.push(milestoneOption);
     }
 
@@ -1897,6 +1919,9 @@ export class Player implements IPlayer {
     if (this.lastCardPlayed !== undefined) {
       result.lastCardPlayed = this.lastCardPlayed;
     }
+    if (this.pendingResearch !== undefined) {
+      result.pendingResearch = this.pendingResearch;
+    }
     result.deltaProject = this.deltaProjectData;
     return result;
   }
@@ -1971,6 +1996,7 @@ export class Player implements IPlayer {
     player.ceoCardsInHand = new Set(ceosFromJSON(d.ceoCardsInHand));
     player.playedCards.deserialize(d.playedCards);
     player.draftedCards = cardsFromJSON(d.draftedCards);
+    player.pendingResearch = d.pendingResearch;
     player.autopass = d.autoPass ?? false;
     player.preservationProgram = d.preservationProgram ?? false;
     player.trThisGeneration = d.trThisGeneration;

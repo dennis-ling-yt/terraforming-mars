@@ -80,18 +80,39 @@ function Counter({
   );
 }
 
-type Props = {view: PlayerView; prompt: Prompt; draft: Draft; onChange: (choice: Draft) => void};
+type Props = {
+  view: PlayerView;
+  prompt: Prompt;
+  draft: Draft;
+  onChange: (choice: Draft) => void;
+  pinned?: boolean;
+};
 
-function Payment({view, prompt, draft, onChange, card}: Props & {card?: Card}) {
+// Follow the selected branch without flattening an AND with multiple payments.
+export function activeChoice(props: Props): Props {
+  const {prompt, draft, onChange} = props;
+  const index = draft.index;
+  if (prompt.type !== 'or' || index === undefined || !prompt.options?.[index]) return props;
+  return activeChoice({
+    ...props,
+    prompt: prompt.options[index],
+    draft: child(draft, index),
+    onChange: (next) => onChange(withChild(draft, index, next)),
+  });
+}
+
+export function Payment({view, prompt, draft, onChange, card}: Props & {card?: Card}) {
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   return (
     <View style={s.card}>
-      <Text style={s.name}>Pay {cost} M€</Text>
+      <Text style={s.name}>
+        {card ? card.name.replace(/:SP$/, '') + ' · ' : ''}Pay {cost} M€
+      </Text>
       {methods.map(({key, label, rate, max}) => (
         <Counter
           key={key}
           resource={key}
-          label={`${label} · ${rate} M€ each`}
+          label={`${label} · ${max} available · ${rate} M€ each`}
           count={payment[key]}
           min={0}
           max={short + payment.megacredits > 0 ? max : payment[key]}
@@ -106,6 +127,11 @@ function Payment({view, prompt, draft, onChange, card}: Props & {card?: Card}) {
   );
 }
 
+function optionLabel(option: Prompt, view: PlayerView) {
+  const title = messageText(option.title, view) || option.buttonLabel;
+  return option.goal ? `${title} · ${option.goal.cost} M€` : title;
+}
+
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
   const selected = draft.cards ?? [];
@@ -115,6 +141,7 @@ export default function PlayForm(props: Props) {
       <PlayForm
         view={view}
         prompt={options[index]}
+        pinned={props.pinned && prompt.type === 'or'}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
       />
@@ -132,9 +159,10 @@ export default function PlayForm(props: Props) {
                 style={[s.choice, s.selected]}
                 onPress={() => onChange({...draft, index: undefined})}
               >
-                <Text style={[s.grow, s.name]}>{messageText(options[index].title)}</Text>
+                <Text style={[s.grow, s.name]}>{optionLabel(options[index], view)}</Text>
                 <Text style={s.link}>Change</Text>
               </Pressable>
+              {options[index].goal && <Text style={s.body}>{options[index].goal.description}</Text>}
               {subform(index)}
             </>
           );
@@ -142,10 +170,15 @@ export default function PlayForm(props: Props) {
           <Pressable
             key={index}
             accessibilityRole="button"
+            testID={`option.${index}`}
+            accessibilityLabel={[optionLabel(option, view), option.goal?.description].filter(Boolean).join('. ')}
             onPress={() => onChange({...draft, index})}
             style={({pressed}) => [s.choice, pressed && s.pressed]}
           >
-            <Text style={[s.grow, s.name]}>{messageText(option.title) || option.buttonLabel}</Text>
+            <View style={[s.grow, {gap: 4}]}>
+              <Text style={s.name}>{optionLabel(option, view)}</Text>
+              {option.goal && <Text style={s.body}>{option.goal.description}</Text>}
+            </View>
             <Ionicons name="chevron-forward" size={20} color={c.mint} />
           </Pressable>
         ));
@@ -153,7 +186,7 @@ export default function PlayForm(props: Props) {
       case 'and':
         return options.map((option, index) => (
           <View key={index} style={s.stack}>
-            <Text style={s.name}>{messageText(option.title)}</Text>
+            <Text style={s.name}>{messageText(option.title, view)}</Text>
             {subform(index)}
           </View>
         ));
@@ -165,6 +198,14 @@ export default function PlayForm(props: Props) {
         const chosen = cards.find((c) => c.name === selected[0]);
         return (
           <>
+            {prompt.title === 'Sell patents' && prompt.buttonLabel === 'Sell' && (
+              <Text style={s.body}>Each discarded card earns 1 M€, regardless of its play cost.</Text>
+            )}
+            {prompt.purchaseCost !== undefined && max > 0 && (
+              <Text style={s.body}>
+                Keep cards for {prompt.purchaseCost} M€ each. Card prices show what you pay to play them later.
+              </Text>
+            )}
             {!project && max > 1 && (
               <Text style={s.link}>
                 {selected.length} of {max} selected
@@ -173,10 +214,19 @@ export default function PlayForm(props: Props) {
             )}
             {cards.map((card, index) => {
               const checked = selected.includes(card.name);
+              const owner = prompt.showOwner
+                ? view.players.find((p) => p.tableau.some((c) => c.name === card.name))
+                : undefined;
               return (
                 <View key={index} style={s.stack}>
                   <CardRow
                     card={card}
+                    owner={
+                      !prompt.showOwner ? undefined
+                        : !owner ? 'Owner unknown'
+                        : owner.color === view.color ? 'Your card'
+                        : 'Owned by ' + owner.name
+                    }
                     limit={!checked && max > 1 && selected.length >= max}
                     warnings={<Warnings codes={card.warnings} />}
                     selected={checked}
@@ -191,7 +241,7 @@ export default function PlayForm(props: Props) {
                       onChange({cards});
                     }}
                   />
-                  {project && checked && <Payment {...props} card={chosen} />}
+                  {project && checked && !props.pinned && <Payment {...props} card={chosen} />}
                 </View>
               );
             })}
@@ -264,6 +314,7 @@ export default function PlayForm(props: Props) {
             view={view}
             allowed={prompt.spaces}
             selected={draft.value}
+            pinned={props.pinned}
             onPick={(value) => onChange({value})}
           />
         );
@@ -273,7 +324,7 @@ export default function PlayForm(props: Props) {
   }
   return (
     <View style={s.stack}>
-      {!!prompt.warning && <Text style={s.warning}>{messageText(prompt.warning)}</Text>}
+      {!!prompt.warning && <Text style={s.warning}>{messageText(prompt.warning, view)}</Text>}
       <Warnings codes={prompt.warnings} />
       {content()}
     </View>

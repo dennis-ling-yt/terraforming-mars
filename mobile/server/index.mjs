@@ -64,8 +64,12 @@ export function service({
       session TEXT REFERENCES push_devices(session) ON DELETE CASCADE,
       seat TEXT REFERENCES seats(seat) ON DELETE CASCADE,
       since INTEGER NOT NULL, stage INTEGER NOT NULL, retries INTEGER NOT NULL, due INTEGER NOT NULL,
+      alerted INTEGER,
       PRIMARY KEY(session,seat));
   `);
+  // Preserve existing registrations and delivery progress across the upgrade.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('push_progress') WHERE name='alerted'").get())
+    db.exec('ALTER TABLE push_progress ADD COLUMN alerted INTEGER');
   const get = (sql, ...values) => db.prepare(sql).get(...values);
   const all = (sql, ...values) => db.prepare(sql).all(...values);
   const run = (sql, ...values) => db.prepare(sql).run(...values);
@@ -96,7 +100,7 @@ export function service({
         // Each installation advances independently. One acceptance must never
         // cancel a retry on another phone, or cause a duplicate on this one.
         const devices = all(
-          `SELECT d.*,p.stage,p.retries,p.due FROM push_devices d
+          `SELECT d.*,p.stage,p.retries,p.due,p.alerted FROM push_devices d
             JOIN sessions ON sessions.key=d.session
             LEFT JOIN push_progress p ON p.session=d.session AND p.seat=? AND p.since=?
             WHERE name=? AND expires>? AND environment=? AND bundle=?`,
@@ -109,7 +113,7 @@ export function service({
         );
         for (const d of devices) {
           const stage = Math.max(s.stage, d.stage ?? 0);
-          const kind = nextAlert(s.since, stage, now(), row.reminder);
+          const kind = nextAlert(s.since, stage, now(), row.reminder, d.alerted);
           if (!kind || d.due > now()) continue;
           // A previous network request may have yielded to a move, mute or logout.
           if (
@@ -142,16 +146,18 @@ export function service({
           const retries = d.retries ?? 0;
           const delay = Math.max(outcome.delay ?? 0, Math.min(3600000, 30000 * 2 ** retries));
           const next = outcome.result === 'rejected' ? 2 : retry ? stage : stage + 1;
+          const alerted = outcome.result === 'accepted' && kind === 'turn' ? now() : d.alerted;
           run(
-            `INSERT INTO push_progress(session,seat,since,stage,retries,due)
-            SELECT session,?,?,?,?,? FROM push_devices WHERE session=? AND token=?
+            `INSERT INTO push_progress(session,seat,since,stage,retries,due,alerted)
+            SELECT session,?,?,?,?,?,? FROM push_devices WHERE session=? AND token=?
             ON CONFLICT(session,seat) DO UPDATE SET since=excluded.since,stage=excluded.stage,
-              retries=excluded.retries,due=excluded.due`,
+              retries=excluded.retries,due=excluded.due,alerted=excluded.alerted`,
             s.seat,
             s.since,
             next,
             retry ? retries + 1 : 0,
             retry ? now() + delay : 0,
+            alerted,
             d.session,
             d.token,
           );

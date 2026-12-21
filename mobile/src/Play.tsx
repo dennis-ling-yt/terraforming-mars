@@ -3,14 +3,21 @@ import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from '
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer} from './game';
-import PlayForm from './PlayForm';
+import PlayForm, {activeChoice, Payment} from './PlayForm';
+import type {TurnDraft} from './turnDraft';
 import {CardRow} from './CardRow';
 import {resources, c, type, layout} from './design';
-import {child, decide, openingBudget, withChild} from './decisions';
+import {buttonTitle, child, decide, openingBudget, withChild} from './decisions';
 import type {Draft} from './decisions';
-import PlayMap, {playerColor} from './PlayMap';
+import PlayMap, {describe, playerColor} from './PlayMap';
 
-type Props = {view: PlayerView; onSubmit: (input: InputResponse) => void; busy: boolean};
+type Props = {
+  view: PlayerView;
+  onSubmit: (input: InputResponse) => void;
+  busy: boolean;
+  initial?: TurnDraft;
+  save: (value: TurnDraft) => void;
+};
 const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
@@ -114,7 +121,7 @@ function Players({view}: {view: PlayerView}) {
     : view.players;
   return (
     <View style={s.section}>
-      <Text style={s.heading}>{ended ? 'Final scores' : 'Turn order'}</Text>
+      <Text testID={ended ? 'scores.final' : 'players.order'} style={s.heading}>{ended ? 'Final scores' : 'Turn order'}</Text>
       {players.map((p) => {
         const open = expanded === p.color;
         const tags = Object.entries(p.tags)
@@ -124,6 +131,7 @@ function Players({view}: {view: PlayerView}) {
           <View key={p.color} style={s.stack}>
             <Pressable
               accessibilityRole="button"
+              aria-expanded={open}
               accessibilityState={{expanded: open}}
               style={s.panel}
               onPress={() => setExpanded(open ? undefined : p.color)}
@@ -143,9 +151,11 @@ function Players({view}: {view: PlayerView}) {
             </Pressable>
             {open && (
               <>
-                {ended && (
+                {(ended || (p.color === view.color && view.game.gameOptions.showVP === 'yours')) && (
                   <View style={s.panel}>
-                    <Text style={s.strong}>Score breakdown</Text>
+                    <Text style={s.strong}>
+                      {ended ? 'Score breakdown' : `Your score · ${view.thisPlayer.victoryPointsBreakdown.total} VP`}
+                    </Text>
                     {(
                       [
                         'terraformRating',
@@ -164,7 +174,7 @@ function Players({view}: {view: PlayerView}) {
                             ]
                           }
                         </Text>
-                        <Text style={s.strong}>{p.victoryPointsBreakdown[k]} VP</Text>
+                        <Text style={s.strong}>{(ended ? p : view.thisPlayer).victoryPointsBreakdown[k]} VP</Text>
                       </View>
                     ))}
                   </View>
@@ -214,15 +224,16 @@ function Mars({view}: {view: PlayerView}) {
                 {!!goal.playerName && <Text style={[s.mint, {flexShrink: 1}]}>{goal.playerName}</Text>}
               </View>
               {!!goal.scores.length && (
-                <Text style={s.body}>
-                  {goal.scores
-                    .map((score) => {
-                      const name =
-                        view.players.find((p) => p.color === score.color)?.name ?? score.color;
-                      return `${name} ${score.score}${score.claimable ? ' ✓' : ''}`;
-                    })
-                    .join('  ·  ')}
-                </Text>
+                <View style={s.scores}>
+                  {goal.scores.map((score) => {
+                    const name = view.players.find((p) => p.color === score.color)?.name ?? score.color;
+                    return (
+                      <Text key={score.color} style={s.body}>
+                        {name}{'\u00a0'}{score.score}{score.claimable ? ' ✓' : ''}
+                      </Text>
+                    );
+                  })}
+                </View>
               )}
             </View>
           ))}
@@ -356,16 +367,21 @@ function Opening({
   );
 }
 
-function buttonTitle(prompt: Prompt, draft: Draft): string {
-  if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
-    return buttonTitle(prompt.options[draft.index], child(draft, draft.index));
+function Turn({view, onSubmit, busy, prompt, initial, save}: Props & {prompt: Prompt}) {
+  const [{step, draft}, setTurn] = useState<TurnDraft>(() => initial ?? {step: 0, draft: {}});
+  function update(value: TurnDraft) {
+    setTurn(value);
+    save(value);
   }
-  return prompt.buttonLabel?.trim() || 'Confirm';
-}
-
-function Turn({view, onSubmit, busy, prompt}: Props & {prompt: Prompt}) {
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Draft>({});
+  const setStep = (step: number) => update({step, draft});
+  const setDraft = (draft: Draft) => update({step, draft});
+  const choice = activeChoice({view, prompt, draft, onChange: setDraft});
+  const project = choice.prompt.type === 'projectCard'
+    ? choice.prompt.cards?.find((card) => card.name === choice.draft.cards?.[0] && !card.isDisabled)
+    : undefined;
+  const space = choice.prompt.type === 'space'
+    ? view.game.spaces.find((s) => s.id === choice.draft.value)
+    : undefined;
   const opening = prompt.type === 'initialCards';
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
@@ -397,12 +413,18 @@ function Turn({view, onSubmit, busy, prompt}: Props & {prompt: Prompt}) {
           />
         ) : (
           <>
-            <Text style={s.heading}>{messageText(prompt.title).trim() || 'Your turn'}</Text>
-            <PlayForm view={view} prompt={prompt} draft={draft} onChange={setDraft} />
+            <Text style={s.heading}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+            <PlayForm view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned />
           </>
         )}
       </ScrollView>
       <View style={s.footer}>
+        {project && (
+          <ScrollView key={project.name} style={{maxHeight: 228}} nestedScrollEnabled>
+            <Payment {...choice} card={project} />
+          </ScrollView>
+        )}
+        {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
         {budget && budget.balance !== undefined && (
           <Text style={over ? s.active : s.mint}>
             {over
@@ -417,6 +439,7 @@ function Turn({view, onSubmit, busy, prompt}: Props & {prompt: Prompt}) {
         )}
         <Pressable
           accessibilityRole="button"
+          testID="turn.submit"
           accessibilityState={{disabled}}
           disabled={disabled}
           onPress={() => {
@@ -446,7 +469,7 @@ export default function Play(props: Props) {
         <Text numberOfLines={1} style={[s.grow, s.small]}>
           {view.thisPlayer.name} · {view.thisPlayer.terraformRating} TR
         </Text>
-        <Text style={s.small}>
+        <Text testID="game.phase" style={s.small}>
           Gen {view.game.generation} · {view.game.phase.replaceAll('_', ' ')}
         </Text>
       </View>
@@ -454,7 +477,10 @@ export default function Play(props: Props) {
         {tabs.map(([name, icon], i) => (
           <Pressable
             key={name}
+            testID={`tab.${i}`}
             accessibilityRole="tab"
+            accessibilityLabel={name}
+            aria-selected={tab === i}
             accessibilityState={{selected: tab === i}}
             onPress={() => setTab(i)}
             style={[s.tab, tab === i && s.selectedTab]}
@@ -496,6 +522,7 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  scores: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6},
   status: {paddingHorizontal: 17, paddingVertical: 9},
   tabs: {flexDirection: 'row', marginHorizontal: 12, borderBottomColor: '#2a4052', borderBottomWidth: 1},
   tab: {

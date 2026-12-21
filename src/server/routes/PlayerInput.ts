@@ -7,6 +7,8 @@ import {Context} from './IHandler';
 import {OrOptions} from '../inputs/OrOptions';
 import {UndoActionOption} from '../inputs/UndoActionOption';
 import {InputResponse} from '../../common/inputs/InputResponse';
+import {Phase} from '../../common/Phase';
+import {statusCode} from '../../common/http/statusCode';
 import {Request} from '../Request';
 import {Response} from '../Response';
 import {AppError} from '../server/AppError';
@@ -102,11 +104,21 @@ export class PlayerInput extends Handler {
       if (this.isWaitingForUndo(player, entity)) {
         await this.performUndo(req, res, ctx, player);
       } else {
+        const game = player.game;
+        const phase = game.phase;
+        const previousSave = game.latestSave;
         player.process(entity);
-        // The first action saves the completed setup. Until then, a friend may
-        // spend days choosing, so save each confirmed hand before replying.
-        if (entity.type === 'initialCards' && player.game.players.some((p) => p.getWaitingFor()?.type === 'initialCards')) {
-          await ctx.gameLoader.saveGame(player.game);
+        try {
+          if (entity.type === 'initialCards' && game.players.some((p) => p.getWaitingFor()?.type === 'initialCards')) {
+            // The first action saves completed setup. Save earlier confirmations here.
+            await ctx.gameLoader.saveGame(game);
+          } else if (game.latestSave !== previousSave && (isDraftOrResearch(phase) || isDraftOrResearch(game.phase))) {
+            // Wait for the engine's pick or phase transition without adding a second undo checkpoint.
+            await game.latestSave;
+          }
+        } catch {
+          res.statusCode = statusCode.internalServerError;
+          return responses.writeJson(res, {message: 'Could not confirm the game save. Refresh before continuing.'});
         }
         responses.writeJson(res, Server.getPlayerModel(player));
       }
@@ -150,6 +162,10 @@ export class PlayerInput extends Handler {
     }
     return responseInterval < this.minResponseIntervalMs;
   }
+}
+
+function isDraftOrResearch(phase: Phase) {
+  return phase === Phase.RESEARCH || phase === Phase.DRAFTING || phase === Phase.INITIALDRAFTING;
 }
 
 // Rejects a response sent for an input the player has since moved past, e.g. from a page

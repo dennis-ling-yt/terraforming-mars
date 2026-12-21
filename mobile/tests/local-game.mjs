@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {spawn} from 'node:child_process';
+import {fork, spawn} from 'node:child_process';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve, join} from 'node:path';
@@ -20,7 +20,7 @@ async function freePort() {
   await new Promise((done) => probe.close(done));
   return port;
 }
-export async function localStack(engineRoot, options = {}) {
+async function localEngine(engineRoot) {
   const cwd = mkdtempSync(join(tmpdir(), 'mars-integration-'));
   const port = await freePort();
   const engine = 'http://' + HOST + ':' + port;
@@ -37,8 +37,10 @@ export async function localStack(engineRoot, options = {}) {
         clearTimeout(timeout);
         reject(Error('Build the engine first.'));
       });
+      let output = '';
       proc.stdout.on('data', (b) => {
-        if (String(b).includes('Server is ready.')) {
+        output = (output + b).slice(-1024);
+        if (output.includes('Server is ready.')) {
           clearTimeout(timeout);
           resolve();
         }
@@ -52,6 +54,18 @@ export async function localStack(engineRoot, options = {}) {
     await p;
   }
   await start();
+  return {
+    cwd,
+    engine,
+    stop,
+    restart: async () => {
+      await stop();
+      await start();
+    },
+  };
+}
+export async function localStack(engineRoot, options = {}) {
+  const {cwd, engine, stop, restart} = await localEngine(engineRoot);
   const {server, tick} = service({filename: join(cwd, 'accounts.sqlite'), engine, ...options});
   try {
     server.listen(options.port || 0, HOST);
@@ -66,10 +80,7 @@ export async function localStack(engineRoot, options = {}) {
     url,
     engine,
     tick,
-    restart: async () => {
-      await stop();
-      await start();
-    },
+    restart,
     close: async () => {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
@@ -77,7 +88,46 @@ export async function localStack(engineRoot, options = {}) {
     },
   };
 }
-if (process.argv[1]?.endsWith('local-game.mjs')) {
+function requests(getURL) {
+  return async (token, route, body = {}, status = 200) => {
+    const r = await fetch(getURL() + '/' + route, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+    });
+    const data = await r.json();
+    assert.equal(r.status, status, route + ' ' + (data.message ?? 'unexpected response'));
+    return data;
+  };
+}
+
+// Run the gateway in a separate process to lose all its in-memory state on restart.
+// Only the injected clock and synthetic provider differ from the real service.
+if (process.send && process.argv[2] === '--test-gateway') {
+  const [, , , engine, filename, start] = process.argv;
+  let clock = Number(start);
+  const alerts = [];
+  const {server, tick} = service({
+    engine,
+    filename,
+    now: () => clock,
+    deliver: {
+      environment: 'development',
+      bundleId: 'test.mars',
+      async send(msg) {
+        alerts.push([msg.token, msg.table, msg.body.aps.alert.title]);
+        return {result: 'accepted'};
+      },
+    },
+  });
+  process.on('disconnect', () => server.close());
+  process.on('message', async (time) => {
+    clock = time;
+    await tick();
+    process.send(alerts.splice(0));
+  });
+  server.listen(0, HOST, () => process.send('http://' + HOST + ':' + server.address().port));
+} else if (process.argv[1]?.endsWith('local-game.mjs')) {
   test('two accounts, private invitations, reminder cancellation, restart, resume, and both hands submitted', async (t) => {
     let clock = Date.UTC(2026, 6, 4, 12);
     const sent = [];
@@ -96,16 +146,7 @@ if (process.argv[1]?.endsWith('local-game.mjs')) {
       },
     });
     t.after(stack.close);
-    const request = async (token, route, body = {}, status = 200) => {
-      const r = await fetch(stack.url + '/' + route, {
-        method: 'POST',
-        body: JSON.stringify(body),
-        headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
-      });
-      const data = await r.json();
-      assert.equal(r.status, status, route + ' ' + (data.message ?? 'unexpected response'));
-      return data;
-    };
+    const request = requests(() => stack.url);
     const password = randomUUID();
     const account = async (name) => (await request('', 'signup', {name, password})).token;
     const first = await account('alex'),
@@ -179,5 +220,86 @@ if (process.argv[1]?.endsWith('local-game.mjs')) {
       events.length > 0 && events.every((item) => typeof item.text === 'string' && !item.playerId),
     );
     console.log('Confirmed both hands. Next phase:', next.game.phase);
+  });
+
+  test('turns and reminders survive gateway restarts, quiet hours and an answered turn', async (t) => {
+    const game = await localEngine(process.argv[2]);
+    const filename = join(game.cwd, 'accounts.sqlite');
+    let gateway, url;
+    async function stopGateway() {
+      if (!gateway || gateway.exitCode !== null || gateway.signalCode !== null) return;
+      const stopped = once(gateway, 'exit');
+      gateway.kill();
+      await stopped;
+    }
+    t.after(async () => {
+      await stopGateway();
+      await game.stop();
+    });
+    async function receive() {
+      const [value] = await once(gateway, 'message', {signal: AbortSignal.timeout(10000)});
+      return value;
+    }
+    async function restart(time) {
+      await stopGateway();
+      gateway = fork(import.meta.filename, ['--test-gateway', game.engine, filename, String(time)], {
+        env: {PATH: process.env.PATH},
+        execArgv: [],
+      });
+      url = await receive();
+    }
+    async function poll(time, expected) {
+      const reply = receive();
+      gateway.send(time);
+      assert.deepEqual(await reply, expected, new Date(time).toISOString());
+    }
+
+    const night = Date.UTC(2026, 6, 5, 2); // 10 pm in New York
+    await restart(night);
+    const request = requests(() => url);
+    async function player(name, token) {
+      const {token: session} = await request('', 'signup', {name, password: randomUUID()});
+      await request(session, 'preferences', {sleep: true, reminder: 12, zone: 'America/New_York'});
+      await request(session, 'device', {device: {token, bundleId: 'test.mars', environment: 'development'}});
+      return session;
+    }
+    const first = await player('alex', 'aa');
+    const second = await player('joel', 'bb');
+    const {id} = await request(first, 'create', {friends: ['joel'], title: 'Weekend'});
+    await request(second, 'join', {id});
+    await request(second, 'mute', {id, muted: true});
+    await poll(night, []);
+
+    // Recover after a day offline. The delayed initial alert starts the reminder clock.
+    const recovery = Date.UTC(2026, 6, 6, 14, 30); // 10:30 am
+    await restart(recovery);
+    const home = await request(first, 'home');
+    assert.ok(home.enabled && home.sleep && home.games[0].turn);
+    assert.equal(home.reminder, 12);
+    await poll(recovery, [['aa', id, 'Your turn']]);
+    await restart(recovery + 30000);
+    await poll(recovery + 30000, []);
+    await request(second, 'mute', {id, muted: false});
+    await poll(recovery + 60000, [['bb', id, 'Your turn']]);
+
+    const v = await request(second, 'view', {id});
+    const action = initialChoice(
+      v.dealtCorporationCards[0].name,
+      v.dealtPreludeCards.slice(0, 2).map((card) => card.name),
+      [],
+    );
+    await request(second, 'move', {id, requestId: v.requestId, action});
+    await game.restart();
+
+    // The 12-hour reminder falls at 10:30 pm. Only the unanswered seat is due at 8 am.
+    const due = recovery + 12 * 3600000;
+    await restart(due);
+    await poll(due, []);
+    const morning = Date.UTC(2026, 6, 7, 12);
+    await poll(morning - 1, []);
+    await poll(morning, [['aa', id, 'Still your turn']]);
+    await restart(morning + 86400000);
+    await poll(morning + 86400000, []);
+    assert.equal((await request(second, 'view', {id})).waitingFor, undefined);
   });
 }

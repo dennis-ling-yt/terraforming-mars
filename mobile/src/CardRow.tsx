@@ -6,7 +6,7 @@ import {cardInfo} from './cards';
 import {cardEffect, standardDescriptions} from './effects';
 import {artwork} from './artwork';
 import type {Card} from './game';
-import {c, layout, type, tags, kinds} from './design';
+import {c, layout, type, tags, kinds, resources} from './design';
 import {Button, Tool} from './UI';
 
 export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
@@ -36,11 +36,12 @@ export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
 type Props = {
   card: Card;
   selected?: boolean;
+  owner?: string;
   onPress?: () => void;
   limit?: boolean;
   warnings?: React.ReactNode;
 };
-export function CardRow({card, selected, onPress, limit, warnings}: Props) {
+export function CardRow({card, owner, selected, onPress, limit, warnings}: Props) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const insets = useSafeAreaInsets();
@@ -63,8 +64,12 @@ export function CardRow({card, selected, onPress, limit, warnings}: Props) {
   const amount = price === undefined ? null : <Text style={s.price}>{price} M€</Text>;
   const stock = !!card.resources && <Text style={s.stock}>◆ {card.resources}</Text>;
   const condition = info.requirements;
+  const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
+  const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
+  const context = extra ? <Text style={s.stock}>{extra}</Text> : null;
   const label = [
     name,
+    extra,
     effect,
     kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : '') + price + ' M€',
@@ -79,6 +84,7 @@ export function CardRow({card, selected, onPress, limit, warnings}: Props) {
       <View style={s.row}>
         <Pressable
           accessibilityRole="button"
+          testID={`details.${card.name}`}
           accessibilityLabel={'Details for ' + label}
           onPress={() => setOpen(true)}
           style={({pressed}) => [s.main, pressed && s.pressed]}
@@ -91,6 +97,7 @@ export function CardRow({card, selected, onPress, limit, warnings}: Props) {
                 {stock}
               </View>
               <Text style={type.strong}>{name}</Text>
+              {context}
               {(!!info.tags.length || !!amount || !!condition) && (
                 <View style={s.meta}>
                   {amount}
@@ -113,9 +120,10 @@ export function CardRow({card, selected, onPress, limit, warnings}: Props) {
         </Pressable>
         {onPress && (
           <Pressable
+            testID={`select.${card.name}`}
             accessibilityRole="checkbox"
             aria-checked={!!selected}
-            accessibilityLabel={'Select ' + name}
+            accessibilityLabel={'Select ' + name + (extra ? ', ' + extra : '')}
             accessibilityState={{disabled: unavailable, checked: !!selected}}
             disabled={unavailable}
             onPress={onPress}
@@ -154,6 +162,7 @@ export function CardRow({card, selected, onPress, limit, warnings}: Props) {
                   <Text accessibilityRole="header" style={type.heading}>
                     {name}
                   </Text>
+                  {context}
                   {!!info.tags.length && <Tags full names={info.tags} />}
                   {!!condition && (
                     <View style={s.condition}>

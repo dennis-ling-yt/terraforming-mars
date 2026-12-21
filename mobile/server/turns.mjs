@@ -3,10 +3,14 @@
 export function needsAction(view) {
   return view.game.phase !== 'end' && Boolean(view.waitingFor && !view.waitingFor.optional);
 }
-export function nextAlert(since, stage, now, reminderHours) {
+/** @param {number | null} [alerted] Time the provider accepted the initial alert, in milliseconds. */
+export function nextAlert(since, stage, now, reminderHours, alerted = null) {
   if (since == null || stage >= 2) return null;
   if (stage === 0) return 'turn';
-  if (reminderHours && now >= since + reminderHours * 3600000) return 'reminder';
+  // A late first alert still warrants a full wait. An in-app follow-up or
+  // pre-upgrade record has no provider acceptance time, so use the turn time.
+  const start = alerted ?? since;
+  if (reminderHours && now >= start + reminderHours * 3600000) return 'reminder';
   return null;
 }
 export function quiet(now, zone) {

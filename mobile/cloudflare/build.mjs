@@ -1,0 +1,81 @@
+// A local-only build. No Wrangler account, provider credentials or remote bindings.
+import {build} from 'esbuild';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+
+export const root = fileURLToPath(new URL('.', import.meta.url));
+export const output = resolve(root, '../.local/cloudflare');
+
+// The rules consult the original loader for undo snapshots, maintenance and
+// statistics. The pilot owns persistence, disables undo, and never starts those
+// services. Fail on any new dependency on them instead of importing Node drivers.
+const storageAdapters = {
+  name: 'table-storage',
+  setup(builder) {
+    builder.onLoad({filter: /[\\/]src[\\/]server[\\/]database[\\/](GameLoader|Database)\.ts$/}, ({path}) => {
+      const database = path.endsWith('Database.ts');
+      return {contents: database
+        ? 'export class Database { static getInstance() { return {saveGameResults() {}} } }'
+        : 'export class GameLoader { static getInstance() { return {async saveGame(g) {g.lastSaveId++}, completeGame() {}, mark() {}} } }'};
+    });
+  },
+};
+
+export async function bundle(dest = output, entry = 'worker.mjs') {
+  await mkdir(dest, {recursive: true});
+  await build({
+    absWorkingDir: root,
+    entryPoints: [entry],
+    outfile: resolve(dest, 'worker.mjs'),
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    mainFields: ['module', 'main'],
+    target: 'es2022',
+    external: ['cloudflare:workers', 'node:crypto'],
+    minify: true,
+    plugins: [storageAdapters],
+    define: {
+      'process.env.SERVER_ID': 'undefined',
+      'process.env.STATS_ID': 'undefined',
+      'process.env.MAX_GAME_DAYS': 'undefined',
+      'process.env.THROW_STATE_ERRORS': 'undefined',
+    },
+  });
+}
+
+export async function configure(dest, port = 38789, testStep, inviteHash) {
+  if (inviteHash !== undefined && !/^[a-f0-9]{64}$/.test(inviteHash)) throw Error("Expected a test digest");
+  if (testStep && !['prepare','verify'].includes(testStep)) throw Error('Unknown test stage');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid loopback port');
+  await mkdir(resolve(dest, 'data'), {recursive: true, mode: 0o700});
+  await writeFile(resolve(dest, 'local.capnp'), `using Workerd = import "/workerd/workerd.capnp";
+const local :Workerd.Config = (
+  services = [
+    (name = "mars", worker = (
+      modules = [(name = "worker.mjs", esModule = embed "worker.mjs")],
+      compatibilityDate = "2026-12-01",
+      durableObjectNamespaces = [
+        (className = "Directory", uniqueKey = "mars-directory", enableSql = true),
+        (className = "Table", uniqueKey = "mars-table", enableSql = true)
+      ],
+      durableObjectStorage = (localDisk = "disk"),
+      bindings = [
+        ${inviteHash ? '(name = "MARS_INVITE_HASH", text = "' + inviteHash + '"),' : '(name = "MARS_LOCAL", text = "pilot"),'}
+        ${testStep ? '(name = "STEP", text = "' + testStep + '"),' : ''}
+        (name = "DIRECTORY", durableObjectNamespace = (className = "Directory")),
+        (name = "TABLE", durableObjectNamespace = (className = "Table"))
+      ]
+    )),
+    (name = "disk", disk = (path = "data", writable = true))
+  ],
+  sockets = [${testStep ? '' : '(name = "http", address = "127.0.0.1:' + port + '", http = (), service = "mars")'}]
+);
+`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await bundle();
+  await configure(output);
+}

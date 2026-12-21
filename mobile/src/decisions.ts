@@ -155,3 +155,28 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
       return {issue: 'This choice is unavailable in the app.'};
   }
 }
+
+export function buttonTitle(prompt: Prompt, draft: Draft): string {
+  if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
+    return buttonTitle(prompt.options[draft.index], child(draft, draft.index));
+  }
+  if (prompt.goal && typeof prompt.title === 'string') {
+    return `${prompt.goal.action} ${prompt.title} · ${prompt.goal.cost} M€`;
+  }
+  if (prompt.type === 'card') {
+    const n = draft.cards?.length ?? 0;
+    if (prompt.purchaseCost !== undefined && (prompt.max ?? 1) > 0) {
+      if (!n) return 'Buy no cards';
+      return `Buy ${n} ${n === 1 ? 'card' : 'cards'} for ${n * prompt.purchaseCost} M€`;
+    }
+    if (prompt.buttonLabel === 'Sell' && prompt.title === 'Sell patents' && n) {
+      return `Sell ${n} ${n === 1 ? 'patent' : 'patents'} for ${n} M€`;
+    }
+    // Board of Directors offers a single optional Prelude. An empty answer discards it.
+    if (prompt.buttonLabel === 'Buy' && prompt.min === 0 && prompt.cards?.length === 1 &&
+        cardInfo(prompt.cards[0].name).type === 'prelude') {
+      return n ? 'Play for 12 M€ + 1 Director' : 'Discard Prelude';
+    }
+  }
+  return prompt.buttonLabel?.trim() || 'Confirm';
+}

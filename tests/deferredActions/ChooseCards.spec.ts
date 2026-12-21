@@ -41,10 +41,16 @@ describe('ChooseCards', () => {
 
     const model = selectCard.toModel(player);
 
+    expect(model.purchaseCost).to.eq(player.cardCost);
     expect(model.cards.map((card) => ({name: card.name, calculatedCost: card.calculatedCost}))).deep.eq([
       {name: CardName.AQUIFER_PUMPING, calculatedCost: 16},
       {name: CardName.IO_MINING_INDUSTRIES, calculatedCost: 39},
     ]);
+  });
+
+  it('omits the purchase price when choosing free cards to keep', () => {
+    const choice = new ChooseCards(player, [aquiferPumping], {keepMax: 1}).execute();
+    expect(choice.toModel(player).purchaseCost).to.be.undefined;
   });
 
   it('logBoughtCards logs bought cards publicly by name', () => {
@@ -74,6 +80,7 @@ describe('ChooseCards', () => {
 
     expect(selectCard.config.min).to.eq(0);
     expect(selectCard.config.max).to.eq(1);
+    expect(selectCard.toModel(player).purchaseCost).to.eq(0);
     expect(() => selectCard.cb([aquiferPumping, ioMiningIndustries])).to.throw('Selected too many cards');
     selectCard.process({type: 'card', cards: [CardName.AQUIFER_PUMPING]});
     runAllActions(player.game);

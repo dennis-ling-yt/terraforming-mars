@@ -1,0 +1,231 @@
+import {derive} from './passwords.mjs';
+import {DurableObject} from 'cloudflare:workers';
+import {configuredProviders} from './apns.mjs';
+import {createDevices} from './devices.mjs';
+import {check, respond, unwrap} from './protocol.mjs';
+
+const encoder = new TextEncoder();
+const random = size => crypto.getRandomValues(new Uint8Array(size)).toHex();
+const digest = async token => new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))).toHex();
+
+function handle(input) {
+  check(typeof input === 'string' && /^[a-z0-9_]{3,20}$/i.test(input.trim()),
+    'Use 3–20 letters, numbers or underscores.');
+  return input.trim().toLowerCase();
+}
+
+// One private directory for the group. Only the gateway can call this
+// binding. Session tokens and password material never go to table objects.
+export class Directory extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        name TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL,
+        profile TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        digest TEXT PRIMARY KEY, name TEXT NOT NULL REFERENCES users, expires INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS memberships (
+        name TEXT NOT NULL REFERENCES users, game TEXT NOT NULL, title TEXT NOT NULL,
+        created INTEGER NOT NULL, PRIMARY KEY(name, game)
+      );
+      CREATE TABLE IF NOT EXISTS creations (
+        host TEXT NOT NULL REFERENCES users, request TEXT NOT NULL, payload TEXT NOT NULL,
+        game TEXT NOT NULL UNIQUE, published INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(host, request)
+      );
+      CREATE TABLE IF NOT EXISTS registrations (digest TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS attempts (bucket TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
+      CREATE INDEX IF NOT EXISTS cleanup_attempts ON attempts(expires);
+    `);
+    this.beta = env.MARS_LOCAL !== 'pilot';
+    this.devices = createDevices(this.sql, this.beta ? configuredProviders(env) : null);
+  }
+
+  // Keep only short-lived counters. Derive the address from the gateway, never the JSON.
+  limit(bucket, maximum) {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM attempts WHERE expires<=?', now);
+    const {count} = this.sql.exec(`INSERT INTO attempts VALUES (?,1,?)
+      ON CONFLICT(bucket) DO UPDATE SET count=count+1 RETURNING count`, bucket, now + 60000).one();
+    check(count <= maximum, 'Too many tries. Please wait a minute.', 429);
+  }
+
+  table(id) {
+    return this.env.TABLE.getByName(id);
+  }
+
+  profile(name) {
+    const row = this.sql.exec('SELECT profile FROM users WHERE name=?', name).toArray()[0];
+    check(row, 'Ask @' + name + ' to create an account first.');
+    const profile = JSON.parse(row.profile);
+    if (this.beta) profile.enabled = this.devices.any(name);
+    return profile;
+  }
+
+  async signIn(path, body, address, invite) {
+    if (this.beta) {
+      this.limit('address:' + await digest(address), 20);
+      if (path === '/signup') {
+        check(invite?.kind === 'word' || (invite?.kind === 'single' &&
+          !this.sql.exec('SELECT 1 FROM registrations WHERE digest=?', invite.hash).toArray().length),
+        'Check the invite word with your friend.', 403);
+      }
+    }
+    const name = handle(body.name);
+    check(typeof body.password === 'string' && body.password.length >= 12 && body.password.length <= 128,
+      'Use a password of 12–128 characters.');
+    if (this.beta) {
+      this.limit('user:' + name, 10);
+      this.limit('total', 120);
+    }
+    const account = this.sql.exec('SELECT salt, verifier FROM users WHERE name=?', name).toArray()[0];
+    const salt = account?.salt ?? random(16);
+    const verifier = await derive(body.password, salt);
+    const token = random(32);
+    const key = await digest(token);
+    this.ctx.storage.transactionSync(() => {
+      if (path === '/signup') {
+        if (invite?.kind === 'single') {
+          const consumed = this.sql.exec('INSERT OR IGNORE INTO registrations VALUES (?) RETURNING digest', invite.hash);
+          check(consumed.toArray().length === 1, 'Ask the host for a new invite code.', 403);
+        }
+        const profile = {version: 1, enabled: false, reminder: 24, sleep: true, zone: 'UTC'};
+        const insert = this.sql.exec('INSERT OR IGNORE INTO users VALUES (?,?,?,?) RETURNING name',
+          name, salt, verifier.toHex(), JSON.stringify(profile));
+        check(insert.toArray().length === 1, 'That username is taken.', 409);
+      } else {
+        check(account && crypto.subtle.timingSafeEqual(Uint8Array.fromHex(account.verifier), verifier),
+          'Check your username and password.', 401);
+      }
+      this.sql.exec('DELETE FROM sessions WHERE expires<=?', Date.now());
+      this.sql.exec('INSERT INTO sessions VALUES (?,?,?)', key, name, Date.now() + 30 * 86400000);
+    });
+    return {token};
+  }
+
+  async create(name, body) {
+    check(typeof body.title === 'string' && body.title.trim().length > 0 && body.title.trim().length <= 42,
+      'Give your table a name.');
+    check(Array.isArray(body.friends) && body.friends.length >= 1 && body.friends.length <= 4,
+      'Invite 1–4 friends.');
+    check(body.draft === undefined || typeof body.draft === 'boolean', 'Choose whether to draft.');
+    const names = [name, ...body.friends.map(handle)];
+    check(new Set(names).size === names.length, 'Each seat needs a different account.');
+    const title = body.title.trim();
+    const draft = body.draft ?? false;
+    check(body.requestId === undefined || (typeof body.requestId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)),
+    'Invalid creation request ID.');
+    const request = body.requestId?.toLowerCase();
+    const payload = JSON.stringify([title, names, draft]);
+    const prior = request && this.sql.exec('SELECT * FROM creations WHERE host=? AND request=?',
+      name, request).toArray()[0];
+    check(!prior || prior.payload === payload, 'This request belongs to a different game.', 409);
+    if (prior?.published) return {id: prior.game};
+    const id = prior?.game ?? crypto.randomUUID();
+    const players = names.map(n => ({name: n, profile: this.profile(n)}));
+    // Reserve the server-generated ID before yielding. A retry after a crash
+    // or a concurrent submission must initialize the very same object.
+    if (request && !prior) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)',
+      name, request, payload, id);
+    const table = this.table(id);
+    const result = await table.initialize(id, title, players, draft);
+    if (request && result.status === 409) {
+      // Initialization may have finished before its response was lost.
+      const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {}));
+      check(game.id === id && game.title === title && game.host === name && game.names.length === names.length &&
+        game.names.every((p, i) => p.name === names[i]), 'Could not confirm the original table.', 409);
+    } else {
+      unwrap(result);
+    }
+    // Publish all seats together, only once the new table is recoverable.
+    this.ctx.storage.transactionSync(() => {
+      if (request && !this.sql.exec('UPDATE creations SET published=1 WHERE game=? AND published=0 RETURNING game',
+        id).toArray().length) return;
+      const created = Date.now();
+      for (const n of names) this.sql.exec('INSERT INTO memberships VALUES (?,?,?,?)', n, id, title, created);
+    });
+    return {id};
+  }
+
+  async deliver({name, table, requestId, kind, version}) {
+    const member = () => this.sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?', name, table).toArray().length;
+    if (!this.beta || !member()) return {accepted: 0, acceptedAt: null, retryAt: null};
+    const valid = async () => {
+      if (!await this.table(table).isPending(name, requestId, kind, version)) return false;
+      const profile = this.profile(name);
+      return profile.enabled && profile.version === version;
+    };
+    return this.devices.deliver({name, table, requestId, kind, valid});
+  }
+
+  async route(path, token, body, address, invite) {
+    if (path === '/signup' || path === '/login') return this.signIn(path, body, address, invite);
+    const key = await digest(token);
+    const session = this.sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
+    check(session, 'Sign in again to continue.', 401);
+    const {name} = session;
+    if (path === '/logout' && !this.devices.enabled(key)) {
+      this.sql.exec('DELETE FROM sessions WHERE digest=?', key);
+      return {};
+    }
+    if (path === '/create') return this.create(name, body);
+    const profile = this.profile(name);
+    const tables = this.sql.exec('SELECT game,title FROM memberships WHERE name=? ORDER BY created DESC', name).toArray();
+    if (this.beta && ['/device', '/logout'].includes(path)) {
+      if (path === '/logout') {
+        this.devices.remove(key);
+        this.sql.exec('DELETE FROM sessions WHERE digest=?', key);
+      } else {
+        this.devices.register(key, body);
+      }
+      profile.enabled = this.devices.any(name);
+    } else if (path === '/preferences' || (!this.beta && path === '/simulation')) {
+      check(typeof body.zone === 'string' && body.zone.length > 0 && body.zone.length < 100, 'Choose a time zone.');
+      try { new Intl.DateTimeFormat('en-US', {timeZone: body.zone}); }
+      catch { check(false, 'Choose a valid time zone.'); }
+      if (path === '/simulation') {
+        check(typeof body.enabled === 'boolean', 'Choose whether to simulate alerts.');
+        profile.enabled = body.enabled;
+      } else {
+        check([0, 12, 24, 48].includes(body.reminder) && typeof body.sleep === 'boolean', 'Invalid settings.');
+        profile.sleep = body.sleep;
+        profile.reminder = body.reminder;
+      }
+      profile.zone = body.zone;
+    }
+    if (['/device', '/logout', '/preferences', '/simulation'].includes(path)) {
+      check(this.beta ? path !== '/simulation' : path !== '/device', 'Unknown route.', 404);
+      profile.version++;
+      this.sql.exec('UPDATE users SET profile=? WHERE name=?', JSON.stringify(profile), name);
+      // Only user settings fan out. Home and the next seat request also repair
+      // a missed update using the version, without a background scan.
+      await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
+      return {};
+    }
+    if (path === '/home') {
+      const items = await Promise.all(tables.map(async ({game, title}) => {
+        try {
+          return unwrap(await this.table(game).seat('/summary', name, profile, {}));
+        } catch {
+          return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
+        }
+      }));
+      return {
+        name, games: items.map(item => item.game), pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
+        enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
+        simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
+      };
+    }
+    check(['/join', '/mute', '/view', '/move', '/activity'].includes(path), 'Unknown route.', 404);
+    check(typeof body.id === 'string' && tables.some(row => row.game === body.id), 'Table unavailable.', 404);
+    return unwrap(await this.table(body.id).seat(path, name, profile, body));
+  }
+
+  request(path, token, body, address, invite) {
+    return respond(() => this.route(path, token, body, address, invite));
+  }
+}

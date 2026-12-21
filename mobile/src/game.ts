@@ -37,6 +37,7 @@ export type Card = {
   name: string;
   calculatedCost?: number;
   resources?: number;
+  bonusResource?: (keyof Units)[];
   isDisabled?: boolean;
   warnings?: string[];
   reserveUnits?: Units;
@@ -44,11 +45,18 @@ export type Card = {
 };
 
 export type Message = {message: string; data: {type: number; value: string | number | string[]}[]};
-export function messageText(msg?: Message | string): string {
+type Roster = Pick<PlayerView, 'color'> & {players: Pick<PublicPlayer, 'color' | 'name'>[]};
+export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
   if (!msg) return '';
   return msg.message.replace(/\$\{(\d+)\}/g, (token, index) => {
-    const value = msg.data[Number(index)]?.value;
+    const item = msg.data[Number(index)];
+    const value = item?.value;
+    // Only LogMessageDataType.PLAYER encodes a player as a color.
+    if (item?.type === 2 && roster) {
+      const player = roster.players.find((p) => p.color === value);
+      if (player) return player.name + (player.color === roster.color ? ' (you)' : '');
+    }
     return Array.isArray(value) ? value.join(', ') : String(value ?? token);
   });
 }
@@ -78,6 +86,9 @@ export type Prompt = {
   floaters?: number;
   spireScience?: number;
   selectBlueCardAction?: boolean;
+  showOwner?: boolean;
+  purchaseCost?: number;
+  goal?: {action: 'Claim' | 'Fund'; description: string; cost: number};
 };
 
 export type Action = {type: string; [key: string]: unknown};

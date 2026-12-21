@@ -21,6 +21,8 @@ export type Options = {
   played: boolean | CardName.SELF_REPLICATING_ROBOTS
   /** Default is false. If true then show the name of the card owner below. */
   showOwner: boolean,
+  /** Price per card to keep it, separate from the cost to play it. */
+  purchaseCost?: number,
   /** Default is false. If true, show a "Select All" / "Deselect All" toggle button. */
   showSelectAll: boolean,
 }
@@ -41,6 +43,7 @@ export class SelectCard<T extends ICard> extends BasePlayerInput<ReadonlyArray<T
       enabled: config?.enabled,
       played: config?.played ?? true,
       showOwner: config?.showOwner ?? false,
+      purchaseCost: config?.purchaseCost,
       showSelectAll: config?.showSelectAll ?? false,
     };
     this.buttonLabel = buttonLabel;
@@ -68,6 +71,7 @@ export class SelectCard<T extends ICard> extends BasePlayerInput<ReadonlyArray<T
       showOnlyInLearnerMode: this.config.enabled?.every((p: boolean) => p === false) ?? false,
       selectBlueCardAction: this.config.selectBlueCardAction,
       showOwner: this.config.showOwner === true,
+      purchaseCost: this.config.purchaseCost,
       showSelectAll: this.config.showSelectAll === true,
       optional: this.optional,
     };

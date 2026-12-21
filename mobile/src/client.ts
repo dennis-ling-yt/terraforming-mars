@@ -1,7 +1,21 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
-const endpoint = process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787';
-const key = 'mars.table.session.v1';
+const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
+export const beta = endpoint.startsWith('https://') && process.env.EXPO_PUBLIC_MARS_BETA === '1';
+// Only the isolated development app can contact a Mac test fixture over Wi-Fi.
+// The TestFlight and development app IDs retain the HTTPS requirement.
+const wifiQA = process.env.EXPO_PUBLIC_MARS_QA === '1' && Platform.OS === 'ios' &&
+  /^http:\/\/[a-zA-Z0-9-]+\.local:38836$/.test(endpoint) &&
+  require('expo-application').applicationId === 'com.dennisling.marstable.qa';
+// Encode each code point separately to make a distinct SecureStore-safe key for
+// each beta service. Keep existing local accounts signed in across build changes.
+const key = beta
+  ? 'mars.table.beta.session.v1.' + Array.from(endpoint, (c) => c.codePointAt(0)!.toString(16)).join('-')
+  : /^http:\/\/(localhost|127\.0\.0\.1):38789$/.test(endpoint)
+    ? 'mars.table.pilot.session.v1'
+    : 'mars.table.session.v1';
+
+export {normalizeInvite} from './invite.ts';
 export type Table = {
   id: string;
   title: string;
@@ -14,9 +28,19 @@ export type Table = {
   phase?: string;
   generation?: number;
 };
+export type SimulatedAlert = {
+  id: string;
+  title: string;
+  table: string;
+  kind: 'turn' | 'reminder';
+  at: number;
+};
 export type Home = {
   name: string;
   games: Table[];
+  pilot?: boolean;
+  beta?: boolean;
+  simulatedAlerts?: SimulatedAlert[];
   pushAvailable: boolean;
   enabled: boolean;
   reminder: number;
@@ -39,7 +63,7 @@ export class RequestFailure extends Error {
   }
 }
 export async function request<T>(token: string, path: string, body: object = {}): Promise<T> {
-  if (!/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint))
+  if (!wifiQA && !/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint))
     throw new Error('Use an HTTPS service or a local test server.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);

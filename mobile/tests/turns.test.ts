@@ -21,6 +21,19 @@ test('alert once and remind once after an unanswered day', () => {
   assert.deepEqual(payload('sample', 'table', 'turn').body.body, {table: 'table'});
 });
 
+test('each device waits the selected interval after its first accepted alert', () => {
+  const hour = 3600000;
+  const accepted = 36 * hour;
+  for (const interval of [12, 24, 48]) {
+    const due = accepted + interval * hour;
+    assert.equal(nextAlert(0, 1, due - 1, interval, accepted), null);
+    assert.equal(nextAlert(0, 1, due, interval, accepted), 'reminder');
+    assert.equal(nextAlert(0, 2, due + hour, interval, accepted), null);
+    assert.equal(nextAlert(null, 1, due, interval, accepted), null);
+  }
+  assert.equal(nextAlert(0, 1, accepted + 72 * hour, 0, accepted), null);
+});
+
 import {turnKey} from '../src/turnKey.ts';
 import type {PlayerView} from '../src/game.ts';
 test('a restored opening draft survives only identical choices and prices', () => {

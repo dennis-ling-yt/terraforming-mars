@@ -39,6 +39,7 @@ export type SelectInitialCardsModel = BaseInputModel & {
 
 export type SelectOptionModel = BaseInputModel & {
   type: 'option';
+  goal?: {action: 'Claim' | 'Fund', description: string, cost: number};
   warnings?: ReadonlyArray<Warning>;
 }
 
@@ -64,6 +65,7 @@ export type SelectCardModel = BaseInputModel & {
   showOnlyInLearnerMode: boolean;
   selectBlueCardAction: boolean;
   showOwner: boolean;
+  purchaseCost?: number;
   showSelectAll: boolean;
 }
 

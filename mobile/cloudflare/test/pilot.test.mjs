@@ -1,0 +1,121 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {startPilot} from './stack.mjs';
+
+function requests(url) {
+  return async (token, route, body = {}, status = 200) => {
+    const response = await fetch(url + '/' + route, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, route + ' returned HTTP ' + response.status + ' ' + (data.message ?? ''));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return data;
+  };
+}
+
+function opening(id, view) {
+  assert.equal(view.waitingFor.type, 'initialCards');
+  assert.deepEqual(view.waitingFor.options.map(o => o.cards.length), [2,4,10]);
+  assert.ok(!view.id && !view.game.spectatorId && view.players.every(p => !p.id));
+  return {
+    id, requestId: view.requestId,
+    action: {type: 'initialCards', responses: view.waitingFor.options.map(o => ({
+      type: 'card', cards: o.cards.slice(0, o.min).map(c => c.name),
+    }))},
+  };
+}
+
+test('pilot keeps two seats, private invitations, pending inputs and simulated alerts across restarts', async t => {
+  const stack = await startPilot();
+  t.after(stack.close);
+  const send = requests(stack.url);
+  const a = {name: 'Alex', password: randomUUID()};
+  const alex = (await send('', 'signup', a)).token;
+  await send('', 'signup', a, 409);
+  await send('', 'login', {...a, password: randomUUID()}, 401);
+  const blair = (await send('', 'signup', {name: 'blair', password: randomUUID()})).token;
+  const chris = (await send('', 'signup', {name: 'chris', password: randomUUID()})).token;
+  await send('', 'home', {}, 401);
+  const home = await send(alex, 'home');
+  assert.equal(home.pilot, true);
+  assert.equal(home.enabled, false);
+  assert.equal(home.pushAvailable, false);
+  assert.deepEqual(home.games, []);
+  for (const token of [alex, blair]) {
+    await send(token, 'preferences', {reminder:12, sleep:false, zone:'UTC'});
+    await send(token, 'simulation', {enabled:true, zone:'UTC'});
+  }
+  const {id} = await send(alex, 'create', {title:'Weekend', friends:['Blair'], draft:true});
+  await send(chris, 'join', {id}, 404);
+  await send(chris, 'view', {id}, 404);
+  await send(blair, 'view', {id}, 403);
+  const invite = await send(blair, 'home');
+  assert.equal(invite.games[0].joined, false);
+  assert.equal(invite.simulatedAlerts.length, 0);
+  await send(blair, 'join', {id});
+  const first = opening(id, await send(alex,'view',{id}));
+  const second = opening(id, await send(blair,'view',{id}));
+  assert.notEqual(first.requestId, second.requestId);
+  await send(blair, 'move', first, 409);
+  const initial = await send(blair,'home');
+  assert.deepEqual(initial.simulatedAlerts.map(a => a.kind), ['turn']);
+  await send(alex,'move', {...first, action:{type:'space'}}, 400);
+  const accepted = await send(alex, 'move', first);
+  assert.equal(accepted.preludeCardsInHand.length, 2);
+  await stack.restart();
+  await send(alex, 'move', first, 409);
+  assert.deepEqual((await send(alex,'view',{id})).preludeCardsInHand, accepted.preludeCardsInHand);
+  assert.deepEqual((await send(blair,'home')).simulatedAlerts, initial.simulatedAlerts);
+  assert.equal((await send(blair,'view',{id})).requestId, second.requestId);
+  await send(blair,'move',second);
+  await stack.restart();
+  const current = await send(alex,'view',{id});
+  assert.equal(current.game.phase,'preludes');
+  assert.ok(current.waitingFor);
+  const after = await send(alex,'home');
+  assert.deepEqual(after.simulatedAlerts.map(a=>a.kind), ['turn','turn']);
+  assert.equal(after.games[0].turn, true);
+  assert.equal((await send(blair,'home')).games[0].turn, false);
+  await send(alex,'mute',{id, muted:true});
+  await send(alex,'simulation',{enabled:false,zone:'UTC'});
+  const log = await send(alex,'activity',{id,generation:1});
+  assert.ok(log.length > 0 && log.every(e=>typeof e.text==='string'));
+  await send(alex,'logout');
+  await send(alex,'home',{},401);
+  const again = (await send('', 'login', a)).token;
+  const resumed = await send(again,'home');
+  assert.equal(resumed.enabled,false);
+  assert.equal(resumed.games[0].muted,true);
+  assert.equal(resumed.reminder,12);
+  assert.equal(resumed.games[0].id,id);
+  assert.deepEqual(resumed.simulatedAlerts,after.simulatedAlerts);
+});
+
+test('concurrent independent decisions both commit, and only one duplicate commits', async t => {
+  const stack = await startPilot();
+  t.after(stack.close);
+  const send = requests(stack.url);
+  const tokens = await Promise.all(['east','west','north'].map(async name =>
+    (await send('', 'signup', {name, password:randomUUID()})).token));
+  const {id} = await send(tokens[0], 'create', {title:'Parallel', friends:['west','north']});
+  await Promise.all(tokens.slice(1).map(token => send(token,'join',{id})));
+  const moves = await Promise.all(tokens.map(async token => opening(id,await send(token,'view',{id}))));
+  const results = await Promise.all(tokens.slice(0,2).map((token,i) => send(token,'move',moves[i])));
+  assert.ok(results.every(v => v.preludeCardsInHand.length === 2));
+  const race = await Promise.all([1,2].map(async () => {
+    const r = await fetch(stack.url+'/move', {
+      method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+tokens[2]},
+      body:JSON.stringify(moves[2]),
+    });
+    await r.json();
+    return r.status;
+  }));
+  assert.deepEqual(race.sort(),[200,409]);
+  await stack.restart();
+  const restored = await Promise.all(tokens.map(token => send(token,'view',{id})));
+  assert.ok(restored.every(v => v.game.phase === 'preludes' && v.preludeCardsInHand.length === 2));
+});

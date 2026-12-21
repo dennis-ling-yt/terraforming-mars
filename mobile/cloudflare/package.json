@@ -1,0 +1,19 @@
+{
+  "name": "mars-table-local-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node local.mjs",
+    "build": "node build.mjs",
+    "probe:transport": "node probes/transport.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "workerd": "1.20261210.1"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.0.1"
+  }
+}

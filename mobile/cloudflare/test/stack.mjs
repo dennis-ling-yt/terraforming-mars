@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {createServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {bundle, configure} from '../build.mjs';
+import {serve} from '../local.mjs';
+
+async function availablePort() {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const {port} = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  return port;
+}
+
+export async function startPilot({port, entry, inviteHash} = {}) {
+  port ??= await availablePort();
+  const url = 'http://127.0.0.1:' + port;
+  const dir = await mkdtemp(join(tmpdir(), 'mars-pilot-'));
+  let proc;
+  async function start() {
+    proc = serve(dir, ['ignore', 'ignore', 'pipe']);
+    // Wait for this process to own the port before issuing the first HTTP
+    // request. This also prevents accidentally testing another listener.
+    await new Promise((resolve, reject) => {
+      let output = '';
+      const timeout = setTimeout(() => reject(Error('Pilot startup timed out.')), 7500);
+      proc.once('error', reject);
+      proc.once('exit', () => {
+        clearTimeout(timeout);
+        reject(Error('Pilot stopped during startup.'));
+      });
+      proc.stderr.on('data', chunk => {
+        output = (output + chunk).slice(-1024);
+        if (output.includes('Listening on ' + url)) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+    const r = await fetch(url, {method: 'OPTIONS', signal: AbortSignal.timeout(500)});
+    assert.equal(r.status, 204);
+  }
+  async function stop() {
+    if (!proc || proc.exitCode !== null || proc.signalCode) return;
+    const exit = once(proc, 'exit');
+    proc.kill();
+    await exit;
+  }
+  async function close() {
+    await stop();
+    await rm(dir, {recursive: true, force: true});
+  }
+  try {
+    await bundle(dir, entry);
+    await configure(dir, port, undefined, inviteHash);
+    await start();
+  } catch (e) {
+    await close();
+    throw e;
+  }
+  async function restart() {
+    await stop();
+    await assert.rejects(fetch(url, {method:'OPTIONS', signal:AbortSignal.timeout(1000)}),
+      e => ['ECONNREFUSED','ECONNRESET','UND_ERR_SOCKET'].includes(e.cause?.code));
+    await start();
+  }
+  return {url, close, restart};
+}
