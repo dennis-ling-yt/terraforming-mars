@@ -90,7 +90,20 @@ final class MarsUITests: XCTestCase {
         let later = app.buttons["Not Now"]
         if later.waitForExistence(timeout: 2) &&
             (app.buttons["Update"].exists || app.buttons["Save Password"].exists) {
+            XCTAssertTrue(later.isHittable || later.wait(for: \.isHittable, toEqual: true, timeout: 2))
             later.tap()
+            #if targetEnvironment(simulator)
+            // On reused simulators the system sheet can keep intercepting taps
+            // after the first dismissal. Only decline a still-visible password sheet.
+            if !later.waitForNonExistence(timeout: 2) {
+                let sheet = app.sheets.firstMatch
+                let decline = sheet.buttons["Not Now"]
+                if decline.isHittable && (sheet.buttons["Update"].exists || sheet.buttons["Save Password"].exists) {
+                    decline.tap()
+                }
+            }
+            #endif
+            XCTAssertTrue(later.waitForNonExistence(timeout: 2), "Password prompt still covers the lobby")
         }
     }
 
@@ -325,6 +338,68 @@ final class MarsUITests: XCTestCase {
         }
         XCTFail("Project sequence did not finish")
     }
+
+    private func directors(_ seat: Int) throws {
+        continueAfterFailure = false
+        try lobby(seat, title: "Directors")
+        var previous = -1
+        for _ in 0..<19 {
+            let state = try until("Director action or resource checks", seconds: 100) {
+                $0.status == "directorsComplete" || ($0.seat == seat && ($0.revision ?? -1) > previous)
+            }
+            if state.status == "directorsComplete" {
+                XCTAssertEqual(state.revision, 18)
+                tap("Refresh")
+                tap("tab.3")
+                find("players.order")
+                capture("After Directors")
+                return
+            }
+            let revision = try XCTUnwrap(state.revision)
+            print("Seat \(seat), decision \(revision), Directors scenario")
+            if !control("turn.submit").exists { tap("Refresh") }
+            find("turn.submit")
+            if revision == 11 {
+                XCTAssertEqual(find("turn.submit").label, "Discard Prelude")
+                capture("Optional Prelude")
+            }
+            if revision == 14 {
+                app.terminate()
+                app.launch()
+                tap("lobby.open")
+                find("map.06")
+                capture("Second ocean after relaunch")
+            }
+            if revision == 16 { XCTAssertFalse(find("turn.submit").isEnabled) }
+            for (index, id) in try XCTUnwrap(state.taps).enumerated() {
+                tap(id)
+                if revision == 16 && index == 0 { XCTAssertFalse(find("turn.submit").isEnabled) }
+            }
+            switch revision {
+            case 11:
+                XCTAssertEqual(find("turn.submit").label, "Play for 12 M€ + 1 Director")
+                capture("Buy Prelude")
+            case 12:
+                for _ in 0..<3 { counter("Increase Heat") }
+                checkPayment("From your balance · 9 of 20 M€", remaining: "11 M€ left")
+                capture("Director payment")
+            case 13, 14:
+                XCTAssertEqual(find("turn.submit").label, "Place ocean")
+            case 16:
+                XCTAssertTrue(find("turn.submit").isEnabled)
+                capture("Exchange card and resource")
+            default:
+                break
+            }
+            tap("turn.submit")
+            _ = try until("accepted Director action \(revision)", seconds: 12) { ($0.revision ?? -1) > revision }
+            previous = revision
+        }
+        XCTFail("Director sequence did not finish")
+    }
+
+    func testDirectorsHost() throws { try directors(0) }
+    func testDirectorsGuest() throws { try directors(1) }
 
     func testProjectsHost() throws { try projects(0) }
     func testProjectsGuest() throws { try projects(1) }

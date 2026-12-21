@@ -38,6 +38,12 @@ A separate test uses a simulated clock and a fake
 Apple provider to verify notification recipients, table links, reminder timing
 and cancellation. No external Apple service participates in either test.
 
+## Chained Prelude effects
+
+Run `npm run test:native -- directors` to play 18 decisions on two simulators. Check the discard and purchase labels on a private Board of Directors draw, pay 9 M€ and 3 heat, then relaunch between the two Great Aquifer placements. The other player must receive both Arctic Algae rewards despite the relaunch. Verify that Focused Organization requires both the resource and the card before submitting the exchange.
+
+The simulator sequence uses normal time. `npm run test:multiplayer` exercises the same deal across simulated days and Worker restarts, including actually discarding the Prelude in a separate game.
+
 ## Separate Wi-Fi opening test
 
 The optional `testWiFiOpening` checks registration, settings, a lost create reply,

@@ -1,5 +1,6 @@
 // A second deterministic deal for the real Worker and two native players.
 // Expected payments are specified separately from the mobile payment calculator.
+import {resources} from '../../src/design.ts';
 import {emptyPayment, messageText} from '../../src/game.ts';
 
 export const projectTable = 'Orbital exchange';
@@ -79,7 +80,10 @@ export function projectStep(views, revision) {
     expectValues(luna, {steel:2, megacredits:40, plants:0, cardsInHandNbr:0}, revision);
     return {status:'projectsComplete'};
   }
-  const [seat, choice, title] = steps[revision];
+  return plannedStep(views, revision, steps[revision]);
+}
+
+export function plannedStep(views, revision, [seat, choice, title]) {
   const view = views[seat];
   const prompt = view.waitingFor;
   if (!prompt || prompt.optional) throw Error('Wrong acting player at step ' + revision);
@@ -99,8 +103,14 @@ export function projectStep(views, revision) {
       taps.push('option.' + index);
       response = {type:'or', index, response:choice};
     }
-    if (choice.type === 'card') choice.cards.forEach(select);
-    if (choice.type === 'projectCard') select(choice.card);
+    function choose(part) {
+      if (part.type === 'card') part.cards.forEach(select);
+      if (part.type === 'projectCard') select(part.card);
+      if (part.type === 'space') taps.push('map.' + part.spaceId);
+      if (part.type === 'resource') taps.push(resources[part.resource].label);
+      if (part.type === 'and') part.responses.forEach(choose);
+    }
+    choose(choice);
   }
   return {status:'turn', seat, type:prompt.type, taps, response};
 }

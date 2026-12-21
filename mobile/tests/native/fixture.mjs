@@ -4,6 +4,7 @@ import gateway, {Directory as Accounts, Table as Match} from '../../cloudflare/w
 import {inspect} from '../../cloudflare/engine.mjs';
 import {messageText} from '../../src/game.ts';
 import {decide} from '../../src/decisions.ts';
+import {dealDirectors, directorStep, directorsTable} from './directors.mjs';
 import {deal, dealProjects, projectStep, projectTable} from './projects.mjs';
 
 function check(ok, message) {
@@ -85,6 +86,8 @@ export class Table extends Match {
     const state = this.snapshot();
     if (this.metadata().title === projectTable) {
       dealProjects(state.saved);
+    } else if (this.metadata().title === directorsTable) {
+      dealDirectors(state.saved);
     } else {
       deal(state.saved, 'Corporation', [['CrediCor'], ['Helion']]);
       deal(state.saved, 'Prelude', [['Great Aquifer', 'Donation'], ['Mining Operations', 'Power Generation']]);
@@ -104,6 +107,7 @@ export class Table extends Match {
     const {phase, generation, oceans, temperature, oxygenLevel} = views[0].game;
     const info = {revision:state.revision, generation, phase, oceans, temperature, oxygenLevel};
     if (this.metadata().title === projectTable) return {...info, ...projectStep(views, state.revision)};
+    if (this.metadata().title === directorsTable) return {...info, ...directorStep(views, state.revision)};
     if (phase === 'end') {
       const scores = views.map(v => v.thisPlayer.victoryPointsBreakdown.total);
       check(oceans === 9 && temperature === 8 && oxygenLevel === 14 && scores.every(s => s > 0),

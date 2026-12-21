@@ -5,7 +5,8 @@ case "${1:-full}" in
   full) scenario='' ;;
   projects) scenario='Projects' ;;
   compact) scenario='Projects' ;;
-  *) echo 'Select full, projects or compact' >&2; exit 1 ;;
+  directors) scenario='Directors' ;;
+  *) echo 'Select full, projects, compact or directors' >&2; exit 1 ;;
 esac
 compact=no
 if [[ "${1:-}" == compact ]]; then

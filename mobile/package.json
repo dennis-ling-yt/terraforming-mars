@@ -13,7 +13,7 @@
     "gateway": "node server/index.mjs",
     "local": "node scripts/local.mjs",
     "art": "node scripts/art.cjs",
-    "test:multiplayer": "node --import tsx --test tests/multiplayer.mjs",
+    "test:multiplayer": "node --import tsx --test tests/multiplayer.mjs tests/long-game.mjs",
     "test:cards": "cd .. && node --import tsx --test mobile/tests/qa-cards.test.cjs",
     "test:native": "bash tests/native/run.sh"
   },

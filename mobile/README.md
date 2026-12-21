@@ -100,6 +100,8 @@ The restart regression test verifies that the server restores one player's submi
 
 After installing the local Worker dependencies with `npm --prefix cloudflare ci`, run `npm run test:multiplayer`. It plays six local games to completion, covering three, four and five players with drafting both on and off. Each game uses the mobile decision encoder, a controlled opening deal, real Worker requests and temporary storage. It checks a lost opening response, a pending Asteroid target, competing Hired Raiders targets on two sessions, simultaneous research, draft recovery when enabled and each player's final view after restart. These scenarios use standard projects to finish the game.
 
+The same command also tests buying and discarding a private Prelude through Board of Directors. An isolated Worker advances a simulated clock through 36 days. It checks sign-in expiration mid-payment, notification opt-in after signing back in, interrupted ocean placements, the other player's Arctic Algae rewards and a Focused Organization exchange. The notification provider is a local fake. No Apple or Cloudflare account is required.
+
 The full-game test uses the mobile decision code against the real engine with a limited opening pool and standard projects through scoring. It restarts the engine after one player buys a project during setup and again during later research. It compares the buyer's cards and credits and the other player's outstanding choices before and after each restart. The engine tests in `tests/ResearchRecovery.spec.ts` also cover draft picks, pending payments and older saves. Exhaustive card interactions, concurrent games, extended storage and physical-device delivery remain unverified.
 
 ## Game scope and local Node server limitations
