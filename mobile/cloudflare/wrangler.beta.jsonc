@@ -10,7 +10,7 @@
   "observability": {"enabled": false},
   "limits": {"cpu_ms": 2000},
   "vars": {
-    "MARS_RELEASE": "beta-7",
+    "MARS_RELEASE": "beta-8",
     "MARS_ENABLE_APNS": "yes",
     "MARS_ENABLE_PRODUCTION_APNS": "yes",
     "MARS_APNS_ENVIRONMENT": "development",
