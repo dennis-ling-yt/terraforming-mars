@@ -15,6 +15,8 @@ final class MarsUITests: XCTestCase {
         let type, phase: String?
         let taps: [String]?
         let scores: [Int]?
+        let hostAlerts, guestAlerts: Bool?
+        let homeReads: [String: Int]?
     }
     private func progress() throws -> Progress {
         let url = URL(string: "http://127.0.0.1:38835/qa")!
@@ -63,7 +65,7 @@ final class MarsUITests: XCTestCase {
     // Each XCTest uses its own disposable account. Keep its password only for this test.
     private let disposablePassword = String((0..<20).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! })
 
-    private func authenticate(_ name: String) {
+    private func authenticate(_ name: String, betaSignup: Bool = false) {
         let username = find("field.Username")
         username.tap()
         let value = username.value as? String ?? ""
@@ -89,9 +91,19 @@ final class MarsUITests: XCTestCase {
         password.typeText(disposablePassword)
         XCTAssertTrue((password.value as? String)?.count == disposablePassword.count,
                       "Unexpected secure field length")
+        if betaSignup {
+            let invite = app.textFields["Invite word"]
+            XCTAssertTrue(invite.waitForExistence(timeout: 5))
+            invite.tap()
+            invite.typeText("test")
+        }
         let submit = find("auth.submit")
         XCTAssertTrue(submit.isEnabled || submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        password.typeText("\n")
+        if betaSignup {
+            app.textFields["Invite word"].typeText("\n")
+        } else {
+            password.typeText("\n")
+        }
         find("lobby.create")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 6))
         // Reused test devices can offer to update their generated password.
@@ -115,13 +127,27 @@ final class MarsUITests: XCTestCase {
         }
     }
 
-    private func invite(_ title: String = "First landing") {
+    private func checkAlerts(_ enabled: Bool) {
+        let toggle = app.switches["Turn notifications"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let expected = NSPredicate(format: "value == %@", enabled ? "1" : "0")
+        let state = XCTNSPredicateExpectation(predicate: expected, object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [state], timeout: 8), .completed)
+    }
+
+    private func invite(_ title: String = "First landing", alerts: Bool = false) {
         capture("Lobby before settings")
         tap("Settings")
         capture("After tapping settings")
         find("Preferences")
         find("reminder.12")
         tap("reminder.12")
+        if alerts {
+            checkAlerts(false)
+            app.switches["Quiet hours"].tap()
+            app.switches["Turn notifications"].tap()
+            checkAlerts(true)
+        }
         capture("Reminder settings")
         tap("Back to games")
 
@@ -140,16 +166,16 @@ final class MarsUITests: XCTestCase {
         capture("Invitation sent")
     }
 
-    private func lobby(_ seat: Int, title: String = "First landing") throws {
+    private func lobby(_ seat: Int, title: String = "First landing", alerts: Bool = false) throws {
         app.launch()
         let state = try progress()
         if !control("lobby.create").waitForExistence(timeout: 2) {
             if control("Create a new account").exists { tap("Create a new account") }
-            authenticate(seat == 0 ? "sol" : "luna")
+            authenticate(seat == 0 ? "sol" : "luna", betaSignup: alerts)
         }
         if state.status == "register" && seat == 0 {
             _ = try until("second account", seconds: 110) { $0.users == 2 }
-            invite(title)
+            invite(title, alerts: alerts)
         }
         if seat == 1 {
             let now = try until("invitation", seconds: 140) { $0.status != "register" }
@@ -257,7 +283,7 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
-    private func signBackIn(_ seat: Int, revision: Int) throws {
+    private func signBackIn(_ seat: Int, revision: Int, alerts: Bool) throws {
         let message = seat == 0 ? "Your session expired. Sign in again to continue." : "Sign in again to continue."
         let alert = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", message))
         XCTAssertTrue(alert.firstMatch.waitForExistence(timeout: 10), "Missing session expiration notice")
@@ -268,8 +294,24 @@ final class MarsUITests: XCTestCase {
         authenticate(name)
         tap("Settings")
         find("@" + name)
+        if alerts {
+            checkAlerts(seat == 0)
+            let state = try progress()
+            XCTAssertEqual(state.hostAlerts, true)
+            XCTAssertEqual(state.guestAlerts, false)
+            // Require a fresh server read for this account, so an optimistic
+            // switch value alone cannot pass the registration check.
+            let before = try XCTUnwrap(state.homeReads?[name])
+            tap("Refresh")
+            _ = try until("settings refresh for " + name, seconds: 10) { ($0.homeReads?[name] ?? 0) > before }
+            checkAlerts(seat == 0)
+        }
         capture("Restored preferences")
         tap("Back to games")
+        if alerts {
+            XCTAssertTrue(control("Preferences").waitForNonExistence(timeout: 5), "Still in Settings after Back")
+            find("lobby.create")
+        }
         tap("lobby.open")
         find("game.phase")
         find("turn.submit")
@@ -278,9 +320,9 @@ final class MarsUITests: XCTestCase {
         XCTAssertEqual(resumed.seat, seat)
     }
 
-    private func projects(_ seat: Int, returning: Bool = false) throws {
+    private func projects(_ seat: Int, returning: Bool = false, alerts: Bool = false) throws {
         continueAfterFailure = false
-        try lobby(seat, title: "Orbital exchange")
+        try lobby(seat, title: "Orbital exchange", alerts: alerts)
         var previous = -1
         for _ in 0..<14 {
             let state = try until("project action or final resource checks", seconds: 100) {
@@ -295,9 +337,16 @@ final class MarsUITests: XCTestCase {
             }
             let revision = try XCTUnwrap(state.revision)
             print("Seat \(seat), decision \(revision), project scenario")
-            if returning && revision == 9 {
+            if alerts && revision == 12 {
+                // Reopen with a simulated tap. No lobby selection or refresh.
+                app.terminate()
+                app.launch()
+                find("game.phase")
+                find("Orbital exchange")
+                capture("Turn from alert")
+            } else if returning && revision == 9 {
                 tap("Refresh")
-                try signBackIn(seat, revision: revision)
+                try signBackIn(seat, revision: revision, alerts: alerts)
             } else if !control("turn.submit").exists {
                 tap("Refresh")
             }
@@ -307,7 +356,7 @@ final class MarsUITests: XCTestCase {
                 app.terminate()
                 app.launch()
                 if returning {
-                    try signBackIn(seat, revision: revision)
+                    try signBackIn(seat, revision: revision, alerts: alerts)
                 } else {
                     tap("lobby.open")
                 }
@@ -438,6 +487,9 @@ final class MarsUITests: XCTestCase {
 
     func testDirectorsHost() throws { try directors(0) }
     func testDirectorsGuest() throws { try directors(1) }
+
+    func testAlertsHost() throws { try projects(0, returning: true, alerts: true) }
+    func testAlertsGuest() throws { try projects(1, returning: true, alerts: true) }
 
     func testReturningHost() throws { try projects(0, returning: true) }
     func testReturningGuest() throws { try projects(1, returning: true) }

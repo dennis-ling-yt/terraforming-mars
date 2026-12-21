@@ -40,6 +40,23 @@ player, move number, balances and each account's reminder interval. The
 guest's 24-hour reminder for visual review.
 This scenario uses simulated alerts and does not contact Apple.
 
+Run `npm run test:native -- alerts` to exercise beta notification recovery
+across that same break. The host opts into turn alerts and turns quiet hours
+off so local time cannot delay the test. The guest stays opted out. After
+sign-in, both the Settings switches and the service must agree that only the
+host is registered. When the guest finishes their second action, the runner
+relaunches the host. The local provider must record exactly one “Your turn”
+alert for that installation across two alarm calls. The simulated tap must
+open Orbital exchange and its recap without a lobby selection or a refresh.
+
+This scenario uses the QA bundle, iOS Keychain, the app's iOS adapter and the
+local Worker. A Metro override replaces `expo-notifications` only for this run.
+The stand-in reports existing iOS permission and maps requests for a reserved
+`.invalid` address to loopback. The runner checks the bundled code before
+launch. This covers app registration and routing with a simulated provider.
+It cannot verify Apple's delivery, the iOS permission sheet or a real banner
+tap. Each physical iPhone test still requires separate approval.
+
 Run `npm run test:native -- compact` for the same project sequence on a third-generation iPhone SE host and iPhone 15 Pro guest. Both simulators use the largest standard Dynamic Type size. The test checks the accessible remaining balance, keeps the cash total on screen above the submit button and verifies that the button is reachable. It creates its own temporary simulators so existing simulator settings stay unchanged.
 
 Run `npm test` in `mobile/cloudflare` for the same deal with five lost move

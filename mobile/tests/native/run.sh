@@ -4,10 +4,11 @@ set -euo pipefail
 case "${1:-full}" in
   full) scenario='' ;;
   projects) scenario='Projects' ;;
+  alerts) scenario='Alerts' ;;
   returning) scenario='Returning' ;;
   compact) scenario='Projects' ;;
   directors) scenario='Directors' ;;
-  *) echo 'Select full, projects, returning, compact or directors' >&2; exit 1 ;;
+  *) echo 'Select full, projects, returning, alerts, compact or directors' >&2; exit 1 ;;
 esac
 compact=no
 if [[ "${1:-}" == compact ]]; then
@@ -21,7 +22,12 @@ umask 077
 cd "$(dirname "$0")/../.."
 export EXPO_NO_TELEMETRY=1 CI=1 NODE_ENV=production EXPO_PUBLIC_MARS_BETA=0
 export EXPO_PUBLIC_TABLE_URL=http://127.0.0.1:38835
-unset EXPO_PUBLIC_APNS_ENVIRONMENT
+unset EXPO_PUBLIC_APNS_ENVIRONMENT EXPO_OVERRIDE_METRO_CONFIG
+if [[ "$scenario" == Alerts ]]; then
+  export EXPO_PUBLIC_MARS_BETA=1 EXPO_PUBLIC_APNS_ENVIRONMENT=production
+  export EXPO_PUBLIC_TABLE_URL=https://mars-alerts.invalid
+  export EXPO_OVERRIDE_METRO_CONFIG="$PWD/tests/native/alerts.metro.cjs"
+fi
 root="${MARS_QA_OUTPUT:-$PWD/.local/native}"
 mkdir -p "$root"
 run=$(mktemp -d "$root/results.XXXXXXXX")
@@ -36,6 +42,14 @@ xcodebuild -workspace ios/MarsQA.xcworkspace -scheme MarsQA -configuration Relea
   > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; exit 1; }
 spec=("$root"/DerivedData/Build/Products/MarsQA_*.xctestrun)
 [[ ${#spec[@]} == 1 && -f ${spec[0]} ]] || { echo "Expected one QA test plan"; exit 1; }
+# Fail before launching if the Expo version ignores the simulator resolver
+# or if a normal run picked up a cached alerts bundle.
+bundle="$root/DerivedData/Build/Products/Release-iphonesimulator/MarsTable.app/main.jsbundle"
+if LC_ALL=C grep -aqF 'qa.simulated.installation' "$bundle"; then
+  [[ "$scenario" == Alerts ]] || { echo 'Unexpected simulated notification module'; exit 1; }
+elif [[ "$scenario" == Alerts ]]; then
+  echo 'Missing simulated notification module'; exit 1
+fi
 reusing=no
 host='' guest='' service='' hpid='' gpid=''
 cleanup() {
