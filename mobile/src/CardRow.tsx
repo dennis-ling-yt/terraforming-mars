@@ -8,6 +8,7 @@ import {artwork} from './artwork';
 import type {Card} from './game';
 import {c, layout, type, tags, kinds, resources} from './design';
 import {Button, Tool} from './UI';
+import {GameIcon} from './GameIcon';
 
 export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
   return (
@@ -21,7 +22,7 @@ export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
             accessibilityLabel={item?.label ?? name}
             style={[s.tag, full && s.full]}
           >
-            <Ionicons
+            <GameIcon
               name={item?.icon ?? 'pricetag'}
               color={item?.color ?? c.white}
               size={full ? 16 : 14}

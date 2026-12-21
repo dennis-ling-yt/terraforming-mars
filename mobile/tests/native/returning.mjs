@@ -1,4 +1,4 @@
-// Only the returning simulator pair loads this entry. Move the isolated
+// Only recovery and alert fixtures load this entry. Move the isolated
 // service clock once, after the payment commits and before the target choice.
 import {Directory as Accounts} from './fixture.mjs';
 export {default, Table} from './fixture.mjs';

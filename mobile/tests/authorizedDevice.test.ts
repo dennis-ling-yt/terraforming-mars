@@ -123,6 +123,31 @@ test('a cold tap and a later tap each open once, even across listener replacemen
   assert.deepEqual(opened, ['opening', 'next']);
 });
 
+test('a failed registration refresh recovers on foreground and stops after sign-out', async () => {
+  process.env.EXPO_PUBLIC_APNS_ENVIRONMENT = 'production';
+  const {watchDevice} = await import('../src/alerts.native.ts');
+  const expo = await import('expo-notifications') as unknown as {allowForTest: (allowed: boolean) => void};
+  const {AppState} = await import('react-native') as unknown as {AppState: {foreground: () => void}};
+  expo.allowForTest(true);
+  const attempts: boolean[] = [];
+  const stop = watchDevice(async device => {
+    attempts.push(device !== null);
+    if (attempts.length === 1) throw Error('Offline');
+  });
+  try {
+    await settle();
+    assert.deepEqual(attempts, [true]);
+    AppState.foreground();
+    await settle();
+    assert.deepEqual(attempts, [true, true]);
+  } finally {
+    stop();
+  }
+  AppState.foreground();
+  await settle();
+  assert.equal(attempts.length, 2);
+});
+
 test('only the latest iOS token is refreshed and a revoked permission removes the registration', async () => {
   process.env.EXPO_PUBLIC_APNS_ENVIRONMENT = 'production';
   const {watchDevice} = await import('../src/alerts.native.ts');

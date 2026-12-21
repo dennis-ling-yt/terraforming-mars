@@ -95,3 +95,11 @@ test('the shared symbol dictionary covers every deck tag and all six stocks', ()
     assert.ok(symbol.icon && symbol.label && symbol.color);
   }
 });
+
+test('metal resources use distinct material symbols even without color or labels', () => {
+  assert.equal(resources.steel.icon, 'steel-beam');
+  assert.equal(resources.titanium.icon, 'titanium-plate');
+  assert.equal(tags.building.icon, resources.steel.icon);
+  assert.equal(tags.space.icon, 'rocket');
+  assert.equal(new Set(Object.values(resources).map(({icon}) => icon)).size, 6);
+});

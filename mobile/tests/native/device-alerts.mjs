@@ -187,6 +187,22 @@ export async function partner({physical = false} = {}) {
       return after;
     }
     check(expired, 'Expire the original sessions first');
+    if (name === 'checkExpiredAlarm' && !physical) {
+      // Only in the loopback rehearsal. The seat can still have a scheduled
+      // turn after its session expires. Run the alarm with the gate unarmed
+      // and fail even on an attempted provider request.
+      check(state.pending && !state.enabled && !state.otherEnabled, 'Expected no active registration');
+      let attempts = 0;
+      const count = () => attempts++;
+      gate.server.on('request', count);
+      try {
+        const after = await control(true);
+        check(attempts === 0, 'Expired session reached the notification transport');
+        return after;
+      } finally {
+        gate.server.off('request', count);
+      }
+    }
     if (name === 'handoff') {
       check(state.revision === 2 && state.joined, 'Expected a completed opening');
       await move(cards('Supply Drop'));

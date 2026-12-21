@@ -116,6 +116,8 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 The palette, typography scale, spacing, card types, six resources and eleven tag icons live in src/design.ts. Space Grotesk Bold is bundled for headings, labels and card names. System text is used for rules and inputs. Orange indicates the primary action. Mint with a checkmark marks a selection. Cost uses a gold M€ label. The muted stock number is signed production per generation. The alert icon on a card indicates requirements in the detail view. Tag names are printed next to icons in that view.
 
+Run `node scripts/metals.cjs` to regenerate the I-beam and Ti plate masks used by `src/GameIcon.tsx`. Review the shapes at actual game sizes using the [resource icon checklist](tests/native/README.md#resource-icon-review).
+
 src/UI.tsx supplies shared fields, buttons, switches, icon controls and headers. src/CardRow.tsx is shared by setup, play, hand and player views. The card image and name open the detail sheet without changing the draft. A separate circle selects or deselects. The sheet can change a choice when allowed. The selection limit and server-disabled cards still allow inspection. Confirmation stays separate.
 
 Each compact row includes a short effect from src/effects.ts and the category files it imports. The summaries highlight one or more main effects for comparison. Open the details for conditions, secondary effects and timing. The effects use the exact engine names, including the separate standard project identifiers. The app reads the summary in the accessibility label and allows larger text to wrap. When the deck changes, review the summaries alongside the regenerated descriptions and run `npm test` for coverage and identity checks.

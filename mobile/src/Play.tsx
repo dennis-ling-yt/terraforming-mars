@@ -6,6 +6,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer} from './game
 import PlayForm, {activeChoice, CashSummary, Payment} from './PlayForm';
 import type {TurnDraft} from './turnDraft';
 import {CardRow} from './CardRow';
+import {GameIcon} from './GameIcon';
 import {resources, c, type, layout} from './design';
 import {buttonTitle, child, decide, openingBudget, withChild} from './decisions';
 import type {Draft} from './decisions';
@@ -50,7 +51,7 @@ function Inventory({player}: {player: PublicPlayer}) {
             }
           >
             <View style={[s.row, {gap: 4}]}>
-              <Ionicons name={icon} size={15} color={color} />
+              <GameIcon name={icon} size={15} color={color} />
               <Text style={[s.unitName, {color}]}>{label}</Text>
             </View>
             <View style={s.row}>

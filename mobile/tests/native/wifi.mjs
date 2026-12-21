@@ -14,18 +14,20 @@ if (!wifi && process.argv[2] !== '--simulator') throw Error('Choose --wifi or --
 const cases = new Map([
   ['opening', ['First landing', 'openingComplete']],
   ['projects', [projectTable, 'projectsComplete']],
+  ['recovery', [projectTable, 'recoveryComplete']],
   ['directors', [directorsTable, 'directorsComplete']],
   ['scoring', ['Last generation', 'scoringComplete']],
 ]);
 const scenario = process.argv[3] ?? 'opening';
-if (!cases.has(scenario)) throw Error('Expected opening, projects, directors or scoring');
+if (!cases.has(scenario)) throw Error('Unknown Wi-Fi scenario');
+const recovery = scenario === 'recovery';
 const [title, expected] = cases.get(scenario);
 const privateAddress = ip => isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(ip);
 const addr = wifi ? networkInterfaces().en0?.find(a => privateAddress(a.address))?.address : '127.0.0.1';
 if (!addr) throw Error('Expected private Wi-Fi on en0');
 const phone = wifi ? process.env.MARS_QA_PHONE_IP : addr;
 if (wifi && (!privateAddress(phone) || phone === addr)) throw Error('Specify the approved iPhone private IPv4 address');
-const stack = await startPilot({entry:'../tests/native/wifi-worker.mjs'});
+const stack = await startPilot({entry: recovery ? '../tests/native/wifi-recovery.mjs' : '../tests/native/wifi-worker.mjs'});
 const post = async (path, data, authorization = '') => fetch(stack.url + path, {
   method:'POST', headers:{'Content-Type':'application/json', authorization},
   body:JSON.stringify(data), redirect:'error', signal:AbortSignal.timeout(10000),
@@ -49,7 +51,7 @@ async function handoff(id) {
   let state = await progress();
   for (let moves = 0; state.seat === 1; moves++) {
     if (scenario === 'opening' && state.revision === 6 && state.oceans === 2)
-      return 'openingComplete';
+      return {...state, status: 'openingComplete'};
     if (moves >= 6 || !state.guestAction) throw Error('Unexpected guest sequence');
     const {requestId} = await partner('/view', {id});
     await partner('/move', {id, requestId, action: state.guestAction});
@@ -60,10 +62,13 @@ async function handoff(id) {
   if (state.status !== expected && !(state.status === 'turn' && state.seat === 0))
     throw Error('Wrong next decision');
   console.log('Verified through decision', state.revision);
-  return state.status;
+  return state;
 }
 
 const routes = new Set(['/home', '/preferences', '/create', '/view', '/move', '/activity']);
+if (recovery) routes.add('/login');
+let recoveryStep = 'playing';
+let offlineUntil = 0;
 let host, table, done = false;
 const server = createServer(async (req, res) => {
   const reject = () => {res.writeHead(403); res.end();};
@@ -86,14 +91,36 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/signup') {
       if (data.name !== 'sol' || host) return reject();
+    } else if (path === '/login') {
+      if (data.name !== 'sol' || recoveryStep !== 'expired') return reject();
     } else if (!host || req.headers.authorization !== host) return reject();
+    if (path === '/home' && recoveryStep === 'lost') {
+      // Foregrounding can reconnect during launch. Keep the service down
+      // for the entire outage, regardless of how many times iOS asks.
+      offlineUntil = performance.now() + 5000;
+      recoveryStep = 'offline';
+    }
+    if (path === '/home' && recoveryStep === 'offline' && performance.now() < offlineUntil) {
+      console.log('Recovery lobby unavailable');
+      res.writeHead(503, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+      res.end(JSON.stringify({message:'Temporary outage'}));
+      return;
+    }
     if (path === '/create' && (data.title !== title || data.draft || data.friends?.length !== 1 ||
         data.friends[0] !== 'luna')) return reject();
     if (['/view', '/activity', '/move'].includes(path) && (!table || data.id !== table)) return reject();
     if (path === '/move' && done) return reject();
     const result = await post(path, data, req.headers.authorization);
     const response = await result.json();
+    if (path === '/home' && recoveryStep === 'offline' && result.status === 401) {
+      console.log('Recovery session expired');
+      recoveryStep = 'expired';
+    }
     if (result.ok) {
+      if (path === '/login') {
+        host = 'Bearer ' + response.token;
+        recoveryStep = 'resumed';
+      }
       if (path === '/signup') {
         host = 'Bearer ' + response.token;
         console.log('QA signup accepted.');
@@ -103,7 +130,18 @@ const server = createServer(async (req, res) => {
         await partner('/join', {id:table});
       }
       if (path === '/move') {
-        done = (await handoff(table)) === expected;
+        const state = await handoff(table);
+        if (recovery && state.revision === 7 && recoveryStep === 'playing') {
+          // The Worker accepted the Asteroid payment. Close only this
+          // response socket, leaving the app uncertain about the result.
+          recoveryStep = 'lost';
+          console.log('Dropped committed payment reply');
+          res.destroy();
+          return;
+        }
+        // At revision 8 projectStep checks cash, titanium, heat, temperature
+        // and both players' plants after the recovered target choice.
+        done = recovery ? state.revision === 8 && recoveryStep === 'resumed' : state.status === expected;
         if (done && scenario !== 'opening') console.log('Verified', expected);
       }
       if (path === '/activity' && done && scenario === 'opening')

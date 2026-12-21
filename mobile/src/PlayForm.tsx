@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {CardRow} from './CardRow';
+import {GameIcon} from './GameIcon';
 import {resources, c, type, layout} from './design';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
@@ -55,7 +56,7 @@ function Counter({
   const item = resource ? resources[resource as Unit] : undefined;
   return (
     <View style={s.row}>
-      {item && <Ionicons name={item.icon} color={item.color} size={18} />}
+      {item && <GameIcon name={item.icon} color={item.color} size={18} />}
       <Text style={[s.body, s.grow]}>{label}</Text>
       <Pressable
         accessibilityRole="button"

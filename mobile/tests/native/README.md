@@ -30,7 +30,7 @@ amounts and checks both players' resources at each handoff.
   TR, then use Space Elevator's action to exchange one steel for 5 M€.
 
 Run `npm run test:native -- returning` to play the same 13 decisions across a
-simulated 31-day break. Only this scenario advances the local service clock.
+simulated 31-day break. The recovery and alerts tests share this clock jump.
 Both 30-day sessions expire after the Asteroid payment, before target selection.
 The host relaunches the app and the guest taps Refresh when play reaches them.
 Each must see the sign-in notice, sign back in with the original disposable
@@ -74,6 +74,21 @@ For a single profile, run `MARS_QA_VISUAL=1 npm run test:native -- projects` or 
 
 To compare a saved successful run, use `python3 tests/native/visual.py projects /path/to/results`. Use `compact` for the larger text run. Inspect all six screenshots before intentionally regenerating a profile with `--record`. Check in changes to the references only when the rendered changes are intended.
 
+### Resource icon review
+
+Before recording references, cover the labels and identify the materials
+from their shapes in the payment and inventory screenshots. Check the
+monochrome map, including repeated bonuses at 10 points, against its legend.
+Steel uses the cut end of an I-beam. Titanium uses a clipped plate stamped
+“Ti”. Building shares the beam and Space keeps the rocket. Compare the
+shapes to the full labels in card details and confirm the payment values
+and spoken inventory labels still identify the correct resources.
+
+The recovery scenario captures the map and inventory. Projects and compact
+capture the payment controls. A pixel match preserves a reviewed design.
+It cannot show whether a new player recognizes an icon. Record any ambiguous
+reading during a playtest before approving a replacement.
+
 ## Chained Prelude effects
 
 Run `npm run test:native -- directors` to play 18 decisions on two simulators. Check the discard and purchase labels on a private Board of Directors draw, pay 9 M€ and 3 heat, then relaunch between the two Great Aquifer placements. The other player must receive both Arctic Algae rewards despite the relaunch. Verify that Focused Organization requires both the resource and the card before submitting the exchange.
@@ -106,8 +121,19 @@ after a lost reply. The Mac plays luna and checks the submitted moves.
 | --- | --- | --- |
 | `opening` | Corporation details, map and list, bonus previews, blocked spaces, relaunch between oceans, and activity | `Verified opening, two oceans, handoff and activity.` |
 | `projects` | Scroll ten projects, select from details and deselect, pay for Asteroid, press Home and return, reopen before targeting, check insufficient funds and read the recap | `Verified projectsComplete` |
+| `recovery` | Lose the paid Asteroid reply, relaunch into a temporary outage, retry, sign back in after expiry and finish targeting without paying twice | `Verified recoveryComplete` |
 | `directors` | Resolve Focused Organization, read the recap after the Mac plays Board of Directors, require both parts of the exchange, reopen before choosing a resource and check the five plants from Arctic Algae | `Verified directorsComplete` |
 | `scoring` | Fund Landlord, reopen and check the next price, claim Terraformer, pass, decline any final greenery, and expand the winning score | `Verified scoringComplete` |
+
+The recovery partner closes the payment response socket after the Worker
+commits the payment. For five seconds from the first lobby request it
+returns HTTP 503, including any automatic foreground retries. The test
+checks that sign-in stays hidden for six seconds before tapping Try again.
+That retry must carry the same session and receive HTTP 401
+from the Worker after 31 simulated days. Only then can the host sign in
+again. The Worker checks the 12-hour preference and the next move checks
+resource balances and temperature. This leaves the phone's network settings,
+clock and other apps alone. No Apple notifications are sent.
 
 The scoring fixture plays both seats locally up to the final action phase
 before the phone opens the table. Sol starts at 20 TR and earns all 42

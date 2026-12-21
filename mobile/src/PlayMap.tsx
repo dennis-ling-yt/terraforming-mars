@@ -3,7 +3,8 @@ import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type {PlayerView, Space} from './game';
 
-import {c, resources, tags, type Glyph} from './design';
+import {GameIcon} from './GameIcon';
+import {c, resources, tags, type GameGlyph} from './design';
 const colors: Record<string, string> = {
   red: '#ff7475',
   green: '#96e891',
@@ -51,7 +52,7 @@ const bonuses = [
   'Microbe',
   'Energy',
 ];
-const symbols: Glyph[] = [
+const symbols: GameGlyph[] = [
   resources.titanium.icon,
   resources.steel.icon,
   resources.plants.icon,
@@ -113,7 +114,7 @@ function marker(space: Space) {
       {!!terrain && <Text allowFontScaling={false} style={s.reserve}>{terrain}</Text>}
       <View style={s.line}>
         {space.bonus.map((b, i) => (
-          <Ionicons key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
+          <GameIcon key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
             color="#ffeedf" />
         ))}
       </View>
@@ -260,7 +261,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
           <View style={[s.line, {gap: 10, flexWrap: 'wrap'}]}>
             {[2, 1, 0, 3].map((b) => (
               <View style={[s.line, {gap: 3}]} key={b}>
-                <Ionicons name={symbols[b]} size={14} color={c.muted} />
+                <GameIcon name={symbols[b]} size={14} color={c.muted} />
                 <Text style={s.body}>{bonuses[b]}</Text>
               </View>
             ))}

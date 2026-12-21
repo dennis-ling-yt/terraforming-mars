@@ -335,7 +335,7 @@ final class MarsUITests: XCTestCase {
         capture("Space Elevator payment")
     }
 
-    private func coldReopen() {
+    private func coldReopen(openTable: Bool = true) {
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 8))
         // The Mac launches the installed QA bundle outside XCTest. On a
@@ -343,7 +343,7 @@ final class MarsUITests: XCTestCase {
         XCTContext.runActivity(named: "Mars QA ready for direct reopen") { _ in
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         }
-        tap("lobby.open")
+        if openTable { tap("lobby.open") }
     }
 
     #if targetEnvironment(simulator)
@@ -658,10 +658,10 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(first.isHittable)
     }
 
-    func testWiFiProjects() {
+    private func prepareAsteroid(inspectCards: Bool) {
         startWiFi("Orbital exchange")
         chooseOpening("Helion", "Supply Drop", "Mohole")
-        inspectLongList()
+        if inspectCards { inspectLongList() }
         reviewOpening(["Asteroid", "Space Elevator", "Mine"])
         submitCard("Supply Drop")
         submitCard("Mohole")
@@ -669,6 +669,53 @@ final class MarsUITests: XCTestCase {
         tap("Play project card")
         tap("select.Asteroid")
         asteroidPayment()
+    }
+
+    func testWiFiRecovery() {
+        prepareAsteroid(inspectCards: false)
+        tap("turn.submit")
+        let notice = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Refresh before repeating a move.")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 12))
+        capture("Lost payment reply")
+        coldReopen(openTable: false)
+        find("Couldn’t load your games")
+        find("Your sign-in is saved on this device. Check your connection and try again.")
+        XCTAssertFalse(control("auth.submit").exists)
+        capture("Offline on return")
+        // A five-second service outage can span multiple foreground reads.
+        // Keep the saved session until an explicit retry reaches the Worker.
+        XCTAssertFalse(control("auth.submit").waitForExistence(timeout: 6))
+        find("Couldn’t load your games")
+        tap("Try again")
+        let expired = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Your session expired. Sign in again")).firstMatch
+        XCTAssertTrue(expired.waitForExistence(timeout: 10))
+        XCTAssertEqual(find("auth.submit").label, "Sign in")
+        capture("Expired session")
+        authenticate("sol")
+        tap("Settings")
+        find("@sol")
+        find("reminder.12")
+        capture("Restored preferences")
+        tap("Back to games")
+        tap("lobby.open")
+        find("Remove 2 plants from luna")
+        capture("Recovered Asteroid target")
+        tap("Remove 2 plants from luna")
+        tap("turn.submit")
+        find("Take your next action")
+        tap("tab.2")
+        find("Steel, 8 in stock, production +0")
+        find("Titanium, 4 in stock, production +0")
+        capture("Resources after recovery")
+        tap("tab.1")
+        XCTAssertTrue(find("map.04").label.contains("2 steel"))
+        capture("Map bonuses after recovery")
+    }
+
+    func testWiFiProjects() {
+        prepareAsteroid(inspectCards: true)
         XCTContext.runActivity(named: "Return from background with payment draft") { _ in
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8) || app.state == .runningBackgroundSuspended)

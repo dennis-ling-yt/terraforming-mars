@@ -80,6 +80,38 @@ test('recovered phone receives one turn and one reminder, respecting quiet hours
   assert.ok(resumed.waitingFor.cards.some(c => c.name === 'Biofuels'));
 });
 
+test('a turn arriving during reconnection survives a repeated registration without resetting the reminder', async t => {
+  const {command, phone, device} = await opening(t);
+  // The original session expired. Play through the handoff while the
+  // returning phone still cannot register with the notification service.
+  await command('day');
+  const queued = await command('handoff');
+  assert.equal(queued.pending, true);
+  assert.equal(queued.enabled, false);
+  const pending = await command('checkExpiredAlarm');
+  assert.equal(pending.pending, true);
+  assert.equal(pending.enabled, false);
+  assert.equal(pending.ready, null);
+  assert.equal(pending.due, null);
+  await assert.rejects(command('turn'), /No eligible/);
+
+  await phone('/device', {device});
+  assert.equal((await command('status')).ready, 'turn');
+  const accepted = await command('turn');
+  assert.ok(accepted.due);
+  // Repeat a registration whose reply the client never acted on, then
+  // refresh it on foreground. Check the schedule before the send gate.
+  await phone('/device', {device});
+  await phone('/device', {device, refresh: true});
+  const refreshed = await command('status');
+  assert.equal(refreshed.ready, null);
+  assert.equal(refreshed.due, accepted.due);
+  assert.equal(refreshed.revision, pending.revision);
+  await command('advance');
+  assert.equal((await command('day')).ready, 'reminder');
+  assert.equal((await command('reminder')).due, null);
+});
+
 test('an opt-out, device refresh or account switch cannot redirect the pending turn', async t => {
   const {command, phone, device, signIn} = await opening(t);
   await phone('/device', {device});

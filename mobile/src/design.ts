@@ -3,7 +3,7 @@
 import type {ComponentProps} from 'react';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type {Units} from './game';
-export type Glyph = ComponentProps<typeof Ionicons>['name'];
+export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | 'steel-beam' | 'titanium-plate';
 export const c = {
   bg: '#0c141e',
   panel: '#182532',
@@ -38,11 +38,11 @@ export const type = {
     textTransform: 'uppercase' as const,
   },
 };
-type Symbol = {label: string; icon: Glyph; color: string};
+type Symbol = {label: string; icon: GameGlyph; color: string};
 export const resources: Record<keyof Units, Symbol> = {
   megacredits: {label: 'M€', icon: 'cash', color: c.gold},
-  steel: {label: 'Steel', icon: 'hammer', color: '#eeb18d'},
-  titanium: {label: 'Titanium', icon: 'diamond', color: '#b1d2fb'},
+  steel: {label: 'Steel', icon: 'steel-beam', color: '#eeb18d'},
+  titanium: {label: 'Titanium', icon: 'titanium-plate', color: '#b1d2fb'},
   plants: {label: 'Plants', icon: 'leaf', color: '#94df9c'},
   energy: {label: 'Energy', icon: 'flash', color: '#deb0ff'},
   heat: {label: 'Heat', icon: 'flame', color: '#ff927a'},
