@@ -80,6 +80,19 @@ Run `npm run test:native -- directors` to play 18 decisions on two simulators. C
 
 The simulator sequence uses normal time. `npm run test:multiplayer` exercises the same deal across simulated days and Worker restarts, including actually discarding the Prelude in a separate game.
 
+## Multiplayer scoring and recovery
+
+`npm run test:multiplayer` also plays three-, four- and five-player games
+through scoring with drafting on and off. These tests use the mobile decision
+encoder and a local Worker without launching iOS.
+
+In the three-player awards game, the Worker drops the replies to funding
+Banker, Scientist and Thermalist, paying for Thermalist with 17 M€ and 3 heat,
+and claiming Terraformer. Each time, the test restarts the Worker and retries
+the move. It checks that the retry is rejected, the next decision survives,
+and the player pays once. A final restart checks that all three players see
+the same scores, including ties for first and second place.
+
 ## Separate Wi-Fi opening test
 
 The optional `testWiFiOpening` checks registration, settings, a lost create reply,
