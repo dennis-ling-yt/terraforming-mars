@@ -93,17 +93,42 @@ the move. It checks that the retry is rejected, the next decision survives,
 and the player pays once. A final restart checks that all three players see
 the same scores, including ties for first and second place.
 
-## Separate Wi-Fi opening test
+## Single-phone UI checks
 
-The optional `testWiFiOpening` checks registration, settings, a lost create reply,
-two ocean placements separated by a relaunch, the handoff and activity. The Mac
-plays the other seat. Rehearse with `node tests/native/wifi.mjs --simulator`
-and run only `MarsUITests/MarsUITests/testWiFiOpening` on the simulator target.
-The rehearsal starts with an existing username to exercise interrupted signup.
-Use `python3 tests/native/opening.py --simulator <simulator-id> <plan.xctestrun> <output.xcresult>`.
-The helper watches the test log and reopens the QA bundle exactly once after
-XCTest confirms that it terminated. Running this test directly from Xcode
-will time out waiting for the Mac to relaunch the app.
+Local builds and simulator rehearsals can run without a separate approval.
+Get approval for each physical iPhone run covering the scenario, QA installation, screen
+control, captures, one cold reopen and the temporary Wi-Fi service. Use
+disposable accounts only. No notification keys or hosted games are needed.
+Each case starts with signup, reminder settings and retrying an invitation
+after a lost reply. The Mac plays luna and checks the submitted moves.
+
+| Scenario | What to inspect on the phone | Required partner output |
+| --- | --- | --- |
+| `opening` | Corporation details, map and list, bonus previews, blocked spaces, relaunch between oceans, and activity | `Verified opening, two oceans, handoff and activity.` |
+| `projects` | Scroll ten projects, select from details and deselect, pay for Asteroid, press Home and return, reopen before targeting, check insufficient funds and read the recap | `Verified projectsComplete` |
+| `directors` | Resolve Focused Organization, read the recap after the Mac plays Board of Directors, require both parts of the exchange, reopen before choosing a resource and check the five plants from Arctic Algae | `Verified directorsComplete` |
+| `scoring` | Fund Landlord, reopen and check the next price, claim Terraformer, pass, decline any final greenery, and expand the winning score | `Verified scoringComplete` |
+
+The scoring fixture plays both seats locally up to the final action phase
+before the phone opens the table. Sol starts at 20 TR and earns all 42
+increases (9 oceans, 19 temperature steps and 14 oxygen steps). The test
+expects 62 TR plus 14 greenery points and 5 points each for the award and
+milestone, totaling 86 VP. Luna passes throughout and retains 20 VP.
+
+### Rehearsal
+
+From `mobile`, use the ordinary Release simulator QA build for testing with
+`EXPO_PUBLIC_TABLE_URL=http://127.0.0.1:38835` and beta mode off. Choose
+one scenario from the table and use the same name in both commands. Start
+`node tests/native/wifi.mjs --simulator <scenario>`, wait for the ready
+message, then use
+`python3 tests/native/opening.py --scenario <scenario> --simulator <simulator-id> <plan.xctestrun> <output.xcresult>`.
+The simulator rehearses a partially filled username. Use a fresh partner
+and result directory for each run. The helper watches the log and reopens
+only the QA bundle after XCTest confirms termination. Running a test
+directly in Xcode will time out waiting for this step.
+
+### Physical run
 
 For a physical run, generate the isolated workspace with
 `MARS_QA_DEVICE_BUILD=1 ruby tests/native/project.rb`. Build the MarsDeviceQA
@@ -112,20 +137,27 @@ mode, `EXPO_PUBLIC_MARS_QA=1`, `EXPO_PUBLIC_MARS_BETA=0`, and
 `EXPO_PUBLIC_TABLE_URL=http://<Mac-local-hostname>.local:38836`. Verify the QA
 bundle ID and local URL before installation. Do not use production accounts.
 
-Get permission for each device run. On a trusted private network, start
-`node tests/native/wifi.mjs --wifi` on the Mac. Only the disposable host seat
-is exposed over HTTP on the private IPv4 address of en0. The guest and test
-coordinator stay on loopback. Launch the installed Mars QA app directly, then
-use the same helper with `--approved-device <device-udid>` instead of
-`--simulator <simulator-id>` and the MarsDeviceQA plan. Allow Local Network if prompted. Require both a passing
-XCTest result and the partner's verified opening message. Stop the partner on
-success or failure. It also shuts down automatically after 15 minutes.
+On trusted private Wi-Fi, set `MARS_QA_PHONE_IP` to the approved phone's
+current private IPv4 address. Start `node tests/native/wifi.mjs --wifi <scenario>`.
+Only the disposable host seat is exposed over HTTP on the Mac's private
+en0 address, restricted to that client address. The guest and coordinator
+stay on loopback. Launch the installed Mars QA app directly, then use the
+same helper with `--approved-device <device-udid>` in place of
+`--simulator <simulator-id>` and the MarsDeviceQA plan. Allow Local Network
+if prompted. Stop the partner on success or failure. It also shuts down
+automatically after 15 minutes. Get separate approval for any retry.
+
+Require both a passing XCTest and the corresponding partner output. Review
+the named screenshots and action timings in the local result bundle. Look
+for clipping, obscured controls, delayed updates, and changes in position
+after returning. Timings include XCTest overhead. Assess scrolling smoothness,
+thumb reach and accidental taps separately by hand. Keep captures local.
 
 ## Physical notification recovery
 
 The [device alert runbook](device-alerts.md) covers a separate development
 build, the local rehearsal, and a supervised lock-screen check using Apple's
-sandbox. Preparing the scripts grants no permission to execute them.
+sandbox. Ask before each physical iPhone test, including retries.
 
 ## Investigating a failure
 

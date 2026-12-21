@@ -8,12 +8,12 @@ Production delivery and the hosted Worker are outside this test.
 
 ## Before a run
 
-- Get explicit approval for each automated run, including a Mac rehearsal.
+- Run Mac rehearsals and unsigned local builds without separate approval.
   Separately confirm any Apple capability, provisioning, credential use or
   trust changes. Never install a certificate or change system trust as part
   of the build. Get fresh approval for each phone run, including the install,
   private Wi-Fi listener and the number of real notifications.
-- After approval, from `mobile`, run
+- From `mobile`, run
   `node --test tests/native/rehearse-device-alerts.mjs` with Node 26 and the
   local Worker dependencies installed. This uses loopback, test accounts and
   a simulated provider. It exercises both account recovery and opt-out.
@@ -31,7 +31,7 @@ Production delivery and the hosted Worker are outside this test.
   `MARS_QA_APNS_KEY_ID` and `MARS_QA_APNS_KEY_PATH` only as authorized.
   Keep private key files outside the project. The phone build needs only
   the hostname and, for signing, the team ID.
-- With build approval use `bash tests/native/build-device-alerts.sh --unsigned`
+- Use `bash tests/native/build-device-alerts.sh --unsigned`
   for a local build check, or `--signed` with the approved profile. Neither
   mode installs or launches the app. Inspect the resulting app in
   `.local/phone-alerts/<mode>/Build/Products/Release-iphoneos` before use.

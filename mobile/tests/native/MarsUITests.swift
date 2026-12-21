@@ -1,8 +1,7 @@
 import XCTest
 
-// Both test cases run at once on separate simulators, each with its own keychain.
-// The local coordinator only reports which controls to use. Every move must come
-// from the real app, through the production gateway and engine.
+// Paired simulator tests use two real clients. Each Wi-Fi test uses one
+// isolated QA client and a Mac partner that plays the disposable guest.
 final class MarsUITests: XCTestCase {
     #if targetEnvironment(simulator)
     private let app = XCUIApplication()
@@ -267,7 +266,6 @@ final class MarsUITests: XCTestCase {
         XCTFail("Move bound reached without scoring")
     }
 
-    #if targetEnvironment(simulator)
     private func counter(_ label: String) {
         let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label + " ·")).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 4) && button.isEnabled, "Unavailable counter " + label)
@@ -283,6 +281,72 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
+    private func reviewTarget() {
+        find("Asteroid")
+        find("Remove 2 plants from luna")
+        capture("Asteroid target after relaunch")
+        tap("Skip removal")
+        XCTAssertEqual(find("turn.submit").label, "Skip removal")
+        tap("choice.change")
+        tap("Remove 3 plants from sol (you)")
+        find("You will lose your own plants.")
+        XCTAssertEqual(find("turn.submit").label, "Remove 3 plants from sol (you)")
+        tap("choice.change")
+    }
+
+    private func reviewRecap() {
+        find("recap.toggle")
+        capture("Returning turn")
+        tap("recap.all")
+        tap("Close activity")
+        tap("recap.toggle")
+        XCTAssertFalse(control("recap.all").exists)
+    }
+
+    private func asteroidPayment() {
+        counter("Increase Titanium")
+        counter("Increase Heat")
+        counter("Increase Heat")
+        find("From your balance · 9 of 33 M€")
+        // A temporary visit to the lobby should retain the exact draft.
+        tap("Back to games")
+        tap("lobby.open")
+        find("From your balance · 9 of 33 M€")
+        checkPayment("From your balance · 9 of 33 M€", remaining: "24 M€ left")
+        capture("Restored Asteroid payment")
+    }
+
+    private func elevatorPayment() {
+        find("Add 3 M€ to pay.")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        counter("Increase Steel")
+        find("Add 1 M€ to pay.")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        counter("Increase Titanium")
+        XCTAssertTrue(find("turn.submit").isEnabled)
+        counter("Decrease Titanium")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        counter("Increase Titanium")
+        counter("Increase Heat")
+        tap("tab.2")
+        tap("tab.0")
+        find("From your balance · 21 of 24 M€")
+        checkPayment("From your balance · 21 of 24 M€", remaining: "3 M€ left")
+        capture("Space Elevator payment")
+    }
+
+    private func coldReopen() {
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 8))
+        // The Mac launches the installed QA bundle outside XCTest. On a
+        // paired device XCTest can lose the process during a cold launch.
+        XCTContext.runActivity(named: "Mars QA ready for direct reopen") { _ in
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        }
+        tap("lobby.open")
+    }
+
+    #if targetEnvironment(simulator)
     private func signBackIn(_ seat: Int, revision: Int, alerts: Bool) throws {
         let message = seat == 0 ? "Your session expired. Sign in again to continue." : "Sign in again to continue."
         let alert = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", message))
@@ -360,58 +424,20 @@ final class MarsUITests: XCTestCase {
                 } else {
                     tap("lobby.open")
                 }
-                find("Asteroid")
-                find("Remove 2 plants from luna")
-                capture("Asteroid target after relaunch")
-                tap("Skip removal")
-                XCTAssertEqual(find("turn.submit").label, "Skip removal")
-                tap("choice.change")
-                tap("Remove 3 plants from sol (you)")
-                find("You will lose your own plants.")
-                XCTAssertEqual(find("turn.submit").label, "Remove 3 plants from sol (you)")
-                tap("choice.change")
+                reviewTarget()
             }
             if revision == 12 {
-                find("recap.toggle")
-                capture("Returning turn")
-                tap("recap.all")
-                tap("Close activity")
-                tap("recap.toggle")
-                XCTAssertFalse(control("recap.all").exists)
+                reviewRecap()
             }
             for id in try XCTUnwrap(state.taps) { tap(id) }
             switch revision {
             case 6:
-                counter("Increase Titanium")
-                counter("Increase Heat")
-                counter("Increase Heat")
-                find("From your balance · 9 of 33 M€")
-                // A temporary visit to the lobby should retain the exact draft.
-                tap("Back to games")
-                tap("lobby.open")
-                find("From your balance · 9 of 33 M€")
-                checkPayment("From your balance · 9 of 33 M€", remaining: "24 M€ left")
-                capture("Restored Asteroid payment")
+                asteroidPayment()
             case 7:
                 XCTAssertEqual(find("turn.submit").label, "Remove 2 plants from luna")
                 capture("Confirm removal")
             case 8:
-                find("Add 3 M€ to pay.")
-                XCTAssertFalse(find("turn.submit").isEnabled)
-                counter("Increase Steel")
-                find("Add 1 M€ to pay.")
-                XCTAssertFalse(find("turn.submit").isEnabled)
-                counter("Increase Titanium")
-                XCTAssertTrue(find("turn.submit").isEnabled)
-                counter("Decrease Titanium")
-                XCTAssertFalse(find("turn.submit").isEnabled)
-                counter("Increase Titanium")
-                counter("Increase Heat")
-                tap("tab.2")
-                tap("tab.0")
-                find("From your balance · 21 of 24 M€")
-                checkPayment("From your balance · 21 of 24 M€", remaining: "3 M€ left")
-                capture("Space Elevator payment")
+                elevatorPayment()
             case 10:
                 find("Hired Raiders")
                 XCTAssertEqual(find("turn.submit").label, "Steal 2 steel from sol")
@@ -500,7 +526,7 @@ final class MarsUITests: XCTestCase {
 
     // One controlled device run. The Mac supplies a disposable guest and
     // checks the committed game state independently after each native move.
-    func testWiFiOpening() {
+    private func startWiFi(_ title: String) {
         continueAfterFailure = false
         app.activate()
         // Attaching to a running app can preserve a partially filled signup.
@@ -515,10 +541,17 @@ final class MarsUITests: XCTestCase {
         tap("Create a new account")
         XCTAssertFalse(find("auth.submit").isEnabled)
         authenticate("sol")
-        invite()
+        invite(title)
         tap("lobby.open")
         find("game.phase")
+    }
+
+    func testWiFiOpening() {
+        startWiFi("First landing")
+        XCTAssertFalse(find("turn.submit").isEnabled)
         tap("details.CrediCor")
+        find("Select card")
+        capture("Device corporation details")
         tap("Close details")
         tap("select.CrediCor")
         tap("turn.submit")
@@ -532,23 +565,35 @@ final class MarsUITests: XCTestCase {
         find("select.Great Aquifer")
         tap("select.Great Aquifer")
         tap("turn.submit")
+        XCTAssertFalse(find("map.03").isEnabled)
         tap("map.04")
+        find("A2 · Ocean reserve · 2 steel")
+        tap("map.list")
+        tap("list.06")
+        find("A4 · Ocean reserve · Draw 1 card")
+        tap("map.show")
+        XCTAssertTrue(find("map.06").isSelected)
+        tap("map.07")
+        find("A5 · Ocean reserve")
+        XCTAssertTrue(find("map.07").isSelected)
+        XCTAssertFalse(find("map.06").isSelected)
+        tap("map.04")
+        XCTAssertFalse(find("map.07").isSelected)
+        XCTAssertTrue(find("map.04").isSelected)
+        XCTAssertEqual(find("turn.submit").label, "Place ocean")
+        capture("Device ocean selection")
         tap("turn.submit")
+        XCTAssertTrue(find("map.04").wait(for: \.isEnabled, toEqual: false, timeout: 8))
         find("map.06")
-        app.terminate()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 8))
-        // The Mac launches the installed QA bundle outside XCTest. On a
-        // paired device XCTest can lose the process during a cold launch.
-        XCTContext.runActivity(named: "Mars QA ready for direct reopen") { _ in
-            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
-        }
-        tap("lobby.open")
+        coldReopen()
         tap("tab.1")
         capture("Device board")
         tap("tab.2")
         tap("tab.3")
         find("players.order")
         tap("tab.0")
+        XCTAssertFalse(find("map.04").isEnabled)
+        XCTAssertFalse(find("turn.submit").isEnabled)
         tap("map.06")
         tap("turn.submit")
         find("select.Donation")
@@ -559,6 +604,217 @@ final class MarsUITests: XCTestCase {
         find("Close activity")
         capture("Device activity")
         tap("Close activity")
+    }
+
+    private func chooseOpening(_ corporation: String, _ first: String, _ second: String) {
+        tap("select." + corporation)
+        tap("turn.submit")
+        tap("select." + first)
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        tap("select." + second)
+        tap("turn.submit")
+        find("Buy project cards")
+    }
+
+    private func reviewOpening(_ projects: [String]) {
+        for card in projects { tap("select." + card) }
+        tap("turn.submit")
+        find("Review your opening")
+        find("\(projects.count) × 3 M€ = \(projects.count * 3) M€ for projects")
+        capture("Device opening review")
+        tap("turn.submit")
+        tap("Refresh")
+    }
+
+    private func submitCard(_ name: String) {
+        tap("select." + name)
+        tap("turn.submit")
+    }
+
+    private func inspectLongList() {
+        let details = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'"))
+        XCTAssertEqual(details.count, 10)
+        let last = details.element(boundBy: 9)
+        let first = details.element(boundBy: 0)
+        let lastID = last.identifier
+        XCTAssertTrue(lastID.hasPrefix("details."))
+        let list = app.scrollViews.firstMatch
+        XCTAssertTrue(list.exists)
+        for _ in 0..<6 {
+            if last.isHittable && app.frame.contains(last.frame) { break }
+            list.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable && app.frame.contains(last.frame))
+        capture("End of project list")
+        last.tap()
+        tap("Select card")
+        find("39 M€ after purchases  ·  1 project")
+        tap("select." + lastID.dropFirst("details.".count))
+        find("42 M€ after purchases  ·  0 projects")
+        for _ in 0..<6 {
+            if first.isHittable { break }
+            list.swipeDown()
+        }
+        XCTAssertTrue(first.isHittable)
+    }
+
+    func testWiFiProjects() {
+        startWiFi("Orbital exchange")
+        chooseOpening("Helion", "Supply Drop", "Mohole")
+        inspectLongList()
+        reviewOpening(["Asteroid", "Space Elevator", "Mine"])
+        submitCard("Supply Drop")
+        submitCard("Mohole")
+        tap("Refresh")
+        tap("Play project card")
+        tap("select.Asteroid")
+        asteroidPayment()
+        XCTContext.runActivity(named: "Return from background with payment draft") { _ in
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8) || app.state == .runningBackgroundSuspended)
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 8))
+            checkPayment("From your balance · 9 of 33 M€", remaining: "24 M€ left")
+        }
+        tap("turn.submit")
+        find("Remove 2 plants from luna")
+        coldReopen()
+        reviewTarget()
+        tap("Remove 2 plants from luna")
+        XCTAssertEqual(find("turn.submit").label, "Remove 2 plants from luna")
+        tap("turn.submit")
+        tap("Play project card")
+        tap("select.Space Elevator")
+        elevatorPayment()
+        tap("turn.submit")
+        tap("Refresh")
+        reviewRecap()
+        tap("Perform an action from a played card")
+        submitCard("Space Elevator")
+        find("Take your next action")
+        tap("tab.2")
+        find("Steel, 4 in stock, production +0")
+        find("Titanium, 3 in stock, production +1")
+        capture("Device inventory after exchange")
+        tap("tab.3")
+        find("players.order")
+        capture("Device turn order after exchange")
+    }
+
+    func testWiFiDirectors() {
+        startWiFi("Directors")
+        chooseOpening("CrediCor", "Focused Organization", "Recession")
+        reviewOpening(["Arctic Algae", "Protected Habitats"])
+        submitCard("Focused Organization")
+        tap("Steel")
+        tap("turn.submit")
+        submitCard("Recession")
+        tap("Refresh")
+        tap("Play project card")
+        submitCard("Arctic Algae")
+        tap("Play project card")
+        submitCard("Protected Habitats")
+        tap("Refresh")
+        reviewRecap()
+        tap("Perform an action from a played card")
+        submitCard("Focused Organization")
+        find("Select resource to discard")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        tap("Steel")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'select.'"))
+        XCTAssertEqual(cards.count, 1)
+        cards.firstMatch.tap()
+        XCTAssertTrue(find("turn.submit").isEnabled)
+        capture("Device combined exchange")
+        tap("turn.submit")
+        find("Select resource to gain")
+        coldReopen()
+        find("Select resource to gain")
+        tap("Titanium")
+        tap("turn.submit")
+        find("Take your next action")
+        tap("tab.2")
+        find("Your resources")
+        find("Plants, 5 in stock, production +0")
+        find("Titanium, 1 in stock, production +0")
+        capture("Device resources after Directors")
+    }
+
+    private func goal(_ menu: String, _ name: String, _ action: String) {
+        tap(menu)
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + " · 8 M€. ")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        button.tap()
+        XCTAssertEqual(find("turn.submit").label, action + " " + name + " · 8 M€")
+        capture("Device " + name)
+        tap("turn.submit")
+    }
+
+    private func checkScoreRows() throws {
+        // XCTest can return multiple static texts at the same position. Count
+        // rendered rows and check every matching value against its category.
+        let categories = ["Terraform rating", "Milestones", "Awards", "Greenery", "Cities", "Cards"]
+        let expected = ["62 VP", "5 VP", "5 VP", "14 VP", "0 VP", "0 VP"]
+        let header = find("Score breakdown").frame
+        let rows = try categories.map { title in
+            let labels = app.staticTexts.matching(NSPredicate(format: "label == %@", title))
+            return try XCTUnwrap(labels.allElementsBoundByIndex.first { $0.frame.minY >= header.maxY }, title).frame
+        }
+        for (above, below) in zip(rows, rows.dropFirst()) {
+            XCTAssertLessThanOrEqual(above.maxY, below.minY)
+        }
+        var values = [Int: CGRect]()
+        var fivePointRows = Set<String>()
+        let scores = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' VP'"))
+        for value in scores.allElementsBoundByIndex {
+            let frame = value.frame
+            let label = value.label
+            guard let row = rows.firstIndex(where: { $0.minY <= frame.midY && frame.midY <= $0.maxY }) else {
+                XCTAssertNotEqual(label, "5 VP", "Unexpected five-point entry outside the breakdown")
+                continue
+            }
+            print("Score row \(categories[row]), \(label), frame \(frame)")
+            XCTAssertEqual(label, expected[row], categories[row])
+            if label == "5 VP" { fivePointRows.insert(categories[row]) }
+            XCTAssertGreaterThan(frame.minX, rows[row].maxX)
+            XCTAssertTrue(app.frame.contains(frame))
+            if let previous = values[row] {
+                XCTAssertTrue(previous.contains(CGPoint(x: frame.midX, y: frame.midY)), "Duplicate score in " + categories[row])
+            }
+            values[row] = frame
+        }
+        XCTAssertEqual(values.count, categories.count)
+        XCTAssertEqual(fivePointRows, ["Milestones", "Awards"])
+    }
+
+    func testWiFiScoring() throws {
+        startWiFi("Last generation")
+        goal("Fund an award (8 M€)", "Landlord", "Fund")
+        XCTAssertTrue(control("choice.change").waitForNonExistence(timeout: 10))
+        find("Fund an award (14 M€)")
+        coldReopen()
+        find("Fund an award (14 M€)")
+        goal("Claim a milestone", "Terraformer", "Claim")
+        tap("Pass for this generation")
+        find("Passing ends your actions for this generation.")
+        tap("turn.submit")
+        if control("Don't place a greenery").waitForExistence(timeout: 6) {
+            tap("Don't place a greenery")
+            tap("turn.submit")
+        }
+        find("scores.final")
+        let winner = app.buttons.matching(NSPredicate(format: "label CONTAINS 'sol (you)' AND label CONTAINS '86 VP'")).firstMatch
+        let guest = app.buttons.matching(NSPredicate(format: "label CONTAINS 'luna' AND label CONTAINS '20 VP'")).firstMatch
+        XCTAssertTrue(winner.exists && guest.exists)
+        XCTAssertLessThan(winner.frame.minY, guest.frame.minY)
+        capture("Device final standings")
+        winner.tap()
+        find("Score breakdown")
+        find("62 VP")
+        find("14 VP")
+        capture("Device score breakdown")
+        try checkScoreRows()
     }
 
     func testHost() throws { try play(0) }

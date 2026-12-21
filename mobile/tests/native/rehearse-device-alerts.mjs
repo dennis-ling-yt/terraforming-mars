@@ -1,4 +1,4 @@
-// Run explicitly, after test approval. This uses loopback and simulated
+// This Mac-only rehearsal uses loopback and simulated
 // delivery even if the Mac has a valid Apple signing configuration.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
