@@ -1,7 +1,7 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {messageText, type PlayerView} from '../src/game.ts';
-import {SessionDrafts} from '../src/turnDraft.ts';
+import {PressGuard, SessionDrafts} from '../src/turnDraft.ts';
 
 const player = {name: 'Alex', color: 'red', cardCost: 3};
 const view = {
@@ -61,4 +61,19 @@ test('only player placeholders turn seat colors into names', () => {
       {type: 0, value: 'red'}, {type: 2, value: 'neutral'},
     ],
   }, roster), 'Remove 5 plants from Ben or Alex (you) · red · neutral');
+});
+
+test('press guard goes by touch time, not by when the app handles the press', context => {
+  let handled = 5000;
+  context.mock.method(performance, 'now', () => handled);
+  const guard = new PressGuard();
+  assert.equal(guard.accept(1000), true);
+  handled += 400;
+  assert.equal(guard.accept(1220), false, 'a double tap handled late');
+  handled += 1;
+  assert.equal(guard.accept(1490), true, 'a deliberate tap handled early');
+  handled = 1700;
+  assert.equal(guard.accept(), false, 'no touch time');
+  handled = 1900;
+  assert.equal(guard.accept(), true);
 });

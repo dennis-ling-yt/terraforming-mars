@@ -457,7 +457,16 @@ final class MarsUITests: XCTestCase {
                 reviewRecap()
             }
             for id in try XCTUnwrap(state.taps) {
-                if revision < 2 && id == "turn.submit" && find(id).label == "Review opening" { readStandardProjects() }
+                if revision < 2 && id == "turn.submit" && find(id).label == "Review opening" {
+                    readStandardProjects()
+                    // The second tap must not send the opening. The other seat makes two quick taps that must both count.
+                    if seat == 0 {
+                        find(id).doubleTap()
+                        XCTAssertEqual(find(id).label, "Confirm opening")
+                        XCTAssertEqual(try progress().revision, revision)
+                        continue
+                    }
+                }
                 tap(id)
             }
             switch revision {

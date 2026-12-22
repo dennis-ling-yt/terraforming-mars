@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
-import type {TurnDraft} from './turnDraft';
+import {PressGuard, type TurnDraft} from './turnDraft';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting, Inventory} from './Players';
@@ -306,7 +306,7 @@ function Unconfirmed({refresh, notice, busy, confirmMove, attemptedAction}: Prop
 }
 
 // Kept across decisions: an accepted move can show the next one under the same tap.
-let submitted = -Infinity;
+const submitGuard = new PressGuard();
 
 function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update}: Props & {
   refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
@@ -506,11 +506,8 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           accessibilityState={{disabled}}
           disabled={disabled}
           onPress={e => {
-            // A double tap must not also answer the step or decision it opens. The touch carries its own time,
-            // so a busy app cannot stretch or shrink the gap. Presses without a touch use the same clock.
-            const now = e.nativeEvent.timestamp ?? performance.now();
-            if (now - submitted < 350) return;
-            submitted = now;
+            // A double tap must not also answer the step or decision it opens.
+            if (!submitGuard.accept(e.nativeEvent.timestamp)) return;
             if (progress) setStep(step + 1);
             else if (result.response) onSubmit(result.response, title);
           }}
