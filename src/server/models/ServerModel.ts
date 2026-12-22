@@ -25,8 +25,8 @@ import {CardName} from '../../common/cards/CardName';
 import {AwardScorer} from '../awards/AwardScorer';
 import {SpaceId} from '../../common/Types';
 import {cardsToModel, coloniesToModel} from './ModelUtils';
-import {toName} from '../../common/utils/utils';
-import {MAX_AWARDS, MAX_MILESTONES} from '../../common/constants';
+import {range, toName} from '../../common/utils/utils';
+import {MAX_AWARDS, MAX_MILESTONES, MIN_OXYGEN_LEVEL, MIN_TEMPERATURE} from '../../common/constants';
 import {escapeVelocityPenalty} from '../game/calculateVictoryPoints';
 import {providerId} from '@/server/server/auth/AuthUser';
 
@@ -67,6 +67,15 @@ export class Server {
     };
   }
 
+  private static getGlobalTracks(game: IGame): GameModel['globalTracks'] {
+    const steps = (min: number, max: number, size: number) => range((max - min) / size + 1).map((i) => min + i * size);
+    return {
+      temperature: {steps: steps(MIN_TEMPERATURE, game.max.temperature, 2), bonuses: game.globalParameterTracks.temperature},
+      oxygen: {steps: steps(MIN_OXYGEN_LEVEL, game.max.oxygen, 1), bonuses: game.globalParameterTracks.oxygen},
+      oceans: {steps: steps(0, game.max.oceans, 1), bonuses: []},
+    };
+  }
+
   public static getGameModel(game: IGame): GameModel {
     return {
       aresData: game.aresData,
@@ -80,6 +89,7 @@ export class Server {
       gameAge: game.gameAge,
       gameOptions: this.getGameOptionsAsModel(game.gameOptions),
       generation: game.getGeneration(),
+      globalTracks: this.getGlobalTracks(game),
       globalsPerGeneration: game.gameIsOver() ? game.globalsPerGeneration : [],
       isSoloModeWin: game.isSoloModeWin(),
       isTerraformed: game.marsIsTerraformed(),

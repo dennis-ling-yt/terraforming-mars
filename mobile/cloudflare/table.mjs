@@ -7,17 +7,22 @@ import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress} from './monitor.mjs';
 
+function changeMarker(revision, seats) {
+  return revision + ':' + seats.filter(seat => seat.joined).length;
+}
+
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView({id, game, players, thisPlayer, ...rest}, log, marker, seats) {
+function publicView({id, game, players, thisPlayer, ...rest}, log, seat, seats, revision) {
   if (rest.waitingFor && rest.waitingFor.type !== 'initialCards') {
-    rest.recap = recapFor(id, players, log, marker);
+    rest.recap = recapFor(id, players, log, seat.lastMoveLogLength);
   }
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => player;
   // Match the lobby's invitation status. A turn owner can differ from the
   // player answering a card, so keep the pending decision metadata private.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
-  return {...rest, invitedNames, game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
+  return {...rest, marker: changeMarker(revision, seats), invitedNames,
+    game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
 }
 
 function boardSummary(table, views) {
@@ -137,7 +142,7 @@ export class Table extends DurableObject {
       const index = table.players.findIndex(p => p.name === name);
       const seat = table.players[index];
       check(seat, 'Table unavailable.', 404);
-      const updated = profile.version > seat.profile.version;
+      const updated = profile && profile.version > seat.profile.version;
       if (updated) seat.profile = profile;
       if (path === '/summary') {
         if (updated) await this.persist(table);
@@ -150,6 +155,10 @@ export class Table extends DurableObject {
         return {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
+      if (path === '/changes') {
+        const {revision} = this.sql.exec("SELECT json_extract(state, '$.revision') AS revision FROM game WHERE id=1").one();
+        return {changed: body.marker !== changeMarker(revision, table.players)};
+      }
       if (path === '/mute') {
         check(typeof body.muted === 'boolean', 'Choose a mute setting.');
         seat.muted = body.muted;
@@ -166,12 +175,12 @@ export class Table extends DurableObject {
         seat.lastMoveLogLength = log.length;
         boardSummary(table, views);
         await this.persist(table, next, name);
-        return publicView(views[index], log, seat.lastMoveLogLength, table.players);
+        return publicView(views[index], log, seat, table.players, next.revision);
       }
       const {views, log} = inspect(state);
       const view = views[index];
       if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view, log, seat.lastMoveLogLength, table.players);
+      if (path === '/view') return publicView(view, log, seat, table.players, state.revision);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');

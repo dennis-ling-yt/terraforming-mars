@@ -1,30 +1,53 @@
-import React, {useEffect, useState} from 'react';
+import React, {useLayoutEffect, useState} from 'react';
 import {ActivityIndicator, Modal, Pressable, ScrollView, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {request} from './client';
+import {request, RequestFailure} from './client';
+import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
-import type {ActivityEntry} from './game';
+import type {ActivityEntry, PlayerView} from './game';
 
-type Props = {id: string; token: string; generation: number; onClose: () => void};
+type Props = {
+  id: string;
+  token: string;
+  generation: number;
+  revision?: string | PlayerView;
+  foreground: boolean;
+  expired: (error: RequestFailure) => void;
+  onClose: () => void;
+};
 
-function Log({id, token, generation}: Omit<Props, 'onClose'>) {
+function Log({id, token, generation, revision, foreground, expired}: Omit<Props, 'onClose'>) {
   const [entries, setEntries] = useState<ActivityEntry[]>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    request<ActivityEntry[]>(token, '/activity', {id, generation})
-      .then((result) => {
-        if (alive) setEntries(result);
-      })
-      .catch(() => {
-        if (alive) setError(true);
-      });
-    return () => { alive = false; };
-  }, [id, token, generation, attempt]);
+  useLayoutEffect(() => {
+    if (!foreground) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
+    async function load() {
+      try {
+        const result = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
+        if (signal.aborted) return;
+        setEntries(result);
+        setError(false);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof RequestFailure && error.status === 401) return expired(error);
+        setError(true);
+        timer = setTimeout(load, retryDelay(failures++));
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [id, token, generation, revision, foreground, expired, attempt]);
 
-  if (error) return (
+  const retry = error && (
     <View style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load activity.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
@@ -33,8 +56,12 @@ function Log({id, token, generation}: Omit<Props, 'onClose'>) {
       }} />
     </View>
   );
-  if (!entries) return <ActivityIndicator color={c.mint} />;
-  if (!entries.length) return <Text style={s.muted}>No activity yet.</Text>;
+  if (!entries) return retry || <ActivityIndicator color={c.mint} />;
+  if (!entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
+  return <>{retry}<Entries entries={entries} /></>;
+}
+
+function Entries({entries}: {entries: ActivityEntry[]}) {
   const date = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
   const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
   return entries.map((entry, i) => {
@@ -55,11 +82,12 @@ function Log({id, token, generation}: Omit<Props, 'onClose'>) {
   });
 }
 
-export default function Activity({id, token, generation, onClose}: Props) {
-  const [current, setCurrent] = useState(generation);
+export default function Activity({id, token, generation, revision, foreground, expired, onClose}: Props) {
+  const [selected, setSelected] = useState<number>();
+  const current = selected ?? generation;
   const [menu, setMenu] = useState(false);
   function jump(value: number) {
-    setCurrent(value);
+    setSelected(value === generation ? undefined : value);
     setMenu(false);
   }
   return (
@@ -111,7 +139,8 @@ export default function Activity({id, token, generation, onClose}: Props) {
             </ScrollView>
           )}
           <ScrollView key={current} style={menu && {display: 'none'}} contentContainerStyle={s.content}>
-            <Log id={id} token={token} generation={current} />
+            <Log id={id} token={token} generation={current} foreground={foreground} expired={expired}
+              revision={current === generation ? revision : undefined} />
           </ScrollView>
         </View>
       </SafeAreaView>

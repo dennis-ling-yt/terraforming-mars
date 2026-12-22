@@ -12,6 +12,8 @@ import {Phase} from '../../src/common/Phase';
 import {ShowVP} from '../../src/common/game/ShowVP';
 import {Timer} from '../../src/common/Timer';
 import {FakeClock} from '../common/FakeClock';
+import {BoardName} from '@/common/boards/BoardName';
+import {GlobalTrackModel} from '@/common/models/GameModel';
 
 describe('ServerModel', () => {
   let player: TestPlayer;
@@ -187,4 +189,41 @@ describe('ServerModel', () => {
 
     expect(Server.getSpectatorModel(game).players.find((p) => p.color === player.color)?.discordId).is.undefined;
   });
+
+  for (const run of [
+    {
+      boardName: BoardName.THARSIS,
+      expected: {
+        temperature: {first: -30, last: 8, count: 20, bonuses: ['-24 heatproduction', '-20 heatproduction', '0 ocean']},
+        oxygen: {first: 0, last: 14, count: 15, bonuses: ['8 temperature']},
+        oceans: {first: 0, last: 9, count: 10, bonuses: []},
+      },
+    },
+    {
+      boardName: BoardName.AMAZONIS_PLANITIA,
+      expected: {
+        temperature: {first: -30, last: 14, count: 23, bonuses: ['-24 heatproduction', '-20 heatproduction', '-12 plant', '0 ocean']},
+        oxygen: {first: 0, last: 18, count: 19, bonuses: ['7 drawcard', '11 temperature']},
+        oceans: {first: 0, last: 11, count: 12, bonuses: []},
+      },
+    },
+  ] as const) {
+    it('Global tracks, ' + run.boardName, () => {
+      const [game, player] = testGame(2, {boardName: run.boardName});
+      const tracks = Server.getPlayerModel(player).game.globalTracks;
+      const summary = (track: GlobalTrackModel) => ({
+        first: track.steps[0],
+        last: track.steps[track.steps.length - 1],
+        count: track.steps.length,
+        bonuses: track.bonuses.map(({value, bonus}) => value + ' ' + bonus),
+      });
+      expect({
+        temperature: summary(tracks.temperature),
+        oxygen: summary(tracks.oxygen),
+        oceans: summary(tracks.oceans),
+      }).deep.eq(run.expected);
+      expect(tracks.temperature.steps.slice(0, 3)).deep.eq([-30, -28, -26]);
+      expect(Server.getSpectatorModel(game).game.globalTracks).deep.eq(tracks);
+    });
+  }
 });

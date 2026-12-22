@@ -37,6 +37,7 @@ export type SimulatedAlert = {
   at: number;
 };
 export type Home = {
+  marker?: string;
   name: string;
   games: Table[];
   pilot?: boolean;
@@ -80,11 +81,14 @@ export function moveNeedsRefresh(error: unknown): boolean {
     error.status === 408 || error.status === 409;
 }
 
-export async function request<T>(token: string, path: string, body: object = {}): Promise<T> {
+export async function request<T>(token: string, path: string, body: object = {}, signal?: AbortSignal): Promise<T> {
   if (!wifiQA && !/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint))
     throw new Error('Use an HTTPS service or a local test server.');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort);
+  const timeout = setTimeout(abort, 25000);
   try {
     const response = await fetch(endpoint + path, {
       method: 'POST',
@@ -103,5 +107,6 @@ export async function request<T>(token: string, path: string, body: object = {})
     throw new Error('Could not reach the table service. Refresh before repeating a move.');
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
   }
 }

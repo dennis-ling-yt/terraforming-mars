@@ -13,6 +13,7 @@ import {SpectatorId} from '../Types';
 import {ColonyName} from '../colonies/ColonyName';
 import {GlobalParameter} from '../GlobalParameter';
 import {Tag} from '../cards/Tag';
+import {GlobalParameterThreshold} from '../boards/GlobalParameterTrackBonus';
 
 export type DeckSizeModel = {
   drawPile: number;
@@ -25,6 +26,12 @@ export type OtherDeckSizesModel = {
   preludes: DeckSizeModel | undefined;
   ceos: DeckSizeModel | undefined;
   globalEvents: DeckSizeModel | undefined;
+};
+
+// Every value a global parameter can take, ascending, and the bonuses printed along its track.
+export type GlobalTrackModel = {
+  steps: ReadonlyArray<number>;
+  bonuses: ReadonlyArray<GlobalParameterThreshold>;
 };
 
 // Common data about a game not assocaited with a player (eg the temperature.)
@@ -40,6 +47,7 @@ export type GameModel = {
   gameAge: number;
   gameOptions: GameOptionsModel;
   generation: number;
+  globalTracks: Record<'temperature' | 'oxygen' | 'oceans', GlobalTrackModel>;
   globalsPerGeneration: ReadonlyArray<Partial<Record<GlobalParameter, number>>>,
   isSoloModeWin: boolean;
   lastSoloGeneration: number,

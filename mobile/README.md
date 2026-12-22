@@ -12,9 +12,9 @@ On the prepared Mac, run **Start-Mars-Table.command** next to the repository. Ke
 
 1. Register a different test username in each tab. Use a unique throwaway password of at least 12 characters. The pilot does not import existing accounts.
 2. Open **Settings** and enable **Simulated alerts** for each test account. Turn off quiet hours if you want an immediate test during the night.
-3. Create a table in one tab. Invite the other username without the @. In the second tab, tap **Refresh** and accept. Choose the opening cards for one seat and submit.
+3. Create a table in one tab. Invite the other username without the @. Accept the invitation when it appears in **My games** in the second tab. Choose the opening cards for one seat and submit.
 4. Leave the second seat open. Press Control+C in Terminal, start the launcher again, and wait for it to be ready. Submit the second seat's choices. A submitted choice survives a restart. Unsubmitted selections survive returning to the lobby and reopening the same decision in this app session. Sign-out, a new decision, or closing the app clears them. Reloading a browser tab requires signing back in.
-5. Tap **Refresh** to see other players' changes. In **Settings**, open a record under **Recent simulations** to return to its table. The pilot also refreshes on return to the foreground. Press Control+C when finished.
+5. Moves and turns update automatically while the table is open and when you return to the app. **Refresh** still works at any time. In **Settings**, open a record under **Recent simulations** to return to its table. Press Control+C when finished.
 
 ### Rebuild the pilot
 
