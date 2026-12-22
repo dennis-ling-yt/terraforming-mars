@@ -55,6 +55,12 @@ final class MarsUITests: XCTestCase {
         e.tap()
     }
 
+    // The first letter redraws the form, which can lose letters typed faster than a person would.
+    private func enter(_ text: String, into field: XCUIElement) {
+        field.typeText(String(text.prefix(1)))
+        field.typeText(String(text.dropFirst()))
+    }
+
     private func refreshGame() {
         tap("Game menu")
         tap("game.refresh")
@@ -81,7 +87,7 @@ final class MarsUITests: XCTestCase {
             username.doubleTap()
             username.typeText(XCUIKeyboardKey.delete.rawValue)
         }
-        username.typeText(name + "\n")
+        enter(name + "\n", into: username)
         XCTAssertTrue(username.value as? String == name, "Unexpected QA username")
         let password = find("auth.password")
         password.tap()
@@ -159,9 +165,9 @@ final class MarsUITests: XCTestCase {
 
         tap("lobby.create")
         tap("field.Game name")
-        control("field.Game name").typeText(title + "\n")
+        enter(title + "\n", into: control("field.Game name"))
         tap("field.Friend 1")
-        control("field.Friend 1").typeText("luna\n")
+        enter("luna\n", into: control("field.Friend 1"))
         tap("table.invite")
         let lost = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "Could not confirm the change")).firstMatch
