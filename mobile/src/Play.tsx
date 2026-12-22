@@ -365,6 +365,8 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   const space = choosingSpace && choice.prompt.spaces?.includes(choice.draft.value ?? '')
     ? view.game.spaces.find((s) => s.id === choice.draft.value)
     : undefined;
+  // Moves that arrive during this decision would lengthen the recap and push the choices down.
+  const [recap] = useState(view.recap);
   const opening = prompt.type === 'initialCards';
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
@@ -436,9 +438,9 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
                   {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
                   <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
                     accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
-                  {view.recap && (
+                  {recap && (
                     <View style={payable && s.hidden}>
-                      <Recap recap={view.recap} onActivity={onActivity} />
+                      <Recap recap={recap} onActivity={onActivity} />
                     </View>
                   )}
                   <View ref={form} collapsable={false}>
