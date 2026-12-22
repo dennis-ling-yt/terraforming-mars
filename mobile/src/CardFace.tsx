@@ -179,7 +179,8 @@ type Props = {
   actionStatus?: ActionStatus;
 };
 
-export function CardFace({card, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
+// A full board holds up to 60 of these, and any change on the Turn tab reaches them.
+export const CardFace = React.memo(function CardFace({card, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
@@ -229,7 +230,7 @@ export function CardFace({card, info, name, cost, width, measurements, form, own
       }]}>{effect}</Text>}
     </View>
   );
-}
+});
 
 const row = {flexDirection: 'row', alignItems: 'center'} as const;
 const print = {...display, color: c.ink, fontSize: size.small, textAlign: 'center'} as const;
