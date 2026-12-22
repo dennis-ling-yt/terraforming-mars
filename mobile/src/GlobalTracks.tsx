@@ -21,7 +21,7 @@ function shade(stops: number[][], position: number) {
 
 function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
   return (
-    <View testID={'reward.' + reward.bonus + '.' + reward.step} style={[s.tokenArea, reward.state !== 'ahead' && s.dim]}>
+    <View style={[s.tokenArea, reward.state !== 'ahead' && s.dim]}>
       <View style={s.token}>
         {reward.bonus === 'temperature' ? <Text allowFontScaling={false} style={s.number}>+2°</Text>
           : reward.bonus === 'heatproduction' ? <GameIcon name={resources.heat.icon} size={14} color={resources.heat.color} />
