@@ -1,18 +1,18 @@
 // Install this file separately on the trusted publisher. It only reads the export as data.
 import {execFileSync} from 'node:child_process';
-import {createHash, randomUUID, sign, verify, X509Certificate} from 'node:crypto';
-import {lstatSync, readFileSync, mkdirSync, rmdirSync, writeFileSync, renameSync, existsSync} from 'node:fs';
+import {createHash, randomUUID, sign, verify} from 'node:crypto';
+import {lstatSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 
-const origin = 'https://mars-table-beta.dennislingyt.workers.dev';
-const github = 'https://api.github.com/repos/dennis-ling-yt/terraforming-mars';
+export const origin = 'https://mars-table-beta.dennislingyt.workers.dev';
+export const github = 'https://api.github.com/repos/dennis-ling-yt/terraforming-mars';
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
-const isCommit = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+export const isCommit = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const types = {png: 'image/png', ttf: 'font/ttf', hbc: 'application/javascript'};
 const day = 86400;
 
-function check(ok, message) {
+export function check(ok, message) {
   if (!ok) throw Error(message);
 }
 
@@ -77,8 +77,16 @@ export function readExport(dir) {
   return {info, files, bytes, payload, digest};
 }
 
+export function checkCapacity(writes, size, decision, reserve, bytesLeft, writesLeft) {
+  // A verified full revert can spend the reserve, even when normal releases are blocked.
+  const extraWrites = decision === 'recovery' ? 0 : Math.max(writes, reserve?.writes ?? 0);
+  const extraBytes = decision === 'recovery' ? 0 : Math.max(size, reserve?.bytes ?? 0);
+  check(Number.isSafeInteger(writesLeft) && writesLeft <= 1000 && writesLeft >= writes + extraWrites &&
+    Number.isSafeInteger(bytesLeft) && bytesLeft <= 1e9 && bytesLeft >= size + extraBytes, 'Insufficient free quota');
+}
+
 export async function publish({candidate, storage, certificate, privateKey, runtimeVersion, bytesLeft, writesLeft,
-  reserve, decision = 'eligible', beforeCommit, now = Date.now()}) {
+  reserve, decision = 'eligible', beforeUpload, beforeCommit, now = Date.now()}) {
   check(decision === 'eligible' || decision === 'recovery', 'A new native build or no release is required');
   const {files, payload, bytes} = candidate;
   check(runtimeVersion === payload.runtimeVersion, 'Wrong native runtime');
@@ -95,13 +103,8 @@ export async function publish({candidate, storage, certificate, privateKey, runt
     verify('sha256', Buffer.from(manifest), certificate.publicKey, signature), 'Wrong signing key');
   const envelope = Buffer.from(JSON.stringify({manifest, signature: signature.toString('base64')}));
 
-  // A verified full revert can spend the reserve, even when normal releases are blocked.
-  const writes = files.size + 1;
-  const size = bytes + envelope.length;
-  const extraWrites = decision === 'recovery' ? 0 : Math.max(writes, reserve?.writes ?? 0);
-  const extraBytes = decision === 'recovery' ? 0 : Math.max(size, reserve?.bytes ?? 0);
-  check(Number.isSafeInteger(writesLeft) && writesLeft <= 1000 && writesLeft >= writes + extraWrites &&
-    Number.isSafeInteger(bytesLeft) && bytesLeft <= 1e9 && bytesLeft >= size + extraBytes, 'Insufficient free quota');
+  checkCapacity(files.size + 1, bytes + envelope.length, decision, reserve, bytesLeft, writesLeft);
+  beforeUpload?.();
   for (const [hash, body] of files) {
     const key = runtimeVersion + '/' + hash;
     await storage.put(key, body, 92 * day);
@@ -112,7 +115,7 @@ export async function publish({candidate, storage, certificate, privateKey, runt
   await storage.put(runtimeVersion + '/manifest', envelope, 90 * day);
 }
 
-async function request(url, options) {
+export async function request(url, options) {
   const response = await fetch(url, {...options, redirect: 'error', signal: AbortSignal.timeout(30000)});
   check(response.ok, 'Release API unavailable');
   return response;
@@ -137,6 +140,11 @@ export async function approvedRoute(record, candidate, approval, previous) {
   const baseline = route(record, info, await changedPaths(record.revision, info.commit));
   if (previous === record.revision || baseline === 'native') return baseline;
   const change = route(record, info, await changedPaths(previous, info.commit));
+  return combine(baseline, change);
+}
+
+export function combine(baseline, change) {
+  if (baseline === 'native') return baseline;
   return change === 'eligible' && baseline === 'skip' ? 'recovery' : change;
 }
 
@@ -160,60 +168,18 @@ export async function kvStorage({MARS_CF_ACCOUNT, MARS_KV_NAMESPACE, MARS_KV_TOK
   };
 }
 
-async function main(action, directory, approval) {
-  const candidate = readExport(resolve(directory));
-  const {info, files, bytes, digest} = candidate;
+export function inspect({info, files, bytes, digest, payload}) {
   const writes = files.size + 1;
-  if (action === 'inspect') {
-    const {build, certificate, commit, fingerprint, runtimeVersion} = info;
-    const record = {build, certificate, revision: commit, fingerprint, runtimeVersion,
-      reserve: {writes, bytes: bytes + Buffer.byteLength(JSON.stringify(candidate.payload)) * 2 + 4096}};
-    console.log(JSON.stringify({approval: commit + ':' + digest, bytes, writes,
-      phoneRequests: writes + 1, publisherRequests: writes * 2, record}));
-    return;
-  }
-  const env = process.env;
-  check(action === 'publish' && approval && env.MARS_FREE_CONFIRMED === 'yes', 'Check shared free limits before release');
-  const trusted = fileURLToPath(new URL('.', import.meta.url));
-  const lock = join(trusted, 'publishing');
-  mkdirSync(lock);
-  try {
-    const record = JSON.parse(readFileSync(join(trusted, 'record.json')));
-    const certificate = new X509Certificate(readFileSync(join(trusted, 'ios-updates.pem')));
-    check(record.certificate === certificate.fingerprint256 && info.certificate === record.certificate, 'Wrong signing certificate');
-    const pending = join(trusted, 'pending.json');
-    const published = join(trusted, 'published.json');
-    check(!existsSync(pending), 'Reconcile the interrupted release first');
-    const last = JSON.parse(readFileSync(published));
-    const now = Date.now();
-    check(last.runtimeVersion === record.runtimeVersion && Number.isSafeInteger(last.createdAt) && now > last.createdAt,
-      'Check publisher clock and runtime');
-    const decision = await approvedRoute(record, candidate, approval, last.commit);
-    if (decision === 'native' || decision === 'skip') {
-      console.log(decision);
-      return;
-    }
-    const reserve = record.reserve;
-    check(Number.isSafeInteger(reserve.writes) && reserve.writes > 0 && Number.isSafeInteger(reserve.bytes) && reserve.bytes > 0,
-      'Missing recovery cost');
-    await publish({candidate, reserve, decision, certificate, now, runtimeVersion: record.runtimeVersion,
-      privateKey: env.MARS_SIGNING_KEY, storage: await kvStorage(env),
-      bytesLeft: Number(env.MARS_BYTES_LEFT), writesLeft: Number(env.MARS_WRITES_LEFT),
-      async beforeCommit() {
-        await verifyMain(info.commit);
-        writeFileSync(pending, JSON.stringify({commit: info.commit, runtimeVersion: info.runtimeVersion, createdAt: now}), {flag: 'wx'});
-      },
-    });
-    renameSync(pending, published);
-    console.log('Published signed iOS update for ' + info.commit);
-  } finally {
-    rmdirSync(lock);
-  }
+  const {build, certificate, commit, fingerprint, runtimeVersion} = info;
+  const record = {build, certificate, revision: commit, fingerprint, runtimeVersion,
+    reserve: {writes, bytes: bytes + Buffer.byteLength(JSON.stringify(payload)) * 2 + 4096}};
+  return {approval: commit + ':' + digest, bytes, writes, phoneRequests: writes + 1, publisherRequests: writes * 2, record};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    await main(...process.argv.slice(2));
+    check(process.argv[2] === 'inspect', 'Use ios-automatic.mjs for release');
+    console.log(JSON.stringify(inspect(readExport(resolve(process.argv[3])))));
   } catch {
     console.error('Release stopped. Check the export, approval, native record, access and free quota before retrying.');
     process.exitCode = 1;

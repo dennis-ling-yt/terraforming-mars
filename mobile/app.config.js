@@ -9,6 +9,7 @@ export default function configure({config}) {
   }
   return {
     ...config,
+    ios: {...config.ios, entitlements: {...config.ios.entitlements, 'aps-environment': 'production'}},
     platforms: ['ios'],
     runtimeVersion: 'terraformars-ios-' + build,
     updates: {

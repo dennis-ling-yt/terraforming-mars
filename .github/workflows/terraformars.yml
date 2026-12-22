@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      bind_updates:
+        description: 'Owner only. Add the missing private iOS storage binding at reviewed_sha.'
+        type: boolean
+        default: false
       reviewed_sha:
         description: 'Owner only. Full reviewed main SHA for a held Worker release. Leave blank for checks only.'
         type: string
@@ -19,6 +23,7 @@ env:
   CI: '1'
   EXPO_NO_TELEMETRY: '1'
   WRANGLER_SEND_METRICS: 'false'
+  BIND_UPDATES: ${{ inputs.bind_updates || false }}
 
 jobs:
   validate:
@@ -42,7 +47,7 @@ jobs:
         run: |
           npm run make:static
           npm run build:server
-          node --test .github/terraformars/release.test.mjs
+          node --test .github/terraformars/*.test.mjs
       - name: Test mobile decisions, cards and recovery
         working-directory: mobile
         run: |
@@ -126,6 +131,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/terraformars/release.mjs
+            /.github/terraformars/bindings.mjs
             /mobile/cloudflare/wrangler.beta.jsonc
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -149,12 +155,22 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MARS_KV_NAMESPACE: ${{ secrets.MARS_KV_NAMESPACE }}
+          APPROVED_SHA: ${{ inputs.reviewed_sha }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Missing Cloudflare environment secrets'; exit 1; }
+          node ../../.github/terraformars/bindings.mjs prepare
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --no-bundle --config wrangler.beta.jsonc --keep-vars --var "MARS_RELEASE:gh-$GITHUB_SHA"
       - name: Verify the live service and exact release
         if: steps.check.outputs.ready == 'true'
         run: node .github/terraformars/release.mjs verify
+      - name: Verify active Worker bindings
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MARS_KV_NAMESPACE: ${{ secrets.MARS_KV_NAMESPACE }}
+        run: node .github/terraformars/bindings.mjs verify
 
   access:
     name: Check Cloudflare access without publishing
