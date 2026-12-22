@@ -456,7 +456,10 @@ final class MarsUITests: XCTestCase {
             if revision == 12 {
                 reviewRecap()
             }
-            for id in try XCTUnwrap(state.taps) { tap(id) }
+            for id in try XCTUnwrap(state.taps) {
+                if revision < 2 && id == "turn.submit" && find(id).label == "Review opening" { readStandardProjects() }
+                tap(id)
+            }
             switch revision {
             case 6:
                 asteroidPayment()
@@ -646,6 +649,28 @@ final class MarsUITests: XCTestCase {
         tap("select." + second)
         tap("turn.submit")
         find("Buy project cards")
+    }
+
+    // The project list must come back where it was, on a real refresh control.
+    private func readStandardProjects() {
+        let list = app.scrollViews.firstMatch
+        list.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
+        let cardFrame = card.frame
+        let toggle = find("standard.toggle")
+        let toggleFrame = toggle.frame
+        if app.frame.height >= 844 { XCTAssertTrue(toggle.isHittable, "Standard projects scrolled away") }
+        toggle.tap()
+        find("details.Asteroid:SP")
+        XCTAssertFalse(find("turn.submit").isEnabled)
+        XCTAssertEqual(toggle.frame, toggleFrame)
+        capture("Standard projects")
+        toggle.tap()
+        XCTAssertEqual(card.frame, cardFrame)
+        tap("tab.1")
+        tap("tab.0")
+        XCTAssertEqual(card.frame, cardFrame)
     }
 
     private func reviewOpening(_ projects: [String]) {

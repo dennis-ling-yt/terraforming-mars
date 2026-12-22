@@ -116,14 +116,19 @@ export function activeChoice(props: Props): Props {
 
 type PaymentProps = Props & {card?: Card};
 
-export function CashSummary({view, prompt, draft, card}: Omit<PaymentProps, 'onChange'>) {
-  const {payment, short, cost} = paymentFor(view, prompt, draft, card);
+// The first line is always there when resources can pay, so using one never moves the counters.
+export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'> & {issue?: string}) {
+  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
   const paid = cost - short - cash;
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {paid > 0 && <Text style={s.link}>{paid} M€ from resources</Text>}
+      {issue ? <Text style={s.warning}>{issue}</Text> : methods.length > 0 && (
+        <Text style={short < 0 ? s.warning : s.link}>
+          {paid} M€ from resources{short < 0 ? ` · You will overpay by ${-short} M€.` : ''}
+        </Text>
+      )}
       <Text
         style={s.name}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
@@ -131,7 +136,6 @@ export function CashSummary({view, prompt, draft, card}: Omit<PaymentProps, 'onC
       >
         Pay {cash} M€ · {balance - cash} M€ left
       </Text>
-      {short < 0 && <Text style={s.warning}>You will overpay by {-short} M€.</Text>}
     </View>
   );
 }
