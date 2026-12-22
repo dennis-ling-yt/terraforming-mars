@@ -108,13 +108,18 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit}:
 }
 
 // After a modal closes, return focus to the same control if its row still exists.
-export function useDetailFocus(open: boolean) {
+// `left` is true when closing it also opened another screen.
+export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
   React.useEffect(() => {
     const closed = previous.current && !open;
     previous.current = open;
     if (!closed) return;
+    if (left?.current) {
+      left.current = false;
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       const element = trigger.current;
       if (!element) return;
@@ -122,13 +127,14 @@ export function useDetailFocus(open: boolean) {
       else element.focus?.();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, left]);
   return trigger;
 }
 
 export function CardRow(props: Props) {
   const [open, setOpen] = useState(false);
-  const trigger = useDetailFocus(open);
+  const left = React.useRef(false);
+  const trigger = useDetailFocus(open, left);
   const {card, onPress, selected, warnings, useAction} = props;
   const {name, info, effect, locked, unavailable, image, badge, amount, stock,
     condition, extra, context, label, hint, playIcon} = describe(props);
@@ -203,7 +209,13 @@ export function CardRow(props: Props) {
         )}
       </View>
       {warnings}
-      {open && <CardDetails {...props} onClose={() => setOpen(false)} />}
+      {open && <CardDetails {...props} onClose={() => setOpen(false)} shortcut={props.shortcut && {
+        label: props.shortcut.label,
+        onPress: () => {
+          left.current = true;
+          props.shortcut?.onPress();
+        },
+      }} />}
     </View>
   );
 }

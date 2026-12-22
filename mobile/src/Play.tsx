@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
@@ -277,6 +277,15 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
   );
 }
 
+// Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
+function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
+  return (
+    <View style={[s.layer, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+      {children}
+    </View>
+  );
+}
+
 type Refresh = (list: string) => React.ComponentProps<typeof ScrollView>['refreshControl'];
 
 function Unconfirmed({refresh, notice, busy, confirmMove, attemptedAction}: Props & {refresh: Refresh}) {
@@ -382,13 +391,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   const panelContent = panel === 'steps' ? <Steps {...stepsProps} /> : browsing && <StandardProjects />;
   // A short screen shows the panel under its scrolling header instead.
   const swapped = expandedPayment || !!panel && !short;
-  // Wait until the list can be measured: a payment or panel may cover it at first.
-  const seen = useRef<{index?: number}>(undefined);
-  React.useLayoutEffect(() => {
-    if (swapped || seen.current && seen.current.index === draft.index) return;
-    seen.current = {index: draft.index};
-    toForm();
-  });
+  React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const announced = useRef(false);
   React.useEffect(() => {
@@ -401,53 +404,55 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   }, [active, swapped]);
   return (
     <>
-      {expandedPayment && <ScrollView refreshControl={refresh('payment')} style={s.grow} contentContainerStyle={s.content}>
-        <Payment {...choice} card={project} pinned />
-      </ScrollView>}
       {!short && header}
       {(!!chosen || mapPinned) && <View style={s.pinned}>
         {!!chosen && <ChosenAction option={chosen} view={view} onChange={() => setDraft({...draft, index: undefined})} />}
         {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
       </View>}
-      {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel')} style={s.grow} contentContainerStyle={s.content}>
-        {panelContent}
-      </ScrollView>}
-      <View style={[s.grow, swapped && s.hidden]}>
-        <ScrollView key={step} ref={scroller} refreshControl={refresh('turn')} contentContainerStyle={s.content}
-          onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
-          <View ref={origin} collapsable={false} style={s.section}>
-            {short && header}
-            {short && panelContent}
-            {opening ? (
-              <View style={short && !!panel && s.hidden}>
-                <Opening
-                  view={view}
-                  prompt={prompt}
-                  draft={draft}
-                  onChange={setDraft}
-                  step={step}
-                  visited={visited}
-                  go={setStep}
-                />
-              </View>
-            ) : (
-              <>
-                {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-                <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
-                  accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
-                {view.recap && (
-                  <View style={payable && s.hidden}>
-                    <Recap recap={view.recap} onActivity={onActivity} />
-                  </View>
-                )}
-                <View ref={form} collapsable={false}>
-                  <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                    choicePinned={!!chosen} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+      <View style={s.grow}>
+        <Layer hidden={swapped}>
+          <ScrollView key={step} ref={scroller} refreshControl={refresh('turn' + step)} contentContainerStyle={s.content}
+            onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
+            <View ref={origin} collapsable={false} style={s.section}>
+              {short && header}
+              {short && panelContent}
+              {opening ? (
+                <View style={short && !!panel && s.hidden}>
+                  <Opening
+                    view={view}
+                    prompt={prompt}
+                    draft={draft}
+                    onChange={setDraft}
+                    step={step}
+                    visited={visited}
+                    go={setStep}
+                  />
                 </View>
-              </>
-            )}
-          </View>
-        </ScrollView>
+              ) : (
+                <>
+                  {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+                  <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
+                    accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+                  {view.recap && (
+                    <View style={payable && s.hidden}>
+                      <Recap recap={view.recap} onActivity={onActivity} />
+                    </View>
+                  )}
+                  <View ref={form} collapsable={false}>
+                    <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                      choicePinned={!!chosen} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                  </View>
+                </>
+              )}
+            </View>
+          </ScrollView>
+        </Layer>
+        {expandedPayment && <ScrollView refreshControl={refresh('payment')} style={s.layer} contentContainerStyle={s.content}>
+          <Payment {...choice} card={project} pinned />
+        </ScrollView>}
+        {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} style={s.layer} contentContainerStyle={s.content}>
+          {panelContent}
+        </ScrollView>}
       </View>
       {notice}
       <View style={[s.footer, short && {paddingVertical: 5, gap: 4}]}>
@@ -539,6 +544,8 @@ export default function Play(props: Props) {
   );
   const narrow = useCompact();
   const setTab = (i: number) => {
+    // The tab being left stays mounted, so its search field would keep the keyboard open.
+    Keyboard.dismiss();
     setMounted(current => current.includes(i) ? current : [...current, i]);
     setActive(i);
   };
@@ -575,27 +582,28 @@ export default function Play(props: Props) {
         ))}
       </View>
       {/* Mount lazily and retain each view for this decision only. The parent
-          keys Play to the seat, request and legal choices. A hidden view keeps its
-          size: iOS moves a scrolled list when it is laid out again. */}
+          keys Play to the seat, request and legal choices. */}
       <View style={s.grow}>
         {mounted.map(i => (
-          <View key={i} style={[s.layer, tab !== i && s.offstage]} pointerEvents={tab === i ? 'auto' : 'none'} aria-hidden={tab !== i}>
+          <Layer key={i} hidden={tab !== i}>
             {i === 0 && view.waitingFor ? (
               props.confirmMove ? <Unconfirmed {...props} refresh={refresh} />
                 : <Turn {...props} refresh={refresh} active={tab === i} prompt={view.waitingFor} turn={turn} update={update} />
             ) : (
-              <ScrollView refreshControl={refresh('tab' + i)} style={s.grow} contentContainerStyle={s.content}
-                keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-                {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                  onPlayers={() => setTab(3)} onActivity={props.onActivity} />
-                  : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
-                  : i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} /> : <Players view={view} />}
-              </ScrollView>
+              <>
+                <ScrollView refreshControl={refresh('tab' + i)} style={s.grow} contentContainerStyle={s.content}
+                  keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+                  {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
+                    onPlayers={() => setTab(3)} onActivity={props.onActivity} />
+                    : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
+                    : i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} /> : <Players view={view} />}
+                </ScrollView>
+                {props.notice}
+              </>
             )}
-          </View>
+          </Layer>
         ))}
       </View>
-      {(tab !== 0 || !view.waitingFor) && props.notice}
     </View>
   );
 }
@@ -605,7 +613,8 @@ const s = StyleSheet.create({
   grow: {flex: 1},
   hidden: {display: 'none'},
   layer: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0},
-  offstage: {opacity: 0},
+  // A browser would still let the Tab key reach a transparent button.
+  offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
   pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8, flexShrink: 1,
     borderBottomColor: '#253847', borderBottomWidth: 1},

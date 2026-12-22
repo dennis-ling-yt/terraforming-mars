@@ -116,7 +116,7 @@ export function activeChoice(props: Props): Props {
 
 type PaymentProps = Props & {card?: Card};
 
-// The first line is always there when resources can pay, so using one never moves the counters.
+// When resources can pay, the first line is always there and always one line high, so the counters never move.
 export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'> & {issue?: string}) {
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   const cash = payment.megacredits;
@@ -124,9 +124,9 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
   const paid = cost - short - cash;
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {issue ? <Text style={s.warning}>{issue}</Text> : methods.length > 0 && (
-        <Text style={short < 0 ? s.warning : s.link}>
-          {paid} M€ from resources{short < 0 ? ` · You will overpay by ${-short} M€.` : ''}
+      {(!!issue || methods.length > 0) && (
+        <Text style={issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}]}>
+          {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
         </Text>
       )}
       <Text

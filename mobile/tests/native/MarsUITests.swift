@@ -654,13 +654,15 @@ final class MarsUITests: XCTestCase {
     // The project list must come back where it was, on a real refresh control.
     private func readStandardProjects() {
         let list = app.scrollViews.firstMatch
+        let toggle = find("standard.toggle")
         list.swipeUp()
+        // The header scrolls with the cards only on a short screen or with very large text.
+        if app.frame.height >= 844 { XCTAssertTrue(toggle.isHittable, "Standard projects scrolled away") }
+        for _ in 0..<6 where !toggle.isHittable { list.swipeDown() }
         Thread.sleep(forTimeInterval: 1)
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
         let cardFrame = card.frame
-        let toggle = find("standard.toggle")
         let toggleFrame = toggle.frame
-        if app.frame.height >= 844 { XCTAssertTrue(toggle.isHittable, "Standard projects scrolled away") }
         toggle.tap()
         find("details.Asteroid:SP")
         XCTAssertFalse(find("turn.submit").isEnabled)
@@ -668,9 +670,12 @@ final class MarsUITests: XCTestCase {
         capture("Standard projects")
         toggle.tap()
         XCTAssertEqual(card.frame, cardFrame)
+        list.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        let scrolledFrame = card.frame
         tap("tab.1")
         tap("tab.0")
-        XCTAssertEqual(card.frame, cardFrame)
+        XCTAssertEqual(card.frame, scrolledFrame)
     }
 
     private func reviewOpening(_ projects: [String]) {
