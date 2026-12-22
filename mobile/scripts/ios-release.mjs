@@ -9,7 +9,7 @@ const origin = 'https://mars-table-beta.dennislingyt.workers.dev';
 const github = 'https://api.github.com/repos/dennis-ling-yt/terraforming-mars';
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
 const isCommit = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
-const types = {png: 'image/png', ttf: 'font/ttf', hbc: 'application/javascript'};
+const types = {png: 'image/png', jpg: 'image/jpeg', ttf: 'font/ttf', hbc: 'application/javascript'};
 const day = 86400;
 
 function check(ok, message) {
@@ -26,7 +26,7 @@ export function route(record, candidate, paths) {
   for (const path of paths) {
     if (!path.startsWith('mobile/') || path.endsWith('.md') || /^mobile\/(cloudflare|server|tests)\//.test(path)) continue;
     if (path === 'mobile/src/App.tsx' ||
-        !/^mobile\/src\/(\w+\.tsx|design\.ts|artwork\.ts|art\/[\w-]+\.png)$/.test(path)) return 'native';
+        !/^mobile\/src\/(\w+\.tsx|design\.ts|boardArt\.ts|art\/(board\/)?[\w-]+\.(png|jpg))$/.test(path)) return 'native';
     result = 'eligible';
   }
   return result;
@@ -69,7 +69,7 @@ export function readExport(dir) {
   }
   const launchAsset = asset(bundle, 'hbc');
   const resources = assets.map(({path, ext}) => {
-    check(typeof path === 'string' && /^assets\/[a-f0-9]{32}$/.test(path) && ['png', 'ttf'].includes(ext), 'Unexpected asset');
+    check(typeof path === 'string' && /^assets\/[a-f0-9]{32}$/.test(path) && ['png', 'jpg', 'ttf'].includes(ext), 'Unexpected asset');
     return asset(path, ext);
   });
   const payload = {runtimeVersion: info.runtimeVersion, launchAsset, assets: resources, metadata: {}, extra: {}};

@@ -15,7 +15,7 @@ export function serve(cwd, stdio = 'inherit') {
 // Serve only the exported app. In particular, never serve the sibling database.
 async function preview() {
   const root = resolve(output, '../pilot-web');
-  const types = {'.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf'};
+  const types = {'.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf'};
   const assets = new Map();
   for (const file of await readdir(root, {recursive: true, withFileTypes: true})) {
     const type = types[extname(file.name)];

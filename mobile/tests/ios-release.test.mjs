@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync, verify, X509Certificate} from 'node:crypto';
-import {mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -24,7 +24,7 @@ const header = Buffer.from('c61fbc03c103191f63000000', 'hex');
 const image = 'assets/' + createHash('md5').update('image').digest('hex');
 const digest = bytes => createHash('sha256').update(bytes).digest('base64url');
 
-function fixture(t) {
+function fixture(t, ext = 'png') {
   const dir = mkdtempSync(join(tmpdir(), 'ios-release-'));
   t.after(() => rmSync(dir, {force: true, recursive: true}));
   mkdirSync(join(dir, '_expo/static/js/ios'), {recursive: true});
@@ -32,7 +32,7 @@ function fixture(t) {
   writeFileSync(join(dir, bundle), Buffer.concat([header, Buffer.from('New label')]));
   writeFileSync(join(dir, image), 'image');
   writeFileSync(join(dir, 'metadata.json'), JSON.stringify({version: 0, bundler: 'metro',
-    fileMetadata: {ios: {bundle, assets: [{path: image, ext: 'png'}]}}}));
+    fileMetadata: {ios: {bundle, assets: [{path: image, ext}]}}}));
   writeFileSync(join(dir, 'candidate.json'), JSON.stringify({commit, ...record}));
   return dir;
 }
@@ -64,7 +64,7 @@ test('routing checks the complete native baseline diff independently of eligibil
   const changed = ['mobile/src/UI.tsx'];
   assert.equal(route(record, candidate, changed), 'eligible');
   assert.equal(route(record, candidate, ['mobile/src/design.ts']), 'eligible');
-  assert.equal(route(record, candidate, ['mobile/src/artwork.ts', 'mobile/src/art/00561f794162.png']), 'eligible');
+  assert.equal(route(record, candidate, ['mobile/src/boardArt.ts', 'mobile/src/art/board/steel.png', 'mobile/src/art/board/stars.jpg']), 'eligible');
   assert.equal(route(record, candidate, ['mobile/README.md']), 'skip');
   assert.equal(route(record, candidate, ['mobile/cloudflare/table.mjs']), 'skip');
   assert.equal(route(record, candidate, [...changed, 'mobile/package-lock.json']), 'native');
@@ -73,6 +73,12 @@ test('routing checks the complete native baseline diff independently of eligibil
   assert.equal(route(record, {...candidate, fingerprint: 'd'.repeat(64)}, changed), 'native');
   assert.equal(route(record, {...candidate, build: '8'}, changed), 'native');
   assert.equal(route(undefined, candidate, changed), 'native');
+});
+
+test('every kind of image and font the app ships can be released', t => {
+  const kinds = new Set(readdirSync(new URL('../src/art', import.meta.url), {recursive: true}).flatMap(name => /\.(\w+)$/.exec(name)?.[1] ?? []));
+  assert.ok(kinds.has('png'));
+  for (const ext of kinds) assert.ok(readExport(fixture(t, ext)).payload.assets[0].contentType, ext);
 });
 
 test('only regular files inside the approved export can be signed', t => {
