@@ -49,7 +49,7 @@ export const styles = StyleSheet.create({
     borderRadius: layout.radius,
     gap: 10,
   },
-  hero: {minHeight: 153, overflow: 'hidden', borderRadius: layout.radius, justifyContent: 'flex-end'},
+  hero: {minHeight: 153, justifyContent: 'flex-end'},
   error: {
     padding: 13,
     marginHorizontal: 16,
@@ -63,8 +63,11 @@ export const styles = StyleSheet.create({
 const s = styles;
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 export function Backdrop() {
-  return <Image source={boardArt.backdrop} accessible={false} pointerEvents="none"
-    style={[StyleSheet.absoluteFill, {width: '100%', height: '100%', opacity: 0.42}]} />;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Image source={boardArt.backdrop} accessible={false} style={{width: '100%', height: '100%', opacity: 0.42}} />
+    </View>
+  );
 }
 export function Banner({title, tag}: {title: string; tag: string}) {
   return (

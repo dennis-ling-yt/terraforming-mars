@@ -11,7 +11,7 @@ import {Players, Waiting} from './Players';
 import {CardList, CardRows} from './CardList';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
-import {Backdrop, Button, Revision} from './UI';
+import {Button, Revision} from './UI';
 import {c, display, size, type, layout} from './design';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
@@ -76,17 +76,21 @@ function Hand({view, draft, onChoose, refreshControl}: {
           return (
             <View key={key} collapsable={false} style={[StyleSheet.absoluteFill, hidden && hiddenSide]}
               pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-              <ScrollView refreshControl={control} style={s.grow} contentContainerStyle={[s.content, {paddingTop: 0}]}
+              <ScrollView refreshControl={control} scrollsToTop={!hidden} style={s.grow} contentContainerStyle={[s.content, {paddingTop: 0}]}
                 keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                 {key === 'hand' ? (
                   <>
                     <Cards cards={view.preludeCardsInHand} title="Preludes" />
                     <CardList view={view} cards={view.cardsInHand} mode="hand" draft={draft} onChoose={onChoose} />
                     <Cards cards={view.draftedCards} title="Drafted" />
-                    {!hand && !board && <Text style={s.body}>Your cards will appear here after your opening selection.</Text>}
+                    {!hand && <Text style={s.body}>{board ? 'No cards in hand.'
+                      : 'Your cards will appear here after your opening selection.'}</Text>}
                   </>
                 ) : (
-                  <CardList view={view} cards={view.thisPlayer.tableau} mode="played" draft={draft} onChoose={onChoose} />
+                  <>
+                    <CardList view={view} cards={view.thisPlayer.tableau} mode="played" draft={draft} onChoose={onChoose} />
+                    {!board && <Text style={s.body}>Cards you play will appear here.</Text>}
+                  </>
                 )}
               </ScrollView>
             </View>
@@ -363,11 +367,11 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
       </ScrollView>
       <View style={[s.footer, short && {paddingVertical: 5, gap: 4}]}>
         {paying && !expandedPayment && (
-          <ScrollView key={project?.name ?? 'payment'} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
+          <ScrollView key={project?.name ?? 'payment'} scrollsToTop={false} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
             <Payment {...choice} card={project} pinned />
           </ScrollView>
         )}
-        <ScrollView style={{flexGrow: 0, maxHeight: height * (short ? 0.2 : 0.35)}} contentContainerStyle={{gap: 5}} nestedScrollEnabled>
+        <ScrollView scrollsToTop={false} style={{flexGrow: 0, maxHeight: height * (short ? 0.2 : 0.35)}} contentContainerStyle={{gap: 5}} nestedScrollEnabled>
           {!!compound && <View style={{gap: 2}}>
             {compound.map((part, index) => {
               const partDraft = child(choice.draft, index);
@@ -462,7 +466,6 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen}>
-      <Backdrop />
       <GameHeader view={view} busy={props.busy} onBack={props.onBack} onMenu={props.onMenu} />
       <View style={s.tabs}>
         {tabs.map(([name, icon], i) => (
@@ -506,7 +509,7 @@ export default function Play(props: Props) {
 }
 
 const s = StyleSheet.create({
-  screen: {flex: 1, backgroundColor: c.bg},
+  screen: {flex: 1},
   grow: {flex: 1},
   hidden: {display: 'none'},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},

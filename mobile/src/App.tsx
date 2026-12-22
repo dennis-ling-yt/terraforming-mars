@@ -995,7 +995,7 @@ function AppContent() {
   const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
   return (
     <SafeAreaView style={s.page}>
-      {screen !== 'game' && <Backdrop />}
+      <Backdrop />
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
         {home && screen !== 'game' && (
