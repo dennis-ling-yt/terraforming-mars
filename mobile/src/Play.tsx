@@ -13,7 +13,7 @@ import {CardRow} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
-import {boardIcons, c, type, layout, turnSymbols} from './design';
+import {boardIcons, c, type, layout} from './design';
 import {standardProjects} from './effects';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
@@ -91,7 +91,15 @@ function stageName(index: number, count: number) {
   return 'Preludes';
 }
 
-// Stays above the scrolling choices, so the steps never slide up to the tab bar.
+function openingTitle(step: number, count: number) {
+  if (step === 0) return 'Choose a corporation';
+  if (step === count - 1) return 'Buy project cards';
+  if (step === count) return 'Review your opening';
+  return 'Choose two Preludes';
+}
+
+// Shown above the scrolling choices when there is room, so the steps never slide
+// up to the tab bar. Nothing here moves or changes size when a control is tapped.
 function OpeningSteps({
   view,
   prompt,
@@ -101,6 +109,7 @@ function OpeningSteps({
   go,
   browsing,
   browse,
+  fixed,
 }: {
   view: PlayerView;
   prompt: Prompt;
@@ -110,25 +119,38 @@ function OpeningSteps({
   go: (n: number) => void;
   browsing: boolean;
   browse: (open: boolean) => void;
+  fixed: boolean;
 }) {
   const options = prompt.options ?? [];
   const count = options.length;
   const [showSteps, setShowSteps] = useState(false);
-  const {width, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const compact = width / fontScale < 365;
   const {projects} = openingBudget(view, prompt, draft);
-  const title =
-    browsing
-      ? 'Standard projects'
-      : step === 0
-        ? 'Choose a corporation'
-        : step === count - 1
-          ? 'Buy project cards'
-          : step === count
-            ? 'Review your opening'
-            : 'Choose two Preludes';
+  const steps = (
+    <View style={compact ? s.stack : s.row}>
+      {Array.from({length: count + 1}, (_, i) => {
+        const stage = stageName(i, count);
+        const seen = visited.includes(i);
+        const valid = i < count && !!decide(view, options[i], child(draft, i)).response;
+        const status = i === step ? 'Current' : !seen ? 'Unvisited'
+          : i === count ? 'Visited' : !valid ? 'Incomplete'
+          : i === count - 1 && !projects.length ? 'None' : 'Complete';
+        return (
+          <Pressable key={i} testID={'stage.' + i} accessibilityRole="button"
+            accessibilityLabel={stage + ', ' + status} accessibilityState={{selected: i === step}}
+            onPress={() => {setShowSteps(false); go(i);}}
+            style={[s.progress, !compact && s.grow]}>
+            <View style={[s.track, {backgroundColor: step === i ? c.hot : seen && valid ? c.mint : c.line}]} />
+            <Text style={[s.small, step === i && s.active]}>{stage}</Text>
+            <Text style={[s.small, seen && valid && {color: c.mint}]}>{status}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
   return (
-    <View style={s.pinned}>
+    <View style={fixed ? s.pinned : s.section}>
       {compact && (
         <Pressable accessibilityRole="button" accessibilityState={{expanded: showSteps}}
           onPress={() => setShowSteps(!showSteps)} style={[s.row, {minHeight: 44}]}>
@@ -136,33 +158,15 @@ function OpeningSteps({
           <Ionicons name={showSteps ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
         </Pressable>
       )}
-      {(!compact || showSteps) && <ScrollView style={s.steps} contentContainerStyle={compact ? s.stack : s.row}>
-        {Array.from({length: count + 1}, (_, i) => {
-          const stage = stageName(i, count);
-          const seen = visited.includes(i);
-          const valid = i < count && !!decide(view, options[i], child(draft, i)).response;
-          const status = i === step ? 'Current' : !seen ? 'Unvisited'
-            : i === count ? 'Visited' : !valid ? 'Incomplete'
-            : i === count - 1 && !projects.length ? 'None' : 'Complete';
-          return (
-            <Pressable key={i} testID={'stage.' + i} accessibilityRole="button"
-              accessibilityLabel={stage + ', ' + status} accessibilityState={{selected: i === step}}
-              onPress={() => {setShowSteps(false); go(i);}}
-              style={[s.progress, !compact && s.grow]}>
-              <View style={[s.track, {backgroundColor: step === i ? c.hot : seen && valid ? c.mint : c.line}]} />
-              <Text style={[s.small, step === i && s.active]}>{stage}</Text>
-              <Text style={[s.small, seen && valid && {color: c.mint}]}>{status}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>}
-      <View style={[s.row, {flexWrap: 'wrap', justifyContent: 'space-between'}, compact && showSteps && s.hidden]}>
-        {(!compact || browsing) && <Text accessibilityRole="header" style={s.heading}>{title}</Text>}
+      {!compact ? steps : showSteps && (fixed
+        ? <ScrollView style={{flexGrow: 0, maxHeight: height * 0.25}} alwaysBounceVertical={false}>{steps}</ScrollView> : steps)}
+      <View style={s.row}>
+        {!compact && <Text accessibilityRole="header" numberOfLines={1}
+          style={[width / fontScale < 414 ? type.head : s.heading, s.grow]}>{openingTitle(step, count)}</Text>}
         <Pressable accessibilityRole="button" testID="standard.toggle" accessibilityState={{expanded: browsing}}
-          accessibilityLabel={browsing ? 'Close standard projects' : 'Standard projects'}
           onPress={() => browse(!browsing)} style={[s.row, {minHeight: layout.tap, gap: 5}]}>
-          <Ionicons name={browsing ? 'close' : turnSymbols.standard.icon} size={17} color={c.mint} />
-          <Text style={s.mint}>{browsing ? 'Close' : 'Standard projects'}</Text>
+          <Text style={s.mint}>Standard projects</Text>
+          <Ionicons name={browsing ? 'chevron-up' : 'chevron-down'} size={17} color={c.mint} />
         </Pressable>
       </View>
     </View>
@@ -172,7 +176,8 @@ function OpeningSteps({
 function StandardProjects() {
   return (
     <View style={s.section}>
-      <Text style={s.body}>Buy these on any of your turns, no card needed. Corporation and card effects can change the price.</Text>
+      <Text accessibilityRole="header" style={s.heading}>Standard projects</Text>
+      <Text style={s.body}>Buy these on any of your turns. Corporation and card effects can change the prices.</Text>
       {standardProjects.map(card => <CardRow key={card.name} card={card} />)}
     </View>
   );
@@ -198,8 +203,10 @@ function Opening({
   const options = prompt.options ?? [];
   const count = options.length;
   const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
+  const {width, fontScale} = useWindowDimensions();
   return (
     <View style={s.section}>
+      {width / fontScale < 365 && <Text accessibilityRole="header" style={s.heading}>{openingTitle(step, count)}</Text>}
       {step === count - 1 && (
         <Text style={s.body}>
           Keep cards for {price} M€ each.
@@ -285,8 +292,10 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   const {step, draft, visited = [step]} = turn;
   const [browsing, setBrowsing] = useState(false);
   const [mapList, setMapList] = useState(false);
+  const arrived = useRef(0);
   const setStep = (n: number) => {
     setBrowsing(false);
+    arrived.current = Date.now();
     update({step: n, draft, visited: Array.from(new Set([...visited, step, n]))});
   };
   const setDraft = (draft: Draft) => update({...turn, draft});
@@ -300,6 +309,8 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
       scroller.current?.scrollTo({y: Math.max(0, y - 6), animated: false});
     });
   };
+  // A long list can be scrolled further than what replaces it.
+  const toTop = () => scroller.current?.scrollTo({y: 0, animated: false});
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   React.useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -334,7 +345,11 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   // Keep the controls that change this screen out of the scroll area, where they
   // would slide up to the tab bar. A small screen needs that height for the choices.
   const chosen = !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
-  const choosingSpace = !tight && choice.prompt.type === 'space';
+  const choosingSpace = choice.prompt.type === 'space';
+  const changeMapList = (list: boolean) => {
+    setMapList(list);
+    toTop();
+  };
   const space = choice.prompt.type === 'space' && choice.prompt.spaces?.includes(choice.draft.value ?? '')
     ? view.game.spaces.find((s) => s.id === choice.draft.value)
     : undefined;
@@ -348,10 +363,8 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
   const needsProjects = review && !visited.includes(count - 1);
-  const disabled = !browsing && (needsProjects || busy || !result.response || (over && step === count - 1));
-  const title = browsing
-    ? 'Back to selection'
-    : review
+  const disabled = browsing || needsProjects || busy || !result.response || (over && step === count - 1);
+  const title = review
     ? 'Confirm opening'
     : progress
       ? step === count - 1
@@ -362,21 +375,29 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
   const quantity = pairedAmount(choice.prompt, choice.draft);
   const short = height / fontScale < 600;
+  const steps = opening && <OpeningSteps view={view} prompt={prompt} draft={draft} step={step} visited={visited} go={setStep}
+    browsing={browsing} browse={setBrowsing} fixed={!short} />;
   return (
     <>
       {expandedPayment && <ScrollView refreshControl={refreshControl} style={s.grow} contentContainerStyle={s.content}>
         <Payment {...choice} card={project} pinned />
       </ScrollView>}
-      {opening && <OpeningSteps view={view} prompt={prompt} draft={draft} step={step} visited={visited} go={setStep}
-        browsing={browsing} browse={setBrowsing} />}
-      {(!!chosen || choosingSpace) && <View style={s.pinned}>
-        {!!chosen && <ChosenAction option={chosen} view={view} onChange={() => setDraft({...draft, index: undefined})} />}
-        {choosingSpace && <MapMode list={mapList} onChange={setMapList} />}
+      {!short && steps}
+      {(!!chosen || choosingSpace && !tight) && <View style={s.pinned}>
+        {!!chosen && <ChosenAction option={chosen} view={view} onChange={() => {
+          setDraft({...draft, index: undefined});
+          toTop();
+        }} />}
+        {choosingSpace && <MapMode list={mapList} onChange={changeMapList} />}
       </View>}
-      {browsing && <ScrollView style={s.grow} contentContainerStyle={s.content}><StandardProjects /></ScrollView>}
-      <ScrollView key={step} ref={scroller} refreshControl={expandedPayment ? undefined : refreshControl} contentContainerStyle={s.content}
+      {browsing && <ScrollView refreshControl={refreshControl} style={s.grow} contentContainerStyle={s.content}>
+        {short && steps}
+        <StandardProjects />
+      </ScrollView>}
+      <ScrollView key={step} ref={scroller} refreshControl={expandedPayment || browsing ? undefined : refreshControl} contentContainerStyle={s.content}
         style={[s.grow, (expandedPayment || browsing) && s.hidden]}>
         <View ref={origin} collapsable={false} style={s.section}>
+          {short && steps}
           {opening ? (
             <Opening
               view={view}
@@ -397,7 +418,7 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
                 </View>
               )}
               <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                choicePinned={!!chosen} mapList={choosingSpace ? mapList : undefined} />
+                choicePinned={!!chosen} mapMode={choosingSpace ? {list: mapList, onChange: changeMapList, fixed: !tight} : undefined} />
             </>
           )}
         </View>
@@ -426,7 +447,7 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
             })}
           </View>}
           {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
-          {needsProjects && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
+          {needsProjects && !browsing && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
             <Text style={s.mint}>Review Projects before confirming</Text>
           </Pressable>}
           {paying && <CashSummary {...choice} card={project} />}
@@ -438,9 +459,9 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
                 : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'after purchases'}  ·  ${budget.projects.length} project${budget.projects.length === 1 ? '' : 's'}`}
             </Text>
           )}
-          {!!result.issue && (
+          {(browsing || !!result.issue) && (
             <Text accessibilityLiveRegion="polite" style={paying ? s.active : s.small}>
-              {result.issue}
+              {browsing ? 'Close Standard projects to continue.' : result.issue}
             </Text>
           )}
         </ScrollView>
@@ -450,8 +471,9 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
           accessibilityState={{disabled}}
           disabled={disabled}
           onPress={() => {
-            if (browsing) setBrowsing(false);
-            else if (progress) setStep(step + 1);
+            if (progress) setStep(step + 1);
+            // A double tap on Review opening must not also confirm it.
+            else if (review && Date.now() - arrived.current < 500) return;
             else if (result.response) onSubmit(result.response, title);
           }}
           style={({pressed}) => [s.button, disabled && s.disabled, pressed && {opacity: 0.75}]}
@@ -549,9 +571,8 @@ const s = StyleSheet.create({
   grow: {flex: 1},
   hidden: {display: 'none'},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
-  pinned: {flexShrink: 1, paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8,
+  pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8,
     borderBottomColor: '#253847', borderBottomWidth: 1},
-  steps: {flexGrow: 0},
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},

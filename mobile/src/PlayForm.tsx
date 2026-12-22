@@ -11,7 +11,7 @@ import {resources, c, type, layout, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
-import PlayMap from './PlayMap';
+import PlayMap, {type MapModeProps} from './PlayMap';
 import {amount, pairedAmount, isDirectorOffer, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
@@ -96,7 +96,7 @@ type Props = {
   pinned?: boolean;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
-  mapList?: boolean;
+  mapMode?: MapModeProps;
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
@@ -199,7 +199,7 @@ export default function PlayForm(props: Props) {
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
         pinned={props.pinned && prompt.type === 'or'}
-        mapList={prompt.type === 'or' ? props.mapList : undefined}
+        mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
       />
@@ -400,7 +400,7 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned}
-            list={props.mapList}
+            mode={props.mapMode}
             onPick={(value) => onChange({value})}
           />
         );

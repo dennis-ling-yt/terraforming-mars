@@ -183,12 +183,14 @@ type Props = {
   allowed?: readonly string[];
   selected?: string;
   pinned?: boolean;
-  // Set when the turn screen shows MapMode above the scrolling area.
-  list?: boolean;
+  mode?: MapModeProps;
   onPick?: (id: string) => void;
 };
 
-export function MapMode({list, onChange}: {list: boolean; onChange: (list: boolean) => void}) {
+// The turn screen owns the mode, and may show the switch above its scrolling area.
+export type MapModeProps = {list: boolean; onChange: (list: boolean) => void; fixed?: boolean};
+
+export function MapMode({list, onChange}: MapModeProps) {
   return (
     <View style={[s.line, {gap: 8}]}>
       {['Map', 'List'].map((label, i) => (
@@ -203,10 +205,10 @@ export function MapMode({list, onChange}: {list: boolean; onChange: (list: boole
   );
 }
 
-export default function PlayMap({view, allowed, selected, onPick, pinned, list: pinnedList}: Props) {
+export default function PlayMap({view, allowed, selected, onPick, pinned, mode}: Props) {
   const [width, setWidth] = useState(0);
   const [ownList, setOwnList] = useState(false);
-  const list = pinnedList ?? ownList;
+  const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
   const [inspecting, setInspecting] = useState<string>();
   const focus = view.game.spaces.find((space) =>
@@ -253,7 +255,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, list: 
   }
   return (
     <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {legal && pinnedList === undefined && <MapMode list={list} onChange={setOwnList} />}
+      {legal && !fixed && <MapMode list={list} onChange={onChange} />}
       {list && legal ? (
         <>
           <Text style={s.body}>{legal.length} available · Choose a space</Text>
