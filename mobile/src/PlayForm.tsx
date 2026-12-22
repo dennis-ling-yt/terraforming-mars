@@ -94,6 +94,9 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  // The turn screen shows the chosen action above the scrolling area.
+  choicePinned?: boolean;
+  mapList?: boolean;
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
@@ -175,6 +178,15 @@ function optionLabel(option: Prompt, view: PlayerView) {
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
 
+export function ChosenAction({option, view, onChange}: {option: Prompt; view: PlayerView; onChange: () => void}) {
+  return (
+    <Pressable accessibilityRole="button" testID="choice.change" style={s.choice} onPress={onChange}>
+      <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
+      <Revision label="Change" />
+    </Pressable>
+  );
+}
+
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
   const selected = draft.cards ?? [];
@@ -187,6 +199,7 @@ export default function PlayForm(props: Props) {
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
         pinned={props.pinned && prompt.type === 'or'}
+        mapList={prompt.type === 'or' ? props.mapList : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
       />
@@ -199,15 +212,9 @@ export default function PlayForm(props: Props) {
         if (index !== undefined && options[index])
           return (
             <>
-              <Pressable
-                accessibilityRole="button"
-                testID="choice.change"
-                style={s.choice}
-                onPress={() => onChange({...draft, index: undefined})}
-              >
-                <Text style={[s.grow, s.name]}>{optionLabel(options[index], view)}</Text>
-                <Revision label="Change" />
-              </Pressable>
+              {!props.choicePinned && (
+                <ChosenAction option={options[index]} view={view} onChange={() => onChange({...draft, index: undefined})} />
+              )}
               {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
@@ -393,6 +400,7 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned}
+            list={props.mapList}
             onPick={(value) => onChange({value})}
           />
         );

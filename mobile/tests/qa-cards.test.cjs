@@ -15,6 +15,7 @@ const {isIActionCard} = require('../../src/server/cards/ICard.ts');
 const {decide, buttonTitle, lossPreview} = require('../src/decisions.ts');
 const {messageText} = require('../src/game.ts');
 const expected = require('./qa-cards-outcomes.cjs');
+const {standardProjects} = require('../src/effects.ts');
 const data = require('../src/card-data.json');
 const all = [...projects, ...corporations, ...preludes];
 const checked = {projects: 0, corporations: 0, preludes: 0, actions: 0, initialActions: 0, standards: 0};
@@ -79,6 +80,9 @@ test('the mobile catalog and expected outcomes cover the enabled engine decks ex
   }
   const [game] = fixture('Mine');
   assert.deepEqual([...names(game.standardProjects), 'Sell Patents'].sort(), names(standards).sort());
+  assert.deepEqual(standardProjects, [
+    ...game.standardProjects.map(({name, cost}) => ({name, calculatedCost: cost})), {name: 'Sell Patents'},
+  ]);
   for (const card of all) {
     assert.equal(data[card.name].type, card.type, card.name);
     assert.deepEqual(data[card.name].tags, card.tags, card.name);
