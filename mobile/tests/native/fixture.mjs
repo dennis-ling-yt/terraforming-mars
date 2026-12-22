@@ -69,12 +69,14 @@ export class Directory extends Accounts {
       throw Error('Simulated lost acknowledgment');
     }
     check(lost === body.requestId, 'A retry changed the creation request ID');
+    await this.ctx.storage.put('created', true);
     return result;
   }
 
   async progress() {
     const row = this.sql.exec('SELECT game FROM memberships LIMIT 1').toArray()[0];
-    if (!row) return {status:'register', users:this.sql.exec('SELECT count(*) AS n FROM users').one().n};
+    // Hold the guest back until the host has retried, or a quick guest accepts before the host sees the invitation.
+    if (!row || !await this.ctx.storage.get('created')) return {status:'register', users:this.sql.exec('SELECT count(*) AS n FROM users').one().n};
     return this.table(row.game).progress();
   }
 }
