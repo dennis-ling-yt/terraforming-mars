@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
-import {byType, cardHeight, cardWidths, splitColumns} from '../src/cardGuide.ts';
+import {byType, cardHeight, cardWidths, pointsLabel, splitColumns} from '../src/cardGuide.ts';
 import type {Info} from '../src/cards.ts';
+import {faceLayout, smallCard} from '../src/design.ts';
 
 const cards: Record<string, Info> = createRequire(import.meta.url)('../src/card-data.json');
 const item = (name: string) => ({card: {name}, info: cards[name]});
@@ -79,6 +80,42 @@ for (const name of ['Business Network', "Inventors' Guild", 'Protected Habitats'
     assert.ok(cardHeight(active, 138, 1) >= cardHeight(plain, 138, 1) + 14);
   });
 }
+
+test('card heights follow what each card draws', () => {
+  const base = {card: {name: 'Loan'}, info: {type: 'automated', tags: [], description: '', requirements: '', w: [2.4]}};
+  const plain = cardHeight(base, 138, 1);
+  const row = smallCard.icon + faceLayout.rowGap;
+  assert.equal(plain, 8 + 20 + 4 + 16 + 6);
+  assert.equal(cardHeight({...base, card: {name: 'Loan', resources: 1}}, 138, 1), plain + row);
+  assert.equal(cardHeight({...base, card: {name: 'Loan', bonusResource: ['steel']}}, 138, 1), plain + row);
+  assert.equal(cardHeight({...base, status: 'Action ready'}, 138, 1), plain + row);
+  assert.equal(cardHeight({...base, info: {...base.info, face: {vp: 1}}}, 138, 1), plain + row);
+  assert.equal(cardHeight({...base, info: {...base.info, tags: ['space', 'earth'], face: {req: [{i: 'oceans', n: 3}]}}}, 138, 1), plain - 2);
+  assert.equal(cardHeight(base, 138, 1.5), plain + 8);
+  assert.equal(cardHeight(base, 138, 3), cardHeight(base, 138, 1.5));
+});
+
+test('a caption adds one line height for each line it needs', () => {
+  const active = item('Business Network');
+  const extra = (scale: number) => cardHeight(active, 138, scale) -
+    cardHeight({...active, info: {...active.info, type: 'automated'}}, 138, scale) - faceLayout.rowGap;
+  assert.equal(extra(1) % faceLayout.captionLine, 0);
+  assert.ok(extra(1) >= 2 * faceLayout.captionLine);
+  assert.ok(extra(1.5) > extra(1));
+});
+
+test('printed points are spelled out', () => {
+  for (const [name, expected] of [
+    ['Mangrove', '1 VP'],
+    ['Pets', '1 VP per 2 animals here'],
+    ['Search For Life', '3 VP with science here'],
+    ['Capital', '1 VP per adjacent ocean'],
+    ['Commercial District', '1 VP per adjacent city'],
+    ['Immigration Shuttles', '1 VP per 3 cities'],
+    ['Water Import From Europa', '1 VP per jovian tag'],
+    ['Loan', undefined],
+  ] as const) assert.equal(pointsLabel(cards[name].face?.vp), expected, name);
+});
 
 test('the reference board with four stand-ins leaves 487pt for the rows above the columns', () => {
   const names = [

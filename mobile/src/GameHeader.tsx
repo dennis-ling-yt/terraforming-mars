@@ -2,7 +2,7 @@ import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {c, display, layout, size} from './design';
 import type {PlayerView} from './game';
-import {GameIcon} from './GameIcon';
+import {BoardIcon} from './GameIcon';
 import {limits} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
@@ -23,7 +23,7 @@ export function GameHeader({view, onBack, onMenu, busy}: Props) {
               Gen {game.generation}
             </Text>
             <View testID="game.tr" accessible accessibilityLabel={'Terraform rating ' + player.terraformRating} style={s.pair}>
-              <GameIcon name="tr" size={24} color={c.hot} />
+              <BoardIcon name="tr" size={24} />
               <Text style={s.value}>{player.terraformRating} TR</Text>
             </View>
             {vp !== undefined && <Text testID="game.vp" accessibilityLabel={vp + ' victory points'}
@@ -31,15 +31,15 @@ export function GameHeader({view, onBack, onMenu, busy}: Props) {
           </View>
           <View style={s.line} testID="game.globals">
             <View accessible accessibilityLabel={game.temperature + ' degrees Celsius'} style={s.pair}>
-              <GameIcon name="temperature" size={17} color={c.hot} />
+              <BoardIcon name="temperature" size={17} />
               <Text style={s.global}>{game.temperature}°C</Text>
             </View>
             <View accessible accessibilityLabel={game.oxygenLevel + ' percent oxygen'} style={s.pair}>
-              <GameIcon name="oxygen" size={19} color={c.muted} />
+              <BoardIcon name="oxygen" size={19} />
               <Text style={s.global}>{game.oxygenLevel}%</Text>
             </View>
             <View accessible accessibilityLabel={game.oceans + ' of ' + limits.oceans + ' oceans'} style={s.pair}>
-              <GameIcon name="oceans" size={19} color={c.muted} />
+              <BoardIcon name="oceans" size={19} />
               <Text style={s.global}>{game.oceans} / {limits.oceans}</Text>
             </View>
           </View>

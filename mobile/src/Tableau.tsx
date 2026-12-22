@@ -1,11 +1,10 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
-import {CardRow} from './CardRow';
+import {CardDetails, CardRow} from './CardRow';
 import {byType, cardHeight, cardWidths, splitColumns, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
-import {boardArt} from './boardArt';
-import {GameIcon} from './GameIcon';
-import {c, layout, size, smallCard, tags, type} from './design';
+import {BoardIcon} from './GameIcon';
+import {layout, size, smallCard, tags, type} from './design';
 import type {PublicPlayer} from './game';
 
 function opening(kind: string) {
@@ -23,24 +22,25 @@ type Props = {
 export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const {board, columns} = cardWidths(width, fontScale);
+  const [open, setOpen] = useState<string>();
   if (!player.tableau.length) return;
   const first = cards.filter(item => opening(item.info.type));
   const played = cards.filter(item => !opening(item.info.type));
-  const total = filtered ? player.tableau.filter(card => !opening(cardInfo(card.name).type)).length : played.length;
+  const total = player.tableau.filter(card => !opening(cardInfo(card.name).type)).length;
   const runs = splitColumns(grouped ? byType(played) : played, item => cardHeight(item, board, fontScale), columns);
   const counts = Object.entries(player.tags).filter(([, count]) => count > 0);
-  function draw({card, info, status}: BoardCard, index: number) {
-    return <CardRow key={card.name + ':' + index} card={card} played actionStatus={status} width={board}
-      measurements={smallCard} form={opening(info.type) ? 'full' : 'column'} shortcut={shortcut?.(card.name)} />;
+  const shown = cards.find(({card}) => card.name === open);
+  function draw({card, info, status}: BoardCard) {
+    return <CardRow key={card.name} card={card} played actionStatus={status} width={board}
+      measurements={smallCard} form={opening(info.type) ? 'full' : 'column'}
+      detail={{open: card.name === open, show: () => setOpen(card.name)}} />;
   }
   return (
     <View style={s.board}>
       {!!counts.length && <View style={s.tags}>
         {counts.map(([name, count]) => (
           <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? name) + ' ×' + count} style={s.tag}>
-            {Object.hasOwn(boardArt, 'tag-' + name)
-              ? <GameIcon name={`tag-${name}`} color={c.white} size={size.heading} />
-              : <Text style={type.small}>{name}</Text>}
+            <BoardIcon name={'tag-' + name} size={size.heading} />
             <Text style={type.strong}>{count}</Text>
           </View>
         ))}
@@ -58,6 +58,8 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
           </View>
         </>
       )}
+      {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}
+        onClose={() => setOpen(undefined)} />}
     </View>
   );
 }

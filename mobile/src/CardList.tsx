@@ -167,27 +167,24 @@ export function CardRows({rows, payment}: {
 }) {
   const {width, fontScale} = useWindowDimensions();
   const {across, hand} = cardWidths(width, fontScale);
+  const cards = rows.map(props => <CardRow key={props.card.name} {...props} width={hand} />);
+  const chosen = rows.findIndex(item => item.selected);
+
+  // Payment goes under the row holding the chosen card. One flat list keeps each card mounted when others leave.
+  if (chosen >= 0 && payment) {
+    cards.splice((Math.floor(chosen / across) + 1) * across, 0, <View key="payment" style={s.payment}>{payment}</View>);
+  }
   return (
-    <View style={s.stack}>
-      {Array.from({length: Math.ceil(rows.length / across)}, (_, i) => {
-        const pair = rows.slice(i * across, (i + 1) * across);
-        return (
-          <React.Fragment key={i}>
-            <View style={s.pair}>
-              {pair.map((props, j) => <CardRow key={props.card.name + ':' + j} {...props} width={hand} />)}
-              {pair.length < across && <View style={{width: hand}} />}
-            </View>
-            {pair.some(item => item.selected) && payment}
-          </React.Fragment>
-        );
-      })}
+    <View style={[s.cards, {width: across * hand + (across - 1) * largeCard.gap}]}>
+      {cards}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   stack: {gap: layout.gap},
-  pair: {flexDirection: 'row', alignItems: 'stretch', gap: largeCard.gap, marginHorizontal: -layout.gap},
+  cards: {flexDirection: 'row', flexWrap: 'wrap', gap: largeCard.gap, marginHorizontal: -layout.gap},
+  payment: {width: '100%', paddingHorizontal: layout.gap},
   tools: {flexDirection: 'row', gap: layout.gap, marginLeft: 'auto'},
   search: {...type.body, marginHorizontal: -layout.gap, paddingHorizontal: 12, minHeight: layout.tap, borderWidth: 1,
     borderColor: c.line, borderRadius: layout.small, backgroundColor: c.panel},

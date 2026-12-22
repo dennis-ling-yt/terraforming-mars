@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
 import {cardWidths, fitName} from '../src/cardGuide.ts';
-import {largeCard, resources, smallCard, tags} from '../src/design.ts';
+import {boardIcons, largeCard, resources, smallCard, tags} from '../src/design.ts';
 import type {Face, Icon, Info, Production} from '../src/cards.ts';
 
 const load = createRequire(import.meta.url);
@@ -125,6 +126,34 @@ test('every board image, backdrop and font ships with a literal require', () => 
       assert.deepEqual(bytes, readFileSync(new URL('../../assets/' + entry.sources[0], import.meta.url)));
     }
   }
+});
+
+test('the app loads exactly the drawn images, and no two are the same', () => {
+  const {art}: {art: Record<string, 'drawn in code' | {file: string; sources: string[]}>} = load('../scripts/board-art.cjs');
+  const manifest = readFileSync(new URL('../src/boardArt.ts', import.meta.url), 'utf8');
+  const drawn = Object.entries(art).flatMap(([key, entry]) => entry === 'drawn in code' ? [] : [[key, './art/board/' + entry.file]]);
+  assert.deepEqual([...manifest.matchAll(/"([^"]+)": require\("([^"]+)"\)/g)].map(match => [match[1], match[2]]).sort(), drawn.sort());
+  const seen = new Map<string, string>();
+  for (const file of new Set(drawn.map(entry => entry[1]))) {
+    const hash = createHash('sha256').update(readFileSync(new URL('../src/' + file, import.meta.url))).digest('hex');
+    assert.equal(seen.get(hash), undefined, file);
+    seen.set(hash, file);
+  }
+  for (const [key, source] of [['steel', 'steel'], ['titanium', 'titanium'], ['plants', 'plant'], ['energy', 'power'], ['heat', 'heat']]) {
+    const entry = art[key];
+    assert.ok(typeof entry === 'object');
+    assert.deepEqual(entry.sources, ['resources/' + source + '.png']);
+  }
+});
+
+test('the map takes its symbols from the shared icons', () => {
+  assert.deepEqual(boardIcons, {volcanic: 'volcano', ocean: 'oceans', card: 'cards'});
+  const map = readFileSync(new URL('../src/PlayMap.tsx', import.meta.url), 'utf8');
+  const symbols = /const symbols: GameGlyph\[\] = \[([^\]]+)\]/.exec(map)?.[1].match(/[^\s,]+/g);
+  assert.deepEqual(symbols, [
+    'resources.titanium.icon', 'resources.steel.icon', 'resources.plants.icon', 'boardIcons.card', 'resources.heat.icon',
+    'boardIcons.ocean', 'resources.megacredits.icon', "'res-animal'", "'res-microbe'", 'resources.energy.icon',
+  ]);
 });
 
 const examples: Record<string, Record<string, Face>> = {
@@ -457,6 +486,14 @@ for (const [name, change, mutate] of mutations) {
   });
 }
 
+// The app draws these four by hand. Review the drawing in face.cjs when the engine's print changes.
+test('the hand-drawn cards still match the print they were drawn from', {skip: !built}, () => {
+  const print = (name: string) => createHash('sha256')
+    .update(JSON.stringify((byName.get(name) as {metadata?: {renderData?: unknown}}).metadata?.renderData)).digest('hex').slice(0, 12);
+  assert.deepEqual(['Viral Enhancers', 'Olympus Conference', 'Tharsis Republic', 'Insulation'].map(print),
+    ['c8d66033e8fd', '9a0e79070c96', '57e4032ec811', '09ed415f47c4']);
+});
+
 test('missing or empty printed rows have an empty face', () => {
   const {face} = load('../scripts/face.cjs');
   assert.deepEqual(face({name: 'Fixture', metadata: {}}), {});
@@ -480,6 +517,8 @@ test('unsupported print data reports the card and the problem', () => {
   assert.throws(() => print({is: 'effect', rows: [[], [{is: 'symbol', type: '+'}], []]}), /Fixture: unknown delimiter/);
   assert.throws(() => print({is: 'corp-box-effect', rows: [[heat]]}), /Fixture: heat in a corporation box/);
   assert.throws(() => checkArt('Fixture', print({is: 'item', type: 'colonies'})), /Fixture: unknown icon colonies/);
+  assert.throws(() => checkArt('Fixture', {out: [[{i: 'cards', tag: 'moon'}]]}), /Fixture: unknown icon badge:moon/);
+  assert.throws(() => checkArt('Fixture', {out: [[{s: '%'}]]}), /Fixture: unknown icon %/);
 });
 
 test('names fit in two lines at every board and hand width and text scale', () => {
@@ -495,7 +534,13 @@ test('names fit in two lines at every board and hand width and text scale', () =
           assert.ok(fit.lines === 1 || fit.lines === 2, context);
           assert.equal(fit.text.split('\n').length, fit.lines, context);
           assert.equal(fit.text.replace(/-\n/g, '-').replace(/\n/g, ' '), name.toUpperCase(), context);
-          assert.ok(w.every(piece => piece * fit.size <= inner), context);
+          const words = [...w];
+          for (const line of fit.text.split('\n')) {
+            const spaces = line.split(' ').length - 1;
+            const length = words.splice(0, line.split(/ |(?<=-)(?=.)/).length).reduce((sum, piece) => sum + piece, 0);
+            assert.ok((length + spaces * 0.282) * fit.size * 1.02 <= inner, context);
+          }
+          assert.equal(words.length, 0, context);
         }
       }
     }
@@ -508,7 +553,5 @@ test('the shared symbol dictionary covers every deck tag and all six stocks', ()
   assert.deepEqual(Object.keys(resources), ['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat']);
   for (const [name, symbol] of Object.entries(tags)) assert.equal(symbol.icon, 'tag-' + name);
   for (const [name, symbol] of Object.entries(resources)) assert.equal(symbol.icon, name);
-  for (const symbol of [...Object.values(tags), ...Object.values(resources)]) {
-    assert.ok(symbol.label && symbol.color);
-  }
+  for (const symbol of [...Object.values(tags), ...Object.values(resources)]) assert.ok(symbol.label);
 });

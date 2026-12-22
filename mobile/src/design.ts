@@ -123,18 +123,18 @@ export const resources: Record<keyof Units, Symbol & {gradient: Gradient}> = {
   energy: {label: 'Energy', icon: 'energy', color: '#e4afff', gradient: ['#9d36a3', '#6d207b']},
   heat: {label: 'Heat', icon: 'heat', color: '#ff9a7b', gradient: ['#c73b20', '#a92713']},
 };
-export const tags: Record<string, Symbol> = {
-  plant: {icon: 'tag-plant', label: 'Plant', color: resources.plants.color},
-  building: {icon: 'tag-building', label: 'Building', color: resources.steel.color},
-  space: {icon: 'tag-space', label: 'Space', color: resources.titanium.color},
-  animal: {icon: 'tag-animal', label: 'Animal', color: '#ffbb96'},
-  science: {icon: 'tag-science', label: 'Science', color: '#aedef4'},
-  microbe: {icon: 'tag-microbe', label: 'Microbe', color: '#c5ec89'},
-  jovian: {icon: 'tag-jovian', label: 'Jovian', color: '#ffb682'},
-  earth: {icon: 'tag-earth', label: 'Earth', color: '#7ad7ef'},
-  city: {icon: 'tag-city', label: 'City', color: '#f7c2d8'},
-  power: {icon: 'tag-power', label: 'Power', color: resources.energy.color},
-  wild: {icon: 'tag-wild', label: 'Wild', color: c.white},
+export const tags: Record<string, Omit<Symbol, 'color'>> = {
+  plant: {icon: 'tag-plant', label: 'Plant'},
+  building: {icon: 'tag-building', label: 'Building'},
+  space: {icon: 'tag-space', label: 'Space'},
+  animal: {icon: 'tag-animal', label: 'Animal'},
+  science: {icon: 'tag-science', label: 'Science'},
+  microbe: {icon: 'tag-microbe', label: 'Microbe'},
+  jovian: {icon: 'tag-jovian', label: 'Jovian'},
+  earth: {icon: 'tag-earth', label: 'Earth'},
+  city: {icon: 'tag-city', label: 'City'},
+  power: {icon: 'tag-power', label: 'Power'},
+  wild: {icon: 'tag-wild', label: 'Wild'},
 };
 
 export const turnSymbols = {

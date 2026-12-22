@@ -164,6 +164,8 @@ test('similar names preserve card identity and distinguish production from stock
   assert.equal(cardEffect('Mineral Deposit'), 'Gain 5 steel');
   assert.equal(cardEffect('Donation'), 'Gain 21 M€');
   assert.equal(cardEffect('Helion'), 'Spend heat as M€');
+  assert.equal(cardEffect('Lava Flows'), '+4°C · Lava tile on volcanic land');
+  assert.equal(cardEffect('Suitable Infrastructure'), '2 M€ per action raising production');
   assert.equal(cardEffect('Unknown'), undefined);
   assert.equal(cardEffect('constructor'), undefined);
 });

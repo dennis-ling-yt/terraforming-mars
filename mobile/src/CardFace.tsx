@@ -1,10 +1,10 @@
 import React from 'react';
-import {Image, ImageBackground, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Image, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
-import {fitName} from './cardGuide';
+import {faceScale, fitName, headerSize, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
-import {c, compactHeader, display, faceLayout as face, kinds, largeCard, layout, plate, size, smallCard, type CardSize} from './design';
+import {c, display, faceLayout as face, kinds, largeCard, layout, plate, size, smallCard, type CardSize} from './design';
 import type {Card} from './game';
 import {BoardIcon} from './GameIcon';
 
@@ -16,6 +16,18 @@ export function Coin({amount, width}: {amount: number | string; width: number}) 
     <View style={s.center}>
       <BoardIcon name="megacredits" size={width} />
       <Text allowFontScaling={false} style={[s.print, {position: 'absolute', fontSize}]}>{amount}</Text>
+    </View>
+  );
+}
+
+export function ProductionPlate({style, children}: {style: StyleProp<ViewStyle>; children: React.ReactNode}) {
+  return (
+    <View style={style}>
+      {/* This layer covers the padding too. On iOS a percentage size on the image alone would not. */}
+      <View style={StyleSheet.absoluteFill}>
+        <Image accessible={false} source={boardArt['production box']} resizeMode="cover" style={{width: '100%', height: '100%'}} />
+      </View>
+      {children}
     </View>
   );
 }
@@ -52,10 +64,10 @@ function SymbolMark({value, width, inBox}: {value: string; width: number; inBox?
 function ProductionBox({box, width}: {box: Production; width: number}) {
   return (
     <View style={s.pieces}>
-      <ImageBackground source={boardArt['production box']} resizeMode="cover" imageStyle={s.texture} style={s.production}>
+      <ProductionPlate style={s.production}>
         {box.m.map((row, i) => <Pieces key={'loss' + i} icons={i ? row : [{s: '-'}, ...row]} width={width} inBox />)}
         {box.p.map((row, i) => <Pieces key={i} icons={i || !box.m.length ? row : [{s: '+'}, ...row]} width={width} inBox />)}
-      </ImageBackground>
+      </ProductionPlate>
       {box.star && <SymbolMark value="*" width={width} />}
     </View>
   );
@@ -88,9 +100,11 @@ function Piece({icon, width, inBox}: {icon: Icon; width: number; inBox?: boolean
   return icon.any && inBox ? <View style={s.contrast}>{copies}</View> : copies;
 }
 
-function Pieces({icons, width, inBox}: {icons: Array<Icon>; width: number; inBox?: boolean}) {
+function Pieces({icons, width, inBox, style}: {
+  icons: Array<Icon>; width: number; inBox?: boolean; style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={s.pieces}>
+    <View style={[s.pieces, style]}>
       {icons.map((icon, i) => <Piece key={i} icon={icon} width={width} inBox={inBox} />)}
     </View>
   );
@@ -110,9 +124,9 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
                 <Text allowFontScaling={false} style={s.lower}>2</Text>
               </View>
             ) : prod ? (
-              <ImageBackground source={boardArt['production box']} resizeMode="cover" imageStyle={s.texture} style={s.requiredProduction}>
+              <ProductionPlate style={s.requiredProduction}>
                 <BoardIcon name={i} size={width} />
-              </ImageBackground>
+              </ProductionPlate>
             ) : i !== 'temperature' && <BoardIcon name={i} size={width} />}
           </View>
         );
@@ -123,8 +137,7 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
 
 function Header({info, cost, measurements, inset}: {info: Info; cost?: number; measurements: CardSize; inset: number}) {
   const req = info.face?.req;
-  const {coin, tag, reqIcon, between} = measurements === smallCard && req && info.tags.length >= 2
-    ? compactHeader : measurements;
+  const {coin, tag, reqIcon, between} = headerSize(info, measurements);
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
   return (
     <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset,
@@ -156,22 +169,22 @@ function Points({vp, measurements}: {vp: Vp; measurements: CardSize}) {
 type Props = {
   card: Card;
   info: Info;
+  name: string;
+  cost?: number;
   width: number;
   measurements: CardSize;
   form: 'full' | 'column';
   owner?: string;
   effect?: string;
-  actionStatus?: string;
-  played?: boolean;
+  actionStatus?: ActionStatus;
 };
 
-export function CardFace({card, info, width, measurements, form, owner, effect, actionStatus, played}: Props) {
+export function CardFace({card, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
   const {fontScale} = useWindowDimensions();
-  const scale = Math.min(face.maxScale, Math.max(fontScale, 1));
+  const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
   const inset = pad - face.edge;
   const full = form === 'full';
-  const name = card.name.replace(/:SP$/, '');
   const fit = fitName(info.w, (width - 2 * pad) / scale, measurements.name, name);
   const fontSize = fit.size * scale;
   const {fx, prod, out, vp} = info.face ?? {};
@@ -181,8 +194,7 @@ export function CardFace({card, info, width, measurements, form, owner, effect, 
     actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header info={info} cost={played ? info.cost ?? card.calculatedCost : card.calculatedCost ?? info.cost}
-        measurements={measurements} inset={inset} />
+      <Header info={info} cost={cost} measurements={measurements} inset={inset} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: face.bandPad}}>
         <Text allowFontScaling={false} style={[s.print, {fontSize, lineHeight: Math.ceil(face.lineRatio * fontSize)}]}>
@@ -192,13 +204,13 @@ export function CardFace({card, info, width, measurements, form, owner, effect, 
       {!!owner && <Text allowFontScaling={false} style={[s.owner, {paddingHorizontal: inset}]}>{owner}</Text>}
       {!!effects?.length && <View style={[s.effects, {paddingHorizontal: inset}]}>
         {effects.map(({c, d, r, or}, i) => (
-          <Pieces key={i} width={icon} icons={[...c, {s: d}, ...r, ...(or ? [{s: 'OR'}] : [])]} />
+          <Pieces key={i} width={icon} style={s.effect} icons={[...c, {s: d}, ...r, ...(or ? [{s: 'OR'}] : [])]} />
         ))}
       </View>}
       {!!bottom && <View style={[s.bottom, {paddingHorizontal: inset, paddingVertical: pad / 2}]}>
         {full && prod && <ProductionBox box={prod} width={icon} />}
         {full && out && <View style={s.outputs}>
-          {out.map((row, i) => <Pieces key={i} icons={row} width={icon} />)}
+          {out.map((row, i) => <Pieces key={i} icons={row} width={icon} style={s.output} />)}
         </View>}
         {!!card.resources && <View style={s.stored}>
           <Text allowFontScaling={false} style={[display, {fontSize: size.small}]}>{card.resources}</Text>
@@ -225,7 +237,6 @@ const s = StyleSheet.create({
   print,
   light: {color: c.white},
   center: {justifyContent: 'center', alignItems: 'center'},
-  texture: {width: '100%', height: '100%'},
   header: {...row, flexWrap: 'wrap', alignContent: 'center'},
   kind: {...print, color: c.cardText, fontSize: size.fine, textTransform: 'uppercase'},
   tags: {...row, marginLeft: 'auto', gap: face.tagGap},
@@ -234,11 +245,15 @@ const s = StyleSheet.create({
   maximum: {backgroundColor: c.maximum},
   oxygen: {...row, paddingBottom: 2},
   lower: {...print, fontSize: size.fine, top: 3},
-  requiredProduction: {padding: 2},
+  requiredProduction: {padding: 2, borderRadius: face.radius, overflow: 'hidden'},
   owner: {...print, paddingVertical: 2},
   effects: {backgroundColor: c.effect, gap: face.rowGap, paddingTop: face.rowGap / 2, paddingBottom: face.rowGap / 2 - 1,
     borderBottomColor: c.cardLine, borderBottomWidth: 1},
-  pieces: {...row, gap: face.pieceGap, justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%'},
+
+  // Only rows as wide as the card may wrap. iOS rounds a row that hugs its icons a hair too narrow and wraps it.
+  pieces: {...row, gap: face.pieceGap},
+  effect: {flexWrap: 'wrap', justifyContent: 'center'},
+  output: {flexWrap: 'wrap'},
   copies: {...row, gap: face.tagGap},
   any: {borderColor: c.anyPlayer, borderWidth: face.edge, borderRadius: layout.small},
   contrast: {borderRadius: layout.small, borderWidth: 1, borderColor: c.white},
@@ -252,8 +267,8 @@ const s = StyleSheet.create({
     fontSize: size.fine, maxWidth: '100%', overflow: 'hidden'},
   bottom: {...row, flexWrap: 'wrap', gap: face.rowGap},
   production: {padding: 2, backgroundColor: c.production, borderColor: c.pointsEdge, borderRadius: face.radius,
-    borderWidth: 1, gap: face.pieceGap, overflow: 'hidden', maxWidth: '100%', alignItems: 'flex-start'},
-  outputs: {alignItems: 'flex-start', maxWidth: '100%', gap: face.pieceGap},
+    borderWidth: 1, gap: face.pieceGap, alignItems: 'flex-start'},
+  outputs: {flexGrow: 1, flexShrink: 1, gap: face.pieceGap},
   points: {...row, marginLeft: 'auto', justifyContent: 'center', borderWidth: 1, paddingHorizontal: 3,
     borderColor: c.pointsEdge, borderRadius: layout.radius * 2, gap: 1},
   stored: {...row, gap: 2, paddingHorizontal: 4, minHeight: smallCard.icon, borderRadius: layout.small, backgroundColor: c.panel},

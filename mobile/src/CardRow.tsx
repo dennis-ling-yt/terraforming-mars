@@ -8,29 +8,20 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
-import {playLabels, storedAmount} from './cardGuide';
+import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {c, layout, type, tags, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
 import {GameIcon} from './GameIcon';
 
-export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
+function Tags({names}: {names: string[]}) {
   return (
     <View style={s.tags}>
       {names.map((name, i) => {
-        const item = tags[name];
+        const label = tags[name]?.label ?? name;
         return (
-          <View
-            key={i}
-            accessible
-            accessibilityLabel={item?.label ?? name}
-            style={[s.tag, full && s.full]}
-          >
-            <GameIcon
-              name={item?.icon ?? 'pricetag'}
-              color={item?.color ?? c.white}
-              size={full ? 16 : 14}
-            />
-            {full && <Text style={type.small}>{item?.label ?? name}</Text>}
+          <View key={i} accessible accessibilityLabel={label} style={s.tag}>
+            <GameIcon name={tags[name]?.icon ?? 'pricetag'} color={c.white} size={16} />
+            <Text style={type.small}>{label}</Text>
           </View>
         );
       })}
@@ -49,9 +40,12 @@ type Props = {
   limit?: boolean;
   warnings?: React.ReactNode;
   check?: PlayCheck;
-  actionStatus?: string;
+  actionStatus?: ActionStatus;
   useAction?: boolean;
   shortcut?: {label: string; onPress: () => void};
+
+  // Set when the parent draws the open card's details, so they survive the row moving.
+  detail?: {open: boolean; show: () => void};
 };
 function describe({card, owner, check, actionStatus, useAction, onPress, limit, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
@@ -99,14 +93,15 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
     effect,
     kind,
     status,
-    !useAction && price !== undefined && (kind === 'corporation' ? 'Starts with ' : '') + price + ' M€',
+    price !== undefined && (kind === 'corporation' ? 'Starts with ' : '') + price + ' M€',
     ...info.tags,
+    !effect?.includes('VP') && pointsLabel(info.face?.vp),
     condition,
     quantity,
   ]
     .filter(Boolean)
     .join(', ');
-  return {name, info, effect, kind, locked, unavailable, status, description, badge, amount,
+  return {name, info, price, effect, kind, locked, unavailable, status, description, badge, amount,
     condition, extra, context, label, quantity, rules, play, playIcon, hint};
 }
 
@@ -130,12 +125,13 @@ export function useDetailFocus(open: boolean) {
 }
 
 export function CardRow(props: Props) {
-  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
+  const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
   const trigger = useDetailFocus(open);
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
-  const {name, info, effect, locked, unavailable, status, extra, label} = describe(props);
+  const {name, info, price, effect, locked, unavailable, status, extra, label} = describe(props);
   const ready = check?.playable || props.actionStatus === 'Action ready';
 
   // In a picker only the chosen cards are filled, so they stand out from cards that are merely playable.
@@ -155,11 +151,11 @@ export function CardRow(props: Props) {
         ref={trigger}
         testID={`details.${card.name}`}
         accessibilityLabel={'Details for ' + label}
-        onPress={() => setOpen(true)}
+        onPress={show}
         style={({pressed}) => [s.main, pressed && s.pressed]}
       >
-        <CardFace card={card} info={info} effect={effect} measurements={measurements} form={form}
-          width={width} owner={owner} played={played} actionStatus={played ? props.actionStatus : undefined} />
+        <CardFace card={card} info={info} name={name} cost={price} effect={effect} measurements={measurements} form={form}
+          width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
         {!onPress && !played && !!strip && <View style={[s.strip, filled && s.filled]}>{strip}</View>}
       </Pressable>
       {onPress && (
@@ -181,10 +177,8 @@ export function CardRow(props: Props) {
           </View>
         </Pressable>
       )}
-      {warnings && <Pressable accessible={false} focusable={false} onPress={() => setOpen(true)} style={s.warnings}>
-        {warnings}
-      </Pressable>}
-      {open && <CardDetails {...props} onClose={() => setOpen(false)} />}
+      {warnings && <View style={s.warnings}>{warnings}</View>}
+      {shown && <CardDetails {...props} onClose={() => setShown(false)} />}
     </LinearGradient>
   );
 }
@@ -194,7 +188,7 @@ export function CardDetails(props: Props & {onClose: () => void}) {
   const {width} = useWindowDimensions();
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
   const {card, selected, warnings, limit, onPress, onClose: close} = props;
-  const {name, info, kind, unavailable, effect, description, badge, amount, condition,
+  const {name, info, price, kind, unavailable, effect, description, badge, amount, condition,
     context, quantity, rules, play, playIcon, hint} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
   const priceLabel = amount && (
     <View style={s.meta}>
@@ -216,8 +210,8 @@ export function CardDetails(props: Props & {onClose: () => void}) {
           </View>
           <ScrollView bounces={false} contentContainerStyle={{paddingBottom: 18}}>
             <LinearGradient colors={plate.body} style={[s.box, {width: cardWidth, alignSelf: 'center'}]}>
-              <CardFace card={card} info={info} effect={effect} measurements={largeCard} form="full" width={cardWidth}
-                owner={props.owner} played={props.played} actionStatus={props.played ? props.actionStatus : undefined} />
+              <CardFace card={card} info={info} name={name} cost={price} effect={effect} measurements={largeCard} form="full"
+                width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
             </LinearGradient>
             <View style={s.detail}>
               <View style={[s.meta, {justifyContent: 'space-between'}]}>
@@ -230,7 +224,7 @@ export function CardDetails(props: Props & {onClose: () => void}) {
               {!!play && priceLabel}
               {context}
               {hint}
-              {!!info.tags.length && <Tags full names={info.tags} />}
+              {!!info.tags.length && <Tags names={info.tags} />}
               {!!condition && (
                 <View style={s.condition}>
                   <Text style={[type.label, {color: c.warning}]}>Requirements</Text>
@@ -301,13 +295,12 @@ const s = StyleSheet.create({
   tag: {
     backgroundColor: c.bg,
     borderRadius: layout.radius,
-    minWidth: 21,
-    minHeight: 21,
-    justifyContent: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    gap: 5,
     alignItems: 'center',
     flexDirection: 'row',
   },
-  full: {paddingHorizontal: 9, paddingVertical: 5, gap: 5, borderRadius: layout.radius},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
   price: {
     color: c.gold,

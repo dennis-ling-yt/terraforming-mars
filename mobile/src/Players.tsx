@@ -1,12 +1,11 @@
 import React, {useState} from 'react';
-import {ImageBackground, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type PublicPlayer} from './game';
 import {Button} from './UI';
-import {GameIcon} from './GameIcon';
+import {BoardIcon} from './GameIcon';
 import {LinearGradient} from 'expo-linear-gradient';
-import {boardArt} from './boardArt';
-import {Coin} from './CardFace';
+import {Coin, ProductionPlate} from './CardFace';
 import {actionStatus} from './cardGuide';
 import {cardInfo} from './cards';
 import {Tableau} from './Tableau';
@@ -16,10 +15,11 @@ import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints
 import {balances} from './inventory';
 
 export function Inventory({player, rates}: {player: PublicPlayer; rates?: boolean}) {
+  const largest = useWindowDimensions().width < layout.compact ? 1 : 1.25;
   return (
     <LinearGradient colors={plate.inventory} style={s.inventory}>
       {balances(player).map(({key, amount, production}) => {
-        const {label, icon, color, gradient} = resources[key];
+        const {label, icon, gradient} = resources[key];
         const value = !rates ? undefined : key === 'steel' ? player.steelValue : key === 'titanium' ? player.titaniumValue : undefined;
         return (
           <View
@@ -30,14 +30,14 @@ export function Inventory({player, rates}: {player: PublicPlayer; rates?: boolea
             accessibilityValue={value === undefined ? undefined : {text: 'Worth ' + value + ' M€ each'}}
           >
             <LinearGradient colors={gradient} style={s.stock}>
-              <GameIcon name={icon} size={size.heading} color={color} />
-              <Text maxFontSizeMultiplier={1.25} style={[display, key === 'megacredits' && {color: c.ink},
+              <BoardIcon name={icon} size={size.heading} />
+              <Text maxFontSizeMultiplier={largest} style={[display, key === 'megacredits' && {color: c.ink},
                 {fontSize: String(amount).length >= 3 ? size.small : size.head}]}>{amount}</Text>
             </LinearGradient>
-            <ImageBackground source={boardArt['production box']} resizeMode="cover" imageStyle={s.texture} style={s.production}>
-              <Text maxFontSizeMultiplier={1.25} style={[display,
+            <ProductionPlate style={s.production}>
+              <Text maxFontSizeMultiplier={largest} style={[display,
                 {fontSize: production.length >= 3 ? size.small : size.body}]}>{production}</Text>
-            </ImageBackground>
+            </ProductionPlate>
             {value !== undefined && <View style={s.rate}>
               <Text allowFontScaling={false} style={[display, {fontSize: size.caption}]}>1 =</Text>
               <Coin amount={value} width={size.head} />
@@ -103,7 +103,7 @@ function PlayerDetails({view, player}: {view: PlayerView; player: PublicPlayer})
           {ended ? <Text style={s.strong}>Score breakdown</Text> : (
             <Pressable testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
               accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
-              <Text style={[s.grow, s.scoreText]}>Score: {summary || '0'}</Text>
+              <Text style={[s.grow, s.scoreText]}>Score {points.total}{summary && ': ' + summary}</Text>
               <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.body} />
             </Pressable>
           )}
@@ -146,13 +146,13 @@ function Compare({metric, setMetric, showVP}: {metric?: Metric; setMetric: (valu
   const label = metric ? 'Compare · ' + metrics[metric] : 'Compare';
   return (
     <>
-      <View style={s.row}>
+      <View style={[s.row, s.wide]}>
         <Pressable
           testID="players.compare"
           accessibilityLabel={label}
           accessibilityRole="button"
           aria-expanded={open} accessibilityState={{expanded: open}}
-          style={[s.grow, s.menu, s.row, s.wide]}
+          style={[s.grow, s.menu, s.row]}
           onPress={() => setOpen(!open)}
         >
           <Text style={[s.grow, s.mint]}>{label}</Text>
@@ -165,7 +165,7 @@ function Compare({metric, setMetric, showVP}: {metric?: Metric; setMetric: (valu
         )}
       </View>
       {open && (
-        <View style={s.options}>
+        <View style={[s.options, s.wide]}>
           {(Object.keys(metrics) as Metric[]).filter(key => key !== 'vp' || showVP).map(key => (
             <Pressable
               key={key}
@@ -223,7 +223,7 @@ function PlayerRows({view, rows, metric, compact}: {
               </View>
               {full && (
                 <View style={s.row}>
-                  <GameIcon name="tr" color={c.hot} size={23} />
+                  <BoardIcon name="tr" size={23} />
                   <Text style={[s.grow, s.body]}>{detail}</Text>
                 </View>
               )}
@@ -307,7 +307,6 @@ const s = StyleSheet.create({
   chosen: {backgroundColor: c.selected},
   open: {borderColor: c.switchOn},
   wide: {marginHorizontal: -layout.gap},
-  texture: {width: '100%', height: '100%'},
   expand: {minHeight: layout.tap, minWidth: layout.tap, justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},
@@ -316,7 +315,7 @@ const s = StyleSheet.create({
   scoreText: {...display, color: c.body, fontSize: size.small},
   inventory: {flexDirection: 'row', padding: 4, gap: 3, borderRadius: layout.radius},
   unit: {flex: 1, borderRadius: layout.small, overflow: 'hidden', backgroundColor: c.panel},
-  stock: {flexDirection: 'row', alignItems: 'center', alignContent: 'center', justifyContent: 'center', minHeight: 32, gap: 3, flexWrap: 'wrap'},
+  stock: {flexDirection: 'row', alignItems: 'center', alignContent: 'center', justifyContent: 'center', minHeight: 32, gap: 3},
   production: {alignItems: 'center', justifyContent: 'center', minHeight: 22},
   rate: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 18},
   strong: type.strong,

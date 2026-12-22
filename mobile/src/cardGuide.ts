@@ -1,7 +1,7 @@
 import type {Card, PlayCheck, PlayerView, Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
-import type {Info} from './cards.ts';
-import {compactHeader, faceLayout, largeCard, layout, size, smallCard} from './design.ts';
+import type {Info, Vp} from './cards.ts';
+import {compactHeader, faceLayout, largeCard, layout, size, smallCard, type CardSize} from './design.ts';
 import {cardEffect} from './effects.ts';
 
 export function cardWidths(width: number, fontScale: number) {
@@ -69,17 +69,38 @@ export function fitName(w: ReadonlyArray<number> | undefined, inner: number, siz
   return fit(size.fine);
 }
 
-export type BoardCard = {card: Card; info: Info; status?: string};
+/* Spells out the points printed on a card. */
+export function pointsLabel(vp: Vp | undefined) {
+  if (typeof vp !== 'object') return vp === undefined ? undefined : vp + ' VP';
+  const key = 'i' in vp.item ? vp.item.i : '';
+  const item = key === 'oceans' ? 'ocean' : key.startsWith('res-') ? key.slice(4)
+    : key.startsWith('tag-') ? key.slice(4) + ' tag' : key;
+  const here = key.startsWith('res-') ? ' here' : '';
+  if (vp.once) return vp.points + ' VP with ' + item + here;
+  return vp.points + ' VP per ' + (vp.star ? 'adjacent ' : '') +
+    (vp.per === 1 ? item : vp.per + ' ' + (item === 'city' ? 'cities' : item + 's')) + here;
+}
+
+export function faceScale(fontScale: number) {
+  return Math.min(faceLayout.maxScale, Math.max(fontScale, 1));
+}
+
+/* Header sizes for a card. Small cards with a requirement and two or more tags need the tighter step. */
+export function headerSize(info: Info, measurements: CardSize) {
+  return measurements === smallCard && info.face?.req && info.tags.length >= 2 ? compactHeader : measurements;
+}
+
+export type ActionStatus = 'Action ready' | 'Used this generation';
+export type BoardCard = {card: Card; info: Info; status?: ActionStatus};
 
 export function cardHeight({card, info, status}: BoardCard, width: number, fontScale: number) {
-  const scale = Math.min(faceLayout.maxScale, Math.max(fontScale, 1));
+  const scale = faceScale(fontScale);
   const inner = (width - 2 * smallCard.pad) / scale;
   const fit = fitName(info.w, inner, smallCard.name, card.name);
-  const header = info.face?.req && info.tags.length >= 2 ? compactHeader : smallCard;
   const band = fit.lines * Math.ceil(faceLayout.lineRatio * fit.size * scale) + 2 * faceLayout.bandPad;
   const effects = info.type === 'active' ? info.face?.fx?.length ?? 0 : 0;
   const bottom = card.resources || card.bonusResource?.length || status || info.face?.vp !== undefined;
-  let height = 2 * smallCard.pad + header.coin + faceLayout.rowGap + band +
+  let height = 2 * smallCard.pad + headerSize(info, smallCard).coin + faceLayout.rowGap + band +
     (effects + (bottom ? 1 : 0)) * (smallCard.icon + faceLayout.rowGap);
   if (info.type === 'active' && !effects) {
     const caption = cardEffect(card.name) ?? '';
@@ -133,7 +154,7 @@ export function projectCheck(view: PlayerView, name: string): PlayCheck | undefi
   return hand.playCheck?.playable === playable ? hand.playCheck : {playable, requirements: []};
 }
 
-export function actionStatus(view: PlayerView, name: string) {
+export function actionStatus(view: PlayerView, name: string): ActionStatus | undefined {
   const offered = turnOptions(view)?.some(o => o.selectBlueCardAction && o.cards?.some(c => c.name === name && !c.isDisabled));
   if (offered) return 'Action ready';
   if (view.thisPlayer.actionsThisGeneration?.includes(name)) return 'Used this generation';

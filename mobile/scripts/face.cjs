@@ -158,7 +158,7 @@ function face(card) {
 // Read the printed rows independently so a lost sign, row break or badge fails generation.
 const mark = (i, n, anyPlayer, tag, x, no) =>
   [i, x !== undefined ? '=' + x : n ?? 1, anyPlayer ? 'any' : '', tag ?? '', no ? 'no' : ''].join('|');
-const blank = (n) => isSpace(n) || (n.is === 'item' && (n.type === 'text' || n.type === 'plate') && !keptText(n));
+const blank = (n) => !keep(n);
 
 function printedBox(node) {
   const m = [], p = [];

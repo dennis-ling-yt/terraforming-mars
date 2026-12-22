@@ -29,7 +29,7 @@ export const actionEffects: Record<string, string> = {
   'Import of Advanced GHG': '+2 heat production',
   Ironworks: '4 energy → +1% O₂, 1 steel',
   'Large Convoy': '1 ocean · Draw 2 cards · 5 plants or 4 animals on another card · 2 VP',
-  'Lava Flows': '+4°C and a volcanic tile',
+  'Lava Flows': '+4°C · Lava tile on volcanic land',
   Livestock: 'Add 1 animal · 1 VP each',
   'Local Heat Trapping': '5 heat → 4 plants or 2 animals on another card',
   'Martian Rails': '1 energy → 1 M€ per Mars city',

@@ -2,11 +2,11 @@ import React from 'react';
 import {Image, Text} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {boardArt} from './boardArt';
-import {size as textSize, type GameGlyph} from './design';
+import {c, size as textSize, type GameGlyph} from './design';
 
 export function BoardIcon({name, size}: {name: string; size: number}) {
   if (!Object.hasOwn(boardArt, name)) {
-    return <Text allowFontScaling={false} style={{fontSize: textSize.fine, flexShrink: 1}}>{name}</Text>;
+    return <Text allowFontScaling={false} style={{fontSize: textSize.fine, flexShrink: 1, color: c.white, backgroundColor: c.panel}}>{name}</Text>;
   }
   return <Image accessible={false} source={boardArt[name]} resizeMode="contain" style={{width: size, height: size}} />;
 }
