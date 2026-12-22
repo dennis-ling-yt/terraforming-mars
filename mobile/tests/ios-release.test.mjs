@@ -64,7 +64,7 @@ test('routing checks the complete native baseline diff independently of eligibil
   const changed = ['mobile/src/UI.tsx'];
   assert.equal(route(record, candidate, changed), 'eligible');
   assert.equal(route(record, candidate, ['mobile/src/design.ts']), 'eligible');
-  assert.equal(route(record, candidate, ['mobile/src/boardArt.ts', 'mobile/src/art/board/steel.png', 'mobile/src/art/board/stars.jpg']), 'eligible');
+  assert.equal(route(record, candidate, ['mobile/src/boardArt.ts', 'mobile/src/art/board/steel.png']), 'eligible');
   assert.equal(route(record, candidate, ['mobile/README.md']), 'skip');
   assert.equal(route(record, candidate, ['mobile/cloudflare/table.mjs']), 'skip');
   assert.equal(route(record, candidate, [...changed, 'mobile/package-lock.json']), 'native');

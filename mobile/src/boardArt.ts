@@ -24,7 +24,7 @@ export const boardArt: Record<string, number> = {
   "->": require("./art/board/arrow.png"),
   "*": require("./art/board/star.png"),
   "production box": require("./art/board/production.png"),
-  "backdrop": require("./art/board/stars.jpg"),
+  "backdrop": require("./art/board/stars.png"),
   "font": require("./art/board/Prototype.ttf"),
   "res-animal": require("./art/board/res-animal.png"),
   "res-microbe": require("./art/board/res-microbe.png"),

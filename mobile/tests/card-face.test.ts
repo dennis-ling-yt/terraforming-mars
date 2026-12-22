@@ -116,10 +116,10 @@ for (const [name, word] of [
 }
 
 test('every board image, backdrop and font ships with a literal require', () => {
-  type Asset = {file: string; sources: string[]; size?: number};
+  type Asset = {file: string; sources: string[]; size?: number; width?: number; height?: number};
   const {art}: {art: Record<string, 'drawn in code' | Asset>} = load('../scripts/board-art.cjs');
   assert.deepEqual(art.font, {file: 'Prototype.ttf', sources: ['Prototype.ttf']});
-  assert.deepEqual(art.backdrop, {file: 'stars.jpg', sources: ['stars.jpg']});
+  assert.deepEqual(art.backdrop, {file: 'stars.png', sources: ['stars.jpg'], width: 444, height: 794});
   const manifest = readFileSync(new URL('../src/boardArt.ts', import.meta.url), 'utf8');
   for (const [key, entry] of Object.entries(art)) {
     if (entry === 'drawn in code') continue;
@@ -128,9 +128,10 @@ test('every board image, backdrop and font ships with a literal require', () => 
     assert.ok(manifest.includes(JSON.stringify(key) + ': require(' + JSON.stringify(file) + ')'), key);
     const bytes = readFileSync(new URL('../src/' + file, import.meta.url));
     if (file.endsWith('.png')) {
+      const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
       assert.equal(bytes.readUInt32BE(0), 0x89504e47, key);
-      assert.ok(entry.size, key);
-      assert.equal(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)), entry.size * 3, key);
+      if (entry.size) assert.equal(Math.max(width, height), entry.size * 3, key);
+      else assert.deepEqual([width, height], [entry.width, entry.height], key);
     } else {
       assert.deepEqual(bytes, readFileSync(new URL('../../assets/' + entry.sources[0], import.meta.url)));
     }
