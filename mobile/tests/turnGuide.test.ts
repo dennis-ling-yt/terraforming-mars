@@ -147,8 +147,11 @@ test('rewards that cannot pay out are unavailable and never named as next', () =
   const [t] = scales(-6, 9, 9);
   assert.deepEqual([states(t), t.next], [['reached', 'reached', 'unavailable'], undefined]);
   assert.ok(t.label.endsWith('Ocean at 0, unavailable.'));
-  const [, o] = scales(8, 5, 4);
+  const [warm, o] = scales(8, 5, 4);
   assert.deepEqual([states(o), o.next], [['unavailable'], undefined]);
+  assert.equal(o.label, 'Oxygen 5 of 14 percent, 9 steps left. +2°C at 8, unavailable.');
+  assert.equal(warm.label, 'Temperature 8 of 8 degrees Celsius, complete. Heat production at -24, reached. ' +
+    'Heat production at -20, reached. Ocean at 0, reached.');
   assert.equal(scales(6, 5, 4)[1].next, '+2°C in 3 steps');
   assert.equal(scales(-6, 5, 8)[0].next, 'Ocean in 3 steps');
   // Full oceans or a maximum temperature block only the reward that needs them.
@@ -161,7 +164,8 @@ test('a World Government raise earns no heat production, and still earns an ocea
   const solar = (temperature: number, oxygen: number) => scales(temperature, oxygen, 0, tharsis, 'solar');
   const [t] = solar(-26, 0);
   assert.deepEqual([states(t), t.next], [['unavailable', 'ahead', 'ahead'], 'Heat production in 3 steps']);
-  assert.ok(t.label.includes('Heat production at -24, unavailable.'));
+  assert.equal(t.label, 'Temperature -26 of 8 degrees Celsius, 17 steps left. Heat production at -24, unavailable. ' +
+    'Heat production at -20, in 3 steps. Ocean at 0, in 13 steps.');
   // It raises one step, so later rewards stay open.
   assert.equal(solar(-28, 0)[0].next, 'Heat production in 2 steps');
   assert.deepEqual(solar(-2, 7).map(scale => scale.next), ['Ocean in 1 step', '+2°C in 1 step', undefined]);
@@ -172,6 +176,7 @@ test('the nearest reward is named whatever order or cell the server lists it in'
   assert.equal(scales(-30, 0, 0, {...tharsis, temperature: {steps, bonuses: bonuses.toReversed()}})[0].next, 'Heat production in 3 steps');
   const [shared] = scales(-8, 0, 9, {...tharsis, temperature: {steps, bonuses: [{value: 0, bonus: 'ocean'}, {value: 0, bonus: 'plant'}]}});
   assert.deepEqual([shared.next, shared.cells.find(cell => cell.step === 0)?.reward?.bonus], ['Reward in 4 steps', 'plant']);
+  assert.ok(shared.label.endsWith('Ocean at 0, unavailable. Reward at 0, in 4 steps.'));
 });
 
 test('each scale names only its own reward when the oxygen reward would earn the next one', () => {
