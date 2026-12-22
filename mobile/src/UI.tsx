@@ -1,9 +1,14 @@
 import React from 'react';
-import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch} from 'react-native';
+import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
 import {boardArt} from './boardArt';
+import {isCompact} from './cardGuide';
 export {c};
+export function useCompact() {
+  const {width, fontScale} = useWindowDimensions();
+  return isCompact(width, fontScale);
+}
 export const styles = StyleSheet.create({
   page: {backgroundColor: c.bg, flex: 1},
   wrap: {width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1},
@@ -51,6 +56,7 @@ export const styles = StyleSheet.create({
   },
   hero: {minHeight: 153, justifyContent: 'flex-end'},
   error: {
+    marginBottom: 8,
     padding: 13,
     marginHorizontal: 16,
     borderRadius: layout.radius,

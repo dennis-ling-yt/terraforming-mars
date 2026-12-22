@@ -456,7 +456,19 @@ final class MarsUITests: XCTestCase {
             if revision == 12 {
                 reviewRecap()
             }
-            for id in try XCTUnwrap(state.taps) { tap(id) }
+            for id in try XCTUnwrap(state.taps) {
+                if revision < 2 && id == "turn.submit" && find(id).label == "Review opening" {
+                    readStandardProjects()
+                    // The second tap must not send the opening. The other seat makes two quick taps that must both count.
+                    if seat == 0 {
+                        find(id).doubleTap()
+                        XCTAssertEqual(find(id).label, "Confirm opening")
+                        XCTAssertEqual(try progress().revision, revision)
+                        continue
+                    }
+                }
+                tap(id)
+            }
             switch revision {
             case 6:
                 asteroidPayment()
@@ -683,6 +695,39 @@ final class MarsUITests: XCTestCase {
         tap("select." + second)
         tap("turn.submit")
         find("Buy project cards")
+    }
+
+    // The project list must come back where it was, on a real refresh control.
+    private func readStandardProjects() {
+        let list = app.scrollViews.containing(NSPredicate(format: "identifier BEGINSWITH 'details.'")).firstMatch
+        let toggle = find("standard.toggle")
+        XCTAssertGreaterThan(list.frame.height, 100)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
+        let start = card.frame.minY
+        list.swipeUp()
+        XCTAssertLessThan(card.frame.minY, start, "The cards did not scroll")
+        // The header scrolls with the cards only on a short screen or with very large text.
+        if app.frame.height >= 844 { XCTAssertTrue(toggle.isHittable, "Standard projects scrolled away") }
+        for _ in 0..<12 where !toggle.isHittable { list.swipeDown() }
+        Thread.sleep(forTimeInterval: 1)
+        // Swiping back can start a refresh, which also disables the button.
+        let submit = find("turn.submit")
+        XCTAssertTrue(submit.isEnabled || submit.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        let cardFrame = card.frame
+        let toggleFrame = toggle.frame
+        toggle.tap()
+        find("details.Asteroid:SP")
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertEqual(toggle.frame, toggleFrame)
+        capture("Standard projects")
+        toggle.tap()
+        XCTAssertEqual(card.frame, cardFrame)
+        list.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        let scrolledFrame = card.frame
+        tap("tab.1")
+        tap("tab.0")
+        XCTAssertEqual(card.frame, scrolledFrame)
     }
 
     private func reviewOpening(_ projects: [String]) {

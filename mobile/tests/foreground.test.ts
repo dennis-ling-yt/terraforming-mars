@@ -65,7 +65,7 @@ const mocks: Record<string, string> = {
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
-  './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return null; }',
+  './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',
 };
 const hooks = registerHooks({

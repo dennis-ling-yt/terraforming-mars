@@ -1,21 +1,22 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Platform, Keyboard, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
-import PlayForm, {activeChoice, CashSummary, Payment} from './PlayForm';
-import type {TurnDraft} from './turnDraft';
+import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
+import {PressGuard, type TurnDraft} from './turnDraft';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting} from './Players';
 import {CardList, CardRows} from './CardList';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
-import {Button, Revision} from './UI';
+import {Button, Revision, useCompact} from './UI';
 import {c, display, size, type, layout} from './design';
+import {standardProjects} from './effects';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
-import PlayMap, {describe} from './PlayMap';
+import PlayMap, {describe, MapMode} from './PlayMap';
 
 type Props = {
   view: PlayerView;
@@ -26,6 +27,7 @@ type Props = {
   attemptedAction?: string;
   onSubmit: (input: InputResponse, title: string) => void;
   confirmMove?: () => void;
+  notice?: React.ReactNode;
   busy: boolean;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
@@ -48,9 +50,9 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
   );
 }
 
-function Hand({view, draft, onChoose, refreshControl}: {
+function Hand({view, draft, onChoose, refresh, active}: {
   view: PlayerView; draft: Draft; onChoose?: (next: Draft) => void;
-  refreshControl?: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
+  refresh: Refresh; active: boolean;
 }) {
   const [side, setSide] = useState('hand');
   const hand = view.cardsInHand.length + view.preludeCardsInHand.length + view.draftedCards.length;
@@ -71,12 +73,10 @@ function Hand({view, draft, onChoose, refreshControl}: {
       <View style={s.grow}>
         {sides.map(([key]) => {
           const hidden = side !== key;
-          const control = hidden && refreshControl
-            ? React.cloneElement(refreshControl, {refreshing: false}) : refreshControl;
           return (
-            <View key={key} collapsable={false} style={[StyleSheet.absoluteFill, hidden && hiddenSide]}
-              pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-              <ScrollView refreshControl={control} scrollsToTop={!hidden} style={s.grow} contentContainerStyle={[s.content, {paddingTop: 0}]}
+            <Layer key={key} hidden={hidden}>
+              <ScrollView refreshControl={refresh('cards.' + key)} scrollsToTop={active && !hidden} style={s.grow}
+                contentContainerStyle={[s.content, {paddingTop: 0}]}
                 keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                 {key === 'hand' ? (
                   <>
@@ -93,16 +93,13 @@ function Hand({view, draft, onChoose, refreshControl}: {
                   </>
                 )}
               </ScrollView>
-            </View>
+            </Layer>
           );
         })}
       </View>
     </>
   );
 }
-
-// Keep both native scroll views laid out, and remove hidden browser controls from keyboard navigation.
-const hiddenSide = Platform.OS === 'web' ? {opacity: 0, visibility: 'hidden'} : {opacity: 0};
 
 function Mars({view, onChoose}: {view: PlayerView; onChoose?: (draft: Draft) => void}) {
   return (
@@ -120,6 +117,90 @@ function stageName(index: number, count: number) {
   if (index === count - 1) return 'Projects';
   if (index === count) return 'Review';
   return 'Preludes';
+}
+
+function openingTitle(step: number, count: number) {
+  if (step === 0) return 'Choose a corporation';
+  if (step === count - 1) return 'Buy project cards';
+  if (step === count) return 'Review your opening';
+  return 'Choose two Preludes';
+}
+
+type StepsProps = {
+  view: PlayerView; prompt: Prompt; draft: Draft; step: number; visited: number[]; go: (n: number) => void;
+};
+function Steps({view, prompt, draft, step, visited, go}: StepsProps) {
+  const options = prompt.options ?? [];
+  const count = options.length;
+  const compact = useCompact();
+  const {projects} = openingBudget(view, prompt, draft);
+  return (
+    <View style={compact ? s.stack : s.row}>
+      {Array.from({length: count + 1}, (_, i) => {
+        const stage = stageName(i, count);
+        const seen = visited.includes(i);
+        const valid = i < count && !!decide(view, options[i], child(draft, i)).response;
+        const status = i === step ? 'Current' : !seen ? 'Unvisited'
+          : i === count ? 'Visited' : !valid ? 'Incomplete'
+          : i === count - 1 && !projects.length ? 'None' : 'Complete';
+        return (
+          <Pressable key={i} testID={'stage.' + i} accessibilityRole="button"
+            accessibilityLabel={stage + ', ' + status} accessibilityState={{selected: i === step}}
+            onPress={() => go(i)}
+            style={[s.progress, !compact && s.grow]}>
+            <View style={[s.track, {backgroundColor: step === i ? c.hot : seen && valid ? c.mint : c.line}]} />
+            <Text style={[s.small, step === i && s.active]}>{stage}</Text>
+            <Text style={[s.small, seen && valid && {color: c.mint}]}>{status}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// What the opening shows in place of its cards.
+type Panel = 'steps' | 'projects' | undefined;
+
+// Shown above the scrolling choices when there is room, so the steps never slide
+// up to the tab bar. Its height stays the same when a panel opens or closes.
+function OpeningHeader({panel, setPanel, fixed, ...props}: StepsProps & {
+  panel: Panel; setPanel: (panel: Panel) => void; fixed: boolean;
+}) {
+  const {step} = props;
+  const count = props.prompt.options?.length ?? 0;
+  const {width, fontScale} = useWindowDimensions();
+  const compact = useCompact();
+  const toggle = (name: Panel) => setPanel(panel === name ? undefined : name);
+  return (
+    <View style={fixed ? s.pinned : s.section}>
+      {compact ? (
+        <Pressable accessibilityRole="button" testID="steps.toggle" accessibilityState={{expanded: panel === 'steps'}}
+          onPress={() => toggle('steps')} style={[s.row, {minHeight: 44}]}>
+          <Text style={[s.mint, s.grow]}>Step {step + 1} of {count + 1} · {stageName(step, count)}</Text>
+          <Ionicons name={panel === 'steps' ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
+        </Pressable>
+      ) : <Steps {...props} />}
+      <View style={s.row}>
+        {!compact && <Text accessibilityRole="header" numberOfLines={1}
+          style={[width / fontScale < 414 ? type.head : s.heading, s.grow]}>{openingTitle(step, count)}</Text>}
+        <Pressable accessibilityRole="button" testID="standard.toggle" accessibilityState={{expanded: panel === 'projects'}}
+          onPress={() => toggle('projects')} style={[s.row, {minHeight: layout.tap, gap: 5}]}>
+          <Text style={s.mint}>Standard projects</Text>
+          <Ionicons name={panel === 'projects' ? 'chevron-up' : 'chevron-down'} size={17} color={c.mint} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function StandardProjects() {
+  return (
+    <View style={s.section}>
+      <Text accessibilityRole="header" style={s.heading}>Standard projects</Text>
+      <Text style={s.body}>Buy these on any of your turns. Corporation and card effects can change the prices.</Text>
+      <CardRows rows={standardProjects.map(card => ({card}))} />
+    </View>
+  );
 }
 
 function Opening({
@@ -141,48 +222,11 @@ function Opening({
 }) {
   const options = prompt.options ?? [];
   const count = options.length;
-  const [showSteps, setShowSteps] = useState(false);
-  const {width, fontScale} = useWindowDimensions();
-  const compact = width / fontScale < 365;
   const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
-  const title =
-    step === 0
-      ? 'Choose a corporation'
-      : step === count - 1
-        ? 'Buy project cards'
-        : step === count
-          ? 'Review your opening'
-          : 'Choose two Preludes';
+  const compact = useCompact();
   return (
     <View style={s.section}>
-      {compact && (
-        <Pressable accessibilityRole="button" accessibilityState={{expanded: showSteps}}
-          onPress={() => setShowSteps(!showSteps)} style={[s.row, {minHeight: 44}]}>
-          <Text style={[s.mint, s.grow]}>Step {step + 1} of {count + 1} · {stageName(step, count)}</Text>
-          <Ionicons name={showSteps ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-        </Pressable>
-      )}
-      {(!compact || showSteps) && <View style={compact ? s.stack : s.row}>
-        {Array.from({length: count + 1}, (_, i) => {
-          const stage = stageName(i, count);
-          const seen = visited.includes(i);
-          const valid = i < count && !!decide(view, options[i], child(draft, i)).response;
-          const status = i === step ? 'Current' : !seen ? 'Unvisited'
-            : i === count ? 'Visited' : !valid ? 'Incomplete'
-            : i === count - 1 && !projects.length ? 'None' : 'Complete';
-          return (
-            <Pressable key={i} testID={'stage.' + i} accessibilityRole="button"
-              accessibilityLabel={stage + ', ' + status} accessibilityState={{selected: i === step}}
-              onPress={() => {setShowSteps(false); go(i);}}
-              style={[s.progress, !compact && s.grow]}>
-              <View style={[s.track, {backgroundColor: step === i ? c.hot : seen && valid ? c.mint : c.line}]} />
-              <Text style={[s.small, step === i && s.active]}>{stage}</Text>
-              <Text style={[s.small, seen && valid && {color: c.mint}]}>{status}</Text>
-            </Pressable>
-          );
-        })}
-      </View>}
-      <Text style={s.heading}>{title}</Text>
+      {compact && <Text accessibilityRole="header" style={s.heading}>{openingTitle(step, count)}</Text>}
       {step === count - 1 && (
         <Text style={s.body}>
           Keep cards for {price} M€ each.
@@ -261,12 +305,47 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
   );
 }
 
-function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, attemptedAction}: Props & {
-  refreshControl?: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
-  prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
+// Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
+function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
+  return (
+    <View collapsable={false} style={[s.layer, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+      {children}
+    </View>
+  );
+}
+
+type Refresh = (list: string) => React.ComponentProps<typeof ScrollView>['refreshControl'];
+
+function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction}: Props & {refresh: Refresh; active: boolean}) {
+  return (
+    <>
+      <ScrollView refreshControl={refresh('unconfirmed')} scrollsToTop={active} style={s.grow} contentContainerStyle={s.content}>
+        <View style={s.panel} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
+          <Text style={s.heading}>Move unconfirmed</Text>
+          {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
+          <Text style={s.body}>Your move may have gone through. Tap Refresh game to check.</Text>
+          <Button label="Refresh game" testID="turn.refresh" icon="refresh-outline" onPress={() => confirmMove?.()} disabled={busy} />
+        </View>
+      </ScrollView>
+      {notice}
+    </>
+  );
+}
+
+// Kept across decisions: an accepted move can show the next one under the same tap.
+const submitGuard = new PressGuard();
+
+function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update}: Props & {
+  refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft, visited = [step]} = turn;
-  const setStep = (n: number) => update({step: n, draft, visited: Array.from(new Set([...visited, step, n]))});
+  const [opened, setPanel] = useState<Panel>();
+  const [mapList, setMapList] = useState(false);
+  const setStep = (n: number) => {
+    setPanel(undefined);
+    update({step: n, draft, visited: Array.from(new Set([...visited, step, n]))});
+  };
   const setDraft = (draft: Draft) => update({...turn, draft});
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const origin = useRef<React.ComponentRef<typeof View>>(null);
@@ -278,42 +357,48 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
       scroller.current?.scrollTo({y: Math.max(0, y - 6), animated: false});
     });
   };
-  const heading = useRef<React.ComponentRef<typeof Text>>(null);
-  React.useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const frame = requestAnimationFrame(() => {
-      if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  // New choices open at their first line, even if the old ones were scrolled further.
+  const form = useRef<React.ComponentRef<typeof View>>(null);
+  const offset = useRef(0);
+  const toForm = () => {
+    if (!origin.current) return;
+    form.current?.measureLayout(origin.current, (_, y) => {
+      if (offset.current > y) scroller.current?.scrollTo({y, animated: false});
     });
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  };
   const {height, fontScale} = useWindowDimensions();
-  if (confirmMove) {
-    return (
-      <ScrollView refreshControl={refreshControl} contentContainerStyle={s.content}>
-        <View style={s.panel} accessibilityRole="alert">
-          <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
-          <Text style={s.heading}>Move unconfirmed</Text>
-          {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
-          <Text style={s.body}>Your move may have gone through. Tap Refresh game to check.</Text>
-          <Button label="Refresh game" testID="turn.refresh" icon="refresh-outline" onPress={confirmMove} disabled={busy} />
-        </View>
-      </ScrollView>
-    );
-  }
+  const compact = useCompact();
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
   const project = choice.prompt.type === 'projectCard'
     ? choice.prompt.cards?.find((card) => card.name === choice.draft.cards?.[0] && !card.isDisabled)
     : undefined;
   const paying = !!project || choice.prompt.type === 'payment';
+  const tight = height / fontScale < 780;
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
-  const expandedPayment = paying && height / fontScale < 780;
-  const space = choice.prompt.type === 'space' && choice.prompt.spaces?.includes(choice.draft.value ?? '')
+  const expandedPayment = paying && tight;
+  // Very large text leaves no room for both, so the summary scrolls with the counters.
+  const tallSummary = useTallSummary();
+  const summaryInside = expandedPayment && tallSummary;
+  // Keep the controls that change this screen out of the scroll area, where they
+  // would slide up to the tab bar. A small screen needs that height for the choices.
+  const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
+  const chosen = !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
+  const choosingSpace = choice.prompt.type === 'space';
+  const mapPinned = choosingSpace && !tight;
+  const changeMapList = (list: boolean) => {
+    setMapList(list);
+    if (mapPinned) toForm();
+  };
+  const space = choosingSpace && choice.prompt.spaces?.includes(choice.draft.value ?? '')
     ? view.game.spaces.find((s) => s.id === choice.draft.value)
     : undefined;
+  // Moves that arrive during this decision would lengthen the recap and push the choices down.
+  const [recap] = useState(view.recap);
   const opening = prompt.type === 'initialCards';
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
+  const panel = opened === 'steps' && !compact ? undefined : opened;
   const progress = opening && !review;
   const result = progress
     ? decide(view, prompt.options![step], child(draft, step))
@@ -321,7 +406,8 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
   const needsProjects = review && !visited.includes(count - 1);
-  const disabled = needsProjects || busy || !result.response || (over && step === count - 1);
+  const browsing = panel === 'projects';
+  const disabled = browsing || needsProjects || busy || !result.response || (over && step === count - 1);
   const title = review
     ? 'Confirm opening'
     : progress
@@ -333,38 +419,75 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
   const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
   const quantity = pairedAmount(choice.prompt, choice.draft);
   const short = height / fontScale < 600;
+  const stepsProps = {view, prompt, draft, step, visited, go: setStep};
+  const header = opening && <OpeningHeader {...stepsProps} panel={panel} setPanel={setPanel} fixed={!short} />;
+  const panelContent = panel === 'steps' ? <Steps {...stepsProps} /> : browsing && <StandardProjects />;
+  // A short screen shows the panel under its scrolling header instead.
+  const swapped = expandedPayment || !!panel && !short;
+  React.useLayoutEffect(toForm, [draft.index]);
+  const heading = useRef<React.ComponentRef<typeof Text>>(null);
+  const announced = useRef(false);
+  React.useEffect(() => {
+    if (Platform.OS !== 'ios' || !active || swapped || announced.current) return;
+    const frame = requestAnimationFrame(() => {
+      announced.current = true;
+      if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, swapped]);
   return (
     <>
-      {expandedPayment && <ScrollView refreshControl={refreshControl} style={s.grow} contentContainerStyle={s.content}>
-        <Payment {...choice} card={project} pinned />
-      </ScrollView>}
-      <ScrollView key={step} ref={scroller} refreshControl={expandedPayment ? undefined : refreshControl} contentContainerStyle={s.content}
-        style={[s.grow, expandedPayment && s.hidden]}>
-        <View ref={origin} collapsable={false} style={s.section}>
-          {opening ? (
-            <Opening
-              view={view}
-              prompt={prompt}
-              draft={draft}
-              onChange={setDraft}
-              step={step}
-              visited={visited}
-              go={setStep}
-            />
-          ) : (
-            <>
-              {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-              <Text ref={heading} accessible accessibilityRole="header" style={s.heading}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
-              {view.recap && (
-                <View style={paying ? s.hidden : undefined}>
-                  <Recap recap={view.recap} onActivity={onActivity} />
+      {!short && header}
+      {(!!chosen || mapPinned) && <View style={s.pinned}>
+        {!!chosen && <ChosenAction option={chosen} view={view} onChange={() => setDraft({...draft, index: undefined})} />}
+        {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
+      </View>}
+      <View style={s.grow}>
+        <Layer hidden={swapped}>
+          <ScrollView key={step} ref={scroller} refreshControl={refresh('turn' + step)} scrollsToTop={active && !swapped} contentContainerStyle={s.content}
+            onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
+            <View ref={origin} collapsable={false} style={s.section}>
+              {short && header}
+              {short && panelContent}
+              {opening ? (
+                <View style={short && !!panel && s.hidden}>
+                  <Opening
+                    view={view}
+                    prompt={prompt}
+                    draft={draft}
+                    onChange={setDraft}
+                    step={step}
+                    visited={visited}
+                    go={setStep}
+                  />
                 </View>
+              ) : (
+                <>
+                  {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+                  <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
+                    accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+                  {recap && (
+                    <View style={payable && s.hidden}>
+                      <Recap recap={recap} onActivity={onActivity} />
+                    </View>
+                  )}
+                  <View ref={form} collapsable={false}>
+                    <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                      choicePinned={!!chosen} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                  </View>
+                </>
               )}
-              <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned />
-            </>
-          )}
-        </View>
-      </ScrollView>
+            </View>
+          </ScrollView>
+        </Layer>
+        {expandedPayment && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={s.layer} contentContainerStyle={s.content}>
+          <Payment {...choice} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
+        </ScrollView>}
+        {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} scrollsToTop={active} style={s.layer} contentContainerStyle={s.content}>
+          {panelContent}
+        </ScrollView>}
+      </View>
+      {notice}
       <View style={[s.footer, short && {paddingVertical: 5, gap: 4}]}>
         {paying && !expandedPayment && (
           <ScrollView key={project?.name ?? 'payment'} scrollsToTop={false} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
@@ -389,10 +512,10 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
             })}
           </View>}
           {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
-          {needsProjects && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
+          {needsProjects && !browsing && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
             <Text style={s.mint}>Review Projects before confirming</Text>
           </Pressable>}
-          {paying && <CashSummary {...choice} card={project} />}
+          {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
           {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
           {budget && budget.balance !== undefined && (
             <Text style={over ? s.active : s.mint} accessibilityLiveRegion="polite">
@@ -401,9 +524,9 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
                 : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'after purchases'}  ·  ${budget.projects.length} project${budget.projects.length === 1 ? '' : 's'}`}
             </Text>
           )}
-          {!!result.issue && (
-            <Text accessibilityLiveRegion="polite" style={paying ? s.active : s.small}>
-              {result.issue}
+          {(browsing || !!result.issue && !paying) && (
+            <Text accessibilityLiveRegion="polite" style={s.small}>
+              {browsing ? 'Close Standard projects to continue.' : result.issue}
             </Text>
           )}
         </ScrollView>
@@ -412,7 +535,9 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
           testID="turn.submit"
           accessibilityState={{disabled}}
           disabled={disabled}
-          onPress={() => {
+          onPress={e => {
+            // A double tap must not also answer the step or decision it opens.
+            if (!submitGuard.accept(e.nativeEvent.timestamp)) return;
             if (progress) setStep(step + 1);
             else if (result.response) onSubmit(result.response, title);
           }}
@@ -434,21 +559,24 @@ export default function Play(props: Props) {
   const [tab, setActive] = useState(0);
   const [mounted, setMounted] = useState([0]);
   const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}, visited: [0]});
-  const {fontScale, width} = useWindowDimensions();
-  const [pulling, setPulling] = useState(false);
-  const refreshControl = Platform.OS === 'web' ? undefined : (
-    <RefreshControl refreshing={pulling} tintColor={c.hot} onRefresh={async () => {
+  // Only the list that was pulled spins: iOS moves any other list by the height of its spinner.
+  // Every list keeps its control, because iOS rebuilds the content when one comes or goes.
+  const [pulling, setPulling] = useState<string>();
+  const refresh: Refresh = list => Platform.OS === 'web' ? undefined : (
+    <RefreshControl refreshing={pulling === list} tintColor={c.hot} onRefresh={async () => {
       if (props.busy || pulling) return;
-      setPulling(true);
+      setPulling(list);
       try {
         await props.onRefresh();
       } finally {
-        setPulling(false);
+        setPulling(undefined);
       }
     }} />
   );
-  const narrow = width / fontScale < 365;
+  const narrow = useCompact();
   const setTab = (i: number) => {
+    // The tab being left stays mounted, so its search field would keep the keyboard open.
+    Keyboard.dismiss();
     setMounted(current => current.includes(i) ? current : [...current, i]);
     setActive(i);
   };
@@ -486,24 +614,31 @@ export default function Play(props: Props) {
       </View>
       {/* Mount lazily and retain each view for this decision only. The parent
           keys Play to the seat, request and legal choices. */}
-      {mounted.map(i => (
-        <View key={i} style={[s.grow, tab !== i && s.hidden]} accessibilityElementsHidden={tab !== i}>
-          {i === 0 && view.waitingFor ? (
-            <Turn {...props} refreshControl={tab === i ? refreshControl : undefined} prompt={view.waitingFor} turn={turn} update={update} />
-          ) : i === 2 ? (
-            <Hand view={view} draft={turn.draft} onChoose={chooseCard} refreshControl={tab !== i && refreshControl
-              ? React.cloneElement(refreshControl, {refreshing: false}) : refreshControl} />
-          ) : (
-            <ScrollView refreshControl={tab === i ? refreshControl : undefined} style={s.grow} contentContainerStyle={s.content}
-              keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-              {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                onPlayers={() => setTab(3)} onActivity={props.onActivity} />
-                : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
-                : <Players view={view} />}
-            </ScrollView>
-          )}
-        </View>
-      ))}
+      <View style={s.grow}>
+        {mounted.map(i => (
+          <Layer key={i} hidden={tab !== i}>
+            {i === 0 && view.waitingFor ? (
+              props.confirmMove ? <Unconfirmed {...props} refresh={refresh} active={tab === i} />
+                : <Turn {...props} refresh={refresh} active={tab === i} prompt={view.waitingFor} turn={turn} update={update} />
+            ) : (
+              <>
+                {/* Mars starts with a title, not a control, and its whole map must fit on one screen. */}
+                {i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                  <ScrollView refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
+                    contentContainerStyle={[s.content, i === 1 && {paddingTop: 8}]}
+                    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+                    {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
+                      onPlayers={() => setTab(3)} onActivity={props.onActivity} />
+                      : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
+                      : <Players view={view} />}
+                  </ScrollView>
+                )}
+                {props.notice}
+              </>
+            )}
+          </Layer>
+        ))}
+      </View>
     </View>
   );
 }
@@ -512,15 +647,22 @@ const s = StyleSheet.create({
   screen: {flex: 1},
   grow: {flex: 1},
   hidden: {display: 'none'},
+  layer: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0},
+  // A browser would still let the Tab key reach a transparent button.
+  offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
+  pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8, flexShrink: 1,
+    borderBottomColor: c.line, borderBottomWidth: 1},
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  sides: {flexDirection: 'row', gap: layout.gap, padding: layout.gap},
+  // The bar above already leaves a gap over the switch.
+  sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gap, paddingBottom: layout.gap},
   side: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center',
     backgroundColor: c.panel, borderRadius: layout.small},
   currentSide: {backgroundColor: c.primary},
-  tabs: {flexDirection: 'row', marginHorizontal: 12, borderBottomColor: c.line, borderBottomWidth: 1},
+  // Scrolled controls stop short of the tabs, so a thumb near the edge hits neither by mistake.
+  tabs: {flexDirection: 'row', marginHorizontal: 12, marginBottom: 8, borderBottomColor: c.line, borderBottomWidth: 1},
   tab: {
     flexDirection: 'row',
     flex: 1,

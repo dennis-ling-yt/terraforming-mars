@@ -11,6 +11,19 @@ export function decisionKey(view: PlayerView) {
   return JSON.stringify([view.requestId, view.color, view.thisPlayer.name, view.waitingFor]);
 }
 
+// Rejects the second press of a double tap. A touch carries its own time, so a busy app
+// cannot stretch or shrink the gap. Presses without a touch use the same clock.
+export class PressGuard {
+  private last = -Infinity;
+
+  accept(touch?: number) {
+    const now = touch ?? performance.now();
+    if (now - this.last < 350) return false;
+    this.last = now;
+    return true;
+  }
+}
+
 // Private selections live only in this signed-in app session. Reopening a table
 // must load a fresh server view before it can match a saved selection.
 export class SessionDrafts {

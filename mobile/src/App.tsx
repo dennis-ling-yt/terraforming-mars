@@ -993,6 +993,34 @@ function AppContent() {
     </>
   );
   const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
+  const playing = screen === 'game' && !!game && !!view;
+  // During a game, show this at the bottom of the list so no control moves when it appears.
+  const messages = (
+    <>
+      {screen === 'game' && !!moveStatus && !error && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={moveStatus}
+          accessibilityHint="Dismisses this message."
+          onPress={() => setNotice(undefined)}
+          style={[s.error, {backgroundColor: c.line, minHeight: 44}]}>
+          <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1}]}>{moveStatus}</Text>
+          <Ionicons name="close" color={c.white} size={19} />
+        </Pressable>
+      )}
+      {!!error && (
+        <Pressable
+          accessibilityRole="alert"
+          accessibilityLabel={error}
+          accessibilityHint="Dismisses this message."
+          style={s.error}
+          onPress={() => setError('')}>
+          <Text style={[s.text, {flex: 1}]}>{error}</Text>
+          <Ionicons name="close" color={c.white} size={19} />
+        </Pressable>
+      )}
+    </>
+  );
   return (
     <SafeAreaView style={s.page}>
       <Backdrop />
@@ -1027,7 +1055,7 @@ function AppContent() {
             )}
           </View>
         )}
-        {screen === 'game' && game && view && (
+        {playing && (
           <GameMenu
             key={game.id}
             visible={gameMenu}
@@ -1050,31 +1078,11 @@ function AppContent() {
             onClose={() => setHistory(false)}
           />
         )}
-        {screen === 'game' && !!moveStatus && !error && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={moveStatus}
-            accessibilityHint="Dismisses this message."
-            onPress={() => setNotice(undefined)}
-            style={[s.error, {backgroundColor: c.line, minHeight: 44}]}>
-            <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1}]}>{moveStatus}</Text>
-            <Ionicons name="close" color={c.white} size={19} />
-          </Pressable>
-        )}
-        {!!error && (
-          <Pressable
-            accessibilityRole="alert"
-            accessibilityLabel={error}
-            accessibilityHint="Dismisses this message."
-            style={s.error}
-            onPress={() => setError('')}>
-            <Text style={[s.text, {flex: 1}]}>{error}</Text>
-            <Ionicons name="close" color={c.white} size={19} />
-          </Pressable>
-        )}
-        {screen === 'game' && game && view ? (
+        {!playing && messages}
+        {playing ? (
           <Play
             key={game.id + ':' + decisionKey(view)}
+            notice={messages}
             attemptedAction={unconfirmed}
             onBack={back}
             onRefresh={refresh}

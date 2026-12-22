@@ -1,17 +1,17 @@
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
 import {CardList} from './CardList';
 import {storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {CardDetails, CardRow, useDetailFocus} from './CardRow';
+import {CardDetails, CardRow, focusOn, useDetailFocus} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
-import PlayMap from './PlayMap';
+import PlayMap, {type MapModeProps} from './PlayMap';
 import {amount, pairedAmount, isDirectorOffer, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
@@ -94,6 +94,9 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  // The turn screen shows the chosen action above the scrolling area.
+  choicePinned?: boolean;
+  mapMode?: MapModeProps;
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
@@ -111,31 +114,54 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-type PaymentProps = Props & {card?: Card};
+type PaymentProps = Props & {card?: Card; covers?: boolean; issue?: string};
 
-export function CashSummary({view, prompt, draft, card}: Omit<PaymentProps, 'onChange'>) {
-  const {payment, short, cost} = paymentFor(view, prompt, draft, card);
+/** True when the payment summary needs two lines for each part. */
+export function useTallSummary() {
+  const {width, fontScale} = useWindowDimensions();
+  return width - 2 * layout.gutter < 200 * fontScale;
+}
+
+// Every line keeps its height whatever the amounts, so the counters above never move. Large text always gets
+// the room that its longest line needs.
+export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'>) {
+  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
   const paid = cost - short - cash;
+  const {fontScale} = useWindowDimensions();
+  const tall = useTallSummary();
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {paid > 0 && <Text style={s.link}>{paid} M€ from resources</Text>}
+      {(!!issue || methods.length > 0) && (
+        <Text style={[issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}], tall && {minHeight: 40 * fontScale}]}>
+          {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
+        </Text>
+      )}
       <Text
         style={s.name}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
-        Pay {cash} M€ · {balance - cash} M€ left
+        Pay {cash} M€{tall ? '\n' : ' · '}{balance - cash} M€ left
       </Text>
-      {short < 0 && <Text style={s.warning}>You will overpay by {-short} M€.</Text>}
     </View>
   );
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue}: PaymentProps) {
   const [open, setOpen] = React.useState(false);
   const trigger = useDetailFocus(open);
+  // The row that was just picked is out of reach under this panel, so focus starts here.
+  const focused = React.useRef(false);
+  React.useEffect(() => {
+    if (!covers || focused.current) return;
+    const frame = requestAnimationFrame(() => {
+      focused.current = true;
+      focusOn(trigger.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   return (
     <View style={s.card}>
@@ -164,7 +190,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned}: PaymentPr
           onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
         />
       ))}
-      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} />}
+      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
     </View>
   );
 }
@@ -173,6 +199,15 @@ function optionLabel(option: Prompt, view: PlayerView) {
   if (option.title === 'Skip removing plants') return 'Skip removal';
   const title = messageText(option.title, view) || option.buttonLabel;
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
+}
+
+export function ChosenAction({option, view, onChange}: {option: Prompt; view: PlayerView; onChange: () => void}) {
+  return (
+    <Pressable accessibilityRole="button" testID="choice.change" style={s.choice} onPress={onChange}>
+      <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
+      <Revision label="Change" />
+    </Pressable>
+  );
 }
 
 export default function PlayForm(props: Props) {
@@ -187,6 +222,7 @@ export default function PlayForm(props: Props) {
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
         pinned={props.pinned && prompt.type === 'or'}
+        mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
       />
@@ -199,15 +235,9 @@ export default function PlayForm(props: Props) {
         if (index !== undefined && options[index])
           return (
             <>
-              <Pressable
-                accessibilityRole="button"
-                testID="choice.change"
-                style={s.choice}
-                onPress={() => onChange({...draft, index: undefined})}
-              >
-                <Text style={[s.grow, s.name]}>{optionLabel(options[index], view)}</Text>
-                <Revision label="Change" />
-              </Pressable>
+              {!props.choicePinned && (
+                <ChosenAction option={options[index]} view={view} onChange={() => onChange({...draft, index: undefined})} />
+              )}
               {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
@@ -393,6 +423,7 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned}
+            mode={props.mapMode}
             onPick={(value) => onChange({value})}
           />
         );

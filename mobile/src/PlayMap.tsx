@@ -169,12 +169,32 @@ type Props = {
   allowed?: readonly string[];
   selected?: string;
   pinned?: boolean;
+  mode?: MapModeProps;
   onPick?: (id: string) => void;
 };
 
-export default function PlayMap({view, allowed, selected, onPick, pinned}: Props) {
+// The turn screen owns the mode, and may show the switch above its scrolling area.
+export type MapModeProps = {list: boolean; onChange: (list: boolean) => void; fixed?: boolean};
+
+export function MapMode({list, onChange}: MapModeProps) {
+  return (
+    <View style={[s.line, {gap: 8}]}>
+      {['Map', 'List'].map((label, i) => (
+        <Pressable key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
+          accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
+          style={[s.space, s.mode, list === !!i && s.focus]}>
+          <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
+          <Text style={[s.link, {color: list === !!i ? c.hot : c.muted}]}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export default function PlayMap({view, allowed, selected, onPick, pinned, mode}: Props) {
   const [width, setWidth] = useState(0);
-  const [list, setList] = useState(false);
+  const [ownList, setOwnList] = useState(false);
+  const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
   const [inspecting, setInspecting] = useState<string>();
   const focus = view.game.spaces.find((space) =>
@@ -221,18 +241,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
   }
   return (
     <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {legal && (
-        <View style={[s.line, {gap: 8}]}>
-          {['Map', 'List'].map((label, i) => (
-            <Pressable key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
-              accessibilityState={{selected: list === !!i}} onPress={() => setList(!!i)}
-              style={[s.space, s.mode, list === !!i && s.focus]}>
-              <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
-              <Text style={[s.link, {color: list === !!i ? c.hot : c.muted}]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      {legal && !fixed && <MapMode list={list} onChange={onChange} />}
       {list && legal ? (
         <>
           <Text style={s.body}>{legal.length} available · Choose a space</Text>

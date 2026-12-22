@@ -4,9 +4,14 @@ import type {Info, Vp} from './cards.ts';
 import {compactHeader, faceLayout, largeCard, layout, size, smallCard, type CardSize} from './design.ts';
 import {cardEffect} from './effects.ts';
 
+/** True when the screen is too narrow, at the player's text size, for side by side labels. */
+export function isCompact(width: number, fontScale: number) {
+  return Math.min(width, layout.maxWidth) / Math.max(fontScale, 1) < layout.compact;
+}
+
 export function cardWidths(width: number, fontScale: number) {
   const page = Math.min(width, layout.maxWidth);
-  const wide = page / Math.max(fontScale, 1) >= layout.compact;
+  const wide = !isCompact(width, fontScale);
   const columns = wide ? 3 : 2;
   const across = wide ? 2 : 1;
   const area = page - 2 * layout.gap;

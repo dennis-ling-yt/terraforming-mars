@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {CardDetails, CardRow} from './CardRow';
 import {byType, cardHeight, cardWidths, splitColumns, type BoardCard} from './cardGuide';
@@ -23,6 +23,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const {board, columns} = cardWidths(width, fontScale);
   const [open, setOpen] = useState<string>();
+  const left = useRef(false);
   if (!player.tableau.length) return;
   const first = cards.filter(item => opening(item.info.type));
   const played = cards.filter(item => !opening(item.info.type));
@@ -33,7 +34,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
   function draw({card, info, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={board}
       measurements={smallCard} form={opening(info.type) ? 'full' : 'column'}
-      detail={{open: card.name === open, show: () => setOpen(card.name)}} />;
+      detail={{open: card.name === open, show: () => setOpen(card.name), left}} />;
   }
   return (
     <View style={s.board}>
@@ -59,7 +60,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
         </>
       )}
       {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}
-        onClose={() => setOpen(undefined)} />}
+        left={left} onClose={() => setOpen(undefined)} />}
     </View>
   );
 }

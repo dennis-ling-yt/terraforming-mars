@@ -45,7 +45,7 @@ type Props = {
   shortcut?: {label: string; onPress: () => void};
 
   // Set when the parent draws the open card's details, so they survive the row moving.
-  detail?: {open: boolean; show: () => void};
+  detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
 function describe({card, owner, check, actionStatus, useAction, onPress, limit, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
@@ -105,29 +105,37 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
     condition, extra, context, label, quantity, rules, play, playIcon, hint};
 }
 
+export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
+  if (!element) return;
+  if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
+  else element.focus?.();
+}
+
 // After a modal closes, return focus to the same control if its row still exists.
-export function useDetailFocus(open: boolean) {
+// `left` is true when closing it also opened another screen.
+export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
   React.useEffect(() => {
     const closed = previous.current && !open;
     previous.current = open;
     if (!closed) return;
-    const frame = requestAnimationFrame(() => {
-      const element = trigger.current;
-      if (!element) return;
-      if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
-      else element.focus?.();
-    });
+    if (left?.current) {
+      left.current = false;
+      return;
+    }
+    const frame = requestAnimationFrame(() => focusOn(trigger.current));
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, left]);
   return trigger;
 }
 
 export function CardRow(props: Props) {
   const [shown, setShown] = useState(false);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
-  const trigger = useDetailFocus(open);
+  const own = React.useRef(false);
+  const left = props.detail?.left ?? own;
+  const trigger = useDetailFocus(open, left);
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
@@ -178,12 +186,13 @@ export function CardRow(props: Props) {
         </Pressable>
       )}
       {warnings && <View style={s.warnings}>{warnings}</View>}
-      {shown && <CardDetails {...props} onClose={() => setShown(false)} />}
+      {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
   );
 }
 
-export function CardDetails(props: Props & {onClose: () => void}) {
+// Sets `left` when its shortcut opens another screen, so focus stays there.
+export function CardDetails(props: Props & {onClose: () => void; left?: React.RefObject<boolean>}) {
   const insets = useSafeAreaInsets();
   const {width} = useWindowDimensions();
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
@@ -259,7 +268,11 @@ export function CardDetails(props: Props & {onClose: () => void}) {
           <View style={{paddingHorizontal: layout.gutter}}>
             {props.shortcut ? (
               <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
-                onPress={() => {close(); props.shortcut?.onPress();}} />
+                onPress={() => {
+                  if (props.left) props.left.current = true;
+                  close();
+                  props.shortcut?.onPress();
+                }} />
             ) : !onPress || unavailable ? (
               <Button label="Done" soft onPress={close} />
             ) : selected ? (
