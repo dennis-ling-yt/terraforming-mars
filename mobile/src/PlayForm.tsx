@@ -5,7 +5,7 @@ import {Revision} from './UI';
 import {CardList} from './CardList';
 import {storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {CardDetails, CardRow, focusOn, useDetailFocus} from './CardRow';
+import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
@@ -156,11 +156,10 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const focused = React.useRef(false);
   React.useEffect(() => {
     if (!covers || focused.current) return;
-    const frame = requestAnimationFrame(() => {
+    return moveFocus(() => {
       focused.current = true;
       focusOn(trigger.current);
     });
-    return () => cancelAnimationFrame(frame);
   }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   return (

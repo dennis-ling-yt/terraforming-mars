@@ -112,6 +112,15 @@ export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
   else element.focus?.();
 }
 
+// Moves focus once a closing sheet has faded, since iOS would take it back before then.
+// The latest call wins: a pick made in a sheet can open the payment, which asks after the card does.
+let moving: ReturnType<typeof setTimeout> | undefined;
+export function moveFocus(move: () => void) {
+  clearTimeout(moving);
+  const timer = moving = setTimeout(move, Platform.OS === 'ios' ? 600 : 16);
+  return () => clearTimeout(timer);
+}
+
 // After a modal closes, return focus to the same control if its row still exists.
 // `left` is true when closing it also opened another screen.
 export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
@@ -125,9 +134,7 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
       left.current = false;
       return;
     }
-    // iOS returns focus to the old view once the sheet has faded, even if the card has moved since.
-    const timer = setTimeout(() => focusOn(trigger.current), Platform.OS === 'ios' ? 600 : 16);
-    return () => clearTimeout(timer);
+    return moveFocus(() => focusOn(trigger.current));
   }, [open, left]);
   return trigger;
 }

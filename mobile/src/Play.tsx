@@ -334,7 +334,7 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
   );
 }
 
-function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update}: Props & {
+function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove}: Props & {
   refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft, visited = [step]} = turn;
@@ -370,13 +370,14 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   const chosenCard = useRef<React.ComponentRef<typeof Pressable>>(null);
   const room = useRef(0);
   const resized = (next: number) => {
-    const shrunk = next < room.current;
+    const before = room.current;
     room.current = next;
-    if (!shrunk || !origin.current) return;
+    if (next >= before || !origin.current) return;
     chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
       const top = y + layout.gutter - layout.gap;
       const bottom = top + height + layout.tap + 2 * layout.gap;
-      if (bottom > offset.current + next) scroller.current?.scrollTo({y: Math.min(top, bottom - next), animated: false});
+      const seen = top < offset.current + before && bottom > offset.current;
+      if (seen && bottom > offset.current + next) scroller.current?.scrollTo({y: Math.min(top, bottom - next), animated: false});
     });
   };
   const {height, fontScale} = useWindowDimensions();
@@ -390,6 +391,8 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
   const expandedPayment = paying && height / fontScale < 900;
+  // Without a card to name, the payment needs the decision's own title.
+  const titledPayment = expandedPayment && !project;
   // Very large text leaves no room for both, so the summary scrolls with the counters.
   const tallSummary = useTallSummary();
   const summaryInside = expandedPayment && tallSummary;
@@ -440,14 +443,23 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const announced = useRef(false);
+  const unconfirmed = !!confirmMove;
   React.useEffect(() => {
-    if (Platform.OS !== 'ios' || !active || swapped || announced.current) return;
+    if (unconfirmed) announced.current = false;
+    if (Platform.OS !== 'ios' || !active || swapped && !titledPayment || announced.current) return;
     const frame = requestAnimationFrame(() => {
       announced.current = true;
       if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, swapped]);
+  }, [active, swapped, titledPayment, unconfirmed]);
+  const question = (
+    <>
+      {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+      <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
+        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+    </>
+  );
   return (
     <>
       {!short && header}
@@ -477,9 +489,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
                 </View>
               ) : (
                 <>
-                  {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-                  <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
-                    accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+                  {!titledPayment && question}
                   {recap && (
                     <View style={payable && s.hidden}>
                       <Recap recap={recap} onActivity={onActivity} />
@@ -497,6 +507,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           </ScrollView>
         </Layer>
         {expandedPayment && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
+          {titledPayment && question}
           <Payment {...choice} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
         {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>

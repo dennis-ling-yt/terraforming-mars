@@ -4,23 +4,25 @@ import {createRequire, registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import React, {act} from 'react';
 import ts from 'typescript';
+import type {PlayerView} from '../src/game.ts';
 
 // Draw the actual cards, with native controls replaced by plain elements.
 const require = createRequire(import.meta.url);
 const {JSDOM} = require('jsdom');
 const {window} = new JSDOM('<main></main>');
 const screen = {width: 440, height: 956, fontScale: 1};
-Object.assign(globalThis, {window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true, screen, react: React});
+Object.assign(globalThis, {window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true, screen, react: React, require: String,
+  requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 const {createRoot} = require('react-dom/client');
 const element = `
   const element = kind => ({children, testID, onPress, source, ...p}) => react.createElement(kind,
-    {'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
+    {'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], 'aria-hidden': p['aria-hidden'], onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
 `;
 const mocks: Record<string, string> = {
   'react-native': element + `
     export const View = element('div'), ScrollView = View, Modal = View, Text = element('span'), Image = element('i'),
-      Pressable = element('button'), TextInput = element('b'), Switch = TextInput;
-    export const Platform = {OS: 'ios'}, AccessibilityInfo = {sendAccessibilityEvent() {}},
+      Pressable = element('button'), TextInput = element('b'), Switch = TextInput, RefreshControl = TextInput, ActivityIndicator = TextInput;
+    export const Platform = {OS: 'ios'}, AccessibilityInfo = {sendAccessibilityEvent() {}}, Keyboard = {dismiss() {}},
       StyleSheet = {create: styles => styles}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 0, bottom: 0})',
@@ -47,6 +49,7 @@ const hooks = registerHooks({
 });
 const {CardRow} = await import('../src/CardRow.tsx');
 const {CardRows} = await import('../src/CardList.tsx');
+const {default: Play} = await import('../src/Play.tsx');
 test.after(() => hooks.deregister());
 
 async function draw(t: TestContext, node: React.ReactNode) {
@@ -58,6 +61,11 @@ async function draw(t: TestContext, node: React.ReactNode) {
     art: () => Array.from(main.querySelectorAll('[data-art]'), (e: Element) => e.getAttribute('data-art')),
     ids: () => Array.from(main.querySelectorAll('[data-testid]'), (e: Element) => e.getAttribute('data-testid')),
     text: () => main.textContent as string,
+    shown: () => {
+      const copy = main.cloneNode(true);
+      copy.querySelectorAll('[aria-hidden=true]').forEach((e: Element) => e.remove());
+      return copy.textContent as string;
+    },
     tap: (query: string) => act(() => main.querySelector(query).click()),
   };
 }
@@ -104,5 +112,23 @@ for (const run of [
     }));
     const order = ids().filter(id => id === 'payment' || id?.startsWith('details.'));
     assert.equal(order.indexOf('payment'), run.expected);
+  });
+}
+
+for (const height of [667, 844, 956]) {
+  test('a payment with no card says what it is for at height ' + height, async t => {
+    screen.height = height;
+    t.after(() => { screen.height = 956; });
+    const player = {name: 'You', color: 'red', megacredits: 10, heat: 5, tableau: [], tags: {}, victoryPointsBreakdown: {total: 20}};
+    const {shown} = await draw(t, React.createElement(Play, {
+      view: {
+        color: 'red', cardsInHand: [], dealtProjectCards: [], preludeCardsInHand: [], thisPlayer: player, players: [player],
+        game: {generation: 2, gameOptions: {}, temperature: -30, oxygenLevel: 0, oceans: 0, spaces: [], milestones: [], awards: []},
+        waitingFor: {type: 'payment', title: 'Select how to pay for milestone', buttonLabel: 'Pay', amount: 8, paymentOptions: {heat: true}},
+      } as unknown as PlayerView,
+      onSubmit() {}, onRefresh: async () => {}, onBack() {}, onMenu() {}, onActivity() {}, save() {},
+    } as unknown as React.ComponentProps<typeof Play>));
+    assert.equal(shown().split('Select how to pay for milestone').length, 2);
+    assert.match(shown(), /Pay 8 M€/);
   });
 }
