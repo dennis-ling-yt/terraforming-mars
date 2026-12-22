@@ -16,9 +16,9 @@ type Props = {view: PlayerView; cards: Card[]} & (
 );
 
 export function CardList(props: Props) {
-  const {view, cards, mode} = props;
+  const {cards, mode} = props;
   if (!cards.length && mode !== 'picker') return null;
-  return <List key={JSON.stringify([view.requestId, mode, cards.map(c => c.name)])} {...props} />;
+  return <List key={JSON.stringify([mode, cards.map(c => c.name)])} {...props} />;
 }
 
 function List(props: Props) {

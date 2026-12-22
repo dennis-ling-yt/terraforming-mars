@@ -24,13 +24,17 @@ export class PressGuard {
   }
 }
 
+// Shared by the submit button and the card details, whose buttons sit over it. Kept across
+// decisions: an accepted move can show the next one under the same tap.
+export const pressGuard = new PressGuard();
+
 // Private selections live only in this signed-in app session. Reopening a table
 // must load a fresh server view before it can match a saved selection.
 export class SessionDrafts {
   private entries = new Map<string, {key: string; value: TurnDraft}>();
 
   private key(view: PlayerView) {
-    return JSON.stringify([view.thisPlayer.name, view.color, view.requestId, decisionKey(view)]);
+    return JSON.stringify([view.thisPlayer.name, decisionKey(view)]);
   }
 
   save(table: string, view: PlayerView, value: TurnDraft) {

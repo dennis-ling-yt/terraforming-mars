@@ -158,7 +158,10 @@ function face(card) {
 // Read the printed rows independently so a lost sign, row break or badge fails generation.
 const mark = (i, n, anyPlayer, tag, x, no) =>
   [i, x !== undefined ? '=' + x : n ?? 1, anyPlayer ? 'any' : '', tag ?? '', no ? 'no' : ''].join('|');
-const blank = (n) => !keep(n);
+
+// Repeats the rule in `keptText`, so a word that rule drops by mistake is still reported as lost.
+const blank = (n) => isSpace(n) || (n.is === 'item' && (n.type === 'text' || n.type === 'plate') &&
+  !n.isPlate && n.size !== 'M' && (n.size !== 'S' || !!n.inParens || n.text.trim().length > 30));
 
 function printedBox(node) {
   const m = [], p = [];
@@ -262,6 +265,8 @@ function lost(card, f) {
   return undefined;
 }
 
+// Reads the advance width of each character from the font.
+//
 // Prototype uses a format 4 cmap. Each segment maps character codes by delta or glyph index.
 function fontAdvances(font) {
   const u16 = (offset) => font.readUInt16BE(offset);

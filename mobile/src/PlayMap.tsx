@@ -272,7 +272,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
             </Pressable>
           </View>
           {size > 3 && (
-            <ScrollView key={String(zoom)} horizontal scrollEnabled={zoom} contentContainerStyle={s.map}>
+            <ScrollView key={String(zoom)} horizontal scrollsToTop={false} scrollEnabled={zoom} contentContainerStyle={s.map}>
               {rows.map((row, i) => (
                 <View key={i} style={s.line}>
                   {row.map(cell)}

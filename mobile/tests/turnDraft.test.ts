@@ -10,13 +10,12 @@ const view = {
 } as unknown as PlayerView;
 const value = {step: 1, draft: {children: {0: {cards: ['Loan']}}}};
 
-test('restore only the same account, seat, table, request and opening terms', () => {
+test('restore only the same account, seat, table and opening terms', () => {
   const store = new SessionDrafts();
   store.save('mars', view, value);
   assert.equal(store.restore('venus', view), undefined);
   assert.deepEqual(store.restore('mars', structuredClone(view)), value);
   for (const next of [
-    {...view, requestId: 'turn-2'},
     {...view, color: 'yellow'},
     {...view, thisPlayer: {...view.thisPlayer, name: 'Ben'}},
     {...view, thisPlayer: {...view.thisPlayer, cardCost: 2}},
@@ -28,6 +27,15 @@ test('restore only the same account, seat, table, request and opening terms', ()
     assert.equal(store.restore('mars', next), undefined);
     assert.equal(store.restore('mars', view), undefined);
   }
+});
+
+test('opening picks survive a new request for the same cards, and other picks do not', () => {
+  const store = new SessionDrafts();
+  store.save('mars', view, value);
+  assert.deepEqual(store.restore('mars', {...view, requestId: 'turn-2'}), value);
+  const paying = {...view, waitingFor: {...view.waitingFor!, type: 'projectCard'}};
+  store.save('mars', paying, value);
+  assert.equal(store.restore('mars', {...paying, requestId: 'turn-2'}), undefined);
 });
 
 test('a pending payment survives lobby navigation and is cleared on sign-out', () => {

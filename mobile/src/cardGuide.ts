@@ -90,7 +90,11 @@ export function faceScale(fontScale: number) {
   return Math.min(faceLayout.maxScale, Math.max(fontScale, 1));
 }
 
-/* Header sizes for a card. Small cards with a requirement and two or more tags need the tighter step. */
+/*
+ * Header sizes for a card.
+ *
+ * Small cards with a requirement and two or more tags need the tighter step.
+ */
 export function headerSize(info: Info, measurements: CardSize) {
   return measurements === smallCard && info.face?.req && info.tags.length >= 2 ? compactHeader : measurements;
 }

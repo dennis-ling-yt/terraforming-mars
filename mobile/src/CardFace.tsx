@@ -167,7 +167,8 @@ function Points({vp, measurements}: {vp: Vp; measurements: CardSize}) {
 }
 
 type Props = {
-  card: Card;
+  resources?: Card['resources'];
+  bonus?: Card['bonusResource'];
   info: Info;
   name: string;
   cost?: number;
@@ -180,7 +181,7 @@ type Props = {
 };
 
 // A full board holds up to 60 of these, and any change on the Turn tab reaches them.
-export const CardFace = React.memo(function CardFace({card, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
+export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
@@ -191,7 +192,7 @@ export const CardFace = React.memo(function CardFace({card, info, name, cost, wi
   const {fx, prod, out, vp} = info.face ?? {};
   const effects = full || info.type === 'active' ? fx : undefined;
   const caption = full || (info.type === 'active' && !effects?.length);
-  const bottom = (full && (prod || out?.length)) || card.resources || card.bonusResource?.length ||
+  const bottom = (full && (prod || out?.length)) || resources || bonus?.length ||
     actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -213,12 +214,12 @@ export const CardFace = React.memo(function CardFace({card, info, name, cost, wi
         {full && out && <View style={s.outputs}>
           {out.map((row, i) => <Pieces key={i} icons={row} width={icon} style={s.output} />)}
         </View>}
-        {!!card.resources && <View style={s.stored}>
-          <Text allowFontScaling={false} style={[display, {fontSize: size.small}]}>{card.resources}</Text>
+        {!!resources && <View style={s.stored}>
+          <Text allowFontScaling={false} style={[display, {fontSize: size.small}]}>{resources}</Text>
           <BoardIcon name={'res-' + (info.resourceType?.toLowerCase() ?? 'resource')} size={size.body} />
         </View>}
-        {!!card.bonusResource?.length && <ProductionBox width={icon}
-          box={{m: [], p: [card.bonusResource.map(i => ({i}))]}} />}
+        {!!bonus?.length && <ProductionBox width={icon}
+          box={{m: [], p: [bonus.map(i => ({i}))]}} />}
         {actionStatus && <Text allowFontScaling={false}
           style={[s.status, actionStatus === 'Action ready' && {backgroundColor: c.ready}]}>
           {actionStatus === 'Action ready' ? 'Ready' : 'Used'}
@@ -269,7 +270,8 @@ const s = StyleSheet.create({
   bottom: {...row, flexWrap: 'wrap', gap: face.rowGap},
   production: {padding: 2, backgroundColor: c.production, borderColor: c.pointsEdge, borderRadius: face.radius,
     borderWidth: 1, gap: face.pieceGap, alignItems: 'flex-start'},
-  outputs: {flexGrow: 1, flexShrink: 1, gap: face.pieceGap},
+  // Without a limit here iOS starts this at no width, never moves it to its own line, and cuts off the last icon.
+  outputs: {flexGrow: 1, maxWidth: '100%', gap: face.pieceGap},
   points: {...row, marginLeft: 'auto', justifyContent: 'center', borderWidth: 1, paddingHorizontal: 3,
     borderColor: c.pointsEdge, borderRadius: layout.radius * 2, gap: 1},
   stored: {...row, gap: 2, paddingHorizontal: 4, minHeight: smallCard.icon, borderRadius: layout.small, backgroundColor: c.panel},

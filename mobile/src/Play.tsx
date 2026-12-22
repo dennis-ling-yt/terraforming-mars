@@ -4,7 +4,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
-import {PressGuard, type TurnDraft} from './turnDraft';
+import {pressGuard, type TurnDraft} from './turnDraft';
+import {ChosenCard} from './CardRow';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting} from './Players';
@@ -175,7 +176,7 @@ function OpeningHeader({panel, setPanel, fixed, ...props}: StepsProps & {
     <View style={fixed ? s.pinned : s.section}>
       {compact ? (
         <Pressable accessibilityRole="button" testID="steps.toggle" accessibilityState={{expanded: panel === 'steps'}}
-          onPress={() => toggle('steps')} style={[s.row, {minHeight: 44}]}>
+          onPress={() => toggle('steps')} style={[s.row, {minHeight: layout.tap}]}>
           <Text style={[s.mint, s.grow]}>Step {step + 1} of {count + 1} · {stageName(step, count)}</Text>
           <Ionicons name={panel === 'steps' ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
         </Pressable>
@@ -308,7 +309,7 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
   return (
-    <View collapsable={false} style={[s.layer, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+    <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
       {children}
     </View>
   );
@@ -332,9 +333,6 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
     </>
   );
 }
-
-// Kept across decisions: an accepted move can show the next one under the same tap.
-const submitGuard = new PressGuard();
 
 function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update}: Props & {
   refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
@@ -363,7 +361,22 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   const toForm = () => {
     if (!origin.current) return;
     form.current?.measureLayout(origin.current, (_, y) => {
-      if (offset.current > y) scroller.current?.scrollTo({y, animated: false});
+      if (offset.current <= y) return;
+      offset.current = y;
+      scroller.current?.scrollTo({y, animated: false});
+    });
+  };
+  // The payment takes room from the list, which must not hide the card just chosen.
+  const chosenCard = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const room = useRef(0);
+  const resized = (next: number) => {
+    const shrunk = next < room.current;
+    room.current = next;
+    if (!shrunk || !origin.current) return;
+    chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
+      const top = y + layout.gutter - layout.gap;
+      const bottom = top + height + layout.tap + 2 * layout.gap;
+      if (bottom > offset.current + next) scroller.current?.scrollTo({y: Math.min(top, bottom - next), animated: false});
     });
   };
   const {height, fontScale} = useWindowDimensions();
@@ -376,7 +389,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   const tight = height / fontScale < 780;
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
-  const expandedPayment = paying && tight;
+  const expandedPayment = paying && height / fontScale < 900;
   // Very large text leaves no room for both, so the summary scrolls with the counters.
   const tallSummary = useTallSummary();
   const summaryInside = expandedPayment && tallSummary;
@@ -445,6 +458,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
       <View style={s.grow}>
         <Layer hidden={swapped}>
           <ScrollView key={step} ref={scroller} refreshControl={refresh('turn' + step)} scrollsToTop={active && !swapped} contentContainerStyle={s.content}
+            onLayout={e => resized(e.nativeEvent.layout.height)}
             onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
             <View ref={origin} collapsable={false} style={s.section}>
               {short && header}
@@ -472,18 +486,20 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
                     </View>
                   )}
                   <View ref={form} collapsable={false}>
-                    <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                      choicePinned={!!chosen} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                    <ChosenCard value={chosenCard}>
+                      <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                        choicePinned={!!chosen} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                    </ChosenCard>
                   </View>
                 </>
               )}
             </View>
           </ScrollView>
         </Layer>
-        {expandedPayment && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={s.layer} contentContainerStyle={s.content}>
+        {expandedPayment && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
           <Payment {...choice} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
-        {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} scrollsToTop={active} style={s.layer} contentContainerStyle={s.content}>
+        {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
           {panelContent}
         </ScrollView>}
       </View>
@@ -537,7 +553,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           disabled={disabled}
           onPress={e => {
             // A double tap must not also answer the step or decision it opens.
-            if (!submitGuard.accept(e.nativeEvent.timestamp)) return;
+            if (!pressGuard.accept(e.nativeEvent.timestamp)) return;
             if (progress) setStep(step + 1);
             else if (result.response) onSubmit(result.response, title);
           }}
@@ -618,12 +634,16 @@ export default function Play(props: Props) {
         {mounted.map(i => (
           <Layer key={i} hidden={tab !== i}>
             {i === 0 && view.waitingFor ? (
-              props.confirmMove ? <Unconfirmed {...props} refresh={refresh} active={tab === i} />
-                : <Turn {...props} refresh={refresh} active={tab === i} prompt={view.waitingFor} turn={turn} update={update} />
+              <>
+                <Layer hidden={!!props.confirmMove}>
+                  <Turn {...props} refresh={refresh} active={tab === i && !props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />
+                </Layer>
+                {props.confirmMove && <Unconfirmed {...props} refresh={refresh} active={tab === i} />}
+              </>
             ) : (
               <>
-                {/* Mars starts with a title, not a control, and its whole map must fit on one screen. */}
                 {i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                  // Mars starts with a title, not a control, and its whole map must fit on one screen.
                   <ScrollView refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -647,7 +667,6 @@ const s = StyleSheet.create({
   screen: {flex: 1},
   grow: {flex: 1},
   hidden: {display: 'none'},
-  layer: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0},
   // A browser would still let the Tab key reach a transparent button.
   offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},

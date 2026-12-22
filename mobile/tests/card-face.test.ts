@@ -106,6 +106,15 @@ test('faces contain only printable fields, known symbols and short labels', () =
   ]));
 });
 
+for (const [name, word] of [
+  ['Vitor', 'VP'],
+  ['Vitor', 'Award'],
+  ['Valley Trust', 'Prelude'],
+  ['Ecology Experts', 'Ignore global requirements'],
+]) {
+  test(name + ' prints the word ' + word, () => assert.ok(JSON.stringify(cards[name].face).includes(JSON.stringify({t: word}))));
+}
+
 test('every board image, backdrop and font ships with a literal require', () => {
   type Asset = {file: string; sources: string[]; size?: number};
   const {art}: {art: Record<string, 'drawn in code' | Asset>} = load('../scripts/board-art.cjs');

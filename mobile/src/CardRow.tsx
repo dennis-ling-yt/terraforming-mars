@@ -8,6 +8,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
+import {pressGuard} from './turnDraft';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {c, layout, type, tags, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
@@ -124,11 +125,15 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
       left.current = false;
       return;
     }
-    const frame = requestAnimationFrame(() => focusOn(trigger.current));
-    return () => cancelAnimationFrame(frame);
+    // iOS returns focus to the old view once the sheet has faded, even if the card has moved since.
+    const timer = setTimeout(() => focusOn(trigger.current), Platform.OS === 'ios' ? 600 : 16);
+    return () => clearTimeout(timer);
   }, [open, left]);
   return trigger;
 }
+
+// Holds the chosen card's drawing, so the turn screen can keep it in sight.
+export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof Pressable> | null> | undefined>(undefined);
 
 export function CardRow(props: Props) {
   const [shown, setShown] = useState(false);
@@ -136,6 +141,15 @@ export function CardRow(props: Props) {
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
+  const chosen = React.useContext(ChosenCard);
+  React.useLayoutEffect(() => {
+    if (!chosen || !props.selected) return;
+    const drawing = trigger.current;
+    chosen.current = drawing;
+    return () => {
+      if (chosen.current === drawing) chosen.current = null;
+    };
+  }, [chosen, props.selected, trigger]);
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
@@ -144,7 +158,7 @@ export function CardRow(props: Props) {
 
   // In a picker only the chosen cards are filled, so they stand out from cards that are merely playable.
   const filled = onPress ? selected : ready;
-  const strip = status && !(selected && ready) && (
+  const strip = status && (
     <View style={s.status}>
       {check && <Ionicons testID="card.playStatus" name={check.playable ? 'checkmark-circle' : 'ban'}
         size={size.head} color={filled ? c.white : ready ? c.ready : c.blocker} />}
@@ -162,7 +176,7 @@ export function CardRow(props: Props) {
         onPress={show}
         style={({pressed}) => [s.main, pressed && s.pressed]}
       >
-        <CardFace card={card} info={info} name={name} cost={price} effect={effect} measurements={measurements} form={form}
+        <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price} effect={effect} measurements={measurements} form={form}
           width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
         {!onPress && !played && !!strip && <View style={[s.strip, filled && s.filled]}>{strip}</View>}
       </Pressable>
@@ -185,7 +199,7 @@ export function CardRow(props: Props) {
           </View>
         </Pressable>
       )}
-      {warnings && <View style={s.warnings}>{warnings}</View>}
+      {warnings && <Pressable accessible={false} tabIndex={-1} onPress={show} style={s.warnings}>{warnings}</Pressable>}
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
   );
@@ -196,7 +210,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const insets = useSafeAreaInsets();
   const {width} = useWindowDimensions();
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
-  const {card, selected, warnings, limit, onPress, onClose: close} = props;
+  const {card, selected, warnings, limit, onPress} = props;
   const {name, info, price, kind, unavailable, effect, description, badge, amount, condition,
     context, quantity, rules, play, playIcon, hint} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
   const priceLabel = amount && (
@@ -205,6 +219,11 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {amount}
     </View>
   );
+  function close() {
+    // The second tap of a double tap would land on the button under this sheet.
+    pressGuard.accept();
+    props.onClose();
+  }
   function choose() {
     close();
     onPress?.();
@@ -219,7 +238,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
           </View>
           <ScrollView bounces={false} contentContainerStyle={{paddingBottom: 18}}>
             <LinearGradient colors={plate.body} style={[s.box, {width: cardWidth, alignSelf: 'center'}]}>
-              <CardFace card={card} info={info} name={name} cost={price} effect={effect} measurements={largeCard} form="full"
+              <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price} effect={effect} measurements={largeCard} form="full"
                 width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
             </LinearGradient>
             <View style={s.detail}>
