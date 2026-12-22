@@ -35,7 +35,7 @@ export const actionEffects: Record<string, string> = {
   'Martian Rails': '1 energy → 1 M€ per Mars city',
   'Mining Expedition': '+1% O₂ · Gain 2 steel · Remove up to 2 plants',
   'Nitrite Reducing Bacteria': 'Spend 3 microbes for 1 TR',
-  'Nitrogen-Rich Asteroid': '+2 TR and +2°C',
+  'Nitrogen-Rich Asteroid': '+2 TR and +2°C · +1 plant production, +4 with 3 plant tags',
   'Optimal Aerobraking': '3 M€ + 3 heat per space event',
   'Ore Processor': '4 energy → +1% O₂, 1 titanium',
   'Permafrost Extraction': 'Place 1 ocean',
