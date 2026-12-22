@@ -126,7 +126,7 @@ const s = StyleSheet.create({
   scales: {paddingHorizontal: inset, paddingVertical: 9, gap: 7},
   heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 6, rowGap: 2},
   status: {...type.small, letterSpacing: -0.2, color: c.body},
-  value: {fontSize: 15, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
+  value: {fontSize: type.body.fontSize, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
   next: {...type.small, letterSpacing: -0.2, color: c.gold, fontWeight: '600'},
   track: {flexDirection: 'row', paddingTop: 23},
   bulbRoom: {paddingBottom: bulbDrop},
@@ -145,16 +145,16 @@ const s = StyleSheet.create({
   bulbOutline: {top: -bulbDrop, bottom: -bulbDrop, borderRadius: bulbSize / 2},
   // Wider than the cell so that native text layout never wraps or clips a number.
   numberArea: {position: 'absolute', top: 0, bottom: 0, left: -20, right: -20, alignItems: 'center', justifyContent: 'center'},
-  number: {fontSize: 10, lineHeight: 13, fontWeight: '700', letterSpacing: -0.3, color: c.white, fontVariant: ['tabular-nums']},
+  number: {fontSize: type.label.fontSize, lineHeight: 13, fontWeight: '700', letterSpacing: -0.3, color: c.white, fontVariant: ['tabular-nums']},
   tokenArea: {position: 'absolute', bottom: barHeight, left: -20, right: -20, alignItems: 'center'},
   token: {
     height: 19, minWidth: 20, paddingHorizontal: 1, borderRadius: 4, borderWidth: 1.5, borderColor: c.muted,
-    backgroundColor: '#5a3322', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.production, alignItems: 'center', justifyContent: 'center',
   },
   stem: {width: 1, height: 3, backgroundColor: c.muted},
   dim: {opacity: 0.7},
   // Wraps below the heading when the places would get too small.
   oceans: {flexDirection: 'row', gap: 4, flexGrow: 1, flexBasis: 212, marginVertical: 1},
-  ocean: {flex: 1, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: '#1c79b8', alignItems: 'center', justifyContent: 'center'},
-  placed: {backgroundColor: '#1c79b8'},
+  ocean: {flex: 1, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: c.ocean, alignItems: 'center', justifyContent: 'center'},
+  placed: {backgroundColor: c.ocean},
 });

@@ -1,14 +1,15 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
 import {cardEffect, standardDescriptions} from './effects';
-import {artwork} from './artwork';
+import {LinearGradient} from 'expo-linear-gradient';
+import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {playLabels, storedAmount} from './cardGuide';
-import {c, layout, type, tags, kinds, resources} from './design';
+import {c, layout, type, tags, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
 import {GameIcon} from './GameIcon';
 
@@ -38,6 +39,10 @@ export function Tags({names, full = false}: {names: string[]; full?: boolean}) {
 }
 type Props = {
   card: Card;
+  width?: number;
+  form?: 'full' | 'column';
+  measurements?: CardSize;
+  played?: boolean;
   selected?: boolean;
   owner?: string;
   onPress?: () => void;
@@ -48,7 +53,7 @@ type Props = {
   useAction?: boolean;
   shortcut?: {label: string; onPress: () => void};
 };
-function describe({card, owner, check, actionStatus, useAction, onPress, limit}: Props) {
+function describe({card, owner, check, actionStatus, useAction, onPress, limit, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
   const info = cardInfo(card.name);
   const rules = actionRules(card.name);
@@ -74,17 +79,15 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit}:
       <Text style={[type.small, s.statusText, positive && {color: c.mint}, locked && {color: c.warning}]}>{status}</Text>
     </View>
   ) : null;
-  const image = Object.hasOwn(artwork, card.name) ? artwork[card.name] : artwork['Mars Table'];
   const price =
     kind === 'corporation'
       ? info.startingMegaCredits
       : kind === 'prelude'
         ? undefined
-        : (card.calculatedCost ?? info.cost);
+        : (played ? info.cost ?? card.calculatedCost : card.calculatedCost ?? info.cost);
   const description = info.description || standard;
-  const badge = <Text style={[s.kind, {color: kinds[kind] ?? c.muted}]}>{kind}</Text>;
+  const badge = <Text style={type.label}>{kind}</Text>;
   const amount = price === undefined ? null : <Text style={s.price}>{price} M€</Text>;
-  const stock = !!card.resources && <Text style={s.stock}>◆ {card.resources}</Text>;
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
@@ -103,7 +106,7 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit}:
   ]
     .filter(Boolean)
     .join(', ');
-  return {name, info, effect, kind, locked, unavailable, image, description, badge, amount, stock,
+  return {name, info, effect, kind, locked, unavailable, status, description, badge, amount,
     condition, extra, context, label, quantity, rules, play, playIcon, hint};
 }
 
@@ -129,90 +132,70 @@ export function useDetailFocus(open: boolean) {
 export function CardRow(props: Props) {
   const [open, setOpen] = useState(false);
   const trigger = useDetailFocus(open);
-  const {card, onPress, selected, warnings, useAction} = props;
-  const {name, info, effect, locked, unavailable, image, badge, amount, stock,
-    condition, extra, context, label, hint, playIcon} = describe(props);
-  return (
-    <View style={[s.box, selected && s.selected]}>
-      <View style={s.row}>
-        <Pressable
-          accessibilityRole="button"
-          ref={trigger}
-          testID={`details.${card.name}`}
-          accessibilityLabel={'Details for ' + label}
-          onPress={() => setOpen(true)}
-          style={({pressed}) => [s.main, pressed && s.pressed]}
-        >
-          <Image accessible={false} source={image} resizeMode="cover" style={s.thumbnail} />
-          <View style={s.copy}>
-            <View style={[s.summary, !onPress && s.withArrow]}>
-              <View style={s.meta}>
-                {badge}
-                {stock}
-              </View>
-              <Text style={type.strong}>{name}</Text>
-              {context}
-              {(!!info.tags.length || (!useAction && (!!amount || !!condition))) && (
-                <View style={s.meta}>
-                  {!useAction && amount}
-                  <Tags names={info.tags} />
-                  {!useAction && !!condition && <Ionicons name="alert-circle-outline" color={c.warning} size={16} />}
-                </View>
-              )}
-            </View>
-            {hint}
-            {!!effect && (
-              <Text testID="card-effect" style={s.effect}>
-                {effect.split(' · ').map((part, i) => (
-                  <React.Fragment key={i}>
-                    {i > 0 && <Text style={s.divider}>{' │\u00a0'}</Text>}
-                    {part}
-                  </React.Fragment>
-                ))}
-              </Text>
-            )}
-          </View>
-          {!onPress && (
-            <View style={[s.arrow, !!playIcon && {top: 28}]}>
-              <Ionicons name="chevron-forward" size={18} color={c.muted} />
-            </View>
-          )}
-        </Pressable>
-        {onPress && (
-          <Pressable
-            testID={`select.${card.name}`}
-            accessibilityRole="checkbox"
-            aria-checked={!!selected}
-            accessibilityLabel={(selected ? 'Undo ' : 'Select ') + name + (extra ? ', ' + extra : '') + (locked ? ', locked' : props.limit ? ', selection full' : '')}
-            accessibilityState={{disabled: unavailable, checked: !!selected}}
-            disabled={unavailable}
-            onPress={onPress}
-            style={({pressed}) => [s.check, !!playIcon && s.checkWithStatus, pressed && s.pressed]}
-          >
-            {!(locked && playIcon) && <Ionicons
-              name={locked ? 'lock-closed' : selected ? 'checkmark-circle' : 'ellipse-outline'}
-              size={26}
-              color={selected ? c.mint : locked ? c.warning : c.muted}
-            />}
-            {!unavailable && <Text style={[type.small, selected && {color: c.revision, fontWeight: '600'}]}>{selected ? 'Undo' : 'Pick'}</Text>}
-          </Pressable>
-        )}
-        {!!playIcon && (
-          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-            aria-hidden style={s.corner}>{playIcon}</View>
-        )}
-      </View>
-      {warnings}
-      {open && <CardDetails {...props} onClose={() => setOpen(false)} />}
+  const {width: windowWidth} = useWindowDimensions();
+  const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
+    width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
+  const {name, info, effect, locked, unavailable, status, extra, label} = describe(props);
+  const ready = check?.playable || props.actionStatus === 'Action ready';
+
+  // In a picker only the chosen cards are filled, so they stand out from cards that are merely playable.
+  const filled = onPress ? selected : ready;
+  const strip = status && !(selected && ready) && (
+    <View style={s.status}>
+      {check && <Ionicons testID="card.playStatus" name={check.playable ? 'checkmark-circle' : 'ban'}
+        size={size.head} color={filled ? c.white : ready ? c.ready : c.blocker} />}
+      <Text testID={check && !check.playable ? 'card.blocker' : undefined}
+        style={[s.stripText, ready && {color: c.ready}, filled && s.positive]}>{status}</Text>
     </View>
+  );
+  return (
+    <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
+      <Pressable
+        accessibilityRole="button"
+        ref={trigger}
+        testID={`details.${card.name}`}
+        accessibilityLabel={'Details for ' + label}
+        onPress={() => setOpen(true)}
+        style={({pressed}) => [s.main, pressed && s.pressed]}
+      >
+        <CardFace card={card} info={info} effect={effect} measurements={measurements} form={form}
+          width={width} owner={owner} played={played} actionStatus={played ? props.actionStatus : undefined} />
+        {!onPress && !played && !!strip && <View style={[s.strip, filled && s.filled]}>{strip}</View>}
+      </Pressable>
+      {onPress && (
+        <Pressable
+          testID={`select.${card.name}`}
+          accessibilityRole="checkbox"
+          aria-checked={!!selected}
+          accessibilityLabel={(selected ? 'Undo ' : 'Select ') + name + (extra ? ', ' + extra : '') + (locked ? ', locked' : props.limit ? ', selection full' : '')}
+          accessibilityState={{disabled: unavailable, checked: !!selected}}
+          disabled={unavailable}
+          onPress={onPress}
+          style={({pressed}) => [s.strip, filled && s.filled, pressed && s.pressed]}
+        >
+          {strip}
+          <View style={s.check}>
+            <Ionicons name={locked ? 'lock-closed' : selected ? 'checkmark-circle' : 'ellipse-outline'}
+              size={size.heading} color={filled ? c.white : c.ink} />
+            {!unavailable && <Text style={[s.pick, filled && s.positive]}>{selected ? 'Undo' : 'Pick'}</Text>}
+          </View>
+        </Pressable>
+      )}
+      {warnings && <Pressable accessible={false} focusable={false} onPress={() => setOpen(true)} style={s.warnings}>
+        {warnings}
+      </Pressable>}
+      {open && <CardDetails {...props} onClose={() => setOpen(false)} />}
+    </LinearGradient>
   );
 }
 
 export function CardDetails(props: Props & {onClose: () => void}) {
   const insets = useSafeAreaInsets();
+  const {width} = useWindowDimensions();
+  const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
   const {card, selected, warnings, limit, onPress, onClose: close} = props;
-  const {name, info, kind, unavailable, image, description, badge, amount, condition,
-    context, quantity, rules, play, playIcon, hint} = describe({...props, check: props.check ?? card.playCheck});
+  const {name, info, kind, unavailable, effect, description, badge, amount, condition,
+    context, quantity, rules, play, playIcon, hint} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
   const priceLabel = amount && (
     <View style={s.meta}>
       <Text style={type.small}>{kind === 'corporation' ? 'Starting funds' : 'Play cost'}</Text>
@@ -228,10 +211,14 @@ export function CardDetails(props: Props & {onClose: () => void}) {
       <View style={[s.scrim, {paddingTop: insets.top + 12}]} accessibilityViewIsModal>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[s.sheet, {paddingBottom: Math.max(insets.bottom, layout.gutter)}]}>
+          <View style={s.close}>
+            <Tool label="Close details" icon="close" onPress={close} />
+          </View>
           <ScrollView bounces={false} contentContainerStyle={{paddingBottom: 18}}>
-            <View style={s.hero}>
-              <Image accessible={false} source={image} style={{width: '100%', height: '100%'}} />
-            </View>
+            <LinearGradient colors={plate.body} style={[s.box, {width: cardWidth, alignSelf: 'center'}]}>
+              <CardFace card={card} info={info} effect={effect} measurements={largeCard} form="full" width={cardWidth}
+                owner={props.owner} played={props.played} actionStatus={props.played ? props.actionStatus : undefined} />
+            </LinearGradient>
             <View style={s.detail}>
               <View style={[s.meta, {justifyContent: 'space-between'}]}>
                 {badge}
@@ -275,9 +262,6 @@ export function CardDetails(props: Props & {onClose: () => void}) {
               {limit && <Text style={type.small}>Undo a selection to choose another card.</Text>}
             </View>
           </ScrollView>
-          <View style={s.close}>
-            <Tool label="Close details" icon="close" onPress={close} />
-          </View>
           <View style={{paddingHorizontal: layout.gutter}}>
             {props.shortcut ? (
               <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
@@ -298,70 +282,46 @@ export function CardDetails(props: Props & {onClose: () => void}) {
   );
 }
 const s = StyleSheet.create({
-  box: {
-    borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
-    backgroundColor: c.panel,
-    padding: layout.gap,
-  },
-  row: {flexDirection: 'row', alignItems: 'stretch'},
-  main: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 68},
-  thumbnail: {
-    width: '22%',
-    maxWidth: 96,
-    height: '100%',
-    minHeight: 68,
-    borderRadius: layout.small,
-    backgroundColor: c.line,
-  },
-  copy: {flex: 1, gap: 5},
-  summary: {gap: 3},
-  status: {flexDirection: 'row', gap: 4, alignItems: 'center'},
-  corner: {position: 'absolute', right: 0, top: 0},
-  checkWithStatus: {paddingTop: 22},
+  box: {borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.white,
+    backgroundColor: c.metal, overflow: 'hidden'},
+  main: {flexGrow: 1, justifyContent: 'space-between'},
+  strip: {minHeight: layout.tap, borderTopWidth: 1, borderColor: c.cardLine, padding: 4,
+    flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, alignItems: 'center', alignContent: 'center', justifyContent: 'center'},
+  stripText: {...display, fontSize: size.small, color: c.blocker, flexShrink: 1, textAlign: 'center'},
+  positive: {color: c.white},
+  filled: {backgroundColor: c.ready},
+  check: {flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center', minWidth: layout.tap, maxWidth: '100%'},
+  pick: {...display, fontSize: size.small, color: c.ink},
+  warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
+  status: {flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', flexShrink: 1},
   statusText: {flexShrink: 1, fontWeight: '700'},
-  parts: {gap: 9},
-  withArrow: {paddingRight: 20},
-  arrow: {position: 'absolute', right: 0, top: 15},
-  effect: {...type.small, color: c.body},
-  divider: {fontSize: 11, color: c.muted},
-  kind: {...type.label, fontSize: 10.5, letterSpacing: 1.05, lineHeight: 14},
+  parts: {gap: layout.gap},
   meta: {flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap'},
   tags: {flexDirection: 'row', gap: 4, alignItems: 'center', flexWrap: 'wrap', flexShrink: 1},
   tag: {
     backgroundColor: c.bg,
-    borderRadius: 11,
+    borderRadius: layout.radius,
     minWidth: 21,
     minHeight: 21,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
   },
-  full: {paddingHorizontal: 9, paddingVertical: 5, gap: 5, borderRadius: 9},
+  full: {paddingHorizontal: 9, paddingVertical: 5, gap: 5, borderRadius: layout.radius},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
   price: {
     color: c.gold,
-    backgroundColor: '#3d3127',
-    borderRadius: 6,
+    backgroundColor: c.price,
+    borderRadius: layout.small,
     overflow: 'hidden',
     paddingVertical: 2,
     paddingHorizontal: 6,
-    fontSize: 13,
+    fontSize: size.small,
     lineHeight: 17,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  check: {
-    minWidth: layout.tap,
-    maxWidth: '28%',
-    minHeight: layout.tap,
-    paddingLeft: 4,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  selected: {borderColor: c.mint, backgroundColor: c.selected},
+  selected: {borderColor: c.switchOn},
   pressed: {opacity: 0.65},
   scrim: {backgroundColor: c.shade, flex: 1, justifyContent: 'flex-end', alignItems: 'center'},
   sheet: {
@@ -370,12 +330,11 @@ const s = StyleSheet.create({
     maxWidth: layout.maxWidth,
     backgroundColor: c.panel,
     overflow: 'hidden',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: layout.radius,
+    borderTopRightRadius: layout.radius,
   },
-  hero: {width: '100%', aspectRatio: 2, flexShrink: 0, backgroundColor: c.bg},
-  close: {position: 'absolute', top: 12, right: 12},
+  close: {height: layout.tap, alignItems: 'flex-end', paddingHorizontal: layout.gap},
   detail: {paddingHorizontal: 20, paddingTop: 16, gap: 12},
   condition: {padding: 12, gap: 3, backgroundColor: c.bg, borderRadius: layout.small},
-  rules: {color: c.white, fontSize: 17, lineHeight: 26},
+  rules: {color: c.white, fontSize: size.head, lineHeight: 26},
 });

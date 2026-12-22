@@ -22,9 +22,9 @@ import {uuid} from 'expo';
 import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
-import {SpaceGrotesk_700Bold} from '@expo-google-fonts/space-grotesk/700Bold';
+import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
-import {styles as s, c, Banner, Tool, Button, Field, Toggle} from './UI';
+import {styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
@@ -177,7 +177,7 @@ function Login({
               Platform.OS === 'ios' && create ? 'minlength: 12; maxlength: 128;' : undefined
             }
             placeholder={create ? undefined : 'Your password'}
-            placeholderTextColor="#91a7b8"
+            placeholderTextColor={c.muted}
             selectionColor={c.hot}
             onFocus={() => setTouched(t => ({...t, password: false}))}
             onBlur={() => setTouched(t => ({...t, password: true}))}
@@ -221,7 +221,7 @@ function Login({
             textContentType="none"
             spellCheck={false}
             placeholder="4 or 5 letters"
-            placeholderTextColor="#91a7b8"
+            placeholderTextColor={c.muted}
             selectionColor={c.hot}
             returnKeyType="go"
             onSubmitEditing={submit}
@@ -995,6 +995,7 @@ function AppContent() {
   const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
   return (
     <SafeAreaView style={s.page}>
+      {screen !== 'game' && <Backdrop />}
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
         {home && screen !== 'game' && (
@@ -1187,7 +1188,7 @@ function AppContent() {
   );
 }
 export default function App() {
-  const [loaded, error] = useFonts({SpaceBold: SpaceGrotesk_700Bold, ...Ionicons.font});
+  const [loaded, error] = useFonts({Prototype: boardArt.font, ...Ionicons.font});
   if (!loaded && !error)
     return (
       <View style={[s.page, {justifyContent: 'center'}]}>

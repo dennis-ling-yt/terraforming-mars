@@ -1,31 +1,24 @@
 import React from 'react';
-import {Image} from 'react-native';
+import {Image, Text} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type {CustomGlyph, GameGlyph} from './design';
+import {boardArt} from './boardArt';
+import {size as textSize, type GameGlyph} from './design';
 
-// Terrain has its own palette. Shared shapes inherit their context's tint.
-const icons = {
-  'terraform-rating': require('./art/terraform-rating.png'),
-  'microbe-cell': require('./art/microbe-cell.png'),
-  'jovian-bands': require('./art/jovian-bands.png'),
-  'steel-tools': require('./art/steel-tools.png'),
-  'titanium-plate': require('./art/titanium-plate.png'),
-  'banknote': require('./art/banknote.png'),
-  'volcano': require('./art/volcano.png'),
-  'ocean-wave': require('./art/ocean-wave.png'),
-  'playing-card': require('./art/playing-card.png'),
-} satisfies Record<CustomGlyph, number>;
+export function BoardIcon({name, size}: {name: string; size: number}) {
+  if (!Object.hasOwn(boardArt, name)) {
+    return <Text allowFontScaling={false} style={{fontSize: textSize.fine, flexShrink: 1}}>{name}</Text>;
+  }
+  return <Image accessible={false} source={boardArt[name]} resizeMode="contain" style={{width: size, height: size}} />;
+}
 
-function isCustom(name: GameGlyph): name is CustomGlyph {
-  return Object.hasOwn(icons, name);
+function isControl(name: GameGlyph): name is React.ComponentProps<typeof Ionicons>['name'] {
+  return Object.hasOwn(Ionicons.glyphMap, name);
 }
 
 export function GameIcon({name, color, size}: {name: GameGlyph; color: string; size: number}) {
-  if (isCustom(name)) {
-    const tintColor = name === 'terraform-rating' || name === 'volcano' || name === 'ocean-wave' ? undefined : color;
-    return (
-      <Image accessible={false} source={icons[name]} style={{width: size, height: size, tintColor}} />
-    );
+  if (name === 'volcano') {
+    return <Image accessible={false} source={require('./art/volcano.png')} style={{width: size, height: size}} />;
   }
-  return <Ionicons name={name} color={color} size={size} />;
+  if (!Object.hasOwn(boardArt, name) && isControl(name)) return <Ionicons name={name} color={color} size={size} />;
+  return <BoardIcon name={name} size={size} />;
 }

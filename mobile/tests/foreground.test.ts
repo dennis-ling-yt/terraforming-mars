@@ -60,10 +60,10 @@ const mocks: Record<string, string> = {
   `,
   '@expo/vector-icons/Ionicons': 'export default () => null',
   'expo-font': 'export const useFonts = () => [true]',
-  '@expo-google-fonts/space-grotesk/700Bold': 'export const SpaceGrotesk_700Bold = {}',
+  './boardArt': 'export const boardArt = {font: 1}',
   './UI': `
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
-      Button = Tool, Banner = Tool, Field = Tool, Toggle = Tool;
+      Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return null; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',

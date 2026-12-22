@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Platform, Keyboard, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
@@ -7,13 +7,12 @@ import PlayForm, {activeChoice, CashSummary, Payment} from './PlayForm';
 import type {TurnDraft} from './turnDraft';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {Players, Waiting, Inventory} from './Players';
-import {CardList} from './CardList';
-import {CardRow} from './CardRow';
+import {Players, Waiting} from './Players';
+import {CardList, CardRows} from './CardList';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
-import {Button, Revision} from './UI';
-import {boardIcons, c, type, layout} from './design';
+import {Backdrop, Button, Revision} from './UI';
+import {c, display, size, type, layout} from './design';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
 import PlayMap, {describe} from './PlayMap';
@@ -34,7 +33,7 @@ type Props = {
 const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
-  ['Cards', boardIcons.card],
+  ['Cards', 'albums-outline'],
   ['Players', 'people-outline'],
 ] as const;
 function Cards({cards, title}: {cards: Card[]; title: string}) {
@@ -44,32 +43,62 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
       <Text style={s.heading}>
         {title} · {cards.length}
       </Text>
-      {cards.map((card, i) => (
-        <CardRow key={card.name + ':' + i} card={card} />
-      ))}
+      <CardRows rows={cards.map(card => ({card}))} />
     </View>
   );
 }
 
-function Hand({view, draft, onChoose}: {view: PlayerView; draft: Draft; onChoose?: (next: Draft) => void}) {
-  const player = view.thisPlayer;
+function Hand({view, draft, onChoose, refreshControl}: {
+  view: PlayerView; draft: Draft; onChoose?: (next: Draft) => void;
+  refreshControl?: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
+}) {
+  const [side, setSide] = useState('hand');
+  const hand = view.cardsInHand.length + view.preludeCardsInHand.length + view.draftedCards.length;
+  const board = view.thisPlayer.tableau.length;
+  const sides = [['hand', 'Hand', hand], ['board', 'My board', board]] as const;
   return (
-    <View style={s.section}>
-      <Text style={s.heading}>Your resources</Text>
-      <Inventory player={player} />
-      <Cards cards={view.preludeCardsInHand} title="Preludes" />
-      <CardList view={view} cards={view.cardsInHand} mode="hand" draft={draft} onChoose={onChoose} />
-      <Cards cards={view.draftedCards} title="Drafted" />
-      <CardList view={view} cards={player.tableau} mode="played" draft={draft} onChoose={onChoose} />
-      {!player.tableau.length &&
-        !view.cardsInHand.length &&
-        !view.preludeCardsInHand.length &&
-        !view.draftedCards.length && (
-          <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
-        )}
-    </View>
+    <>
+      <View style={s.sides}>
+        {sides.map(([key, label, count]) => (
+          <Pressable key={key} testID={'cards.side.' + key} accessibilityRole="tab"
+            accessibilityState={{selected: key === side}} aria-selected={key === side}
+            style={[s.side, side === key && s.currentSide]}
+            onPress={() => {Keyboard.dismiss(); setSide(key);}}>
+            <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.grow}>
+        {sides.map(([key]) => {
+          const hidden = side !== key;
+          const control = hidden && refreshControl
+            ? React.cloneElement(refreshControl, {refreshing: false}) : refreshControl;
+          return (
+            <View key={key} collapsable={false} style={[StyleSheet.absoluteFill, hidden && hiddenSide]}
+              pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+              <ScrollView refreshControl={control} style={s.grow} contentContainerStyle={[s.content, {paddingTop: 0}]}
+                keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+                {key === 'hand' ? (
+                  <>
+                    <Cards cards={view.preludeCardsInHand} title="Preludes" />
+                    <CardList view={view} cards={view.cardsInHand} mode="hand" draft={draft} onChoose={onChoose} />
+                    <Cards cards={view.draftedCards} title="Drafted" />
+                    {!hand && !board && <Text style={s.body}>Your cards will appear here after your opening selection.</Text>}
+                  </>
+                ) : (
+                  <CardList view={view} cards={view.thisPlayer.tableau} mode="played" draft={draft} onChoose={onChoose} />
+                )}
+              </ScrollView>
+            </View>
+          );
+        })}
+      </View>
+    </>
   );
 }
+
+// Keep both native scroll views laid out, and remove hidden browser controls from keyboard navigation.
+const hiddenSide = Platform.OS === 'web' ? {opacity: 0, visibility: 'hidden'} : {opacity: 0};
 
 function Mars({view, onChoose}: {view: PlayerView; onChoose?: (draft: Draft) => void}) {
   return (
@@ -386,7 +415,7 @@ function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, u
           style={({pressed}) => [s.button, disabled && s.disabled, pressed && {opacity: 0.75}]}
         >
           {busy ? (
-            <ActivityIndicator color="white" />
+            <ActivityIndicator color={c.white} />
           ) : (
             <Text style={[s.buttonLabel, disabled && {color: c.muted}]}>{title}</Text>
           )}
@@ -433,6 +462,7 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen}>
+      <Backdrop />
       <GameHeader view={view} busy={props.busy} onBack={props.onBack} onMenu={props.onMenu} />
       <View style={s.tabs}>
         {tabs.map(([name, icon], i) => (
@@ -457,13 +487,16 @@ export default function Play(props: Props) {
         <View key={i} style={[s.grow, tab !== i && s.hidden]} accessibilityElementsHidden={tab !== i}>
           {i === 0 && view.waitingFor ? (
             <Turn {...props} refreshControl={tab === i ? refreshControl : undefined} prompt={view.waitingFor} turn={turn} update={update} />
+          ) : i === 2 ? (
+            <Hand view={view} draft={turn.draft} onChoose={chooseCard} refreshControl={tab !== i && refreshControl
+              ? React.cloneElement(refreshControl, {refreshing: false}) : refreshControl} />
           ) : (
             <ScrollView refreshControl={tab === i ? refreshControl : undefined} style={s.grow} contentContainerStyle={s.content}
               keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
                 onPlayers={() => setTab(3)} onActivity={props.onActivity} />
                 : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
-                : i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} /> : <Players view={view} />}
+                : <Players view={view} />}
             </ScrollView>
           )}
         </View>
@@ -480,7 +513,11 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  tabs: {flexDirection: 'row', marginHorizontal: 12, borderBottomColor: '#2a4052', borderBottomWidth: 1},
+  sides: {flexDirection: 'row', gap: layout.gap, padding: layout.gap},
+  side: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.panel, borderRadius: layout.small},
+  currentSide: {backgroundColor: c.primary},
+  tabs: {flexDirection: 'row', marginHorizontal: 12, borderBottomColor: c.line, borderBottomWidth: 1},
   tab: {
     flexDirection: 'row',
     flex: 1,
@@ -492,31 +529,31 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   selectedTab: {borderColor: c.hot},
-  tabText: {color: c.muted, fontSize: 14, fontWeight: '600'},
-  panel: {padding: 16, borderRadius: 16, gap: 8, backgroundColor: c.panel},
+  tabText: {...display, color: c.muted, fontSize: size.body},
+  panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
   strong: type.strong,
   small: type.small,
   body: type.body,
-  mint: {fontSize: 14, color: c.mint, fontWeight: '600'},
+  mint: {fontSize: size.small, color: c.mint, fontWeight: '600'},
   active: {color: c.hot, fontWeight: '700'},
   progress: {gap: 3, minHeight: 44, justifyContent: 'center'},
-  track: {height: 4, borderRadius: 4},
+  track: {height: 4, borderRadius: layout.small},
   footer: {
-    borderTopColor: '#253847',
+    borderTopColor: c.line,
     borderTopWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 8,
   },
   button: {
-    borderRadius: 15,
+    borderRadius: layout.radius,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
     minHeight: 52,
-    backgroundColor: c.hot,
+    backgroundColor: c.primary,
   },
-  buttonLabel: {...type.strong, color: c.ink, textAlign: 'center'},
+  buttonLabel: {...type.strong, color: c.white, textAlign: 'center'},
   disabled: {backgroundColor: c.raised},
 });

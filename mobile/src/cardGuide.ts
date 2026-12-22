@@ -1,5 +1,118 @@
 import type {Card, PlayCheck, PlayerView, Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
+import type {Info} from './cards.ts';
+import {compactHeader, faceLayout, largeCard, layout, size, smallCard} from './design.ts';
+import {cardEffect} from './effects.ts';
+
+export function cardWidths(width: number, fontScale: number) {
+  const page = Math.min(width, layout.maxWidth);
+  const wide = page / Math.max(fontScale, 1) >= layout.compact;
+  const columns = wide ? 3 : 2;
+  const across = wide ? 2 : 1;
+  const area = page - 2 * layout.gap;
+  return {
+    columns, across,
+    board: (area - (columns - 1) * smallCard.gap) / columns,
+    hand: (area - (across - 1) * largeCard.gap) / across,
+  } as const;
+}
+
+export function fitName(w: ReadonlyArray<number> | undefined, inner: number, sizes: readonly [number, number], name = '') {
+  const pieces = name.toUpperCase().replaceAll('-', '- ').split(' ');
+  const widths = w ?? pieces.map(piece => piece.length * 0.7);
+  function fit(point: number) {
+    const capacity = inner / (point * 1.03);
+    let used = 0;
+    let lines = 1;
+    let text = '';
+    for (const [i, width] of widths.entries()) {
+
+      // Prototype spaces advance by 0.282 em. Hyphenated pieces join directly.
+      const space = i > 0 && !pieces[i - 1]?.endsWith('-');
+      const next = used + (space ? 0.282 : 0) + width;
+      if (used && next > capacity) {
+        lines++;
+        text += '\n';
+        used = width;
+      } else {
+        if (space) text += ' ';
+        used = next;
+      }
+      const piece = pieces[i] ?? '';
+      if (width > capacity && point === size.fine && !w) {
+
+        // Unknown names can contain words longer than the entire band.
+        const chars = Array.from(piece);
+        const step = Math.max(1, Math.floor(capacity / 0.7));
+        for (let start = 0; start < chars.length; start += step) {
+          const chunk = chars.slice(start, start + step);
+          if (start) {
+            text += '\n';
+            lines++;
+          }
+          text += chunk.join('');
+          used = chunk.length * 0.7;
+        }
+      } else {
+        if (width > capacity) lines = Infinity;
+        text += piece;
+      }
+    }
+    return {size: point, lines, text};
+  }
+  const first = fit(sizes[0]);
+  if (first.lines === 1) return first;
+  for (let point = sizes[1]; point > size.fine; point--) {
+    const result = fit(point);
+    if (result.lines <= 2) return result;
+  }
+  return fit(size.fine);
+}
+
+export type BoardCard = {card: Card; info: Info; status?: string};
+
+export function cardHeight({card, info, status}: BoardCard, width: number, fontScale: number) {
+  const scale = Math.min(faceLayout.maxScale, Math.max(fontScale, 1));
+  const inner = (width - 2 * smallCard.pad) / scale;
+  const fit = fitName(info.w, inner, smallCard.name, card.name);
+  const header = info.face?.req && info.tags.length >= 2 ? compactHeader : smallCard;
+  const band = fit.lines * Math.ceil(faceLayout.lineRatio * fit.size * scale) + 2 * faceLayout.bandPad;
+  const effects = info.type === 'active' ? info.face?.fx?.length ?? 0 : 0;
+  const bottom = card.resources || card.bonusResource?.length || status || info.face?.vp !== undefined;
+  let height = 2 * smallCard.pad + header.coin + faceLayout.rowGap + band +
+    (effects + (bottom ? 1 : 0)) * (smallCard.icon + faceLayout.rowGap);
+  if (info.type === 'active' && !effects) {
+    const caption = cardEffect(card.name) ?? '';
+    const lines = Math.ceil(caption.length * size.caption * 0.52 / inner);
+    height += lines * Math.ceil(faceLayout.captionLine * scale) + faceLayout.rowGap;
+  }
+  return height;
+}
+
+export function splitColumns<T>(items: ReadonlyArray<T>, height: (item: T) => number, count: 2 | 3) {
+  if (items.length <= count) return Array.from({length: count}, (_, i) => items.slice(i, i + 1));
+  const sums = [0];
+  items.forEach((item, i) => sums.push(sums[i] + height(item) + smallCard.gap));
+  const end = items.length;
+  let best = Infinity;
+  let cuts = [0, end];
+  for (let a = 1; a <= end - count + 1; a++) {
+    for (let b = count === 2 ? end : a + 1; b <= end - (count - 2); b++) {
+      const tallest = Math.max(sums[a], sums[b] - sums[a], sums[end] - sums[b]);
+      if (tallest < best) {
+        best = tallest;
+        cuts = count === 2 ? [0, a, end] : [0, a, b, end];
+      }
+    }
+  }
+  return cuts.slice(1).map((stop, i) => items.slice(cuts[i], stop));
+}
+
+export function byType<T extends BoardCard>(cards: ReadonlyArray<T>) {
+  const types = ['active', 'automated', 'event'];
+  return [...types.flatMap(type => cards.filter(item => item.info.type === type)),
+    ...cards.filter(item => !types.includes(item.info.type))];
+}
 
 function turnOptions(view: PlayerView) {
   const p = view.waitingFor;

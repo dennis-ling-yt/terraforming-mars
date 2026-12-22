@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
+import {cardWidths, fitName} from '../src/cardGuide.ts';
+import {largeCard, resources, smallCard, tags} from '../src/design.ts';
 import type {Face, Icon, Info, Production} from '../src/cards.ts';
 
 const load = createRequire(import.meta.url);
@@ -478,4 +480,35 @@ test('unsupported print data reports the card and the problem', () => {
   assert.throws(() => print({is: 'effect', rows: [[], [{is: 'symbol', type: '+'}], []]}), /Fixture: unknown delimiter/);
   assert.throws(() => print({is: 'corp-box-effect', rows: [[heat]]}), /Fixture: heat in a corporation box/);
   assert.throws(() => checkArt('Fixture', print({is: 'item', type: 'colonies'})), /Fixture: unknown icon colonies/);
+});
+
+test('names fit in two lines at every board and hand width and text scale', () => {
+  for (const width of [440, 402, 393, 375, 365, 344, 340, 320]) {
+    for (const scale of [0.8, 1, 1.2, 1.5]) {
+      const {board, hand} = cardWidths(width, scale);
+      for (const [outer, measurements] of [[board, smallCard], [hand, largeCard]] as const) {
+        const inner = (outer - 2 * measurements.pad) / Math.max(scale, 1);
+        for (const [name, {w}] of Object.entries(cards)) {
+          const fit = fitName(w, inner, measurements.name, name);
+          const context = [name, width, scale, outer].join(' ');
+          assert.ok(fit.size >= 9 && fit.size <= measurements.name[0], context);
+          assert.ok(fit.lines === 1 || fit.lines === 2, context);
+          assert.equal(fit.text.split('\n').length, fit.lines, context);
+          assert.equal(fit.text.replace(/-\n/g, '-').replace(/\n/g, ' '), name.toUpperCase(), context);
+          assert.ok(w.every(piece => piece * fit.size <= inner), context);
+        }
+      }
+    }
+  }
+  assert.equal(fitName(cards['World Government Advisor'].w, 109, smallCard.name).size, 10);
+});
+
+test('the shared symbol dictionary covers every deck tag and all six stocks', () => {
+  assert.deepEqual(new Set(Object.values(cards).flatMap(card => card.tags)), new Set(Object.keys(tags)));
+  assert.deepEqual(Object.keys(resources), ['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat']);
+  for (const [name, symbol] of Object.entries(tags)) assert.equal(symbol.icon, 'tag-' + name);
+  for (const [name, symbol] of Object.entries(resources)) assert.equal(symbol.icon, name);
+  for (const symbol of [...Object.values(tags), ...Object.values(resources)]) {
+    assert.ok(symbol.label && symbol.color);
+  }
 });

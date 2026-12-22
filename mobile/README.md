@@ -114,17 +114,13 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 ## Card design system
 
-The palette, typography scale, spacing, card types, six resources and eleven tag icons live in src/design.ts. Space Grotesk Bold is bundled for headings, labels and card names. System text is used for rules and inputs. Orange indicates the primary action. Mint with a checkmark marks a selection. Cost uses a gold M€ label. The muted stock number is signed production per generation. The alert icon on a card indicates requirements in the detail view. Tag names are printed next to icons in that view.
+The Cards tab keeps Hand and My board separate. Each side remembers its search, filters, sort order and scroll position until the next decision. Hands and pickers show two cards across. Player boards show the corporation and Preludes above three columns of played cards. Narrow screens and larger text switch to one card across in hand and two columns on the board.
 
-Run `node scripts/game-icons.cjs` to regenerate the board, resource and card tag icons used by `src/GameIcon.tsx`. Review the shapes at actual game sizes using the [resource icon checklist](tests/native/README.md#resource-icon-review).
+Tap a card to inspect its full rules. In a picker, use the strip below the card to select it or undo the selection. Locked cards still open for inspection. Confirm the move separately.
 
-src/UI.tsx supplies shared fields, buttons, switches, icon controls and headers. src/CardRow.tsx is shared by setup, play, hand and player views. The card image and name open the detail sheet without changing the draft. A separate circle selects or deselects. The sheet can change a choice when allowed. The selection limit and server-disabled cards still allow inspection. Confirmation stays separate.
+`src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects omit one-time gains. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Captions and rules use the system font.
 
-Each compact row includes a short effect from src/effects.ts and the category files it imports. The summaries highlight one or more main effects for comparison. Open the details for conditions, secondary effects and timing. The effects use the exact engine names, including the separate standard project identifiers. The app reads the summary in the accessibility label and allows larger text to wrap. When the deck changes, review the summaries alongside the regenerated descriptions and run `npm test` for coverage and identity checks.
-
-The app includes the generated card data and art. After a change to the engine’s deck, rebuild the engine and run `npm run cards` from `mobile/` to refresh the summaries from `src/genfiles/cards.json` in the repository root. Review the resulting card changes.
-
-scripts/subjects.cjs assigns 215 projects, 22 corporations, 50 Preludes and six standard projects to 23 visual subjects. scripts/art.cjs draws original vector scenes with a deterministic seed based on the card name. Run `npm run art` after changing a scene or mapping. It renders 293 distinct 800 × 400 PNGs plus the header into src/art and generates src/artwork.ts for Metro. The artwork is decorative. The engine determines legal choices. Do not edit the generated files. Run `npm test` to check manifest coverage, duplicate images, dimensions, supported tag names and resources.
+After changing the deck, rebuild the engine and run `npm run cards` in `mobile/`. Review the generated faces and update the captions. Run `node scripts/board-art.cjs` to refresh the bundled game icons, font and backdrop from the repository assets. Run `npm test` and `npm run test:cards`, then follow the [resource icon checklist](tests/native/README.md#resource-icon-review).
 
 ## Apple notification configuration for the Node backend
 

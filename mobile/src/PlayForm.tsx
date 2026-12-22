@@ -7,7 +7,7 @@ import {storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {CardDetails, CardRow, useDetailFocus} from './CardRow';
 import {GameIcon} from './GameIcon';
-import {resources, c, type, layout, turnSymbols} from './design';
+import {resources, c, type, layout, size, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
@@ -71,7 +71,7 @@ function Counter({
         disabled={count <= min}
         onPress={() => onChange(count - 1)}
       >
-        <Ionicons name="remove" color="#fff" size={20} />
+        <Ionicons name="remove" color={c.white} size={20} />
       </Pressable>
       <Text style={s.amount}>{count}</Text>
       <Pressable
@@ -82,7 +82,7 @@ function Counter({
         disabled={count >= max}
         onPress={() => onChange(count + 1)}
       >
-        <Ionicons name="add" color="#fff" size={20} />
+        <Ionicons name="add" color={c.white} size={20} />
       </Pressable>
     </View>
   );
@@ -416,7 +416,7 @@ const s = StyleSheet.create({
   card: {
     gap: 8,
     backgroundColor: c.panel,
-    borderRadius: 16,
+    borderRadius: layout.radius,
     borderColor: c.line,
     borderWidth: 1,
     padding: 15,
@@ -426,36 +426,36 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     backgroundColor: c.panel,
-    borderRadius: 14,
+    borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: c.line,
     padding: 15,
     minHeight: 56,
   },
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
-  symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11},
-  pass: {borderColor: '#86503c', backgroundColor: '#31231f'},
-  end: {backgroundColor: c.bg, borderColor: '#516577'},
+  symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius},
+  pass: {borderColor: c.passBorder, backgroundColor: c.passSurface},
+  end: {backgroundColor: c.bg, borderColor: c.endBorder},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
   selected: {backgroundColor: c.selected, borderColor: c.mint},
   locked: {opacity: 0.5},
   pressed: {opacity: 0.72},
   name: type.strong,
-  warning: {fontSize: 14, lineHeight: 20, color: c.warning},
-  link: {fontSize: 15, fontWeight: '600', color: c.mint},
+  warning: {fontSize: size.small, lineHeight: 20, color: c.warning},
+  link: {fontSize: size.body, fontWeight: '600', color: c.mint},
   body: type.body,
   counter: {
     width: layout.tap,
     height: layout.tap,
-    backgroundColor: '#283f50',
-    borderRadius: 12,
+    backgroundColor: c.line,
+    borderRadius: layout.radius,
     alignItems: 'center',
     justifyContent: 'center',
   },
   amount: {
     fontVariant: ['tabular-nums'],
-    fontSize: 18,
-    color: 'white',
+    fontSize: size.head,
+    color: c.white,
     fontWeight: '600',
     minWidth: 32,
     textAlign: 'center',

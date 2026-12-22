@@ -76,23 +76,17 @@ To compare a saved successful run, use `python3 tests/native/visual.py projects 
 
 ### Resource icon review
 
-Before recording references, cover the labels and identify the materials
-from their shapes in the payment and inventory screenshots. Check the
-map's monochrome bonuses, including repeated bonuses at 10 points, against its legend.
-Steel and Building use a crossed hammer and wrench. Titanium uses a plate
-stamped “Ti”. Money uses one banknote. Check that lava flows down the cone
-below a single plume, a breaking wave marks each ocean reserve, and a droplet
-marks each placed ocean. Look for a ringed planet on the 5:7 card on the
-board and Cards tab. Check for a cell on Microbe and a striped planet
-on Jovian in both rows and card details. Space keeps the rocket. The
-diamond beside a count indicates resources stored on the card. Compare the
-shapes to the full labels in card details and confirm the payment values
-and spoken inventory labels still identify the correct resources.
+Check the same six resource icons in the header, player boards, payments and
+map bonuses. Cover the labels and identify each resource by its shape. Check
+repeated bonuses at 10 points against the map legend. Ocean reserves use the
+ocean tile. Placed oceans keep the white droplet.
 
-The recovery scenario captures the map and inventory. Projects and compact
-capture the payment controls. A pixel match preserves a reviewed design.
-It cannot show whether a new player recognizes an icon. Record any ambiguous
-reading during a playtest before approving a replacement.
+On a player board, compare stock and production with the spoken labels.
+Check that the coins below steel and titanium show their payment values.
+Compare round tag icons with their names in card details, and check the
+event count. On played cards, distinguish stored resources from the brown
+production box and the points disc. Check that every card drawn by
+Experimental Forest carries a plant badge.
 
 ## Chained Prelude effects
 

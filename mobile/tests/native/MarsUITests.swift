@@ -542,6 +542,43 @@ final class MarsUITests: XCTestCase {
         XCTFail("Director sequence did not finish")
     }
 
+    // Use a saved game with a scrollable board and tagged projects in hand.
+    func testCardsKeepPositionAndFilters() throws {
+        continueAfterFailure = false
+        app.activate()
+        if !control("tab.2").exists { tap("lobby.open") }
+        tap("tab.2")
+        tap("cards.side.board")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'"))
+        let first = find("cards.played")
+        let initial = first.frame.minY
+        app.scrollViews.firstMatch.swipeUp()
+        XCTAssertLessThan(first.frame.minY, initial)
+        let visible = try XCTUnwrap(cards.allElementsBoundByIndex.first { $0.isHittable && app.frame.contains($0.frame) })
+        let id = visible.identifier
+        let frame = visible.frame
+
+        tap("cards.side.hand")
+        tap("Tags")
+        let tags = ["Plant", "Building", "Space", "Animal", "Science", "Microbe", "Jovian", "Earth", "City", "Power", "Wild"]
+        let tag = try XCTUnwrap(tags.first { control($0).exists })
+        tap(tag)
+        tap("Search Hand")
+        let field = find("Search Hand by name")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("a")
+        tap("cards.side.board")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(find(id).frame, frame)
+        tap("tab.1")
+        tap("tab.2")
+        XCTAssertEqual(find(id).frame, frame)
+        tap("cards.side.hand")
+        XCTAssertTrue(find(tag).isSelected)
+        XCTAssertEqual(find("Search Hand by name").value as? String, "a")
+    }
+
     func testDirectorsHost() throws { try directors(0) }
     func testDirectorsGuest() throws { try directors(1) }
 
@@ -751,8 +788,8 @@ final class MarsUITests: XCTestCase {
         tap("turn.submit")
         find("Take your next action")
         tap("tab.2")
-        find("Steel, 8 in stock, production +0")
-        find("Titanium, 4 in stock, production +0")
+        find("Steel, stock 8, production +0")
+        find("Titanium, stock 4, production +0")
         capture("Resources after recovery")
         tap("tab.1")
         XCTAssertTrue(find("map.04").label.contains("2 steel"))
@@ -785,8 +822,8 @@ final class MarsUITests: XCTestCase {
         submitCard("Space Elevator")
         find("Take your next action")
         tap("tab.2")
-        find("Steel, 4 in stock, production +0")
-        find("Titanium, 3 in stock, production +1")
+        find("Steel, stock 4, production +0")
+        find("Titanium, stock 3, production +1")
         capture("Device inventory after exchange")
         tap("tab.3")
         find("players.order")
@@ -827,9 +864,8 @@ final class MarsUITests: XCTestCase {
         tap("turn.submit")
         find("Take your next action")
         tap("tab.2")
-        find("Your resources")
-        find("Plants, 5 in stock, production +0")
-        find("Titanium, 1 in stock, production +0")
+        find("Plants, stock 5, production +0")
+        find("Titanium, stock 1, production +0")
         capture("Device resources after Directors")
     }
 

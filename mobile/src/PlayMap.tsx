@@ -4,23 +4,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type Space} from './game';
 
 import {GameIcon} from './GameIcon';
-import {boardIcons, c, resources, tags, type GameGlyph} from './design';
-const colors: Record<string, string> = {
-  red: '#ff7475',
-  green: '#96e891',
-  yellow: '#ffde70',
-  blue: '#6eafff',
-  black: '#08090c',
-  purple: '#cc94ff',
-  orange: c.hot,
-  pink: '#ffaadb',
-  turquoise: '#60ebdf',
-  clear: '#ffffff',
-  neutral: '#acbac3',
-  bronze: '#cc9966',
-};
+import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
 export function playerColor(color: string) {
-  return colors[color] ?? c.muted;
+  return playerColors[color] ?? c.muted;
 }
 
 // Numeric IDs match the server's TileType and SpaceBonus enums.
@@ -71,10 +57,10 @@ const symbols: GameGlyph[] = [
   resources.plants.icon,
   boardIcons.card,
   resources.heat.icon,
-  'water',
+  boardIcons.ocean,
   resources.megacredits.icon,
-  tags.animal.icon,
-  tags.microbe.icon,
+  'res-animal',
+  'res-microbe',
   resources.energy.icon,
 ];
 const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
@@ -134,7 +120,7 @@ function marker(space: Space, size: number) {
       <View style={s.line}>
         {space.bonus.map((b, i) => (
           <GameIcon key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
-            color="#ffeedf" />
+            color={c.mapMark} />
         ))}
       </View>
     </View>
@@ -144,22 +130,22 @@ function marker(space: Space, size: number) {
 function tone(space: Space) {
   switch (space.tileType) {
     case 0:
-      return '#397d56';
+      return c.greenery;
     case 1:
-      return '#1c79b8';
+      return c.ocean;
     case 2:
-      return '#747780';
-    case 3: return '#497491';
-    case 5: return '#417044';
-    case 7: return '#a84926';
+      return c.city;
+    case 3: return c.capital;
+    case 5: return c.ecologicalZone;
+    case 7: return c.lava;
     case undefined:
       return space.spaceType === 'ocean'
-        ? '#1f4863'
+        ? c.oceanReserve
         : space.highlight === 'volcanic'
-          ? '#994830'
-          : '#643c35';
+          ? c.volcanicLand
+          : c.land;
     default:
-      return '#905525';
+      return c.specialTile;
   }
 }
 
@@ -334,25 +320,25 @@ const s = StyleSheet.create({
   dot: {
     position: 'absolute',
     bottom: 0, left: 2, alignItems: 'center', justifyContent: 'center',
-    width: 13, height: 13, borderRadius: 4,
+    width: 13, height: 13, borderRadius: layout.small,
     borderColor: 'white',
     borderWidth: 1,
   },
-  check: {position: 'absolute', right: 0, top: -2, width: 14, height: 14, borderRadius: 7,
+  check: {position: 'absolute', right: 0, top: -2, width: 14, height: 14, borderRadius: layout.small,
     backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
-  seat: {fontSize: 10, lineHeight: 11, fontWeight: '800', color: c.bg},
-  code: {fontSize: 12, fontWeight: '800', color: '#ffe7d7'},
-  body: {fontSize: 14, lineHeight: 20, color: c.muted},
-  reserve: {fontSize: 14, lineHeight: 15, fontWeight: '800', color: c.white},
+  seat: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
+  code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
+  body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
+  reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},
   mode: {flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
-  link: {fontSize: 14, fontWeight: '700', color: c.mint},
+  link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 62},
   space: {
     backgroundColor: c.panel,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: layout.radius,
     borderWidth: 1,
-    borderColor: '#283c4b',
+    borderColor: c.line,
   },
   focus: {borderColor: c.hot},
 });

@@ -1,11 +1,12 @@
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import {Tool} from './UI';
 import type {Draft} from './decisions';
 import {CardRow} from './CardRow';
-import {actionStatus, cardShortcut, nextCards, orderCards, projectCheck, type CardOrder, type CardSection} from './cardGuide';
+import {Tableau} from './Tableau';
+import {actionStatus, cardWidths, cardShortcut, nextCards, orderCards, projectCheck, type CardOrder, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {c, layout, tags, type} from './design';
+import {c, display, largeCard, layout, size, tags, type} from './design';
 import type {Card, PlayerView, Prompt} from './game';
 
 type Props = {view: PlayerView; cards: Card[]} & (
@@ -34,13 +35,13 @@ function List(props: Props) {
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState('');
   const [expanded, setExpanded] = useState(false);
-  const items = cards.map((card, index) => {
+  const items = cards.map(card => {
     const info = cardInfo(card.name);
     const check = projects ? projectCheck(view, card.name) : undefined;
     const status = info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
       ? actionStatus(view, card.name) : undefined;
     const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
-    return {card, index, info, check, status, ready, cost: card.calculatedCost ?? info.cost};
+    return {card, info, check, status, ready, cost: card.calculatedCost ?? info.cost};
   });
   const showStatus = projects && items.length > 0 && items.every(item => item.check);
   const showReady = showStatus || (mode === 'played' && items.some(item => item.ready));
@@ -74,7 +75,7 @@ function List(props: Props) {
     return (
       <Pressable key={key} accessibilityRole="button" accessibilityState={{selected}} onPress={onPress}
         style={[s.chip, selected && s.active]}>
-        <Text style={[type.small, selected && s.chosen]}>{label}</Text>
+        <Text style={[s.chipLabel, selected && s.chosen]}>{label}</Text>
       </Pressable>
     );
   }
@@ -84,38 +85,17 @@ function List(props: Props) {
       setSorting(false);
     });
   }
+  function shortcut(name: string) {
+    if (props.mode === 'picker' || !props.onChoose) return;
+    const choice = cardShortcut(view, props.mode, name, props.draft);
+    if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.draft)};
+  }
   return (
-    <View style={[s.stack, mode === 'played' && s.played]} testID={'cards.' + mode}>
-      {mode !== 'picker' && (
-        <>
-          <View style={s.heading}>
-            <View style={{flex: 1}}>
-              <Text accessibilityRole="header" style={type.head}>
-                {title} · {filtered ? visible.length + ' of ' : ''}{cards.length}
-              </Text>
-              {sort !== 'original' && <Text style={type.small}>{orderNames[sort]}</Text>}
-            </View>
-            <Tool label={'Search ' + title} icon="search" onPress={() => {
-              setSearching(!searching);
-              setSearch('');
-            }} />
-            <Tool label={'Sort ' + title} icon="swap-vertical" onPress={() => setSorting(!sorting)} />
-          </View>
-          {sorting && <View style={s.chips}>
-            {sortChip('original')}
-            {showReady && sortChip('ready')}
-            {mode === 'hand' && sortChip('cost')}
-            {sortChip('name')}
-          </View>}
-          {searching && <TextInput accessibilityLabel={'Search ' + title + ' by name'} autoFocus
-            value={search} onChangeText={setSearch} style={s.search} placeholder="Find a card"
-            autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done" />}
-        </>
-      )}
+    <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
-      {((projects && (showStatus || choices.length > 0)) || mode === 'played' || filtered) && (
+      {(mode !== 'picker' || (projects && (showStatus || choices.length > 0)) || filtered) && (
         <View style={s.chips}>
           {showStatus && chip('All · ' + matches.length, filter === 'all', () => setFilter('all'))}
           {showStatus && chip('Playable · ' + available.length, filter === 'ready', () => setFilter('ready'))}
@@ -128,39 +108,77 @@ function List(props: Props) {
           )}
           {!!choices.length && chip((tags[tag]?.label ?? tag) || 'Tags', expanded || !!tag, () => setExpanded(!expanded))}
           {filtered && chip('Clear', false, clear)}
-          {expanded && choices.map(t => chip(tags[t]?.label ?? t, t === tag, () => {
-            setTag(tag === t ? '' : t);
-            setExpanded(false);
-          }, 'tag.' + t))}
+          {mode !== 'picker' && <View style={s.tools}>
+            <Tool label={'Search ' + title} icon="search" onPress={() => {
+              setSearching(!searching);
+              setSearch('');
+            }} />
+            <Tool label={'Sort ' + title} icon="swap-vertical" onPress={() => setSorting(!sorting)} />
+          </View>}
         </View>
       )}
+      {expanded && <View style={s.chips}>
+        {choices.map(t => chip(tags[t]?.label ?? t, t === tag, () => {
+          setTag(tag === t ? '' : t);
+          setExpanded(false);
+        }, 'tag.' + t))}
+      </View>}
+      {mode !== 'picker' && (
+        <>
+          {sort !== 'original' && <Text style={type.small}>{orderNames[sort]}</Text>}
+          {sorting && <View style={s.chips}>
+            {sortChip('original')}
+            {showReady && sortChip('ready')}
+            {mode === 'hand' && sortChip('cost')}
+            {sortChip('name')}
+          </View>}
+          {searching && <TextInput accessibilityLabel={'Search ' + title + ' by name'} autoFocus
+            value={search} onChangeText={setSearch} style={s.search} placeholder="Find a card"
+            autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done" />}
+        </>
+      )}
       {visible.length === 0 && cards.length > 0 && <Text style={type.body}>No matching cards.</Text>}
-      {rows.map(({card, check, status, index}) => {
-        const checked = !!picker?.selected.includes(card.name);
-        const owner = prompt?.showOwner
-          ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
-        const shortcut = props.mode !== 'picker' && props.onChoose
-          ? cardShortcut(view, props.mode, card.name, props.draft) : undefined;
+      {mode === 'played' ? (
+        <Tableau player={view.thisPlayer} cards={rows} grouped={sort === 'original'} filtered={filtered} shortcut={shortcut} />
+      ) : (
+        <CardRows payment={picker?.payment} rows={rows.map(({card, check, status}) => {
+          const checked = !!picker?.selected.includes(card.name);
+          const owner = prompt?.showOwner
+            ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
+          return {
+            card, check, actionStatus: status, selected: checked,
+            owner: !prompt?.showOwner ? undefined : !owner ? 'Owner unknown'
+              : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
+            shortcut: shortcut(card.name),
+            useAction: prompt?.selectBlueCardAction,
+            limit: !!picker && !checked && max > 1 && picker.selected.length >= max,
+            warnings: picker?.warnings(card),
+            onPress: picker && max > 0 ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
+          };
+        })} />
+      )}
+    </View>
+  );
+}
+
+export function CardRows({rows, payment}: {
+  rows: Array<React.ComponentProps<typeof CardRow>>;
+  payment?: React.ReactNode;
+}) {
+  const {width, fontScale} = useWindowDimensions();
+  const {across, hand} = cardWidths(width, fontScale);
+  return (
+    <View style={s.stack}>
+      {Array.from({length: Math.ceil(rows.length / across)}, (_, i) => {
+        const pair = rows.slice(i * across, (i + 1) * across);
         return (
-          <View key={index} style={s.stack}>
-            <CardRow
-              card={card}
-              owner={!prompt?.showOwner ? undefined : !owner ? 'Owner unknown'
-                : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name}
-              check={check}
-              actionStatus={status}
-              shortcut={shortcut && props.mode !== 'picker' ? {
-                label: shortcut.label,
-                onPress: () => props.onChoose?.(shortcut.draft),
-              } : undefined}
-              useAction={prompt?.selectBlueCardAction}
-              limit={!!picker && !checked && max > 1 && picker.selected.length >= max}
-              warnings={picker?.warnings(card)}
-              selected={checked}
-              onPress={picker && max > 0 ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined}
-            />
-            {checked && picker?.payment}
-          </View>
+          <React.Fragment key={i}>
+            <View style={s.pair}>
+              {pair.map((props, j) => <CardRow key={props.card.name + ':' + j} {...props} width={hand} />)}
+              {pair.length < across && <View style={{width: hand}} />}
+            </View>
+            {pair.some(item => item.selected) && payment}
+          </React.Fragment>
         );
       })}
     </View>
@@ -169,15 +187,16 @@ function List(props: Props) {
 
 const s = StyleSheet.create({
   stack: {gap: layout.gap},
-  played: {borderTopWidth: 1, borderColor: c.line, paddingTop: 12, marginTop: 4},
-  heading: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  search: {...type.body, paddingHorizontal: 12, minHeight: layout.tap, borderWidth: 1,
+  pair: {flexDirection: 'row', alignItems: 'stretch', gap: largeCard.gap, marginHorizontal: -layout.gap},
+  tools: {flexDirection: 'row', gap: layout.gap, marginLeft: 'auto'},
+  search: {...type.body, marginHorizontal: -layout.gap, paddingHorizontal: 12, minHeight: layout.tap, borderWidth: 1,
     borderColor: c.line, borderRadius: layout.small, backgroundColor: c.panel},
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
+  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: layout.gap, marginHorizontal: -layout.gap},
   chip: {
-    backgroundColor: c.panel, borderWidth: 1, borderColor: c.line, borderRadius: layout.small,
-    minHeight: layout.tap, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: c.panel, borderRadius: layout.small, maxWidth: '100%',
+    minHeight: layout.tap, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 4,
   },
-  active: {backgroundColor: c.selected, borderColor: c.mint},
-  chosen: {color: c.mint, fontWeight: '700'},
+  chipLabel: {...display, fontSize: size.small, color: c.body},
+  active: {backgroundColor: c.ready},
+  chosen: {color: c.white},
 });

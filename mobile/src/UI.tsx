@@ -1,9 +1,8 @@
 import React from 'react';
 import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {LinearGradient} from 'expo-linear-gradient';
-import {c, layout, type} from './design';
-import {artwork} from './artwork';
+import {c, layout, size, type} from './design';
+import {boardArt} from './boardArt';
 export {c};
 export const styles = StyleSheet.create({
   page: {backgroundColor: c.bg, flex: 1},
@@ -11,8 +10,8 @@ export const styles = StyleSheet.create({
   content: {paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48, gap: 16},
   title: type.title,
   head: type.head,
-  text: {fontSize: 16, color: c.white, lineHeight: 23},
-  muted: {fontSize: 14, lineHeight: 21, color: c.muted},
+  text: {fontSize: size.head, color: c.white, lineHeight: 23},
+  muted: {fontSize: size.small, lineHeight: 21, color: c.muted},
   label: type.label,
   icon: {
     minHeight: layout.tap,
@@ -24,7 +23,7 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 51,
-    borderRadius: 15,
+    borderRadius: layout.radius,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -34,28 +33,28 @@ export const styles = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 10},
   field: {
     minHeight: 52,
-    borderRadius: 14,
+    borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: c.line,
     backgroundColor: c.panel,
     paddingHorizontal: 15,
     color: c.white,
-    fontSize: 17,
+    fontSize: size.head,
   },
   panel: {
     padding: 17,
     backgroundColor: c.panel,
     borderColor: c.line,
     borderWidth: 1,
-    borderRadius: 19,
+    borderRadius: layout.radius,
     gap: 10,
   },
-  hero: {minHeight: 153, overflow: 'hidden', borderRadius: 22, justifyContent: 'flex-end'},
+  hero: {minHeight: 153, overflow: 'hidden', borderRadius: layout.radius, justifyContent: 'flex-end'},
   error: {
     padding: 13,
     marginHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: '#502730',
+    borderRadius: layout.radius,
+    backgroundColor: c.error,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -63,17 +62,15 @@ export const styles = StyleSheet.create({
 });
 const s = styles;
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
+export function Backdrop() {
+  return <Image source={boardArt.backdrop} accessible={false} pointerEvents="none"
+    style={[StyleSheet.absoluteFill, {width: '100%', height: '100%', opacity: 0.42}]} />;
+}
 export function Banner({title, tag}: {title: string; tag: string}) {
   return (
     <View style={s.hero}>
-      <Image
-        source={artwork['Mars Table']}
-        accessible={false}
-        style={{position: 'absolute', width: '100%', height: '100%', left: 0, top: 0}}
-      />
-      <LinearGradient colors={['#09142205', '#09142235', '#091422f5']} style={StyleSheet.absoluteFill} />
-      <View style={{padding: 18}}>
-        <Text style={[s.label, {color: '#ffdfb5', textShadowColor: c.bg, textShadowRadius: 6}]}>
+      <View style={{paddingVertical: 16}}>
+        <Text style={[s.label, {color: c.gold}]}>
           {tag}
         </Text>
         <Text style={[s.title, {marginTop: 1}]}>{title}</Text>
@@ -100,7 +97,7 @@ export function Button({
   soft?: boolean;
   disabled?: boolean;
 }) {
-  const color = soft ? c.white : c.ink;
+  const color = disabled ? c.muted : c.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -112,7 +109,7 @@ export function Button({
       testID={testID}
       style={({pressed}) => [
         s.button,
-        {backgroundColor: soft ? c.line : c.hot, opacity: disabled ? 0.45 : pressed ? 0.7 : 1},
+        {backgroundColor: disabled ? c.raised : soft ? c.line : c.primary, opacity: pressed ? 0.7 : 1},
       ]}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
@@ -154,12 +151,12 @@ export function Tool({
 export function Field({label, ...props}: TextInputProps & {label: string}) {
   return (
     <View style={{gap: 7}}>
-      <Text style={[s.text, {fontWeight: '600', fontSize: 15}]}>{label}</Text>
+      <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
       <TextInput
         testID={`field.${label}`}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholderTextColor="#91a7b8"
+        placeholderTextColor={c.muted}
         accessibilityLabel={label}
         selectionColor={c.hot}
         style={s.field}
@@ -191,7 +188,7 @@ export function Toggle({
         accessibilityLabel={title}
         value={value}
         disabled={disabled}
-        trackColor={{true: '#2e856d', false: '#495966'}}
+        trackColor={{true: c.switchOn, false: c.switchOff}}
         onValueChange={onChange}
       />
     </View>
@@ -200,10 +197,10 @@ export function Toggle({
 
 export function Revision({label, full = false}: {label: string; full?: boolean}) {
   return (
-    <View style={[s.row, {borderRadius: 10, backgroundColor: c.revisionSurface, paddingVertical: 7,
+    <View style={[s.row, {borderRadius: layout.radius, backgroundColor: c.revisionSurface, paddingVertical: 7,
       minHeight: full ? layout.tap : 32, gap: 5, paddingHorizontal: 10, justifyContent: 'center', flexShrink: 1}]}>
       <Ionicons name="arrow-undo-outline" size={17} color={c.revision} />
-      <Text style={{fontSize: 14, fontWeight: '600', color: c.revision, flexShrink: 1}}>{label}</Text>
+      <Text style={{fontSize: size.small, fontWeight: '600', color: c.revision, flexShrink: 1}}>{label}</Text>
     </View>
   );
 }

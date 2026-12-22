@@ -1,41 +1,51 @@
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {ImageBackground, Pressable, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type PublicPlayer} from './game';
 import {Button} from './UI';
 import {GameIcon} from './GameIcon';
-import {CardRow} from './CardRow';
+import {LinearGradient} from 'expo-linear-gradient';
+import {boardArt} from './boardArt';
+import {Coin} from './CardFace';
+import {actionStatus} from './cardGuide';
+import {cardInfo} from './cards';
+import {Tableau} from './Tableau';
 import {playerColor} from './PlayMap';
-import {resources, c, type, layout} from './design';
+import {resources, c, display, type, layout, plate, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 
-export function Inventory({player}: {player: PublicPlayer}) {
+export function Inventory({player, rates}: {player: PublicPlayer; rates?: boolean}) {
   return (
-    <View style={s.inventory}>
-      {balances(player).map(({key, production}) => {
-        const {label, icon, color} = resources[key];
+    <LinearGradient colors={plate.inventory} style={s.inventory}>
+      {balances(player).map(({key, amount, production}) => {
+        const {label, icon, color, gradient} = resources[key];
+        const value = !rates ? undefined : key === 'steel' ? player.steelValue : key === 'titanium' ? player.titaniumValue : undefined;
         return (
           <View
             key={key}
             style={s.unit}
             accessible
-            accessibilityLabel={
-              label + ', ' + player[key] + ' in stock, production ' + production
-            }
+            accessibilityLabel={label + ', stock ' + amount + ', production ' + production}
+            accessibilityValue={value === undefined ? undefined : {text: 'Worth ' + value + ' M€ each'}}
           >
-            <View style={[s.row, {gap: 4}]}>
-              <GameIcon name={icon} size={15} color={color} />
-              <Text style={[s.unitName, {color}]}>{label}</Text>
-            </View>
-            <View style={s.row}>
-              <Text style={s.strong}>{player[key]}</Text>
-              <Text style={s.small}>{production}</Text>
-            </View>
+            <LinearGradient colors={gradient} style={s.stock}>
+              <GameIcon name={icon} size={size.heading} color={color} />
+              <Text maxFontSizeMultiplier={1.25} style={[display, key === 'megacredits' && {color: c.ink},
+                {fontSize: String(amount).length >= 3 ? size.small : size.head}]}>{amount}</Text>
+            </LinearGradient>
+            <ImageBackground source={boardArt['production box']} resizeMode="cover" imageStyle={s.texture} style={s.production}>
+              <Text maxFontSizeMultiplier={1.25} style={[display,
+                {fontSize: production.length >= 3 ? size.small : size.body}]}>{production}</Text>
+            </ImageBackground>
+            {value !== undefined && <View style={s.rate}>
+              <Text allowFontScaling={false} style={[display, {fontSize: size.caption}]}>1 =</Text>
+              <Coin amount={value} width={size.head} />
+            </View>}
           </View>
         );
       })}
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -75,30 +85,34 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
 
 function PlayerDetails({view, player}: {view: PlayerView; player: PublicPlayer}) {
   const points = visiblePoints(view, player);
-  const tags = Object.entries(player.tags)
-    .filter(([, count]) => count > 0)
-    .map(([name, count]) => name + ' ×' + count);
+  const [expanded, setExpanded] = useState(false);
+  const ended = view.game.phase === 'end';
+  const keys = Object.keys(categories) as Array<keyof typeof categories>;
+  const summary = points && keys.filter(key => points[key]).map(key =>
+    (key === 'terraformRating' ? 'rating' : categories[key].toLowerCase()) + ' ' + points[key]).join(' · ');
+  const cards = player.tableau.map(card => {
+    const info = cardInfo(card.name);
+    const status = player.color === view.color && info.hasAction ? actionStatus(view, card.name) : undefined;
+    return {card, info, status};
+  });
   return (
     <>
+      <View style={s.wide}><Inventory player={player} rates /></View>
       {points && (
-        <View style={s.panel}>
-          <Text style={s.strong}>
-            {view.game.phase === 'end' ? 'Score breakdown' :
-              (player.color === view.color ? 'Current score' : player.name + '’s score') + ' · ' + points.total + ' VP'}
-          </Text>
-          {(Object.keys(categories) as (keyof typeof categories)[]).map(category => (
+        <View style={[ended ? s.panel : s.score, s.wide]}>
+          {ended ? <Text style={s.strong}>Score breakdown</Text> : (
+            <Pressable testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
+              accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
+              <Text style={[s.grow, s.scoreText]}>Score: {summary || '0'}</Text>
+              <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.body} />
+            </Pressable>
+          )}
+          {(ended || expanded) && keys.map(category => (
             <ScoreRow key={category} points={points} category={category} />
           ))}
         </View>
       )}
-      <Inventory player={player} />
-      {!!tags.length && <Text style={s.body}>{tags.join('  ·  ')}</Text>}
-      {!!player.tableau.length && (
-        <>
-          <Text style={type.heading}>Played · {player.tableau.length}</Text>
-          {player.tableau.map((card, i) => <CardRow key={card.name + ':' + i} card={card} />)}
-        </>
-      )}
+      <Tableau player={player} cards={cards} grouped />
     </>
   );
 }
@@ -138,7 +152,7 @@ function Compare({metric, setMetric, showVP}: {metric?: Metric; setMetric: (valu
           accessibilityLabel={label}
           accessibilityRole="button"
           aria-expanded={open} accessibilityState={{expanded: open}}
-          style={[s.grow, s.menu, s.row]}
+          style={[s.grow, s.menu, s.row, s.wide]}
           onPress={() => setOpen(!open)}
         >
           <Text style={[s.grow, s.mint]}>{label}</Text>
@@ -196,12 +210,12 @@ function PlayerRows({view, rows, metric, compact}: {
               aria-expanded={open} accessibilityState={{expanded: open}}
               accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), metric ? metrics[metric] + ' ' + value : value, full && detail]
                 .filter(Boolean).join(', ')}
-              style={[s.panel, !full && s.compact, open && s.chosen]}
+              style={[s.panel, s.wide, !full && s.compact, open && s.open]}
               onPress={() => setExpanded(open ? undefined : player.color)}
             >
               <View style={s.row}>
                 <View style={[s.dot, {backgroundColor: playerColor(player.color), width: 19, height: 19, alignItems: 'center', justifyContent: 'center'}]}>
-                  <Text allowFontScaling={false} style={{color: player.color === 'black' ? c.white : c.bg, fontSize: 12, fontWeight: '700'}}>{seatNumber(player.color)}</Text>
+                  <Text allowFontScaling={false} style={{color: player.color === 'black' ? c.white : c.bg, fontSize: size.caption, fontWeight: '700'}}>{seatNumber(player.color)}</Text>
                 </View>
                 <Text style={[s.grow, s.strong]}>{place}{title}</Text>
                 <Text style={[s.mint, s.value]}>{value}</Text>
@@ -209,7 +223,7 @@ function PlayerRows({view, rows, metric, compact}: {
               </View>
               {full && (
                 <View style={s.row}>
-                  <GameIcon name="terraform-rating" color={c.hot} size={23} />
+                  <GameIcon name="tr" color={c.hot} size={23} />
                   <Text style={[s.grow, s.body]}>{detail}</Text>
                 </View>
               )}
@@ -270,7 +284,7 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers}: {
         <Ionicons name="time-outline" color={c.mint} size={30} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
-      <Button soft icon="albums-outline" label="Hand" onPress={onCards} />
+      <Button soft icon="albums-outline" label="Cards" onPress={onCards} />
       <Button soft icon="planet-outline" label="Mars" onPress={onMars} />
       <Button soft icon="time-outline" label="Recent activity" onPress={onActivity} />
     </View>
@@ -280,28 +294,32 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers}: {
 const s = StyleSheet.create({
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  panel: {padding: 14, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
+  panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   compact: {paddingVertical: 8, minHeight: 48, justifyContent: 'center'},
   section: {gap: 12},
   stack: {gap: 8},
-  dot: {width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: '#dbeafa'},
+  dot: {width: 11, height: 11, borderRadius: layout.small, borderWidth: 1, borderColor: c.body},
   value: {maxWidth: '42%', textAlign: 'right'},
   menu: {backgroundColor: c.raised, borderRadius: layout.small, minHeight: layout.tap,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
   options: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   option: {minHeight: layout.tap, padding: 10, backgroundColor: c.panel, borderRadius: layout.small, maxWidth: '100%'},
   chosen: {backgroundColor: c.selected},
+  open: {borderColor: c.switchOn},
+  wide: {marginHorizontal: -layout.gap},
+  texture: {width: '100%', height: '100%'},
   expand: {minHeight: layout.tap, minWidth: layout.tap, justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},
-  inventory: {
-    flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 6,
-    borderRadius: 14, backgroundColor: c.panel,
-  },
-  unit: {width: '33.33%', paddingVertical: 7, alignItems: 'center', gap: 3},
-  unitName: {fontSize: 13, fontWeight: '600'},
+  score: {backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12},
+  summary: {minHeight: layout.tap, paddingVertical: 4},
+  scoreText: {...display, color: c.body, fontSize: size.small},
+  inventory: {flexDirection: 'row', padding: 4, gap: 3, borderRadius: layout.radius},
+  unit: {flex: 1, borderRadius: layout.small, overflow: 'hidden', backgroundColor: c.panel},
+  stock: {flexDirection: 'row', alignItems: 'center', alignContent: 'center', justifyContent: 'center', minHeight: 32, gap: 3, flexWrap: 'wrap'},
+  production: {alignItems: 'center', justifyContent: 'center', minHeight: 22},
+  rate: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 18},
   strong: type.strong,
-  small: type.small,
   body: type.body,
-  mint: {fontSize: 14, color: c.mint, fontWeight: '600'},
+  mint: {...display, fontSize: size.small, color: c.mint},
 });
