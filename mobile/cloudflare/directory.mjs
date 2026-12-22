@@ -6,6 +6,7 @@ import {createDevices} from './devices.mjs';
 import {check, respond, unwrap} from './protocol.mjs';
 
 const encoder = new TextEncoder();
+const waitMs = 18000;
 const random = size => crypto.getRandomValues(new Uint8Array(size)).toHex();
 const digest = async token => new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))).toHex();
 
@@ -18,6 +19,9 @@ function handle(input) {
 // One private directory for the group. Only the gateway can call this
 // binding. Session tokens and password material never go to table objects.
 export class Directory extends DurableObject {
+  lobbies = new Map();
+  waits = new Map();
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -152,6 +156,7 @@ export class Directory extends DurableObject {
       const created = Date.now();
       for (const n of names) this.sql.exec('INSERT INTO memberships VALUES (?,?,?,?)', n, id, title, created);
     });
+    this.notify(id, names);
     return {id};
   }
 
@@ -172,6 +177,8 @@ export class Directory extends DurableObject {
     const session = this.sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
     check(session, 'Sign in again to continue.', 401);
     const {name} = session;
+    if (path === '/changes') return this.changes(key, name, body);
+    if (path === '/logout') this.waits.get(key)?.wake();
     if (path === '/logout' && !this.devices.enabled(key)) {
       this.sql.exec('DELETE FROM sessions WHERE digest=?', key);
       return {};
@@ -211,6 +218,8 @@ export class Directory extends DurableObject {
       return {};
     }
     if (path === '/home') {
+      // Capture before fan-out. A racing move invalidates even a partially read lobby.
+      const lobby = this.lobby(name);
       const items = await Promise.all(tables.map(async ({game, title}) => {
         try {
           return unwrap(await this.table(game).seat('/summary', name, profile, {}));
@@ -219,8 +228,16 @@ export class Directory extends DurableObject {
           return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
         }
       }));
+      const games = items.map(item => item.game);
+      for (const game of games) {
+        if (!game.joined || game.offline) continue;
+        lobby.joined.add(game.id);
+        // A lost reply might predate our first confirmation of the joined seat.
+        if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
+      }
       return {
-        name, games: items.map(item => item.game), pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
+        name, games, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+        pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
         enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
         simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
       };
@@ -233,6 +250,25 @@ export class Directory extends DurableObject {
     } catch (error) {
       tableFailure(body.id, path, 500);
       throw error;
+    } finally {
+      // A table can commit even when its RPC reply is lost.
+      if (!result || result.status === 200 || result.status >= 500) {
+        if (path === '/join') {
+          this.notify(body.id, this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id).toArray().map(p => p.name));
+        } else if (path === '/move') {
+          if (result?.status === 200) {
+            this.notify(body.id, result.data.players.map(p => p.name).filter(n => !result.data.invitedNames.includes(n)));
+          } else {
+            const names = [];
+            for (const {name} of this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id)) {
+              const lobby = this.lobbies.get(name);
+              if (lobby?.joined.has(body.id)) names.push(name);
+              else lobby?.uncertain.add(body.id);
+            }
+            this.notify(body.id, names);
+          }
+        }
+      }
     }
     if (result.status !== 200) tableFailure(body.id, path, result.status);
     return unwrap(result);
@@ -240,5 +276,62 @@ export class Directory extends DurableObject {
 
   request(path, token, body, address, invite) {
     return respond(() => this.route(path, token, body, address, invite));
+  }
+
+  async changes(key, name, {id, marker}) {
+    check(typeof marker === 'string' && marker.length > 0 && marker.length <= 64, 'Invalid marker.');
+    const game = id !== undefined;
+    if (game) {
+      check(typeof id === 'string' && this.sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?',
+        name, id).toArray().length, 'Table unavailable.', 404);
+    }
+    const changed = async () => game
+      ? unwrap(await this.table(id).seat('/changes', name, undefined, {marker})).changed
+      : this.lobbies.get(name)?.marker !== marker;
+
+    // A canceled request can lose its timeout callback. Never retain it past the next sweep.
+    const now = Date.now();
+    for (const [session, wait] of this.waits) {
+      if (session === key || wait.until <= now) {
+        this.waits.delete(session);
+        wait.wake();
+      }
+    }
+    check(this.waits.size < 256, 'Try again shortly.', 429);
+    const {promise, resolve} = Promise.withResolvers();
+    const wait = {name, id, wake: resolve, until: now + waitMs};
+    this.waits.set(key, wait);
+    const timer = setTimeout(resolve, waitMs);
+    try {
+      let update = await changed();
+      if (!update) {
+        await promise;
+        update = await changed();
+      }
+      check(this.sql.exec('SELECT 1 FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray().length,
+        'Sign in again to continue.', 401);
+      return {changed: update};
+    } finally {
+      clearTimeout(timer);
+      if (this.waits.get(key) === wait) this.waits.delete(key);
+    }
+  }
+
+  lobby(name) {
+    const now = Date.now();
+    for (const [account, entry] of this.lobbies) {
+      if (entry.expires <= now) this.lobbies.delete(account);
+    }
+    const lobby = this.lobbies.get(name) ?? {marker: crypto.randomUUID(), joined: new Set(), uncertain: new Set()};
+    lobby.expires = now + 120000;
+    this.lobbies.set(name, lobby);
+    return lobby;
+  }
+
+  notify(id, names) {
+    for (const name of names) this.lobbies.delete(name);
+    for (const wait of this.waits.values()) {
+      if (wait.id === id || (wait.id === undefined && names.includes(wait.name))) wait.wake();
+    }
   }
 }

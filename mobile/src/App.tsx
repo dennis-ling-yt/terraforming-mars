@@ -1,4 +1,4 @@
-import React, {useState, useRef, useEffect} from 'react';
+import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
 import {
   AppState,
   View,
@@ -35,10 +35,11 @@ import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, SessionDrafts, type TurnDraft} from './turnDraft';
+import {followChanges} from './updates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
 
-type Run = (job: () => Promise<void>) => Promise<void>;
+type Run = (job: () => Promise<void>, reading?: boolean) => Promise<void>;
 type Screen = 'home' | 'new' | 'settings' | 'game';
 
 async function authenticate(create: boolean, name: string, password: string, invite: string) {
@@ -599,7 +600,8 @@ function AppContent() {
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
   const attempts = useRef(new Map<string, ReturnType<typeof attemptedMove>>());
   const [unconfirmed, setUnconfirmed] = useState('');
-  const [moveStatus, setMoveStatus] = useState('');
+  const [notice, setNotice] = useState<{decision: string; message: string}>();
+  const moveStatus = notice?.message;
   const [history, setHistory] = useState(false);
   const [gameMenu, setGameMenu] = useState(false);
   function closeGameSheets() {
@@ -608,21 +610,33 @@ function AppContent() {
   }
   const restoreFor = useRef('');
   const active = useRef(false);
+  const deviceWrites = useRef(0);
+  const failedRead = useRef(false);
+  const stopUpdates = useRef<(() => void) | undefined>(undefined);
+  const catchUp = useRef(false);
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
-  function showView(id: string, next: PlayerView) {
+  function showView(id: string, next: PlayerView, automatic = false) {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
     setUnconfirmed('');
-    setMoveStatus(prior ? moveUpdate(prior, next) : '');
+    if (prior) {
+      setError('');
+      setNotice({decision: decisionKey(next), message: moveUpdate(prior, next)});
+    } else {
+      setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
+    }
     setSavedTurn(drafts.restore(id, next));
     setView(next);
   }
   async function clear() {
+    catchUp.current = false;
     restoreFor.current = '';
     drafts.clear();
     attempts.current.clear();
     setUnconfirmed('');
-    setMoveStatus('');
+    setNotice(undefined);
     setSavedTurn(undefined);
     setCreatingAccount(false);
     closeGameSheets();
@@ -634,21 +648,27 @@ function AppContent() {
     setPending('');
     await remember(null);
   }
-  const run: Run = async (job) => {
+  const run: Run = async (job, reading = false) => {
     if (active.current) return;
     active.current = true;
+    failedRead.current = false;
+    stopUpdates.current?.();
     setBusy(true);
     setError('');
     try {
       await job();
     } catch (e) {
+      failedRead.current = reading;
       if (e instanceof RequestFailure && e.status === 401 && token) await clear();
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
       active.current = false;
       setBusy(false);
+      // A fast operation can batch both busy changes into one render.
+      restart();
     }
   };
+  const expired = React.useCallback((error: RequestFailure) => void run(() => Promise.reject(error)), [token]);
   const reload = async () => {
     setHome(await api<Home>('/home'));
   };
@@ -667,13 +687,13 @@ function AppContent() {
     setGame(undefined);
     setView(undefined);
     setError('');
-    run(reload);
+    run(reload, true);
   };
   const refresh = () =>
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
       else await reload();
-    });
+    }, true);
   const reconnect = () =>
     run(async () => {
       setStartup('checking');
@@ -707,17 +727,10 @@ function AppContent() {
   }, []);
   const alertOffer = useAlertOffer(home);
   const nativeAlerts = !!home && !home.pilot && (!home.beta || home.pushAvailable);
-  const manualRefresh = !!(home?.pilot || home?.beta);
+  const hosted = !!(home?.pilot || home?.beta);
   useEffect(() => {
     if (nativeAlerts) return listen(setPending);
   }, [nativeAlerts]);
-  useEffect(() => {
-    if (startup !== 'offline' && startup !== 'storage') return;
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') reconnect();
-    });
-    return () => listener.remove();
-  }, [startup]);
   useEffect(() => {
     if (!pending || !home || busy) return;
     setPending('');
@@ -729,25 +742,70 @@ function AppContent() {
       else throw new Error('This alert is no longer available for this account.');
     });
   }, [pending, home, busy]);
-  useEffect(() => {
-    if (!token || screen === 'new') return;
+  useLayoutEffect(() => {
+    let visible = AppState.currentState === 'active';
+    setForeground(visible);
     const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (visible === (state === 'active')) return;
+      visible = state === 'active';
+      setForeground(visible);
+      if (!visible) stopUpdates.current?.();
+      else if (startup === 'offline' || startup === 'storage') void reconnect();
+      else if (token) {
+        catchUp.current = true;
+        restart();
+      }
     });
-    if (manualRefresh) return () => listener.remove();
-    const timer = setInterval(() => {
-      if (
-        AppState.currentState === 'active' &&
-        !error &&
-        (screen === 'home' || (screen === 'game' && (!view?.waitingFor || view.waitingFor.optional)))
-      )
-        refresh();
-    }, 15000);
+    return () => listener.remove();
+  }, [token, startup]);
+  const finished = view?.game.phase === 'end';
+  useLayoutEffect(() => {
+    if (!foreground || busy || active.current || !token) return;
+    if (screen === 'new') {
+      catchUp.current = false;
+      return;
+    }
+    const resume = catchUp.current;
+    if ((finished || screen === 'settings') && !resume && !failedRead.current) return;
+    const id = game?.id;
+    const marker = id ? view?.marker : home?.marker;
+    const needsView = resume || failedRead.current || (id !== undefined && attempts.current.has(id));
+    function accept(signal: AbortSignal) {
+      if (signal.aborted) return false;
+      catchUp.current = false;
+      if (failedRead.current) {
+        failedRead.current = false;
+        setError('');
+      }
+      return true;
+    }
+    let deviceVersion = deviceWrites.current;
+    const stop = followChanges(token, id, marker, needsView, async (signal, recovering) => {
+      if (id) {
+        const next = await request<PlayerView>(token, '/view', {id}, signal);
+        if (accept(signal)) showView(id, next, true);
+        return next.game.phase === 'end' ? null : next.marker;
+      }
+      const next = await request<Home>(token, '/home', {}, signal);
+      const includeSettings = recovering || catchUp.current || failedRead.current;
+      if (accept(signal)) {
+        // Device registration can complete independently, including between retries.
+        const deviceChanged = deviceVersion !== deviceWrites.current;
+        deviceVersion = deviceWrites.current;
+        setHome(prev => {
+          if (!prev) return next;
+          if (includeSettings) return deviceChanged ? {...next, enabled: prev.enabled} : next;
+          return {...prev, games: next.games, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
+        });
+      }
+      return screen === 'settings' ? null : next.marker;
+    }, expired);
+    stopUpdates.current = stop;
     return () => {
-      listener.remove();
-      clearInterval(timer);
+      stop();
+      stopUpdates.current = undefined;
     };
-  }, [token, screen, game?.id, view?.requestId, error, manualRefresh]);
+  }, [token, screen, game?.id, foreground, busy, cycle, finished]);
   useEffect(() => {
     if (!nativeAlerts || Platform.OS !== 'ios' || !token || !home?.pushAvailable) return;
     if (!home.enabled) {
@@ -761,7 +819,10 @@ function AppContent() {
         try {
           const restored = await previousAlerts.restore(home, authorizedDevice,
             async device => { await api('/device', {device}); }, isCurrent);
-          if (restored && isCurrent()) setHome(prev => prev && {...prev, enabled: true});
+          if (restored && isCurrent()) {
+            deviceWrites.current++;
+            setHome(prev => prev && {...prev, enabled: true});
+          }
         } catch {
           // Leave gameplay available and try again on the next foreground event.
         } finally {
@@ -784,6 +845,7 @@ function AppContent() {
       await api('/device', {device, refresh: true});
       if (!device && current) {
         void previousAlerts.remember(null);
+        deviceWrites.current++;
         setHome((prev) => prev && {...prev, enabled: false});
       }
     });
@@ -945,9 +1007,9 @@ function AppContent() {
             >
               {title}
             </Text>
-            {manualRefresh && screen === 'home' && width / fontScale >= 370 && !busy && <Text style={s.label}>{home.beta ? 'Beta' : 'Pilot'}</Text>}
+            {hosted && screen === 'home' && width / fontScale >= 370 && !busy && <Text style={s.label}>{home.beta ? 'Beta' : 'Pilot'}</Text>}
             {busy && <ActivityIndicator color={c.hot} />}
-            {(screen === 'home' || (manualRefresh && screen === 'settings')) && (
+            {(screen === 'home' || (hosted && screen === 'settings')) && (
               <Tool label="Refresh" icon="refresh-outline" onPress={refresh} disabled={busy} />
             )}
             {screen === 'home' && (
@@ -973,9 +1035,13 @@ function AppContent() {
         )}
         {history && game && view && (
           <Activity
+            key={'activity:' + game.id}
             token={token}
             id={game.id}
             generation={view.game.generation}
+            revision={view.marker ?? view}
+            foreground={foreground && !busy}
+            expired={expired}
             onClose={() => setHistory(false)}
           />
         )}
@@ -984,7 +1050,7 @@ function AppContent() {
             accessibilityRole="button"
             accessibilityLabel={moveStatus}
             accessibilityHint="Dismisses this message."
-            onPress={() => setMoveStatus('')}
+            onPress={() => setNotice(undefined)}
             style={[s.error, {backgroundColor: c.line, minHeight: 44}]}>
             <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1}]}>{moveStatus}</Text>
             <Ionicons name="close" color={c.white} size={19} />
@@ -1018,7 +1084,8 @@ function AppContent() {
             busy={busy}
             onSubmit={(action, title) =>
               run(async () => {
-                setMoveStatus('');
+                if (attempts.current.has(game.id)) return;
+                setNotice(undefined);
                 try {
                   showView(
                     game.id,
