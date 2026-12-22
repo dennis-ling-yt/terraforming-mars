@@ -1,18 +1,79 @@
-import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import {c, layout, type} from './design';
+import React from 'react';
+import {StyleSheet, Text, View} from 'react-native';
+import {boardIcons, c, layout, resources, type} from './design';
 import type {Game} from './game';
-import {limits, trackBonuses} from './turnGuide';
+import {GameIcon} from './GameIcon';
+import {globalScales, limits, type GlobalScale} from './turnGuide';
+
+type Cell = GlobalScale['cells'][number];
+
+// Every color keeps white numbers readable at full strength.
+const gradients = {
+  temperature: [[30, 118, 182], [112, 72, 168], [205, 50, 46]],
+  oxygen: [[84, 98, 120], [58, 122, 158]],
+};
+function shade(stops: number[][], position: number) {
+  const at = position * (stops.length - 1);
+  const from = stops[Math.floor(at)]!;
+  const to = stops[Math.ceil(at)]!;
+  return 'rgb(' + from.map((channel, i) => Math.round(channel + (to[i]! - channel) * (at % 1))).join(',') + ')';
+}
+
+function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
+  return (
+    <View testID={'reward.' + reward.bonus + '.' + reward.step} style={[s.tokenArea, reward.state !== 'ahead' && s.dim]}>
+      <View style={s.token}>
+        {reward.bonus === 'temperature' ? <Text allowFontScaling={false} style={s.number}>+2°</Text>
+          : reward.bonus === 'heatproduction' ? <GameIcon name={resources.heat.icon} size={14} color={resources.heat.color} />
+          : reward.bonus === 'ocean' ? <GameIcon name={boardIcons.ocean} size={16} color={c.white} />
+          : <GameIcon name="star" size={13} color={c.gold} />}
+      </View>
+      <View style={s.stem} />
+    </View>
+  );
+}
+
+function Track({scale}: {scale: GlobalScale & {key: keyof typeof gradients}}) {
+  const last = scale.cells.length - 1;
+  return (
+    <View style={s.track}>
+      {scale.cells.map((cell, i) => {
+        const bulb = scale.key === 'temperature' && i === 0;
+        return (
+          // A number can spill over its neighbors, so draw its cell last.
+          <View key={cell.step} style={[s.cell, i === last && s.lastCell, cell.current && s.currentCell, bulb && s.bulbCell,
+            !!cell.number && s.front, cell.current && s.top]}>
+            {cell.reward && <Token reward={cell.reward} />}
+            <View style={[s.bar, bulb ? s.bulb : i === 0 && s.start, i === last && s.end,
+              {backgroundColor: shade(gradients[scale.key], last ? i / last : 0)}, !cell.taken && s.left]} />
+            {cell.current && <View style={[s.outline, bulb ? s.bulbOutline : i === 0 && s.start, i === last && s.end]} />}
+            {cell.number && <View style={s.numberArea}>
+              <Text allowFontScaling={false} numberOfLines={1} style={s.number}>{cell.number}</Text>
+            </View>}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function Oceans({cells}: {cells: Cell[]}) {
+  return (
+    <View style={s.oceans}>
+      {cells.map(({step, taken}) => (
+        <View key={step} style={[s.ocean, taken && s.placed]}>
+          <View style={!taken && s.dim}><GameIcon name={boardIcons.ocean} size={17} color={c.white} /></View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export function GlobalTracks({game}: {game: Game}) {
-  const [open, setOpen] = useState(false);
-  const bonuses = trackBonuses(game);
-  const next = bonuses.filter(b => b.steps > 0 && !b.blocked)
-    .filter((b, i, list) => list.findIndex(first => first.track === b.track) === i);
-  return (
-    <View style={s.panel}>
-      <View style={s.stats}>
+  const scales = globalScales(game);
+  if (!scales) {
+    return (
+      <View testID="tracks" style={[s.panel, s.stats]}>
         {[
           ['Temperature', game.temperature + ' / ' + limits.temperature + '°C'],
           ['Oxygen', game.oxygenLevel + ' / ' + limits.oxygenLevel + '%'],
@@ -24,56 +85,61 @@ export function GlobalTracks({game}: {game: Game}) {
           </View>
         ))}
       </View>
-      {game.gameOptions.boardName === 'Tharsis' && (
-        <View style={s.bonuses}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{expanded: open}}
-            testID="tracks.toggle"
-            onPress={() => setOpen(!open)}
-            style={({pressed}) => [s.toggle, pressed && {opacity: 0.7}]}
-          >
-            <Ionicons name="sparkles" size={16} color={c.gold} />
-            <Text style={[type.strong, s.grow]}>
-              {open ? 'Global bonuses' : next.length ? 'Upcoming bonuses' : 'No more global bonuses'}
-            </Text>
-            <Text style={s.link}>{open ? 'Show less' : 'Show all'}</Text>
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
-          </Pressable>
-          {open && <Text style={s.explain}>
-            Reach or pass a threshold to earn its bonus. Each step adds 2°C or 1% oxygen.
-          </Text>}
-          {(open ? bonuses : next).map(b => {
-            const status = !b.steps ? 'Already reached' : b.blocked
-              ? b.track === 'temperature' ? 'All 9 oceans placed' : 'Temperature at max'
-              : b.steps === 1 ? '1 step away' : b.steps + ' steps away';
-            return (
-              <View key={b.label} style={s.row} accessible accessibilityLabel={b.label + ', ' + b.reward + ', ' + status}>
-                <Text style={[s.threshold, (!b.steps || b.blocked) && s.dim]}>{b.label}</Text>
-                <Text style={[s.reward, (!b.steps || b.blocked) && s.dim]}>{b.reward}</Text>
-                <Text style={[s.distance, b.steps === 1 && !b.blocked && s.imminent]}>{status}</Text>
-              </View>
-            );
-          })}
+    );
+  }
+  return (
+    <View testID="tracks" style={[s.panel, s.scales]}>
+      {scales.map(({key, ...scale}) => (
+        <View key={key} testID={'track.' + key} accessible accessibilityLabel={scale.label}>
+          <View style={s.heading}>
+            <Text style={s.status}>{scale.title} <Text style={s.value}>{scale.value}</Text> · {scale.status}</Text>
+            {scale.next && <Text style={s.next}>{scale.next}</Text>}
+          </View>
+          {key === 'oceans' ? <Oceans cells={scale.cells} /> : <Track scale={{...scale, key}} />}
         </View>
-      )}
+      ))}
     </View>
   );
 }
 
+const barHeight = 22;
+const bulbSize = 32;
+// The bulb is taller than the bar and shares its center line.
+const bulbDrop = (bulbSize - barHeight) / 2;
 const s = StyleSheet.create({
-  panel: {backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 13},
-  stats: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, paddingVertical: 12},
+  panel: {backgroundColor: c.panel, borderRadius: layout.radius},
+  stats: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, paddingHorizontal: 13, paddingVertical: 12},
   stat: {flexGrow: 1, flexBasis: '28%', gap: 3},
-  bonuses: {borderTopWidth: 1, borderTopColor: c.line, paddingBottom: 7},
-  toggle: {flexDirection: 'row', alignItems: 'center', minHeight: layout.tap, gap: 7, paddingVertical: 5},
-  grow: {flex: 1},
-  link: {...type.small, color: c.mint, fontWeight: '600', flexShrink: 1},
-  explain: {...type.small, marginBottom: 8},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 6, flexWrap: 'wrap'},
-  threshold: {...type.small, color: c.gold, fontWeight: '700', minWidth: 51},
-  reward: {...type.small, color: c.white, flexGrow: 1, flexBasis: 110},
-  distance: {...type.small, fontVariant: ['tabular-nums']},
-  imminent: {color: c.mint, fontWeight: '700'},
-  dim: {color: c.muted},
+  scales: {paddingHorizontal: 10, paddingVertical: 11, gap: 10},
+  heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 6},
+  status: {...type.small, color: c.body},
+  value: {fontSize: 15, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
+  next: {...type.small, color: c.gold, fontWeight: '600'},
+  track: {flexDirection: 'row', paddingTop: 28, paddingBottom: bulbDrop},
+  cell: {flex: 1, height: barHeight},
+  lastCell: {minWidth: 20},
+  currentCell: {minWidth: 27},
+  bulbCell: {flex: 0, flexBasis: bulbSize, width: bulbSize},
+  front: {zIndex: 1},
+  top: {zIndex: 2},
+  bar: {...StyleSheet.absoluteFill, borderRightWidth: 1, borderColor: c.panel},
+  start: {borderTopLeftRadius: barHeight / 2, borderBottomLeftRadius: barHeight / 2},
+  end: {borderTopRightRadius: barHeight / 2, borderBottomRightRadius: barHeight / 2},
+  bulb: {top: -bulbDrop, bottom: -bulbDrop, borderRadius: bulbSize / 2, borderRightWidth: 0},
+  left: {opacity: 0.32},
+  outline: {position: 'absolute', top: -2, bottom: -2, left: 0, right: 0, borderWidth: 2, borderRadius: 5, borderColor: c.white},
+  bulbOutline: {top: -bulbDrop, bottom: -bulbDrop, borderRadius: bulbSize / 2},
+  // Wider than the cell so that native text layout never wraps or clips a number.
+  numberArea: {position: 'absolute', top: 0, bottom: 0, left: -20, right: -20, alignItems: 'center', justifyContent: 'center'},
+  number: {fontSize: 10, lineHeight: 13, fontWeight: '700', letterSpacing: -0.3, color: c.white, fontVariant: ['tabular-nums']},
+  tokenArea: {position: 'absolute', bottom: barHeight, left: -20, right: -20, alignItems: 'center'},
+  token: {
+    height: 20, minWidth: 20, paddingHorizontal: 1, borderRadius: 4, borderWidth: 1.5, borderColor: c.muted,
+    backgroundColor: '#5a3322', alignItems: 'center', justifyContent: 'center',
+  },
+  stem: {width: 1, height: 5, backgroundColor: c.muted},
+  dim: {opacity: 0.5},
+  oceans: {flexDirection: 'row', gap: 6, marginTop: 6},
+  ocean: {flex: 1, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: '#1c79b8', alignItems: 'center', justifyContent: 'center'},
+  placed: {backgroundColor: '#1c79b8'},
 });

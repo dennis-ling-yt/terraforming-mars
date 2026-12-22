@@ -92,6 +92,20 @@ test('independent opening hands retain request IDs and failed input leaves state
   assert.deepEqual(views(state), initial);
 });
 
+test('views carry the global parameter tracks and saved games never do', () => {
+  const before = opening(false);
+  const state = confirm(before, 0);
+  for (const {game} of [...views(before), ...views(state)]) {
+    const {temperature, oxygen, oceans} = game.globalTracks;
+    assert.deepEqual([temperature, oxygen, oceans].map(({steps}) => [steps[0], steps.at(-1), steps.length]),
+      [[-30, 8, 20], [0, 14, 15], [0, 9, 10]]);
+    assert.deepEqual(temperature.bonuses, [{value: -24, bonus: 'heatproduction'}, {value: -20, bonus: 'heatproduction'},
+      {value: 0, bonus: 'ocean'}]);
+    assert.deepEqual([oxygen.bonuses, oceans.bonuses], [[{value: 8, bonus: 'temperature'}], []]);
+  }
+  for (const saved of [before, state]) assert.equal(JSON.stringify(saved).includes('globalTracks'), false);
+});
+
 test('Great Aquifer replays the pending second ocean before handing off', () => {
   let state = confirm(confirm(opening(false), 0), 1);
   state = move(state, 0, card('Donation'));

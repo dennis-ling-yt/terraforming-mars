@@ -173,6 +173,8 @@ type GameOptions = {
   startingPreludes: number;
   showVP: string;
 };
+// A newer server can send a bonus this build does not know.
+export type GlobalTrack = {steps: number[]; bonuses: {value: number; bonus: string}[]};
 export type Game = {
   name: string;
   phase: string;
@@ -185,6 +187,8 @@ export type Game = {
   temperature: number;
   oceans: number;
   oxygenLevel: number;
+  // Missing from servers released before the scales.
+  globalTracks?: Record<'temperature' | 'oxygen' | 'oceans', GlobalTrack>;
   spaces: Space[];
   awards: Goal[];
   milestones: Goal[];
