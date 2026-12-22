@@ -1,6 +1,8 @@
-// Derive text for the selected game from the upstream build's generated manifest.
+// Derive card text and faces from the upstream build's generated manifest.
 const fs = require('node:fs');
 const path = require('node:path');
+const {face, lost, nameWidths} = require('./face.cjs');
+const {checkArt} = require('./board-art.cjs');
 const input = process.argv[2] || path.resolve(__dirname, '../../src/genfiles/cards.json');
 const cards = JSON.parse(fs.readFileSync(input, 'utf8'));
 function lines(node) {
@@ -43,6 +45,10 @@ for (const c of cards) {
   }
   if (typeof c.victoryPoints === 'number') parts.push(c.victoryPoints + ' VP');
   const description = [...new Set(parts.map((s) => s.trim()))].join(' ').trim();
+  const printed = face(c);
+  const difference = lost(c, printed);
+  if (difference) throw Error(difference);
+  checkArt(c.name, printed);
   index[c.name] = {
     type: c.type,
     description,
@@ -53,6 +59,8 @@ for (const c of cards) {
     cardCost: c.cardCost,
     resourceType: c.resourceType,
     hasAction: c.hasAction || undefined,
+    face: printed,
+    w: nameWidths(c.name),
   };
 }
 if (Object.keys(index).length !== 287)

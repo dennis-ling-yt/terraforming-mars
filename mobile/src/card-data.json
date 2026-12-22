@@ -6,7 +6,29 @@
       "science"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "Global requirements"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "t": "+/- 2"
+            }
+          ]
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      6.056,
+      6.227
+    ]
   },
   "Adapted Lichen": {
     "type": "automated",
@@ -15,7 +37,23 @@
       "plant"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.428,
+      3.17
+    ]
   },
   "Advanced Ecosystems": {
     "type": "automated",
@@ -26,7 +64,28 @@
       "animal"
     ],
     "requirements": "1 plant tag · 1 animal tag · 1 microbe tag",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "req": [
+        {
+          "i": "tag-plant",
+          "n": 1
+        },
+        {
+          "i": "tag-animal",
+          "n": 1
+        },
+        {
+          "i": "tag-microbe",
+          "n": 1
+        }
+      ],
+      "vp": 3
+    },
+    "w": [
+      5.226,
+      6.308
+    ]
   },
   "Aerobraked Ammonia Asteroid": {
     "type": "event",
@@ -35,7 +94,41 @@
       "space"
     ],
     "requirements": "",
-    "cost": 26
+    "cost": 26,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ],
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "res-microbe",
+            "n": 2
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      6.42,
+      4.678,
+      4.666
+    ]
   },
   "Ants": {
     "type": "active",
@@ -46,7 +139,41 @@
     "requirements": "Min 4% oxygen",
     "cost": 9,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 4
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "res-microbe",
+              "any": true
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-microbe"
+        }
+      }
+    },
+    "w": [
+      2.524
+    ]
   },
   "Aquifer Pumping": {
     "type": "active",
@@ -56,7 +183,38 @@
     ],
     "requirements": "",
     "cost": 18,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 8
+            },
+            {
+              "s": "("
+            },
+            {
+              "i": "steel"
+            },
+            {
+              "s": ")"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "oceans"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.087,
+      4.158
+    ]
   },
   "Algae": {
     "type": "automated",
@@ -65,7 +223,36 @@
       "plant"
     ],
     "requirements": "Min 5 oceans",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 5
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.161
+    ]
   },
   "ArchaeBacteria": {
     "type": "automated",
@@ -74,7 +261,29 @@
       "microbe"
     ],
     "requirements": "Max -18°C temperature",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -18,
+          "max": true
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      8.445
+    ]
   },
   "Arctic Algae": {
     "type": "active",
@@ -83,7 +292,44 @@
       "plant"
     ],
     "requirements": "Max -12°C temperature",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -12,
+          "max": true
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "oceans",
+              "any": true
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "plants"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.259,
+      3.161
+    ]
   },
   "Artificial Lake": {
     "type": "automated",
@@ -92,7 +338,30 @@
       "building"
     ],
     "requirements": "Min -6°C temperature",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -6
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "oceans"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      4.927,
+      2.384
+    ]
   },
   "Artificial Photosynthesis": {
     "type": "automated",
@@ -101,7 +370,30 @@
       "science"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "OR"
+            },
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.927,
+      8.319
+    ]
   },
   "Asteroid": {
     "type": "event",
@@ -110,7 +402,35 @@
       "space"
     ],
     "requirements": "",
-    "cost": 14
+    "cost": 14,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature"
+          }
+        ],
+        [
+          {
+            "i": "titanium",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 3,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.666
+    ]
   },
   "Asteroid Mining": {
     "type": "automated",
@@ -120,7 +440,25 @@
       "space"
     ],
     "requirements": "",
-    "cost": 30
+    "cost": 30,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      4.666,
+      3.25
+    ]
   },
   "Beam From A Thorium Asteroid": {
     "type": "automated",
@@ -131,7 +469,40 @@
       "power"
     ],
     "requirements": "1 jovian tag",
-    "cost": 32
+    "cost": 32,
+    "face": {
+      "req": [
+        {
+          "i": "tag-jovian",
+          "n": 1
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ],
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      2.753,
+      2.73,
+      0.711,
+      4.204,
+      4.666
+    ]
   },
   "Big Asteroid": {
     "type": "event",
@@ -140,7 +511,37 @@
       "space"
     ],
     "requirements": "",
-    "cost": 27
+    "cost": 27,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "i": "titanium",
+            "n": 4
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 4,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      1.512,
+      4.666
+    ]
   },
   "Biomass Combustors": {
     "type": "automated",
@@ -150,7 +551,38 @@
       "building"
     ],
     "requirements": "Min 6% oxygen",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 6
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": -1
+    },
+    "w": [
+      4.331,
+      6.471
+    ]
   },
   "Birds": {
     "type": "active",
@@ -161,14 +593,87 @@
     "requirements": "Min 13% oxygen",
     "cost": 10,
     "resourceType": "Animal",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 13
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants",
+              "n": 2,
+              "any": true
+            }
+          ]
+        ],
+        "p": []
+      },
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      2.754
+    ]
   },
   "Black Polar Dust": {
     "type": "automated",
     "description": "Place an ocean tile. Decrease your M€ production 2 steps and increase your heat production 3 steps.",
     "tags": [],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.007,
+      3.153,
+      2.425
+    ]
   },
   "Breathing Filters": {
     "type": "automated",
@@ -177,7 +682,20 @@
       "science"
     ],
     "requirements": "Min 7% oxygen",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 7
+        }
+      ],
+      "vp": 2
+    },
+    "w": [
+      5.27,
+      3.666
+    ]
   },
   "Bushes": {
     "type": "automated",
@@ -186,7 +704,37 @@
       "plant"
     ],
     "requirements": "Min -10°C temperature",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -10
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.678
+    ]
   },
   "Capital": {
     "type": "automated",
@@ -196,7 +744,51 @@
       "building"
     ],
     "requirements": "Min 4 oceans",
-    "cost": 26
+    "cost": 26,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 4
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 5
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tile-capital"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "oceans"
+        },
+        "star": true
+      }
+    },
+    "w": [
+      3.865
+    ]
   },
   "Carbonate Processing": {
     "type": "automated",
@@ -205,14 +797,71 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.747,
+      5.826
+    ]
   },
   "Cloud Seeding": {
     "type": "automated",
     "description": "Requires 3 ocean tiles. Decrease your M€ production 1 step and any heat production 1 step. Increase your plant production 2 steps.",
     "tags": [],
     "requirements": "Min 3 oceans",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "i": "heat",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.054,
+      3.944
+    ]
   },
   "Colonizer Training Camp": {
     "type": "automated",
@@ -222,7 +871,22 @@
       "building"
     ],
     "requirements": "Max 5% oxygen",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 5,
+          "max": true
+        }
+      ],
+      "vp": 2
+    },
+    "w": [
+      5.199,
+      4.314,
+      2.696
+    ]
   },
   "Comet": {
     "type": "event",
@@ -231,7 +895,32 @@
       "space"
     ],
     "requirements": "",
-    "cost": 21
+    "cost": 21,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature"
+          },
+          {
+            "i": "oceans"
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 3,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.233
+    ]
   },
   "Convoy From Europa": {
     "type": "event",
@@ -240,7 +929,24 @@
       "space"
     ],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans"
+          },
+          {
+            "i": "cards"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.02,
+      2.73,
+      3.838
+    ]
   },
   "Cupola City": {
     "type": "automated",
@@ -250,7 +956,44 @@
       "building"
     ],
     "requirements": "Max 9% oxygen",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 9,
+          "max": true
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.704,
+      2.016
+    ]
   },
   "Decomposers": {
     "type": "active",
@@ -260,7 +1003,52 @@
     ],
     "requirements": "Min 3% oxygen",
     "cost": 5,
-    "resourceType": "Microbe"
+    "resourceType": "Microbe",
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 3
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-animal"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-plant"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-microbe"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 3,
+        "item": {
+          "i": "res-microbe"
+        }
+      }
+    },
+    "w": [
+      7.056
+    ]
   },
   "Deep Well Heating": {
     "type": "automated",
@@ -270,7 +1058,31 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "temperature"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.387,
+      2.478,
+      4.001
+    ]
   },
   "Deimos Down": {
     "type": "event",
@@ -279,7 +1091,37 @@
       "space"
     ],
     "requirements": "",
-    "cost": 31
+    "cost": 31,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature",
+            "n": 3
+          }
+        ],
+        [
+          {
+            "i": "steel",
+            "n": 4
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 8,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.602,
+      2.887
+    ]
   },
   "Designed Microorganisms": {
     "type": "automated",
@@ -289,7 +1131,31 @@
       "microbe"
     ],
     "requirements": "Max -14°C temperature",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -14,
+          "max": true
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.591,
+      8.611
+    ]
   },
   "Domed Crater": {
     "type": "automated",
@@ -299,14 +1165,70 @@
       "building"
     ],
     "requirements": "Max 7% oxygen",
-    "cost": 24
+    "cost": 24,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 7,
+          "max": true
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      3.411,
+      3.676
+    ]
   },
   "Dust Seals": {
     "type": "automated",
     "description": "Requires 3 or less ocean tiles. 1 VP",
     "tags": [],
     "requirements": "Max 3 oceans",
-    "cost": 2
+    "cost": 2,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 3,
+          "max": true
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      2.425,
+      3.018
+    ]
   },
   "Ecological Zone": {
     "type": "active",
@@ -317,7 +1239,57 @@
     ],
     "requirements": "Min 1 greeneries",
     "cost": 12,
-    "resourceType": "Animal"
+    "resourceType": "Animal",
+    "face": {
+      "req": [
+        {
+          "i": "greenery",
+          "n": 1
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-animal"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-plant"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "tile-ecological-zone"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      5.741,
+      2.547
+    ]
   },
   "Energy Saving": {
     "type": "automated",
@@ -326,7 +1298,30 @@
       "power"
     ],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "city",
+              "any": true
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.766,
+      3.565
+    ]
   },
   "Eos Chasma National Park": {
     "type": "automated",
@@ -336,7 +1331,47 @@
       "building"
     ],
     "requirements": "Min -12°C temperature",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -12
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "res-animal"
+          },
+          {
+            "s": "*"
+          },
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      1.894,
+      4.06,
+      4.73,
+      2.517
+    ]
   },
   "Equatorial Magnetizer": {
     "type": "active",
@@ -346,7 +1381,37 @@
     ],
     "requirements": "",
     "cost": 11,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "energy"
+                    }
+                  ]
+                ]
+              }
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "tr"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      6.013,
+      6.023
+    ]
   },
   "Extreme-Cold Fungus": {
     "type": "active",
@@ -356,7 +1421,46 @@
     ],
     "requirements": "Max -10°C temperature",
     "cost": 13,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -10,
+          "max": true
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "plants"
+            }
+          ],
+          "or": true
+        },
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe",
+              "n": 2
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.677,
+      2.434,
+      3.708
+    ]
   },
   "Farming": {
     "type": "automated",
@@ -365,7 +1469,44 @@
       "plant"
     ],
     "requirements": "Min 4°C temperature",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 4
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ],
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      4.267
+    ]
   },
   "Fish": {
     "type": "active",
@@ -376,14 +1517,78 @@
     "requirements": "Min 2°C temperature",
     "cost": 9,
     "resourceType": "Animal",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 2
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants",
+              "any": true
+            }
+          ]
+        ],
+        "p": []
+      },
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      2.022
+    ]
   },
   "Flooding": {
     "type": "event",
     "description": "Place an ocean tile. IF THERE ARE TILES ADJACENT TO THIS OCEAN TILE, YOU MAY REMOVE 4 M€ FROM THE OWNER OF ONE OF THOSE TILES. -1 VP",
     "tags": [],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans"
+          },
+          {
+            "s": "-"
+          },
+          {
+            "i": "megacredits",
+            "n": 4,
+            "any": true
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": -1
+    },
+    "w": [
+      4.663
+    ]
   },
   "Food Factory": {
     "type": "automated",
@@ -392,7 +1597,31 @@
       "building"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      2.617,
+      4.396
+    ]
   },
   "Fusion Power": {
     "type": "automated",
@@ -403,7 +1632,30 @@
       "building"
     ],
     "requirements": "2 power tags",
-    "cost": 14
+    "cost": 14,
+    "face": {
+      "req": [
+        {
+          "i": "tag-power",
+          "n": 2
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.375,
+      3.384
+    ]
   },
   "Fueled Generators": {
     "type": "automated",
@@ -413,7 +1665,30 @@
       "building"
     ],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.487,
+      6.308
+    ]
   },
   "Ganymede Colony": {
     "type": "automated",
@@ -424,7 +1699,30 @@
       "city"
     ],
     "requirements": "",
-    "cost": 20
+    "cost": 20,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "tag-jovian"
+        }
+      }
+    },
+    "w": [
+      5.32,
+      3.821
+    ]
   },
   "Geothermal Power": {
     "type": "automated",
@@ -434,7 +1732,24 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      6.382,
+      3.384
+    ]
   },
   "GHG Factories": {
     "type": "automated",
@@ -443,7 +1758,30 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 4
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      1.93,
+      5.14
+    ]
   },
   "GHG Producing Bacteria": {
     "type": "active",
@@ -455,7 +1793,46 @@
     "requirements": "Min 4% oxygen",
     "cost": 8,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 4
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ],
+          "or": true
+        },
+        {
+          "c": [
+            {
+              "i": "res-microbe",
+              "n": 2
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "temperature"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      1.93,
+      5.298,
+      4.613
+    ]
   },
   "Giant Ice Asteroid": {
     "type": "event",
@@ -464,7 +1841,38 @@
       "space"
     ],
     "requirements": "",
-    "cost": 36
+    "cost": 36,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "i": "oceans",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 6,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.794,
+      1.373,
+      4.666
+    ]
   },
   "Giant Space Mirror": {
     "type": "automated",
@@ -474,7 +1882,25 @@
       "space"
     ],
     "requirements": "",
-    "cost": 17
+    "cost": 17,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.794,
+      3.05,
+      3.677
+    ]
   },
   "Grass": {
     "type": "automated",
@@ -483,7 +1909,36 @@
       "plant"
     ],
     "requirements": "Min -16°C temperature",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -16
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.215
+    ]
   },
   "Great Dam": {
     "type": "automated",
@@ -493,7 +1948,31 @@
       "building"
     ],
     "requirements": "Min 4 oceans",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 4
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      3.123,
+      2.19
+    ]
   },
   "Greenhouses": {
     "type": "automated",
@@ -503,7 +1982,26 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "plants"
+          },
+          {
+            "s": "/"
+          },
+          {
+            "i": "city",
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      6.848
+    ]
   },
   "Heather": {
     "type": "automated",
@@ -512,7 +2010,35 @@
       "plant"
     ],
     "requirements": "Min -14°C temperature",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -14
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.31
+    ]
   },
   "Heat Trappers": {
     "type": "automated",
@@ -522,7 +2048,32 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "heat",
+              "n": 2,
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "vp": -1
+    },
+    "w": [
+      2.467,
+      4.89
+    ]
   },
   "Herbivores": {
     "type": "active",
@@ -532,7 +2083,58 @@
     ],
     "requirements": "Min 8% oxygen",
     "cost": 12,
-    "resourceType": "Animal"
+    "resourceType": "Animal",
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 8
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "greenery"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants",
+              "any": true
+            }
+          ]
+        ],
+        "p": []
+      },
+      "out": [
+        [
+          {
+            "i": "res-animal"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      5.946
+    ]
   },
   "Ice Asteroid": {
     "type": "event",
@@ -541,14 +2143,48 @@
       "space"
     ],
     "requirements": "",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      1.373,
+      4.666
+    ]
   },
   "Ice Cap Melting": {
     "type": "event",
     "description": "Requires +2 C or warmer. Place 1 ocean tile.",
     "tags": [],
     "requirements": "Min 2°C temperature",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 2
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      1.373,
+      1.864,
+      4.004
+    ]
   },
   "Immigrant City": {
     "type": "active",
@@ -558,7 +2194,60 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "city",
+              "any": true
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "megacredits",
+                      "n": 1
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ],
+        "p": []
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.323,
+      2.016
+    ]
   },
   "Immigration Shuttles": {
     "type": "automated",
@@ -568,7 +2257,32 @@
       "space"
     ],
     "requirements": "",
-    "cost": 31
+    "cost": 31,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 5
+            }
+          ]
+        ]
+      },
+      "vp": {
+        "points": 1,
+        "per": 3,
+        "item": {
+          "i": "city",
+          "any": true
+        }
+      }
+    },
+    "w": [
+      6.26,
+      4.655
+    ]
   },
   "Imported GHG": {
     "type": "event",
@@ -578,7 +2292,31 @@
       "space"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "heat",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.764,
+      1.93
+    ]
   },
   "Imported Hydrogen": {
     "type": "event",
@@ -588,7 +2326,46 @@
       "space"
     ],
     "requirements": "",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 3
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "i": "res-microbe",
+            "n": 3
+          },
+          {
+            "s": "*"
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "i": "res-animal",
+            "n": 2
+          },
+          {
+            "s": "*"
+          }
+        ],
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.764,
+      5.174
+    ]
   },
   "Imported Nitrogen": {
     "type": "event",
@@ -598,7 +2375,40 @@
       "space"
     ],
     "requirements": "",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tr"
+          }
+        ],
+        [
+          {
+            "i": "plants",
+            "n": 4
+          },
+          {
+            "i": "res-microbe",
+            "n": 3
+          },
+          {
+            "s": "*"
+          },
+          {
+            "i": "res-animal",
+            "n": 2
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.764,
+      4.659
+    ]
   },
   "Import of Advanced GHG": {
     "type": "event",
@@ -608,7 +2418,26 @@
       "space"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.54,
+      1.262,
+      5.226,
+      1.93
+    ]
   },
   "Industrial Microbes": {
     "type": "automated",
@@ -618,7 +2447,26 @@
       "building"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.397,
+      4.791
+    ]
   },
   "Insects": {
     "type": "automated",
@@ -627,14 +2475,66 @@
       "microbe"
     ],
     "requirements": "Min 6% oxygen",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 6
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-plant"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.795
+    ]
   },
   "Insulation": {
     "type": "automated",
     "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps. -X +",
     "tags": [],
     "requirements": "",
-    "cost": 2
+    "cost": 2,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "t": "X"
+            },
+            {
+              "i": "heat"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "x": "x"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.477
+    ]
   },
   "Ironworks": {
     "type": "active",
@@ -644,7 +2544,31 @@
     ],
     "requirements": "",
     "cost": 11,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy",
+              "n": 4
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "steel"
+            },
+            {
+              "i": "oxygen"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      5.642
+    ]
   },
   "Kelp Farming": {
     "type": "automated",
@@ -653,14 +2577,73 @@
       "plant"
     ],
     "requirements": "Min 6 oceans",
-    "cost": 17
+    "cost": 17,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 6
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ],
+          [
+            {
+              "i": "plants",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      2.259,
+      4.267
+    ]
   },
   "Lake Marineris": {
     "type": "automated",
     "description": "Requires 0° C or warmer. Place 2 ocean tiles. 2 VP",
     "tags": [],
     "requirements": "Min 0°C temperature",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 0
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "oceans",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      2.384,
+      5.114
+    ]
   },
   "Large Convoy": {
     "type": "event",
@@ -670,14 +2653,70 @@
       "space"
     ],
     "requirements": "",
-    "cost": 36
+    "cost": 36,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans"
+          },
+          {
+            "i": "cards",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "i": "plants",
+            "n": 5
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "i": "res-animal",
+            "n": 4
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      3.086,
+      4.02
+    ]
   },
   "Lava Flows": {
     "type": "event",
     "description": "Raise temperature 2 steps and place this tile ON EITHER THARSIS THOLUS, ASCRAEUS MONS, PAVONIS MONS OR ARSIA MONS.",
     "tags": [],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "i": "tile-lava-flows"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.645,
+      3.26
+    ]
   },
   "Lichen": {
     "type": "automated",
@@ -686,7 +2725,28 @@
       "plant"
     ],
     "requirements": "Min -24°C temperature",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -24
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.17
+    ]
   },
   "Livestock": {
     "type": "active",
@@ -697,14 +2757,95 @@
     "requirements": "Min 9% oxygen",
     "cost": 13,
     "resourceType": "Animal",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 9
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      5.046
+    ]
   },
   "Local Heat Trapping": {
     "type": "event",
     "description": "Spend 5 heat to gain either 4 plants, or to add 2 animals to ANOTHER card.",
     "tags": [],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "out": [
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "heat",
+            "n": 5
+          },
+          {
+            "s": "+"
+          },
+          {
+            "i": "plants",
+            "n": 4
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "i": "res-animal",
+            "n": 2
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.01,
+      2.467,
+      4.602
+    ]
   },
   "Lunar Beam": {
     "type": "automated",
@@ -714,7 +2855,37 @@
       "power"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ],
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.134,
+      2.753
+    ]
   },
   "Magnetic Field Dome": {
     "type": "automated",
@@ -723,7 +2894,38 @@
       "building"
     ],
     "requirements": "",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tr"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.77,
+      2.519,
+      2.764
+    ]
   },
   "Magnetic Field Generators": {
     "type": "automated",
@@ -732,7 +2934,40 @@
       "building"
     ],
     "requirements": "",
-    "cost": 20
+    "cost": 20,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "n": 4
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.77,
+      2.519,
+      6.308
+    ]
   },
   "Mangrove": {
     "type": "automated",
@@ -741,7 +2976,30 @@
       "plant"
     ],
     "requirements": "Min 4°C temperature",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 4
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "greenery",
+            "tag": "oxygen"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      5.48
+    ]
   },
   "Martian Rails": {
     "type": "active",
@@ -751,7 +3009,39 @@
     ],
     "requirements": "",
     "cost": 13,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "city",
+              "any": true
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.323,
+      2.697
+    ]
   },
   "Methane From Titan": {
     "type": "automated",
@@ -761,21 +3051,95 @@
       "space"
     ],
     "requirements": "Min 2% oxygen",
-    "cost": 28
+    "cost": 28,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 2
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ],
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      4.531,
+      2.73,
+      2.693
+    ]
   },
   "Micro-Mills": {
     "type": "automated",
     "description": "Increase your heat production 1 step.",
     "tags": [],
     "requirements": "",
-    "cost": 3
+    "cost": 3,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.321,
+      2.694
+    ]
   },
   "Mining Expedition": {
     "type": "event",
     "description": "Raise oxygen 1 step. Remove 2 plants from any player. Gain 2 steel.",
     "tags": [],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oxygen"
+          }
+        ],
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 2,
+            "any": true
+          },
+          {
+            "i": "steel",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.25,
+      5.337
+    ]
   },
   "Mining Rights": {
     "type": "automated",
@@ -784,7 +3148,40 @@
       "building"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            },
+            {
+              "s": "OR"
+            },
+            {
+              "i": "titanium"
+            }
+          ]
+        ],
+        "star": true
+      },
+      "out": [
+        [
+          {
+            "i": "tile-mining-rights"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.25,
+      3.303
+    ]
   },
   "Mohole Area": {
     "type": "automated",
@@ -793,7 +3190,34 @@
       "building"
     ],
     "requirements": "",
-    "cost": 20
+    "cost": 20,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tile-mohole-area"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.967,
+      2.635
+    ]
   },
   "Moss": {
     "type": "automated",
@@ -802,7 +3226,38 @@
       "plant"
     ],
     "requirements": "Min 3 oceans",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.758
+    ]
   },
   "Natural Preserve": {
     "type": "automated",
@@ -812,7 +3267,42 @@
       "building"
     ],
     "requirements": "Max 4% oxygen",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 4,
+          "max": true
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tile-natural-preserve"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      4.394,
+      4.909
+    ]
   },
   "Nitrite Reducing Bacteria": {
     "type": "active",
@@ -823,7 +3313,48 @@
     "requirements": "",
     "cost": 11,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ],
+          "or": true
+        },
+        {
+          "c": [
+            {
+              "i": "res-microbe",
+              "n": 3
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "tr"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "res-microbe",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.424,
+      4.581,
+      4.613
+    ]
   },
   "Nitrogen-Rich Asteroid": {
     "type": "event",
@@ -832,7 +3363,51 @@
       "space"
     ],
     "requirements": "",
-    "cost": 31
+    "cost": 31,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "OR"
+            }
+          ],
+          [
+            {
+              "i": "tag-plant",
+              "n": 3
+            },
+            {
+              "s": ":"
+            },
+            {
+              "i": "plants",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 2
+          },
+          {
+            "i": "temperature"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.008,
+      2.062,
+      4.666
+    ]
   },
   "Nitrophilic Moss": {
     "type": "automated",
@@ -841,7 +3416,41 @@
       "plant"
     ],
     "requirements": "Min 3 oceans",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.53,
+      2.758
+    ]
   },
   "Noctis City": {
     "type": "automated",
@@ -851,7 +3460,40 @@
       "building"
     ],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.317,
+      2.016
+    ]
   },
   "Noctis Farming": {
     "type": "automated",
@@ -861,7 +3503,39 @@
       "building"
     ],
     "requirements": "Min -20°C temperature",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -20
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      3.317,
+      4.267
+    ]
   },
   "Nuclear Power": {
     "type": "automated",
@@ -871,7 +3545,31 @@
       "building"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.278,
+      3.384
+    ]
   },
   "Nuclear Zone": {
     "type": "automated",
@@ -880,7 +3578,27 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tile-nuclear-zone"
+          }
+        ],
+        [
+          {
+            "i": "temperature",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": -2
+    },
+    "w": [
+      4.278,
+      2.547
+    ]
   },
   "Open City": {
     "type": "automated",
@@ -890,7 +3608,48 @@
       "building"
     ],
     "requirements": "Min 12% oxygen",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 12
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      2.526,
+      2.016
+    ]
   },
   "Optimal Aerobraking": {
     "type": "active",
@@ -899,7 +3658,36 @@
       "space"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            },
+            {
+              "i": "tag-event"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 3
+            },
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.127,
+      6.73
+    ]
   },
   "Ore Processor": {
     "type": "active",
@@ -909,14 +3697,58 @@
     ],
     "requirements": "",
     "cost": 13,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy",
+              "n": 4
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "titanium"
+            },
+            {
+              "i": "oxygen"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      1.921,
+      5.636
+    ]
   },
   "Permafrost Extraction": {
     "type": "event",
     "description": "Requires -8 C or warmer. Place 1 ocean tile.",
     "tags": [],
     "requirements": "Min -8°C temperature",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -8
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      6.398,
+      5.761
+    ]
   },
   "Peroxide Power": {
     "type": "automated",
@@ -926,7 +3758,31 @@
       "building"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.54,
+      3.384
+    ]
   },
   "Pets": {
     "type": "active",
@@ -937,7 +3793,42 @@
     ],
     "requirements": "",
     "cost": 10,
-    "resourceType": "Animal"
+    "resourceType": "Animal",
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "city",
+              "any": true
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "res-animal"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      2.321
+    ]
   },
   "Phobos Space Haven": {
     "type": "automated",
@@ -947,7 +3838,35 @@
       "city"
     ],
     "requirements": "",
-    "cost": 25
+    "cost": 25,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ],
+      "vp": 3
+    },
+    "w": [
+      3.874,
+      3.05,
+      3.284
+    ]
   },
   "Plantation": {
     "type": "automated",
@@ -956,7 +3875,26 @@
       "plant"
     ],
     "requirements": "2 science tags",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 2
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "greenery",
+            "tag": "oxygen"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.865
+    ]
   },
   "Power Grid": {
     "type": "automated",
@@ -965,7 +3903,29 @@
       "power"
     ],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-power"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.384,
+      2.162
+    ]
   },
   "Power Plant": {
     "type": "automated",
@@ -975,7 +3935,23 @@
       "building"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.384,
+      3.013
+    ]
   },
   "Predators": {
     "type": "active",
@@ -986,7 +3962,41 @@
     "requirements": "Min 11% oxygen",
     "cost": 14,
     "resourceType": "Animal",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 11
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "res-animal",
+              "any": true
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      5.659
+    ]
   },
   "Protected Valley": {
     "type": "automated",
@@ -996,7 +4006,35 @@
       "building"
     ],
     "requirements": "",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "greenery",
+            "tag": "oxygen"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.396,
+      3.694
+    ]
   },
   "Rad-Chem Factory": {
     "type": "automated",
@@ -1005,7 +4043,32 @@
       "building"
     ],
     "requirements": "",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": []
+      },
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.343,
+      2.606,
+      4.396
+    ]
   },
   "Regolith Eaters": {
     "type": "active",
@@ -1017,14 +4080,62 @@
     "requirements": "",
     "cost": 13,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ],
+          "or": true
+        },
+        {
+          "c": [
+            {
+              "i": "res-microbe",
+              "n": 2
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "oxygen"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.491,
+      3.659
+    ]
   },
   "Release of Inert Gases": {
     "type": "event",
     "description": "Raise your terraforming rating 2 steps.",
     "tags": [],
     "requirements": "",
-    "cost": 14
+    "cost": 14,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.199,
+      1.262,
+      2.646,
+      3.156
+    ]
   },
   "Research Outpost": {
     "type": "active",
@@ -1035,7 +4146,35 @@
       "building"
     ],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -1
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.943,
+      4.329
+    ]
   },
   "Rover Construction": {
     "type": "active",
@@ -1044,7 +4183,31 @@
       "building"
     ],
     "requirements": "",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "city",
+              "any": true
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      3.268,
+      7.052
+    ]
   },
   "Search For Life": {
     "type": "active",
@@ -1055,7 +4218,54 @@
     "requirements": "Max 6% oxygen",
     "cost": 3,
     "resourceType": "Science",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 6,
+          "max": true
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "tag-microbe"
+            },
+            {
+              "s": "*"
+            },
+            {
+              "s": ":"
+            },
+            {
+              "i": "res-science"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 3,
+        "per": 3,
+        "item": {
+          "i": "res-science"
+        },
+        "once": true
+      }
+    },
+    "w": [
+      3.73,
+      1.898,
+      1.872
+    ]
   },
   "Shuttles": {
     "type": "active",
@@ -1064,7 +4274,52 @@
       "space"
     ],
     "requirements": "Min 5% oxygen",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 5
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.655
+    ]
   },
   "Small Animals": {
     "type": "active",
@@ -1075,7 +4330,48 @@
     "requirements": "Min 6% oxygen",
     "cost": 6,
     "resourceType": "Animal",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 6
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-animal"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "plants",
+              "any": true
+            }
+          ]
+        ],
+        "p": []
+      },
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-animal"
+        }
+      }
+    },
+    "w": [
+      3.176,
+      4.259
+    ]
   },
   "Soil Factory": {
     "type": "automated",
@@ -1084,7 +4380,30 @@
       "building"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      2.058,
+      4.396
+    ]
   },
   "Solar Power": {
     "type": "automated",
@@ -1094,7 +4413,24 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      3.176,
+      3.384
+    ]
   },
   "Solar Wind Power": {
     "type": "automated",
@@ -1105,7 +4441,32 @@
       "power"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "titanium",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.176,
+      2.408,
+      3.384
+    ]
   },
   "Soletta": {
     "type": "automated",
@@ -1114,7 +4475,23 @@
       "space"
     ],
     "requirements": "",
-    "cost": 35
+    "cost": 35,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 7
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.215
+    ]
   },
   "Space Mirrors": {
     "type": "active",
@@ -1125,7 +4502,38 @@
     ],
     "requirements": "",
     "cost": 3,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 7
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "energy"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      3.05,
+      4.286
+    ]
   },
   "Special Design": {
     "type": "event",
@@ -1134,7 +4542,28 @@
       "science"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "Global requirements"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "t": "+/- 2"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      3.791,
+      3.367
+    ]
   },
   "Steelworks": {
     "type": "active",
@@ -1144,7 +4573,32 @@
     ],
     "requirements": "",
     "cost": 15,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy",
+              "n": 4
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "steel",
+              "n": 2
+            },
+            {
+              "i": "oxygen"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      6.238
+    ]
   },
   "Strip Mine": {
     "type": "automated",
@@ -1153,14 +4607,62 @@
       "building"
     ],
     "requirements": "",
-    "cost": 25
+    "cost": 25,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "steel",
+              "n": 2
+            },
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "oxygen",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.609,
+      2.293
+    ]
   },
   "Subterranean Reservoir": {
     "type": "event",
     "description": "Place 1 ocean tile.",
     "tags": [],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      7.569,
+      5.319
+    ]
   },
   "Symbiotic Fungus": {
     "type": "active",
@@ -1170,7 +4672,33 @@
     ],
     "requirements": "Min -14°C temperature",
     "cost": 4,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -14
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      5.027,
+      3.708
+    ]
   },
   "Tectonic Stress Power": {
     "type": "automated",
@@ -1180,7 +4708,32 @@
       "building"
     ],
     "requirements": "2 science tags",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 2
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.401,
+      3.589,
+      3.384
+    ]
   },
   "Towing A Comet": {
     "type": "event",
@@ -1189,7 +4742,30 @@
       "space"
     ],
     "requirements": "",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oxygen"
+          },
+          {
+            "i": "oceans"
+          }
+        ],
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.668,
+      0.711,
+      3.233
+    ]
   },
   "Trees": {
     "type": "automated",
@@ -1198,7 +4774,37 @@
       "plant"
     ],
     "requirements": "Min -4°C temperature",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -4
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      2.948
+    ]
   },
   "Tundra Farming": {
     "type": "automated",
@@ -1207,7 +4813,41 @@
       "plant"
     ],
     "requirements": "Min -6°C temperature",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -6
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants"
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      3.818,
+      4.267
+    ]
   },
   "Underground City": {
     "type": "automated",
@@ -1217,7 +4857,38 @@
       "building"
     ],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "steel",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      7.051,
+      2.016
+    ]
   },
   "Underground Detonations": {
     "type": "active",
@@ -1227,7 +4898,39 @@
     ],
     "requirements": "",
     "cost": 6,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 10
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "heat",
+                      "n": 2
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      7.051,
+      6.597
+    ]
   },
   "Urbanized Area": {
     "type": "automated",
@@ -1237,7 +4940,40 @@
       "building"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.315,
+      2.635
+    ]
   },
   "Water Import From Europa": {
     "type": "active",
@@ -1248,7 +4984,47 @@
     ],
     "requirements": "",
     "cost": 25,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 12
+            },
+            {
+              "s": "("
+            },
+            {
+              "i": "titanium"
+            },
+            {
+              "s": ")"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "oceans"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "tag-jovian"
+        }
+      }
+    },
+    "w": [
+      3.35,
+      3.54,
+      2.73,
+      3.838
+    ]
   },
   "Water Splitting Plant": {
     "type": "active",
@@ -1258,7 +5034,36 @@
     ],
     "requirements": "Min 2 oceans",
     "cost": 12,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 2
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "oxygen"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      3.35,
+      4.568,
+      3.013
+    ]
   },
   "Wave Power": {
     "type": "automated",
@@ -1267,7 +5072,30 @@
       "power"
     ],
     "requirements": "Min 3 oceans",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "oceans",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      2.876,
+      3.384
+    ]
   },
   "Windmills": {
     "type": "automated",
@@ -1277,7 +5105,29 @@
       "building"
     ],
     "requirements": "Min 7% oxygen",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 7
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      5.102
+    ]
   },
   "Worms": {
     "type": "automated",
@@ -1286,14 +5136,75 @@
       "microbe"
     ],
     "requirements": "Min 4% oxygen",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 4
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-microbe",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.662
+    ]
   },
   "Zeppelins": {
     "type": "automated",
     "description": "Requires 5% oxygen. Increase your M€ production 1 step for each city tile ON MARS. 1 VP",
     "tags": [],
     "requirements": "Min 5% oxygen",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 5
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "city",
+              "any": true
+            },
+            {
+              "s": "*"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.938
+    ]
   },
   "CrediCor": {
     "type": "corporation",
@@ -1301,7 +5212,40 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 57
+    "startingMegaCredits": 57,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "s": "-"
+            },
+            {
+              "i": "megacredits",
+              "n": 20
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 57
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.567
+    ]
   },
   "Ecoline": {
     "type": "corporation",
@@ -1311,7 +5255,52 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 36
+    "startingMegaCredits": 36,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "plants",
+              "n": 7
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "greenery",
+              "tag": "oxygen"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 36
+          },
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.825
+    ]
   },
   "Helion": {
     "type": "corporation",
@@ -1321,7 +5310,52 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 42
+    "startingMegaCredits": 42,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": ":",
+          "r": [
+            {
+              "t": "x"
+            },
+            {
+              "i": "heat"
+            },
+            {
+              "s": "="
+            },
+            {
+              "i": "megacredits",
+              "x": "x"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 42
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.311
+    ]
   },
   "Interplanetary Cinematics": {
     "type": "corporation",
@@ -1331,7 +5365,41 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 30
+    "startingMegaCredits": 30,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-event"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 30
+          },
+          {
+            "i": "steel",
+            "n": 20
+          }
+        ]
+      ]
+    },
+    "w": [
+      8.254,
+      5.525
+    ]
   },
   "Inventrix": {
     "type": "corporation",
@@ -1341,7 +5409,39 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 45
+    "startingMegaCredits": 45,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "Global requirements"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "t": "+/- 2"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 45
+          },
+          {
+            "i": "cards",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.821
+    ]
   },
   "Mining Guild": {
     "type": "corporation",
@@ -1352,7 +5452,71 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 30
+    "startingMegaCredits": 30,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "steel"
+            },
+            {
+              "s": "*"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "titanium"
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "steel"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 30
+          },
+          {
+            "i": "steel",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.25,
+      2.658
+    ]
   },
   "PhoboLog": {
     "type": "corporation",
@@ -1362,7 +5526,43 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 23
+    "startingMegaCredits": 23,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "titanium"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "s": "+"
+            },
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 23
+          },
+          {
+            "i": "titanium",
+            "n": 10
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.135
+    ]
   },
   "Tharsis Republic": {
     "type": "corporation",
@@ -1372,7 +5572,67 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 40
+    "startingMegaCredits": 40,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "city",
+              "any": true
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "megacredits",
+                      "n": 1
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "city"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 40
+          },
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.973,
+      4.36
+    ]
   },
   "ThorGate": {
     "type": "corporation",
@@ -1382,7 +5642,49 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 48
+    "startingMegaCredits": 48,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-power"
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -3
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 48
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.01
+    ]
   },
   "United Nations Mars Initiative": {
     "type": "corporation",
@@ -1393,7 +5695,42 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 40,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "tr"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 40
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.277,
+      4.116,
+      2.788,
+      4.668
+    ]
   },
   "Acquired Company": {
     "type": "automated",
@@ -1402,7 +5739,24 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.747,
+      4.73
+    ]
   },
   "Advanced Alloys": {
     "type": "active",
@@ -1411,7 +5765,49 @@
       "science"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "titanium"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "s": "+"
+            },
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "steel"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "s": "+"
+            },
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      5.226,
+      3.723
+    ]
   },
   "AI Central": {
     "type": "active",
@@ -1422,7 +5818,42 @@
     ],
     "requirements": "3 science tags",
     "cost": 21,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 3
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "cards",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": []
+      },
+      "vp": 1
+    },
+    "w": [
+      0.94,
+      4.207
+    ]
   },
   "Anti-Gravity Technology": {
     "type": "active",
@@ -1431,7 +5862,33 @@
       "science"
     ],
     "requirements": "7 science tags",
-    "cost": 14
+    "cost": 14,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 7
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "vp": 3
+    },
+    "w": [
+      2.493,
+      4.157,
+      6.227
+    ]
   },
   "Asteroid Mining Consortium": {
     "type": "automated",
@@ -1440,7 +5897,39 @@
       "jovian"
     ],
     "requirements": "1 titanium production",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "req": [
+        {
+          "i": "titanium",
+          "n": 1,
+          "prod": true
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "titanium",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.666,
+      3.25,
+      6.113
+    ]
   },
   "Bribed Committee": {
     "type": "event",
@@ -1449,7 +5938,22 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": -2
+    },
+    "w": [
+      3.355,
+      5.42
+    ]
   },
   "Building Industries": {
     "type": "automated",
@@ -1458,7 +5962,30 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "steel",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.175,
+      5.36
+    ]
   },
   "Business Contacts": {
     "type": "event",
@@ -1467,7 +5994,12 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {},
+    "w": [
+      4.541,
+      4.915
+    ]
   },
   "Business Network": {
     "type": "active",
@@ -1477,7 +6009,24 @@
     ],
     "requirements": "",
     "cost": 4,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": []
+      }
+    },
+    "w": [
+      4.541,
+      4.586
+    ]
   },
   "Callisto Penal Mines": {
     "type": "automated",
@@ -1487,7 +6036,26 @@
       "space"
     ],
     "requirements": "",
-    "cost": 24
+    "cost": 24,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      4.397,
+      3.041,
+      2.902
+    ]
   },
   "Caretaker Contract": {
     "type": "active",
@@ -1495,7 +6063,35 @@
     "tags": [],
     "requirements": "Min 0°C temperature",
     "cost": 3,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": 0
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "heat",
+              "n": 8
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "tr"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      5.548,
+      4.942
+    ]
   },
   "Cartel": {
     "type": "automated",
@@ -1504,14 +6100,42 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-earth"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.552
+    ]
   },
   "CEO's Favorite Project": {
     "type": "event",
     "description": "Add 1 resource to a card with at least 1 resource on it",
     "tags": [],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {},
+    "w": [
+      2.652,
+      4.675,
+      4.092
+    ]
   },
   "Commercial District": {
     "type": "automated",
@@ -1520,7 +6144,46 @@
       "building"
     ],
     "requirements": "",
-    "cost": 16
+    "cost": 16,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tile-commercial-district"
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "city",
+          "any": true
+        },
+        "star": true
+      }
+    },
+    "w": [
+      6.171,
+      4.015
+    ]
   },
   "Corporate Stronghold": {
     "type": "automated",
@@ -1530,7 +6193,38 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ],
+      "vp": -2
+    },
+    "w": [
+      5.678,
+      6.304
+    ]
   },
   "Development Center": {
     "type": "active",
@@ -1541,7 +6235,28 @@
     ],
     "requirements": "",
     "cost": 11,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "cards"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      6.931,
+      3.561
+    ]
   },
   "Earth Catapult": {
     "type": "active",
@@ -1550,7 +6265,26 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 23
+    "cost": 23,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "vp": 2
+    },
+    "w": [
+      3.103,
+      4.805
+    ]
   },
   "Earth Office": {
     "type": "active",
@@ -1559,7 +6293,29 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-earth"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -3
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      3.103,
+      3.189
+    ]
   },
   "Electro Catapult": {
     "type": "active",
@@ -1569,7 +6325,53 @@
     ],
     "requirements": "Max 8% oxygen",
     "cost": 17,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 8,
+          "max": true
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "steel"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 7
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": []
+      },
+      "vp": 1
+    },
+    "w": [
+      4.126,
+      4.805
+    ]
   },
   "Energy Tapping": {
     "type": "automated",
@@ -1578,7 +6380,31 @@
       "power"
     ],
     "requirements": "",
-    "cost": 3
+    "cost": 3,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      },
+      "vp": -1
+    },
+    "w": [
+      3.766,
+      3.966
+    ]
   },
   "Fuel Factory": {
     "type": "automated",
@@ -1587,7 +6413,33 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            },
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.263,
+      4.396
+    ]
   },
   "Gene Repair": {
     "type": "automated",
@@ -1596,35 +6448,174 @@
       "science"
     ],
     "requirements": "3 science tags",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      2.459,
+      3.375
+    ]
   },
   "Great Escarpment Consortium": {
     "type": "automated",
     "description": "Requires that you have steel production. Decrease any steel production 1 step and increase your own 1 step.",
     "tags": [],
     "requirements": "1 steel production",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "req": [
+        {
+          "i": "steel",
+          "n": 1,
+          "prod": true
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "steel",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.123,
+      6.299,
+      6.113
+    ]
   },
   "Hackers": {
     "type": "automated",
     "description": "Decrease your energy production 1 step and any M€ production 2 steps. Increase your M€ production 2 steps. -1 VP",
     "tags": [],
     "requirements": "",
-    "cost": 3
+    "cost": 3,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "megacredits",
+              "n": 2,
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": -1
+    },
+    "w": [
+      4.314
+    ]
   },
   "Hired Raiders": {
     "type": "event",
     "description": "Steal up to 2 steel, or 3 M€ from any player. steal",
     "tags": [],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "out": [
+        [
+          {
+            "t": "steal"
+          },
+          {
+            "i": "steel",
+            "n": 2,
+            "any": true
+          }
+        ],
+        [
+          {
+            "s": "OR"
+          }
+        ],
+        [
+          {
+            "t": "steal"
+          },
+          {
+            "i": "megacredits",
+            "n": 3,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.719,
+      4.045
+    ]
   },
   "Indentured Workers": {
     "type": "event",
     "description": "The next card you play this generation costs 8 M€ less. next card -1 VP",
     "tags": [],
     "requirements": "",
-    "cost": 0
+    "cost": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "next card"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -8
+            }
+          ]
+        }
+      ],
+      "vp": -1
+    },
+    "w": [
+      5.792,
+      4.627
+    ]
   },
   "Industrial Center": {
     "type": "active",
@@ -1634,7 +6625,48 @@
     ],
     "requirements": "",
     "cost": 4,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 7
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "steel"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "tile-industrial-center"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.397,
+      3.561
+    ]
   },
   "Interstellar Colony Ship": {
     "type": "event",
@@ -1644,7 +6676,21 @@
       "space"
     ],
     "requirements": "5 science tags",
-    "cost": 24
+    "cost": 24,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 5
+        }
+      ],
+      "vp": 4
+    },
+    "w": [
+      6.752,
+      3.821,
+      2.054
+    ]
   },
   "Invention Contest": {
     "type": "event",
@@ -1653,7 +6699,12 @@
       "science"
     ],
     "requirements": "",
-    "cost": 2
+    "cost": 2,
+    "face": {},
+    "w": [
+      4.968,
+      4.214
+    ]
   },
   "Inventors' Guild": {
     "type": "active",
@@ -1663,7 +6714,12 @@
     ],
     "requirements": "",
     "cost": 9,
-    "hasAction": true
+    "hasAction": true,
+    "face": {},
+    "w": [
+      5.52,
+      2.658
+    ]
   },
   "Investment Loan": {
     "type": "event",
@@ -1672,7 +6728,32 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 3
+    "cost": 3,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": []
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 10
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.943,
+      2.586
+    ]
   },
   "Io Mining Industries": {
     "type": "automated",
@@ -1682,7 +6763,36 @@
       "space"
     ],
     "requirements": "",
-    "cost": 41
+    "cost": 41,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium",
+              "n": 2
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "tag-jovian"
+        }
+      }
+    },
+    "w": [
+      0.937,
+      3.25,
+      5.36
+    ]
   },
   "Lagrange Observatory": {
     "type": "automated",
@@ -1692,14 +6802,33 @@
       "space"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "cards"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      5.102,
+      7.149
+    ]
   },
   "Land Claim": {
     "type": "event",
     "description": "Place your marker on a non-reserved area. Only you may place a tile there.",
     "tags": [],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {},
+    "w": [
+      2.525,
+      2.851
+    ]
   },
   "Lightning Harvest": {
     "type": "automated",
@@ -1708,7 +6837,34 @@
       "power"
     ],
     "requirements": "3 science tags",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 3
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.759,
+      4.423
+    ]
   },
   "Mars University": {
     "type": "active",
@@ -1718,7 +6874,38 @@
       "building"
     ],
     "requirements": "",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-science"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "s": "-"
+            },
+            {
+              "i": "cards"
+            },
+            {
+              "s": "+"
+            },
+            {
+              "i": "cards"
+            }
+          ]
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      2.788,
+      5.486
+    ]
   },
   "Mass Converter": {
     "type": "active",
@@ -1728,7 +6915,46 @@
       "power"
     ],
     "requirements": "5 science tags",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 5
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 6
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.761,
+      5.616
+    ]
   },
   "Media Archives": {
     "type": "automated",
@@ -1737,7 +6963,28 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 8
+    "cost": 8,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 1
+          },
+          {
+            "s": "/"
+          },
+          {
+            "i": "tag-event",
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.996,
+      4.67
+    ]
   },
   "Media Group": {
     "type": "active",
@@ -1746,7 +6993,29 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-event"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      2.996,
+      3.2
+    ]
   },
   "Medical Lab": {
     "type": "automated",
@@ -1756,7 +7025,32 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-building",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.075,
+      1.856
+    ]
   },
   "Mine": {
     "type": "automated",
@@ -1765,14 +7059,43 @@
       "building"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.293
+    ]
   },
   "Mineral Deposit": {
     "type": "event",
     "description": "Gain 5 steel.",
     "tags": [],
     "requirements": "",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "steel",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.152,
+      3.905
+    ]
   },
   "Mining Area": {
     "type": "automated",
@@ -1781,7 +7104,40 @@
       "building"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            },
+            {
+              "s": "OR"
+            },
+            {
+              "i": "titanium"
+            }
+          ]
+        ],
+        "star": true
+      },
+      "out": [
+        [
+          {
+            "i": "tile-mining-area"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.25,
+      2.635
+    ]
   },
   "Miranda Resort": {
     "type": "automated",
@@ -1791,7 +7147,31 @@
       "space"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-earth"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      4.421,
+      3.715
+    ]
   },
   "Olympus Conference": {
     "type": "active",
@@ -1803,7 +7183,44 @@
     ],
     "requirements": "",
     "cost": 10,
-    "resourceType": "Science"
+    "resourceType": "Science",
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-science"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-science"
+            },
+            {
+              "s": "OR"
+            },
+            {
+              "s": "-"
+            },
+            {
+              "i": "res-science"
+            },
+            {
+              "s": "+"
+            },
+            {
+              "i": "cards"
+            }
+          ]
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      4.538,
+      6.073
+    ]
   },
   "Physics Complex": {
     "type": "active",
@@ -1815,7 +7232,36 @@
     "requirements": "",
     "cost": 12,
     "resourceType": "Science",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "energy",
+              "n": 6
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-science"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 2,
+        "per": 1,
+        "item": {
+          "i": "res-science"
+        }
+      }
+    },
+    "w": [
+      3.901,
+      4.362
+    ]
   },
   "Power Infrastructure": {
     "type": "active",
@@ -1826,7 +7272,32 @@
     ],
     "requirements": "",
     "cost": 4,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "x"
+            },
+            {
+              "i": "energy"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "megacredits",
+              "x": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      3.384,
+      8.148
+    ]
   },
   "Power Supply Consortium": {
     "type": "automated",
@@ -1835,14 +7306,68 @@
       "power"
     ],
     "requirements": "2 power tags",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "req": [
+        {
+          "i": "tag-power",
+          "n": 2
+        }
+      ],
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy",
+              "any": true
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.384,
+      3.584,
+      6.113
+    ]
   },
   "Protected Habitats": {
     "type": "active",
     "description": "Opponents may not remove your plants, animals, or microbes.",
     "tags": [],
     "requirements": "",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "out": [
+        [
+          {
+            "t": "Opponents may not remove your"
+          }
+        ],
+        [
+          {
+            "i": "plants"
+          },
+          {
+            "i": "res-animal"
+          },
+          {
+            "i": "res-microbe"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.396,
+      4.621
+    ]
   },
   "Quantum Extractor": {
     "type": "active",
@@ -1852,14 +7377,78 @@
       "power"
     ],
     "requirements": "4 science tags",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "req": [
+        {
+          "i": "tag-science",
+          "n": 4
+        }
+      ],
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 4
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.747,
+      5.513
+    ]
   },
   "Rad-Suits": {
     "type": "automated",
     "description": "Requires two cities in play. Increase your M€ production 1 step. 1 VP",
     "tags": [],
     "requirements": "Min 2 cities in play",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "req": [
+        {
+          "i": "city",
+          "n": 2,
+          "any": true
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      2.343,
+      2.616
+    ]
   },
   "Research": {
     "type": "automated",
@@ -1869,7 +7458,21 @@
       "science"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      4.943
+    ]
   },
   "Restricted Area": {
     "type": "active",
@@ -1879,7 +7482,36 @@
     ],
     "requirements": "",
     "cost": 11,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "cards"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "tile-restricted-area"
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.576,
+      2.635
+    ]
   },
   "Robotic Workforce": {
     "type": "automated",
@@ -1888,14 +7520,78 @@
       "science"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "tag-building"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "t": "Copy A"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.03,
+      5.847
+    ]
   },
   "Sabotage": {
     "type": "event",
     "description": "Remove up to 3 titanium from any player, or 4 steel, or 7 M€.",
     "tags": [],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "out": [
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "titanium",
+            "n": 3,
+            "any": true
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "s": "-"
+          },
+          {
+            "i": "steel",
+            "n": 4,
+            "any": true
+          }
+        ],
+        [
+          {
+            "s": "OR"
+          },
+          {
+            "s": "-"
+          },
+          {
+            "i": "megacredits",
+            "n": 7,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.148
+    ]
   },
   "Satellites": {
     "type": "automated",
@@ -1904,7 +7600,29 @@
       "space"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-space"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.434
+    ]
   },
   "Security Fleet": {
     "type": "active",
@@ -1915,7 +7633,35 @@
     "requirements": "",
     "cost": 12,
     "resourceType": "Fighter",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "titanium"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-fighter"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 1,
+        "item": {
+          "i": "res-fighter"
+        }
+      }
+    },
+    "w": [
+      4.458,
+      2.769
+    ]
   },
   "Space Elevator": {
     "type": "active",
@@ -1926,7 +7672,40 @@
     ],
     "requirements": "",
     "cost": 27,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "steel"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 5
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      3.05,
+      4.981
+    ]
   },
   "Space Station": {
     "type": "active",
@@ -1935,7 +7714,30 @@
       "space"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "vp": 1
+    },
+    "w": [
+      3.05,
+      4.01
+    ]
   },
   "Sponsors": {
     "type": "automated",
@@ -1944,7 +7746,23 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.12
+    ]
   },
   "Standard Technology": {
     "type": "active",
@@ -1953,7 +7771,29 @@
       "science"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "Standard projects"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      5.165,
+      6.227
+    ]
   },
   "Tardigrades": {
     "type": "active",
@@ -1964,7 +7804,30 @@
     "requirements": "",
     "cost": 4,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ]
+        }
+      ],
+      "vp": {
+        "points": 1,
+        "per": 4,
+        "item": {
+          "i": "res-microbe"
+        }
+      }
+    },
+    "w": [
+      6.602
+    ]
   },
   "Technology Demonstration": {
     "type": "event",
@@ -1974,7 +7837,21 @@
       "space"
     ],
     "requirements": "",
-    "cost": 5
+    "cost": 5,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      6.227,
+      8.065
+    ]
   },
   "Terraforming Ganymede": {
     "type": "automated",
@@ -1984,7 +7861,27 @@
       "space"
     ],
     "requirements": "",
-    "cost": 33
+    "cost": 33,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tr"
+          },
+          {
+            "s": "/"
+          },
+          {
+            "i": "tag-jovian"
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      7.373,
+      5.32
+    ]
   },
   "Titanium Mine": {
     "type": "automated",
@@ -1993,7 +7890,23 @@
       "building"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      4.374,
+      2.293
+    ]
   },
   "Toll Station": {
     "type": "automated",
@@ -2002,7 +7915,34 @@
       "space"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-space",
+              "any": true
+            },
+            {
+              "s": "*"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.281,
+      4.01
+    ]
   },
   "Trans-Neptune Probe": {
     "type": "automated",
@@ -2012,7 +7952,15 @@
       "space"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "face": {
+      "vp": 1
+    },
+    "w": [
+      3.509,
+      4.219,
+      3.14
+    ]
   },
   "Tropical Resort": {
     "type": "automated",
@@ -2021,7 +7969,32 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "vp": 2
+    },
+    "w": [
+      4.498,
+      3.715
+    ]
   },
   "Vesta Shipyard": {
     "type": "automated",
@@ -2031,7 +8004,24 @@
       "space"
     ],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      3.157,
+      4.719
+    ]
   },
   "Viral Enhancers": {
     "type": "active",
@@ -2041,7 +8031,58 @@
       "microbe"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-plant"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-microbe"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-animal"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "res-microbe"
+            },
+            {
+              "s": "*"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "res-animal"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      2.799,
+      5.617
+    ]
   },
   "Virus": {
     "type": "event",
@@ -2050,7 +8091,35 @@
       "microbe"
     ],
     "requirements": "",
-    "cost": 1
+    "cost": 1,
+    "face": {
+      "out": [
+        [
+          {
+            "s": "-"
+          },
+          {
+            "i": "res-animal",
+            "n": 2,
+            "any": true
+          },
+          {
+            "s": "OR"
+          },
+          {
+            "s": "-"
+          },
+          {
+            "i": "plants",
+            "n": 5,
+            "any": true
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.805
+    ]
   },
   "Saturn Systems": {
     "type": "corporation",
@@ -2060,7 +8129,57 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 42
+    "startingMegaCredits": 42,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-jovian",
+              "any": true
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "megacredits",
+                      "n": 1
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 42
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.78,
+      4.456
+    ]
   },
   "Teractor": {
     "type": "corporation",
@@ -2070,7 +8189,36 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 60
+    "startingMegaCredits": 60,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-earth"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -3
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 60
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.933
+    ]
   },
   "SF Memorial": {
     "type": "automated",
@@ -2079,7 +8227,21 @@
       "building"
     ],
     "requirements": "",
-    "cost": 7
+    "cost": 7,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "cards"
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      1.163,
+      5.037
+    ]
   },
   "House Printing": {
     "type": "automated",
@@ -2088,7 +8250,24 @@
       "building"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      },
+      "vp": 1
+    },
+    "w": [
+      3.144,
+      4.189
+    ]
   },
   "Space Hotels": {
     "type": "automated",
@@ -2098,7 +8277,30 @@
       "earth"
     ],
     "requirements": "2 earth tags",
-    "cost": 12
+    "cost": 12,
+    "face": {
+      "req": [
+        {
+          "i": "tag-earth",
+          "n": 2
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.05,
+      3.585
+    ]
   },
   "Martian Survey": {
     "type": "event",
@@ -2107,7 +8309,29 @@
       "science"
     ],
     "requirements": "Max 4% oxygen",
-    "cost": 9
+    "cost": 9,
+    "face": {
+      "req": [
+        {
+          "i": "oxygen",
+          "n": 4,
+          "max": true
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 2
+          }
+        ]
+      ],
+      "vp": 1
+    },
+    "w": [
+      4.323,
+      3.824
+    ]
   },
   "Research Coordination": {
     "type": "automated",
@@ -2116,7 +8340,12 @@
       "wild"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "face": {},
+    "w": [
+      4.943,
+      7.002
+    ]
   },
   "Lava Tube Settlement": {
     "type": "automated",
@@ -2126,7 +8355,41 @@
       "city"
     ],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "energy"
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.645,
+      2.379,
+      5.986
+    ]
   },
   "Psychrophiles": {
     "type": "active",
@@ -2137,7 +8400,50 @@
     "requirements": "Max -20°C temperature",
     "cost": 2,
     "resourceType": "Microbe",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "req": [
+        {
+          "i": "temperature",
+          "n": -20,
+          "max": true
+        }
+      ],
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-microbe"
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "tag-plant"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-microbe"
+            },
+            {
+              "s": "="
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      7.55
+    ]
   },
   "Cheung Shing MARS": {
     "type": "corporation",
@@ -2147,7 +8453,49 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 44
+    "startingMegaCredits": 44,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-building"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 44
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.699,
+      2.773,
+      2.788
+    ]
   },
   "Point Luna": {
     "type": "corporation",
@@ -2158,7 +8506,46 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 38
+    "startingMegaCredits": 38,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-earth"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "cards"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 38
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.727,
+      2.498
+    ]
   },
   "Robinson Industries": {
     "type": "corporation",
@@ -2167,7 +8554,49 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 47,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "wild"
+                    },
+                    {
+                      "s": "*"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 47
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.833,
+      5.36
+    ]
   },
   "Valley Trust": {
     "type": "corporation",
@@ -2177,7 +8606,43 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 37
+    "startingMegaCredits": 37,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-science"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 37
+          },
+          {
+            "t": "Prelude"
+          },
+          {
+            "s": "*"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.694,
+      2.963
+    ]
   },
   "Vitor": {
     "type": "corporation",
@@ -2187,7 +8652,42 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 48
+    "startingMegaCredits": 48,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "VP"
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 3
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 45
+          },
+          {
+            "t": "Award"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.833
+    ]
   },
   "Allied Bank": {
     "type": "prelude",
@@ -2197,7 +8697,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 3
+    "startingMegaCredits": 3,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.188,
+      2.583
+    ]
   },
   "Biosphere Support": {
     "type": "prelude",
@@ -2207,7 +8732,31 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants",
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      5.185,
+      4.294
+    ]
   },
   "Aquifer Turbines": {
     "type": "prelude",
@@ -2217,7 +8766,37 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -3
+    "startingMegaCredits": -3,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ],
+        [
+          {
+            "i": "megacredits",
+            "n": -3
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.087,
+      4.508
+    ]
   },
   "Mohole Excavation": {
     "type": "prelude",
@@ -2227,7 +8806,37 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel"
+            }
+          ],
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "heat",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.967,
+      5.998
+    ]
   },
   "Early Settlement": {
     "type": "prelude",
@@ -2238,7 +8847,30 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.107,
+      5.986
+    ]
   },
   "Biofuels": {
     "type": "prelude",
@@ -2248,7 +8880,33 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "plants",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.442
+    ]
   },
   "Power Generation": {
     "type": "prelude",
@@ -2258,7 +8916,24 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 3
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.384,
+      5.947
+    ]
   },
   "Self-Sufficient Settlement": {
     "type": "prelude",
@@ -2269,7 +8944,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "city"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.601,
+      5.143,
+      5.986
+    ]
   },
   "Mining Operations": {
     "type": "prelude",
@@ -2279,7 +8979,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "steel",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "steel",
+            "n": 4
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.25,
+      5.968
+    ]
   },
   "UNMI Contractor": {
     "type": "prelude",
@@ -2289,7 +9014,26 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 3
+          }
+        ],
+        [
+          {
+            "i": "cards"
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.336,
+      6.286
+    ]
   },
   "Dome Farming": {
     "type": "prelude",
@@ -2300,7 +9044,27 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            },
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      2.764,
+      4.267
+    ]
   },
   "Business Empire": {
     "type": "prelude",
@@ -2310,7 +9074,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -6
+    "startingMegaCredits": -6,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 6
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": -6
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.541,
+      3.437
+    ]
   },
   "Donation": {
     "type": "prelude",
@@ -2318,7 +9107,20 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 21
+    "startingMegaCredits": 21,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 21
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.862
+    ]
   },
   "Nitrogen Shipment": {
     "type": "prelude",
@@ -2326,7 +9128,36 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 5
+    "startingMegaCredits": 5,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "tr"
+          }
+        ],
+        [
+          {
+            "i": "megacredits",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.659,
+      4.667
+    ]
   },
   "Smelting Plant": {
     "type": "prelude",
@@ -2336,7 +9167,27 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oxygen",
+            "n": 2
+          }
+        ],
+        [
+          {
+            "i": "steel",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.613,
+      3.013
+    ]
   },
   "Supplier": {
     "type": "prelude",
@@ -2346,7 +9197,31 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "steel",
+            "n": 4
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.355
+    ]
   },
   "Supply Drop": {
     "type": "prelude",
@@ -2354,7 +9229,29 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "titanium",
+            "n": 3
+          },
+          {
+            "i": "steel",
+            "n": 8
+          },
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.584,
+      2.577
+    ]
   },
   "Great Aquifer": {
     "type": "prelude",
@@ -2362,7 +9259,21 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans",
+            "n": 2
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.123,
+      4.087
+    ]
   },
   "Biolab": {
     "type": "prelude",
@@ -2372,7 +9283,30 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.426
+    ]
   },
   "Martian Industries": {
     "type": "prelude",
@@ -2382,7 +9316,34 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 6
+    "startingMegaCredits": 6,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 6
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.323,
+      5.36
+    ]
   },
   "Io Research Outpost": {
     "type": "prelude",
@@ -2393,7 +9354,31 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "cards"
+          }
+        ]
+      ]
+    },
+    "w": [
+      0.937,
+      4.943,
+      4.329
+    ]
   },
   "Polar Industries": {
     "type": "prelude",
@@ -2403,7 +9388,31 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "oceans"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.153,
+      5.36
+    ]
   },
   "Society Support": {
     "type": "prelude",
@@ -2411,7 +9420,38 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ],
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "heat"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.91,
+      4.294
+    ]
   },
   "Galilean Mining": {
     "type": "prelude",
@@ -2421,7 +9461,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -5
+    "startingMegaCredits": -5,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": -5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.557,
+      3.25
+    ]
   },
   "Huge Asteroid": {
     "type": "prelude",
@@ -2429,7 +9494,27 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -5
+    "startingMegaCredits": -5,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature",
+            "n": 3
+          }
+        ],
+        [
+          {
+            "i": "megacredits",
+            "n": -5
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.477,
+      4.666
+    ]
   },
   "Metals Company": {
     "type": "prelude",
@@ -2437,7 +9522,30 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            },
+            {
+              "i": "steel"
+            },
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      }
+    },
+    "w": [
+      3.79,
+      4.73
+    ]
   },
   "Loan": {
     "type": "prelude",
@@ -2445,7 +9553,31 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 30
+    "startingMegaCredits": 30,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ],
+        "p": []
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 30
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.586
+    ]
   },
   "Mohole": {
     "type": "prelude",
@@ -2455,7 +9587,31 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "heat",
+              "n": 3
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "heat",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.967
+    ]
   },
   "Metal-Rich Asteroid": {
     "type": "prelude",
@@ -2463,7 +9619,31 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "temperature"
+          },
+          {
+            "i": "titanium",
+            "n": 4
+          }
+        ],
+        [
+          {
+            "i": "steel",
+            "n": 4
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.53,
+      2.062,
+      4.666
+    ]
   },
   "Orbital Construction Yard": {
     "type": "prelude",
@@ -2473,7 +9653,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "titanium"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "titanium",
+            "n": 4
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.978,
+      7.052,
+      2.665
+    ]
   },
   "Acquired Space Agency": {
     "type": "prelude",
@@ -2481,7 +9686,29 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "titanium",
+            "n": 6
+          }
+        ],
+        [
+          {
+            "i": "cards",
+            "n": 2,
+            "tag": "space"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.747,
+      3.05,
+      3.831
+    ]
   },
   "Research Network": {
     "type": "prelude",
@@ -2491,7 +9718,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.943,
+      4.586
+    ]
   },
   "Eccentric Sponsor": {
     "type": "prelude",
@@ -2499,7 +9751,12 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {},
+    "w": [
+      4.924,
+      4.511
+    ]
   },
   "Ecology Experts": {
     "type": "prelude",
@@ -2510,7 +9767,30 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "t": "Ignore global requirements"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.393,
+      4.114
+    ]
   },
   "Experimental Forest": {
     "type": "prelude",
@@ -2520,7 +9800,26 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "greenery",
+            "tag": "oxygen"
+          },
+          {
+            "i": "cards",
+            "n": 2,
+            "tag": "plant"
+          }
+        ]
+      ]
+    },
+    "w": [
+      7.021,
+      3.633
+    ]
   },
   "Nirgal Enterprises": {
     "type": "corporation",
@@ -2532,7 +9831,53 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 30
+    "startingMegaCredits": 30,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "Awards and Milestones"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "x": "0"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "plants"
+            },
+            {
+              "i": "steel"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 30
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.393,
+      6.24
+    ]
   },
   "Palladin Shipping": {
     "type": "corporation",
@@ -2543,7 +9888,57 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 36,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-space"
+            },
+            {
+              "i": "tag-event"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "titanium"
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "titanium",
+              "n": 2
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "temperature"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 36
+          },
+          {
+            "i": "titanium",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.563,
+      4.174
+    ]
   },
   "Sagitta Frontier Services": {
     "type": "corporation",
@@ -2551,7 +9946,73 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 31
+    "startingMegaCredits": 31,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "no_tags"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 4
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "empty_tag"
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 1
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "energy"
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 31
+          },
+          {
+            "i": "cards",
+            "tag": "no_tags"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.008,
+      4.544,
+      4.515
+    ]
   },
   "EcoTec": {
     "type": "corporation",
@@ -2562,7 +10023,60 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 42
+    "startingMegaCredits": 42,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-microbe"
+            },
+            {
+              "i": "tag-plant"
+            },
+            {
+              "i": "tag-animal"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "plants"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "res-microbe"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ],
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "plants"
+            }
+          ]
+        ]
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 42
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.545
+    ]
   },
   "Spire": {
     "type": "corporation",
@@ -2574,7 +10088,73 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 50,
-    "resourceType": "Science"
+    "resourceType": "Science",
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "empty_tag",
+              "n": 2
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-science"
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "t": "Standard Project"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "res-science"
+            },
+            {
+              "s": "="
+            },
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 50
+          },
+          {
+            "s": "+"
+          },
+          {
+            "i": "cards",
+            "n": 4
+          },
+          {
+            "s": "-"
+          },
+          {
+            "i": "cards",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.637
+    ]
   },
   "Applied Science": {
     "type": "prelude",
@@ -2586,7 +10166,39 @@
     "cost": 0,
     "startingMegaCredits": 0,
     "resourceType": "Science",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "res-science"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "wild"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "res-science",
+            "n": 6
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.848,
+      3.781
+    ]
   },
   "Board of Directors": {
     "type": "prelude",
@@ -2598,7 +10210,33 @@
     "cost": 0,
     "startingMegaCredits": 0,
     "resourceType": "Director",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "t": "ACTION:"
+            }
+          ],
+          "d": "->",
+          "r": []
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "res-director",
+            "n": 4
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.335,
+      1.262,
+      5.158
+    ]
   },
   "Floating Trade Hub": {
     "type": "prelude",
@@ -2610,7 +10248,49 @@
     "cost": 0,
     "startingMegaCredits": 0,
     "resourceType": "Floater",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-floater",
+              "n": 2
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "or": true
+        },
+        {
+          "c": [
+            {
+              "t": "X"
+            },
+            {
+              "i": "res-floater"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "t": "X"
+            },
+            {
+              "i": "wild"
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      4.568,
+      3.12,
+      1.883
+    ]
   },
   "Focused Organization": {
     "type": "prelude",
@@ -2619,7 +10299,44 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 0,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "cards"
+            },
+            {
+              "i": "wild"
+            }
+          ],
+          "d": "->",
+          "r": [
+            {
+              "i": "cards"
+            },
+            {
+              "i": "wild"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "cards"
+          },
+          {
+            "i": "wild"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.282,
+      7.048
+    ]
   },
   "Industrial Complex": {
     "type": "prelude",
@@ -2629,7 +10346,32 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -18
+    "startingMegaCredits": -18,
+    "face": {
+      "prod": {
+        "m": [],
+        "p": [
+          [
+            {
+              "i": "one"
+            }
+          ]
+        ],
+        "star": true
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": -18
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.397,
+      4.362
+    ]
   },
   "Main Belt Asteroids": {
     "type": "prelude",
@@ -2641,7 +10383,56 @@
     "cost": 0,
     "startingMegaCredits": -5,
     "resourceType": "Asteroid",
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "res-asteroid"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        },
+        {
+          "c": [
+            {
+              "i": "res-asteroid"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "titanium"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": -5
+          }
+        ]
+      ],
+      "vp": {
+        "points": 1,
+        "per": 2,
+        "item": {
+          "i": "res-asteroid"
+        }
+      }
+    },
+    "w": [
+      2.427,
+      2.271,
+      5.275
+    ]
   },
   "Nobel Prize": {
     "type": "prelude",
@@ -2651,7 +10442,27 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 5
+    "startingMegaCredits": 5,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": 5
+          },
+          {
+            "i": "cards",
+            "n": 2,
+            "tag": "req"
+          }
+        ]
+      ],
+      "vp": 2
+    },
+    "w": [
+      3.085,
+      2.635
+    ]
   },
   "Preservation Program": {
     "type": "prelude",
@@ -2659,7 +10470,33 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": ":",
+          "r": [
+            {
+              "i": "tr",
+              "no": true
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      7.184,
+      4.759
+    ]
   },
   "Project Eden": {
     "type": "prelude",
@@ -2670,7 +10507,33 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "out": [
+        [
+          {
+            "i": "oceans"
+          },
+          {
+            "i": "city"
+          },
+          {
+            "i": "greenery",
+            "tag": "oxygen"
+          },
+          {
+            "t": "-3"
+          },
+          {
+            "i": "cards"
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.092,
+      2.456
+    ]
   },
   "Recession": {
     "type": "prelude",
@@ -2678,7 +10541,41 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 10
+    "startingMegaCredits": 10,
+    "face": {
+      "prod": {
+        "m": [
+          [
+            {
+              "i": "megacredits",
+              "n": 1,
+              "any": true
+            }
+          ]
+        ],
+        "p": [],
+        "star": true
+      },
+      "out": [
+        [
+          {
+            "i": "megacredits",
+            "n": -5,
+            "any": true
+          },
+          {
+            "s": "*"
+          },
+          {
+            "i": "megacredits",
+            "n": 10
+          }
+        ]
+      ]
+    },
+    "w": [
+      5.167
+    ]
   },
   "Soil Bacteria": {
     "type": "prelude",
@@ -2688,7 +10585,47 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-plant"
+            },
+            {
+              "s": "/"
+            },
+            {
+              "i": "tag-microbe"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "plants"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "cards",
+            "n": 2,
+            "tag": "microbe"
+          },
+          {
+            "i": "plants",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      2.058,
+      4.613
+    ]
   },
   "Space Lanes": {
     "type": "prelude",
@@ -2698,7 +10635,43 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tag-jovian"
+            },
+            {
+              "i": "tag-earth"
+            },
+            {
+              "i": "tag-venus"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": -2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "titanium",
+            "n": 3
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.05,
+      3.064
+    ]
   },
   "Suitable Infrastructure": {
     "type": "prelude",
@@ -2708,7 +10681,49 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "box": {
+                "m": [],
+                "p": [
+                  [
+                    {
+                      "i": "wild"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "s": "*"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "steel",
+            "n": 5
+          }
+        ]
+      ]
+    },
+    "w": [
+      4.44,
+      8.148
+    ]
   },
   "Terraforming Deal": {
     "type": "prelude",
@@ -2718,7 +10733,29 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "face": {
+      "fx": [
+        {
+          "c": [
+            {
+              "i": "tr"
+            }
+          ],
+          "d": ":",
+          "r": [
+            {
+              "i": "megacredits",
+              "n": 2
+            }
+          ]
+        }
+      ]
+    },
+    "w": [
+      7.373,
+      2.447
+    ]
   },
   "World Government Advisor": {
     "type": "prelude",
@@ -2729,6 +10766,47 @@
     "requirements": "",
     "cost": 0,
     "startingMegaCredits": 0,
-    "hasAction": true
+    "hasAction": true,
+    "face": {
+      "fx": [
+        {
+          "c": [],
+          "d": "->",
+          "r": [
+            {
+              "i": "oceans"
+            },
+            {
+              "i": "oxygen"
+            },
+            {
+              "i": "temperature"
+            },
+            {
+              "i": "venus"
+            },
+            {
+              "s": "*"
+            }
+          ]
+        }
+      ],
+      "out": [
+        [
+          {
+            "i": "tr",
+            "n": 2
+          },
+          {
+            "i": "cards"
+          }
+        ]
+      ]
+    },
+    "w": [
+      3.38,
+      6.55,
+      4.251
+    ]
   }
 }
