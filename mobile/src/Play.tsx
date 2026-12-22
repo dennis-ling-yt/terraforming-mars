@@ -280,7 +280,7 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
   return (
-    <View style={[s.layer, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+    <View collapsable={false} style={[s.layer, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
       {children}
     </View>
   );
@@ -448,7 +448,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           </ScrollView>
         </Layer>
         {expandedPayment && <ScrollView refreshControl={refresh('payment')} style={s.layer} contentContainerStyle={s.content}>
-          <Payment {...choice} card={project} pinned />
+          <Payment {...choice} card={project} pinned covers />
         </ScrollView>}
         {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} style={s.layer} contentContainerStyle={s.content}>
           {panelContent}

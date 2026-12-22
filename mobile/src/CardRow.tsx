@@ -107,6 +107,12 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit}:
     condition, extra, context, label, quantity, rules, play, playIcon, hint};
 }
 
+export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
+  if (!element) return;
+  if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
+  else element.focus?.();
+}
+
 // After a modal closes, return focus to the same control if its row still exists.
 // `left` is true when closing it also opened another screen.
 export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
@@ -120,12 +126,7 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
       left.current = false;
       return;
     }
-    const frame = requestAnimationFrame(() => {
-      const element = trigger.current;
-      if (!element) return;
-      if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
-      else element.focus?.();
-    });
+    const frame = requestAnimationFrame(() => focusOn(trigger.current));
     return () => cancelAnimationFrame(frame);
   }, [open, left]);
   return trigger;
