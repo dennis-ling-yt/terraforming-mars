@@ -21,3 +21,17 @@ The publisher runs separately on the trusted Mac. Follow [the beta checklist](..
 3. On **mars-table-beta** set Worker secret `MARS_UPDATE_USERS` to the verified existing pilot username in lowercase. Keep names out of Actions.
 4. As the owner, run **Terraformars** on main with the full reviewed SHA in `reviewed_sha` and check `bind_updates`. This allows adding a missing binding even when the Worker code is current. The workflow checks the active bindings and adds `MARS_UPDATES` to the deploy config. Leave the box unchecked on later deployments. A missing namespace ID, changed binding or missing membership secret stops deployment when updates are active.
 5. Confirm the active version, binding and pilot access after deployment. Only after the phone trial succeeds, update the Worker secret to comma-separated verified lowercase names with no spaces. To suspend downloads set the secret to `!`, which cannot match a username. Do not delete the namespace or rotate its ID during a deployment.
+
+## Shared approval rehearsal
+
+After the Terraformars push run succeeds, choose **Actions → Terraformars OTA rehearsal → Run workflow** on main.
+The summary shows the commit, validation run and attempt, target runtime and SHA-256 digest of the unsigned package description, which includes the file hashes.
+Check the commit and compare the digest to the pending job name before choosing **Review deployments**.
+Either dennis-ling-yt or heyitaki can approve, including the person who started the run.
+An approval verifies one rehearsal. Start a new run if main changes, validation is repeated, or the rehearsal needs another attempt.
+
+The runner discards the export. The workflow never signs, uploads a bundle, contacts the game service, or installs an app.
+Pull requests run only the approval tests in this workflow. Existing Worker checks and deployment rules are separate.
+The environment and user IDs are pinned to this fork. A recreated environment requires a reviewed configuration change.
+The confirmation job checks GitHub review history and matches the candidate digest to the review job.
+A future signer must independently verify trusted workflow identity and package bytes before using a signing key.
