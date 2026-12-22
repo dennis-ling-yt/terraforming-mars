@@ -23,7 +23,8 @@ env:
 jobs:
   validate:
     name: Terraformars validation
-    runs-on: ubuntu-24.04
+    # The mobile signing fixtures use /dev/stdin with Node child processes on macOS.
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +34,8 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
+      - name: Use the runner's Homebrew OpenSSL for iOS test certificates
+        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
       - name: Install from all three lockfiles
         run: |
           npm ci
