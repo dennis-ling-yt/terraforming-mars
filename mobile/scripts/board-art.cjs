@@ -10,7 +10,7 @@ const art = {
   plants: png('plants', 'resources/plant'),
   energy: png('energy', 'resources/power'),
   heat: png('heat', 'resources/heat'),
-  cards: png('cards', 'resources/card'),
+  cards: {...png('cards', 'resources/card'), edge: true},
   tr: png('tr', 'resources/tr', 24),
   wild: png('wild', 'resources/wild', 24),
   one: png('one', 'resources/one'),
@@ -84,22 +84,38 @@ if (require.main === module) {
   const output = path.join(__dirname, '../src/art/board');
   fs.mkdirSync(output, {recursive: true});
 
-  function render({sources, size}) {
+  const image = (png, x, y, w, h) =>
+    `<image href="data:image/png;base64,${png.toString('base64')}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  function draw(width, height, layers) {
+    return new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${layers}</svg>`).render().asPng();
+  }
+
+  // Resvg skips pixels when it shrinks an image to less than half, which leaves dotted edges.
+  function halve(png, target) {
+    const w = png.readUInt32BE(16);
+    const h = png.readUInt32BE(20);
+    if (w <= 2 * target) return png;
+    const width = Math.ceil(w / 2);
+    const height = Math.ceil(h / 2);
+    return halve(draw(width, height, image(png, 0, 0, width, height)), target);
+  }
+
+  function render({sources, size, edge}) {
     const [base, symbol] = sources.map((file) => fs.readFileSync(path.join(assets, file)));
     const w = base.readUInt32BE(16);
     const h = base.readUInt32BE(20);
     const scale = 3 * size / Math.max(w, h);
     const width = Math.round(w * scale);
     const height = Math.round(h * scale);
-    const image = (png, x, y, w, h) =>
-      `<image href="data:image/png;base64,${png.toString('base64')}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
-    let layers = image(base, 0, 0, width, height);
+    let layers = image(halve(base, width), 0, 0, width, height);
     if (symbol) {
       const side = height * 5 / 9;
-      layers += image(symbol, (width - side) / 2, (height - side) / 2, side, side);
+      layers += image(halve(symbol, side), (width - side) / 2, (height - side) / 2, side, side);
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${layers}</svg>`;
-    return new Resvg(svg).render().asPng();
+    if (edge) {
+      layers += `<rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" rx="4" fill="none" stroke="#c8cbd0" stroke-width="3"/>`;
+    }
+    return draw(width, height, layers);
   }
 
   const files = new Set();
