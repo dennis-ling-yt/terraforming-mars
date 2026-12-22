@@ -1,11 +1,11 @@
 import React from 'react';
-import {ActivityIndicator, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, resources} from './design';
 import type {PlayerView} from './game';
 import {GameIcon} from './GameIcon';
 import {limits} from './turnGuide';
-import {Tool} from './UI';
+import {Tool, useCompact} from './UI';
 import {visiblePoints} from './standings';
 import {balances} from './inventory';
 
@@ -14,8 +14,7 @@ type Props = {view: PlayerView; onBack: () => void; onMenu: () => void; busy: bo
 export function GameHeader({view, onBack, onMenu, busy}: Props) {
   const {game, thisPlayer: player} = view;
   const vp = visiblePoints(view, player)?.total;
-  const {width, fontScale} = useWindowDimensions();
-  const compact = width / fontScale < 365;
+  const compact = useCompact();
   const stock = balances(player);
   const stacked = compact && stock.some(({amount}) => amount >= 100);
   return (

@@ -928,7 +928,7 @@ function AppContent() {
   );
   const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
   const playing = screen === 'game' && !!game && !!view;
-  // During a game, show this below the tabs so they stay where the player last saw them.
+  // During a game, show this at the bottom of the list so no control moves when it appears.
   const notice = (
     <>
       {screen === 'game' && !!moveStatus && !error && (
@@ -988,7 +988,7 @@ function AppContent() {
             )}
           </View>
         )}
-        {screen === 'game' && game && view && (
+        {playing && (
           <GameMenu
             key={game.id}
             visible={gameMenu}
@@ -1008,7 +1008,7 @@ function AppContent() {
           />
         )}
         {!playing && notice}
-        {screen === 'game' && game && view ? (
+        {playing ? (
           <Play
             key={game.id + ':' + decisionKey(view)}
             notice={notice}

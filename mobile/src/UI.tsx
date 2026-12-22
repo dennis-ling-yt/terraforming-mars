@@ -1,10 +1,15 @@
 import React from 'react';
-import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch} from 'react-native';
+import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {c, layout, type} from './design';
 import {artwork} from './artwork';
 export {c};
+// True when the screen is too narrow, at the player's text size, for side by side labels.
+export function useCompact() {
+  const {width, fontScale} = useWindowDimensions();
+  return width / fontScale < 365;
+}
 export const styles = StyleSheet.create({
   page: {backgroundColor: c.bg, flex: 1},
   wrap: {width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1},
@@ -52,6 +57,7 @@ export const styles = StyleSheet.create({
   },
   hero: {minHeight: 153, overflow: 'hidden', borderRadius: 22, justifyContent: 'flex-end'},
   error: {
+    marginBottom: 8,
     padding: 13,
     marginHorizontal: 16,
     borderRadius: 12,
