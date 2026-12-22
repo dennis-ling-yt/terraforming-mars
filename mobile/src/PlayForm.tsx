@@ -114,21 +114,27 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-type PaymentProps = Props & {card?: Card; covers?: boolean};
+type PaymentProps = Props & {card?: Card; covers?: boolean; issue?: string};
+
+/** True when the payment summary needs two lines for each part. */
+export function useTallSummary() {
+  const {width, fontScale} = useWindowDimensions();
+  return width - 2 * layout.gutter < 200 * fontScale;
+}
 
 // Every line keeps its height whatever the amounts, so the counters above never move. Large text always gets
 // the room that its longest line needs.
-export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'> & {issue?: string}) {
+export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'>) {
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
   const paid = cost - short - cash;
-  const {width, fontScale} = useWindowDimensions();
-  const large = width - 2 * layout.gutter < 200 * fontScale;
+  const {fontScale} = useWindowDimensions();
+  const tall = useTallSummary();
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
       {(!!issue || methods.length > 0) && (
-        <Text style={[issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}], large && {minHeight: 40 * fontScale}]}>
+        <Text style={[issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}], tall && {minHeight: 40 * fontScale}]}>
           {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
         </Text>
       )}
@@ -137,19 +143,23 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
-        Pay {cash} M€{large ? '\n' : ' · '}{balance - cash} M€ left
+        Pay {cash} M€{tall ? '\n' : ' · '}{balance - cash} M€ left
       </Text>
     </View>
   );
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue}: PaymentProps) {
   const [open, setOpen] = React.useState(false);
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
+  const focused = React.useRef(false);
   React.useEffect(() => {
-    if (!covers) return;
-    const frame = requestAnimationFrame(() => focusOn(trigger.current));
+    if (!covers || focused.current) return;
+    const frame = requestAnimationFrame(() => {
+      focused.current = true;
+      focusOn(trigger.current);
+    });
     return () => cancelAnimationFrame(frame);
   }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
@@ -180,7 +190,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers}: P
           onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
         />
       ))}
-      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} />}
+      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
     </View>
   );
 }

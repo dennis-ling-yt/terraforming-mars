@@ -3,7 +3,7 @@ import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, Ref
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
-import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment} from './PlayForm';
+import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import type {TurnDraft} from './turnDraft';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
@@ -349,6 +349,9 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
   const expandedPayment = paying && tight;
+  // Very large text leaves no room for both, so the summary scrolls with the counters.
+  const tallSummary = useTallSummary();
+  const summaryInside = expandedPayment && tallSummary;
   // Keep the controls that change this screen out of the scroll area, where they
   // would slide up to the tab bar. A small screen needs that height for the choices.
   const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
@@ -448,7 +451,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           </ScrollView>
         </Layer>
         {expandedPayment && <ScrollView refreshControl={refresh('payment')} style={s.layer} contentContainerStyle={s.content}>
-          <Payment {...choice} card={project} pinned covers />
+          <Payment {...choice} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
         {!!panel && !short && <ScrollView key={panel} refreshControl={refresh('panel' + panel)} style={s.layer} contentContainerStyle={s.content}>
           {panelContent}
@@ -482,7 +485,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           {needsProjects && !browsing && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
             <Text style={s.mint}>Review Projects before confirming</Text>
           </Pressable>}
-          {paying && <CashSummary {...choice} card={project} issue={result.issue} />}
+          {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
           {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
           {budget && budget.balance !== undefined && (
             <Text style={over ? s.active : s.mint} accessibilityLiveRegion="polite">
