@@ -85,8 +85,8 @@ On a player board, compare stock and production with the spoken labels.
 Check that the coins below steel and titanium show their payment values.
 Compare round tag icons with their names in card details, and check the
 event count. On played cards, distinguish stored resources from the brown
-production box and the points disc. Check that every card drawn by
-Experimental Forest carries a plant badge.
+production box and the points disc. Check that both card icons on
+Experimental Forest carry a plant badge.
 
 ## Chained Prelude effects
 
