@@ -665,17 +665,22 @@ final class MarsUITests: XCTestCase {
         let list = app.scrollViews.containing(NSPredicate(format: "identifier BEGINSWITH 'details.'")).firstMatch
         let toggle = find("standard.toggle")
         XCTAssertGreaterThan(list.frame.height, 100)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
+        let start = card.frame.minY
         list.swipeUp()
+        XCTAssertLessThan(card.frame.minY, start, "The cards did not scroll")
         // The header scrolls with the cards only on a short screen or with very large text.
         if app.frame.height >= 844 { XCTAssertTrue(toggle.isHittable, "Standard projects scrolled away") }
         for _ in 0..<12 where !toggle.isHittable { list.swipeDown() }
         Thread.sleep(forTimeInterval: 1)
-        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
+        // Swiping back can start a refresh, which also disables the button.
+        let submit = find("turn.submit")
+        XCTAssertTrue(submit.isEnabled || submit.wait(for: \.isEnabled, toEqual: true, timeout: 6))
         let cardFrame = card.frame
         let toggleFrame = toggle.frame
         toggle.tap()
         find("details.Asteroid:SP")
-        XCTAssertFalse(find("turn.submit").isEnabled)
+        XCTAssertFalse(submit.isEnabled)
         XCTAssertEqual(toggle.frame, toggleFrame)
         capture("Standard projects")
         toggle.tap()
