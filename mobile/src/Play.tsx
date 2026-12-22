@@ -594,7 +594,8 @@ export default function Play(props: Props) {
                 : <Turn {...props} refresh={refresh} active={tab === i} prompt={view.waitingFor} turn={turn} update={update} />
             ) : (
               <>
-                <ScrollView refreshControl={refresh('tab' + i)} style={s.grow} contentContainerStyle={s.content}
+                {/* Mars starts with a title, not a control, and its whole map must fit on one screen. */}
+                <ScrollView refreshControl={refresh('tab' + i)} style={s.grow} contentContainerStyle={[s.content, i === 1 && {paddingTop: 8}]}
                   keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                   {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
                     onPlayers={() => setTab(3)} onActivity={props.onActivity} />
