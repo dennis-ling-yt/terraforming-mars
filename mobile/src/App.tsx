@@ -1082,6 +1082,7 @@ function AppContent() {
         {playing ? (
           <Play
             key={game.id + ':' + decisionKey(view)}
+            covered={gameMenu || history}
             notice={messages}
             attemptedAction={unconfirmed}
             onBack={back}

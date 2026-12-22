@@ -8,7 +8,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
-import {pressGuard} from './turnDraft';
+import {pressGuard, pressTime} from './turnDraft';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {c, layout, type, tags, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
@@ -141,11 +141,10 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
     const closed = previous.current && !open;
     previous.current = open;
     if (open) clearTimeout(moving);
-    if (!closed || covered) return;
-    if (left?.current) {
-      left.current = false;
-      return;
-    }
+    if (!closed) return;
+    const moved = left?.current;
+    if (left) left.current = false;
+    if (covered || moved) return;
     return moveFocus(() => focusOn(trigger.current));
   }, [open, left, covered]);
   return trigger;
@@ -179,7 +178,7 @@ export function CardRow(props: Props) {
   );
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
-      {selected && chosen && <View ref={chosen} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
+      {selected && chosen && <View ref={node => { chosen.current = node; }} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <Pressable
         accessibilityRole="button"
         ref={trigger}
@@ -233,7 +232,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   );
   function close(event?: GestureResponderEvent) {
     // The second tap of a double tap would land on the button under this sheet.
-    pressGuard.record(event?.nativeEvent.timestamp);
+    pressGuard.record(event && pressTime(event));
     props.onClose();
   }
   function choose(event: GestureResponderEvent) {

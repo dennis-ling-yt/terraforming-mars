@@ -1,6 +1,6 @@
-import React, {useRef, useState} from 'react';
+import React, {useContext, useRef, useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
-import {CardDetails, CardRow} from './CardRow';
+import {CardDetails, CardRow, Covered} from './CardRow';
 import {byType, cardHeight, cardWidths, splitColumns, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
 import {BoardIcon} from './GameIcon';
@@ -24,6 +24,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
   const {board, columns} = cardWidths(width, fontScale);
   const [open, setOpen] = useState<string>();
   const left = useRef(false);
+  if (useContext(Covered) && open) setOpen(undefined);
   if (!player.tableau.length) return;
   const first = cards.filter(item => opening(item.info.type));
   const played = cards.filter(item => !opening(item.info.type));

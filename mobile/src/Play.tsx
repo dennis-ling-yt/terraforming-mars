@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
-import {pressGuard, type TurnDraft} from './turnDraft';
+import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {ChosenCard, Covered} from './CardRow';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
@@ -30,6 +30,9 @@ type Props = {
   confirmMove?: () => void;
   notice?: React.ReactNode;
   busy: boolean;
+
+  // Set while a menu or the activity list is over the game.
+  covered: boolean;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
@@ -307,8 +310,8 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
 }
 
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
-function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
-  const covered = React.useContext(Covered);
+function Layer({hidden, under = false, children}: {hidden: boolean; under?: boolean; children: React.ReactNode}) {
+  const covered = React.useContext(Covered) || under;
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
       <Covered value={covered || hidden}>{children}</Covered>
@@ -375,10 +378,11 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
     room.current = next;
     if (next >= before || !active || swapped || !origin.current) return;
     chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
-      const top = y + layout.gutter - layout.gap;
-      const bottom = top + height + 2 * layout.gap;
+      const top = y + layout.gutter;
+      const bottom = top + height;
       const seen = top < offset.current + before && bottom > offset.current;
-      if (seen && bottom > offset.current + next) scroller.current?.scrollTo({y: Math.min(top, bottom - next), animated: false});
+      if (!seen || bottom + layout.gap <= offset.current + next) return;
+      scroller.current?.scrollTo({y: Math.min(top - layout.gap, bottom + layout.gap - next), animated: false});
     });
   };
   const {height, fontScale} = useWindowDimensions();
@@ -507,7 +511,8 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
             </View>
           </ScrollView>
         </Layer>
-        {expandedPayment && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
+        {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
+        {expandedPayment && !unconfirmed && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
           {titledPayment && question}
           <Payment {...choice} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
@@ -565,7 +570,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           disabled={disabled}
           onPress={e => {
             // A double tap must not also answer the step or decision it opens.
-            if (!pressGuard.accept(e.nativeEvent.timestamp)) return;
+            if (!pressGuard.accept(pressTime(e))) return;
             if (progress) setStep(step + 1);
             else if (result.response) onSubmit(result.response, title);
           }}
@@ -644,7 +649,7 @@ export default function Play(props: Props) {
           keys Play to the seat, request and legal choices. */}
       <View style={s.grow}>
         {mounted.map(i => (
-          <Layer key={i} hidden={tab !== i}>
+          <Layer key={i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove}>

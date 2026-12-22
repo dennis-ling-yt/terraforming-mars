@@ -4,7 +4,7 @@ import {createRequire, registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import React, {act} from 'react';
 import ts from 'typescript';
-import type {PlayerView} from '../src/game.ts';
+import type {PlayerView, PublicPlayer} from '../src/game.ts';
 
 // Draw the actual cards, with native controls replaced by plain elements.
 const require = createRequire(import.meta.url);
@@ -17,7 +17,7 @@ window.HTMLElement.prototype.measureLayout = () => {};
 const {createRoot} = require('react-dom/client');
 const element = `
   const element = kind => ({children, testID, onPress, source, ...p}) => react.createElement(kind,
-    {ref: p.ref, 'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], 'aria-hidden': p['aria-hidden'], onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
+    {ref: p.ref, 'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], 'aria-hidden': p['aria-hidden'], 'aria-label': p.accessibilityLabel, onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
 `;
 const mocks: Record<string, string> = {
   'react-native': element + `
@@ -50,6 +50,7 @@ const hooks = registerHooks({
 });
 const {CardRow, Covered} = await import('../src/CardRow.tsx');
 const {CardRows} = await import('../src/CardList.tsx');
+const {Tableau} = await import('../src/Tableau.tsx');
 const {default: Play} = await import('../src/Play.tsx');
 test.after(() => hooks.deregister());
 
@@ -63,6 +64,7 @@ async function draw(t: TestContext, node: React.ReactNode) {
     art: () => Array.from(main.querySelectorAll('[data-art]'), (e: Element) => e.getAttribute('data-art')),
     ids: () => Array.from(main.querySelectorAll('[data-testid]'), (e: Element) => e.getAttribute('data-testid')),
     text: () => main.textContent as string,
+    html: () => main.innerHTML as string,
     shown: () => {
       const copy = main.cloneNode(true);
       copy.querySelectorAll('[aria-hidden=true]').forEach((e: Element) => e.remove());
@@ -150,6 +152,30 @@ for (const run of [
   });
 }
 
+test('an action that leaves the board does not cost the next card its focus', async t => {
+  const focused = (globalThis as unknown as {focused: string[]}).focused;
+  focused.length = 0;
+  const left = {current: true};
+  const screenOf = (covered: boolean, open: boolean) => React.createElement(Covered, {value: covered},
+    React.createElement(CardRow, {card: {name: 'Mohole'}, detail: {open, show() {}, left}}));
+  const {render} = await draw(t, screenOf(false, true));
+  t.mock.timers.enable({apis: ['setTimeout']});
+  await render(screenOf(true, false));
+  await render(screenOf(false, false));
+  await render(screenOf(false, true));
+  await render(screenOf(false, false));
+  t.mock.timers.tick(600);
+  assert.deepEqual(focused, ['details.Mohole']);
+});
+
+test('each tag count on a board is read by its own name', async t => {
+  const {html} = await draw(t, React.createElement(Tableau, {
+    player: {tableau: [{name: 'Mohole'}], tags: {building: 1, event: 2, newtag: 3}} as unknown as PublicPlayer,
+    cards: [], grouped: false,
+  }));
+  for (const label of ['Building ×1', 'Event ×2', 'newtag ×3']) assert.ok(html().includes(`aria-label="${label}"`), label);
+});
+
 for (const height of [667, 844, 956]) {
   test('a payment with no card says what it is for at height ' + height, async t => {
     screen.height = height;
@@ -161,7 +187,7 @@ for (const height of [667, 844, 956]) {
         game: {generation: 2, gameOptions: {}, temperature: -30, oxygenLevel: 0, oceans: 0, spaces: [], milestones: [], awards: []},
         waitingFor: {type: 'payment', title: 'Select how to pay for milestone', buttonLabel: 'Pay', amount: 8, paymentOptions: {heat: true}},
       } as unknown as PlayerView,
-      onSubmit() {}, onRefresh: async () => {}, onBack() {}, onMenu() {}, onActivity() {}, save() {},
+      onSubmit() {}, onRefresh: async () => {}, onBack() {}, onMenu() {}, onActivity() {}, save() {}, covered: false,
     } as unknown as React.ComponentProps<typeof Play>));
     assert.equal(shown().split('Select how to pay for milestone').length, 2);
     assert.match(shown(), /Pay 8 M€/);

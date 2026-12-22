@@ -1,7 +1,7 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {messageText, type PlayerView} from '../src/game.ts';
-import {PressGuard, SessionDrafts} from '../src/turnDraft.ts';
+import {PressGuard, pressTime, SessionDrafts} from '../src/turnDraft.ts';
 
 const player = {name: 'Alex', color: 'red', cardCost: 3};
 const view = {
@@ -92,4 +92,9 @@ test('a second tap is caught after two quick closes', () => {
   guard.record(315);
   assert.equal(guard.accept(465), false);
   assert.equal(guard.accept(735), true);
+});
+
+test('a press gives its own time on a phone and in a browser', () => {
+  assert.equal(pressTime({nativeEvent: {timestamp: 5}}), 5);
+  assert.equal(pressTime({nativeEvent: {timeStamp: 6}}), 6);
 });

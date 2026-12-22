@@ -29,6 +29,11 @@ export class PressGuard {
   }
 }
 
+// Browsers spell the time of a press differently.
+export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; timeStamp?: number}}) {
+  return nativeEvent.timestamp ?? nativeEvent.timeStamp;
+}
+
 // Shared by the submit button and the card details, whose buttons sit over it. Kept across
 // decisions: an accepted move can show the next one under the same tap.
 export const pressGuard = new PressGuard();
