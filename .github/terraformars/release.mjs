@@ -29,6 +29,13 @@ export function route(files) {
   return worker ? 'publish' : 'skip';
 }
 
+export function deploymentMode(files, bind) {
+  const mode = route(files);
+  if (bind === 'true' || (mode === 'publish' && files.some(path =>
+    path === '.github/workflows/terraformars.yml' || /^\.github\/terraformars\/(bindings|release)\.mjs$/.test(path)))) return 'review';
+  return mode;
+}
+
 export function authorize(mode, env) {
   if (env.GITHUB_REPOSITORY !== repo || env.GITHUB_REF !== 'refs/heads/main' ||
       !valid.test(env.GITHUB_SHA)) return false;
@@ -64,7 +71,10 @@ async function plan() {
   execFileSync('git', ['merge-base', '--is-ancestor', from, sha]);
   // Check both sides of renames. Include pending server changes from previous failed runs.
   const files = execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', from, sha], {encoding: 'utf8'}).split('\0');
-  const mode = route(files);
+  const mode = deploymentMode(files, process.env.BIND_UPDATES);
+  if (from === start) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'The comparison starts at automation setup. Review the entire Worker before replacing beta-10.\n\n');
+  }
   const allowed = authorize(mode, process.env);
   const summary = allowed ? 'Publish the tested Worker.' : mode === 'skip' ? 'No pending Worker changes.' :
     'Worker held. Review the pending diff, then dispatch on main as owner with its full commit SHA.';

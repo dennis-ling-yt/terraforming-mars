@@ -11,3 +11,13 @@ After a merge, open **Actions → Terraformars → Check pending Worker changes*
 * If post-deploy verification fails, check Cloudflare deployments and the public health response first. A code rollback cannot undo saved data changes. Check the running revision and storage compatibility before any rollback.
 
 Anyone trusted to merge can change release code. Review workflow and dependency changes carefully. Restrict both repository write access and the deployment token to the minimum needed.
+
+## Private iPhone delivery
+
+The publisher runs separately on the trusted Mac. Follow [the beta checklist](../../mobile/cloudflare/BETA.md) before enabling it. This workflow never signs an iPhone update.
+
+1. Before dispatch, confirm that the plan supports the configured 2,000 ms Worker CPU limit with zero additional cost. If uncertain leave delivery off. Review the entire Worker when replacing beta-10. Its comparison floor predates automation and omits earlier pending code.
+2. In the existing Cloudflare account create a dedicated private KV namespace named `terraformars-ios-updates`. Put just its ID in the fork’s **Settings → Environments → cloudflare-beta** as environment secret `MARS_KV_NAMESPACE`. Keep the KV token off GitHub.
+3. On **mars-table-beta** set Worker secret `MARS_UPDATE_USERS` to the verified existing pilot username in lowercase. Keep names out of Actions.
+4. As the owner, run **Terraformars** on main with the full reviewed SHA in `reviewed_sha` and check `bind_updates`. This allows adding a missing binding even when the Worker code is current. The workflow checks the active bindings and adds `MARS_UPDATES` to the deploy config. Leave the box unchecked on later deployments. A missing namespace ID, changed binding or missing membership secret stops deployment when updates are active.
+5. Confirm the active version, binding and pilot access after deployment. Only after the phone trial succeeds, update the Worker secret to comma-separated verified lowercase names with no spaces. To suspend downloads set the secret to `!`, which cannot match a username. Do not delete the namespace or rotate its ID during a deployment.

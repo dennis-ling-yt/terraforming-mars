@@ -7,7 +7,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts tests/ios-release.test.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.ts tests/ios-*.test.mjs",
     "test:integration": "node --test tests/setup-restart.test.cjs && node tests/local-game.mjs .. && node --import tsx tests/full-game.mjs ..",
     "cards": "node scripts/cards.cjs",
     "gateway": "node server/index.mjs",
