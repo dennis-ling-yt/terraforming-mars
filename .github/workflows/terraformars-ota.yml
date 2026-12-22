@@ -1,0 +1,92 @@
+name: Terraformars OTA rehearsal
+run-name: Unsigned iOS rehearsal for ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/terraformars-ota.yml
+      - .github/terraformars/ota*.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Test approval rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: node --test .github/terraformars/ota.test.mjs
+
+  prepare:
+    name: Inspect unsigned iOS export
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'dennis-ling-yt/terraforming-mars' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.review.outputs.digest }}
+      validation: ${{ steps.review.outputs.validation }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Export without signing or retaining an artifact
+        working-directory: mobile
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_TABLE_URL: https://mars-table-beta.dennislingyt.workers.dev
+          EXPO_PUBLIC_MARS_BETA: '1'
+          EXPO_PUBLIC_APNS_ENVIRONMENT: production
+          MARS_IOS_UPDATES: '1'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/expo export --platform ios --max-workers 2 --output-dir "$RUNNER_TEMP/unsigned-ios"
+      - id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/terraformars/ota.mjs prepare
+
+  confirm:
+    name: Review unsigned iOS package ${{ needs.prepare.outputs.digest }}
+    needs: prepare
+    if: github.run_attempt == '1' && needs.prepare.outputs.digest != '' && needs.prepare.outputs.validation != ''
+    environment: terraformars-ota
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Match the actual reviewer, package, validation attempt and main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_DIGEST: ${{ needs.prepare.outputs.digest }}
+          VALIDATION: ${{ needs.prepare.outputs.validation }}
+        run: node .github/terraformars/ota.mjs confirm
