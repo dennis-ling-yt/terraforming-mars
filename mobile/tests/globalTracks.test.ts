@@ -45,6 +45,14 @@ test('a screen reader meets each scale as one image that names its bonuses', () 
   assert.deepEqual(scales.map(scale => scale.props.accessible), [true, true, true]);
 });
 
+test('a bonus marker is drawn and changes once its step is reached', () => {
+  const marker = (oxygenLevel: number) => render({...game, oxygenLevel})
+    .match(/<div class="([^"]*)"><div class="[^"]*"><div[^>]*>\+2°</)?.[1];
+  assert.ok(marker(0));
+  assert.ok(marker(1));
+  assert.notEqual(marker(0), marker(1));
+});
+
 test('an older server gets the plain numbers as text', () => {
   const html = render({...game, globalTracks: undefined});
   assert.ok(!html.includes('role="img"'));
