@@ -505,9 +505,10 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           testID="turn.submit"
           accessibilityState={{disabled}}
           disabled={disabled}
-          onPress={() => {
-            // A double tap must not also answer the step or decision it opens.
-            const now = performance.now();
+          onPress={e => {
+            // A double tap must not also answer the step or decision it opens. The touch carries its own time,
+            // so a busy app cannot stretch or shrink the gap. Presses without a touch use the same clock.
+            const now = e.nativeEvent.timestamp ?? performance.now();
             if (now - submitted < 350) return;
             submitted = now;
             if (progress) setStep(step + 1);
