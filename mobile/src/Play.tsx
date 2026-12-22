@@ -653,7 +653,7 @@ export default function Play(props: Props) {
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove}>
-                  <Turn {...props} refresh={refresh} active={tab === i && !props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} refresh={refresh} active={tab === i && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {props.confirmMove && <Unconfirmed {...props} refresh={refresh} active={tab === i} />}
               </>
