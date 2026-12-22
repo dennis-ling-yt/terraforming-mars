@@ -508,7 +508,7 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
           onPress={() => {
             // A double tap must not also answer the step or decision it opens.
             const now = performance.now();
-            if (now - submitted < 500) return;
+            if (now - submitted < 350) return;
             submitted = now;
             if (progress) setStep(step + 1);
             else if (result.response) onSubmit(result.response, title);
