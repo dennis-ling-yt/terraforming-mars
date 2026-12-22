@@ -1,0 +1,52 @@
+export async function download(request, env) {
+  const headers = new Headers({'Cache-Control': 'private, no-store', 'expo-protocol-version': '1', 'expo-sfv-version': '0'});
+  const empty = status => new Response(null, {status, headers});
+  const runtime = request.headers.get('expo-runtime-version');
+  const url = new URL(request.url);
+  const file = url.pathname.slice('/ios/'.length);
+  const grant = file === 'manifest' ? request.headers.get('expo-extra-params')?.match(/^grant="([a-f0-9]{64})"$/)?.[1] :
+    request.headers.get('x-mars-grant');
+  if (!env.MARS_UPDATES || env.MARS_LOCAL || request.headers.get('expo-platform') !== 'ios' ||
+      request.headers.get('expo-protocol-version') !== '1' || !/^terraformars-ios-[1-9]\d{0,9}$/.test(runtime) ||
+      !/^(manifest|[a-f0-9]{64})$/.test(file)) return empty(404);
+  try {
+    if (!/^[a-f0-9]{64}$/.test(grant) || !await env.DIRECTORY.getByName('friends').canDownload(grant, env.MARS_UPDATE_USERS)) {
+      return empty(403);
+    }
+    const key = runtime + '/' + file;
+    if (file !== 'manifest') {
+      const asset = await env.MARS_UPDATES.get(key, 'stream');
+      return asset ? new Response(asset, {headers}) : empty(404);
+    }
+    const result = await env.MARS_UPDATES.get(key, 'json');
+    if (!result) return empty(204);
+    const manifest = JSON.parse(result.manifest);
+    if (manifest.runtimeVersion !== runtime) return empty(503);
+    if (manifest.id && manifest.id === request.headers.get('expo-current-update-id')) return empty(204);
+
+    // The manifest bytes are signed. Only the separate, short-lived download headers vary by caller.
+    const assetRequestHeaders = {};
+    const prefix = url.origin + '/ios/';
+    for (const asset of [manifest.launchAsset, ...manifest.assets]) {
+      if (!/^[a-f0-9]{32}([a-f0-9]{32})?$/.test(asset.key) || !/^[a-zA-Z0-9_-]{43}$/.test(asset.hash) ||
+          !asset.url.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(asset.url.slice(prefix.length))) return empty(503);
+      assetRequestHeaders[asset.key] = {'x-mars-grant': grant};
+    }
+    const boundary = crypto.randomUUID();
+    headers.set('Content-Type', 'multipart/mixed; boundary=' + boundary);
+    return new Response([
+      '--' + boundary,
+      'Content-Disposition: form-data; name="manifest"',
+      'Content-Type: application/json',
+      'expo-signature: sig="' + result.signature + '", keyid="main", alg="rsa-v1_5-sha256"',
+      '', result.manifest,
+      '--' + boundary,
+      'Content-Disposition: form-data; name="extensions"',
+      'Content-Type: application/json',
+      '', JSON.stringify({assetRequestHeaders}),
+      '--' + boundary + '--', '',
+    ].join('\r\n'), {headers});
+  } catch {
+    return empty(503);
+  }
+}

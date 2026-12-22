@@ -1,0 +1,33 @@
+import worker, {Directory as Accounts} from '../worker.mjs';
+export {Table} from '../worker.mjs';
+
+const files = {
+  async get(key, type) {
+    if (key === 'terraformars-ios-9/manifest') return {manifest: '{"runtimeVersion":"terraformars-ios-7"}', signature: 'signed'};
+    if (key === 'terraformars-ios-7/manifest' && type === 'json') {
+      const asset = {hash: 'c'.repeat(43), key: 'e'.repeat(64), url: this.origin + '/ios/' + 'a'.repeat(64)};
+      return {manifest: JSON.stringify({id: '65354c31-5970-433c-afb1-e331af061765', runtimeVersion: 'terraformars-ios-7', launchAsset: asset, assets: []}), signature: 'signed'};
+    }
+    if (key === 'terraformars-ios-7/' + 'a'.repeat(64)) return new Response('asset').body;
+    if (key.endsWith('b'.repeat(64))) throw Error('quota');
+    return null;
+  },
+};
+
+export class Directory extends Accounts {
+  expire() {
+    for (const record of this.grants.values()) record.expires = Date.now();
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    if (new URL(request.url).pathname === '/expire') {
+      await env.DIRECTORY.getByName('friends').expire();
+      return new Response();
+    }
+    if (request.headers.has('x-test-disabled')) return worker.fetch(request, env);
+    const users = request.headers.has('x-test-revoke') ? 'another' : 'river';
+    return worker.fetch(request, {...env, MARS_UPDATES: {...files, origin: new URL(request.url).origin}, MARS_UPDATE_USERS: users});
+  },
+};
