@@ -36,6 +36,7 @@ import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, use
 import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, SessionDrafts, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
+import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
 
@@ -599,6 +600,9 @@ function AppContent() {
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
   const attempts = useRef(new Map<string, ReturnType<typeof attemptedMove>>());
+  useEffect(() => {
+    void downloadUpdate(token);
+  }, [token]);
   const [unconfirmed, setUnconfirmed] = useState('');
   const [notice, setNotice] = useState<{decision: string; message: string}>();
   const moveStatus = notice?.message;

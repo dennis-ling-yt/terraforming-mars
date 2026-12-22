@@ -10,6 +10,10 @@ const waitMs = 18000;
 const random = size => crypto.getRandomValues(new Uint8Array(size)).toHex();
 const digest = async token => new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))).toHex();
 
+function activeSession(sql, key) {
+  return sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
+}
+
 function handle(input) {
   check(typeof input === 'string' && /^[a-z0-9_]{3,20}$/i.test(input.trim()),
     'Use 3–20 letters, numbers or underscores.');
@@ -21,6 +25,7 @@ function handle(input) {
 export class Directory extends DurableObject {
   lobbies = new Map();
   waits = new Map();
+  grants = new Map();
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -171,12 +176,31 @@ export class Directory extends DurableObject {
     return this.devices.deliver({name, table, requestId, kind, valid});
   }
 
-  async route(path, token, body, address, invite) {
+  async canDownload(grant, users) {
+    const record = this.grants.get(await digest(grant));
+    if (!record || record.expires <= Date.now()) return false;
+    const session = activeSession(this.sql, record.key);
+    return !!session && users?.split(',').includes(session.name) === true;
+  }
+
+  async route(path, token, body, address, invite, users) {
     if (path === '/signup' || path === '/login') return this.signIn(path, body, address, invite);
     const key = await digest(token);
-    const session = this.sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
+    const session = activeSession(this.sql, key);
     check(session, 'Sign in again to continue.', 401);
     const {name} = session;
+    if (path === '/ios/grant') {
+      check(this.beta && users?.split(',').includes(name),
+        'Updates unavailable.', 403);
+      const grant = random(32);
+      const id = await digest(grant);
+      const now = Date.now();
+      for (const [old, record] of this.grants) {
+        if (record.expires <= now || record.key === key) this.grants.delete(old);
+      }
+      this.grants.set(id, {key, expires: now + 600000});
+      return {grant};
+    }
     if (path === '/changes') return this.changes(key, name, body);
     if (path === '/logout') this.waits.get(key)?.wake();
     if (path === '/logout' && !this.devices.enabled(key)) {
@@ -274,8 +298,8 @@ export class Directory extends DurableObject {
     return unwrap(result);
   }
 
-  request(path, token, body, address, invite) {
-    return respond(() => this.route(path, token, body, address, invite));
+  request(path, token, body, address, invite, users) {
+    return respond(() => this.route(path, token, body, address, invite, users));
   }
 
   async changes(key, name, {id, marker}) {

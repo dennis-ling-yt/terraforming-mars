@@ -1,4 +1,5 @@
 import {check, respond, unwrap} from './protocol.mjs';
+import {download} from './updates.mjs';
 import {inviteWord, normalizeInvite} from '../src/invite.ts';
 export {Directory} from './directory.mjs';
 export {Table} from './table.mjs';
@@ -29,12 +30,16 @@ export default {
       headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
     }
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
+    const path = new URL(request.url).pathname;
+    if (!origin && request.method === 'GET' && path.startsWith('/ios/')) {
+      return download(request, env);
+    }
     const {status, data} = await respond(async () => {
-      const path = new URL(request.url).pathname;
       if (path === '/health' && request.method === 'GET') {
         return {service: 'mars-table', release: env.MARS_RELEASE ?? 'local'};
       }
       check(!origin || headers.has('Access-Control-Allow-Origin'), 'Origin unavailable.', 403);
+      if (path === '/ios/grant') headers.set('Cache-Control', 'private, no-store');
       const body = await readBody(request);
       const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1] ?? '';
       let invite;
@@ -50,7 +55,8 @@ export default {
         }
       }
       const address = request.headers.get('CF-Connecting-IP') ?? 'local';
-      return unwrap(await env.DIRECTORY.getByName('friends').request(path, token, body, address, invite));
+      const users = path === '/ios/grant' && env.MARS_UPDATES && !env.MARS_LOCAL ? env.MARS_UPDATE_USERS : undefined;
+      return unwrap(await env.DIRECTORY.getByName('friends').request(path, token, body, address, invite, users));
     });
     return Response.json(data, {status, headers});
   },

@@ -1,6 +1,6 @@
 # Terraformars native regression suite
 
-Run `npm run test:native` in `mobile` on an Apple silicon Mac with Xcode, the iOS 26.5 simulator runtime, CocoaPods and Node 26. Install the root, mobile and mobile/cloudflare dependencies first. If the generated Expo iOS project is absent, run `npx expo prebuild --platform ios --no-install` in mobile and `pod install` in mobile/ios.
+Run `npm run test:native` in `mobile` on an Apple silicon Mac with Xcode, the iOS 26.5 simulator runtime, CocoaPods and Node 26. Install the root, mobile and mobile/cloudflare dependencies first. If the generated Expo iOS project is absent or predates a native dependency change such as adding `expo-updates`, run `npx expo prebuild --platform ios --no-install` in mobile and `pod install` in mobile/ios.
 
 The runner builds an isolated Release target with the bundle ID `com.dennisling.marstable.qa`. The Ruby generator reads the Expo project and writes a separate ignored workspace. Neither the UI tests nor the scenario endpoints are part of a normal app or Worker build.
 
