@@ -97,7 +97,10 @@ test('no scales are drawn unless the server sends all three', () => {
   for (const globalTracks of [null, [], {}, {oxygen, oceans}, {temperature, oceans}, {temperature, oxygen},
     {temperature, oxygen, oceans: {steps: [], bonuses: []}}, {temperature, oxygen, oceans: {steps: oceans.steps}},
     {temperature, oxygen, oceans: {steps: [0], bonuses: {}}}, {temperature, oxygen, oceans: {steps: '09', bonuses: []}},
-    {temperature, oxygen: {bonuses: []}, oceans}]) {
+    {temperature, oxygen: {bonuses: []}, oceans}, {temperature, oxygen, oceans: {steps: [0, '1', 2], bonuses: []}},
+    {temperature, oxygen, oceans: {steps: [0, 1, 1], bonuses: []}}, {temperature, oxygen: {steps: oxygen.steps, bonuses: [null]}, oceans},
+    {temperature, oxygen: {steps: oxygen.steps, bonuses: [{value: '8', bonus: 'temperature'}]}, oceans},
+    {temperature, oxygen: {steps: oxygen.steps, bonuses: [{value: 8}]}, oceans}]) {
     assert.equal(globalScales({...game, globalTracks: globalTracks as unknown as Tracks}), undefined, JSON.stringify(globalTracks));
   }
 });
@@ -188,7 +191,7 @@ test('the current cell and both ends print their number, and a reward cell next 
       for (const {title, cells} of scales(temperature, oxygen, 0).slice(0, 2)) {
         const at = [title, temperature, oxygen].join(' ');
         const current = cells.filter(cell => cell.current);
-        assert.equal(current.length, 1, at);
+        assert.deepEqual(current.map(cell => cell.step), [title === 'Oxygen' ? oxygen : temperature], at);
         assert.ok(current[0]?.number, at);
         assert.ok(cells[0]?.number && cells.at(-1)?.number, at);
         const inner = cells.slice(1, -1);

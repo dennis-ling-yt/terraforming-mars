@@ -1,4 +1,4 @@
-import type {Game, Prompt} from './game.ts';
+import type {Game, GlobalTrack, Prompt} from './game.ts';
 
 // Match the original server options, independent of order and interpolated cost.
 // Only decorate the turn menu. Card-specific branches can have similar labels.
@@ -40,11 +40,15 @@ const rewardNames = new Map([['heatproduction', 'Heat production'], ['ocean', 'O
 const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
 const stepCount = (count: number) => count + (count === 1 ? ' step' : ' steps');
 
+const validTrack = (track?: GlobalTrack) => Array.isArray(track?.steps) && track.steps.length > 0 &&
+  track.steps.every((step, i) => Number.isFinite(step) && (i === 0 || step > track.steps[i - 1])) &&
+  Array.isArray(track.bonuses) && track.bonuses.every(b => Number.isFinite(b?.value) && typeof b.bonus === 'string');
+
 // Text and cell states for the scales on the Mars tab. Steps and rewards come from the
-// server. Undefined unless all three tracks arrive; the tab then prints plain numbers.
+// server. Undefined unless all three tracks arrive intact; the tab then prints plain numbers.
 export function globalScales(game: Pick<Game, 'phase' | 'temperature' | 'oxygenLevel' | 'oceans' | 'globalTracks'>) {
   const tracks = game.globalTracks;
-  if (!tracks || !parameters.every(key => Array.isArray(tracks[key]?.steps) && tracks[key].steps.length && Array.isArray(tracks[key].bonuses))) return;
+  if (!tracks || !parameters.every(key => validTrack(tracks[key]))) return;
   const values = {temperature: game.temperature, oxygen: game.oxygenLevel, oceans: game.oceans};
   const stepsLeft = (key: typeof parameters[number]) => tracks[key].steps.filter(step => step > values[key]).length;
   return parameters.map(key => {

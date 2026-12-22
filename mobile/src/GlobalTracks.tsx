@@ -14,9 +14,9 @@ const gradients = {
 };
 function shade(stops: number[][], position: number) {
   const at = position * (stops.length - 1);
-  const from = stops[Math.floor(at)]!;
-  const to = stops[Math.ceil(at)]!;
-  return 'rgb(' + from.map((channel, i) => Math.round(channel + (to[i]! - channel) * (at % 1))).join(',') + ')';
+  const from = stops[Math.floor(at)];
+  const to = stops[Math.ceil(at)];
+  return 'rgb(' + from.map((channel, i) => Math.round(channel + (to[i] - channel) * (at % 1))).join(',') + ')';
 }
 
 function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
@@ -38,15 +38,15 @@ function Track({track, cells}: {track: keyof typeof gradients; cells: Cell[]}) {
   // Where an equal share is too narrow, the current cell and the last temperature cell get a set width.
   // A minWidth would not do: native layout adds it to the share, where a browser takes the larger of the two.
   const {width} = useWindowDimensions();
-  const narrow = (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + inset)) / cells.length < currentWidth;
+  const share = (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + inset)) / cells.length;
   return (
     <View style={s.track}>
       {cells.map((cell, i) => {
         const bulb = track === 'temperature' && i === 0;
         return (
           // A number can spill over its neighbors, so draw its cell last.
-          <View key={cell.step} style={[s.cell, narrow && track === 'temperature' && i === last && s.lastCell,
-            narrow && cell.current && s.currentCell, bulb && s.bulbCell,
+          <View key={cell.step} style={[s.cell, share < lastWidth && track === 'temperature' && i === last && s.lastCell,
+            share < currentWidth && cell.current && s.currentCell, bulb && s.bulbCell,
             !!cell.number && s.front, cell.current && s.top]}>
             {cell.reward && <Token reward={cell.reward} />}
             <View style={[s.bar, bulb ? s.bulb : i === 0 && s.start, i === last && s.end,
@@ -95,7 +95,8 @@ export function GlobalTracks({game}: {game: Game}) {
   return (
     <View testID="tracks" style={[s.panel, s.scales]}>
       {scales.map(({key, ...scale}) => (
-        <View key={key} testID={'track.' + key} style={key === 'temperature' && s.bulbRoom} accessible accessibilityLabel={scale.label}>
+        <View key={key} testID={'track.' + key} style={key === 'temperature' && s.bulbRoom}
+          accessible accessibilityRole="image" accessibilityLabel={scale.label}>
           <View style={s.heading}>
             <Text style={s.status}>{scale.title} <Text style={s.value}>{scale.value}</Text> · {scale.status}</Text>
             {scale.next && <Text style={s.next}>{scale.next}</Text>}
@@ -113,7 +114,8 @@ export function GlobalTracks({game}: {game: Game}) {
 const barHeight = 20;
 const bulbSize = 28;
 const inset = 10;
-// Holds the widest number inside the outline.
+// These hold the widest number, with the outline for the current cell.
+const lastWidth = 20;
 const currentWidth = 27;
 // The bulb is taller than the bar and shares its center line.
 const bulbDrop = (bulbSize - barHeight) / 2;
@@ -129,7 +131,7 @@ const s = StyleSheet.create({
   track: {flexDirection: 'row', paddingTop: 23},
   bulbRoom: {paddingBottom: bulbDrop},
   cell: {flex: 1, height: barHeight},
-  lastCell: {flex: 0, flexBasis: 20},
+  lastCell: {flex: 0, flexBasis: lastWidth},
   currentCell: {flex: 0, flexBasis: currentWidth},
   bulbCell: {flex: 0, flexBasis: bulbSize},
   front: {zIndex: 1},

@@ -174,7 +174,7 @@ type GameOptions = {
   showVP: string;
 };
 // A newer server can send a bonus this build does not know.
-type GlobalTrack = {steps: number[]; bonuses: {value: number; bonus: string}[]};
+export type GlobalTrack = {steps: number[]; bonuses: {value: number; bonus: string}[]};
 export type Game = {
   name: string;
   phase: string;
