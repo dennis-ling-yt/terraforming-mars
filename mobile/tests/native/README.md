@@ -32,7 +32,8 @@ amounts and checks both players' resources at each handoff.
 Run `npm run test:native -- returning` to play the same 13 decisions across a
 simulated 31-day break. The recovery and alerts tests share this clock jump.
 Both 30-day sessions expire after the Asteroid payment, before target selection.
-The host relaunches the app and the guest taps Refresh when play reaches them.
+The host relaunches the app and the guest refreshes from the game menu when play
+reaches them.
 Each must see the sign-in notice, sign back in with the original disposable
 account, and reopen the table at the same decision. The suite checks the acting
 player, move number, balances and each account's reminder interval. The

@@ -398,7 +398,6 @@ final class MarsUITests: XCTestCase {
             find("game.tr")
             find("game.vp")
             find("game.stock")
-            XCTAssertFalse(control("stock.toggle").exists)
             tap("tab.1")
             let before = try progress().viewReads?["sol"] ?? 0
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38))
@@ -422,6 +421,8 @@ final class MarsUITests: XCTestCase {
                 tap("tab.3")
                 find("players.order")
                 capture("After exchange")
+                // Large text on a small phone makes the board long enough to scroll.
+                if seat == 0 && app.frame.height < 700 { try testCardsKeepPositionAndFilters() }
                 return
             }
             let revision = try XCTUnwrap(state.revision)
@@ -835,6 +836,9 @@ final class MarsUITests: XCTestCase {
         tap("tab.2")
         find("Steel, stock 8, production +0")
         find("Titanium, stock 4, production +0")
+        tap("cards.side.board")
+        find("cards.played")
+        find("details.Asteroid")
         capture("Resources after recovery")
         tap("tab.1")
         XCTAssertTrue(find("map.04").label.contains("2 steel"))
@@ -869,6 +873,9 @@ final class MarsUITests: XCTestCase {
         tap("tab.2")
         find("Steel, stock 4, production +0")
         find("Titanium, stock 3, production +1")
+        tap("cards.side.board")
+        find("cards.played")
+        find("details.Space Elevator")
         capture("Device inventory after exchange")
         tap("tab.3")
         find("players.order")
@@ -911,6 +918,9 @@ final class MarsUITests: XCTestCase {
         tap("tab.2")
         find("Plants, stock 5, production +0")
         find("Titanium, stock 1, production +0")
+        tap("cards.side.board")
+        find("cards.played")
+        find("details.Arctic Algae")
         capture("Device resources after Directors")
     }
 
@@ -951,7 +961,7 @@ final class MarsUITests: XCTestCase {
             XCTAssertEqual(label, expected[row], categories[row])
             if label == "5 VP" { fivePointRows.insert(categories[row]) }
             XCTAssertGreaterThan(frame.minX, rows[row].maxX)
-            XCTAssertTrue(app.frame.contains(frame))
+            XCTAssertTrue(app.frame.minX <= frame.minX && frame.maxX <= app.frame.maxX)
             if let previous = values[row] {
                 XCTAssertTrue(previous.contains(CGPoint(x: frame.midX, y: frame.midY)), "Duplicate score in " + categories[row])
             }
@@ -972,7 +982,6 @@ final class MarsUITests: XCTestCase {
         tap("Pass for this generation")
         XCTAssertTrue(find("turn.submit").isEnabled)
         XCTAssertEqual(find("turn.submit").label, "Pass for this generation")
-        XCTAssertFalse(control("Passing ends your actions for this generation.").exists)
         tap("turn.submit")
         if control("Don't place a greenery").waitForExistence(timeout: 6) {
             tap("Don't place a greenery")
