@@ -85,3 +85,11 @@ test('press guard goes by touch time, not by when the app handles the press', co
   handled = 1900;
   assert.equal(guard.accept(), true);
 });
+
+test('a second tap is caught after two quick closes', () => {
+  const guard = new PressGuard();
+  guard.record(0);
+  guard.record(315);
+  assert.equal(guard.accept(465), false);
+  assert.equal(guard.accept(735), true);
+});

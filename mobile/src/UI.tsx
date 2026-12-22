@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions} from 'react-native';
+import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
 import {boardArt} from './boardArt';
@@ -102,7 +102,7 @@ export function Button({
   accessibilityLabel?: string;
   feedback?: string;
   icon?: Icon;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   soft?: boolean;
   disabled?: boolean;
 }) {
@@ -142,7 +142,7 @@ export function Tool({
 }: {
   label: string;
   icon: Icon;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
 }) {
   return (

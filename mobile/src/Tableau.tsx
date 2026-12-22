@@ -40,7 +40,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
     <View style={s.board}>
       {!!counts.length && <View style={s.tags}>
         {counts.map(([name, count]) => (
-          <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? 'Event') + ' ×' + count} style={s.tag}>
+          <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
             <BoardIcon name={'tag-' + name} size={size.heading} />
             <Text style={type.strong}>{count}</Text>
           </View>

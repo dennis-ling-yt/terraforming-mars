@@ -12,17 +12,18 @@ const {JSDOM} = require('jsdom');
 const {window} = new JSDOM('<main></main>');
 const screen = {width: 440, height: 956, fontScale: 1};
 Object.assign(globalThis, {window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true, screen, react: React, require: String,
-  requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
+  requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate, focused: []});
+window.HTMLElement.prototype.measureLayout = () => {};
 const {createRoot} = require('react-dom/client');
 const element = `
   const element = kind => ({children, testID, onPress, source, ...p}) => react.createElement(kind,
-    {'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], 'aria-hidden': p['aria-hidden'], onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
+    {ref: p.ref, 'data-testid': testID, 'data-art': source, 'data-on': p['aria-checked'], 'aria-hidden': p['aria-hidden'], onClick: onPress && (e => { e.stopPropagation(); onPress(e); })}, children);
 `;
 const mocks: Record<string, string> = {
   'react-native': element + `
     export const View = element('div'), ScrollView = View, Modal = View, Text = element('span'), Image = element('i'),
       Pressable = element('button'), TextInput = element('b'), Switch = TextInput, RefreshControl = TextInput, ActivityIndicator = TextInput;
-    export const Platform = {OS: 'ios'}, AccessibilityInfo = {sendAccessibilityEvent() {}}, Keyboard = {dismiss() {}},
+    export const Platform = {OS: 'ios'}, AccessibilityInfo = {sendAccessibilityEvent: e => focused.push(e.dataset.testid)}, Keyboard = {dismiss() {}},
       StyleSheet = {create: styles => styles}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 0, bottom: 0})',
@@ -47,7 +48,7 @@ const hooks = registerHooks({
     return {shortCircuit: true, format: 'module', source};
   },
 });
-const {CardRow} = await import('../src/CardRow.tsx');
+const {CardRow, Covered} = await import('../src/CardRow.tsx');
 const {CardRows} = await import('../src/CardList.tsx');
 const {default: Play} = await import('../src/Play.tsx');
 test.after(() => hooks.deregister());
@@ -58,6 +59,7 @@ async function draw(t: TestContext, node: React.ReactNode) {
   t.after(() => act(() => root.unmount()));
   await act(() => root.render(node));
   return {
+    render: (next: React.ReactNode) => act(() => root.render(next)),
     art: () => Array.from(main.querySelectorAll('[data-art]'), (e: Element) => e.getAttribute('data-art')),
     ids: () => Array.from(main.querySelectorAll('[data-testid]'), (e: Element) => e.getAttribute('data-testid')),
     text: () => main.textContent as string,
@@ -97,7 +99,40 @@ test('a warning under a card opens its details', async t => {
   assert.match(text(), /Select card/);
 });
 
+test('a covered screen closes its card details', async t => {
+  const screenOf = (covered: boolean) => React.createElement(Covered, {value: covered},
+    React.createElement(CardRow, {card: {name: 'Mohole'}, onPress() {}}));
+  const {tap, text, render} = await draw(t, screenOf(false));
+  await tap('button');
+  assert.match(text(), /Select card/);
+  await render(screenOf(true));
+  assert.doesNotMatch(text(), /Select card/);
+  await render(screenOf(false));
+  assert.doesNotMatch(text(), /Select card/);
+});
+
 for (const run of [
+  {covered: false, expected: ['details.Mohole']},
+  {covered: true, expected: []},
+]) {
+  test('focus returns only to a card still on screen ' + JSON.stringify(run), async t => {
+    const focused = (globalThis as unknown as {focused: string[]}).focused;
+    focused.length = 0;
+    const left = {current: false};
+    const screenOf = (covered: boolean, open: boolean) => React.createElement(Covered, {value: covered},
+      React.createElement(CardRow, {card: {name: 'Mohole'}, detail: {open, show() {}, left}}));
+    const {render} = await draw(t, screenOf(false, true));
+    t.mock.timers.enable({apis: ['setTimeout']});
+    await render(screenOf(false, false));
+    t.mock.timers.tick(300);
+    await render(screenOf(run.covered, false));
+    t.mock.timers.tick(600);
+    assert.deepEqual(focused, run.expected);
+  });
+}
+
+for (const run of [
+  {width: 440, chosen: 1, expected: 2},
   {width: 440, chosen: 2, expected: 4},
   {width: 440, chosen: 4, expected: 5},
   {width: 320, chosen: 2, expected: 3},

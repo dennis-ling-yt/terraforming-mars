@@ -22,6 +22,11 @@ export class PressGuard {
     this.last = now;
     return true;
   }
+
+  // Counts a press that needs no answer, so the next one can still be its second tap.
+  record(touch?: number) {
+    this.last = touch ?? performance.now();
+  }
 }
 
 // Shared by the submit button and the card details, whose buttons sit over it. Kept across

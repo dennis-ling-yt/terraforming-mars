@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
@@ -121,42 +121,46 @@ export function moveFocus(move: () => void) {
   return () => clearTimeout(timer);
 }
 
+// True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
+export const Covered = React.createContext(false);
+
+export function useSheet() {
+  const covered = React.useContext(Covered);
+  const [open, setOpen] = useState(false);
+  if (covered && open) setOpen(false);
+  return [open && !covered, setOpen] as const;
+}
+
 // After a modal closes, return focus to the same control if its row still exists.
 // `left` is true when closing it also opened another screen.
 export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
+  const covered = React.useContext(Covered);
   React.useEffect(() => {
     const closed = previous.current && !open;
     previous.current = open;
-    if (!closed) return;
+    if (open) clearTimeout(moving);
+    if (!closed || covered) return;
     if (left?.current) {
       left.current = false;
       return;
     }
     return moveFocus(() => focusOn(trigger.current));
-  }, [open, left]);
+  }, [open, left, covered]);
   return trigger;
 }
 
-// Holds the chosen card's drawing, so the turn screen can keep it in sight.
-export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof Pressable> | null> | undefined>(undefined);
+// Marks where the chosen card is, so the turn screen can keep all of it in sight.
+export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function CardRow(props: Props) {
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useSheet();
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const chosen = React.useContext(ChosenCard);
-  React.useLayoutEffect(() => {
-    if (!chosen || !props.selected) return;
-    const drawing = trigger.current;
-    chosen.current = drawing;
-    return () => {
-      if (chosen.current === drawing) chosen.current = null;
-    };
-  }, [chosen, props.selected, trigger]);
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
@@ -175,6 +179,7 @@ export function CardRow(props: Props) {
   );
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
+      {selected && chosen && <View ref={chosen} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <Pressable
         accessibilityRole="button"
         ref={trigger}
@@ -226,17 +231,17 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {amount}
     </View>
   );
-  function close() {
+  function close(event?: GestureResponderEvent) {
     // The second tap of a double tap would land on the button under this sheet.
-    pressGuard.accept();
+    pressGuard.record(event?.nativeEvent.timestamp);
     props.onClose();
   }
-  function choose() {
-    close();
+  function choose(event: GestureResponderEvent) {
+    close(event);
     onPress?.();
   }
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={close}>
+    <Modal transparent visible animationType="fade" onRequestClose={() => close()}>
       <View style={[s.scrim, {paddingTop: insets.top + 12}]} accessibilityViewIsModal>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[s.sheet, {paddingBottom: Math.max(insets.bottom, layout.gutter)}]}>
@@ -294,9 +299,9 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
           <View style={{paddingHorizontal: layout.gutter}}>
             {props.shortcut ? (
               <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
-                onPress={() => {
+                onPress={event => {
                   if (props.left) props.left.current = true;
-                  close();
+                  close(event);
                   props.shortcut?.onPress();
                 }} />
             ) : !onPress || unavailable ? (

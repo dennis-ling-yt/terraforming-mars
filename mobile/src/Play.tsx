@@ -5,7 +5,7 @@ import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import {pressGuard, type TurnDraft} from './turnDraft';
-import {ChosenCard} from './CardRow';
+import {ChosenCard, Covered} from './CardRow';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting} from './Players';
@@ -308,9 +308,10 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
 
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
+  const covered = React.useContext(Covered);
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-      {children}
+      <Covered value={covered || hidden}>{children}</Covered>
     </View>
   );
 }
@@ -367,15 +368,15 @@ function Turn({view, refresh, active, notice, onSubmit, onActivity, busy, prompt
     });
   };
   // The payment takes room from the list, which must not hide the card just chosen.
-  const chosenCard = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const chosenCard = useRef<React.ComponentRef<typeof View>>(null);
   const room = useRef(0);
   const resized = (next: number) => {
     const before = room.current;
     room.current = next;
-    if (next >= before || !origin.current) return;
+    if (next >= before || !active || swapped || !origin.current) return;
     chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
       const top = y + layout.gutter - layout.gap;
-      const bottom = top + height + layout.tap + 2 * layout.gap;
+      const bottom = top + height + 2 * layout.gap;
       const seen = top < offset.current + before && bottom > offset.current;
       if (seen && bottom > offset.current + next) scroller.current?.scrollTo({y: Math.min(top, bottom - next), animated: false});
     });

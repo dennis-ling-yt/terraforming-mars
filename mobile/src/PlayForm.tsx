@@ -5,7 +5,7 @@ import {Revision} from './UI';
 import {CardList} from './CardList';
 import {storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus} from './CardRow';
+import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
@@ -150,7 +150,7 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
 }
 
 export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue}: PaymentProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = useSheet();
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);
