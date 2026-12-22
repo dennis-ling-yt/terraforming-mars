@@ -38,10 +38,10 @@ export const limits = {temperature: 8, oxygenLevel: 14, oceans: 9};
 const parameters = ['temperature', 'oxygen', 'oceans'] as const;
 const rewardNames = new Map([['heatproduction', 'Heat production'], ['ocean', 'Ocean'], ['temperature', '+2°C']]);
 const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
-const inSteps = (count: number) => 'in ' + count + (count === 1 ? ' step' : ' steps');
+const stepCount = (count: number) => count + (count === 1 ? ' step' : ' steps');
 
-// Everything the Mars tab prints about the global parameters. Steps and rewards
-// come from the server. Without all three tracks there are no scales to draw.
+// Text and cell states for the scales on the Mars tab. Steps and rewards come from the
+// server. Undefined unless all three tracks arrive; the tab then prints plain numbers.
 export function globalScales(game: Pick<Game, 'phase' | 'temperature' | 'oxygenLevel' | 'oceans' | 'globalTracks'>) {
   const tracks = game.globalTracks;
   if (!tracks || !parameters.every(key => Array.isArray(tracks[key]?.steps) && tracks[key].steps.length && Array.isArray(tracks[key].bonuses))) return;
@@ -75,14 +75,14 @@ export function globalScales(game: Pick<Game, 'phase' | 'temperature' | 'oxygenL
       return {step, taken: step <= value, current, number, reward};
     });
     const title = {temperature: 'Temperature', oxygen: 'Oxygen', oceans: 'Oceans'}[key];
-    const status = !left ? 'Complete' : left + (oceans ? ' left' : left === 1 ? ' step left' : ' steps left');
+    const status = !left ? 'Complete' : (oceans ? left : stepCount(left)) + ' left';
     const unit = {temperature: ' degrees Celsius', oxygen: ' percent', oceans: ''}[key];
     return {
       key, title, status, cells,
       value: {temperature: signed(value) + '°C', oxygen: value + '%', oceans: value + ' / ' + max}[key],
-      next: next && next.name + ' ' + inSteps(next.distance),
+      next: next && next.name + ' in ' + stepCount(next.distance),
       label: [title + ' ' + value + ' of ' + max + unit + ', ' + status.toLowerCase(),
-        ...rewards.map(r => r.name + ' at ' + r.step + ', ' + (r.state === 'ahead' ? inSteps(r.distance) : r.state)),
+        ...rewards.map(r => r.name + ' at ' + r.step + ', ' + (r.state === 'ahead' ? 'in ' + stepCount(r.distance) : r.state)),
       ].join('. ') + '.',
     };
   });

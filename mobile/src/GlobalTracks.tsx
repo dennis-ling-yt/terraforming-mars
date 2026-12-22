@@ -33,23 +33,24 @@ function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
   );
 }
 
-function Track({scale}: {scale: GlobalScale & {key: keyof typeof gradients}}) {
-  const last = scale.cells.length - 1;
-  // Equal cells are wide enough for any number on a wide window. On a phone these two need a set width:
-  // native layout adds a minWidth to a cell's equal share, where a browser takes the larger of the two.
-  const narrow = useWindowDimensions().width < 600;
+function Track({track, cells}: {track: keyof typeof gradients; cells: Cell[]}) {
+  const last = cells.length - 1;
+  // Where an equal share is too narrow, the current cell and the last temperature cell get a set width.
+  // A minWidth would not do: native layout adds it to the share, where a browser takes the larger of the two.
+  const {width} = useWindowDimensions();
+  const narrow = (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + inset)) / cells.length < currentWidth;
   return (
     <View style={s.track}>
-      {scale.cells.map((cell, i) => {
-        const bulb = scale.key === 'temperature' && i === 0;
+      {cells.map((cell, i) => {
+        const bulb = track === 'temperature' && i === 0;
         return (
           // A number can spill over its neighbors, so draw its cell last.
-          <View key={cell.step} style={[s.cell, narrow && scale.key === 'temperature' && i === last && s.lastCell,
+          <View key={cell.step} style={[s.cell, narrow && track === 'temperature' && i === last && s.lastCell,
             narrow && cell.current && s.currentCell, bulb && s.bulbCell,
             !!cell.number && s.front, cell.current && s.top]}>
             {cell.reward && <Token reward={cell.reward} />}
             <View style={[s.bar, bulb ? s.bulb : i === 0 && s.start, i === last && s.end,
-              {backgroundColor: shade(gradients[scale.key], last ? i / last : 0)}, !cell.taken && s.left]} />
+              {backgroundColor: shade(gradients[track], last ? i / last : 0)}, !cell.taken && s.left]} />
             {cell.current && <View style={[s.outline, bulb ? s.bulbOutline : i === 0 && s.start, i === last && s.end]} />}
             {cell.number && <View style={s.numberArea}>
               <Text allowFontScaling={false} numberOfLines={1} style={s.number}>{cell.number}</Text>
@@ -100,7 +101,7 @@ export function GlobalTracks({game}: {game: Game}) {
             {scale.next && <Text style={s.next}>{scale.next}</Text>}
             {key === 'oceans' && <Oceans cells={scale.cells} />}
           </View>
-          {key !== 'oceans' && <Track scale={{...scale, key}} />}
+          {key !== 'oceans' && <Track track={key} cells={scale.cells} />}
         </View>
       ))}
     </View>
@@ -111,13 +112,16 @@ export function GlobalTracks({game}: {game: Game}) {
 // which leaves about 186pt for the panel.
 const barHeight = 20;
 const bulbSize = 28;
+const inset = 10;
+// Holds the widest number inside the outline.
+const currentWidth = 27;
 // The bulb is taller than the bar and shares its center line.
 const bulbDrop = (bulbSize - barHeight) / 2;
 const s = StyleSheet.create({
   panel: {backgroundColor: c.panel, borderRadius: layout.radius},
   stats: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, paddingHorizontal: 13, paddingVertical: 12},
   stat: {flexGrow: 1, flexBasis: '28%', gap: 3},
-  scales: {paddingHorizontal: 10, paddingVertical: 9, gap: 7},
+  scales: {paddingHorizontal: inset, paddingVertical: 9, gap: 7},
   heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 6, rowGap: 2},
   status: {...type.small, letterSpacing: -0.2, color: c.body},
   value: {fontSize: 15, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
@@ -125,9 +129,9 @@ const s = StyleSheet.create({
   track: {flexDirection: 'row', paddingTop: 23},
   bulbRoom: {paddingBottom: bulbDrop},
   cell: {flex: 1, height: barHeight},
-  lastCell: {flex: 0, width: 20},
-  currentCell: {flex: 0, width: 27},
-  bulbCell: {flex: 0, width: bulbSize},
+  lastCell: {flex: 0, flexBasis: 20},
+  currentCell: {flex: 0, flexBasis: currentWidth},
+  bulbCell: {flex: 0, flexBasis: bulbSize},
   front: {zIndex: 1},
   top: {zIndex: 2},
   bar: {...StyleSheet.absoluteFill, borderRightWidth: 1, borderColor: c.panel},

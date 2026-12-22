@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import * as engine from '../../src/common/constants.ts';
 import type {Game, Prompt} from '../src/game.ts';
-import {globalScales, limits, orderedChoices, turnAction} from '../src/turnGuide.ts';
+import {globalScales, limits, orderedChoices, turnAction, type GlobalScale} from '../src/turnGuide.ts';
 
 function option(type: string, title: Prompt['title'], other: Partial<Prompt> = {}): Prompt {
   return {type, title, buttonLabel: '', ...other};
@@ -48,7 +48,6 @@ const tharsis: Tracks = {
     bonuses: [{value: engine.OXYGEN_LEVEL_FOR_TEMPERATURE_BONUS, bonus: 'temperature'}]},
   oceans: {steps: list(0, engine.MAX_OCEAN_TILES), bonuses: []},
 };
-type Scale = NonNullable<ReturnType<typeof globalScales>>[number];
 function scales(temperature: number, oxygenLevel: number, oceans: number, globalTracks = tharsis, phase = 'action') {
   const result = globalScales({phase, temperature, oxygenLevel, oceans, globalTracks});
   assert.ok(result);
@@ -56,10 +55,10 @@ function scales(temperature: number, oxygenLevel: number, oceans: number, global
   assert.ok(t && o && w && result.length === 3);
   return [t, o, w] as const;
 }
-const heading = ({title, value, status, next}: Scale) => [title, value, status, next];
-const states = (scale: Scale) => scale.cells.flatMap(cell => cell.reward?.state ?? []);
-const numbers = (scale: Scale) => scale.cells.flatMap(cell => cell.number ?? []);
-const taken = (scale: Scale) => scale.cells.filter(cell => cell.taken).length;
+const heading = ({title, value, status, next}: GlobalScale) => [title, value, status, next];
+const states = (scale: GlobalScale) => scale.cells.flatMap(cell => cell.reward?.state ?? []);
+const numbers = (scale: GlobalScale) => scale.cells.flatMap(cell => cell.number ?? []);
+const taken = (scale: GlobalScale) => scale.cells.filter(cell => cell.taken).length;
 
 test('the numbers shown without scale data use the engine maximums', () => {
   assert.deepEqual(limits, {temperature: engine.MAX_TEMPERATURE, oxygenLevel: engine.MAX_OXYGEN_LEVEL,
