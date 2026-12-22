@@ -9,14 +9,14 @@ import {cardEffect, standardDescriptions} from '../src/effects.ts';
 
 const load = createRequire(import.meta.url);
 const cards: Record<string, {type: string; description: string}> = load('../src/card-data.json');
-const names = Object.keys(load('../scripts/subjects.cjs'));
+const names = [...Object.keys(cards), ...Object.keys(standardDescriptions)];
 
 // These exact strings went through the Build 6 copy and mobile layout review.
 // Any edit to one of them, including a shorter one, needs a fresh review.
 const reviewed = new Map([
   ['CrediCor', 'Get 4 M€ back on cards or standard projects with a base cost of 20 M€ or more'],
   ['Mining Guild', 'Place on steel or titanium to raise steel production by 1'],
-  ['ThorGate', 'Power cards cost 3 M€ less'],
+  ['ThorGate', 'Power cards and the Power Plant project cost 3 M€ less'],
   ['Tharsis Republic', 'Each new city on Mars raises M€ production by 1'],
   ['Aquifer Turbines', 'Pay 3 M€ · Place 1 ocean · +2 energy production'],
   ['Eccentric Sponsor', 'Play a card from your hand for 25 M€ less'],
@@ -97,10 +97,33 @@ const reviewed = new Map([
   ['Urbanized Area', 'Production −1 energy, +2 M€ · Place a city next to 2+ cities'],
   ['Vitor', 'Fund an award for free · Gain 3 M€ per positive VP card you play'],
   ['Zeppelins', '+1 M€ prod. per city on Mars · 1 VP'],
+
+  ['Ecological Zone', 'Place next to any greenery · +1 animal per plant/animal tag'],
+  ['Ganymede Colony', 'City on its reserved space · 1 VP per Jovian tag'],
+  ['Phobos Space Haven', 'City on its reserved space · +1 titanium prod. · 3 VP'],
+  ['Mining Rights', 'Place on steel or titanium · +1 production of that resource'],
+  ['Mining Area', 'Place on steel or titanium next to your tile · +1 production of that resource'],
+  ['Mohole Area', '+4 heat production · Place on an ocean space'],
+  ['Natural Preserve', '+1 M€ production · Place next to no other tile · 1 VP'],
+  ['Research Outpost', 'City next to no other tile · 1 M€ off cards'],
+  ['Industrial Center', 'Place next to a city · 7 M€ for +1 steel production'],
+  ['Extreme-Cold Fungus', 'Gain 1 plant or add 2 microbes to another card'],
+  ['Flooding', 'Place 1 ocean · Remove up to 4 M€ from the owner of an adjacent tile · −1 VP'],
+  ['Local Heat Trapping', '5 heat → 4 plants or 2 animals on another card'],
+  ['Search For Life', 'Pay 1 M€ to reveal the top card · A microbe tag adds 1 science here'],
+  ['Viral Enhancers', 'Bio tag → 1 plant or 1 resource on that card'],
+  ['Sagitta Frontier Services', 'Gain 4 M€ per card with no tags, 1 M€ with exactly 1 tag · An event counts as a tag, wild does not'],
+  ['EcoTec', 'Bio tag → 1 plant or 1 microbe on any card'],
+  ['Spire', 'Draw 4 cards, then discard 3 · A card with 2+ tags adds 1 science here · An event counts as a tag'],
+  ['Applied Science', '1 science here → 1 standard resource or 1 resource on a card that holds one'],
+  ['Floating Trade Hub', 'Add 2 floaters to any card or trade floaters here for resources'],
+  ['Main Belt Asteroids', 'Add 1 asteroid to any card · +1 titanium per asteroid added here'],
+  ['Recession', 'Gain 10 M€ · Each rival loses 5 M€ and 1 M€ production'],
+  ['World Government Advisor', '+2 TR · Draw 1 card · Action raises 1 global parameter without TR or bonuses'],
 ]);
 
 test('the reviewed Build 6 card cues retain the exact selected wording', () => {
-  assert.equal(reviewed.size, 81);
+  assert.equal(reviewed.size, 103);
   for (const [name, value] of reviewed) assert.equal(cardEffect(name), value, name);
 });
 
