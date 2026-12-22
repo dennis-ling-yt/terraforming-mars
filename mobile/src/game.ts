@@ -33,7 +33,22 @@ export function emptyPayment() {
   };
 }
 
+export type PlayCheck = {
+  playable: boolean;
+  shortfall?: number;
+  reserveMissing?: boolean;
+  combinedTagsMissing?: boolean;
+  requirements: {
+    kind: string;
+    current: number;
+    target: number;
+    max: boolean;
+    satisfied: boolean;
+  }[];
+};
+
 export type Card = {
+  playCheck?: PlayCheck;
   name: string;
   calculatedCost?: number;
   resources?: number;
@@ -49,6 +64,9 @@ type Roster = Pick<PlayerView, 'color'> & {players: Pick<PublicPlayer, 'color' |
 export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
   if (!msg) return '';
+  if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data[0]?.value) === '1') {
+    return 'Gain 1 standard resource';
+  }
   return msg.message.replace(/\$\{(\d+)\}/g, (token, index) => {
     const item = msg.data[Number(index)];
     const value = item?.value;
@@ -104,6 +122,7 @@ export type PublicPlayer = Units & {
   needsToDraft?: boolean;
   needsToResearch?: boolean;
   actionsTakenThisRound: number;
+  actionsThisGeneration?: string[];
   cardsInHandNbr: number;
   cardCost: number;
   steelValue: number;
@@ -121,8 +140,13 @@ export type PublicPlayer = Units & {
   victoryPointsBreakdown: Record<
     'total' | 'terraformRating' | 'milestones' | 'awards' | 'greenery' | 'city' | 'victoryPoints',
     number
-  >;
+  > & {
+    detailsCards?: {cardName: string; victoryPoint: number}[];
+    detailsMilestones?: GoalPoints[];
+    detailsAwards?: GoalPoints[];
+  };
 };
+type GoalPoints = {message: string; messageArgs?: string[]; victoryPoint: number};
 
 export type Space = {
   id: string;
@@ -169,6 +193,7 @@ export type Game = {
 };
 export type ActivityEntry = {text: string; timestamp: number; private: boolean};
 export type PlayerView = {
+  invitedNames?: string[];
   recap?: {sinceMove: boolean; entries: ActivityEntry[]};
   id: string;
   color: string;
@@ -202,10 +227,14 @@ export class StaleTurnError extends GameError {
   }
 }
 
+// Unlike turn order, the seat assigned at creation never rotates.
+const colors = ['red', 'green', 'yellow', 'blue', 'black'];
+export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
+
 // Mirror NewGameConfig. The server reads players[].first to set the first seat.
 // Drafting applies to research in later generations only.
-export function gameConfig(names: readonly string[], draft = false) {
-  const colors = ['red', 'green', 'yellow', 'blue', 'black'];
+export function gameConfig(names: readonly string[], draft = false, showVP: 'all' | 'yours' = 'yours') {
+  if (showVP !== 'all' && showVP !== 'yours') throw new GameError(400, 'Choose who can see scores.');
   if (!Array.isArray(names) || names.length < 2 || names.length > colors.length) {
     throw new GameError(400, 'Choose two to five players.');
   }
@@ -253,7 +282,7 @@ export function gameConfig(names: readonly string[], draft = false) {
     undoOption: false,
     showTimers: false,
     fastModeOption: false,
-    showVP: 'yours',
+    showVP,
     shuffleMapOption: false,
     randomMA: 'No randomization',
     modularMA: false,
@@ -380,8 +409,9 @@ export async function createGame(
   server: string,
   names: readonly string[],
   draft = false,
+  showVP: 'all' | 'yours' = 'yours',
 ): Promise<CreatedGame> {
-  const config = gameConfig(names, draft);
+  const config = gameConfig(names, draft, showVP);
   const data = await request(normalizeServer(server) + '/api/creategame', config);
   // Never assign invites by index unless the response preserves the expected seats.
   if (

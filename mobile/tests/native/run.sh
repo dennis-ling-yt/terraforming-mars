@@ -44,7 +44,9 @@ spec=("$root"/DerivedData/Build/Products/MarsQA_*.xctestrun)
 [[ ${#spec[@]} == 1 && -f ${spec[0]} ]] || { echo "Expected one QA test plan"; exit 1; }
 # Fail before launching if the Expo version ignores the simulator resolver
 # or if a normal run picked up a cached alerts bundle.
-bundle="$root/DerivedData/Build/Products/Release-iphonesimulator/MarsTable.app/main.jsbundle"
+product=MarsTable
+if [[ -d ios/Terraformars.xcodeproj ]]; then product=Terraformars; fi
+bundle="$root/DerivedData/Build/Products/Release-iphonesimulator/$product.app/main.jsbundle"
 if LC_ALL=C grep -aqF 'qa.simulated.installation' "$bundle"; then
   [[ "$scenario" == Alerts ]] || { echo 'Unexpected simulated notification module'; exit 1; }
 elif [[ "$scenario" == Alerts ]]; then

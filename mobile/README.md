@@ -1,6 +1,6 @@
-# Mars Table for iPhone
+# Terraformars for iPhone
 
-React Native and Expo client based on Terraforming Mars revision [b2783365](https://github.com/dennis-ling-yt/terraforming-mars/tree/b27833656df8b781a9e5010c6b7c7b7594dc2a3b). Mars Table is a working title. The server remains in charge of the rules. The mobile app reads the server’s decisions and submits choices with the current request identifier.
+React Native and Expo client based on Terraforming Mars revision [b2783365](https://github.com/dennis-ling-yt/terraforming-mars/tree/b27833656df8b781a9e5010c6b7c7b7594dc2a3b). The server remains in charge of the rules. The mobile app reads the server’s decisions and submits choices with the current request identifier.
 
 For TestFlight installation, account setup and Apple push delivery, see the [hosted beta guide](cloudflare/BETA.md). The local servers below have separate storage and notification behavior.
 
@@ -71,7 +71,7 @@ npx expo prebuild --platform ios --no-install
 (cd ios && pod install)
 ```
 
-Use `ios/MarsTable.xcworkspace` and the MarsTable scheme with the Release configuration and an iPhone simulator destination. Use local simulator signing so the app can access Keychain. The default service URL points to the Mac. A physical device needs a reachable HTTPS gateway, device signing and an approved bundle identifier.
+Use `ios/Terraformars.xcworkspace` and the Terraformars scheme with the Release configuration and an iPhone simulator destination. Use local simulator signing so the app can access Keychain. The default service URL points to the Mac. A physical device needs a reachable HTTPS gateway, device signing and an approved bundle identifier.
 
 ### Two-player browser preview
 
@@ -116,7 +116,7 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 The palette, typography scale, spacing, card types, six resources and eleven tag icons live in src/design.ts. Space Grotesk Bold is bundled for headings, labels and card names. System text is used for rules and inputs. Orange indicates the primary action. Mint with a checkmark marks a selection. Cost uses a gold M€ label. The muted stock number is signed production per generation. The alert icon on a card indicates requirements in the detail view. Tag names are printed next to icons in that view.
 
-Run `node scripts/metals.cjs` to regenerate the I-beam and Ti plate masks used by `src/GameIcon.tsx`. Review the shapes at actual game sizes using the [resource icon checklist](tests/native/README.md#resource-icon-review).
+Run `node scripts/game-icons.cjs` to regenerate the board, resource and card tag icons used by `src/GameIcon.tsx`. Review the shapes at actual game sizes using the [resource icon checklist](tests/native/README.md#resource-icon-review).
 
 src/UI.tsx supplies shared fields, buttons, switches, icon controls and headers. src/CardRow.tsx is shared by setup, play, hand and player views. The card image and name open the detail sheet without changing the draft. A separate circle selects or deselects. The sheet can change a choice when allowed. The selection limit and server-disabled cards still allow inspection. Confirmation stays separate.
 

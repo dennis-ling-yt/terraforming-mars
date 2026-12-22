@@ -13,6 +13,7 @@ const {setTemperature} = require('../../tests/TestingUtils.ts');
 const {ALL_MODULE_MANIFESTS} = require('../../src/server/cards/AllManifests.ts');
 const {isIActionCard} = require('../../src/server/cards/ICard.ts');
 const {decide, buttonTitle, lossPreview} = require('../src/decisions.ts');
+const {messageText} = require('../src/game.ts');
 const expected = require('./qa-cards-outcomes.cjs');
 const data = require('../src/card-data.json');
 const all = [...projects, ...corporations, ...preludes];
@@ -31,11 +32,39 @@ test('card choices use the resolved loss and distinguish self, opponent and skip
   assert.equal(buttonTitle(prompt, {index: 0}, game), 'Remove 2 plants from Alex (you)');
   assert.equal(buttonTitle(prompt, {index: 1}, game), 'Remove 2 plants from Ben');
   assert.equal(buttonTitle(prompt, {index: 2}, game), 'Skip removal');
-  assert.equal(lossPreview(attack('red'), game), 'Your own plants · 4 → 2');
+  assert.equal(lossPreview(attack('red'), game), 'Your plants · 4 → 2');
   assert.equal(lossPreview(attack('blue'), game), '2 plants → 0');
   assert.equal(buttonTitle({type: 'player', buttonLabel: 'Save'}, {value: 'red'}, game), 'Choose · Alex (you)');
   assert.equal(lossPreview(attack('unavailable'), game), undefined);
   assert.equal(lossPreview({...attack('blue'), loss: undefined}, game), undefined);
+});
+
+test('a pending choice stays disabled without a second instruction or an implicit discard', () => {
+  const menu = {type: 'or', options: [{type: 'option'}]};
+  const offer = {type: 'card', min: 0, max: 1, buttonLabel: 'Buy', cards: [{name: 'Great Aquifer'}]};
+  assert.deepEqual(decide({}, menu, {}), {pending: true});
+  assert.deepEqual(decide({}, offer, {}), {pending: true});
+  assert.deepEqual(decide({}, {type: 'and', options: [offer]}, {}), {pending: true});
+  assert.ok(decide({}, menu, {index: 9}).issue);
+  assert.deepEqual(decide({}, menu, {index: 0}).response, {type: 'or', index: 0, response: {type: 'option'}});
+  assert.deepEqual(decide({}, offer, {cards: []}).response, {type: 'card', cards: []});
+});
+
+test('resource amounts and two discards read correctly without changing the submitted choices', () => {
+  const heading = value => ({message: 'Gain ${0} units of a standard resource', data: [{type: 1, value}]});
+  assert.equal(messageText(heading(1)), 'Gain 1 standard resource');
+  assert.equal(messageText(heading('1')), 'Gain 1 standard resource');
+  assert.equal(messageText(heading(2)), 'Gain 2 units of a standard resource');
+  const resource = {type: 'resource', title: 'Select resource to discard', include: ['steel']};
+  const card = {type: 'card', title: 'Select card to discard', cards: [{name: 'Lava Flows'}]};
+  const prompt = {type: 'and', options: [resource, card]};
+  const draft = {children: {0: {value: 'steel'}, 1: {cards: ['Lava Flows']}}};
+  assert.equal(buttonTitle(prompt, draft, {}), 'Discard 1 steel and Lava Flows');
+  assert.deepEqual(decide({}, prompt, draft).response, {type: 'and', responses: [
+    {type: 'resource', resource: 'steel'}, {type: 'card', cards: ['Lava Flows']},
+  ]});
+  const gain = {...resource, title: 'Select resource to gain'};
+  assert.equal(buttonTitle({...prompt, options: [gain, card]}, draft, {}), 'Gain 1 steel · Discard Lava Flows');
 });
 
 test('the mobile catalog and expected outcomes cover the enabled engine decks exactly', () => {
@@ -394,4 +423,117 @@ test('underpayment is rejected without consuming the request and a correct retry
 
 after(() => {
   console.log('Completed card paths and submitted responses (including nested responses)', {...checked, ...report()});
+});
+
+test('private play checks match actual project choices and explain a zero-play hand', async () => {
+  const {explainHand} = await import('../cloudflare/explain-hand.mjs');
+  const {newCard} = require('./qa-cards-engine.cjs');
+  const {projectCheck, playLabels} = require('../src/cardGuide.ts');
+  for (const adjusted of [false, true]) {
+    const [game, p, q] = fixture('Lichen');
+    setTemperature(game, -28);
+    p.cardsInHand = [newCard('Lichen')];
+    p.tableau.get('Psychrophiles').resourceCount = 1;
+    p.megaCredits = adjusted ? 5 : 4;
+    if (adjusted) p.playedCards.push(newCard('Adaptation Technology'));
+    p.takeAction();
+    const original = view(p);
+    const result = view(p);
+    explainHand(p, result);
+    assert.deepEqual(view(p), original);
+    assert.deepEqual(result.waitingFor, original.waitingFor);
+    assert.deepEqual(result.players, original.players);
+    const spectatorSeat = view(q);
+    explainHand(q, spectatorSeat);
+    assert.deepEqual(spectatorSeat, view(q));
+    const check = projectCheck(result, 'Lichen');
+    assert.equal(check.playable, adjusted);
+    assert.deepEqual(check.requirements, [{
+      kind: 'temperature', target: adjusted ? -28 : -24, current: -28, max: false, satisfied: adjusted,
+    }]);
+    assert.equal(check.shortfall, adjusted ? undefined : 1);
+    assert.equal(playLabels(check).label, adjusted ? 'Playable' : 'Needs -24°C · 1 M€ short');
+    assert.equal(result.waitingFor.options.some(o => o.title === 'Play project card'), adjusted);
+  }
+});
+
+test('every project has the offered state from the engine without changing its input', async () => {
+  const {explainHand} = await import('../cloudflare/explain-hand.mjs');
+  const {newCard} = require('./qa-cards-engine.cjs');
+  const {projectCheck} = require('../src/cardGuide.ts');
+  const [, p] = fixture('Lichen');
+  const {PlayedCards} = require('../../src/server/cards/PlayedCards.ts');
+  p.playedCards = new PlayedCards();
+  assert.equal(p.tags.count('science'), 0);
+  p.cardsInHand = projects.map(card => newCard(card.name));
+  p.takeAction();
+  const model = view(p);
+  const before = JSON.stringify(model.waitingFor);
+  explainHand(p, model);
+  const picker = model.waitingFor.options.find(o => o.title === 'Play project card');
+  for (const card of projects) {
+    const check = projectCheck(model, card.name);
+    const offered = picker.cards.find(c => c.name === card.name);
+    assert.equal(check.playable, !offered.isDisabled, card.name);
+    assert.equal(check.requirements.length, card.requirements.length, card.name);
+  }
+  assert.equal(JSON.stringify(model.waitingFor), before);
+  assert.equal(projectCheck(model, 'AI Central').requirements[0].satisfied, false);
+});
+
+test('the real Director prompt previews a spend before the player chooses an outcome', () => {
+  const {storedChange, actionStatus} = require('../src/cardGuide.ts');
+  const name = 'Board of Directors';
+  const p = firstTurn('CrediCor', name, 'Mine');
+  const index = prompt(p).options.findIndex(o => o.selectBlueCardAction);
+  assert.equal(actionStatus(view(p), name), 'Action ready');
+  submit(p, branch(index, {cards: [name]}));
+  assert.equal(storedChange(prompt(p), view(p)), 'Directors · 4 → 3');
+  submit(p, {cards: []});
+  assert.equal(actionStatus(view(p), name), 'Used this generation');
+});
+
+test('engine research limits of zero, one and four allow inspection and an explicit empty purchase', () => {
+  const {ChooseCards} = require('../../src/server/deferredActions/ChooseCards.ts');
+  const {SelectCard} = require('../../src/server/inputs/SelectCard.ts');
+  const {nextCards} = require('../src/cardGuide.ts');
+  const [, p] = fixture('Lichen');
+  const offered = p.cardsInHand.slice(0, 4);
+  for (const max of [0, 1, 4]) {
+    p.megaCredits = max * p.cardCost;
+    const option = new ChooseCards(p, offered, {paying: true}).execute().toModel(p);
+    assert.equal(option.max, max);
+    assert.equal(option.cards.length, 4);
+    assert.deepEqual(decide(view(p), option, {}).response, {type: 'card', cards: []});
+    const cards = option.cards.reduce((selected, c) => nextCards(selected, c, max), []);
+    assert.equal(cards.length, max);
+    assert.deepEqual(decide(view(p), option, {cards}).response, {type: 'card', cards});
+    if (max > 0) {
+      const required = new SelectCard('Choose cards', 'Select', offered, {min: max, max}).toModel(p);
+      assert.ok(!decide(view(p), required, {}).response);
+      assert.deepEqual(decide(view(p), required, {cards}).response, {type: 'card', cards});
+    }
+  }
+});
+
+test('active card spend previews use exact actions and current stored quantities', () => {
+  const {storedChange} = require('../src/cardGuide.ts');
+  const {newCard} = require('./qa-cards-engine.cjs');
+  for (const [name, previews] of [
+    ['Regolith Eaters', ['Microbes · 3 → 1', undefined]],
+    ['GHG Producing Bacteria', ['Microbes · 3 → 1', undefined]],
+    ['Nitrite Reducing Bacteria', ['Microbes · 3 → 0', undefined]],
+    ['Applied Science', ['Science · 3 → 2', 'Science · 3 → 2']],
+  ]) {
+    const [, p] = fixture('Lichen');
+    const card = newCard(name);
+    card.resourceCount = 3;
+    p.playedCards.push(card);
+    p.takeAction();
+    const index = prompt(p).options.findIndex(o => o.selectBlueCardAction);
+    submit(p, branch(index, {cards: [name]}));
+    const model = view(p);
+    assert.deepEqual(model.waitingFor.options.map(o => storedChange(o, model)), previews, name);
+    assert.equal(card.resourceCount, 3);
+  }
 });

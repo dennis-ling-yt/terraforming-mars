@@ -1,18 +1,23 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {CardRow} from './CardRow';
+import {Revision} from './UI';
+import {CardList} from './CardList';
+import {storedChange} from './cardGuide';
+import {goalDescription} from './goalRules';
+import {CardDetails, CardRow, useDetailFocus} from './CardRow';
 import {GameIcon} from './GameIcon';
-import {resources, c, type, layout} from './design';
+import {resources, c, type, layout, turnSymbols} from './design';
+import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap from './PlayMap';
-import {amount, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
+const signed = (n: number) => n > 0 ? '+' + n : String(n);
 const warnings: Record<string, string> = {
-  pass: 'Passing ends your actions for this generation.',
   maxtemp: 'The temperature is already at its maximum.',
   maxoxygen: 'Oxygen is already at its maximum.',
   'maxoxygen-reduce': 'Oxygen cannot decrease after it reaches the goal.',
@@ -30,7 +35,7 @@ const warnings: Record<string, string> = {
 
 function Warnings({codes}: {codes?: string[]}) {
   return (
-    codes?.map((code) => (
+    codes?.filter(code => code !== 'pass').map((code) => (
       <Text key={code} style={s.warning}>
         {warnings[code] ?? code}
       </Text>
@@ -89,6 +94,8 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  paired?: number;
+  partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
 
 // Follow the selected branch without flattening an AND with multiple payments.
@@ -127,12 +134,25 @@ export function CashSummary({view, prompt, draft, card}: Omit<PaymentProps, 'onC
 }
 
 export function Payment({view, prompt, draft, onChange, card, pinned}: PaymentProps) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = useDetailFocus(open);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   return (
     <View style={s.card}>
-      <Text style={s.name}>
-        {card ? card.name.replace(/:SP$/, '') + ' · ' : ''}Pay {cost} M€
-      </Text>
+      {card ? (
+        <View style={[s.row, {flexWrap: 'wrap'}]}>
+          <Pressable ref={trigger} accessibilityRole="button" testID="payment.details"
+            accessibilityHint="View card details" onPress={() => setOpen(true)} style={[s.row, {minHeight: 44, flexGrow: 1, flexShrink: 1}]}>
+            <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
+            <Ionicons name="information-circle-outline" size={20} color={c.mint} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose another card" testID="payment.change"
+            onPress={() => onChange({cards: []})} style={{width: '100%'}}>
+            <Revision label="Choose another card" full />
+          </Pressable>
+          {open && <CardDetails card={card} onClose={() => setOpen(false)} />}
+        </View>
+      ) : <Text style={s.name}>Pay {cost} M€</Text>}
       {methods.map(({key, label, rate, max}) => (
         <Counter
           key={key}
@@ -164,6 +184,8 @@ export default function PlayForm(props: Props) {
       <PlayForm
         view={view}
         prompt={options[index]}
+        paired={pairedAmount(prompt, draft)}
+        partRefs={props.partRefs}
         pinned={props.pinned && prompt.type === 'or'}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
@@ -180,42 +202,62 @@ export default function PlayForm(props: Props) {
               <Pressable
                 accessibilityRole="button"
                 testID="choice.change"
-                style={[s.choice, s.selected]}
+                style={s.choice}
                 onPress={() => onChange({...draft, index: undefined})}
               >
                 <Text style={[s.grow, s.name]}>{optionLabel(options[index], view)}</Text>
-                <Text style={s.link}>Change</Text>
+                <Revision label="Change" />
               </Pressable>
               {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
-              {options[index].goal && <Text style={s.body}>{options[index].goal.description}</Text>}
+              {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
+              {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
               {subform(index)}
             </>
           );
-        return options.map((option, index) => (
-          <Pressable
-            key={index}
-            accessibilityRole="button"
-            testID={`option.${index}`}
-            accessibilityLabel={[optionLabel(option, view), option.goal?.description].filter(Boolean).join('. ')}
-            accessibilityHint={lossPreview(option, view)}
-            onPress={() => onChange({...draft, index})}
-            style={({pressed}) => [s.choice, pressed && s.pressed]}
-          >
-            <View style={[s.grow, {gap: 4}]}>
-              <Text style={s.name}>{optionLabel(option, view)}</Text>
-              {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
-                {lossPreview(option, view)}
-              </Text>}
-              {option.goal && <Text style={s.body}>{option.goal.description}</Text>}
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={c.mint} />
-          </Pressable>
-        ));
+        const choices = orderedChoices(prompt, view.color);
+        return choices.map(({option, index, action, finish, ownLoss}, position) => {
+          const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
+            : ownLoss && !choices[position - 1]?.ownLoss ? 'Your resources' : undefined;
+          const symbol = action && turnSymbols[action];
+          const consequence = action === 'end' ? 'Ends this turn only.' : storedChange(option, view);
+          return (
+            <React.Fragment key={index}>
+              {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
+              <Pressable
+                accessibilityRole="button"
+                testID={`option.${index}`}
+                accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
+                accessibilityHint={lossPreview(option, view)}
+                onPress={() => onChange({...draft, index})}
+                style={({pressed}) => [
+                  s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end,
+                  pressed && s.pressed,
+                ]}
+              >
+                {symbol && (
+                  <View accessible={false} style={[s.symbol, {backgroundColor: symbol.color + '1f'}]}>
+                    <GameIcon name={symbol.icon} size={21} color={symbol.color} />
+                  </View>
+                )}
+                <View style={[s.grow, {gap: 4}]}>
+                  <Text style={[s.name, action === 'pass' && {color: c.warning}]}>{optionLabel(option, view)}</Text>
+                  {!!consequence && <Text style={type.small}>{consequence}</Text>}
+                  {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
+                    {lossPreview(option, view)}
+                  </Text>}
+                  {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={symbol?.color ?? c.mint} />
+              </Pressable>
+            </React.Fragment>
+          );
+        });
       }
       case 'and':
         return options.map((option, index) => (
-          <View key={index} style={s.stack}>
-            <Text style={s.name}>{messageText(option.title, view)}</Text>
+          <View key={index} style={s.stack} collapsable={false}
+            ref={node => { if (node) props.partRefs?.set(index, node); else props.partRefs?.delete(index); }}>
+            <Text accessibilityRole="header" style={s.name}>{index + 1} · {messageText(option.title, view)}</Text>
             {subform(index)}
           </View>
         ));
@@ -225,14 +267,39 @@ export default function PlayForm(props: Props) {
         const project = prompt.type === 'projectCard';
         const cards = prompt.cards ?? [];
         const chosen = cards.find((c) => c.name === selected[0]);
+        if (isDirectorOffer(prompt)) {
+          const card = cards[0];
+          const change = storedChange(prompt, view);
+          return (
+            <>
+              <CardRow card={card} />
+              <Warnings codes={card.warnings} />
+              {['Play for 12 M€ + 1 Director', 'Discard Prelude'].map((label, i) => {
+                const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
+                return (
+                  <Pressable key={label} accessibilityRole="radio" accessibilityState={{checked, disabled: !i && !!card.isDisabled}}
+                    testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
+                    onPress={() => onChange({cards: i ? [] : [card.name]})}
+                    style={[s.choice, checked && s.selected, !i && card.isDisabled && s.locked]}>
+                    <View style={s.grow}>
+                      <Text style={s.name}>{label}</Text>
+                      {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
+                    </View>
+                    <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
+                  </Pressable>
+                );
+              })}
+            </>
+          );
+        }
         return (
           <>
             {prompt.title === 'Sell patents' && prompt.buttonLabel === 'Sell' && (
-              <Text style={s.body}>Each discarded card earns 1 M€, regardless of its play cost.</Text>
+              <Text style={s.body}>Discard cards for 1 M€ each.</Text>
             )}
             {prompt.purchaseCost !== undefined && max > 0 && (
               <Text style={s.body}>
-                Keep cards for {prompt.purchaseCost} M€ each. Card prices show what you pay to play them later.
+                Keep cards for {prompt.purchaseCost} M€ each.
               </Text>
             )}
             {!project && max > 1 && (
@@ -241,39 +308,9 @@ export default function PlayForm(props: Props) {
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            {cards.map((card, index) => {
-              const checked = selected.includes(card.name);
-              const owner = prompt.showOwner
-                ? view.players.find((p) => p.tableau.some((c) => c.name === card.name))
-                : undefined;
-              return (
-                <View key={index} style={s.stack}>
-                  <CardRow
-                    card={card}
-                    owner={
-                      !prompt.showOwner ? undefined
-                        : !owner ? 'Owner unknown'
-                        : owner.color === view.color ? 'Your card'
-                        : 'Owned by ' + owner.name
-                    }
-                    limit={!checked && max > 1 && selected.length >= max}
-                    warnings={<Warnings codes={card.warnings} />}
-                    selected={checked}
-                    onPress={() => {
-                      const cards = checked
-                        ? selected.filter((name) => name !== card.name)
-                        : max === 1
-                          ? [card.name]
-                          : selected.length < max
-                            ? [...selected, card.name]
-                            : selected;
-                      onChange({cards});
-                    }}
-                  />
-                  {project && checked && !props.pinned && <Payment {...props} card={chosen} />}
-                </View>
-              );
-            })}
+            <CardList view={view} cards={cards} mode="picker" prompt={prompt} selected={selected}
+              onChange={(cards) => onChange({cards})} warnings={(card) => <Warnings codes={card.warnings} />}
+              payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
           </>
         );
       }
@@ -292,8 +329,12 @@ export default function PlayForm(props: Props) {
           />
         );
       case 'player':
-      case 'resource':
-        return (prompt.players ?? prompt.include ?? []).map((value) => (
+      case 'resource': {
+        const delta = stockDelta(prompt, props.paired);
+        const values = prompt.players ?? prompt.include ?? [];
+        return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map((value) => (
+          <React.Fragment key={value}>
+          {value === view.color && <Text style={s.group}>Yourself</Text>}
           <Pressable
             key={value}
             accessibilityRole="radio"
@@ -306,9 +347,14 @@ export default function PlayForm(props: Props) {
                 ? (view.players.find((p) => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
                 : (resources[value as Unit]?.label ?? value)}
             </Text>
+            {delta !== undefined && <Text style={s.link}>
+              Stock {view.thisPlayer[value as Unit]} → {view.thisPlayer[value as Unit] + delta}
+            </Text>}
             {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}
           </Pressable>
+          </React.Fragment>
         ));
+      }
       case 'resources':
       case 'productionToLose': {
         const total = Object.values(draft.counts ?? {}).reduce((a, b) => a + b, 0);
@@ -319,14 +365,17 @@ export default function PlayForm(props: Props) {
             </Text>
             {units.map((key) => {
               const count = draft.counts?.[key] ?? 0;
-              const available = prompt.payProduction
-                ? prompt.payProduction.units[key] + (key === 'megacredits' ? 5 : 0)
-                : target(prompt);
+              const available = prompt.payProduction ? productionLimit(prompt, key) : target(prompt);
+              const production = prompt.payProduction?.units[key];
+              const before = view.thisPlayer[key];
+              const change = production !== undefined
+                ? 'Production ' + signed(production) + ' → ' + signed(production - count)
+                : stockDelta(prompt) !== undefined ? 'Stock ' + before + ' → ' + (before + count) : '';
               return (
                 <Counter
                   key={key}
                   resource={key}
-                  label={resources[key].label}
+                  label={resources[key].label + (change ? '\n' + change : '')}
                   count={count}
                   min={0}
                   max={Math.min(target(prompt) - total + count, available)}
@@ -383,6 +432,11 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
+  action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
+  symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11},
+  pass: {borderColor: '#86503c', backgroundColor: '#31231f'},
+  end: {backgroundColor: c.bg, borderColor: '#516577'},
+  group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
   selected: {backgroundColor: c.selected, borderColor: c.mint},
   locked: {opacity: 0.5},
   pressed: {opacity: 0.72},

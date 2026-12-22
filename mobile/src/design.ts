@@ -3,7 +3,12 @@
 import type {ComponentProps} from 'react';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type {Units} from './game';
-export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | 'steel-beam' | 'titanium-plate';
+export type CustomGlyph =
+  | 'terraform-rating' | 'steel-tools' | 'titanium-plate' | 'banknote'
+  | 'volcano' | 'ocean-wave' | 'playing-card'
+  | 'microbe-cell' | 'jovian-bands';
+export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | CustomGlyph;
+export const boardIcons = {volcanic: 'volcano', ocean: 'ocean-wave', card: 'playing-card'} as const;
 export const c = {
   bg: '#0c141e',
   panel: '#182532',
@@ -14,6 +19,9 @@ export const c = {
   white: '#f8f5eb',
   hot: '#ff9766',
   mint: '#93e3cc',
+  blocked: '#ff818b',
+  revision: '#bbd9ff',
+  revisionSurface: '#20354b',
   selected: '#153735',
   warning: '#ffb487',
   ink: '#20150f',
@@ -40,8 +48,8 @@ export const type = {
 };
 type Symbol = {label: string; icon: GameGlyph; color: string};
 export const resources: Record<keyof Units, Symbol> = {
-  megacredits: {label: 'M€', icon: 'cash', color: c.gold},
-  steel: {label: 'Steel', icon: 'steel-beam', color: '#eeb18d'},
+  megacredits: {label: 'M€', icon: 'banknote', color: c.gold},
+  steel: {label: 'Steel', icon: 'steel-tools', color: '#eeb18d'},
   titanium: {label: 'Titanium', icon: 'titanium-plate', color: '#b1d2fb'},
   plants: {label: 'Plants', icon: 'leaf', color: '#94df9c'},
   energy: {label: 'Energy', icon: 'flash', color: '#deb0ff'},
@@ -53,8 +61,8 @@ export const tags: Record<string, Symbol> = {
   space: {...resources.titanium, label: 'Space', icon: 'rocket'},
   animal: {icon: 'paw', label: 'Animal', color: '#ffbb96'},
   science: {icon: 'flask', label: 'Science', color: '#aedef4'},
-  microbe: {icon: 'bug', label: 'Microbe', color: '#c5ec89'},
-  jovian: {icon: 'planet', label: 'Jovian', color: '#ffb682'},
+  microbe: {icon: 'microbe-cell', label: 'Microbe', color: '#c5ec89'},
+  jovian: {icon: 'jovian-bands', label: 'Jovian', color: '#ffb682'},
   earth: {icon: 'earth', label: 'Earth', color: '#7ad7ef'},
   city: {icon: 'business', label: 'City', color: '#f7c2d8'},
   power: {...resources.energy, label: 'Power'},
@@ -67,3 +75,16 @@ export const kinds: Record<string, string> = {
   active: '#8fcaff',
   event: '#ff9c91',
 };
+
+export const turnSymbols = {
+  project: {icon: 'playing-card', color: c.mint},
+  standard: {icon: 'construct', color: '#9fceff'},
+  activate: {icon: 'flash', color: '#deb0ff'},
+  plants: resources.plants,
+  heat: resources.heat,
+  claim: {icon: 'flag', color: c.gold},
+  fund: {icon: 'trophy', color: c.gold},
+  sell: resources.megacredits,
+  end: {icon: 'play-skip-forward', color: c.muted},
+  pass: {icon: 'stop-circle', color: c.hot},
+} satisfies Record<import('./turnGuide').TurnAction, {icon: GameGlyph; color: string}>;

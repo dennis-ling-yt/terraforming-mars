@@ -1,0 +1,113 @@
+import React, {useState} from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {Button} from './UI';
+import {c, layout, type} from './design';
+import type {Draft} from './decisions';
+import type {Game, PlayerView} from './game';
+import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
+
+type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
+
+function GoalRow({view, goal, onChoose, action}: Props & {
+  goal: Game['milestones'][number]; action: 'Claim' | 'Fund';
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const {game} = view;
+  const claim = action === 'Claim';
+  const owner = goal.playerName ?? (goal.color && scoreName(view, goal.color));
+  const mine = goal.scores.find(score => score.color === view.color);
+  const met = claim && !owner && mine?.claimable;
+  const target = milestoneTarget(game, goal.name);
+  const estimate = !claim && goal.scores.length > 0 && isProjected(game, goal.name);
+  const rule = goalRule(game, goal.name);
+  const choice = onChoose && goalChoice(view, action, goal);
+  const closed = !owner && (!remaining(game, action) || game.phase === 'end');
+  const score = claim
+    ? owner ? 'Claimed · ' + owner : mine && !closed
+      ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
+    : awardStanding(view, goal);
+  const standings = claim ? goal.scores : [...goal.scores].sort((a, b) => b.score - a.score);
+  return (
+    <View style={s.goal}>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={expanded} accessibilityState={{expanded}}
+        accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && owner && 'Funded by ' + owner,
+          closed && 'Closed'].filter(Boolean).join('. ')}
+        testID={'goal.' + goal.name}
+        onPress={() => setExpanded(!expanded)}
+        style={({pressed}) => [s.toggle, (expanded || pressed) && s.expanded]}
+      >
+        <Text style={[s.name, s.grow]}>{goal.name}{estimate && '*'}</Text>
+        <View style={s.status}>
+          {!!score && <Text style={[s.score, (met || owner && claim) && s.met]}>{score}</Text>}
+          {!claim && !!owner && <Text style={s.funded}>Funded · {owner}</Text>}
+          {closed && <Text style={type.small}>Closed</Text>}
+        </View>
+        <Ionicons name={expanded ? 'remove' : 'add'} size={17} color={c.mint} />
+      </Pressable>
+      {expanded && (
+        <View style={s.detail}>
+          {rule && <Text style={type.body}>{rule}</Text>}
+          {!!owner && <Text style={s.met}>{claim ? 'Claimed' : 'Funded'} by {owner}</Text>}
+          {estimate && <Text style={type.small}>{goal.name === 'Thermalist'
+            ? 'Includes stored energy and heat production.' : 'Includes production.'}</Text>}
+          {standings.map(entry => (
+            <View style={s.row} key={entry.color}>
+              <Text style={[type.body, s.grow]}>{scoreName(view, entry.color)}</Text>
+              <Text style={type.body}>{entry.score}{entry.claimable && ' ✓ Met'}</Text>
+            </View>
+          ))}
+          {onChoose && choice && (
+            <Button label={(claim ? 'Review claim' : 'Review funding') + ' · ' + choice.cost + ' M€'}
+              testID={'goal.review.' + goal.name} onPress={() => onChoose(choice.draft)} />
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function Goals(props: Props) {
+  const {game} = props.view;
+  const projected = game.awards.some(goal => goal.scores.length && isProjected(game, goal.name));
+  return (
+    <>
+      {(['Claim', 'Fund'] as const).map(action => {
+        const claim = action === 'Claim';
+        const goals = claim ? game.milestones : game.awards;
+        const left = remaining(game, action);
+        return (
+          <View key={action} style={s.section}>
+            <View style={s.row}>
+              <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
+              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left</Text>}
+            </View>
+            <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>
+            <View style={s.panel}>
+              {goals.map(goal => <GoalRow key={goal.name} {...props} action={action} goal={goal} />)}
+            </View>
+            {!claim && projected && <Text style={type.small}>* Projected after production</Text>}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+const s = StyleSheet.create({
+  section: {gap: 7},
+  panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
+  goal: {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line},
+  toggle: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 11, paddingVertical: 6},
+  name: {...type.strong, fontSize: 15},
+  score: {...type.body, textAlign: 'right', fontSize: 14, fontVariant: ['tabular-nums']},
+  met: {color: c.mint, fontWeight: '600'},
+  funded: {...type.small, color: c.gold, textAlign: 'right'},
+  status: {maxWidth: '58%', alignItems: 'flex-end'},
+  row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
+  grow: {flex: 1},
+  expanded: {backgroundColor: c.raised},
+  detail: {padding: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line},
+});

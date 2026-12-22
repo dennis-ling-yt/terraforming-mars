@@ -94,6 +94,20 @@ const server = createServer(async (req, res) => {
     } else if (path === '/login') {
       if (data.name !== 'sol' || recoveryStep !== 'expired') return reject();
     } else if (!host || req.headers.authorization !== host) return reject();
+    // Exercise both sides of a dropped reply. First lose an uncommitted
+    // payment and one read. A second read must restore the original draft.
+    if (recovery && recoveryStep === 'playing' && path === '/move' && data.action?.response?.card === 'Asteroid') {
+      recoveryStep = 'interrupted';
+      res.destroy();
+      return;
+    }
+    if (path === '/view' && recoveryStep === 'interrupted') {
+      recoveryStep = 'retry';
+      res.writeHead(503, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+      res.end(JSON.stringify({message:'The table is still offline.'}));
+      return;
+    }
+    if (path === '/move' && ['interrupted', 'retry'].includes(recoveryStep)) return reject();
     if (path === '/home' && recoveryStep === 'lost') {
       // Foregrounding can reconnect during launch. Keep the service down
       // for the entire outage, regardless of how many times iOS asks.
@@ -117,6 +131,10 @@ const server = createServer(async (req, res) => {
       recoveryStep = 'expired';
     }
     if (result.ok) {
+      if (path === '/view' && recoveryStep === 'retry') {
+        recoveryStep = 'restored';
+        console.log('Verified fresh view before payment retry');
+      }
       if (path === '/login') {
         host = 'Bearer ' + response.token;
         recoveryStep = 'resumed';
@@ -131,7 +149,7 @@ const server = createServer(async (req, res) => {
       }
       if (path === '/move') {
         const state = await handoff(table);
-        if (recovery && state.revision === 7 && recoveryStep === 'playing') {
+        if (recovery && state.revision === 7 && recoveryStep === 'restored') {
           // The Worker accepted the Asteroid payment. Close only this
           // response socket, leaving the app uncertain about the result.
           recoveryStep = 'lost';

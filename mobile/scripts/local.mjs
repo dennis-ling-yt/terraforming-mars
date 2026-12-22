@@ -56,7 +56,7 @@ proc.stdout.on('data', (buf) => {
     started = true;
     clearTimeout(timer);
     server.listen(38787, HOST, () =>
-      console.log('Mars Table is ready on loopback. Press Ctrl+C to stop.'),
+      console.log('Terraformars is ready on loopback. Press Ctrl+C to stop.'),
     );
   }
 });

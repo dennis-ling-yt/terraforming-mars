@@ -96,7 +96,7 @@ for (const environment of ['development', 'production']) {
     assert.equal(headers['apns-expiration'], String(clock / 1000 + 900));
     assert.deepEqual(JSON.parse(body), {
       aps: {
-        alert: {title: 'Your turn', body: 'Open Mars Table to review your next decision.'},
+        alert: {title: 'Your turn', body: 'Open Terraformars to review your next decision.'},
         sound: 'default',
       },
       body: {table: 'opaque-table'},

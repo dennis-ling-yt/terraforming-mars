@@ -8,13 +8,16 @@ import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress} from './monitor.mjs';
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView({id, game, players, thisPlayer, ...rest}, log, marker) {
+function publicView({id, game, players, thisPlayer, ...rest}, log, marker, seats) {
   if (rest.waitingFor && rest.waitingFor.type !== 'initialCards') {
     rest.recap = recapFor(id, players, log, marker);
   }
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => player;
-  return {...rest, game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
+  // Match the lobby's invitation status. A turn owner can differ from the
+  // player answering a card, so keep the pending decision metadata private.
+  const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
+  return {...rest, invitedNames, game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
 }
 
 function boardSummary(table, views) {
@@ -79,12 +82,12 @@ export class Table extends DurableObject {
     else await this.ctx.storage.setAlarm(due);
   }
 
-  initialize(id, title, profiles, draft) {
+  initialize(id, title, profiles, draft, showVP = 'yours') {
     return respond(async () => {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
       const players = profiles.map((p,i) => ({...p, joined: i === 0, muted: false, alerts: []}));
       const table = {id, title, players, jobs: []};
-      const state = create(players.map(p => p.name), draft);
+      const state = create(players.map(p => p.name), draft, showVP);
       boardSummary(table, inspect(state).views);
       // The host is already in the app. Only schedule a reminder for this decision.
       await this.persist(table, state, this.live ? players[0].name : undefined);
@@ -163,12 +166,12 @@ export class Table extends DurableObject {
         seat.lastMoveLogLength = log.length;
         boardSummary(table, views);
         await this.persist(table, next, name);
-        return publicView(views[index], log, seat.lastMoveLogLength);
+        return publicView(views[index], log, seat.lastMoveLogLength, table.players);
       }
       const {views, log} = inspect(state);
       const view = views[index];
       if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view, log, seat.lastMoveLogLength);
+      if (path === '/view') return publicView(view, log, seat.lastMoveLogLength, table.players);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');

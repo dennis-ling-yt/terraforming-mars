@@ -227,3 +227,13 @@ test('message placeholders and every payment key match the engine protocol', () 
   payment.megacredits = 10;
   assert.equal(emptyPayment().megacredits, 0);
 });
+
+test('mobile seats keep their numbers as the starting player rotates, and sharing is opt-in', async () => {
+  const {seatNumber} = await import('../src/game.ts');
+  const names = ['A', 'B', 'C', 'D', 'E'];
+  const settings = gameConfig(names);
+  assert.equal(settings.showVP, 'yours');
+  assert.equal(gameConfig(names, true, 'all').showVP, 'all');
+  assert.deepEqual([...settings.players.slice(2), ...settings.players.slice(0, 2)].map(p => seatNumber(p.color)), [3,4,5,1,2]);
+  assert.equal(seatNumber(undefined), 0);
+});

@@ -44,7 +44,9 @@
       "microbe"
     ],
     "requirements": "Min 4% oxygen",
-    "cost": 9
+    "cost": 9,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Aquifer Pumping": {
     "type": "active",
@@ -53,7 +55,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 18
+    "cost": 18,
+    "hasAction": true
   },
   "Algae": {
     "type": "automated",
@@ -156,7 +159,9 @@
       "animal"
     ],
     "requirements": "Min 13% oxygen",
-    "cost": 10
+    "cost": 10,
+    "resourceType": "Animal",
+    "hasAction": true
   },
   "Black Polar Dust": {
     "type": "automated",
@@ -254,7 +259,8 @@
       "microbe"
     ],
     "requirements": "Min 3% oxygen",
-    "cost": 5
+    "cost": 5,
+    "resourceType": "Microbe"
   },
   "Deep Well Heating": {
     "type": "automated",
@@ -310,7 +316,8 @@
       "plant"
     ],
     "requirements": "Min 1 greeneries",
-    "cost": 12
+    "cost": 12,
+    "resourceType": "Animal"
   },
   "Energy Saving": {
     "type": "automated",
@@ -338,7 +345,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "hasAction": true
   },
   "Extreme-Cold Fungus": {
     "type": "active",
@@ -347,7 +355,8 @@
       "microbe"
     ],
     "requirements": "Max -10°C temperature",
-    "cost": 13
+    "cost": 13,
+    "hasAction": true
   },
   "Farming": {
     "type": "automated",
@@ -365,7 +374,9 @@
       "animal"
     ],
     "requirements": "Min 2°C temperature",
-    "cost": 9
+    "cost": 9,
+    "resourceType": "Animal",
+    "hasAction": true
   },
   "Flooding": {
     "type": "event",
@@ -391,7 +402,7 @@
       "power",
       "building"
     ],
-    "requirements": "2 power tag",
+    "requirements": "2 power tags",
     "cost": 14
   },
   "Fueled Generators": {
@@ -442,7 +453,9 @@
       "microbe"
     ],
     "requirements": "Min 4% oxygen",
-    "cost": 8
+    "cost": 8,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Giant Ice Asteroid": {
     "type": "event",
@@ -518,7 +531,8 @@
       "animal"
     ],
     "requirements": "Min 8% oxygen",
-    "cost": 12
+    "cost": 12,
+    "resourceType": "Animal"
   },
   "Ice Asteroid": {
     "type": "event",
@@ -629,7 +643,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "hasAction": true
   },
   "Kelp Farming": {
     "type": "automated",
@@ -680,7 +695,9 @@
       "animal"
     ],
     "requirements": "Min 9% oxygen",
-    "cost": 13
+    "cost": 13,
+    "resourceType": "Animal",
+    "hasAction": true
   },
   "Local Heat Trapping": {
     "type": "event",
@@ -733,7 +750,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "hasAction": true
   },
   "Methane From Titan": {
     "type": "automated",
@@ -803,7 +821,9 @@
       "microbe"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Nitrogen-Rich Asteroid": {
     "type": "event",
@@ -888,7 +908,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "hasAction": true
   },
   "Permafrost Extraction": {
     "type": "event",
@@ -915,7 +936,8 @@
       "animal"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "resourceType": "Animal"
   },
   "Phobos Space Haven": {
     "type": "automated",
@@ -933,7 +955,7 @@
     "tags": [
       "plant"
     ],
-    "requirements": "2 science tag",
+    "requirements": "2 science tags",
     "cost": 15
   },
   "Power Grid": {
@@ -962,7 +984,9 @@
       "animal"
     ],
     "requirements": "Min 11% oxygen",
-    "cost": 14
+    "cost": 14,
+    "resourceType": "Animal",
+    "hasAction": true
   },
   "Protected Valley": {
     "type": "automated",
@@ -991,7 +1015,9 @@
       "microbe"
     ],
     "requirements": "",
-    "cost": 13
+    "cost": 13,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Release of Inert Gases": {
     "type": "event",
@@ -1027,7 +1053,9 @@
       "science"
     ],
     "requirements": "Max 6% oxygen",
-    "cost": 3
+    "cost": 3,
+    "resourceType": "Science",
+    "hasAction": true
   },
   "Shuttles": {
     "type": "active",
@@ -1045,7 +1073,9 @@
       "animal"
     ],
     "requirements": "Min 6% oxygen",
-    "cost": 6
+    "cost": 6,
+    "resourceType": "Animal",
+    "hasAction": true
   },
   "Soil Factory": {
     "type": "automated",
@@ -1094,7 +1124,8 @@
       "space"
     ],
     "requirements": "",
-    "cost": 3
+    "cost": 3,
+    "hasAction": true
   },
   "Special Design": {
     "type": "event",
@@ -1112,7 +1143,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 15
+    "cost": 15,
+    "hasAction": true
   },
   "Strip Mine": {
     "type": "automated",
@@ -1137,7 +1169,8 @@
       "microbe"
     ],
     "requirements": "Min -14°C temperature",
-    "cost": 4
+    "cost": 4,
+    "hasAction": true
   },
   "Tectonic Stress Power": {
     "type": "automated",
@@ -1146,7 +1179,7 @@
       "power",
       "building"
     ],
-    "requirements": "2 science tag",
+    "requirements": "2 science tags",
     "cost": 18
   },
   "Towing A Comet": {
@@ -1193,7 +1226,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 6
+    "cost": 6,
+    "hasAction": true
   },
   "Urbanized Area": {
     "type": "automated",
@@ -1213,7 +1247,8 @@
       "space"
     ],
     "requirements": "",
-    "cost": 25
+    "cost": 25,
+    "hasAction": true
   },
   "Water Splitting Plant": {
     "type": "active",
@@ -1222,7 +1257,8 @@
       "building"
     ],
     "requirements": "Min 2 oceans",
-    "cost": 12
+    "cost": 12,
+    "hasAction": true
   },
   "Wave Power": {
     "type": "automated",
@@ -1356,7 +1392,8 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 40
+    "startingMegaCredits": 40,
+    "hasAction": true
   },
   "Acquired Company": {
     "type": "automated",
@@ -1383,8 +1420,9 @@
       "science",
       "building"
     ],
-    "requirements": "3 science tag",
-    "cost": 21
+    "requirements": "3 science tags",
+    "cost": 21,
+    "hasAction": true
   },
   "Anti-Gravity Technology": {
     "type": "active",
@@ -1392,7 +1430,7 @@
     "tags": [
       "science"
     ],
-    "requirements": "7 science tag",
+    "requirements": "7 science tags",
     "cost": 14
   },
   "Asteroid Mining Consortium": {
@@ -1438,7 +1476,8 @@
       "earth"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "hasAction": true
   },
   "Callisto Penal Mines": {
     "type": "automated",
@@ -1455,7 +1494,8 @@
     "description": "Requires 0° C or warmer. Action: Spend 8 heat to increase your terraform rating 1 step.",
     "tags": [],
     "requirements": "Min 0°C temperature",
-    "cost": 3
+    "cost": 3,
+    "hasAction": true
   },
   "Cartel": {
     "type": "automated",
@@ -1500,7 +1540,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "hasAction": true
   },
   "Earth Catapult": {
     "type": "active",
@@ -1527,7 +1568,8 @@
       "building"
     ],
     "requirements": "Max 8% oxygen",
-    "cost": 17
+    "cost": 17,
+    "hasAction": true
   },
   "Energy Tapping": {
     "type": "automated",
@@ -1553,7 +1595,7 @@
     "tags": [
       "science"
     ],
-    "requirements": "3 science tag",
+    "requirements": "3 science tags",
     "cost": 12
   },
   "Great Escarpment Consortium": {
@@ -1591,7 +1633,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "hasAction": true
   },
   "Interstellar Colony Ship": {
     "type": "event",
@@ -1600,7 +1643,7 @@
       "earth",
       "space"
     ],
-    "requirements": "5 science tag",
+    "requirements": "5 science tags",
     "cost": 24
   },
   "Invention Contest": {
@@ -1619,7 +1662,8 @@
       "science"
     ],
     "requirements": "",
-    "cost": 9
+    "cost": 9,
+    "hasAction": true
   },
   "Investment Loan": {
     "type": "event",
@@ -1663,7 +1707,7 @@
     "tags": [
       "power"
     ],
-    "requirements": "3 science tag",
+    "requirements": "3 science tags",
     "cost": 8
   },
   "Mars University": {
@@ -1683,7 +1727,7 @@
       "science",
       "power"
     ],
-    "requirements": "5 science tag",
+    "requirements": "5 science tags",
     "cost": 8
   },
   "Media Archives": {
@@ -1758,7 +1802,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 10
+    "cost": 10,
+    "resourceType": "Science"
   },
   "Physics Complex": {
     "type": "active",
@@ -1768,7 +1813,9 @@
       "building"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "resourceType": "Science",
+    "hasAction": true
   },
   "Power Infrastructure": {
     "type": "active",
@@ -1778,7 +1825,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "hasAction": true
   },
   "Power Supply Consortium": {
     "type": "automated",
@@ -1786,7 +1834,7 @@
     "tags": [
       "power"
     ],
-    "requirements": "2 power tag",
+    "requirements": "2 power tags",
     "cost": 5
   },
   "Protected Habitats": {
@@ -1803,7 +1851,7 @@
       "science",
       "power"
     ],
-    "requirements": "4 science tag",
+    "requirements": "4 science tags",
     "cost": 13
   },
   "Rad-Suits": {
@@ -1830,7 +1878,8 @@
       "science"
     ],
     "requirements": "",
-    "cost": 11
+    "cost": 11,
+    "hasAction": true
   },
   "Robotic Workforce": {
     "type": "automated",
@@ -1864,7 +1913,9 @@
       "space"
     ],
     "requirements": "",
-    "cost": 12
+    "cost": 12,
+    "resourceType": "Fighter",
+    "hasAction": true
   },
   "Space Elevator": {
     "type": "active",
@@ -1874,7 +1925,8 @@
       "building"
     ],
     "requirements": "",
-    "cost": 27
+    "cost": 27,
+    "hasAction": true
   },
   "Space Station": {
     "type": "active",
@@ -1910,7 +1962,9 @@
       "microbe"
     ],
     "requirements": "",
-    "cost": 4
+    "cost": 4,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Technology Demonstration": {
     "type": "event",
@@ -2043,7 +2097,7 @@
       "space",
       "earth"
     ],
-    "requirements": "2 earth tag",
+    "requirements": "2 earth tags",
     "cost": 12
   },
   "Martian Survey": {
@@ -2081,7 +2135,9 @@
       "microbe"
     ],
     "requirements": "Max -20°C temperature",
-    "cost": 2
+    "cost": 2,
+    "resourceType": "Microbe",
+    "hasAction": true
   },
   "Cheung Shing MARS": {
     "type": "corporation",
@@ -2110,7 +2166,8 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 47
+    "startingMegaCredits": 47,
+    "hasAction": true
   },
   "Valley Trust": {
     "type": "corporation",
@@ -2485,7 +2542,8 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 36
+    "startingMegaCredits": 36,
+    "hasAction": true
   },
   "Sagitta Frontier Services": {
     "type": "corporation",
@@ -2515,7 +2573,8 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 50
+    "startingMegaCredits": 50,
+    "resourceType": "Science"
   },
   "Applied Science": {
     "type": "prelude",
@@ -2525,7 +2584,9 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "resourceType": "Science",
+    "hasAction": true
   },
   "Board of Directors": {
     "type": "prelude",
@@ -2535,7 +2596,9 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "resourceType": "Director",
+    "hasAction": true
   },
   "Floating Trade Hub": {
     "type": "prelude",
@@ -2545,7 +2608,9 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "resourceType": "Floater",
+    "hasAction": true
   },
   "Focused Organization": {
     "type": "prelude",
@@ -2553,7 +2618,8 @@
     "tags": [],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "hasAction": true
   },
   "Industrial Complex": {
     "type": "prelude",
@@ -2573,7 +2639,9 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": -5
+    "startingMegaCredits": -5,
+    "resourceType": "Asteroid",
+    "hasAction": true
   },
   "Nobel Prize": {
     "type": "prelude",
@@ -2660,6 +2728,7 @@
     ],
     "requirements": "",
     "cost": 0,
-    "startingMegaCredits": 0
+    "startingMegaCredits": 0,
+    "hasAction": true
   }
 }

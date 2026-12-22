@@ -7,9 +7,11 @@ abort 'Device alerts require the physical QA target' if alerts && !device
 platform = device ? 'iphoneos' : 'iphonesimulator'
 name = alerts ? 'MarsAlertsQA' : (device ? 'MarsDeviceQA' : 'MarsQA')
 qa = name + '.xcodeproj'
-project = Xcodeproj::Project.open('MarsTable.xcodeproj')
-app = project.targets.find { |t| t.name == 'MarsTable' } or abort 'Run Expo iOS prebuild first'
-info = Xcodeproj::Plist.read_from_path('MarsTable/Info.plist')
+# Support both the renamed project and an existing pre-Build 6 QA workspace.
+target_name = File.directory?('Terraformars.xcodeproj') ? 'Terraformars' : 'MarsTable'
+project = Xcodeproj::Project.open("#{target_name}.xcodeproj")
+app = project.targets.find { |t| t.name == target_name } or abort 'Run Expo iOS prebuild first'
+info = Xcodeproj::Plist.read_from_path("#{target_name}/Info.plist")
 info['CFBundleDisplayName'] = alerts ? 'Mars Alerts QA' : 'Mars QA'
 info.delete('CFBundleURLTypes')
 info['NSLocalNetworkUsageDescription'] = 'Play a temporary test game on your Mac over Wi-Fi.' if device
@@ -40,7 +42,7 @@ project.save(qa)
 # Buildable references in the scheme must point to the generated sibling.
 project = Xcodeproj::Project.open(qa)
 scheme = Xcodeproj::XCScheme.new
-scheme.configure_with_targets(project.targets.find { |t| t.name == 'MarsTable' },
+scheme.configure_with_targets(project.targets.find { |t| t.name == target_name },
                               project.targets.find { |t| t.name == 'MarsUITests' }, launch_target: true)
 scheme.test_action.build_configuration = 'Release'
 [scheme.test_action, scheme.launch_action].each do |action|

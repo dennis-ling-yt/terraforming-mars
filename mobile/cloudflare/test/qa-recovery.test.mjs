@@ -257,3 +257,30 @@ test('three players resume two tables through lost replies, draft changes and a 
   assert.ok(lobby.find(g => g.id === id && !g.muted && g.turn && g.generation === 3));
   await api(0, 'move', {id: side, requestId: other.requestId, action: opening(other)});
 });
+
+test('score sharing is per table, survives restart and never changes on a create retry', async t => {
+  const {api, stack} = await group(t, ['sol', 'luna']);
+  const base = {title: 'Visibility', friends: ['luna']};
+  for (const showVP of ['none', true, null, 'public']) await api(0, 'create', {...base, showVP}, 400);
+  const tables = [];
+  for (const shared of [false, true]) {
+    const body = {...base, requestId: randomUUID(), ...(shared ? {showVP: 'all'} : {})};
+    const {id} = await api(0, 'create', body);
+    const showVP = shared ? 'all' : 'yours';
+    assert.equal((await api(0, 'create', {...body, showVP})).id, id);
+    await api(0, 'create', {...body, showVP: shared ? 'yours' : 'all'}, 409);
+    await api(1, 'join', {id});
+    tables.push({id, shared});
+  }
+  await stack.restart();
+  for (const {id, shared} of tables) {
+    for (const seat of [0, 1]) {
+      const view = await api(seat, 'view', {id});
+      const other = view.players.find(p => p.color !== view.color);
+      assert.equal(view.game.gameOptions.showVP, shared ? 'all' : 'yours');
+      assert.equal(view.thisPlayer.victoryPointsBreakdown.total, 20);
+      assert.equal(other.victoryPointsBreakdown.total, shared ? 20 : 0);
+      assert.equal(other.cardsInHand, undefined);
+    }
+  }
+});

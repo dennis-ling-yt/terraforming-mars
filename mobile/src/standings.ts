@@ -1,0 +1,103 @@
+import type {PlayerView, PublicPlayer} from './game.ts';
+
+export function playerState(view: PlayerView, player: PublicPlayer) {
+  const phase = view.game.phase;
+  if (phase === 'end') return player.victoryPointsBreakdown.total + ' VP';
+  if (view.invitedNames?.includes(player.name)) return 'Invited';
+  if (phase === 'research') return player.needsToResearch ? 'Choosing' : 'Ready';
+  if (phase.includes('drafting')) return player.needsToDraft ? 'Drafting' : 'Ready';
+  if (view.game.passedPlayers.includes(player.color)) return 'Passed';
+  return player.isActive ? 'Active' : '';
+}
+
+export function waitingTitle(view: PlayerView) {
+  if (view.invitedNames?.length) {
+    const names = view.invitedNames;
+    const last = names[names.length - 1];
+    const invitees = names.length === 1 ? last
+      : names.slice(0, -1).join(', ') + (names.length > 2 ? ', and ' : ' and ') + last;
+    return 'Waiting for ' + invitees + ' to join';
+  }
+  const phase = view.game.phase;
+  if (phase === 'research' || phase.includes('drafting')) {
+    const others = view.players.filter(p => p.color !== view.color &&
+      (phase === 'research' ? p.needsToResearch : p.needsToDraft));
+    return others.length
+      ? (phase === 'research' ? 'Choosing cards' : 'Drafting') + ' · ' + others.map(p => p.name).join(', ')
+      : phase === 'research' ? 'Research in progress' : 'Draft in progress';
+  }
+  if (phase === 'action' || phase === 'preludes') {
+    // isActive identifies the turn owner. A card may be waiting for someone else.
+    const active = view.players.find(p => playerState(view, p) === 'Active');
+    if (active && active.color !== view.color) return active.name + '’s turn';
+  }
+  return 'Waiting for other players';
+}
+
+type Points = PublicPlayer['victoryPointsBreakdown'];
+export function visiblePoints(view: PlayerView, player: PublicPlayer) {
+  if (view.game.phase === 'end') return player.victoryPointsBreakdown;
+  const visibility = view.game.gameOptions.showVP;
+  const own = player.color === view.color;
+  if (visibility === 'all' || (visibility === 'yours' && own)) {
+    return (own ? view.thisPlayer : player).victoryPointsBreakdown;
+  }
+}
+
+export const categories = {
+  terraformRating: 'Terraform rating',
+  milestones: 'Milestones',
+  awards: 'Awards',
+  greenery: 'Greenery',
+  city: 'Cities',
+  victoryPoints: 'Cards',
+};
+
+export function sources(points: Points, category: keyof typeof categories) {
+  let entries: {label: string; vp: number}[] = [];
+  if (category === 'victoryPoints') {
+    entries = points.detailsCards?.map(d => ({label: d.cardName, vp: d.victoryPoint})) ?? [];
+  } else if (category === 'milestones' || category === 'awards') {
+    const detail = category === 'milestones' ? points.detailsMilestones : points.detailsAwards;
+    entries = detail?.map(d => ({
+      label: d.message.replace(/\$\{(\d+)\}/g, (_, i) => d.messageArgs?.[Number(i)] ?? ''),
+      vp: d.victoryPoint,
+    })) ?? [];
+  }
+  if (entries.reduce((sum, entry) => sum + entry.vp, 0) !== points[category]) return [];
+  return entries.filter(entry => entry.vp !== 0);
+}
+
+export function finalRanking(view: PlayerView) {
+  if (view.game.phase !== 'end') return [];
+  const compare = (a: PublicPlayer, b: PublicPlayer) =>
+    b.victoryPointsBreakdown.total - a.victoryPointsBreakdown.total || b.megacredits - a.megacredits;
+  const ordered = [...view.players].sort(compare);
+  return ordered.map(player => {
+    const tied = ordered.filter(other => compare(player, other) === 0);
+    const rank = ordered.indexOf(tied[0]) + 1;
+    return {player, rank, shared: tied.length > 1};
+  });
+}
+
+export function tiebreaks(standings: ReturnType<typeof finalRanking>) {
+  const totals = new Set(standings.map(({player}) => player.victoryPointsBreakdown.total));
+  const notes = [];
+  for (const total of totals) {
+    const tied = standings.filter(({player}) => player.victoryPointsBreakdown.total === total);
+    if (tied.length < 2) continue;
+    if (tied.length === 2 && tied[0].rank !== tied[1].rank) {
+      const [first, second] = tied.map(row => row.player);
+      notes.push(`${total} VP tie · ${first.name} ranks ahead of ${second.name}, ${first.megacredits} M€ to ${second.megacredits} M€.`);
+      continue;
+    }
+    const cash = tied.map(({player}) => player.name + ' ' + player.megacredits + ' M€').join(', ');
+    const ranks = new Set(tied.map(row => row.rank));
+    const explanation = [
+      ranks.size > 1 && 'More M€ breaks the tie.',
+      ranks.size < tied.length && 'Equal M€ shares the rank.',
+    ].filter(Boolean).join(' ');
+    notes.push(total + ' VP · ' + cash + '. ' + explanation);
+  }
+  return notes;
+}

@@ -22,8 +22,8 @@ function canonical(value) {
   });
 }
 
-export function preset(names, draft) {
-  const {players, boards, initialDraft, seed, randomFirstPlayer, ...options} = gameConfig(names, draft);
+export function preset(names, draft, showVP = 'yours') {
+  const {players, boards, initialDraft, seed, randomFirstPlayer, ...options} = gameConfig(names, draft, showVP);
   return {players, options: {...options, boardName: boards[0], initialDraftVariant: initialDraft}};
 }
 
@@ -66,7 +66,7 @@ function checkCards(saved) {
   }
 }
 
-// Only the two mobile presets (draft on or off) have compatible callbacks.
+// Score visibility changes the returned player models, never gameplay or replay.
 // The original pilot wrote version 1 with no rules ID or replay evidence.
 // Reading it never writes a migration back to the Durable Object.
 export function checkEnvelope(state) {
@@ -86,7 +86,9 @@ export function checkEnvelope(state) {
   const rng = saved.rng;
   if (rng?.kind !== 'sfc32' || !Array.isArray(rng.state) || rng.state.length !== 4 ||
       !rng.state.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) throw incompatible();
-  const {options, players} = preset(saved.players.map(p => p.name), saved.gameOptions?.draftVariant);
+  const visibility = saved.gameOptions?.showVP;
+  if (visibility !== 'yours' && (legacy || visibility !== 'all')) throw incompatible();
+  const {options, players} = preset(saved.players.map(p => p.name), saved.gameOptions.draftVariant, visibility);
   if (canonical(saved.gameOptions) !== canonical({...DEFAULT_GAME_OPTIONS, ...options}) ||
       players.some((p, i) => p.color !== saved.players[i].color)) throw incompatible();
   checkCards(saved);

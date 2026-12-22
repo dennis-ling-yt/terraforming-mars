@@ -1,11 +1,11 @@
-# Mars Table private beta
+# Terraformars private beta
 
 The signed iPhone app, iOS Simulator app and local Expo preview use the same hosted accounts and games. The Node server and local Cloudflare pilot use separate data. Keep the workspace together so the launchers can find the prepared tools.
 
 ## Play
 
 1. Ask the host for the shared invite word. Everyone in the group can use the same four- or five-letter word. Capitalization does not matter.
-2. Open Mars Table on your iPhone. Enter the word in **Invite word** when creating your account. Choose a username and a unique password of 12–128 characters. Keep the password in a password manager. The beta has no password reset flow. You can also sign up in the local preview by running Start-Mars-Table-Beta.command and opening http://127.0.0.1:8090, then sign in on the phone. Stop any local pilot on the same port first.
+2. Open Terraformars on your iPhone. Enter the word in **Invite word** when creating your account. Choose a username and a unique password of 12–128 characters. Keep the password in a password manager. The beta has no password reset flow. You can also sign up in the local preview by running Start-Mars-Table-Beta.command and opening http://127.0.0.1:8090, then sign in on the phone. Stop any local pilot on the same port first.
 3. Once everyone has registered, create a table and invite the other players by username. Each player can refresh and accept their seat. Reopening the app refreshes the lobby. The web preview keeps the session in memory and requires a new login on reload. iOS uses SecureStore. Server sessions expire after 30 days.
 4. On an iPhone using TestFlight or a signed development build, open Settings, enable Turn notifications and tap Allow. Choose one reminder after 12, 24 or 48 hours, or turn reminders off. Quiet hours defer alerts from 10 pm until 8 am local time. You can mute individual games. Use Refresh to check for turns at any time. The Mac can be off while games are waiting.
 

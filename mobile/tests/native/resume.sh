@@ -12,9 +12,9 @@ while kill -0 "$builder" 2>/dev/null; do
   if grep -qE 'TEST EXECUTE|Test Suite .Selected tests. (passed|failed)' "$log"; then break; fi
   xcrun simctl spawn "$sim" launchctl list | awk '/UIKitApplication:com.dennisling.marstable.qa(\.tests\.xctrunner)?\[/{print $1}' |
     while read -r pid; do
-      if [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o state=,comm= | grep -Eq "^T.*$sim.*(MarsUITests-Runner|/MarsTable)$"; then
+      if [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o state=,comm= | grep -Eq "^T.*$sim.*(MarsUITests-Runner|/MarsTable|/Terraformars)$"; then
         sleep 0.5
-        if ps -p "$pid" -o state=,comm= | grep -Eq "^T.*$sim.*(MarsUITests-Runner|/MarsTable)$"; then
+        if ps -p "$pid" -o state=,comm= | grep -Eq "^T.*$sim.*(MarsUITests-Runner|/MarsTable|/Terraformars)$"; then
           kill -CONT "$pid"
           echo "Resumed suspended QA process in $sim"
         fi

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Mars Table",
+    "name": "Terraformars",
     "slug": "mars-table",
     "scheme": "marstable",
     "version": "0.1.0",
@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.dennisling.marstable",
-      "buildNumber": "4",
+      "buildNumber": "6",
       "config": {"usesNonExemptEncryption": false}
     },
     "plugins": ["expo-secure-store", "expo-font", "expo-notifications"]

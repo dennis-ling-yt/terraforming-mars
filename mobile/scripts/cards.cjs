@@ -15,7 +15,10 @@ function requirements(req) {
   return req
     .map((r) => {
       if (r.text) return r.text;
-      if (r.tag) return (r.count || 1) + ' ' + r.tag + ' tag';
+      if (r.tag) {
+        const count = r.count ?? 1;
+        return count + ' ' + r.tag + (count === 1 ? ' tag' : ' tags');
+      }
       if (r.production) return r.count + ' ' + r.production + ' production';
       if (r.plantsRemoved) return 'Plants removed';
       const key = Object.keys(r).find((k) => !['count', 'max', 'all', 'nextTo'].includes(k));
@@ -48,6 +51,8 @@ for (const c of cards) {
     cost: c.cost,
     startingMegaCredits: c.startingMegaCredits,
     cardCost: c.cardCost,
+    resourceType: c.resourceType,
+    hasAction: c.hasAction || undefined,
   };
 }
 if (Object.keys(index).length !== 287)

@@ -83,6 +83,8 @@ export function Banner({title, tag}: {title: string; tag: string}) {
 }
 export function Button({
   testID,
+  accessibilityLabel,
+  feedback,
   label,
   icon,
   onPress,
@@ -91,6 +93,8 @@ export function Button({
 }: {
   label: string;
   testID?: string;
+  accessibilityLabel?: string;
+  feedback?: string;
   icon?: Icon;
   onPress: () => void;
   soft?: boolean;
@@ -100,7 +104,9 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityValue={feedback ? {text: feedback} : undefined}
+      accessibilityState={{disabled}}
       disabled={disabled}
       onPress={onPress}
       testID={testID}
@@ -109,8 +115,16 @@ export function Button({
         {backgroundColor: soft ? c.line : c.hot, opacity: disabled ? 0.45 : pressed ? 0.7 : 1},
       ]}
     >
-      {icon && <Ionicons name={icon} size={20} color={color} />}
-      <Text style={{...type.strong, color}}>{label}</Text>
+      {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
+      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback ? 0 : 1}}>
+        {label}
+      </Text>
+      {!!feedback && (
+        <View style={[StyleSheet.absoluteFill, s.row, {justifyContent: 'center'}]}>
+          <Ionicons name="checkmark" size={20} color={color} />
+          <Text accessibilityLiveRegion="polite" style={[type.strong, {color, flexShrink: 1}]}>{feedback}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -162,7 +176,7 @@ export function Toggle({
   onChange,
 }: {
   title: string;
-  detail: string;
+  detail?: string;
   value: boolean;
   disabled?: boolean;
   onChange: (v: boolean) => void;
@@ -171,7 +185,7 @@ export function Toggle({
     <View style={s.row}>
       <View style={{flex: 1, gap: 3}}>
         <Text style={s.text}>{title}</Text>
-        <Text style={s.muted}>{detail}</Text>
+        {detail && <Text style={s.muted}>{detail}</Text>}
       </View>
       <Switch
         accessibilityLabel={title}
@@ -180,6 +194,16 @@ export function Toggle({
         trackColor={{true: '#2e856d', false: '#495966'}}
         onValueChange={onChange}
       />
+    </View>
+  );
+}
+
+export function Revision({label, full = false}: {label: string; full?: boolean}) {
+  return (
+    <View style={[s.row, {borderRadius: 10, backgroundColor: c.revisionSurface, paddingVertical: 7,
+      minHeight: full ? layout.tap : 32, gap: 5, paddingHorizontal: 10, justifyContent: 'center', flexShrink: 1}]}>
+      <Ionicons name="arrow-undo-outline" size={17} color={c.revision} />
+      <Text style={{fontSize: 14, fontWeight: '600', color: c.revision, flexShrink: 1}}>{label}</Text>
     </View>
   );
 }

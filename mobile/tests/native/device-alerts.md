@@ -26,7 +26,7 @@ Production delivery and the hosted Worker are outside this test.
   requests only from the specified phone address. Use no public tunnel.
 - Confirm the developer profile permits development notifications for
   `com.dennisling.marstable.qa`. The QA app replaces a previous **Mars QA**
-  installation with this same ID. It does not replace **Mars Table**.
+  installation with this same ID. It does not replace **Terraformars**.
   Confirm the sandbox key covers this QA topic. Set `MARS_QA_TEAM_ID`,
   `MARS_QA_APNS_KEY_ID` and `MARS_QA_APNS_KEY_PATH` only as authorized.
   Keep private key files outside the project. The phone build needs only

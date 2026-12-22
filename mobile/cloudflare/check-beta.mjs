@@ -18,5 +18,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const config = JSON.parse(await readFile(new URL('./wrangler.beta.jsonc', import.meta.url), 'utf8'));
   const release = config.vars.MARS_RELEASE;
   await checkBeta(release);
-  console.log('Mars Table ' + release + ' health check passed.');
+  console.log('Terraformars ' + release + ' health check passed.');
 }

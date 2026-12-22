@@ -117,11 +117,14 @@ export class Directory extends DurableObject {
     check(new Set(names).size === names.length, 'Each seat needs a different account.');
     const title = body.title.trim();
     const draft = body.draft ?? false;
+    const {showVP = 'yours'} = body;
+    check(showVP === 'all' || showVP === 'yours', 'Choose who can see scores.');
     check(body.requestId === undefined || (typeof body.requestId === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)),
     'Invalid creation request ID.');
     const request = body.requestId?.toLowerCase();
-    const payload = JSON.stringify([title, names, draft]);
+    // Retain the original shape for a retry sent by a previous client.
+    const payload = JSON.stringify(showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
     const prior = request && this.sql.exec('SELECT * FROM creations WHERE host=? AND request=?',
       name, request).toArray()[0];
     check(!prior || prior.payload === payload, 'This request belongs to a different game.', 409);
@@ -133,7 +136,7 @@ export class Directory extends DurableObject {
     if (request && !prior) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)',
       name, request, payload, id);
     const table = this.table(id);
-    const result = await table.initialize(id, title, players, draft);
+    const result = await table.initialize(id, title, players, draft, showVP);
     if (request && result.status === 409) {
       // Initialization may have finished before its response was lost.
       const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {}));

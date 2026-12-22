@@ -56,6 +56,7 @@ test('pilot keeps two seats, private invitations, pending inputs and simulated a
   const invite = await send(blair, 'home');
   assert.equal(invite.games[0].joined, false);
   assert.equal(invite.simulatedAlerts.length, 0);
+  assert.deepEqual((await send(alex, 'view', {id})).invitedNames, ['blair']);
   await send(blair, 'join', {id});
   const first = opening(id, await send(alex,'view',{id}));
   const second = opening(id, await send(blair,'view',{id}));
@@ -66,6 +67,7 @@ test('pilot keeps two seats, private invitations, pending inputs and simulated a
   await send(alex,'move', {...first, action:{type:'space'}}, 400);
   const accepted = await send(alex, 'move', first);
   assert.equal(accepted.preludeCardsInHand.length, 2);
+  assert.deepEqual(accepted.invitedNames, []);
   await stack.restart();
   await send(alex, 'move', first, 409);
   assert.deepEqual((await send(alex,'view',{id})).preludeCardsInHand, accepted.preludeCardsInHand);

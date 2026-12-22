@@ -31,7 +31,11 @@ export async function register() {
   return installation();
 }
 
-// Recovery must never trigger an iOS prompt. Only the Settings toggle may ask.
+// Reading the permission never asks iOS. Only a deliberate opt-in may ask.
+export async function permissionDenied() {
+  const status = await Notifications.getPermissionsAsync();
+  return !status.granted && !status.canAskAgain;
+}
 export async function authorizedDevice() {
   const status = await Notifications.getPermissionsAsync();
   return status.granted ? installation() : null;

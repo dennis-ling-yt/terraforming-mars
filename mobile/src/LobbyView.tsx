@@ -1,0 +1,161 @@
+import React, {useEffect, useState} from 'react';
+import {Clipboard, Platform, Pressable, Text, View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {styles as s, c, Banner, Button} from './UI';
+import {invitation, lobbySections, pendingPlayers} from './lobby';
+import type {Home, Table} from './client';
+
+export function CopyButton({label, value, context}: {label: string; value: string; context?: string}) {
+  const [state, setState] = useState<'copied' | 'manual'>();
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = setTimeout(() => setState(undefined), 1800);
+    return () => clearTimeout(timer);
+  }, [state]);
+  async function copy() {
+    try {
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(value);
+      else Clipboard.setString(value);
+      setState('copied');
+    } catch {
+      setState('manual');
+    }
+  }
+  return (
+    <>
+      <Button
+        soft icon="copy-outline"
+        feedback={state === 'copied' ? 'Copied' : undefined}
+        label={label} accessibilityLabel={context ? label + ' for ' + context : label}
+        onPress={copy}
+      />
+      {state === 'manual' && (
+        <View style={{gap: 4}}>
+          <Text style={s.muted}>Select to copy</Text>
+          <Text selectable style={s.text}>{value}</Text>
+        </View>
+      )}
+    </>
+  );
+}
+
+export function Lobby({
+  home, open, create, busy, retry, children,
+}: {
+  home: Home;
+  open: (table: Table) => void;
+  create: () => void;
+  busy: boolean;
+  retry: () => void;
+  children?: React.ReactNode;
+}) {
+  const [finished, setFinished] = useState(false);
+  const sections = lobbySections(home.games);
+  return (
+    <>
+      {sections.length ? (
+        <View style={[s.row, {flexWrap: 'wrap'}]}>
+          <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New game"
+            testID="lobby.create"
+            disabled={busy}
+            onPress={create}
+            style={[s.row, {minHeight: 44, gap: 4, flexShrink: 1}]}
+          >
+            <Ionicons name="add-circle-outline" size={21} color={c.mint} />
+            <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Banner title="My games" tag={'@' + home.name} />
+      )}
+      {children}
+      {!sections.length && (
+        <>
+          <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
+          <View style={s.panel}>
+            <Ionicons name="planet-outline" size={28} color={c.mint} />
+            <Text style={s.head}>Your first game</Text>
+            <Text style={s.muted}>
+              Invite a friend by username or share @{home.name} to join their game.
+            </Text>
+          </View>
+        </>
+      )}
+      {sections.map(({label, rows}) => {
+        const collapsible = label === 'Finished';
+        const ready = label === 'Your move';
+        const heading = label + ' · ' + rows.length;
+        return (
+          <View key={label} style={{gap: 9}}>
+            {collapsible ? (
+              <Pressable
+                testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
+                style={[s.row, {minHeight: 44}]} onPress={() => setFinished(!finished)}
+              >
+                <Text style={[s.label, {flex: 1}]}>{heading}</Text>
+                <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
+              </Pressable>
+            ) : (
+              <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
+            )}
+            {(!collapsible || finished) && rows.map((g, index) => {
+              const skipped = g.offline || !g.joined;
+              const pending = pendingPlayers(g, home.name);
+              const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
+              const info = [g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
+              const title = rows.some(other => other !== g && other.title === g.title)
+                ? g.title + ', game ' + (index + 1) + ' of ' + rows.length : g.title;
+              const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
+              const details = (
+                <View style={{flex: 1, gap: 4}}>
+                  <Text style={s.head}>{g.title}</Text>
+                  {!!info && <Text style={s.muted}>{info}</Text>}
+                  {!!roster && <Text style={s.muted}>{roster}</Text>}
+                </View>
+              );
+              if (skipped) {
+                const action = g.offline ? 'Retry' : 'Accept invitation';
+                return (
+                  <View style={[s.panel, !g.offline && {borderColor: c.mint}]} key={g.id}>
+                    {!g.offline && <Text style={s.label}>Invitation from @{g.host}</Text>}
+                    {details}
+                    <Button
+                      soft testID={g.offline ? 'lobby.retry' : 'lobby.join'}
+                      label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from @' + g.host)}
+                      icon={g.offline ? 'refresh' : 'arrow-forward'}
+                      onPress={g.offline ? retry : () => open(g)} disabled={busy}
+                    />
+                  </View>
+                );
+              }
+              return (
+                <View style={[s.panel, {padding: 0, gap: 0}, ready && {borderColor: c.hot}]} key={g.id}>
+                  <Pressable
+                    testID="lobby.open" accessibilityRole="button"
+                    accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
+                    disabled={busy} onPress={() => open(g)}
+                    style={({pressed}) => [s.row, {padding: 16, opacity: pressed ? 0.65 : 1}]}
+                  >
+                    {details}
+                    <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
+                  </Pressable>
+                  {pending.length > 0 && (
+                    <View style={{gap: 10, paddingHorizontal: 16, paddingBottom: 16}}>
+                      <Text style={[s.muted, {color: c.mint}]}>
+                        Waiting for {pending.join(', ')} to accept.
+                      </Text>
+                      <CopyButton label="Copy invite message" context={title} value={invitation(g.title)} />
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </>
+  );
+}

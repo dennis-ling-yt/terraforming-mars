@@ -1,21 +1,32 @@
-import React, {useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import React, {useRef, useState} from 'react';
+import {AccessibilityInfo, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
-import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer} from './game';
+import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, Payment} from './PlayForm';
 import type {TurnDraft} from './turnDraft';
+import {GameHeader} from './GameHeader';
+import {Goals} from './Goals';
+import {Players, Waiting, Inventory} from './Players';
+import {CardList} from './CardList';
 import {CardRow} from './CardRow';
 import {GameIcon} from './GameIcon';
-import {resources, c, type, layout} from './design';
-import {buttonTitle, child, decide, openingBudget, withChild} from './decisions';
+import {GlobalTracks} from './GlobalTracks';
+import {Button, Revision} from './UI';
+import {boardIcons, c, type, layout} from './design';
+import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
-import PlayMap, {describe, playerColor} from './PlayMap';
+import PlayMap, {describe} from './PlayMap';
 
 type Props = {
   view: PlayerView;
   onActivity: () => void;
-  onSubmit: (input: InputResponse) => void;
+  onBack: () => void;
+  onMenu: () => void;
+  onRefresh: () => Promise<void>;
+  attemptedAction?: string;
+  onSubmit: (input: InputResponse, title: string) => void;
+  confirmMove?: () => void;
   busy: boolean;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
@@ -23,48 +34,9 @@ type Props = {
 const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
-  ['Cards', 'albums-outline'],
+  ['Cards', boardIcons.card],
   ['Players', 'people-outline'],
 ] as const;
-const signed = (num: number) => (num >= 0 ? '+' + num : String(num));
-
-function Inventory({player}: {player: PublicPlayer}) {
-  const production = {
-    megacredits: player.megacreditProduction,
-    steel: player.steelProduction,
-    titanium: player.titaniumProduction,
-    plants: player.plantProduction,
-    energy: player.energyProduction,
-    heat: player.heatProduction,
-  };
-  return (
-    <View style={s.inventory}>
-      {(Object.keys(resources) as (keyof typeof resources)[]).map((key) => {
-        const {label, icon, color} = resources[key];
-        return (
-          <View
-            key={key}
-            style={s.unit}
-            accessible
-            accessibilityLabel={
-              label + ', ' + player[key] + ' in stock, production ' + signed(production[key])
-            }
-          >
-            <View style={[s.row, {gap: 4}]}>
-              <GameIcon name={icon} size={15} color={color} />
-              <Text style={[s.unitName, {color}]}>{label}</Text>
-            </View>
-            <View style={s.row}>
-              <Text style={s.strong}>{player[key]}</Text>
-              <Text style={s.small}>{signed(production[key])}</Text>
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 function Cards({cards, title}: {cards: Card[]; title: string}) {
   if (!cards.length) return null;
   return (
@@ -79,19 +51,16 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
   );
 }
 
-function Hand({view}: {view: PlayerView}) {
+function Hand({view, draft, onChoose}: {view: PlayerView; draft: Draft; onChoose?: (next: Draft) => void}) {
   const player = view.thisPlayer;
   return (
     <View style={s.section}>
       <Text style={s.heading}>Your resources</Text>
       <Inventory player={player} />
-      <Text style={s.small}>
-        Stock and production per generation. Your M€ income also includes {player.terraformRating} TR.
-      </Text>
       <Cards cards={view.preludeCardsInHand} title="Preludes" />
-      <Cards cards={view.cardsInHand} title="Hand" />
+      <CardList view={view} cards={view.cardsInHand} mode="hand" draft={draft} onChoose={onChoose} />
       <Cards cards={view.draftedCards} title="Drafted" />
-      <Cards cards={player.tableau} title="Played" />
+      <CardList view={view} cards={player.tableau} mode="played" draft={draft} onChoose={onChoose} />
       {!player.tableau.length &&
         !view.cardsInHand.length &&
         !view.preludeCardsInHand.length &&
@@ -102,164 +71,13 @@ function Hand({view}: {view: PlayerView}) {
   );
 }
 
-function playerState(view: PlayerView, p: PublicPlayer) {
-  const phase = view.game.phase;
-  if (phase === 'end') return `${p.victoryPointsBreakdown.total} VP`;
-  if (phase === 'research') return p.needsToResearch ? 'Choosing' : 'Ready';
-  if (phase.includes('drafting')) return p.needsToDraft ? 'Drafting' : 'Ready';
-  if (view.game.passedPlayers.includes(p.color)) return 'Passed';
-  return p.isActive ? 'Active' : '';
-}
-
-function Players({view}: {view: PlayerView}) {
-  const [expanded, setExpanded] = useState<string>();
-  const ended = view.game.phase === 'end';
-  const players = ended
-    ? [...view.players].sort(
-        (a, b) =>
-          b.victoryPointsBreakdown.total - a.victoryPointsBreakdown.total ||
-          b.megacredits - a.megacredits,
-      )
-    : view.players;
+function Mars({view, onChoose}: {view: PlayerView; onChoose?: (draft: Draft) => void}) {
   return (
     <View style={s.section}>
-      <Text testID={ended ? 'scores.final' : 'players.order'} style={s.heading}>{ended ? 'Final scores' : 'Turn order'}</Text>
-      {players.map((p) => {
-        const open = expanded === p.color;
-        const tags = Object.entries(p.tags)
-          .filter(([, count]) => count > 0)
-          .map(([name, count]) => `${name} ×${count}`);
-        return (
-          <View key={p.color} style={s.stack}>
-            <Pressable
-              accessibilityRole="button"
-              aria-expanded={open}
-              accessibilityState={{expanded: open}}
-              style={s.panel}
-              onPress={() => setExpanded(open ? undefined : p.color)}
-            >
-              <View style={s.row}>
-                <View style={[s.dot, {backgroundColor: playerColor(p.color)}]} />
-                <Text style={[s.grow, s.strong]}>
-                  {p.name}
-                  {p.color === view.color && ' (you)'}
-                </Text>
-                <Text style={s.mint}>{playerState(view, p)}</Text>
-                <Ionicons color={c.muted} size={18} name={open ? 'chevron-up' : 'chevron-down'} />
-              </View>
-              <Text style={s.body}>
-                {p.terraformRating} TR · {p.megacredits} M€ · {p.cardsInHandNbr} in hand
-              </Text>
-            </Pressable>
-            {open && (
-              <>
-                {(ended || (p.color === view.color && view.game.gameOptions.showVP === 'yours')) && (
-                  <View style={s.panel}>
-                    <Text style={s.strong}>
-                      {ended ? 'Score breakdown' : `Your score · ${view.thisPlayer.victoryPointsBreakdown.total} VP`}
-                    </Text>
-                    {(
-                      [
-                        'terraformRating',
-                        'milestones',
-                        'awards',
-                        'greenery',
-                        'city',
-                        'victoryPoints',
-                      ] as const
-                    ).map((k, i) => (
-                      <View key={k} style={s.row}>
-                        <Text style={[s.body, s.grow]}>
-                          {
-                            ['Terraform rating', 'Milestones', 'Awards', 'Greenery', 'Cities', 'Cards'][
-                              i
-                            ]
-                          }
-                        </Text>
-                        <Text style={s.strong}>{(ended ? p : view.thisPlayer).victoryPointsBreakdown[k]} VP</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                <Inventory player={p} />
-                {!!tags.length && <Text style={s.body}>{tags.join('  ·  ')}</Text>}
-                <Cards cards={p.tableau} title="Played" />
-              </>
-            )}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function Mars({view}: {view: PlayerView}) {
-  const {game} = view;
-  return (
-    <View style={s.section}>
-      <Text style={s.heading}>{game.gameOptions.boardName}</Text>
-      <View style={s.row}>
-        {[
-          ['Temperature', game.temperature + '°C'],
-          ['Oxygen', game.oxygenLevel + '%'],
-          ['Oceans', game.oceans + ' / 9'],
-        ].map(([label, value]) => (
-          <View key={label} style={[s.stat, s.grow]}>
-            <Text style={s.small}>{label}</Text>
-            <Text style={s.strong}>{value}</Text>
-          </View>
-        ))}
-      </View>
+      <Text style={s.heading}>{view.game.gameOptions.boardName}</Text>
+      <GlobalTracks game={view.game} />
       <PlayMap view={view} />
-      {(
-        [
-          ['Milestones', game.milestones],
-          ['Awards', game.awards],
-        ] as const
-      ).map(([title, goals]) => (
-        <View key={title} style={s.stack}>
-          <Text style={s.heading}>{title}</Text>
-          {goals.map((goal) => (
-            <View key={goal.name} style={s.panel}>
-              <View style={s.row}>
-                <Text style={[s.strong, s.grow]}>{goal.name}</Text>
-                {!!goal.playerName && <Text style={[s.mint, {flexShrink: 1}]}>{goal.playerName}</Text>}
-              </View>
-              {!!goal.scores.length && (
-                <View style={s.scores}>
-                  {goal.scores.map((score) => {
-                    const name = view.players.find((p) => p.color === score.color)?.name ?? score.color;
-                    return (
-                      <Text key={score.color} style={s.body}>
-                        {name}{'\u00a0'}{score.score}{score.claimable ? ' ✓' : ''}
-                      </Text>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Waiting({view}: {view: PlayerView}) {
-  if (view.game.phase === 'end') return <Players view={view} />;
-  const others = view.players.filter(
-    (p) => p.color !== view.color && ['Choosing', 'Drafting', 'Active'].includes(playerState(view, p)),
-  );
-  return (
-    <View style={s.section}>
-      <View style={s.panel}>
-        <Ionicons name="time-outline" color={c.mint} size={30} />
-        <Text style={s.heading}>
-          Waiting for {others.map((p) => p.name).join(', ') || 'other players'}
-        </Text>
-        <Text style={s.body}>You can leave this game and return when it’s your turn.</Text>
-      </View>
-      <Players view={view} />
+      <Goals view={view} onChoose={onChoose} />
     </View>
   );
 }
@@ -277,6 +95,7 @@ function Opening({
   draft,
   onChange,
   step,
+  visited,
   go,
 }: {
   view: PlayerView;
@@ -284,11 +103,15 @@ function Opening({
   draft: Draft;
   onChange: (draft: Draft) => void;
   step: number;
+  visited: number[];
   go: (n: number) => void;
 }) {
   const options = prompt.options ?? [];
   const count = options.length;
-  const {name, price, spend, projects} = openingBudget(view, prompt, draft);
+  const [showSteps, setShowSteps] = useState(false);
+  const {width, fontScale} = useWindowDimensions();
+  const compact = width / fontScale < 365;
+  const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
   const title =
     step === 0
       ? 'Choose a corporation'
@@ -299,39 +122,37 @@ function Opening({
           : 'Choose two Preludes';
   return (
     <View style={s.section}>
-      <View style={s.row}>
-        {Array.from({length: count + 1}, (_, i) => (
-          <Pressable
-            key={i}
-            accessibilityRole="button"
-            accessibilityState={{selected: i === step}}
-            onPress={() => go(i)}
-            style={s.progress}
-          >
-            <View
-              style={[
-                s.track,
-                {
-                  backgroundColor:
-                    step === i
-                      ? c.hot
-                      : i < count && decide(view, options[i], child(draft, i)).response
-                        ? c.mint
-                        : '#2b4254',
-                },
-              ]}
-            />
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[s.small, step === i && s.active]}>
-              {stageName(i, count)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {compact && (
+        <Pressable accessibilityRole="button" accessibilityState={{expanded: showSteps}}
+          onPress={() => setShowSteps(!showSteps)} style={[s.row, {minHeight: 44}]}>
+          <Text style={[s.mint, s.grow]}>Step {step + 1} of {count + 1} · {stageName(step, count)}</Text>
+          <Ionicons name={showSteps ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
+        </Pressable>
+      )}
+      {(!compact || showSteps) && <View style={compact ? s.stack : s.row}>
+        {Array.from({length: count + 1}, (_, i) => {
+          const stage = stageName(i, count);
+          const seen = visited.includes(i);
+          const valid = i < count && !!decide(view, options[i], child(draft, i)).response;
+          const status = i === step ? 'Current' : !seen ? 'Unvisited'
+            : i === count ? 'Visited' : !valid ? 'Incomplete'
+            : i === count - 1 && !projects.length ? 'None' : 'Complete';
+          return (
+            <Pressable key={i} testID={'stage.' + i} accessibilityRole="button"
+              accessibilityLabel={stage + ', ' + status} accessibilityState={{selected: i === step}}
+              onPress={() => {setShowSteps(false); go(i);}}
+              style={[s.progress, !compact && s.grow]}>
+              <View style={[s.track, {backgroundColor: step === i ? c.hot : seen && valid ? c.mint : c.line}]} />
+              <Text style={[s.small, step === i && s.active]}>{stage}</Text>
+              <Text style={[s.small, seen && valid && {color: c.mint}]}>{status}</Text>
+            </Pressable>
+          );
+        })}
+      </View>}
       <Text style={s.heading}>{title}</Text>
-      {step === 0 && <Text style={s.small}>Tap a card for details. Use the circle to select it.</Text>}
       {step === count - 1 && (
         <Text style={s.body}>
-          Pay {price} M€ per card to keep it. The price on the card is what you’ll pay to play it later.
+          Keep cards for {price} M€ each.
         </Text>
       )}
       {step === count ? (
@@ -340,20 +161,25 @@ function Opening({
             <Pressable key={i} style={s.panel} accessibilityRole="button" onPress={() => go(i)}>
               <View style={s.row}>
                 <Text style={[s.strong, s.grow]}>{stageName(i, count)}</Text>
-                <Text style={s.mint}>Edit</Text>
+                <Revision label="Edit" />
               </View>
               <Text style={s.body}>
                 {child(draft, i).cards?.join('\n') ||
-                  (i === count - 1 ? 'No projects' : 'Selection required')}
+                  (i === count - 1 ? visited.includes(i) ? 'No projects' : 'Unvisited' : 'Selection required')}
               </Text>
             </Pressable>
           ))}
-          {name && (
-            <Text style={s.body}>
-              {projects.length} × {price} M€ = {spend} M€ for projects
-            </Text>
+          {name && balance !== undefined && (
+            <View style={s.panel}>
+              <Text style={s.strong}>{name}</Text>
+              <Text style={s.body}>Starts with {balance + spend - (name === 'Luna Trade Federation' ? 20 : 0)} M€</Text>
+              {name === 'Luna Trade Federation' && <Text style={s.body}>Plus up to 20 M€ from starting titanium. Choose payment later.</Text>}
+              <Text style={s.body}>{projects.length} × {price} M€ = {spend} M€ for projects</Text>
+              <Text style={s.mint}>{balance + spend} M€ − {spend} M€ = {balance} M€ {name === 'Luna Trade Federation' ? 'in buying power' : 'left'}</Text>
+              <Text style={s.small}>Prelude effects apply later.</Text>
+            </View>
           )}
-          {!projects.length && (
+          {!projects.length && visited.includes(count - 1) && (
             <Text style={s.active}>You’re starting without buying any project cards.</Text>
           )}
         </>
@@ -402,15 +228,45 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
   );
 }
 
-function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props & {prompt: Prompt}) {
-  const [{step, draft}, setTurn] = useState<TurnDraft>(() => initial ?? {step: 0, draft: {}});
-  function update(value: TurnDraft) {
-    setTurn(value);
-    save(value);
-  }
-  const setStep = (step: number) => update({step, draft});
-  const setDraft = (draft: Draft) => update({step, draft});
+function Turn({view, refreshControl, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, attemptedAction}: Props & {
+  refreshControl?: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
+  prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
+}) {
+  const {step, draft, visited = [step]} = turn;
+  const setStep = (n: number) => update({step: n, draft, visited: Array.from(new Set([...visited, step, n]))});
+  const setDraft = (draft: Draft) => update({...turn, draft});
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const origin = useRef<React.ComponentRef<typeof View>>(null);
+  const parts = useRef(new Map<number, React.ComponentRef<typeof View>>());
+  const focusPart = (index: number) => {
+    const node = parts.current.get(index);
+    if (!node || !origin.current) return;
+    node.measureLayout(origin.current, (_, y) => {
+      scroller.current?.scrollTo({y: Math.max(0, y - 6), animated: false});
+    });
+  };
+  const heading = useRef<React.ComponentRef<typeof Text>>(null);
+  React.useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const frame = requestAnimationFrame(() => {
+      if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const {height, fontScale} = useWindowDimensions();
+  if (confirmMove) {
+    return (
+      <ScrollView refreshControl={refreshControl} contentContainerStyle={s.content}>
+        <View style={s.panel} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
+          <Text style={s.heading}>Move unconfirmed</Text>
+          {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
+          <Text style={s.body}>Your move may have gone through. Tap Refresh game to check.</Text>
+          <Button label="Refresh game" testID="turn.refresh" icon="refresh-outline" onPress={confirmMove} disabled={busy} />
+        </View>
+      </ScrollView>
+    );
+  }
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
   const project = choice.prompt.type === 'projectCard'
     ? choice.prompt.cards?.find((card) => card.name === choice.draft.cards?.[0] && !card.isDisabled)
@@ -418,7 +274,7 @@ function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props &
   const paying = !!project || choice.prompt.type === 'payment';
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
-  const expandedPayment = paying && 228 * fontScale > height * 0.36;
+  const expandedPayment = paying && height / fontScale < 780;
   const space = choice.prompt.type === 'space' && choice.prompt.spaces?.includes(choice.draft.value ?? '')
     ? view.game.spaces.find((s) => s.id === choice.draft.value)
     : undefined;
@@ -431,7 +287,8 @@ function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props &
     : decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
-  const disabled = busy || !result.response || (over && step === count - 1);
+  const needsProjects = review && !visited.includes(count - 1);
+  const disabled = needsProjects || busy || !result.response || (over && step === count - 1);
   const title = review
     ? 'Confirm opening'
     : progress
@@ -439,56 +296,84 @@ function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props &
         ? 'Review opening'
         : 'Continue'
       : buttonTitle(prompt, draft, view);
+  const loss = lossPreview(choice.prompt, view);
+  const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
+  const quantity = pairedAmount(choice.prompt, choice.draft);
+  const short = height / fontScale < 600;
   return (
     <>
-      <ScrollView key={expandedPayment ? project?.name ?? 'payment' : step} contentContainerStyle={s.content} style={s.grow}>
-        {opening ? (
-          <Opening
-            view={view}
-            prompt={prompt}
-            draft={draft}
-            onChange={setDraft}
-            step={step}
-            go={setStep}
-          />
-        ) : (
-          <>
-            {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-            <Text style={s.heading}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
-            {view.recap && (
-              <View style={paying ? s.hidden : undefined}>
-                <Recap recap={view.recap} onActivity={onActivity} />
-              </View>
-            )}
-            {expandedPayment && <Payment {...choice} card={project} pinned />}
-            <PlayForm view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned />
-          </>
-        )}
+      {expandedPayment && <ScrollView refreshControl={refreshControl} style={s.grow} contentContainerStyle={s.content}>
+        <Payment {...choice} card={project} pinned />
+      </ScrollView>}
+      <ScrollView key={step} ref={scroller} refreshControl={expandedPayment ? undefined : refreshControl} contentContainerStyle={s.content}
+        style={[s.grow, expandedPayment && s.hidden]}>
+        <View ref={origin} collapsable={false} style={s.section}>
+          {opening ? (
+            <Opening
+              view={view}
+              prompt={prompt}
+              draft={draft}
+              onChange={setDraft}
+              step={step}
+              visited={visited}
+              go={setStep}
+            />
+          ) : (
+            <>
+              {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+              <Text ref={heading} accessible accessibilityRole="header" style={s.heading}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+              {view.recap && (
+                <View style={paying ? s.hidden : undefined}>
+                  <Recap recap={view.recap} onActivity={onActivity} />
+                </View>
+              )}
+              <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned />
+            </>
+          )}
+        </View>
       </ScrollView>
-      <View style={s.footer}>
-        {paying && (
-          <>
-            {!expandedPayment && (
-              <ScrollView key={project?.name ?? 'payment'} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
-                <Payment {...choice} card={project} pinned />
-              </ScrollView>
-            )}
-            <CashSummary {...choice} card={project} />
-          </>
+      <View style={[s.footer, short && {paddingVertical: 5, gap: 4}]}>
+        {paying && !expandedPayment && (
+          <ScrollView key={project?.name ?? 'payment'} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
+            <Payment {...choice} card={project} pinned />
+          </ScrollView>
         )}
-        {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
-        {budget && budget.balance !== undefined && (
-          <Text style={over ? s.active : s.mint}>
-            {over
-              ? `Over budget by ${-budget.balance} M€`
-              : `${budget.balance} M€ after purchases  ·  ${budget.projects.length} project${budget.projects.length === 1 ? '' : 's'}`}
-          </Text>
-        )}
-        {!!result.issue && (
-          <Text accessibilityLiveRegion="polite" style={paying ? s.active : s.small}>
-            {result.issue}
-          </Text>
-        )}
+        <ScrollView style={{flexGrow: 0, maxHeight: height * (short ? 0.2 : 0.35)}} contentContainerStyle={{gap: 5}} nestedScrollEnabled>
+          {!!compound && <View style={{gap: 2}}>
+            {compound.map((part, index) => {
+              const partDraft = child(choice.draft, index);
+              const valid = decide(view, part, partDraft).response;
+              const answer = !valid ? messageText(part.title, view)
+                : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
+                : part.type === 'amount' ? String(amount(part, partDraft))
+                : part.type === 'card' && partDraft.cards?.length
+                  ? (part.title === 'Select card to discard' ? 'Discard ' : '') + partDraft.cards.join(', ')
+                : buttonTitle(part, partDraft, view);
+              return <Pressable accessibilityRole="button" key={index} testID={'part.' + index}
+                style={{minHeight: layout.tap, justifyContent: 'center'}} onPress={() => focusPart(index)}>
+                <Text style={valid ? s.mint : s.body}>{index + 1} · {valid ? '✓ ' : ''}{answer}</Text>
+              </Pressable>;
+            })}
+          </View>}
+          {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
+          {needsProjects && <Pressable accessibilityRole="button" onPress={() => setStep(count - 1)} style={{minHeight: 44, justifyContent: 'center'}}>
+            <Text style={s.mint}>Review Projects before confirming</Text>
+          </Pressable>}
+          {paying && <CashSummary {...choice} card={project} />}
+          {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
+          {budget && budget.balance !== undefined && (
+            <Text style={over ? s.active : s.mint} accessibilityLiveRegion="polite">
+              {over
+                ? `Over budget by ${-budget.balance} M€`
+                : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'after purchases'}  ·  ${budget.projects.length} project${budget.projects.length === 1 ? '' : 's'}`}
+            </Text>
+          )}
+          {!!result.issue && (
+            <Text accessibilityLiveRegion="polite" style={paying ? s.active : s.small}>
+              {result.issue}
+            </Text>
+          )}
+        </ScrollView>
         <Pressable
           accessibilityRole="button"
           testID="turn.submit"
@@ -496,7 +381,7 @@ function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props &
           disabled={disabled}
           onPress={() => {
             if (progress) setStep(step + 1);
-            else if (result.response) onSubmit(result.response);
+            else if (result.response) onSubmit(result.response, title);
           }}
           style={({pressed}) => [s.button, disabled && s.disabled, pressed && {opacity: 0.75}]}
         >
@@ -513,18 +398,42 @@ function Turn({view, onSubmit, onActivity, busy, prompt, initial, save}: Props &
 
 export default function Play(props: Props) {
   const {view} = props;
-  const [tab, setTab] = useState(0);
+  const [tab, setActive] = useState(0);
+  const [mounted, setMounted] = useState([0]);
+  const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}, visited: [0]});
+  const {fontScale, width} = useWindowDimensions();
+  const [pulling, setPulling] = useState(false);
+  const refreshControl = Platform.OS === 'web' ? undefined : (
+    <RefreshControl refreshing={pulling} tintColor={c.hot} onRefresh={async () => {
+      if (props.busy || pulling) return;
+      setPulling(true);
+      try {
+        await props.onRefresh();
+      } finally {
+        setPulling(false);
+      }
+    }} />
+  );
+  const narrow = width / fontScale < 365;
+  const setTab = (i: number) => {
+    setMounted(current => current.includes(i) ? current : [...current, i]);
+    setActive(i);
+  };
+  const update = (next: TurnDraft) => {
+    setTurn(next);
+    props.save(next);
+  };
+  const chooseGoal = props.busy || props.confirmMove || turn.draft.index !== undefined ? undefined : (next: Draft) => {
+    update({...turn, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
+    setTab(0);
+  };
+  const chooseCard = props.busy || props.confirmMove ? undefined : (draft: Draft) => {
+    if (draft !== turn.draft) update({...turn, draft});
+    setTab(0);
+  };
   return (
     <View style={s.screen}>
-      <View style={[s.row, s.status]}>
-        <View style={[s.dot, {backgroundColor: playerColor(view.color)}]} />
-        <Text numberOfLines={1} style={[s.grow, s.small]}>
-          {view.thisPlayer.name} · {view.thisPlayer.terraformRating} TR
-        </Text>
-        <Text testID="game.phase" style={s.small}>
-          Gen {view.game.generation} · {view.game.phase.replaceAll('_', ' ')}
-        </Text>
-      </View>
+      <GameHeader view={view} busy={props.busy} onBack={props.onBack} onMenu={props.onMenu} />
       <View style={s.tabs}>
         {tabs.map(([name, icon], i) => (
           <Pressable
@@ -537,31 +446,28 @@ export default function Play(props: Props) {
             onPress={() => setTab(i)}
             style={[s.tab, tab === i && s.selectedTab]}
           >
-            <Ionicons name={icon} size={17} color={tab === i ? c.hot : c.muted} />
-            <Text style={[s.tabText, tab === i && s.active]}>{name}</Text>
+            {!narrow && <GameIcon name={icon} size={17} color={tab === i ? c.hot : c.muted} />}
+            <Text style={[s.tabText, {flexShrink: 1, textAlign: 'center'}, tab === i && s.active]}>{name}</Text>
           </Pressable>
         ))}
       </View>
-      {/* Keep an unfinished draft mounted while players inspect the board or hand.
-        A new server request invalidates only that draft, never another seat's. */}
-      {view.waitingFor && (
-        <View style={[s.grow, tab !== 0 && s.hidden]}>
-          <Turn {...props} prompt={view.waitingFor} />
-        </View>
-      )}
-      {(tab !== 0 || !view.waitingFor) && (
-        <ScrollView key={tab} style={s.grow} contentContainerStyle={s.content}>
-          {tab === 0 ? (
-            <Waiting view={view} />
-          ) : tab === 1 ? (
-            <Mars view={view} />
-          ) : tab === 2 ? (
-            <Hand view={view} />
+      {/* Mount lazily and retain each view for this decision only. The parent
+          keys Play to the seat, request and legal choices. */}
+      {mounted.map(i => (
+        <View key={i} style={[s.grow, tab !== i && s.hidden]} accessibilityElementsHidden={tab !== i}>
+          {i === 0 && view.waitingFor ? (
+            <Turn {...props} refreshControl={tab === i ? refreshControl : undefined} prompt={view.waitingFor} turn={turn} update={update} />
           ) : (
-            <Players view={view} />
+            <ScrollView refreshControl={tab === i ? refreshControl : undefined} style={s.grow} contentContainerStyle={s.content}
+              keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+              {i === 0 ? <Waiting view={view} onCards={() => setTab(2)} onMars={() => setTab(1)}
+                onPlayers={() => setTab(3)} onActivity={props.onActivity} />
+                : i === 1 ? <Mars view={view} onChoose={chooseGoal} />
+                : i === 2 ? <Hand view={view} draft={turn.draft} onChoose={chooseCard} /> : <Players view={view} />}
+            </ScrollView>
           )}
-        </ScrollView>
-      )}
+        </View>
+      ))}
     </View>
   );
 }
@@ -574,8 +480,6 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  scores: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6},
-  status: {paddingHorizontal: 17, paddingVertical: 9},
   tabs: {flexDirection: 'row', marginHorizontal: 12, borderBottomColor: '#2a4052', borderBottomWidth: 1},
   tab: {
     flexDirection: 'row',
@@ -589,25 +493,14 @@ const s = StyleSheet.create({
   },
   selectedTab: {borderColor: c.hot},
   tabText: {color: c.muted, fontSize: 14, fontWeight: '600'},
-  dot: {width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: '#dbeafa'},
   panel: {padding: 16, borderRadius: 16, gap: 8, backgroundColor: c.panel},
-  stat: {padding: 10, borderRadius: 12, gap: 5, backgroundColor: c.panel},
-  inventory: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: c.panel,
-  },
-  unit: {width: '33.33%', paddingVertical: 7, alignItems: 'center', gap: 3},
-  unitName: {fontSize: 13, fontWeight: '600'},
   heading: type.heading,
   strong: type.strong,
   small: type.small,
   body: type.body,
   mint: {fontSize: 14, color: c.mint, fontWeight: '600'},
   active: {color: c.hot, fontWeight: '700'},
-  progress: {flex: 1, gap: 7, minHeight: 44, justifyContent: 'center'},
+  progress: {gap: 3, minHeight: 44, justifyContent: 'center'},
   track: {height: 4, borderRadius: 4},
   footer: {
     borderTopColor: '#253847',

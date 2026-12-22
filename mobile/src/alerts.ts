@@ -1,5 +1,6 @@
 // Web preview only. The native implementation is resolved on iOS.
 type Device = {token: string; environment: string; bundleId: string};
+export async function permissionDenied() { return false; }
 export async function authorizedDevice(): Promise<Device | null> {
   return null;
 }

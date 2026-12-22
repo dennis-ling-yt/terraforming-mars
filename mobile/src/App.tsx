@@ -5,9 +5,14 @@ import {
   ScrollView,
   Text,
   TextInput,
+  AccessibilityInfo,
   ActivityIndicator,
+  Modal,
+  StyleSheet,
   Keyboard,
+  Linking,
   KeyboardAvoidingView,
+  useWindowDimensions,
   Pressable,
   Platform,
 } from 'react-native';
@@ -20,16 +25,20 @@ import {useFonts} from 'expo-font';
 import {SpaceGrotesk_700Bold} from '@expo-google-fonts/space-grotesk/700Bold';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {styles as s, c, Banner, Tool, Button, Field, Toggle} from './UI';
+import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
-import {beta, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
+import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import Play from './Play';
 import Activity from './Activity';
-import {turnKey} from './turnKey';
-import {SessionDrafts, type TurnDraft} from './turnDraft';
+import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
+import {Lobby, CopyButton} from './LobbyView';
+import {decisionKey, SessionDrafts, type TurnDraft} from './turnDraft';
 
-type Run = (job: () => Promise<void>) => void;
+const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
+
+type Run = (job: () => Promise<void>) => Promise<void>;
 type Screen = 'home' | 'new' | 'settings' | 'game';
 
 async function authenticate(create: boolean, name: string, password: string, invite: string) {
@@ -71,7 +80,9 @@ function Login({
   const [password, setPassword] = useState('');
   const [invite, setInvite] = useState('');
   const [visible, setVisible] = useState(false);
+  const [touched, setTouched] = useState({name: false, password: false, invite: false});
   useEffect(() => {
+    setTouched({name: false, password: false, invite: false});
     // A successful signup followed by an unavailable lobby also switches to sign-in.
     if (!create) {
       setInvite('');
@@ -84,11 +95,15 @@ function Login({
   const needsInvite = beta && create;
   const code = needsInvite ? normalizeInvite(invite) : '';
   const username = name.trim();
-  const validName = /^[a-z0-9_]{3,20}$/i.test(username);
+  const {valid: validName, error: nameError} = usernameState(name, touched.name);
   const validPassword = password.length >= 12 && password.length <= 128;
+  const passwordError = !validPassword && (touched.password || password.length > 128);
   const ready = validName && validPassword && (!needsInvite || !!code) && !busy;
   function submit() {
-    if (!ready) return;
+    if (!ready) {
+      setTouched({name: true, password: true, invite: true});
+      return;
+    }
     Keyboard.dismiss();
     setVisible(false);
     signIn(create, username.toLowerCase(), password, code);
@@ -104,11 +119,11 @@ function Login({
   }
   return (
     <>
-      <Banner title="Mars Table" tag={beta ? 'Terraforming Mars beta' : 'Terraforming Mars'} />
+      <Banner title="Terraformars" tag={beta ? 'Terraforming Mars beta' : 'Terraforming Mars'} />
       <View style={{gap: 6}}>
-        <Text style={s.head}>{create ? 'Create your player account' : 'Welcome back'}</Text>
+        <Text style={s.head}>{create ? 'Create your account' : 'Welcome back'}</Text>
         <Text style={s.muted}>
-          {create ? 'Friends will use your username to invite you.' : 'Sign in to return to your games.'}
+          {create ? 'This is how players will view you.' : 'Sign in to pick up where you left off.'}
         </Text>
       </View>
       <View style={{gap: 6}}>
@@ -120,8 +135,9 @@ function Login({
             setName(value);
           }}
           editable={!busy}
-          placeholder={create ? '3–20 letters, numbers or _' : 'Your username'}
-          maxLength={20}
+          placeholder={create ? undefined : 'Your username'}
+          onFocus={() => setTouched(t => ({...t, name: false}))}
+          onBlur={() => setTouched(t => ({...t, name: true}))}
           autoComplete={Platform.OS === 'ios' ? undefined : 'username'}
           textContentType={Platform.OS === 'ios' ? 'username' : undefined}
           spellCheck={false}
@@ -129,8 +145,8 @@ function Login({
           submitBehavior="submit"
           onSubmitEditing={() => passwordInput.current?.focus()}
         />
-        {!!name && !validName && (
-          <Text style={[s.muted, {color: c.hot}]}>Use 3–20 letters (A–Z), numbers or underscores.</Text>
+        {(create || nameError) && (
+          <Text style={[s.muted, nameError && {color: c.hot}]}>{usernameHint}</Text>
         )}
       </View>
       <View style={{gap: 7}}>
@@ -158,10 +174,11 @@ function Login({
             passwordRules={
               Platform.OS === 'ios' && create ? 'minlength: 12; maxlength: 128;' : undefined
             }
-            placeholder={create ? '12–128 characters' : 'Your password'}
+            placeholder={create ? undefined : 'Your password'}
             placeholderTextColor="#91a7b8"
             selectionColor={c.hot}
-            maxLength={128}
+            onFocus={() => setTouched(t => ({...t, password: false}))}
+            onBlur={() => setTouched(t => ({...t, password: true}))}
             returnKeyType={needsInvite ? 'next' : 'go'}
             submitBehavior={needsInvite ? 'submit' : 'blurAndSubmit'}
             onSubmitEditing={() => needsInvite ? inviteInput.current?.focus() : submit()}
@@ -176,8 +193,10 @@ function Login({
             />
           </View>
         </View>
-        {!!password && !validPassword && (
-          <Text style={[s.muted, {color: c.hot}]}>Use at least 12 characters.</Text>
+        {(create || passwordError) && (
+          <Text style={[s.muted, passwordError && {color: c.hot}]}>
+            {passwordHint}
+          </Text>
         )}
       </View>
       {needsInvite && (
@@ -185,6 +204,8 @@ function Login({
           <Text style={[s.text, {fontWeight: '600'}]}>Invite word</Text>
           <TextInput
             ref={inviteInput}
+            onFocus={() => setTouched(t => ({...t, invite: false}))}
+            onBlur={() => setTouched(t => ({...t, invite: true}))}
             accessibilityLabel="Invite word"
             value={invite}
             onChangeText={(value) => {
@@ -204,12 +225,12 @@ function Login({
             onSubmitEditing={submit}
             style={s.field}
           />
-          {!code && !/^[a-zA-Z]{0,3}$/.test(invite.trim()) ? (
+          {!code && (touched.invite || !/^[a-zA-Z]{0,3}$/.test(invite.trim())) ? (
             <Text style={[s.muted, {color: c.hot}]} accessibilityLiveRegion="polite">
               Enter one word with 4 or 5 letters.
             </Text>
           ) : (
-            <Text style={s.muted}>Use the word your friend shared. Uppercase or lowercase both work.</Text>
+            <Text style={s.muted}>Enter the word your friend sent. Capitalization doesn’t matter.</Text>
           )}
         </View>
       )}
@@ -235,93 +256,6 @@ function Login({
     </>
   );
 }
-function lobbyGroup(g: Table) {
-  if (g.offline) return 4;
-  if (!g.joined) return 1;
-  if (g.phase === 'end') return 3;
-  return g.turn ? 0 : 2;
-}
-
-function Lobby({
-  home, open, create, busy, invited, retry,
-}: {
-  home: Home;
-  open: (table: Table) => void;
-  create: () => void;
-  busy: boolean;
-  invited: string[];
-  retry: () => void;
-}) {
-  const games = [...home.games].sort((a, b) => lobbyGroup(a) - lobbyGroup(b));
-  const pending = games.filter((g) => lobbyGroup(g) === 0).length;
-  return (
-    <>
-      {games.length ? (
-        <View style={s.row}>
-          <Text style={[s.title, {flex: 1}]}>My games</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New game"
-            testID="lobby.create"
-            disabled={busy}
-            onPress={create}
-            style={[s.row, {minHeight: 44, gap: 4}]}
-          >
-            <Ionicons name="add-circle-outline" size={21} color={c.mint} />
-            <Text style={[s.head, {color: c.mint}]}>New game</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Banner title="My games" tag={'@' + home.name} />
-      )}
-      {invited.length > 0 ? (
-        <Text accessibilityLiveRegion="polite" style={[s.text, {color: c.mint}]}>
-          You can choose your opening now. Ask {invited.join(', ')} to refresh My games to accept.
-        </Text>
-      ) : (home.pilot || home.beta) && <Text style={s.muted}>Tap Refresh to check for turns and invitations.</Text>}
-      {!games.length && (
-        <>
-          <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
-          <View style={s.panel}>
-            <Ionicons name="planet-outline" size={28} color={c.mint} />
-            <Text style={s.head}>Your first table</Text>
-            <Text style={s.muted}>
-              Invite a friend by username or have them invite @{home.name}. Invitations will appear here.
-            </Text>
-          </View>
-        </>
-      )}
-      {games.map((g) => {
-        const ready = lobbyGroup(g) === 0;
-        return (
-          <View style={[s.panel, ready && {borderColor: c.hot}, !g.joined && {borderColor: c.mint}]} key={g.id}>
-            <Text style={[s.label, {color: ready ? c.hot : c.mint}]}>
-              {g.offline ? 'Unavailable' : !g.joined ? 'Invitation from @' + g.host :
-                g.phase === 'end' ? 'Finished' : ready ?
-                  'Your move' + (pending > 1 ? ' · ' + pending + ' awaiting you' : '') : 'Waiting for players'}
-            </Text>
-            <Text style={s.head}>{g.title}</Text>
-            {!g.offline && (
-              <Text style={s.muted}>
-                {g.generation ? 'Generation ' + g.generation + '  ·  ' : ''}
-                {g.names.map((n) => n.name + (n.joined ? '' : ' (invited)')).join(', ')}
-              </Text>
-            )}
-            <Button
-              testID={g.offline ? 'lobby.retry' : g.joined ? 'lobby.open' : 'lobby.join'}
-              label={g.offline ? 'Retry' : g.joined ? 'Open game' : 'Accept invitation'}
-              soft={!ready}
-              icon={g.offline ? 'refresh' : 'arrow-forward'}
-              onPress={g.offline ? retry : () => open(g)}
-              disabled={busy}
-            />
-          </View>
-        );
-      })}
-    </>
-  );
-}
-
 // Keep one pending attempt per service and account. When a new matching table
 // appears in My games, submitting the same form again is a new invitation.
 async function createTable(
@@ -329,9 +263,14 @@ async function createTable(
   title: string,
   friends: string[],
   draft: boolean,
+  showVP: 'all' | 'yours',
   send: (body: object) => Promise<unknown>,
 ) {
-  const body = {title: title.trim(), friends: friends.map((n) => n.trim().toLowerCase()), draft};
+  // Omit the default to preserve retries from builds created before the VP toggle.
+  const body = {
+    title: title.trim(), friends: friends.map((n) => n.trim().toLowerCase()), draft,
+    ...(showVP === 'all' ? {showVP} : {}),
+  };
   const visible = home.games.filter((g) => g.host === home.name && g.title === body.title &&
     g.names.length === friends.length + 1 && body.friends.every((n, i) => g.names[i + 1].name === n));
   const account = uuid.v5(JSON.stringify([process.env.EXPO_PUBLIC_TABLE_URL, home.name]), uuid.namespace.url);
@@ -356,14 +295,18 @@ function Create({
 }: {
   name: string;
   busy: boolean;
-  onCreate: (title: string, friends: string[], draft: boolean) => void;
+  onCreate: (title: string, friends: string[], draft: boolean, showVP: 'all' | 'yours') => void;
 }) {
   const [title, setTitle] = useState(''),
     [friends, setFriends] = useState(['']),
     [draft, setDraft] = useState(false);
+  const [editingFriend, setEditingFriend] = useState<number>();
+  const [publicVP, setPublicVP] = useState(false);
+  const [example, setExample] = useState(false);
+  const seats = friendFields(friends, name);
   return (
     <>
-      <Text style={s.title}>Set the table</Text>
+      <Text style={s.title}>Set up your game</Text>
       <Field
         label="Game name"
         placeholder="Sunday crew"
@@ -382,9 +325,17 @@ function Create({
                 label={'Friend ' + (i + 1)}
                 value={n}
                 placeholder="Existing username"
-                maxLength={20}
+                editable={!busy}
+                onFocus={() => setEditingFriend(i)}
+                onBlur={() => setEditingFriend(undefined)}
                 onChangeText={(v) => setFriends(friends.map((p, j) => (i === j ? v : p)))}
               />
+              {!!n && !!seats[i].issue && (
+                <Text
+                  style={[s.muted, !(editingFriend === i && /^@?[a-z0-9_]{0,2}$/i.test(n.trim())) && {color: c.hot}]}
+                  accessibilityLiveRegion="polite"
+                >{seats[i].issue}</Text>
+              )}
             </View>
             {friends.length > 1 && (
               <Tool
@@ -405,24 +356,49 @@ function Create({
         )}
       </View>
       <View style={s.panel}>
-        <Text style={s.label}>Tharsis · Corporate Era</Text>
-        <Text style={s.head}>Prelude + Prelude 2</Text>
+        <Text style={s.label}>Fixed rules</Text>
+        <Text style={s.head}>Tharsis · Corporate Era</Text>
+        <Text style={s.text}>Prelude + Prelude 2</Text>
         <Text style={s.muted}>
           Each player chooses one of two corporations and two of four Preludes. No turn timer.
         </Text>
+      </View>
+      <View style={s.panel}>
         <Toggle
           title="Draft projects"
           detail="Pass cards during research after the first generation."
           value={draft}
           onChange={setDraft}
         />
+        <Pressable
+          accessibilityRole="button" accessibilityLabel="How drafting works" accessibilityState={{expanded: example}}
+          onPress={() => setExample(!example)} style={[s.row, {minHeight: 44}]}
+        >
+          <Text style={[s.text, {color: c.mint, flex: 1}]}>How drafting works</Text>
+          <Ionicons name={example ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
+        </Pressable>
+        {example && <Text style={s.muted}>
+          Choose one project and pass the rest. Repeat until you have four, then decide which to buy.
+        </Text>}
       </View>
+      <View style={s.panel}>
+        <Toggle
+          title="Show other players’ VP"
+          detail="Everyone can see each other’s victory points during play. Final scores are always public."
+          value={publicVP}
+          disabled={busy}
+          onChange={setPublicVP}
+        />
+      </View>
+      <Text style={s.muted}>
+        {friends.length + 1} players · Draft {draft ? 'on' : 'off'} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
+      </Text>
       <Button
         testID="table.invite"
         label="Create and invite"
         icon="people-outline"
-        disabled={busy || !title.trim() || friends.some((n) => !n.trim())}
-        onPress={() => onCreate(title, friends, draft)}
+        disabled={busy || !title.trim() || seats.some(seat => !!seat.issue)}
+        onPress={() => onCreate(title, seats.map(seat => seat.name), draft, publicVP ? 'all' : 'yours')}
       />
     </>
   );
@@ -439,7 +415,7 @@ function Reconnect({state, retry}: {state: Exclude<Startup, 'done'>; retry: () =
   const offline = state === 'offline';
   return (
     <>
-      <Banner title="Mars Table" tag="Terraforming Mars" />
+      <Banner title="Terraformars" tag="Terraforming Mars" />
       <View style={s.panel}>
         <Ionicons name={offline ? 'cloud-offline-outline' : 'lock-closed-outline'} size={30} color={c.hot} />
         <Text accessibilityRole="alert" style={s.head}>
@@ -447,7 +423,7 @@ function Reconnect({state, retry}: {state: Exclude<Startup, 'done'>; retry: () =
         </Text>
         <Text style={s.text}>
           {offline
-            ? 'Your sign-in is saved on this device. Check your connection and try again.'
+            ? 'Check your connection and try again.'
             : 'Unlock your iPhone and try again.'}
         </Text>
       </View>
@@ -538,7 +514,77 @@ function PilotAlerts({
   );
 }
 
+function GameMenu({title, visible, busy, close, activity, refresh}: {
+  title: string;
+  visible: boolean;
+  busy: boolean;
+  close: () => void;
+  activity: () => void;
+  refresh: () => void;
+}) {
+  const heading = useRef<React.ComponentRef<typeof Text>>(null);
+  const showActivity = useRef(false);
+  function openActivity() {
+    if (busy) return;
+    // Present the Activity sheet only after iOS finishes dismissing this modal.
+    showActivity.current = Platform.OS === 'ios';
+    close();
+    if (!showActivity.current) activity();
+  }
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={close}
+      onShow={() => {
+        if (Platform.OS === 'ios' && heading.current) {
+          AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+        }
+      }}
+      onDismiss={() => {
+        if (showActivity.current) {
+          showActivity.current = false;
+          activity();
+        }
+      }}
+    >
+      <SafeAreaView
+        accessibilityViewIsModal
+        onAccessibilityEscape={close}
+        style={{flex: 1, backgroundColor: c.shade, paddingHorizontal: 16, justifyContent: 'center'}}
+      >
+        <ScrollView
+          style={{zIndex: 1, flexGrow: 0, width: '100%', maxWidth: 400, alignSelf: 'center'}}
+          contentContainerStyle={s.panel}
+        >
+          <Text
+            ref={heading} testID="game.menu.title" accessibilityRole="header" accessible
+            style={[s.head, {marginBottom: 4}]}
+          >
+            {title}
+          </Text>
+          <Button
+            testID="game.activity" soft label="Game activity" icon="time-outline"
+            disabled={busy} onPress={openActivity}
+          />
+          <Button
+            testID="game.refresh" soft label="Refresh game" icon="refresh-outline"
+            disabled={busy} onPress={() => {
+              close();
+              refresh();
+            }}
+          />
+          <Button testID="game.menu.close" label="Close" onPress={close} />
+        </ScrollView>
+        <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={close} />
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 function AppContent() {
+  const {width, fontScale} = useWindowDimensions();
   const [startup, setStartup] = useState<Startup>('checking');
   const [creatingAccount, setCreatingAccount] = useState(true);
   const [token, setToken] = useState(''),
@@ -551,22 +597,35 @@ function AppContent() {
     [pending, setPending] = useState('');
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
-  const [invited, setInvited] = useState<string[]>([]);
+  const attempts = useRef(new Map<string, ReturnType<typeof attemptedMove>>());
+  const [unconfirmed, setUnconfirmed] = useState('');
+  const [moveStatus, setMoveStatus] = useState('');
   const [history, setHistory] = useState(false);
+  const [gameMenu, setGameMenu] = useState(false);
+  function closeGameSheets() {
+    setGameMenu(false);
+    setHistory(false);
+  }
   const restoreFor = useRef('');
   const active = useRef(false);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
   function showView(id: string, next: PlayerView) {
+    const prior = attempts.current.get(id);
+    attempts.current.delete(id);
+    setUnconfirmed('');
+    setMoveStatus(prior ? moveUpdate(prior, next) : '');
     setSavedTurn(drafts.restore(id, next));
     setView(next);
   }
   async function clear() {
     restoreFor.current = '';
     drafts.clear();
+    attempts.current.clear();
+    setUnconfirmed('');
+    setMoveStatus('');
     setSavedTurn(undefined);
     setCreatingAccount(false);
-    setInvited([]);
-    setHistory(false);
+    closeGameSheets();
     setToken('');
     setHome(undefined);
     setView(undefined);
@@ -596,13 +655,14 @@ function AppContent() {
   const open = async (g: Table) => {
     if (!g.joined) await api('/join', {id: g.id});
     const next = await api<PlayerView>('/view', {id: g.id});
+    closeGameSheets();
     setGame({...g, joined: true});
     showView(g.id, next);
-    setInvited([]);
     setScreen('game');
   };
   const back = () => {
-    setInvited([]);
+    if (active.current) return;
+    closeGameSheets();
     setScreen('home');
     setGame(undefined);
     setView(undefined);
@@ -612,10 +672,7 @@ function AppContent() {
   const refresh = () =>
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
-      else {
-        await reload();
-        setInvited([]);
-      }
+      else await reload();
     });
   const reconnect = () =>
     run(async () => {
@@ -648,6 +705,7 @@ function AppContent() {
   useEffect(() => {
     reconnect();
   }, []);
+  const alertOffer = useAlertOffer(home);
   const nativeAlerts = !!home && !home.pilot && (!home.beta || home.pushAvailable);
   const manualRefresh = !!(home?.pilot || home?.beta);
   useEffect(() => {
@@ -737,9 +795,22 @@ function AppContent() {
   const setAlerts = (enable: boolean) => run(async () => {
     if (!home) return;
     restoreFor.current = '';
-    await changeAlerts(home, enable, register, api, previousAlerts.remember);
-    await reload();
+    if (!enable) alertOffer.dismiss();
+    try {
+      await changeAlerts(home, enable, register, api, previousAlerts.remember);
+      if (enable) alertOffer.dismiss();
+      await reload();
+    } finally {
+      await alertOffer.recheck();
+    }
   });
+  const deviceSettings = (
+    <Button
+      soft label="Open iPhone Settings" icon="settings-outline"
+      onPress={() => void Linking.openSettings().catch(() =>
+        setError('Open iPhone Settings to allow notifications for Terraformars.'))}
+    />
+  );
   const preferences = (reminder: number, sleep: boolean) =>
     run(async () => {
       await api('/preferences', {
@@ -751,11 +822,10 @@ function AppContent() {
     });
   const settings = home && (
     <>
-      <Text style={s.title}>Settings</Text>
       <View style={s.panel}>
         <Text style={s.label}>Account</Text>
         <Text style={s.head}>@{home.name}</Text>
-        <Text style={s.muted}>Share your username without the @ so friends can invite you.</Text>
+        <CopyButton label="Copy username" value={home.name} />
       </View>
       {home.pilot ? (
         <PilotAlerts
@@ -778,16 +848,22 @@ function AppContent() {
           <Toggle
             title="Turn notifications"
             value={home.enabled}
-            disabled={busy || !home.pushAvailable || Platform.OS !== 'ios'}
+            disabled={busy || !home.pushAvailable || Platform.OS !== 'ios' || (!home.enabled && alertOffer.denied)}
             detail={
               home.pushAvailable && Platform.OS === 'ios'
-                ? 'Receive an alert through Apple when a decision is ready.'
+                ? 'Notify me when I need to make a choice.'
                 : home.beta
                   ? 'Apple notifications aren’t available in this beta yet.'
                   : 'Push delivery is off in this local build.'
             }
             onChange={setAlerts}
           />
+          {alertOffer.denied && (
+            <>
+              <Text style={s.muted}>{alertsDeniedMessage}</Text>
+              {deviceSettings}
+            </>
+          )}
         </View>
       )}
       {(!home.beta || home.pushAvailable) && <View style={s.panel}>
@@ -814,7 +890,7 @@ function AppContent() {
           value={home.sleep}
           disabled={busy}
           title="Quiet hours"
-          detail="Pause alerts from 10 pm to 8 am in your local time zone."
+          detail="Pause alerts from 10 PM to 8 AM local time."
           onChange={(v) => preferences(home.reminder, v)}
         />
         {home.games
@@ -824,7 +900,6 @@ function AppContent() {
               key={g.id}
               value={g.muted}
               title={'Mute ' + g.title}
-              detail="Skip alerts for this table."
               disabled={busy}
               onChange={(muted) =>
                 run(async () => {
@@ -851,34 +926,28 @@ function AppContent() {
       />
     </>
   );
-  const title =
-    screen === 'game'
-      ? game?.title
-      : screen === 'settings'
-        ? 'Preferences'
-        : screen === 'new'
-          ? 'New game'
-          : 'Mars Table';
+  const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
   return (
     <SafeAreaView style={s.page}>
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
-        {home && (
+        {home && screen !== 'game' && (
           <View style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
             {screen === 'home' ? (
               <Ionicons name="planet" color={c.hot} size={27} />
             ) : (
               <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={busy} />
             )}
-            <Text style={[s.head, {flex: 1}]} numberOfLines={1}>
+            <Text
+              testID={screen === 'settings' ? 'settings.heading' : undefined}
+              style={[s.head, {flex: 1}]}
+              numberOfLines={2}
+            >
               {title}
             </Text>
-            {manualRefresh && screen === 'home' && <Text style={s.label}>{home.beta ? 'Beta' : 'Pilot'}</Text>}
+            {manualRefresh && screen === 'home' && width / fontScale >= 370 && !busy && <Text style={s.label}>{home.beta ? 'Beta' : 'Pilot'}</Text>}
             {busy && <ActivityIndicator color={c.hot} />}
-            {screen === 'game' && (
-              <Tool label="Game activity" icon="time-outline" onPress={() => setHistory(true)} />
-            )}
-            {(screen === 'home' || screen === 'game' || (manualRefresh && screen === 'settings')) && (
+            {(screen === 'home' || (manualRefresh && screen === 'settings')) && (
               <Tool label="Refresh" icon="refresh-outline" onPress={refresh} disabled={busy} />
             )}
             {screen === 'home' && (
@@ -891,10 +960,17 @@ function AppContent() {
             )}
           </View>
         )}
-        {manualRefresh && screen === 'game' && view && view.game.phase !== 'end' &&
-          (!view.waitingFor || view.waitingFor.optional) && (
-            <Text style={[s.muted, {paddingHorizontal: 16}]}>Tap Refresh to check for your turn.</Text>
-          )}
+        {screen === 'game' && game && view && (
+          <GameMenu
+            key={game.id}
+            visible={gameMenu}
+            title={game.title}
+            busy={busy}
+            close={() => setGameMenu(false)}
+            refresh={refresh}
+            activity={() => setHistory(true)}
+          />
+        )}
         {history && game && view && (
           <Activity
             token={token}
@@ -903,36 +979,59 @@ function AppContent() {
             onClose={() => setHistory(false)}
           />
         )}
+        {screen === 'game' && !!moveStatus && !error && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={moveStatus}
+            accessibilityHint="Dismisses this message."
+            onPress={() => setMoveStatus('')}
+            style={[s.error, {backgroundColor: c.line, minHeight: 44}]}>
+            <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1}]}>{moveStatus}</Text>
+            <Ionicons name="close" color={c.white} size={19} />
+          </Pressable>
+        )}
         {!!error && (
-          <Pressable accessibilityRole="alert" style={s.error} onPress={() => setError('')}>
+          <Pressable
+            accessibilityRole="alert"
+            accessibilityLabel={error}
+            accessibilityHint="Dismisses this message."
+            style={s.error}
+            onPress={() => setError('')}>
             <Text style={[s.text, {flex: 1}]}>{error}</Text>
             <Ionicons name="close" color={c.white} size={19} />
           </Pressable>
         )}
         {screen === 'game' && game && view ? (
           <Play
-            key={game.id + ':' + turnKey(view)}
+            key={game.id + ':' + decisionKey(view)}
+            attemptedAction={unconfirmed}
+            onBack={back}
+            onRefresh={refresh}
+            onMenu={() => {
+              if (!active.current && !history) setGameMenu(true);
+            }}
             onActivity={() => setHistory(true)}
             initial={savedTurn}
+            confirmMove={unconfirmed ? refresh : undefined}
             save={(value) => drafts.save(game.id, view, value)}
             view={view}
             busy={busy}
-            onSubmit={(action) =>
+            onSubmit={(action, title) =>
               run(async () => {
+                setMoveStatus('');
                 try {
                   showView(
                     game.id,
                     await api<PlayerView>('/move', {id: game.id, requestId: view.requestId, action}),
                   );
                 } catch (e) {
-                  if (!(e instanceof RequestFailure) || e.status !== 409) throw e;
+                  if (!moveNeedsRefresh(e)) throw e;
+                  // Keep the guard even if the conflict refresh itself fails.
+                  attempts.current.set(game.id, attemptedMove(view, title));
+                  setUnconfirmed(title || 'Your move');
+                  if (!(e instanceof RequestFailure) || e.status !== 409) return;
                   const fresh = await api<PlayerView>('/view', {id: game.id});
                   showView(game.id, fresh);
-                  setError(
-                    view.waitingFor?.type === 'initialCards' && turnKey(fresh) === turnKey(view)
-                      ? 'Your selections are still here. Review and confirm again.'
-                      : 'This turn changed. The latest game is now open.',
-                  );
                 }
               })
             }
@@ -976,10 +1075,9 @@ function AppContent() {
               <Create
                 name={home.name}
                 busy={busy}
-                onCreate={(title, friends, draft) =>
+                onCreate={(title, friends, draft, showVP) =>
                   run(async () => {
-                    await createTable(home, title, friends, draft, (body) => api('/create', body));
-                    setInvited(friends.map((name) => '@' + name.trim().toLowerCase()));
+                    await createTable(home, title, friends, draft, showVP, (body) => api('/create', body));
                     setScreen('home');
                     await reload();
                   })
@@ -989,13 +1087,27 @@ function AppContent() {
               settings
             ) : (
               <Lobby
-                invited={invited}
                 retry={refresh}
                 home={home}
                 busy={busy}
                 create={() => setScreen('new')}
                 open={(g) => run(() => open(g))}
-              />
+              >
+                {alertOffer.visible && (
+                  <View style={s.panel}>
+                    <Text style={s.head}>Get notified when it’s your turn?</Text>
+                    {alertOffer.denied ? (
+                      <>
+                        <Text style={s.muted}>{alertsDeniedMessage}</Text>
+                        {deviceSettings}
+                      </>
+                    ) : (
+                      <Button label="Turn on alerts" onPress={() => setAlerts(true)} disabled={busy} />
+                    )}
+                    <Button soft label="Maybe later" onPress={alertOffer.dismiss} />
+                  </View>
+                )}
+              </Lobby>
             )}
           </ScrollView>
         )}

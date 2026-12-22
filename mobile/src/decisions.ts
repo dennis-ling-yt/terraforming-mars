@@ -1,3 +1,4 @@
+import {turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText} from './game.ts';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
@@ -86,7 +87,11 @@ export function amount(prompt: Prompt, draft: Draft) {
   return draft.amount ?? (prompt.maxByDefault ? prompt.max : prompt.min) ?? 0;
 }
 
-type Decision = {response: InputResponse; issue?: never} | {response?: never; issue: string};
+// A visible choice can still be pending without needing a second instruction.
+type Decision =
+  | {response: InputResponse; issue?: never}
+  | {response?: never; issue: string}
+  | {response?: never; issue?: never; pending: true};
 export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision {
   const {type, min = 1, max = 1, options = []} = prompt;
   const cards = draft.cards ?? [];
@@ -108,11 +113,14 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     }
     case 'or': {
       const index = draft.index;
+      if (index === undefined && options.length) return {pending: true};
       if (index === undefined || !options[index]) return {issue: 'Choose an option.'};
       const result = decide(view, options[index], child(draft, index));
       return result.response ? {response: {type, index, response: result.response}} : result;
     }
     case 'card':
+      if (isDirectorOffer(prompt) && draft.cards === undefined)
+        return {pending: true};
       if (cards.length < min || cards.length > max) {
         return {issue: `Choose ${min === max ? min : `${min}–${max}`} card${max === 1 ? '' : 's'}.`};
       }
@@ -147,6 +155,11 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'resources': {
       const counts: Units = {megacredits: 0, steel: 0, titanium: 0, plants: 0, energy: 0, heat: 0};
       for (const key of Object.keys(counts) as (keyof Units)[]) counts[key] = draft.counts?.[key] ?? 0;
+      for (const [unit, count] of Object.entries(counts)) {
+        if (!Number.isInteger(count) || count < 0) return {issue: 'Choose a whole number of resources.'};
+        if (prompt.payProduction && count > productionLimit(prompt, unit as keyof Units))
+          return {issue: 'You cannot reduce production that far.'};
+      }
       if (Object.values(counts).reduce((a, b) => a + b, 0) !== target(prompt))
         return {issue: `Select exactly ${target(prompt)}.`};
       return {response: {type, units: counts}};
@@ -163,7 +176,7 @@ export function lossPreview(option: Prompt, view: PlayerView) {
   const before = player?.[loss.resource];
   if (before === undefined || loss.amount > before || loss.amount <= 0) return;
   const resource = loss.resource === 'megacredits' ? 'M€' : loss.resource;
-  if (loss.target === view.color) return `Your own ${resource} · ${before} → ${before - loss.amount}`;
+  if (loss.target === view.color) return `Your ${resource} · ${before} → ${before - loss.amount}`;
   const unit = resource === 'plants' && before === 1 ? 'plant' : resource;
   return `${before} ${unit} → ${before - loss.amount}`;
 }
@@ -171,6 +184,10 @@ export function lossPreview(option: Prompt, view: PlayerView) {
 export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): string {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const choice = prompt.options[draft.index];
+    const action = turnAction(prompt, choice);
+    if (action === 'pass') return 'Pass for this generation';
+    if (action === 'end') return 'End this turn';
+    if (action === 'heat') return messageText(choice.title);
     if (choice.type === 'option' && !choice.goal) {
       if (choice.title === 'Skip removing plants') return 'Skip removal';
       const targeted = typeof choice.title !== 'string' && choice.title.data.some((d) => d.type === 2);
@@ -179,6 +196,30 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
       }
     }
     return buttonTitle(choice, child(draft, draft.index), view);
+  }
+  if (prompt.type === 'projectCard' && view && draft.cards?.length) {
+    const chosen = prompt.cards?.find(c => c.name === draft.cards![0] && !c.isDisabled);
+    if (chosen) {
+      const {cost} = paymentFor(view, prompt, draft, chosen);
+      return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + chosen.name.replace(/:SP$/, '') + ' · ' + cost + ' M€';
+    }
+  }
+  if (prompt.type === 'resource' && draft.value && prompt.include?.some(item => item === draft.value))
+    return resourceChoice(prompt, draft.value as keyof Units);
+  if (prompt.type === 'and' && prompt.options?.every((part, i) =>
+    view && decide(view, part, child(draft, i)).response)) {
+    const quantity = pairedAmount(prompt, draft);
+    if (quantity !== undefined && prompt.options[1]?.type === 'resource') {
+      return 'Spend ' + quantity + (quantity === 1 ? ' floater' : ' floaters') + ' · ' +
+        resourceChoice(prompt.options[1], child(draft, 1).value as keyof Units, quantity);
+    }
+    const [first, second] = prompt.options;
+    if (prompt.options.length === 2 && first.type === 'resource' && first.title === 'Select resource to discard' &&
+        second.type === 'card' && second.title === 'Select card to discard' && child(draft, 1).cards?.length) {
+      return buttonTitle(first, child(draft, 0), view) + ' and ' + child(draft, 1).cards?.join(', ');
+    }
+    return prompt.options.map((part, i) => part.type === 'card' && part.title === 'Select card to discard'
+      ? 'Discard ' + child(draft, i).cards?.join(', ') : buttonTitle(part, child(draft, i), view)).join(' · ');
   }
   if (prompt.type === 'player' && view && draft.value) {
     const target = view.players.find((p) => p.color === draft.value);
@@ -200,10 +241,53 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
       return `Sell ${n} ${n === 1 ? 'patent' : 'patents'} for ${n} M€`;
     }
     // Board of Directors offers a single optional Prelude. An empty answer discards it.
-    if (prompt.buttonLabel === 'Buy' && prompt.min === 0 && prompt.cards?.length === 1 &&
-        cardInfo(prompt.cards[0].name).type === 'prelude') {
+    if (isDirectorOffer(prompt)) {
+      if (view && draft.cards === undefined) return 'Choose an outcome';
       return n ? 'Play for 12 M€ + 1 Director' : 'Discard Prelude';
     }
+    if (n === 1 && prompt.selectBlueCardAction) return 'Use ' + draft.cards![0];
   }
   return prompt.buttonLabel?.trim() || 'Confirm';
+}
+
+export function isDirectorOffer(prompt: Prompt) {
+  return prompt.type === 'card' && prompt.buttonLabel === 'Buy' && prompt.min === 0 &&
+    prompt.max === 1 && prompt.cards?.length === 1 && cardInfo(prompt.cards[0].name).type === 'prelude';
+}
+
+export function productionLimit(prompt: Prompt, unit: keyof Units) {
+  if (!prompt.payProduction) return 0;
+  return prompt.payProduction.units[unit] + (unit === 'megacredits' ? 5 : 0);
+}
+
+// Match only effects whose quantities the engine actually supplies. Floating
+// Trade Hub has the same title as Focused Organization and a variable amount.
+export function stockDelta(prompt: Prompt, pairedAmount?: number): number | undefined {
+  if (prompt.type === 'resources' && typeof prompt.title !== 'string' &&
+      prompt.title.message === 'Gain ${0} standard resources') return prompt.count;
+  if (prompt.type !== 'resource') return;
+  if (typeof prompt.title !== 'string') {
+    if (prompt.title.message !== 'Gain ${0} units of a standard resource') return;
+    const count = Number(prompt.title.data[0]?.value);
+    if (Number.isInteger(count) && count > 0) return count;
+    return;
+  }
+  switch (prompt.title) {
+    case 'Gain 1 standard resource':
+    case 'Select a standard resource to gain': return 1;
+    case 'Select resource to gain': return pairedAmount ?? 1;
+    case 'Select resource to discard': return -1;
+  }
+}
+
+export function resourceChoice(prompt: Prompt, unit: keyof Units, pairedAmount?: number) {
+  const delta = stockDelta(prompt, pairedAmount);
+  const name = unit === 'megacredits' ? 'M€' : unit === 'plants' && Math.abs(delta ?? 0) === 1 ? 'plant' : unit;
+  if (delta === undefined) return 'Choose ' + name;
+  return (delta < 0 ? 'Discard ' : 'Gain ') + Math.abs(delta) + ' ' + name;
+}
+
+export function pairedAmount(prompt: Prompt, draft: Draft) {
+  if (prompt.type === 'and' && prompt.title === 'Convert floaters to standard resources' &&
+      prompt.options?.[0]?.type === 'amount') return amount(prompt.options[0], child(draft, 0));
 }

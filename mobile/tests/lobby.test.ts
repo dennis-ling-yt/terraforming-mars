@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import type {Home, Table} from '../src/client.ts';
+import type {PlayerView} from '../src/game.ts';
+import {
+  attemptedMove, canOfferAlerts, friendFields, invitation, lobbySections,
+  moveUpdate, pendingPlayers, usernameState,
+} from '../src/lobby.ts';
+import {decisionKey, SessionDrafts} from '../src/turnDraft.ts';
+
+const game: Table = {
+  id: 'g', title: 'First landing', host: 'sol', joined: true, muted: false,
+  names: [{name: 'sol', joined: 1}, {name: 'luna', joined: 0}],
+  generation: 1, phase: 'research', turn: true,
+};
+
+test('group once by next action, separating offline and finished games', () => {
+  const sections = lobbySections([
+    {...game, phase: 'end'}, {...game, joined: false}, {...game, turn: false}, game,
+    {...game, id: 'h'}, {...game, phase: 'end', offline: true},
+  ]);
+  assert.deepEqual(sections.map(({label, rows}) => [label, rows.length]), [
+    ['Your move', 2], ['Invitations', 1], ['Waiting for players', 1], ['Unavailable', 1], ['Finished', 1],
+  ]);
+  assert.deepEqual(sections[0].rows.map(g => g.id), ['g', 'h']);
+  assert.deepEqual(lobbySections([]), []);
+});
+
+test('friend names accept one optional @, preserve the full input and flag both duplicate seats', () => {
+  const long = 'a'.repeat(20);
+  const parse = (...names: string[]) => friendFields(names, 'sol');
+  assert.deepEqual(parse('  @LuNa  ', '@' + long), [{name:'luna', issue:''}, {name:long, issue:''}]);
+  for (const value of ['@SoL', 'sol', 'l', long + 'e', '@@luna', '@ luna', '@', 'Kate', 'Éva', '']) {
+    assert.ok(parse(value)[0].issue);
+  }
+  assert.ok(parse('@LuNa', 'LUNA').every(item => !!item.issue));
+  assert.equal(parse('@cher', '@luna')[1].issue, '');
+});
+
+test('only host sees handoff until acceptance and copy contains game title and refresh instruction', () => {
+  assert.deepEqual(pendingPlayers(game, 'sol'), ['@luna']);
+  assert.deepEqual(pendingPlayers(game, 'luna'), []);
+  assert.deepEqual(pendingPlayers({...game, offline: true}, 'sol'), []);
+  assert.deepEqual(pendingPlayers({...game, names: game.names.map(n => ({...n, joined: 1}))}, 'sol'), []);
+  assert.equal(invitation(game.title),
+    'In Terraformars, open My games and accept “First landing”. Refresh if you don’t see it.');
+});
+
+test('signup keeps short legal input neutral until blur and rejects invalid characters immediately', () => {
+  assert.deepEqual(usernameState('lu', false), {valid: false, error: false});
+  assert.deepEqual(usernameState('lu', true), {valid: false, error: true});
+  for (const invalid of ['lu*', 'lu *na', 'a'.repeat(21), '@luna', 'Kate']) {
+    assert.deepEqual(usernameState(invalid, false), {valid: false, error: true});
+  }
+  assert.deepEqual(usernameState(' Lu_Na9 ', true), {valid: true, error: false});
+});
+
+test('offer alerts for a joined active beta game, never for an invitation, finished or offline game', () => {
+  const home: Home = {
+    name: 'sol', games: [game], beta: true, pushAvailable: true, enabled: false,
+    reminder: 12, sleep: true,
+  };
+  assert.equal(canOfferAlerts(home), true);
+  for (const patch of [
+    {games: []}, {games:[{...game, joined:false}]}, {games:[{...game, offline:true}]},
+    {games:[{...game, phase:'end'}]}, {enabled:true}, {pushAvailable:false}, {beta:false},
+  ]) assert.equal(canOfferAlerts({...home, ...patch}), false);
+});
+
+test('compare a lost payment only against the same seat and legal options, without assuming acceptance', () => {
+  const view = {
+    thisPlayer: {name: 'sol'}, color: 'red', requestId: 'same',
+    waitingFor: {type: 'projectCard', cards: [{name: 'Comet', calculatedCost: 20}]},
+  } as unknown as PlayerView;
+  const prior = attemptedMove(view, 'Play Comet');
+  assert.equal(moveUpdate(prior, structuredClone(view)), '“Play Comet” is still pending. Review before retrying.');
+  assert.equal(moveUpdate(prior, {...view, color:'green'}), '');
+  assert.equal(moveUpdate(prior, {...view, thisPlayer:{...view.thisPlayer, name:'luna'}}), '');
+  const drafts = new SessionDrafts();
+  const payment = {step:0, draft:{cards:['Comet']}};
+  for (const updated of [
+    {...view, requestId:'changed'}, {...view, waitingFor:undefined},
+    {...view, waitingFor:{...view.waitingFor!, cards:[]}},
+    {...view, waitingFor:{...view.waitingFor!, cards:[{name:'Comet', calculatedCost:21}]}},
+  ]) {
+    drafts.save('g', view, payment);
+    assert.notEqual(decisionKey(view), decisionKey(updated));
+    assert.equal(moveUpdate(prior, updated), '“Play Comet” · The decision changed. Check Activity.');
+    assert.equal(drafts.restore('g', updated), undefined);
+  }
+});

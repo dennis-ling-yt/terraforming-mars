@@ -45,8 +45,8 @@ function show(word) {
     app.includeStandardAdditions = true
     app.activate()
     app.displayDialog("Your invite word is " + word.toUpperCase() +
-      "\\n\\nTell your friends this same word. Type it in Mars Table when creating an account. Uppercase and lowercase both work.",
-      {withTitle: "Mars Table", buttons: ["Got it"], defaultButton: "Got it"})
+      "\\n\\nTell your friends this same word. Type it in Terraformars when creating an account. Uppercase and lowercase both work.",
+      {withTitle: "Terraformars", buttons: ["Got it"], defaultButton: "Got it"})
   `;
   const result = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], {
     input: word, stdio: ['pipe', 'ignore', 'ignore'],
@@ -82,7 +82,7 @@ export async function setInviteWord({publish = issue, request = fetch, pause = w
   for (let i = 0; i < 10; i++) {
     await pause(5000);
     if (await active(word.toUpperCase()) && await active(word)) {
-      console.log('Invite word active. Showing it in the Mars Table dialog.');
+      console.log('Invite word active. Showing it in the Terraformars dialog.');
       display(word);
       return;
     }

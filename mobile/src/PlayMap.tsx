@@ -1,10 +1,10 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type {PlayerView, Space} from './game';
+import {seatNumber, type PlayerView, type Space} from './game';
 
 import {GameIcon} from './GameIcon';
-import {c, resources, tags, type GameGlyph} from './design';
+import {boardIcons, c, resources, tags, type GameGlyph} from './design';
 const colors: Record<string, string> = {
   red: '#ff7475',
   green: '#96e891',
@@ -40,6 +40,19 @@ const tiles = [
   'Nuclear Zone',
   'Restricted Area',
 ];
+const specialTiles: Record<number, number> = {
+  3: require('./art/tile-capital.png'),
+  4: require('./art/tile-commercial.png'),
+  5: require('./art/tile-ecological.png'),
+  6: require('./art/tile-industrial.png'),
+  7: require('./art/tile-lava.png'),
+  8: require('./art/tile-mine.png'),
+  9: require('./art/tile-rights.png'),
+  10: require('./art/tile-mohole.png'),
+  11: require('./art/tile-preserve.png'),
+  12: require('./art/tile-nuclear.png'),
+  13: require('./art/tile-restricted.png'),
+};
 const bonuses = [
   'Titanium',
   'Steel',
@@ -56,7 +69,7 @@ const symbols: GameGlyph[] = [
   resources.titanium.icon,
   resources.steel.icon,
   resources.plants.icon,
-  'albums',
+  boardIcons.card,
   resources.heat.icon,
   'water',
   resources.megacredits.icon,
@@ -94,8 +107,13 @@ export function describe(space: Space, view: PlayerView) {
   return [location(space), name, owner, bonus].filter(Boolean).join(' · ');
 }
 
-function marker(space: Space) {
+function marker(space: Space, size: number) {
   if (space.tileType !== undefined) {
+    const special = specialTiles[space.tileType];
+    if (special) {
+      const width = Math.round(size * 0.47);
+      return <Image source={special} accessible={false} style={{width, height: width}} />;
+    }
     const icon =
       space.tileType === 0
         ? 'leaf'
@@ -106,12 +124,13 @@ function marker(space: Space) {
             : 'star';
     return <Ionicons name={icon} size={17} color="white" />;
   }
-  const terrain = space.spaceType === 'ocean' ? '≋' : space.highlight === 'volcanic' ? '△' :
+  const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic :
     space.highlight === 'noctis' ? 'N' : '';
   if (!terrain && !space.bonus.length) return <Text style={s.code}>·</Text>;
   return (
     <View style={{alignItems: 'center'}}>
-      {!!terrain && <Text allowFontScaling={false} style={s.reserve}>{terrain}</Text>}
+      {terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
+        terrain ? <GameIcon name={terrain} size={space.bonus.length ? 15 : 18} color={c.white} /> : null}
       <View style={s.line}>
         {space.bonus.map((b, i) => (
           <GameIcon key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
@@ -130,6 +149,9 @@ function tone(space: Space) {
       return '#1c79b8';
     case 2:
       return '#747780';
+    case 3: return '#497491';
+    case 5: return '#417044';
+    case 7: return '#a84926';
     case undefined:
       return space.spaceType === 'ocean'
         ? '#1f4863'
@@ -137,7 +159,7 @@ function tone(space: Space) {
           ? '#994830'
           : '#643c35';
     default:
-      return '#95507d';
+      return '#905525';
   }
 }
 
@@ -177,6 +199,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   function cell(space: Space) {
     const active = focus?.id === space.id;
+    const seat = seatNumber(space.color);
     const enabled = !allowed || allowed.includes(space.id);
     return (
       <Pressable
@@ -185,7 +208,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
-        accessibilityLabel={describe(space, view)}
+        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
         accessibilityState={{selected: active, disabled: !enabled}}
         onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
         style={({pressed}) => [
@@ -193,9 +216,13 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
           {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : enabled ? 1 : 0.35},
         ]}
       >
-        <Hex size={size} color={active ? c.hot : tone(space)} />
-        {active ? <Ionicons name="checkmark" size={19} color={c.bg} /> : marker(space)}
-        {space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]} />}
+        {active && <Hex size={size} color={c.hot} />}
+        <Hex size={active ? size - 5 : size} color={tone(space)} />
+        {marker(space, size)}
+        {active && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
+        {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
+          {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
+        </View>}
       </Pressable>
     );
   }
@@ -242,7 +269,7 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
             <Text style={[s.body, {flex: 1}]} accessibilityLiveRegion="polite">
               {focus && !pinned
                 ? describe(focus, view)
-                : allowed ? `${allowed.length} available · Tap a space` : 'Tap a space to inspect it'}
+                : allowed ? `${allowed.length} available · Tap to select a space` : ''}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
@@ -265,8 +292,14 @@ export default function PlayMap({view, allowed, selected, onPick, pinned}: Props
                 <Text style={s.body}>{bonuses[b]}</Text>
               </View>
             ))}
-            <Text style={s.body}>≋ Ocean reserve</Text>
-            <Text style={s.body}>△ Volcanic</Text>
+            <View style={[s.line, {gap: 3}]}>
+              <GameIcon name={boardIcons.ocean} size={16} color={c.muted} />
+              <Text style={s.body}>Ocean reserve</Text>
+            </View>
+            <View style={[s.line, {gap: 3}]}>
+              <GameIcon name={boardIcons.volcanic} size={16} color={c.muted} />
+              <Text style={s.body}>Volcanic</Text>
+            </View>
             <Text style={s.body}>N · Noctis</Text>
           </View>
           {orbit.map((space) => {
@@ -300,13 +333,14 @@ const s = StyleSheet.create({
   hex: {alignItems: 'center', justifyContent: 'center'},
   dot: {
     position: 'absolute',
-    bottom: 0,
-    width: 10,
-    height: 10,
-    borderRadius: 3,
+    bottom: 0, left: 2, alignItems: 'center', justifyContent: 'center',
+    width: 13, height: 13, borderRadius: 4,
     borderColor: 'white',
     borderWidth: 1,
   },
+  check: {position: 'absolute', right: 0, top: -2, width: 14, height: 14, borderRadius: 7,
+    backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
+  seat: {fontSize: 10, lineHeight: 11, fontWeight: '800', color: c.bg},
   code: {fontSize: 12, fontWeight: '800', color: '#ffe7d7'},
   body: {fontSize: 14, lineHeight: 20, color: c.muted},
   reserve: {fontSize: 14, lineHeight: 15, fontWeight: '800', color: c.white},

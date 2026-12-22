@@ -1,5 +1,6 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
+import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
@@ -131,8 +132,8 @@ function isCommand(action) {
   }
 }
 
-export function create(names, draft = false) {
-  const {players, options} = preset(names, draft);
+export function create(names, draft = false, showVP = 'yours') {
+  const {players, options} = preset(names, draft, showVP);
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());
@@ -185,6 +186,7 @@ export function inspect(state) {
   const game = restore(state);
   const views = game.players.map((p, i) => {
     const view = Server.getPlayerModel(p);
+    explainHand(p, view);
     view.requestId = state.requestIds[i] ?? undefined;
     return view;
   });

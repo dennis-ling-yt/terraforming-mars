@@ -64,6 +64,17 @@ test('friends can say a four- or five-letter invite word without spelling out ca
   }
 });
 
+test('uncertain moves need a fresh view while validation and authentication errors keep their own recovery', async () => {
+  const service = await client('https://table.example.invalid', '1');
+  assert.ok(service.moveNeedsRefresh(new Error('Offline')));
+  for (const status of [408, 409, 500, 502, 503, 504]) {
+    assert.ok(service.moveNeedsRefresh(new service.RequestFailure(status, 'Unknown outcome')));
+  }
+  for (const status of [400, 401, 403, 422, 429]) {
+    assert.equal(service.moveNeedsRefresh(new service.RequestFailure(status, 'Rejected')), false);
+  }
+});
+
 test('an interrupted move tells the player to refresh and never auto-submits twice', async t => {
   const service = await client('https://table.example.invalid', '1');
   const calls: string[] = [];

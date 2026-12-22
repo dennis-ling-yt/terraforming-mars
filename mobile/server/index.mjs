@@ -354,7 +354,7 @@ export function service({
           get('SELECT 1 FROM accounts WHERE name=?', n),
           'Ask @' + n + ' to create an account first.',
         );
-      const created = await createGame(engine, names, !!b.draft);
+      const created = await createGame(engine, names, !!b.draft, b.showVP);
       const id = randomUUID();
       db.exec('BEGIN');
       try {

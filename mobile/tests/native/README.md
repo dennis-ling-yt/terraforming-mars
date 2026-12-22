@@ -1,4 +1,4 @@
-# Mars Table native regression suite
+# Terraformars native regression suite
 
 Run `npm run test:native` in `mobile` on an Apple silicon Mac with Xcode, the iOS 26.5 simulator runtime, CocoaPods and Node 26. Install the root, mobile and mobile/cloudflare dependencies first. If the generated Expo iOS project is absent, run `npx expo prebuild --platform ios --no-install` in mobile and `pod install` in mobile/ios.
 
@@ -78,9 +78,14 @@ To compare a saved successful run, use `python3 tests/native/visual.py projects 
 
 Before recording references, cover the labels and identify the materials
 from their shapes in the payment and inventory screenshots. Check the
-monochrome map, including repeated bonuses at 10 points, against its legend.
-Steel uses the cut end of an I-beam. Titanium uses a clipped plate stamped
-“Ti”. Building shares the beam and Space keeps the rocket. Compare the
+map's monochrome bonuses, including repeated bonuses at 10 points, against its legend.
+Steel and Building use a crossed hammer and wrench. Titanium uses a plate
+stamped “Ti”. Money uses one banknote. Check that lava flows down the cone
+below a single plume, a breaking wave marks each ocean reserve, and a droplet
+marks each placed ocean. Look for a ringed planet on the 5:7 card on the
+board and Cards tab. Check for a cell on Microbe and a striped planet
+on Jovian in both rows and card details. Space keeps the rocket. The
+diamond beside a count indicates resources stored on the card. Compare the
 shapes to the full labels in card details and confirm the payment values
 and spoken inventory labels still identify the correct resources.
 
@@ -125,7 +130,9 @@ after a lost reply. The Mac plays luna and checks the submitted moves.
 | `directors` | Resolve Focused Organization, read the recap after the Mac plays Board of Directors, require both parts of the exchange, reopen before choosing a resource and check the five plants from Arctic Algae | `Verified directorsComplete` |
 | `scoring` | Fund Landlord, reopen and check the next price, claim Terraformer, pass, decline any final greenery, and expand the winning score | `Verified scoringComplete` |
 
-The recovery partner closes the payment response socket after the Worker
+The recovery partner first drops an uncommitted payment and fails the
+first refresh. Only Refresh game can restore the original payment draft.
+On resubmission it closes the payment response socket after the Worker
 commits the payment. For five seconds from the first lobby request it
 returns HTTP 503, including any automatic foreground retries. The test
 checks that sign-in stays hidden for six seconds before tapping Try again.

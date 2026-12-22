@@ -73,6 +73,13 @@ export class RequestFailure extends Error {
     this.status = status;
   }
 }
+// A lost reply may follow a committed move. Only a fresh view can resolve
+// that uncertainty. A definite validation rejection can still be edited.
+export function moveNeedsRefresh(error: unknown): boolean {
+  return !(error instanceof RequestFailure) || error.status >= 500 ||
+    error.status === 408 || error.status === 409;
+}
+
 export async function request<T>(token: string, path: string, body: object = {}): Promise<T> {
   if (!wifiQA && !/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint))
     throw new Error('Use an HTTPS service or a local test server.');

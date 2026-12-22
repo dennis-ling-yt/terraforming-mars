@@ -31,7 +31,7 @@ export function payload(token, table, kind) {
       aps: {
         alert: {
           title: kind === 'turn' ? 'Your turn' : 'Still your turn',
-          body: 'Open Mars Table to review your next decision.',
+          body: 'Open Terraformars to review your next decision.',
         },
         sound: 'default',
       },

@@ -7,6 +7,8 @@ export type Info = {
   cost?: number;
   startingMegaCredits?: number;
   cardCost?: number;
+  resourceType?: string;
+  hasAction?: boolean;
 };
 const cards: Record<string, Info> = data;
 export function cardInfo(name: string): Info {

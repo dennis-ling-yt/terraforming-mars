@@ -100,12 +100,14 @@ export class Table extends Match {
     return JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
   }
 
+  viewReads = {};
+
   progress() {
     if (!this.metadata().players.every(p => p.joined)) return {status:'invite'};
     const state = this.snapshot();
     const {views} = inspect(state);
     const {phase, generation, oceans, temperature, oxygenLevel} = views[0].game;
-    const info = {revision:state.revision, generation, phase, oceans, temperature, oxygenLevel};
+    const info = {revision:state.revision, generation, phase, oceans, temperature, oxygenLevel, viewReads:this.viewReads};
     if (this.metadata().title === projectTable) return {...info, ...projectStep(views, state.revision)};
     if (this.metadata().title === directorsTable) return {...info, ...directorStep(views, state.revision)};
     if (phase === 'end') {
@@ -124,6 +126,7 @@ export class Table extends Match {
   }
 
   async seat(path, name, profile, body) {
+    if (path === '/view') this.viewReads[name] = (this.viewReads[name] ?? 0) + 1;
     if (path === '/move') {
       const {seat, response} = this.progress();
       check(this.metadata().players[seat].name === name, 'Unexpected acting seat');

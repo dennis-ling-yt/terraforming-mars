@@ -58,7 +58,7 @@ test('subject follows the scene even for cards with a different gameplay tag', (
 
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {tags, resources} from '../src/design.ts';
+import {boardIcons, tags, resources} from '../src/design.ts';
 
 test('every illustration ships with the app as a distinct 800 × 400 image', () => {
   const manifest = readFileSync(new URL('../src/artwork.ts', import.meta.url), 'utf8');
@@ -96,8 +96,13 @@ test('the shared symbol dictionary covers every deck tag and all six stocks', ()
   }
 });
 
-test('metal resources use distinct material symbols even without color or labels', () => {
-  assert.equal(resources.steel.icon, 'steel-beam');
+test('game symbols distinguish card tags, map spaces and resources', () => {
+  assert.equal(tags.microbe.icon, 'microbe-cell');
+  assert.equal(tags.jovian.icon, 'jovian-bands');
+  assert.equal(new Set(Object.values(tags).map(({icon}) => icon)).size, Object.keys(tags).length);
+  assert.equal(resources.steel.icon, 'steel-tools');
+  assert.equal(resources.megacredits.icon, 'banknote');
+  assert.deepEqual(boardIcons, {volcanic: 'volcano', ocean: 'ocean-wave', card: 'playing-card'});
   assert.equal(resources.titanium.icon, 'titanium-plate');
   assert.equal(tags.building.icon, resources.steel.icon);
   assert.equal(tags.space.icon, 'rocket');
