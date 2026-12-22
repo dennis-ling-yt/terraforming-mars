@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {boardIcons, c, layout, resources, type} from './design';
 import type {Game} from './game';
 import {GameIcon} from './GameIcon';
@@ -9,8 +9,8 @@ type Cell = GlobalScale['cells'][number];
 
 // Every color keeps white numbers readable at full strength.
 const gradients = {
-  temperature: [[30, 118, 182], [112, 72, 168], [205, 50, 46]],
-  oxygen: [[84, 98, 120], [58, 122, 158]],
+  temperature: [[28, 110, 170], [112, 72, 168], [205, 50, 46]],
+  oxygen: [[84, 98, 120], [52, 114, 150]],
 };
 function shade(stops: number[][], position: number) {
   const at = position * (stops.length - 1);
@@ -25,7 +25,7 @@ function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
       <View style={s.token}>
         {reward.bonus === 'temperature' ? <Text allowFontScaling={false} style={s.number}>+2°</Text>
           : reward.bonus === 'heatproduction' ? <GameIcon name={resources.heat.icon} size={14} color={resources.heat.color} />
-          : reward.bonus === 'ocean' ? <GameIcon name={boardIcons.ocean} size={16} color={c.white} />
+          : reward.bonus === 'ocean' ? <GameIcon name={boardIcons.ocean} size={15} color={c.white} />
           : <GameIcon name="star" size={13} color={c.gold} />}
       </View>
       <View style={s.stem} />
@@ -35,13 +35,17 @@ function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
 
 function Track({scale}: {scale: GlobalScale & {key: keyof typeof gradients}}) {
   const last = scale.cells.length - 1;
+  // Equal cells are wide enough for any number on a wide window. On a phone these two need a set width:
+  // native layout adds a minWidth to a cell's equal share, where a browser takes the larger of the two.
+  const narrow = useWindowDimensions().width < 600;
   return (
     <View style={s.track}>
       {scale.cells.map((cell, i) => {
         const bulb = scale.key === 'temperature' && i === 0;
         return (
           // A number can spill over its neighbors, so draw its cell last.
-          <View key={cell.step} style={[s.cell, i === last && s.lastCell, cell.current && s.currentCell, bulb && s.bulbCell,
+          <View key={cell.step} style={[s.cell, narrow && scale.key === 'temperature' && i === last && s.lastCell,
+            narrow && cell.current && s.currentCell, bulb && s.bulbCell,
             !!cell.number && s.front, cell.current && s.top]}>
             {cell.reward && <Token reward={cell.reward} />}
             <View style={[s.bar, bulb ? s.bulb : i === 0 && s.start, i === last && s.end,
@@ -62,7 +66,7 @@ function Oceans({cells}: {cells: Cell[]}) {
     <View style={s.oceans}>
       {cells.map(({step, taken}) => (
         <View key={step} style={[s.ocean, taken && s.placed]}>
-          <View style={!taken && s.dim}><GameIcon name={boardIcons.ocean} size={17} color={c.white} /></View>
+          <View style={!taken && s.dim}><GameIcon name={boardIcons.ocean} size={15} color={c.white} /></View>
         </View>
       ))}
     </View>
@@ -90,36 +94,40 @@ export function GlobalTracks({game}: {game: Game}) {
   return (
     <View testID="tracks" style={[s.panel, s.scales]}>
       {scales.map(({key, ...scale}) => (
-        <View key={key} testID={'track.' + key} accessible accessibilityLabel={scale.label}>
+        <View key={key} testID={'track.' + key} style={key === 'temperature' && s.bulbRoom} accessible accessibilityLabel={scale.label}>
           <View style={s.heading}>
             <Text style={s.status}>{scale.title} <Text style={s.value}>{scale.value}</Text> · {scale.status}</Text>
             {scale.next && <Text style={s.next}>{scale.next}</Text>}
+            {key === 'oceans' && <Oceans cells={scale.cells} />}
           </View>
-          {key === 'oceans' ? <Oceans cells={scale.cells} /> : <Track scale={{...scale, key}} />}
+          {key !== 'oceans' && <Track scale={{...scale, key}} />}
         </View>
       ))}
     </View>
   );
 }
 
-const barHeight = 22;
-const bulbSize = 32;
+// The whole map must stay on screen below this panel on a 440pt wide iPhone,
+// which leaves about 186pt for the panel.
+const barHeight = 20;
+const bulbSize = 28;
 // The bulb is taller than the bar and shares its center line.
 const bulbDrop = (bulbSize - barHeight) / 2;
 const s = StyleSheet.create({
   panel: {backgroundColor: c.panel, borderRadius: layout.radius},
   stats: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, paddingHorizontal: 13, paddingVertical: 12},
   stat: {flexGrow: 1, flexBasis: '28%', gap: 3},
-  scales: {paddingHorizontal: 10, paddingVertical: 11, gap: 10},
-  heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 6},
-  status: {...type.small, color: c.body},
+  scales: {paddingHorizontal: 10, paddingVertical: 9, gap: 7},
+  heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 6, rowGap: 2},
+  status: {...type.small, letterSpacing: -0.2, color: c.body},
   value: {fontSize: 15, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
-  next: {...type.small, color: c.gold, fontWeight: '600'},
-  track: {flexDirection: 'row', paddingTop: 28, paddingBottom: bulbDrop},
+  next: {...type.small, letterSpacing: -0.2, color: c.gold, fontWeight: '600'},
+  track: {flexDirection: 'row', paddingTop: 23},
+  bulbRoom: {paddingBottom: bulbDrop},
   cell: {flex: 1, height: barHeight},
-  lastCell: {minWidth: 20},
-  currentCell: {minWidth: 27},
-  bulbCell: {flex: 0, flexBasis: bulbSize, width: bulbSize},
+  lastCell: {flex: 0, width: 20},
+  currentCell: {flex: 0, width: 27},
+  bulbCell: {flex: 0, width: bulbSize},
   front: {zIndex: 1},
   top: {zIndex: 2},
   bar: {...StyleSheet.absoluteFill, borderRightWidth: 1, borderColor: c.panel},
@@ -134,12 +142,13 @@ const s = StyleSheet.create({
   number: {fontSize: 10, lineHeight: 13, fontWeight: '700', letterSpacing: -0.3, color: c.white, fontVariant: ['tabular-nums']},
   tokenArea: {position: 'absolute', bottom: barHeight, left: -20, right: -20, alignItems: 'center'},
   token: {
-    height: 20, minWidth: 20, paddingHorizontal: 1, borderRadius: 4, borderWidth: 1.5, borderColor: c.muted,
+    height: 19, minWidth: 20, paddingHorizontal: 1, borderRadius: 4, borderWidth: 1.5, borderColor: c.muted,
     backgroundColor: '#5a3322', alignItems: 'center', justifyContent: 'center',
   },
-  stem: {width: 1, height: 5, backgroundColor: c.muted},
-  dim: {opacity: 0.5},
-  oceans: {flexDirection: 'row', gap: 6, marginTop: 6},
-  ocean: {flex: 1, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: '#1c79b8', alignItems: 'center', justifyContent: 'center'},
+  stem: {width: 1, height: 3, backgroundColor: c.muted},
+  dim: {opacity: 0.7},
+  // Wraps below the heading when the places would get too small.
+  oceans: {flexDirection: 'row', gap: 4, flexGrow: 1, flexBasis: 212, marginVertical: 1},
+  ocean: {flex: 1, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: '#1c79b8', alignItems: 'center', justifyContent: 'center'},
   placed: {backgroundColor: '#1c79b8'},
 });

@@ -42,9 +42,9 @@ const inSteps = (count: number) => 'in ' + count + (count === 1 ? ' step' : ' st
 
 // Everything the Mars tab prints about the global parameters. Steps and rewards
 // come from the server. Without all three tracks there are no scales to draw.
-export function globalScales(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'oceans' | 'globalTracks'>) {
+export function globalScales(game: Pick<Game, 'phase' | 'temperature' | 'oxygenLevel' | 'oceans' | 'globalTracks'>) {
   const tracks = game.globalTracks;
-  if (!tracks || !parameters.every(key => tracks[key]?.steps?.length && Array.isArray(tracks[key].bonuses))) return;
+  if (!tracks || !parameters.every(key => Array.isArray(tracks[key]?.steps) && tracks[key].steps.length && Array.isArray(tracks[key].bonuses))) return;
   const values = {temperature: game.temperature, oxygen: game.oxygenLevel, oceans: game.oceans};
   const stepsLeft = (key: typeof parameters[number]) => tracks[key].steps.filter(step => step > values[key]).length;
   return parameters.map(key => {
@@ -54,9 +54,11 @@ export function globalScales(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'o
     const left = stepsLeft(key);
     const oceans = key === 'oceans';
     const rewards = bonuses.filter(b => steps.includes(b.value)).map(({value: step, bonus}) => {
-      const blocked = (bonus === 'ocean' && !stepsLeft('oceans')) || (bonus === 'temperature' && !stepsLeft('temperature'));
-      const state = step <= value ? 'reached' as const : blocked ? 'unavailable' as const : 'ahead' as const;
       const distance = steps.filter(other => other > value && other <= step).length;
+      // World Government raises one step in the solar phase, and only these two bonuses still apply.
+      const blocked = bonus === 'ocean' ? !stepsLeft('oceans') : bonus === 'temperature' ? !stepsLeft('temperature')
+        : game.phase === 'solar' && distance === 1;
+      const state = step <= value ? 'reached' as const : blocked ? 'unavailable' as const : 'ahead' as const;
       return {step, bonus, state, distance, name: rewardNames.get(bonus) ?? 'Reward'};
     });
     const next = rewards.filter(r => r.state === 'ahead').sort((a, b) => a.distance - b.distance)[0];
@@ -64,10 +66,10 @@ export function globalScales(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'o
     // An ocean place stands for the ocean that fills it, so zero has none.
     const cells = (oceans ? steps.slice(1) : steps).map((step, i) => {
       const current = !oceans && step === value;
-      const reward = rewards.find(r => r.step === step);
+      const reward = rewards.find(r => r.step === step && r.state === 'ahead') ?? rewards.find(r => r.step === step);
       const end = step === steps[0] || step === max;
       // A number can be wider than its cell, except at the ends. Keep it clear of the current step's outline.
-      const beside = position >= 0 && Math.abs(i - position) === 1;
+      const beside = Math.abs(i - position) === 1;
       const number = !oceans && (current || end || (reward && !beside))
         ? key === 'temperature' ? signed(step) : String(step) : undefined;
       return {step, taken: step <= value, current, number, reward};

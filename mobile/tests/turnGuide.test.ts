@@ -49,8 +49,8 @@ const tharsis: Tracks = {
   oceans: {steps: list(0, engine.MAX_OCEAN_TILES), bonuses: []},
 };
 type Scale = NonNullable<ReturnType<typeof globalScales>>[number];
-function scales(temperature: number, oxygenLevel: number, oceans: number, globalTracks = tharsis) {
-  const result = globalScales({temperature, oxygenLevel, oceans, globalTracks});
+function scales(temperature: number, oxygenLevel: number, oceans: number, globalTracks = tharsis, phase = 'action') {
+  const result = globalScales({phase, temperature, oxygenLevel, oceans, globalTracks});
   assert.ok(result);
   const [t, o, w] = result;
   assert.ok(t && o && w && result.length === 3);
@@ -92,11 +92,13 @@ test('scales depend only on the game passed in', () => {
 });
 
 test('no scales are drawn unless the server sends all three', () => {
-  const game = {temperature: -8, oxygenLevel: 5, oceans: 4};
+  const game = {phase: 'action', temperature: -8, oxygenLevel: 5, oceans: 4};
   const {temperature, oxygen, oceans} = tharsis;
   assert.equal(globalScales(game), undefined);
-  for (const globalTracks of [null, [], {}, {temperature, oxygen}, {temperature, oxygen, oceans: {steps: [], bonuses: []}},
-    {temperature, oxygen, oceans: {steps: oceans.steps}}, {temperature, oxygen: {bonuses: []}, oceans}]) {
+  for (const globalTracks of [null, [], {}, {oxygen, oceans}, {temperature, oceans}, {temperature, oxygen},
+    {temperature, oxygen, oceans: {steps: [], bonuses: []}}, {temperature, oxygen, oceans: {steps: oceans.steps}},
+    {temperature, oxygen, oceans: {steps: [0], bonuses: {}}}, {temperature, oxygen, oceans: {steps: '09', bonuses: []}},
+    {temperature, oxygen: {bonuses: []}, oceans}]) {
     assert.equal(globalScales({...game, globalTracks: globalTracks as unknown as Tracks}), undefined, JSON.stringify(globalTracks));
   }
 });
@@ -147,6 +149,27 @@ test('rewards that cannot pay out are unavailable and never named as next', () =
   assert.deepEqual([states(o), o.next], [['unavailable'], undefined]);
   assert.equal(scales(6, 5, 4)[1].next, '+2°C in 3 steps');
   assert.equal(scales(-6, 5, 8)[0].next, 'Ocean in 3 steps');
+  // Full oceans or a maximum temperature block only the reward that needs them.
+  assert.equal(scales(-30, 0, 9)[0].next, 'Heat production in 3 steps');
+  assert.equal(scales(8, 5, 4, {...tharsis, oxygen: {...tharsis.oxygen, bonuses: [{value: 7, bonus: 'drawcard'}]}})[1].next,
+    'Reward in 2 steps');
+});
+
+test('a World Government raise earns no heat production, and still earns an ocean or temperature', () => {
+  const solar = (temperature: number, oxygen: number) => scales(temperature, oxygen, 0, tharsis, 'solar');
+  const [t] = solar(-26, 0);
+  assert.deepEqual([states(t), t.next], [['unavailable', 'ahead', 'ahead'], 'Heat production in 3 steps']);
+  assert.ok(t.label.includes('Heat production at -24, unavailable.'));
+  // It raises one step, so later rewards stay open.
+  assert.equal(solar(-28, 0)[0].next, 'Heat production in 2 steps');
+  assert.deepEqual(solar(-2, 7).map(scale => scale.next), ['Ocean in 1 step', '+2°C in 1 step', undefined]);
+});
+
+test('the nearest reward is named whatever order or cell the server lists it in', () => {
+  const {steps, bonuses} = tharsis.temperature;
+  assert.equal(scales(-30, 0, 0, {...tharsis, temperature: {steps, bonuses: bonuses.toReversed()}})[0].next, 'Heat production in 3 steps');
+  const [shared] = scales(-8, 0, 9, {...tharsis, temperature: {steps, bonuses: [{value: 0, bonus: 'ocean'}, {value: 0, bonus: 'plant'}]}});
+  assert.deepEqual([shared.next, shared.cells.find(cell => cell.step === 0)?.reward?.bonus], ['Reward in 4 steps', 'plant']);
 });
 
 test('each scale names only its own reward when the oxygen reward would earn the next one', () => {
@@ -187,6 +210,7 @@ test('unknown rewards and unlisted values never break a scale', () => {
   assert.deepEqual([between.status, between.next, taken(between), between.cells.some(cell => cell.current)],
     ['8 steps left', 'Ocean in 4 steps', 12, false]);
   assert.deepEqual([scales(10, 0, 0)[0].status, scales(-40, 0, 0)[0].status], ['Complete', '20 steps left']);
+  for (const outside of [10, -40]) assert.ok(!scales(outside, 0, 0)[0].cells.some(cell => cell.current), String(outside));
 });
 
 test('a longer map uses its own values and maximums', () => {
@@ -198,6 +222,8 @@ test('a longer map uses its own values and maximums', () => {
   });
   assert.deepEqual([t.cells.length, o.cells.length, w.cells.length], [23, 19, 11]);
   assert.deepEqual([t.next, o.next, w.value], ['Reward in 4 steps', undefined, '0 / 11']);
+  assert.deepEqual([t.status, t.cells.at(-1)?.number], ['17 steps left', '+14']);
+  assert.ok(t.label.startsWith('Temperature -20 of 14 degrees'));
 });
 
 test('priority groups never change the wire index, prior draft or nested prompt order', () => {
