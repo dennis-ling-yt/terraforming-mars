@@ -32,6 +32,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
       deployments: read
     env:
       STEP: ${{ inputs.operation || 'auto' }}
@@ -51,7 +52,8 @@ jobs:
       - name: Check release tooling against the reviewed workflow
         run: |
           sha256sum --check <<'HASHES'
-          ea86820a8014cdeb6685972f7fdd2bd70642db178c4ccd608072997eb32b396a  .github/terraformars/ota-friends.mjs
+          579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
+          425dc8bfda123c2e3686afce9343b799e2c85c89b6b1357f2cade7b714b2ccda  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
           4ed670a4bc088bbbe6a80537c2be36bf9ece65cc9b53f68fadbb9617558bca4d  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
@@ -89,20 +91,22 @@ jobs:
   publish:
     name: Approve ${{ needs.prepare.outputs.audience }}
     needs: prepare
-    if: github.run_attempt == '1' && inputs.operation != 'check' && needs.prepare.outputs.audience != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
+      (inputs.operation == 'publish' || inputs.operation == 'rollback') && needs.prepare.outputs.audience != ''
     environment: terraformars-ota
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       id-token: write
-    steps:
+    steps: &release_steps
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.prepare.outputs.filehash != ''
         with:
           name: friends-${{ github.run_id }}
           path: ${{ runner.temp }}/reviewed
       # No checkout or execution of the exported code in this job.
-      - name: Submit this run's reviewed bytes or the previous release
+      - name: Submit the verified package or restore the previous release
         env:
           AUDIENCE: ${{ needs.prepare.outputs.audience }}
           FILE_HASH: ${{ needs.prepare.outputs.filehash }}
@@ -136,3 +140,16 @@ jobs:
           if (receipt.packageDigest !== digest || receipt.revision !== Number(revision)+1) throw Error('Check ledger');
           console.log('Confirmed Friends revision', receipt.revision, digest);
           JS
+
+  automatic:
+    name: Auto ${{ github.event.workflow_run.id }} ${{ needs.prepare.outputs.audience }}
+    needs: prepare
+    if: >-
+      github.event_name == 'workflow_run' && github.run_attempt == '1' &&
+      needs.prepare.outputs.filehash != '' &&
+      startsWith(needs.prepare.outputs.audience, 'terraformars:terraformars-ota:promote:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps: *release_steps

@@ -67,17 +67,39 @@ export function pack(dir, info) {
   return {body,digest};
 }
 
+// Only a merged PR for this exact SHA can authorize an automatic release.
+// The PR list omits merged_by, so confirm the full PR separately.
+export async function trustedMerge(head, proof, trigger, read) {
+  const run=trigger.workflow_run;
+  const repo=1504671740;
+  const maintainers=new Map([[111656202,'dennis-ling-yt'],[4529199,'heyitaki']]);
+  check(isCommit(head) && run?.workflow_id===464355607 && run.event==='push' &&
+    run.head_branch==='main' && run.head_sha===head && run.conclusion==='success' &&
+    run.repository?.id===repo && run.head_repository?.id===repo && run.run_attempt===1 &&
+    Number.isSafeInteger(run.id) && run.id>0 && proof===run.id+'-1', 'Expected the validated main push');
+  const matches=(await read('/commits/'+head+'/pulls')).filter(pr=>
+    pr.merge_commit_sha===head && pr.merged_at && pr.base?.ref==='main' && pr.base.repo?.id===repo);
+  check(matches.length===1 && Number.isSafeInteger(matches[0].number) && matches[0].number>0,
+    'No unique merged PR for this commit. Automatic publishing stopped.');
+  const pr=await read('/pulls/'+matches[0].number);
+  const user=pr.merged_by;
+  check(pr.number===matches[0].number && pr.merged===true && pr.merge_commit_sha===head &&
+    pr.base?.ref==='main' && pr.base.repo?.id===repo && user && maintainers.has(user.id) &&
+    maintainers.get(user.id)===user.login && run.actor?.id===user.id && run.actor.login===user.login,
+    'Automatic publishing requires a merge by Dennis or Aki');
+  return {number:pr.number,merger:user.login};
+}
+
 async function plan() {
   const {GITHUB_SHA:head,STEP:step,RUNNER_TEMP:tmp}=process.env;
   check(git('rev-parse','HEAD').trim()===head,'Checkout changed');
   const proof=await validatedMain(head,get);
   const info=identity();
   const baseline=changed(nativeBase,head);
-  if (step==='auto' && !baseline.some(f=>f.startsWith('mobile/') && !f.endsWith('.md') &&
-      !/^mobile\/(cloudflare|tests|server)\//.test(f))) {
-    // Only for the setup merge before the new Worker exists.
-    const health = await (await request(origin+'/health')).json();
-    if (health.release==='gh-'+nativeBase) return summary('Setup only. No iOS differences from Build 7.');
+  if (step==='auto') {
+    const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+    const pr=await trustedMerge(head,proof,event,get);
+    summary('Verified PR #'+pr.number+' merged by '+pr.merger+' on protected main.');
   }
   const live=await (await request(origin+'/ios/releases')).json();
   const server=live.server?.slice(3);
@@ -85,7 +107,7 @@ async function plan() {
   const messages={
     native:'Use TestFlight. This change is outside the approved Build 7 UI files or changes native inputs.',
     server:'Worker changes remain pending. After deployment run Publish manually from current main.',
-    paused:'Automatic offers are paused after rollback. Use Publish manually after reviewing the fix.',
+    paused:'Automatic releases are paused after rollback. Use Publish manually after reviewing the fix.',
     skip:'There are no unpublished eligible UI changes.',
   };
   summary('## Friends · Build 7 · '+step);
@@ -93,7 +115,7 @@ async function plan() {
   if(messages[mode])return summary(messages[mode]);
   summary('Review the [changes since the active package](https://github.com/dennis-ling-yt/terraforming-mars/compare/'+live.active+'...'+head+').');
   if(mode==='rollback') {
-    summary('Restore the previous approved package as a newer signed revision. Automatic offers will pause.');
+    summary('Restore the previous approved package as a newer signed revision. Automatic releases will pause.');
     return propose('rollback',live,live.previous);
   }
   check(/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(live.certificate),'Invalid public certificate fingerprint');
@@ -105,7 +127,9 @@ function propose(action,live,digest) {
   check(hash(digest),'Invalid package');
   const audience=['terraformars','terraformars-ota',action,runtime,live.revision,digest,live.server.slice(3)].join(':');
   summary('**'+action+'** · revision '+live.revision+' → '+(live.revision+1)+' · SHA-256 `'+digest+'`');
-  summary('Only approve the reviewed Build 7 correction. All eligible signed-in iOS installations can receive it.');
+  summary(process.env.STEP==='auto'
+    ? 'This eligible merge will publish automatically to signed-in Build 7 players.'
+    : 'Confirm the operation and digest before approving this manual release.');
   output('audience',audience);
 }
 
