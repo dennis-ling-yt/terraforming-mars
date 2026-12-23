@@ -61,6 +61,9 @@ test('offer alerts for a joined active beta game, never for an invitation, finis
     reminder: 12, sleep: true,
   };
   assert.equal(canOfferAlerts(home), true);
+  const solo = {...game, solo: true};
+  assert.equal(canOfferAlerts({...home, games: [solo]}), false);
+  assert.equal(canOfferAlerts({...home, games: [solo, game]}), true);
   for (const patch of [
     {games: []}, {games:[{...game, joined:false}]}, {games:[{...game, offline:true}]},
     {games:[{...game, phase:'end'}]}, {enabled:true}, {pushAvailable:false}, {beta:false},

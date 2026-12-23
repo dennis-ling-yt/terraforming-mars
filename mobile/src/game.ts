@@ -197,6 +197,7 @@ export type Game = {
 };
 export type ActivityEntry = {text: string; timestamp: number; private: boolean};
 export type PlayerView = {
+  computerStatus?: 'playing' | 'paused';
   marker?: string;
   invitedNames?: string[];
   recap?: {sinceMove: boolean; entries: ActivityEntry[]};

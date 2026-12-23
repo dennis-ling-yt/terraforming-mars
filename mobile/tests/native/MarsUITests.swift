@@ -166,6 +166,7 @@ final class MarsUITests: XCTestCase {
         tap("lobby.create")
         tap("field.Game name")
         enter(title + "\n", into: control("field.Game name"))
+        tap("table.friend")
         tap("field.Friend 1")
         enter("luna\n", into: control("field.Friend 1"))
         tap("table.invite")
@@ -597,6 +598,33 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(find(tag).isSelected)
         XCTAssertEqual(find("Search Hand by name").value as? String, "a")
     }
+
+    #if targetEnvironment(simulator)
+    // Run on a fresh simulator against the isolated local pilot.
+    func testComputers() {
+        app.launch()
+        if !control("lobby.create").waitForExistence(timeout: 2) {
+            if control("Create a new account").exists { tap("Create a new account") }
+            authenticate("qa" + UUID().uuidString.prefix(8).lowercased())
+        }
+        tap("lobby.create")
+        tap("field.Game name")
+        enter("Sunday crew\n", into: control("field.Game name"))
+        tap("table.computer")
+        tap("Atlas · Hard")
+        tap("table.computer")
+        tap("Vega · Easy")
+        capture("Computer difficulty")
+        app.swipeUp()
+        tap("table.invite")
+        let game = find("lobby.open")
+        XCTAssertTrue(game.label.contains("Atlas · Hard CPU"))
+        XCTAssertTrue(game.label.contains("Vega · Easy CPU"))
+        game.tap()
+        find("Choose a corporation")
+        capture("Computer game opening")
+    }
+    #endif
 
     func testDirectorsHost() throws { try directors(0) }
     func testDirectorsGuest() throws { try directors(1) }

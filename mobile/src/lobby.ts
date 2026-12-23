@@ -50,7 +50,7 @@ export function pendingPlayers(game: Table, name: string) {
 
 export function canOfferAlerts(home: Home) {
   return home.beta && home.pushAvailable && !home.enabled &&
-    home.games.some(g => g.joined && !g.offline && g.phase !== 'end');
+    home.games.some(g => g.joined && !g.solo && !g.offline && g.phase !== 'end');
 }
 
 export function attemptedMove(view: PlayerView, title: string) {

@@ -18,10 +18,11 @@ const key = beta
 
 export {normalizeInvite} from './invite.ts';
 export type Table = {
+  solo?: boolean;
   id: string;
   title: string;
   host: string;
-  names: {name: string; joined: number}[];
+  names: {name: string; joined: number; computer?: import('./computers').Difficulty}[];
   turn?: boolean;
   joined: boolean;
   muted: boolean;
@@ -40,6 +41,7 @@ export type Home = {
   marker?: string;
   name: string;
   games: Table[];
+  supportsComputers?: boolean;
   pilot?: boolean;
   beta?: boolean;
   simulatedAlerts?: SimulatedAlert[];

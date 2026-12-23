@@ -19,7 +19,7 @@ permissions: {}
 
 jobs:
   prepare:
-    name: Prepare Build 7
+    name: Prepare compatible iOS update
     if: >-
       github.repository == 'dennis-ling-yt/terraforming-mars' && github.ref == 'refs/heads/main' &&
       github.run_attempt == '1' &&
@@ -53,7 +53,7 @@ jobs:
         run: |
           sha256sum --check <<'HASHES'
           579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
-          425dc8bfda123c2e3686afce9343b799e2c85c89b6b1357f2cade7b714b2ccda  .github/terraformars/ota-friends.mjs
+          723d293e4a1a907c15f3c69d385c60c1c9a913ef35b18be6b92c5128fdb7c125  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
           4ed670a4bc088bbbe6a80537c2be36bf9ece65cc9b53f68fadbb9617558bca4d  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
@@ -115,9 +115,9 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {createHash} from 'node:crypto';
           const audience = process.env.AUDIENCE;
-          const match = /^terraformars:terraformars-ota:(promote|rollback):terraformars-ios-7:(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
+          const match = /^terraformars:terraformars-ota:(promote|rollback):(terraformars-ios-[78]):(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
           if (!match) throw Error('Invalid operation');
-          const [,action,revision,digest,server] = match;
+          const [,action,runtime,revision,digest,server] = match;
           let body;
           if (action === 'promote') {
             body = readFileSync(process.env.RUNNER_TEMP + '/reviewed/friends.bin');
@@ -133,11 +133,12 @@ jobs:
           const response = await fetch('https://mars-table-beta.dennislingyt.workers.dev/ios/releases', {
             method:'POST', redirect:'error', body,
             headers:{Authorization:'Bearer ' + value,
+              'X-Terraformars-Runtime':runtime,
               'X-Release':[process.env.GITHUB_SHA,server,action,revision,digest].join(':')},
           });
           if (response.status !== 200) throw Error('Signer returned ' + response.status + '. Check current release before retrying.');
           const receipt = await response.json();
-          if (receipt.packageDigest !== digest || receipt.revision !== Number(revision)+1) throw Error('Check ledger');
+          if (receipt.runtime !== runtime || receipt.packageDigest !== digest || receipt.revision !== Number(revision)+1) throw Error('Check ledger');
           console.log('Confirmed Friends revision', receipt.revision, digest);
           JS
 

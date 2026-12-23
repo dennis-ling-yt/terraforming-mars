@@ -192,3 +192,17 @@ export function inspect(state) {
   });
   return copy({views, log: game.gameLog});
 }
+
+// Project one seat through the same visibility boundary as a phone. Never
+// provide the policy with a Game instance or any other player's prompt.
+export function computerViews(state, indices) {
+  const game = restore(state);
+  return indices.map(index => privateModel(game.players[index]));
+}
+
+function privateModel(player) {
+  const {id, requestId, game: {spectatorId, ...board}, players, thisPlayer, ...view} =
+    Server.getPlayerModel(player);
+  const strip = ({id, discordId, ...player}) => player;
+  return copy({...view, game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)});
+}
