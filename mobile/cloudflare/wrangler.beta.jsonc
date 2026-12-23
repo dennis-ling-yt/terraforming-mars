@@ -20,6 +20,7 @@
     "MARS_APNS_ENVIRONMENT": "development",
     "MARS_APNS_BUNDLE_ID": "com.dennisling.marstable"
   },
+  "services": [{"binding": "OTA_SIGNER", "service": "terraformars-ota-signer"}],
   "durable_objects": {"bindings": [
     {"name": "DIRECTORY", "class_name": "Directory"},
     {"name": "TABLE", "class_name": "Table"}

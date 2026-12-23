@@ -56,7 +56,11 @@ export function inspectExport(dir, commit, build) {
 
 export async function evidence(env, get) {
   dispatch(env);
-  const sha = env.GITHUB_SHA;
+  return validatedMain(env.GITHUB_SHA, get);
+}
+
+export async function validatedMain(sha, get) {
+  check(isCommit(sha), 'Expected a commit');
   const path = '/environments/' + group;
   policy(await get(path), await get(path + '/deployment-branch-policies'));
   const runs = await get('/actions/workflows/terraformars.yml/runs?event=push&branch=main&head_sha=' + sha);

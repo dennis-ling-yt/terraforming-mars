@@ -18,7 +18,16 @@ export async function download(request, env) {
       const asset = await env.MARS_UPDATES.get(key, 'stream');
       return asset ? new Response(asset, {headers}) : empty(404);
     }
-    const result = await env.MARS_UPDATES.get(key, 'json');
+    let result;
+    if (env.OTA_SIGNER) {
+      // The private ledger selects the current manifest atomically. KV only stores immutable files.
+      const response = await env.OTA_SIGNER.fetch('https://signer.internal/current/' + runtime);
+      if (response.status === 204) return empty(204);
+      if (response.status !== 200) return empty(503);
+      result = await response.json();
+    } else {
+      result = await env.MARS_UPDATES.get(key, 'json');
+    }
     if (!result) return empty(204);
     const manifest = JSON.parse(result.manifest);
     if (manifest.runtimeVersion !== runtime) return empty(503);
@@ -46,6 +55,29 @@ export async function download(request, env) {
       '', JSON.stringify({assetRequestHeaders}),
       '--' + boundary + '--', '',
     ].join('\r\n'), {headers});
+  } catch {
+    return empty(503);
+  }
+}
+
+// Only the private signer can validate GitHub approvals or select a package.
+// No caller-controlled URL, body, cookies, or game credentials go to that service.
+export async function pilot(request, env) {
+  const headers = {'Cache-Control': 'no-store'};
+  const empty = status => new Response(null, {status, headers});
+  const {pathname, search} = new URL(request.url);
+  const plan = pathname === '/ios/plan' && request.method === 'GET';
+  const publish = pathname === '/ios/publish' && request.method === 'POST';
+  if (!env.OTA_SIGNER || !env.MARS_UPDATES || env.MARS_LOCAL || !env.MARS_UPDATE_USERS ||
+      request.headers.has('origin') || search || request.body || !(plan || publish)) return empty(404);
+  const proof = request.headers.get('authorization') ?? '';
+  if (publish && (proof.length > 16384 || !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(proof))) return empty(401);
+  try {
+    const result = plan ? await env.OTA_SIGNER.fetch('https://signer.internal/plan') :
+      await env.OTA_SIGNER.fetch('https://signer.internal/pilot', {method: 'POST', headers: {Authorization: proof}});
+    if (result.status !== 200) return empty(result.status);
+    const {revision, packageDigest, main} = await result.json();
+    return Response.json({revision, packageDigest, main}, {headers});
   } catch {
     return empty(503);
   }
