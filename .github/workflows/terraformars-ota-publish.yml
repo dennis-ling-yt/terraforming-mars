@@ -1,0 +1,75 @@
+name: Terraformars iOS pilot
+run-name: Build 7 · ${{ inputs.operation }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Check only, send the pilot heading, or restore the original heading'
+        required: true
+        type: choice
+        default: check
+        options: [check, pilot, restore]
+
+permissions: {}
+
+jobs:
+  prepare:
+    name: Verify pinned Build 7 package
+    if: github.repository == 'dennis-ling-yt/terraforming-mars' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      audience: ${{ steps.plan.outputs.audience }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP: ${{ inputs.operation }}
+        run: node .github/terraformars/ota-pilot.mjs
+
+  publish:
+    name: Approve ${{ needs.prepare.outputs.audience }}
+    needs: prepare
+    if: github.run_attempt == '1' && inputs.operation != 'check' && needs.prepare.outputs.audience != ''
+    environment: terraformars-ota
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      # No checkout, repository code, third-party actions or long-lived credential in this job.
+      - name: Present the reviewed operation to the private signer
+        env:
+          AUDIENCE: ${{ needs.prepare.outputs.audience }}
+        run: |
+          node --input-type=module <<'JS'
+          const audience = process.env.AUDIENCE;
+          const match = /^terraformars:terraformars-ota:pilot:terraformars-ios-7:([01]):([a-f0-9]{64})$/.exec(audience);
+          if (!match) throw Error('Invalid operation');
+          const endpoint = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          endpoint.searchParams.set('audience', audience);
+          const identity = await fetch(endpoint, {redirect: 'error',
+            headers: {Authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+          if (!identity.ok) throw Error('Could not obtain GitHub identity');
+          const {value} = await identity.json();
+          if (!value) throw Error('Missing GitHub identity');
+          const response = await fetch('https://mars-table-beta.dennislingyt.workers.dev/ios/publish', {
+            method: 'POST', redirect: 'error', headers: {Authorization: 'Bearer ' + value},
+          });
+          if (response.status !== 200) throw Error('Signer returned ' + response.status + '. Check current state before retrying.');
+          const receipt = await response.json();
+          if (receipt.packageDigest !== match[2] || receipt.revision !== Number(match[1]) + 1) throw Error('Check ledger');
+          console.log('Confirmed pilot revision', receipt.revision, receipt.packageDigest);
+          JS
