@@ -34,3 +34,7 @@ export function deliveryFailure(id, kind, result, attempts, limit) {
 export function alarmFailure(id) {
   report('alarm_failed', id);
 }
+
+export function computerPaused(id, prompt, version) {
+  report('computer_turn_paused', id, {prompt, version});
+}

@@ -1,3 +1,4 @@
+import {computerNames, difficulties, type Difficulty} from './computers';
 import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
 import {
   AppState,
@@ -264,17 +265,24 @@ async function createTable(
   home: Home,
   title: string,
   friends: string[],
+  computers: Difficulty[],
   draft: boolean,
   showVP: 'all' | 'yours',
   send: (body: object) => Promise<unknown>,
 ) {
+  if (computers.length && !home.supportsComputers) {
+    throw new Error('This server does not support computers yet. Refresh your games and try again.');
+  }
   // Omit the default to preserve retries from builds created before the VP toggle.
   const body = {
     title: title.trim(), friends: friends.map((n) => n.trim().toLowerCase()), draft,
+    ...(computers.length ? {computers} : {}),
     ...(showVP === 'all' ? {showVP} : {}),
   };
   const visible = home.games.filter((g) => g.host === home.name && g.title === body.title &&
-    g.names.length === friends.length + 1 && body.friends.every((n, i) => g.names[i + 1].name === n));
+    g.names.length === friends.length + computers.length + 1 &&
+    body.friends.every((n, i) => g.names[i + 1].name === n) &&
+    computers.every((level, i) => g.names[friends.length + i + 1].computer === level));
   const account = uuid.v5(JSON.stringify([process.env.EXPO_PUBLIC_TABLE_URL, home.name]), uuid.namespace.url);
   const key = 'mars.table.create.v1.' + account;
   const form = uuid.v5(JSON.stringify([body, visible.map((g) => g.id).sort()]), account);
@@ -297,15 +305,19 @@ function Create({
 }: {
   name: string;
   busy: boolean;
-  onCreate: (title: string, friends: string[], draft: boolean, showVP: 'all' | 'yours') => void;
+  onCreate: (title: string, friends: string[], computers: Difficulty[], draft: boolean, showVP: 'all' | 'yours') => void;
 }) {
   const [title, setTitle] = useState(''),
-    [friends, setFriends] = useState(['']),
+    [friends, setFriends] = useState<string[]>([]),
+    [computers, setComputers] = useState<Difficulty[]>([]),
     [draft, setDraft] = useState(false);
   const [editingFriend, setEditingFriend] = useState<number>();
   const [publicVP, setPublicVP] = useState(false);
   const [example, setExample] = useState(false);
   const seats = friendFields(friends, name);
+  const count = friends.length + computers.length + 1;
+  const {width, fontScale} = useWindowDimensions();
+  const stackButtons = width / fontScale < 420;
   return (
     <>
       <Text style={s.title}>Set up your game</Text>
@@ -318,7 +330,7 @@ function Create({
         autoCapitalize="sentences"
       />
       <View style={s.panel}>
-        <Text style={s.label}>Players · {friends.length + 1} of 5</Text>
+        <Text style={s.label}>Players · {count} of 5</Text>
         <Text style={s.text}>@{name} · Host, first player</Text>
         {friends.map((n, i) => (
           <View key={i} style={[s.row, {alignItems: 'flex-end'}]}>
@@ -339,7 +351,7 @@ function Create({
                 >{seats[i].issue}</Text>
               )}
             </View>
-            {friends.length > 1 && (
+            {friends.length > 0 && (
               <Tool
                 icon="remove"
                 label={'Remove friend ' + (i + 1)}
@@ -348,13 +360,39 @@ function Create({
             )}
           </View>
         ))}
-        {friends.length < 4 && (
-          <Button
-            soft
-            label="Add player"
-            icon="person-add-outline"
-            onPress={() => setFriends([...friends, ''])}
-          />
+        {computers.map((level, i) => (
+          <View key={i} style={{gap: 4}}>
+            <View style={s.row}>
+              <Ionicons name="hardware-chip-outline" size={20} color={c.mint} />
+              <Text style={[s.head, {flex: 1}]}>{computerNames[i]} · Computer</Text>
+              <Tool icon="remove" label={'Remove ' + computerNames[i]} disabled={busy}
+                onPress={() => setComputers(computers.filter((_, j) => i !== j))} />
+            </View>
+            <View style={[s.row, {flexWrap: 'wrap'}]}>
+              {(Object.keys(difficulties) as Difficulty[]).map(key => (
+                <Pressable key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
+                  accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
+                  accessibilityState={{checked: key === level, disabled: busy}}
+                  onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}
+                  style={{flexGrow: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+                    borderRadius: 12, paddingHorizontal: 10, backgroundColor: key === level ? c.primary : c.line}}>
+                  <Text style={[s.text, {color: c.white}]}>{difficulties[key]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
+        {count < 5 && (
+          <View style={{gap: 8, flexDirection: stackButtons ? 'column' : 'row'}}>
+            <View style={!stackButtons && {flex: 1}}>
+              <Button soft testID="table.friend" label="Add friend" icon="person-add-outline" disabled={busy}
+                onPress={() => setFriends([...friends, ''])} />
+            </View>
+            <View style={!stackButtons && {flex: 1}}>
+              <Button soft testID="table.computer" label="Add computer" icon="hardware-chip-outline" disabled={busy}
+                onPress={() => setComputers([...computers, 'normal'])} />
+            </View>
+          </View>
         )}
       </View>
       <View style={s.panel}>
@@ -393,14 +431,14 @@ function Create({
         />
       </View>
       <Text style={s.muted}>
-        {friends.length + 1} players · Draft {draft ? 'on' : 'off'} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
+        {count} {count === 1 ? "player" : "players"} · Draft {draft ? 'on' : 'off'} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
       </Text>
       <Button
         testID="table.invite"
-        label="Create and invite"
+        label={friends.length ? "Create and invite" : "Start game"}
         icon="people-outline"
-        disabled={busy || !title.trim() || seats.some(seat => !!seat.issue)}
-        onPress={() => onCreate(title, seats.map(seat => seat.name), draft, publicVP ? 'all' : 'yours')}
+        disabled={busy || !title.trim() || count < 2 || seats.some(seat => !!seat.issue)}
+        onPress={() => onCreate(title, seats.map(seat => seat.name), computers, draft, publicVP ? 'all' : 'yours')}
       />
     </>
   );
@@ -960,7 +998,7 @@ function AppContent() {
           onChange={(v) => preferences(home.reminder, v)}
         />
         {home.games
-          .filter((g) => g.joined)
+          .filter((g) => g.joined && !g.solo)
           .map((g) => (
             <Toggle
               key={g.id}
@@ -1083,7 +1121,19 @@ function AppContent() {
           <Play
             key={game.id + ':' + decisionKey(view)}
             covered={gameMenu || history}
-            notice={messages}
+            notice={<>
+              {messages}
+              {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
+              {view.computerStatus === 'paused' && (
+                <View style={s.panel}>
+                  <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
+                  <Button label="Retry computer turn" soft disabled={busy} onPress={() => run(async () => {
+                    const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
+                    showView(game.id, next);
+                  })} />
+                </View>
+              )}
+            </>}
             attemptedAction={unconfirmed}
             onBack={back}
             onRefresh={refresh}
@@ -1156,9 +1206,9 @@ function AppContent() {
               <Create
                 name={home.name}
                 busy={busy}
-                onCreate={(title, friends, draft, showVP) =>
+                onCreate={(title, friends, computers, draft, showVP) =>
                   run(async () => {
-                    await createTable(home, title, friends, draft, showVP, (body) => api('/create', body));
+                    await createTable(home, title, friends, computers, draft, showVP, (body) => api('/create', body));
                     setScreen('home');
                     await reload();
                   })

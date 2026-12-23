@@ -1,3 +1,4 @@
+import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
 import {create, play, inspect, recapFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
@@ -5,23 +6,27 @@ import {activityEntry} from '../server/log.mjs';
 import {needsAction} from '../server/turns.mjs';
 import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
-import {alarmFailure, checkProgress} from './monitor.mjs';
+import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
 
-function changeMarker(revision, seats) {
-  return revision + ':' + seats.filter(seat => seat.joined).length;
+function changeMarker(revision, seats, status) {
+  return revision + ':' + seats.filter(seat => seat.joined).length + (status ? ':' + status : '');
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView({id, game, players, thisPlayer, ...rest}, log, seat, seats, revision) {
+function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, revision) {
+  const {players: seats, computerStatus} = table;
   if (rest.waitingFor && rest.waitingFor.type !== 'initialCards') {
     rest.recap = recapFor(id, players, log, seat.lastMoveLogLength);
   }
   const {spectatorId, ...board} = game;
-  const strip = ({id, discordId, ...player}) => player;
+  const strip = ({id, discordId, ...player}) => {
+    const computer = seats.find(p => p.name === player.name)?.computer;
+    return computer ? {...player, computer} : player;
+  };
   // Match the lobby's invitation status. A turn owner can differ from the
   // player answering a card, so keep the pending decision metadata private.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
-  return {...rest, marker: changeMarker(revision, seats), invitedNames,
+  return {...rest, marker: changeMarker(revision, seats, computerStatus), computerStatus, invitedNames,
     game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
 }
 
@@ -33,11 +38,18 @@ function boardSummary(table, views) {
   });
 }
 
+// Count invited humans too. Joining, signing out or muting never changes
+// whether another human is part of this game.
+function solo(table) {
+  return table.players.filter(p => !p.computer).length === 1;
+}
+
 function summary(table, seat) {
   const {id, title, players, phase, generation} = table;
   const game = {
-    id, title, host: players[0].name, joined: seat.joined, muted: seat.muted,
-    names: players.map(p => ({name: p.name, joined: Number(p.joined)})),
+    id, title, host: players[0].name, joined: seat.joined,
+    ...(solo(table) ? {solo: true, muted: true} : {muted: seat.muted}),
+    names: players.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
   };
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
   return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
@@ -58,7 +70,10 @@ export class Table extends DurableObject {
   }
 
   plan(table, actor) {
-    const seats = table.players.map(p => ({
+    // Reconcile against no recipients to discard any existing jobs, including
+    // reminders. Keep computer continuation alarms independent of alerts.
+    if (solo(table)) return reconcile(table.jobs, [], Date.now(), this.live);
+    const seats = table.players.filter(p => !p.computer).map(p => ({
       ...p.profile, name: p.name, joined: p.joined, muted: p.muted,
       requestId: p.pending, suppressInitial: p.name === actor,
     }));
@@ -83,19 +98,29 @@ export class Table extends DurableObject {
     } else {
       this.sql.exec('UPDATE game SET meta=? WHERE id=1', meta);
     }
-    if (due === null) await this.ctx.storage.deleteAlarm();
+    if (table.computerStatus === 'playing') await this.ctx.storage.setAlarm(Date.now());
+    else if (due === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(due);
+  }
+
+  async progress(table, state, actor) {
+    const next = advance(state, table.players);
+    table.computerStatus = next.status;
+    if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
+    const {views, log} = inspect(next.state);
+    boardSummary(table, views);
+    await this.persist(table, next.state, actor);
+    return {views, log, revision: next.state.revision};
   }
 
   initialize(id, title, profiles, draft, showVP = 'yours') {
     return respond(async () => {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
-      const players = profiles.map((p,i) => ({...p, joined: i === 0, muted: false, alerts: []}));
+      const players = profiles.map((p,i) => ({...p, joined: i === 0 || !!p.computer, muted: false, alerts: []}));
       const table = {id, title, players, jobs: []};
       const state = create(players.map(p => p.name), draft, showVP);
-      boardSummary(table, inspect(state).views);
       // The host is already in the app. Only schedule a reminder for this decision.
-      await this.persist(table, state, this.live ? players[0].name : undefined);
+      await this.progress(table, state, this.live ? players[0].name : undefined);
       return {};
     });
   }
@@ -107,6 +132,13 @@ export class Table extends DurableObject {
 
   async alarm() {
     const table = this.metadata();
+    if (table.computerStatus === 'playing') {
+      const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
+      await this.progress(table, state);
+      // persist reschedules the next batch or the earliest human alert.
+      await this.env.DIRECTORY.getByName('friends').computerChanged(table.id);
+      return;
+    }
     if (!this.live) return this.persist(table);
     // Keep a recovery alarm in storage while the provider request is in flight.
     // Never write a pre-await snapshot back over a move or settings change.
@@ -141,7 +173,7 @@ export class Table extends DurableObject {
       const table = this.metadata();
       const index = table.players.findIndex(p => p.name === name);
       const seat = table.players[index];
-      check(seat, 'Table unavailable.', 404);
+      check(seat && !seat.computer, 'Table unavailable.', 404);
       const updated = profile && profile.version > seat.profile.version;
       if (updated) seat.profile = profile;
       if (path === '/summary') {
@@ -157,30 +189,35 @@ export class Table extends DurableObject {
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {
         const {revision} = this.sql.exec("SELECT json_extract(state, '$.revision') AS revision FROM game WHERE id=1").one();
-        return {changed: body.marker !== changeMarker(revision, table.players)};
+        return {changed: body.marker !== changeMarker(revision, table.players, table.computerStatus)};
       }
       if (path === '/mute') {
         check(typeof body.muted === 'boolean', 'Choose a mute setting.');
-        seat.muted = body.muted;
+        seat.muted = solo(table) || body.muted;
         await this.persist(table);
         return {};
       }
       const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
-      if (path === '/move') {
-        check(state.requestIds[index] && state.requestIds[index] === body.requestId,
+      if (path === '/move' || path === '/retry-computer') {
+        let next = state;
+        if (path === '/move') {
+          check(state.requestIds[index] && state.requestIds[index] === body.requestId,
+            'This turn has changed. Refresh to continue.', 409);
+          next = play(state, index, body.action);
+          // Keep computer actions in the existing recap, including after a lost response.
+          seat.lastMoveLogLength = next.saved.gameLog.length + next.tail.reduce((n, event) => n + event.times.length, 0);
+        } else {
+          check(table.computerStatus === 'paused' &&
+            body.marker === changeMarker(state.revision, table.players, table.computerStatus),
           'This turn has changed. Refresh to continue.', 409);
-        const next = play(state, index, body.action);
-        const {views, log} = inspect(next);
-        // Commit the acting seat's cursor with the move, even if its reply is lost.
-        seat.lastMoveLogLength = log.length;
-        boardSummary(table, views);
-        await this.persist(table, next, name);
-        return publicView(views[index], log, seat, table.players, next.revision);
+        }
+        const {views, log, revision} = await this.progress(table, next, name);
+        return publicView(views[index], log, seat, table, revision);
       }
       const {views, log} = inspect(state);
       const view = views[index];
       if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view, log, seat, table.players, state.revision);
+      if (path === '/view') return publicView(view, log, seat, table, state.revision);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');

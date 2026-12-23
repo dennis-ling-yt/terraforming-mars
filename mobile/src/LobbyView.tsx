@@ -79,7 +79,7 @@ export function Lobby({
             <Ionicons name="planet-outline" size={28} color={c.mint} />
             <Text style={s.head}>Your first game</Text>
             <Text style={s.muted}>
-              Invite a friend by username or share @{home.name} to join their game.
+              Play against a computer, invite a friend, or share @{home.name} to join their game.
             </Text>
           </View>
         </>

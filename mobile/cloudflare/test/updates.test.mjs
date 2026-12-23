@@ -120,3 +120,36 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   const receipt=await fetch(url,{method:'POST',headers:proof,body:'fixture'});
   assert.deepEqual(await receipt.json(),{revision:1,packageDigest:'fixture'});
 });
+
+test('signed Friends manifests and identically named assets stay scoped to Builds 7 and 8', async () => {
+  const origin = 'https://local.invalid/ios/';
+  const grant = 'a'.repeat(64);
+  const hash = 'b'.repeat(64);
+  let current;
+  const env = {
+    MARS_UPDATE_USERS:'*',
+    DIRECTORY:{getByName:()=>({canDownload: value => value === grant})},
+    MARS_UPDATES:{get:key => key},
+    OTA_SIGNER:{fetch:async url=>{
+      const runtimeVersion = current ?? url.split('/').at(-1);
+      const asset = {hash:'c'.repeat(43),key:hash,url:origin+hash};
+      return Response.json({manifest:JSON.stringify({id:runtimeVersion,runtimeVersion,launchAsset:asset,assets:[]}),
+        signature:'signed'});
+    }},
+  };
+  const get = (build, name='manifest', key=grant) => download(new Request(origin+name,{headers:{
+    'expo-platform':'ios','expo-protocol-version':'1','expo-runtime-version':'terraformars-ios-'+build,
+    'expo-extra-params':'grant="'+key+'"','x-mars-grant':key,
+  }}),env);
+  for (const build of [7,8]) {
+    const manifest=await get(build);
+    assert.equal(manifest.status,200);
+    assert.ok((await manifest.text()).includes('"runtimeVersion":"terraformars-ios-'+build+'"'));
+    assert.equal(await (await get(build,hash)).text(),'terraformars-ios-'+build+'/'+hash);
+    assert.equal((await get(build,'manifest','c'.repeat(64))).status,403);
+  }
+  current='terraformars-ios-7';
+  assert.equal((await get(8)).status,503);
+  assert.equal((await get(9)).status,404);
+  assert.equal((await get(9,hash)).status,404);
+});

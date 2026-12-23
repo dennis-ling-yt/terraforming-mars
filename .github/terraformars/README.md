@@ -14,12 +14,16 @@ Anyone trusted to merge can change release code. Review workflow and dependency 
 
 ## Friends iPhone updates
 
-**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible Build 7 corrections after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed.
+**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible UI corrections for the iOS build on main after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed.
 
 1. Check for changes since the active package, including any held work. Use TestFlight for new features and native changes. This filter checks paths and build inputs. It cannot judge the intent of a UI change.
-2. After merging, open **Actions → Terraformars iOS updates**. **Prepare Build 7** verifies the exact PR, merger and successful main validation. It compares the unpublished changes with the original build and the current package. A green run may have skipped publishing. Read the summary if the automatic job did not run.
+2. After merging, open **Actions → Terraformars iOS updates**. **Prepare compatible iOS update** verifies the exact PR, merger and successful main validation. It compares the unpublished changes with the original build and the current package. A green run may have skipped publishing. Read the summary if the automatic job did not run.
 3. Confirm the **Auto** job reports the next revision and digest. The app stages the update after sign-in and uses it on a later cold launch. Players may be on different versions until they restart.
 4. If server changes are pending, finish the normal Worker release first. If the automatic job fails or is held, check the current release and use **publish** manually if the correction is still appropriate. A rollback pauses automatic publishing until an approved manual publish.
+
+The workflow selects the build number from `mobile/app.json`. Build 7 and Build 8 each have their own native baseline, signed manifests and assets. Once main targets Build 8, Build 7 keeps its last compatible update. Install Build 8 through TestFlight to get computer players and subsequent Build 8 updates. The workflow never sends a Build 8 bundle to Build 7.
+
+For a release check, send the `X-Terraformars-Runtime` header with `terraformars-ios-8` or `terraformars-ios-7` to `/ios/releases`. Omitting the header selects Build 7 for compatibility. Verify the returned runtime before comparing revisions.
 
 ### Manual operations
 
@@ -27,15 +31,15 @@ Use **Run workflow** on main. For a manual publish or rollback, either maintaine
 
 * **check** (default) runs the eligibility checks and, when eligible, exports a package without requesting approval or publishing. Confirm the summary says the rehearsal passed.
 * **publish** prepares current main and requests approval if eligible. Start a fresh run if main changes, the server changes, the job fails or the seven-day artifact expires. Check the current revision at the game service's `/ios/releases` endpoint before retrying an interrupted request. A second attempt on the same run cannot publish.
-* **rollback** requests separate approval to reissue the immediately preceding package with a new revision. The first rollback restores the original Build 7 package. Check server compatibility with the older client first. It leaves the Worker and saved games untouched. After rollback, automatic releases pause. Merge a fix and use **publish** to resume. There is no second rollback until another promotion succeeds.
+* **rollback** requests separate approval to reissue the immediately preceding package with a new revision. The first rollback restores the original package for the selected build. Check server compatibility with the older client first. It leaves the Worker and saved games untouched. After rollback, automatic releases pause. Merge a fix and use **publish** to resume. There is no second rollback until another promotion succeeds.
 
 ### Scope and maintenance
 
-Limit approvals to compatible corrections. The Build 7 filter allows top-level screen components under `mobile/src` except App.tsx, design.ts, boardArt.ts and selected PNG art. Review the actual behavior. Use TestFlight for new features, native or dependency changes, and anything outside that boundary. Register a new runtime and baseline with the signer before enabling a new build.
+Limit approvals to compatible corrections. The compatibility filter allows top-level screen components under `mobile/src` except App.tsx, design.ts, boardArt.ts and selected PNG art. Review the actual behavior. Use TestFlight for new features, native or dependency changes, and anything outside that boundary. Register a new runtime and baseline with the signer before enabling a new build.
 
 The unsigned artifact can be visible to repository readers. Only include public app assets and public client configuration. Both publishing jobs run without a checkout. The private Worker independently checks GitHub identity, workflow bytes, validation run or manual approval, current main, package files, revision and server release. A change to the pinned workflow or tool hashes requires coordinated review and a signer update. Keep signing credentials outside GitHub.
 
-Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
+Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7 and 8 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
 
 ## Shared approval rehearsal
 

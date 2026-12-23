@@ -60,3 +60,20 @@ test('stop automatic publishing for an unknown merger, direct push or mismatched
   }
   await assert.rejects(fixture({...aki,id:33}).verify(),/Dennis or Aki/);
 });
+
+test('Build 8 uses its own pinned baseline, current revision and native fingerprint', () => {
+  const eight = {...plan, runtime:'terraformars-ios-8', nativeBase:'d'.repeat(40),
+    fingerprint:'8'.repeat(64), active:'9'.repeat(40)};
+  const client = {runtimeVersion:eight.runtime, build:'8', fingerprint:eight.fingerprint};
+  assert.equal(decide('auto',eight,client,ui,ui,[]),'build');
+  assert.equal(decide('auto',eight,client,ui,[],[]),'skip');
+  assert.equal(decide('auto',eight,client,ui,ui,['mobile/cloudflare/table.mjs']),'server');
+  assert.equal(decide('auto',eight,client,['mobile/src/App.tsx'],ui,[]),'native');
+  assert.equal(decide('auto',eight,client,ui,['mobile/app.json'],[]),'native');
+  assert.equal(decide('auto',eight,{...client,fingerprint:info.fingerprint},ui,ui,[]),'native');
+  assert.equal(decide('auto',eight,info,ui,ui,[]),'native');
+  assert.equal(decide('auto',plan,client,ui,ui,[]),'native');
+  assert.throws(()=>decide('auto',{...eight,nativeBase:undefined},client,ui,ui,[]));
+  assert.throws(()=>decide('auto',{...eight,runtime:'terraformars-ios-9'},client,ui,ui,[]));
+  assert.equal(decide('auto',{...eight,paused:true},client,ui,ui,[]),'paused');
+});

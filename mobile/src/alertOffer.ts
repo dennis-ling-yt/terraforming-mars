@@ -17,7 +17,7 @@ export function useAlertOffer(home?: Home) {
   const key = supported ? 'mars.alertOffer.' + uuid.v5(JSON.stringify([
     process.env.EXPO_PUBLIC_TABLE_URL, process.env.EXPO_PUBLIC_APNS_ENVIRONMENT, home.name,
   ]), uuid.namespace.url) : '';
-  const joined = home?.games.some(g => g.joined);
+  const joined = home?.games.some(g => g.joined && !g.solo);
   const eligible = !!(key && home && canOfferAlerts(home));
 
   function dismiss() {

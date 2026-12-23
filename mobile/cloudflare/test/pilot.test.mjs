@@ -121,3 +121,44 @@ test('concurrent independent decisions both commit, and only one duplicate commi
   const restored = await Promise.all(tokens.map(token => send(token,'view',{id})));
   assert.ok(restored.every(v => v.game.phase === 'preludes' && v.preludeCardsInHand.length === 2));
 });
+
+test('only one-human games stay silent across moves, account preference changes and restarts', async t => {
+  const stack = await startPilot();
+  t.after(stack.close);
+  const send = requests(stack.url);
+  const createUser = async name => (await send('', 'signup', {name, password:randomUUID()})).token;
+  const host = await createUser('sol');
+  const friend = await createUser('luna');
+  const alerts = async token => {
+    await send(token, 'preferences', {reminder:12, sleep:false, zone:'UTC'});
+    await send(token, 'simulation', {enabled:true, zone:'UTC'});
+  };
+  await alerts(host);
+  await alerts(friend);
+  const single = [];
+  for (let n = 1; n <= 4; n++) {
+    const {id} = await send(host, 'create', {title:'Practice ' + n, friends:[], computers:Array(n).fill('normal')});
+    single.push(id);
+    const view = await send(host, 'view', {id});
+    await send(host, 'move', opening(id, view));
+    await send(host, 'mute', {id, muted:false});
+  }
+  await alerts(host);
+  await stack.restart();
+  const solo = await send(host, 'home');
+  assert.equal(solo.enabled, true);
+  assert.equal(solo.reminder, 12);
+  assert.equal(solo.games.length, 4);
+  assert.ok(solo.games.every(g => g.solo && g.muted));
+  assert.deepEqual(solo.simulatedAlerts, []);
+  for (const computers of [[], ['hard']]) {
+    const {id} = await send(host, 'create', {title:'Friends', friends:['luna'], computers});
+    const home = await send(host, 'home');
+    const table = home.games.find(g => g.id === id);
+    assert.ok(!table.solo && !table.muted);
+    assert.ok(home.simulatedAlerts.some(a => a.table === id));
+    assert.ok(!home.simulatedAlerts.some(a => single.includes(a.table)));
+    await send(friend, 'join', {id});
+    assert.ok((await send(friend, 'home')).simulatedAlerts.some(a => a.table === id));
+  }
+});

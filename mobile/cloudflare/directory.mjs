@@ -1,3 +1,4 @@
+import {computerName, difficulties} from '../src/computers.ts';
 import {tableFailure} from './monitor.mjs';
 import {derive} from './passwords.mjs';
 import {DurableObject} from 'cloudflare:workers';
@@ -123,8 +124,12 @@ export class Directory extends DurableObject {
   async create(name, body) {
     check(typeof body.title === 'string' && body.title.trim().length > 0 && body.title.trim().length <= 42,
       'Give your table a name.');
-    check(Array.isArray(body.friends) && body.friends.length >= 1 && body.friends.length <= 4,
-      'Invite 1–4 friends.');
+    const {computers = []} = body;
+    check(Array.isArray(body.friends) && Array.isArray(computers) &&
+      body.friends.length + computers.length >= 1 && body.friends.length + computers.length <= 4,
+      'Add 1–4 friends or computers.');
+    check(computers.every(level => typeof level === 'string' && Object.hasOwn(difficulties, level)),
+      'Choose a difficulty for each computer.');
     check(body.draft === undefined || typeof body.draft === 'boolean', 'Choose whether to draft.');
     const names = [name, ...body.friends.map(handle)];
     check(new Set(names).size === names.length, 'Each seat needs a different account.');
@@ -137,13 +142,16 @@ export class Directory extends DurableObject {
     'Invalid creation request ID.');
     const request = body.requestId?.toLowerCase();
     // Retain the original shape for a retry sent by a previous client.
-    const payload = JSON.stringify(showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
+    const payload = JSON.stringify(computers.length ? [title, names, draft, showVP, computers] :
+      showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
     const prior = request && this.sql.exec('SELECT * FROM creations WHERE host=? AND request=?',
       name, request).toArray()[0];
     check(!prior || prior.payload === payload, 'This request belongs to a different game.', 409);
     if (prior?.published) return {id: prior.game};
     const id = prior?.game ?? crypto.randomUUID();
     const players = names.map(n => ({name: n, profile: this.profile(n)}));
+    // Only human names get accounts, directory memberships and invitations.
+    computers.forEach((computer, i) => players.push({name: computerName(i, computer), computer, strategyVersion: 1}));
     // Reserve the server-generated ID before yielding. A retry after a crash
     // or a concurrent submission must initialize the very same object.
     if (request && !prior) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)',
@@ -153,8 +161,8 @@ export class Directory extends DurableObject {
     if (request && result.status === 409) {
       // Initialization may have finished before its response was lost.
       const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {}));
-      check(game.id === id && game.title === title && game.host === name && game.names.length === names.length &&
-        game.names.every((p, i) => p.name === names[i]), 'Could not confirm the original table.', 409);
+      check(game.id === id && game.title === title && game.host === name && game.names.length === players.length &&
+        game.names.every((p, i) => p.name === players[i].name && p.computer === players[i].computer), 'Could not confirm the original table.', 409);
     } else {
       unwrap(result);
     }
@@ -264,13 +272,13 @@ export class Directory extends DurableObject {
         if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
       }
       return {
-        name, games, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+        name, games, supportsComputers: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
         pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
         enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
         simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
       };
     }
-    check(['/join', '/mute', '/view', '/move', '/activity'].includes(path), 'Unknown route.', 404);
+    check(['/join', '/mute', '/view', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
     check(typeof body.id === 'string' && tables.some(row => row.game === body.id), 'Table unavailable.', 404);
     let result;
     try {
@@ -283,9 +291,9 @@ export class Directory extends DurableObject {
       if (!result || result.status === 200 || result.status >= 500) {
         if (path === '/join') {
           this.notify(body.id, this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id).toArray().map(p => p.name));
-        } else if (path === '/move') {
+        } else if (path === '/move' || path === '/retry-computer') {
           if (result?.status === 200) {
-            this.notify(body.id, result.data.players.map(p => p.name).filter(n => !result.data.invitedNames.includes(n)));
+            this.notify(body.id, result.data.players.filter(p => !p.computer).map(p => p.name).filter(n => !result.data.invitedNames.includes(n)));
           } else {
             const names = [];
             for (const {name} of this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id)) {
@@ -354,6 +362,10 @@ export class Directory extends DurableObject {
     lobby.expires = now + 120000;
     this.lobbies.set(name, lobby);
     return lobby;
+  }
+
+  computerChanged(id) {
+    this.notify(id, this.sql.exec('SELECT name FROM memberships WHERE game=?', id).toArray().map(p => p.name));
   }
 
   notify(id, names) {

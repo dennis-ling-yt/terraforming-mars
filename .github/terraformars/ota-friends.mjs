@@ -9,8 +9,7 @@ import {github, origin, request, readExport, check, isCommit, route} from '../..
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hash = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
-const runtime = 'terraformars-ios-7';
-const nativeBase = '8fdc08b9aa7ed35c6d0d6c73a2eea3aaace71a95';
+const originalBase = '8fdc08b9aa7ed35c6d0d6c73a2eea3aaace71a95';
 const git = (...args) => execFileSync('git', args, {encoding:'utf8',maxBuffer:32000000});
 const summary = s => appendFileSync(process.env.GITHUB_STEP_SUMMARY, s+'\n\n');
 const output = (k,v) => appendFileSync(process.env.GITHUB_OUTPUT,k+'='+v+'\n');
@@ -31,15 +30,25 @@ export function identity() {
   return {build, runtimeVersion:'terraformars-ios-'+build, fingerprint:sha(tree)};
 }
 
+// The native baseline is fixed by the owner in the private signer. It does
+// not advance when a UI package is published or rolled back.
+export function nativeBase(plan) {
+  if (plan.runtime === 'terraformars-ios-7') return originalBase;
+  check(plan.runtime === 'terraformars-ios-8' && isCommit(plan.nativeBase), 'Unknown native baseline');
+  return plan.nativeBase;
+}
+
 export function decide(step, plan, info, baseline, delta, pending) {
-  check(['auto','publish','check','rollback'].includes(step) && plan.runtime===runtime &&
+  const runtime = plan.runtime;
+  const source = nativeBase(plan);
+  check(['auto','publish','check','rollback'].includes(step) &&
     Number.isSafeInteger(plan.revision) && plan.revision>=0 && isCommit(plan.active) &&
     hash(plan.fingerprint) && /^gh-[a-f0-9]{40}$/.test(plan.server), 'Invalid update plan');
   if (step==='rollback') {
     check(hash(plan.previous), 'No previous Friends package to restore');
     return 'rollback';
   }
-  const record={revision:nativeBase, fingerprint:plan.fingerprint, runtimeVersion:runtime, build:'7'};
+  const record={revision:source, fingerprint:plan.fingerprint, runtimeVersion:runtime, build:runtime.split('-').at(-1)};
   if (route(record,info,baseline)==='native' || route(record,info,delta)==='native') return 'native';
   if (workerRoute(pending)!=='skip') return 'server';
   if (step==='auto' && plan.paused) return 'paused';
@@ -95,22 +104,29 @@ async function plan() {
   check(git('rev-parse','HEAD').trim()===head,'Checkout changed');
   const proof=await validatedMain(head,get);
   const info=identity();
-  const baseline=changed(nativeBase,head);
+  const runtime = info.runtimeVersion;
+  if (!['terraformars-ios-7','terraformars-ios-8'].includes(runtime)) {
+    return summary('Use TestFlight. This runtime has no approved Friends policy.');
+  }
   if (step==='auto') {
     const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
     const pr=await trustedMerge(head,proof,event,get);
     summary('Verified PR #'+pr.number+' merged by '+pr.merger+' on protected main.');
   }
-  const live=await (await request(origin+'/ios/releases')).json();
+  const live=await (await request(origin+'/ios/releases', {
+    headers:{'X-Terraformars-Runtime':runtime},
+  })).json();
+  check(live.runtime===runtime, 'Wrong signer runtime');
+  const baseline=changed(nativeBase(live),head);
   const server=live.server?.slice(3);
   const mode=decide(step,live,info,baseline,changed(live.active,head),changed(server,head));
   const messages={
-    native:'Use TestFlight. This change is outside the approved Build 7 UI files or changes native inputs.',
+    native:'Use TestFlight. This change is outside the approved UI files or changes native inputs.',
     server:'Worker changes remain pending. After deployment run Publish manually from current main.',
     paused:'Automatic releases are paused after rollback. Use Publish manually after reviewing the fix.',
     skip:'There are no unpublished eligible UI changes.',
   };
-  summary('## Friends · Build 7 · '+step);
+  summary('## Friends · Build '+info.build+' · '+step);
   summary('Validated main '+head+' (run and attempt '+proof+'). Live Worker '+live.server+'.');
   if(messages[mode])return summary(messages[mode]);
   summary('Review the [changes since the active package](https://github.com/dennis-ling-yt/terraforming-mars/compare/'+live.active+'...'+head+').');
@@ -125,10 +141,10 @@ async function plan() {
 
 function propose(action,live,digest) {
   check(hash(digest),'Invalid package');
-  const audience=['terraformars','terraformars-ota',action,runtime,live.revision,digest,live.server.slice(3)].join(':');
+  const audience=['terraformars','terraformars-ota',action,live.runtime,live.revision,digest,live.server.slice(3)].join(':');
   summary('**'+action+'** · revision '+live.revision+' → '+(live.revision+1)+' · SHA-256 `'+digest+'`');
   summary(process.env.STEP==='auto'
-    ? 'This eligible merge will publish automatically to signed-in Build 7 players.'
+    ? 'This eligible merge will publish automatically to signed-in players on '+live.runtime+'.'
     : 'Confirm the operation and digest before approving this manual release.');
   output('audience',audience);
 }
@@ -137,7 +153,7 @@ function bundle() {
   const tmp=process.env.RUNNER_TEMP;
   const {live,info}=JSON.parse(readFileSync(join(tmp,'plan.json')));
   const {body,digest}=pack(join(tmp,'ios'),info);
-  summary('Built '+body.length+' bytes for '+runtime+'.');
+  summary('Built '+body.length+' bytes for '+live.runtime+'.');
   if(process.env.STEP==='check')return summary('Read-only rehearsal passed. No publish job or device update.');
   writeFileSync(join(tmp,'friends.bin'),body,{flag:'wx'});
   output('filehash',sha(body));
