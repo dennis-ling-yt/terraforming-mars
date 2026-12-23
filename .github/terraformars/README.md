@@ -14,24 +14,26 @@ Anyone trusted to merge can change release code. Review workflow and dependency 
 
 ## Friends iPhone updates
 
-Use **Actions → Terraformars iOS updates** on main. This is the shared publisher for Build 7. Either **dennis-ling-yt** or **heyitaki** can approve, including the person who merged the change. Only one approval is needed. No local signing setup is needed.
+**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible Build 7 corrections after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed.
 
-1. Merge a reviewed PR and wait for **Terraformars** to succeed on main. The iOS workflow then compares the whole unpublished change with both the active package and the original build. It also checks for pending Worker changes.
-2. Read the **Prepare Build 7** summary. Open the comparison and check every change since the active package. A green run may mean the workflow found nothing to offer, needs TestFlight, or is waiting for server work. If server work is pending, complete the normal Worker release first. Then run **publish** manually on main.
-3. For an eligible correction, match the commit, action, revision and package digest in the summary with the pending approval. Choose **Review deployments → terraformars-ota → Approve and deploy** once. Reject anything unexpected. A merge alone cannot sign a package.
-4. Confirm the publish job reports the next revision and matching digest. The app checks after sign-in, stages the package in the background and uses it on a later cold launch. Leave games running normally. A player who is offline or using an older build may still have older code.
+1. Check for changes since the active package, including any held work. Use TestFlight for new features and native changes. This filter checks paths and build inputs. It cannot judge the intent of a UI change.
+2. After merging, open **Actions → Terraformars iOS updates**. **Prepare Build 7** verifies the exact PR, merger and successful main validation. It compares the unpublished changes with the original build and the current package. A green run may have skipped publishing. Read the summary if the automatic job did not run.
+3. Confirm the **Auto** job reports the next revision and digest. The app stages the update after sign-in and uses it on a later cold launch. Players may be on different versions until they restart.
+4. If server changes are pending, finish the normal Worker release first. If the automatic job fails or is held, check the current release and use **publish** manually if the correction is still appropriate. A rollback pauses automatic publishing until an approved manual publish.
 
 ### Manual operations
 
+Use **Run workflow** on main. For a manual publish or rollback, either maintainer can check the operation, revision and digest, then choose **Review deployments → terraformars-ota → Approve and deploy**.
+
 * **check** (default) runs the eligibility checks and, when eligible, exports a package without requesting approval or publishing. Confirm the summary says the rehearsal passed.
 * **publish** prepares current main and requests approval if eligible. Start a fresh run if main changes, the server changes, the job fails or the seven-day artifact expires. Check the current revision at the game service's `/ios/releases` endpoint before retrying an interrupted request. A second attempt on the same run cannot publish.
-* **rollback** requests separate approval to reissue the immediately preceding package with a new revision. The first rollback restores the original Build 7 package. Check server compatibility with the older client first. It leaves the Worker and saved games untouched. After rollback, automatic offers pause. Merge a fix and use **publish** to resume. There is no second rollback until another promotion succeeds.
+* **rollback** requests separate approval to reissue the immediately preceding package with a new revision. The first rollback restores the original Build 7 package. Check server compatibility with the older client first. It leaves the Worker and saved games untouched. After rollback, automatic releases pause. Merge a fix and use **publish** to resume. There is no second rollback until another promotion succeeds.
 
 ### Scope and maintenance
 
 Limit approvals to compatible corrections. The Build 7 filter allows top-level screen components under `mobile/src` except App.tsx, design.ts, boardArt.ts and selected PNG art. Review the actual behavior. Use TestFlight for new features, native or dependency changes, and anything outside that boundary. Register a new runtime and baseline with the signer before enabling a new build.
 
-The unsigned artifact can be visible to repository readers. Only include public app assets and public client configuration. The approval job runs without a checkout. The private Worker independently checks GitHub identity, workflow bytes, reviewer, current main, package files, revision and server release. A change to the pinned workflow or tool hashes requires coordinated review and a signer update. Keep signing credentials outside GitHub.
+The unsigned artifact can be visible to repository readers. Only include public app assets and public client configuration. Both publishing jobs run without a checkout. The private Worker independently checks GitHub identity, workflow bytes, validation run or manual approval, current main, package files, revision and server release. A change to the pinned workflow or tool hashes requires coordinated review and a signer update. Keep signing credentials outside GitHub.
 
 Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
 
