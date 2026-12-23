@@ -81,3 +81,15 @@ test('no grants go to unexpected destinations and delayed files are retryable', 
   ready = true;
   assert.equal(await (await get(file)).text(), 'content');
 });
+
+test('workerd accepts a zero-byte publish request and rejects even one byte of data', async t => {
+  const service = await startPilot({entry:'test/updates-worker.mjs', inviteHash:createHash('sha256').update('north').digest('hex')});
+  t.after(service.close);
+  const post = options => fetch(service.url + '/ios/publish', {method:'POST', ...options});
+  const headers = {Authorization:'Bearer local.test.fixture'};
+  assert.equal((await post({})).status, 401);
+  assert.equal((await post({headers, body:'x'})).status, 404);
+  const response = await post({headers});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {revision:1});
+});

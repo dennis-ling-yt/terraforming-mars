@@ -69,10 +69,12 @@ export async function pilot(request, env) {
   const plan = pathname === '/ios/plan' && request.method === 'GET';
   const publish = pathname === '/ios/publish' && request.method === 'POST';
   if (!env.OTA_SIGNER || !env.MARS_UPDATES || env.MARS_LOCAL || !env.MARS_UPDATE_USERS ||
-      request.headers.has('origin') || search || request.body || !(plan || publish)) return empty(404);
+      request.headers.has('origin') || search || !(plan || publish)) return empty(404);
   const proof = request.headers.get('authorization') ?? '';
   if (publish && (proof.length > 16384 || !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(proof))) return empty(401);
   try {
+    // workerd may expose an empty POST as a stream. Reject data without buffering it.
+    if (request.body && !(await request.body.getReader().read()).done) return empty(404);
     const result = plan ? await env.OTA_SIGNER.fetch('https://signer.internal/plan') :
       await env.OTA_SIGNER.fetch('https://signer.internal/pilot', {method: 'POST', headers: {Authorization: proof}});
     if (result.status !== 200) return empty(result.status);
