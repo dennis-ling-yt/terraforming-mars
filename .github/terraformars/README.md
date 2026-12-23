@@ -12,15 +12,28 @@ After a merge, open **Actions → Terraformars → Check pending Worker changes*
 
 Anyone trusted to merge can change release code. Review workflow and dependency changes carefully. Restrict both repository write access and the deployment token to the minimum needed.
 
-## Private iPhone delivery
+## Friends iPhone updates
 
-The publisher runs separately on the trusted Mac. Follow [the beta checklist](../../mobile/cloudflare/BETA.md) before enabling it. This workflow never signs an iPhone update.
+Use **Actions → Terraformars iOS updates** on main. This is the shared publisher for Build 7. Either **dennis-ling-yt** or **heyitaki** can approve, including the person who merged the change. Only one approval is needed. No local signing setup is needed.
 
-1. Before dispatch, confirm that the plan supports the configured 2,000 ms Worker CPU limit with zero additional cost. If uncertain leave delivery off. Review the entire Worker when replacing beta-10. Its comparison floor predates automation and omits earlier pending code.
-2. In the existing Cloudflare account create a dedicated private KV namespace named `terraformars-ios-updates`. Put just its ID in the fork’s **Settings → Environments → cloudflare-beta** as environment secret `MARS_KV_NAMESPACE`. Keep the KV token off GitHub.
-3. On **mars-table-beta** set Worker secret `MARS_UPDATE_USERS` to the verified existing pilot username in lowercase. Keep names out of Actions.
-4. As the owner, run **Terraformars** on main with the full reviewed SHA in `reviewed_sha` and check `bind_updates`. This allows adding a missing binding even when the Worker code is current. The workflow checks the active bindings and adds `MARS_UPDATES` to the deploy config. Leave the box unchecked on later deployments. A missing namespace ID, changed binding or missing membership secret stops deployment when updates are active.
-5. Confirm the active version, binding and pilot access after deployment. Only after the phone trial succeeds, update the Worker secret to comma-separated verified lowercase names with no spaces. To suspend downloads set the secret to `!`, which cannot match a username. Do not delete the namespace or rotate its ID during a deployment.
+1. Merge a reviewed PR and wait for **Terraformars** to succeed on main. The iOS workflow then compares the whole unpublished change with both the active package and the original build. It also checks for pending Worker changes.
+2. Read the **Prepare Build 7** summary. Open the comparison and check every change since the active package. A green run may mean the workflow found nothing to offer, needs TestFlight, or is waiting for server work. If server work is pending, complete the normal Worker release first. Then run **publish** manually on main.
+3. For an eligible correction, match the commit, action, revision and package digest in the summary with the pending approval. Choose **Review deployments → terraformars-ota → Approve and deploy** once. Reject anything unexpected. A merge alone cannot sign a package.
+4. Confirm the publish job reports the next revision and matching digest. The app checks after sign-in, stages the package in the background and uses it on a later cold launch. Leave games running normally. A player who is offline or using an older build may still have older code.
+
+### Manual operations
+
+* **check** (default) runs the eligibility checks and, when eligible, exports a package without requesting approval or publishing. Confirm the summary says the rehearsal passed.
+* **publish** prepares current main and requests approval if eligible. Start a fresh run if main changes, the server changes, the job fails or the seven-day artifact expires. Check the current revision at the game service's `/ios/releases` endpoint before retrying an interrupted request. A second attempt on the same run cannot publish.
+* **rollback** requests separate approval to reissue the immediately preceding package with a new revision. The first rollback restores the original Build 7 package. Check server compatibility with the older client first. It leaves the Worker and saved games untouched. After rollback, automatic offers pause. Merge a fix and use **publish** to resume. There is no second rollback until another promotion succeeds.
+
+### Scope and maintenance
+
+Limit approvals to compatible corrections. The Build 7 filter allows top-level screen components under `mobile/src` except App.tsx, design.ts, boardArt.ts and selected PNG art. Review the actual behavior. Use TestFlight for new features, native or dependency changes, and anything outside that boundary. Register a new runtime and baseline with the signer before enabling a new build.
+
+The unsigned artifact can be visible to repository readers. Only include public app assets and public client configuration. The approval job runs without a checkout. The private Worker independently checks GitHub identity, workflow bytes, reviewer, current main, package files, revision and server release. A change to the pinned workflow or tool hashes requires coordinated review and a signer update. Keep signing credentials outside GitHub.
+
+Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
 
 ## Shared approval rehearsal
 
@@ -34,4 +47,4 @@ The runner discards the export. The workflow never signs, uploads a bundle, cont
 Pull requests run only the approval tests in this workflow. Existing Worker checks and deployment rules are separate.
 The environment and user IDs are pinned to this fork. A recreated environment requires a reviewed configuration change.
 The confirmation job checks GitHub review history and matches the candidate digest to the review job.
-A future signer must independently verify trusted workflow identity and package bytes before using a signing key.
+Use Terraformars iOS updates for an actual correction. This rehearsal cannot authorize a release.

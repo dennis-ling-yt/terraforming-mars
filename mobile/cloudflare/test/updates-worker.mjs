@@ -35,7 +35,14 @@ export default {
       }};
       return worker.fetch(request, {...env, MARS_UPDATES: files, MARS_UPDATE_USERS: 'river', OTA_SIGNER: signer});
     }
-    const users = request.headers.has('x-test-revoke') ? 'another' : 'river';
+    if (new URL(request.url).pathname === '/ios/releases') {
+      const signer = {fetch: async (url, init) => {
+        if (url !== 'https://signer.internal/releases' || Object.keys(init.headers).length !== 2) return new Response(null,{status:403});
+        return Response.json({revision:1, internal:'private', packageDigest:await new Response(init.body).text()});
+      }};
+      return worker.fetch(request, {...env, MARS_UPDATES:files, MARS_UPDATE_USERS:'*', OTA_SIGNER:signer});
+    }
+    const users = request.headers.has('x-test-friends') ? '*' : request.headers.has('x-test-revoke') ? 'another' : 'river';
     return worker.fetch(request, {...env, MARS_UPDATES: {...files, origin: new URL(request.url).origin}, MARS_UPDATE_USERS: users});
   },
 };

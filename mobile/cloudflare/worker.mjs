@@ -1,5 +1,5 @@
 import {check, respond, unwrap} from './protocol.mjs';
-import {download, pilot} from './updates.mjs';
+import {download, pilot, releases} from './updates.mjs';
 import {inviteWord, normalizeInvite} from '../src/invite.ts';
 export {Directory} from './directory.mjs';
 export {Table} from './table.mjs';
@@ -31,6 +31,7 @@ export default {
     }
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     const path = new URL(request.url).pathname;
+    if (path === '/ios/releases') return releases(request, env);
     if (path === '/ios/plan' || path === '/ios/publish') return pilot(request, env);
     if (!origin && request.method === 'GET' && path.startsWith('/ios/')) {
       return download(request, env);

@@ -93,3 +93,30 @@ test('workerd accepts a zero-byte publish request and rejects even one byte of d
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {revision:1});
 });
+
+test('Friends accepts a second signed-in player, limits downloads to Build 7 and respects revocation', async t => {
+  const service = await startPilot({entry:'test/updates-worker.mjs', inviteHash:createHash('sha256').update('north').digest('hex')});
+  t.after(service.close);
+  const headers = {'Content-Type':'application/json','x-test-friends':'yes'};
+  const post = (path,body,token='') => fetch(service.url+path,{method:'POST',body:JSON.stringify(body),
+    headers:{...headers,Authorization:'Bearer '+token}});
+  assert.equal((await post('/ios/grant',{})).status,401);
+  const {token}=await (await post('/signup',{name:'Brook',invite:'north',password:randomUUID()})).json();
+  const {grant}=await (await post('/ios/grant',{},token)).json();
+  const read = (build, friends=true)=>fetch(service.url+'/ios/manifest',{headers:{
+    ...(friends?headers:{}),'expo-extra-params':'grant="'+grant+'"','expo-runtime-version':'terraformars-ios-'+build,
+    'expo-platform':'ios','expo-protocol-version':'1',
+  }});
+  assert.equal((await read(7)).status,200);
+  assert.equal((await read(8)).status,404);
+  assert.equal((await read(7,false)).status,403);
+  await post('/logout',{},token);
+  assert.equal((await read(7)).status,403);
+  const url=service.url+'/ios/releases';
+  assert.equal((await fetch(url,{method:'POST'})).status,401);
+  const proof={Authorization:'Bearer local.test.fixture',cookie:'discard',
+    'X-Release':['a'.repeat(40),'b'.repeat(40),'promote',0,'c'.repeat(64)].join(':')};
+  assert.equal((await fetch(url,{method:'POST',headers:{...proof,origin:'https://example.org'}})).status,404);
+  const receipt=await fetch(url,{method:'POST',headers:proof,body:'fixture'});
+  assert.deepEqual(await receipt.json(),{revision:1,packageDigest:'fixture'});
+});

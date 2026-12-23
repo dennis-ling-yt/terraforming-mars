@@ -14,6 +14,10 @@ function activeSession(sql, key) {
   return sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
 }
 
+function updateMember(name, users) {
+  return users === '*' || users?.split(',').includes(name) === true;
+}
+
 function handle(input) {
   check(typeof input === 'string' && /^[a-z0-9_]{3,20}$/i.test(input.trim()),
     'Use 3–20 letters, numbers or underscores.');
@@ -180,7 +184,7 @@ export class Directory extends DurableObject {
     const record = this.grants.get(await digest(grant));
     if (!record || record.expires <= Date.now()) return false;
     const session = activeSession(this.sql, record.key);
-    return !!session && users?.split(',').includes(session.name) === true;
+    return !!session && updateMember(session.name, users);
   }
 
   async route(path, token, body, address, invite, users) {
@@ -190,7 +194,7 @@ export class Directory extends DurableObject {
     check(session, 'Sign in again to continue.', 401);
     const {name} = session;
     if (path === '/ios/grant') {
-      check(this.beta && users?.split(',').includes(name),
+      check(this.beta && updateMember(name, users),
         'Updates unavailable.', 403);
       const grant = random(32);
       const id = await digest(grant);
