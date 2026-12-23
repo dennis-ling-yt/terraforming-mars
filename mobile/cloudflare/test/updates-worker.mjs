@@ -27,6 +27,14 @@ export default {
       return new Response();
     }
     if (request.headers.has('x-test-disabled')) return worker.fetch(request, env);
+    if (new URL(request.url).pathname === '/ios/publish') {
+      const signer = {fetch: async (url, init) => {
+        const valid = url === 'https://signer.internal/pilot' && init.method === 'POST' && !init.body &&
+          init.headers.Authorization === 'Bearer local.test.fixture';
+        return valid ? Response.json({revision: 1}) : new Response(null, {status: 403});
+      }};
+      return worker.fetch(request, {...env, MARS_UPDATES: files, MARS_UPDATE_USERS: 'river', OTA_SIGNER: signer});
+    }
     const users = request.headers.has('x-test-revoke') ? 'another' : 'river';
     return worker.fetch(request, {...env, MARS_UPDATES: {...files, origin: new URL(request.url).origin}, MARS_UPDATE_USERS: users});
   },
