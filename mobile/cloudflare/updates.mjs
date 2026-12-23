@@ -8,6 +8,7 @@ export async function download(request, env) {
     request.headers.get('x-mars-grant');
   if (!env.MARS_UPDATES || env.MARS_LOCAL || request.headers.get('expo-platform') !== 'ios' ||
       request.headers.get('expo-protocol-version') !== '1' || !/^terraformars-ios-[1-9]\d{0,9}$/.test(runtime) ||
+      (env.MARS_UPDATE_USERS === '*' && runtime !== 'terraformars-ios-7') ||
       !/^(manifest|[a-f0-9]{64})$/.test(file)) return empty(404);
   try {
     if (!/^[a-f0-9]{64}$/.test(grant) || !await env.DIRECTORY.getByName('friends').canDownload(grant, env.MARS_UPDATE_USERS)) {
@@ -80,6 +81,34 @@ export async function pilot(request, env) {
     if (result.status !== 200) return empty(result.status);
     const {revision, packageDigest, main} = await result.json();
     return Response.json({revision, packageDigest, main}, {headers});
+  } catch {
+    return empty(503);
+  }
+}
+
+// The private signer checks OIDC and the review before reading any candidate bytes.
+export async function releases(request, env) {
+  const headers = {'Cache-Control':'no-store'};
+  const empty = status => new Response(null,{status,headers});
+  const url = new URL(request.url);
+  if (url.pathname !== '/ios/releases' || url.search || request.headers.has('origin') ||
+      env.MARS_LOCAL || !env.MARS_UPDATES || !env.MARS_UPDATE_USERS || !env.OTA_SIGNER) return empty(404);
+  const target = 'https://signer.internal/releases';
+  let init;
+  if (request.method === 'POST') {
+    const auth = request.headers.get('authorization') ?? '';
+    if (auth.length > 16384 || !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(auth)) return empty(401);
+    const release = request.headers.get('x-release') ?? '';
+    if (!/^[a-f0-9]{40}:[a-f0-9]{40}:(promote|rollback):\d{1,10}:[a-f0-9]{64}$/.test(release)) return empty(400);
+    const size = Number(request.headers.get('content-length') ?? 0);
+    if (size > 16*1024*1024) return empty(413);
+    init = {method:'POST',headers:{Authorization:auth,'X-Release':release},body:request.body};
+  } else if (request.method !== 'GET') return empty(405);
+  try {
+    const response = await env.OTA_SIGNER.fetch(target,init);
+    if (response.status !== 200) return empty(response.status);
+    const {revision,packageDigest,runtime,active,previous,server,fingerprint,certificate,paused} = await response.json();
+    return Response.json({revision,packageDigest,runtime,active,previous,server,fingerprint,certificate,paused},{headers});
   } catch {
     return empty(503);
   }

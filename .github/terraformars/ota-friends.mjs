@@ -1,0 +1,127 @@
+import {execFileSync} from 'node:child_process';
+import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {validatedMain} from './ota.mjs';
+import {route as workerRoute} from './release.mjs';
+import {github, origin, request, readExport, check, isCommit, route} from '../../mobile/scripts/ios-release.mjs';
+
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+const runtime = 'terraformars-ios-7';
+const nativeBase = '8fdc08b9aa7ed35c6d0d6c73a2eea3aaace71a95';
+const git = (...args) => execFileSync('git', args, {encoding:'utf8',maxBuffer:32000000});
+const summary = s => appendFileSync(process.env.GITHUB_STEP_SUMMARY, s+'\n\n');
+const output = (k,v) => appendFileSync(process.env.GITHUB_OUTPUT,k+'='+v+'\n');
+const get = async path => (await request(github+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,
+  Accept:'application/vnd.github+json'}})).json();
+
+function changed(from, to) {
+  check(isCommit(from) && isCommit(to), 'Invalid revision');
+  git('merge-base','--is-ancestor',from,to);
+  return git('diff','--no-renames','--name-only','-z',from,to).split('\0').filter(Boolean);
+}
+
+export function identity() {
+  const native = ['app.config.js','app.json','icon.png','index.ts','package-lock.json','package.json','tsconfig.json'];
+  const tree = git('-C','mobile','ls-tree','HEAD','--',...native).trim();
+  check(tree.split('\n').length===native.length, 'Missing iOS source');
+  const build = JSON.parse(readFileSync('mobile/app.json')).expo.ios.buildNumber;
+  return {build, runtimeVersion:'terraformars-ios-'+build, fingerprint:sha(tree)};
+}
+
+export function decide(step, plan, info, baseline, delta, pending) {
+  check(['auto','publish','check','rollback'].includes(step) && plan.runtime===runtime &&
+    Number.isSafeInteger(plan.revision) && plan.revision>=0 && isCommit(plan.active) &&
+    hash(plan.fingerprint) && /^gh-[a-f0-9]{40}$/.test(plan.server), 'Invalid update plan');
+  if (step==='rollback') {
+    check(hash(plan.previous), 'No previous Friends package to restore');
+    return 'rollback';
+  }
+  const record={revision:nativeBase, fingerprint:plan.fingerprint, runtimeVersion:runtime, build:'7'};
+  if (route(record,info,baseline)==='native' || route(record,info,delta)==='native') return 'native';
+  if (workerRoute(pending)!=='skip') return 'server';
+  if (step==='auto' && plan.paused) return 'paused';
+  if (step!=='check' && route(record,info,delta)==='skip') return 'skip';
+  return 'build';
+}
+
+// A 4-byte big-endian length precedes each frame. The first frame binds the commit,
+// native identity and every asset hash. File bytes follow in manifest order.
+export function pack(dir, info) {
+  writeFileSync(join(dir,'candidate.json'), JSON.stringify(info),{flag:'wx'});
+  const {digest,files,payload}=readExport(dir);
+  const parts=[];
+  const frame = bytes => {
+    const length=Buffer.alloc(4);
+    length.writeUInt32BE(bytes.length);
+    parts.push(length,bytes);
+  };
+  const raw=Buffer.from(JSON.stringify({info,payload}));
+  check(sha(raw)===digest && raw.length<=250000,'Unexpected candidate metadata');
+  frame(raw);
+  for (const item of [payload.launchAsset,...payload.assets]) frame(files.get(item.url.split('/').at(-1)));
+  const body=Buffer.concat(parts);
+  check(body.length<=16*1024*1024,'Package exceeds 16 MiB. Review for TestFlight.');
+  return {body,digest};
+}
+
+async function plan() {
+  const {GITHUB_SHA:head,STEP:step,RUNNER_TEMP:tmp}=process.env;
+  check(git('rev-parse','HEAD').trim()===head,'Checkout changed');
+  const proof=await validatedMain(head,get);
+  const info=identity();
+  const baseline=changed(nativeBase,head);
+  if (step==='auto' && !baseline.some(f=>f.startsWith('mobile/') && !f.endsWith('.md') &&
+      !/^mobile\/(cloudflare|tests|server)\//.test(f))) {
+    // Only for the setup merge before the new Worker exists.
+    const health = await (await request(origin+'/health')).json();
+    if (health.release==='gh-'+nativeBase) return summary('Setup only. No iOS differences from Build 7.');
+  }
+  const live=await (await request(origin+'/ios/releases')).json();
+  const server=live.server?.slice(3);
+  const mode=decide(step,live,info,baseline,changed(live.active,head),changed(server,head));
+  const messages={
+    native:'Use TestFlight. This change is outside the approved Build 7 UI files or changes native inputs.',
+    server:'Worker changes remain pending. After deployment run Publish manually from current main.',
+    paused:'Automatic offers are paused after rollback. Use Publish manually after reviewing the fix.',
+    skip:'There are no unpublished eligible UI changes.',
+  };
+  summary('## Friends · Build 7 · '+step);
+  summary('Validated main '+head+' (run and attempt '+proof+'). Live Worker '+live.server+'.');
+  if(messages[mode])return summary(messages[mode]);
+  summary('Review the [changes since the active package](https://github.com/dennis-ling-yt/terraforming-mars/compare/'+live.active+'...'+head+').');
+  if(mode==='rollback') {
+    summary('Restore the previous approved package as a newer signed revision. Automatic offers will pause.');
+    return propose('rollback',live,live.previous);
+  }
+  check(/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(live.certificate),'Invalid public certificate fingerprint');
+  writeFileSync(join(tmp,'plan.json'),JSON.stringify({live,info:{commit:head,...info,certificate:live.certificate}}),{flag:'wx'});
+  output('build','yes');
+}
+
+function propose(action,live,digest) {
+  check(hash(digest),'Invalid package');
+  const audience=['terraformars','terraformars-ota',action,runtime,live.revision,digest,live.server.slice(3)].join(':');
+  summary('**'+action+'** · revision '+live.revision+' → '+(live.revision+1)+' · SHA-256 `'+digest+'`');
+  summary('Only approve the reviewed Build 7 correction. All eligible signed-in iOS installations can receive it.');
+  output('audience',audience);
+}
+
+function bundle() {
+  const tmp=process.env.RUNNER_TEMP;
+  const {live,info}=JSON.parse(readFileSync(join(tmp,'plan.json')));
+  const {body,digest}=pack(join(tmp,'ios'),info);
+  summary('Built '+body.length+' bytes for '+runtime+'.');
+  if(process.env.STEP==='check')return summary('Read-only rehearsal passed. No publish job or device update.');
+  writeFileSync(join(tmp,'friends.bin'),body,{flag:'wx'});
+  output('filehash',sha(body));
+  propose('promote',live,digest);
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  if(process.argv[2]==='plan')await plan();
+  else if(process.argv[2]==='bundle')bundle();
+  else throw Error('Unknown step');
+}

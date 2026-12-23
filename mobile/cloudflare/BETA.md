@@ -59,9 +59,13 @@ After Beta App Review, check that the build status is **Testing** in App Store C
 
 ## Optional iPhone corrections
 
-Delivery is off. Worker beta-10 is the service version. Build 6 has no update receiver. Build 7 is provisional. Confirm the actual distributed build in App Store Connect. Everyone needs one new signed installation. After that, the app checks once after sign-in and downloads approved corrections quietly. The change takes effect on the next cold start. Switching apps or taking a turn never forces a reload. Offline launch uses local code. Online games still need a connection.
+For Build 7 follow the [shared GitHub publishing instructions](../../.github/terraformars/README.md#friends-iphone-updates). Build 6 has no update receiver. The app checks after sign-in, downloads an approved correction and applies it on a later cold start. Switching apps or taking a turn never forces a reload. Online games still need a connection.
 
 Keep the group private. [Apple guidelines 2.2 and 2.5.2](https://developer.apple.com/app-store/review/guidelines/) expect TestFlight apps to be intended for public release and restrict downloaded code that changes features or functionality. Confirm a permitted route before enabling anything. For permanent private use, evaluate [registered devices under section 7.3](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/), signing renewals and permission for these corrections. For an eligible beta, enable Automatic Updates in TestFlight for full installs. Replace the build within [90 days of upload](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) even with corrections. Keep the normal review process, including significant beta updates.
+
+### Historical Mac-only prototype
+
+The following setup, publishing commands and capacity estimates apply only to the earlier local prototype. Do not use these commands with the shared publisher or its production storage.
 
 ### One-time setup and each native replacement
 
