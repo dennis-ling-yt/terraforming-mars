@@ -155,14 +155,20 @@ export function turnOptions(view: PlayerView) {
     ? p.options : undefined;
 }
 
-export function projectCheck(view: PlayerView, name: string): PlayCheck | undefined {
+export function projectOffer(view: PlayerView, name: string) {
   const options = turnOptions(view);
   if (!options) return;
   const hand = view.cardsInHand.find(c => c.name === name);
   if (!hand) return;
   const picker = options.find(o => o.type === 'projectCard' && o.title === 'Play project card');
+  return {hand, picker, choice: picker?.cards?.find(c => c.name === name)};
+}
+
+export function projectCheck(view: PlayerView, name: string): PlayCheck | undefined {
+  const offer = projectOffer(view, name);
+  if (!offer) return;
+  const {hand, picker, choice} = offer;
   if (!picker) return hand.playCheck?.playable === false ? hand.playCheck : undefined;
-  const choice = picker.cards?.find(c => c.name === name);
   if (!choice) return;
   const playable = !choice.isDisabled;
   return hand.playCheck?.playable === playable ? hand.playCheck : {playable, requirements: []};
