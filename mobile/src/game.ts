@@ -47,7 +47,33 @@ export type PlayCheck = {
   }[];
 };
 
+// Contextual facts apply even while browsing. A playCheck still belongs
+// exclusively to a live, legal action menu.
+export type CardResult = {
+  preservationBlocked?: boolean;
+  when: 'play' | 'played' | 'action' | 'points' | 'copy';
+  unit: keyof Units | 'TR' | 'VP' | 'production types' | 'resources';
+  amount: number;
+  production?: boolean;
+  basis?: string;
+  count?: number;
+  limit?: boolean;
+};
+
+export type CardFacts = {
+  owner?: string;
+  opening?: boolean;
+  requirements?: (PlayCheck['requirements'][number] & {waived?: boolean; wild?: number})[];
+  losses?: {unit: keyof Units; count: number; current: number; met: boolean; stock?: boolean}[];
+  targets?: {unit: keyof Units; count: number; eligible: number; onlySelf: boolean; gainFirst?: boolean};
+  lowest?: (keyof Units)[];
+  recession?: {name: string; cash: number; atMinimum: boolean}[];
+  result?: CardResult;
+  dependsOn?: 'placement' | 'copy';
+};
+
 export type Card = {
+  facts?: CardFacts;
   playCheck?: PlayCheck;
   name: string;
   calculatedCost?: number;
@@ -55,6 +81,8 @@ export type Card = {
   bonusResource?: (keyof Units)[];
   isDisabled?: boolean;
   warnings?: string[];
+  stage?: boolean;
+  commitWarning?: string;
   reserveUnits?: Units;
   standardProjectCanPayWith?: Partial<Record<keyof Payment, boolean>>;
 };
@@ -80,6 +108,8 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
 }
 
 export type Prompt = {
+  director?: {spendable: number; shortfall: number; discarded: boolean};
+  productionLoss?: {resource: keyof Units; amount: number};
   sourceCard?: string;
   loss?: {target: string; resource: keyof Units; amount: number};
   type: string;

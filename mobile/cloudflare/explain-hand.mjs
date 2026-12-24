@@ -15,6 +15,10 @@ function check(requirement, descriptor, player, card) {
   return [{kind, current, target, max: requirement.max, satisfied: requirement.satisfies(player, card)}];
 }
 
+export function requirementScores(player, card, compiled = CardRequirements.compile(card.requirements)) {
+  return compiled.requirements.flatMap((req, i) => check(req, card.requirements[i], player, card));
+}
+
 export function explainHand(player, view) {
   const menu = view.waitingFor;
   if (menu?.type !== 'or' || !['Take your first action', 'Take your next action'].includes(menu.title)) return;
@@ -28,7 +32,7 @@ export function explainHand(player, view) {
     const playable = !!offered && !offered.isDisabled;
     const descriptors = card.requirements ?? [];
     const compiled = CardRequirements.compile(descriptors);
-    const requirements = compiled.requirements.flatMap((req, i) => check(req, descriptors[i], player, card));
+    const requirements = requirementScores(player, card, compiled);
     const result = {playable, requirements};
     if (!playable) {
       const options = player.affordOptionsForCard(card);

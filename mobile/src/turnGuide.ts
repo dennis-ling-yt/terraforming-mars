@@ -35,6 +35,10 @@ export type TurnAction = NonNullable<ReturnType<typeof turnAction>>;
 // Compare these values against the engine in turnGuide.test.ts.
 export const limits = {temperature: 8, oxygenLevel: 14, oceans: 9};
 
+export function marsComplete(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'oceans'>) {
+  return game.temperature >= limits.temperature && game.oxygenLevel >= limits.oxygenLevel && game.oceans >= limits.oceans;
+}
+
 const parameters = ['temperature', 'oxygen', 'oceans'] as const;
 const rewardNames = new Map([['heatproduction', 'Heat production'], ['ocean', 'Ocean'], ['temperature', '+2°C']]);
 const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');

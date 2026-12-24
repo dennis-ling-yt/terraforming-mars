@@ -193,3 +193,62 @@ for (const height of [667, 844, 956]) {
     assert.match(shown(), /Pay 8 M€/);
   });
 }
+
+function comparison(shared: boolean) {
+  const players = [
+    {name: 'Alice', color: 'red', heat: 3, heatProduction: 13, steel: 0, victoryPointsBreakdown: {total: 20}},
+    {name: 'Bob', color: 'blue', heat: 4, heatProduction: 0, steel: 0, victoryPointsBreakdown: {total: 31}},
+  ];
+  return {color: 'red', players, thisPlayer: players[0], game: {
+    phase: 'action', passedPlayers: [], gameOptions: {showVP: shared ? 'all' : 'yours'},
+  }} as unknown as PlayerView;
+}
+
+test('Compare separates stock from production, applies each measure immediately and restores turn order', async t => {
+  const {Players} = await import('../src/Players.tsx');
+  const {ids, tap, art, text, html} = await draw(t, React.createElement(Players, {view: comparison(false)}));
+  const menu = () => tap('[data-testid="players.compare"]');
+  const players = () => ids().filter(id => id?.startsWith('player.'));
+  const stock = ['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat'];
+  await menu();
+  assert.match(text(), /General.*Stock.*Production/);
+  assert.deepEqual(ids().filter(id => id?.startsWith('compare.')), [
+    'terraformRating', 'cardsInHandNbr', ...stock, 'megacreditProduction', 'steelProduction',
+    'titaniumProduction', 'plantProduction', 'energyProduction', 'heatProduction',
+  ].map(key => 'compare.' + key));
+  assert.deepEqual(art().filter(name => name && stock.includes(name)), [...stock, ...stock]);
+  assert.doesNotMatch(html(), /Victory points|31 VP/);
+  await tap('[data-testid="compare.heat"]');
+  assert.equal(ids().includes('compare.heatProduction'), false);
+  assert.deepEqual(players(), ['player.blue', 'player.red']);
+  assert.match(html(), /aria-label="Compare · Heat"/);
+  await menu();
+  assert.ok(window.document.querySelector('[data-testid="compare.heat"][data-on=true]'));
+  await tap('[data-testid="compare.heatProduction"]');
+  assert.match(html(), /aria-label="Compare · Heat production"/);
+  assert.match(html(), /Heat production 13/);
+  assert.deepEqual(players(), ['player.red', 'player.blue']);
+  await menu();
+  await tap('[data-testid="compare.steel"]');
+  assert.deepEqual(players(), ['player.red', 'player.blue']);
+  await menu();
+  await tap('[data-testid="compare.heat"]');
+  await tap('[data-testid="compare.reset"]');
+  assert.deepEqual(players(), ['player.red', 'player.blue']);
+  assert.match(text(), /Turn order/);
+  assert.doesNotMatch(text(), /Compare ·/);
+});
+
+test('Compare drops the score option and current score ranking when VP sharing is unavailable', async t => {
+  const {Players} = await import('../src/Players.tsx');
+  const page = (shared: boolean) => React.createElement(Players, {view: comparison(shared)});
+  const {ids, tap, render, html} = await draw(t, page(true));
+  await tap('[data-testid="players.compare"]');
+  await tap('[data-testid="compare.vp"]');
+  assert.match(html(), /Compare · Victory points/);
+  assert.deepEqual(ids().filter(id => id?.startsWith('player.')), ['player.blue', 'player.red']);
+  await render(page(false));
+  await tap('[data-testid="players.compare"]');
+  assert.deepEqual(ids().filter(id => id?.startsWith('player.')), ['player.red', 'player.blue']);
+  assert.doesNotMatch(html(), /compare\.vp|Victory points|31 VP/);
+});

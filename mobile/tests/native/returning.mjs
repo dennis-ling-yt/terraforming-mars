@@ -1,5 +1,5 @@
 // Only recovery and alert fixtures load this entry. Move the isolated
-// service clock once, after the payment commits and before the target choice.
+// service clock once, after the payment commits, including any staged target.
 import {Directory as Accounts} from './fixture.mjs';
 export {default, Table} from './fixture.mjs';
 
@@ -10,7 +10,8 @@ Date.now = () => clock() + elapsed;
 export class Directory extends Accounts {
   async route(path, token, body, address, invite) {
     const result = await super.route(path, token, body, address, invite);
-    if (path === '/move' && body.action.response?.card === 'Asteroid') {
+    const first = body.action?.type === 'staged' ? body.action.actions[0] : body.action;
+    if (path === '/move' && first.response?.card === 'Asteroid') {
       elapsed = 31 * 86400000;
     }
     if (path === '/home' && elapsed) {

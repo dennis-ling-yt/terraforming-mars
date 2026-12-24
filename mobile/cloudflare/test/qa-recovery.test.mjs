@@ -142,15 +142,37 @@ test('a lost create reply can be retried across sessions and restarts without du
 });
 
 test('an interrupted table initialization resumes before publishing invitations', async t => {
-  const {api, stack} = await group(t);
-  const body = {title: 'Interrupted setup', friends: ['east'], requestId: randomUUID()};
+  const accounts = ['west', 'east', 'south'];
+  const {api, stack} = await group(t, accounts, 'test/guest-first-worker.mjs');
+  const body = {title: 'Interrupted setup', friends: accounts.slice(1), requestId: randomUUID()};
   await api(0, 'create', body, 500);
   assert.equal((await api(1, 'home')).games.length, 0);
   await stack.restart();
   await api(0, 'create', {...body, draft: true}, 409);
   const game = await api(0, 'create', body);
   assert.deepEqual(await api(0, 'create', body), game);
-  assert.deepEqual((await api(1, 'home')).games.map(g => g.id), [game.id]);
+  const invites = (await api(1, 'home')).games;
+  assert.deepEqual(invites.map(g => g.id), [game.id]);
+  assert.equal(invites[0].host, 'west');
+  assert.deepEqual(invites[0].names, accounts.map((name, i) => ({name, joined: Number(i === 0)})));
+  await api(1, 'view', game, 403);
+  await api(1, 'join', game);
+  await api(2, 'join', game);
+  const order = ['east', 'south', 'west'];
+  for (const i of [1, 2, 0]) {
+    const view = await api(i, 'view', game);
+    assert.equal(view.thisPlayer.name, accounts[i]);
+    assert.deepEqual(view.players.map(p => p.name), order);
+    await api(i, 'move', {...game, requestId: view.requestId, action: opening(view)});
+  }
+  const first = await api(1, 'view', game);
+  assert.equal(first.game.phase, 'preludes');
+  assert.equal(first.waitingFor.type, 'card');
+  assert.deepEqual(names(first.preludeCardsInHand), ['Great Aquifer', 'Donation']);
+  await stack.restart();
+  assert.deepEqual(await api(0, 'create', body), game);
+  assert.equal((await api(1, 'view', game)).requestId, first.requestId);
+  for (const i of [0, 1, 2]) assert.equal((await api(i, 'home')).games[0].turn, i === 1);
 });
 
 test('three players resume two tables through lost replies, draft changes and a research payment', async t => {
@@ -283,4 +305,28 @@ test('score sharing is per table, survives restart and never changes on a create
       assert.equal(other.cardsInHand, undefined);
     }
   }
+});
+
+test('a computer can start ahead of the host without changing the solo lobby or private seat on retry', async t => {
+  const {api, stack} = await group(t, ['west'], 'test/guest-first-worker.mjs');
+  const body = {title: 'Solo shuffle', friends: [], computers: ['hard'], requestId: randomUUID()};
+  const game = await api(0, 'create', body);
+  const home = (await api(0, 'home')).games[0];
+  assert.equal(home.host, 'west');
+  assert.equal(home.solo, true);
+  assert.equal(home.muted, true);
+  assert.deepEqual(home.names.map(p => p.joined), [1, 1]);
+  assert.equal(home.names[1].computer, 'hard');
+  const view = await api(0, 'view', game);
+  assert.equal(view.thisPlayer.name, 'west');
+  assert.equal(view.players[0].computer, 'hard');
+  assert.equal(view.players[1].name, 'west');
+  assert.equal(view.marker, '1:2');
+  await stack.restart();
+  assert.deepEqual(await api(0, 'create', body), game);
+  const restored = await api(0, 'view', game);
+  assert.equal(restored.requestId, view.requestId);
+  assert.deepEqual(restored.dealtProjectCards, view.dealtProjectCards);
+  assert.equal(restored.players[0].name, home.names[1].name);
+  assert.equal(restored.players[1].name, 'west');
 });

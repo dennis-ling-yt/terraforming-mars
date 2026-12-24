@@ -212,10 +212,12 @@ if (process.send && process.argv[2] === '--test-gateway') {
     const restored = await request(again, 'view', {id});
     assert.deepEqual(restored.preludeCardsInHand, submitted.preludeCardsInHand);
     await open(second);
-    const next = await request(again, 'view', {id});
+    const starter = restored.players[0].name === 'alex' ? again : second;
+    const next = await request(starter, 'view', {id});
+    assert.equal(next.thisPlayer.name, restored.players[0].name);
     assert.ok(next.waitingFor);
     assert.ok(next.game.spaces.length > 0);
-    const events = await request(again, 'activity', {id, generation: 1});
+    const events = await request(starter, 'activity', {id, generation: 1});
     assert.ok(
       events.length > 0 && events.every((item) => typeof item.text === 'string' && !item.playerId),
     );

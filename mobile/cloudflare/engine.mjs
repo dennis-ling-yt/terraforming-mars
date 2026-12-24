@@ -1,5 +1,7 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
+import {checkSteps, describeSteps, previewSteps} from './stage.mjs';
+import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
@@ -140,7 +142,22 @@ export function create(names, draft = false, showVP = 'yours') {
   return envelope(game, 0, decisions(game), checkpoint(game));
 }
 
+export function preview(state, seatIndex, actions) {
+  checkSteps(actions, isCommand);
+  if (!Number.isInteger(seatIndex) || !state.requestIds[seatIndex]) {
+    throw new GameError(409, 'There is no pending choice for this player.');
+  }
+  return copy(previewSteps(restore(state), seatIndex, actions));
+}
+
 export function play(state, seatIndex, action) {
+  if (action?.type === 'staged') {
+    const review = preview(state, seatIndex, action.actions);
+    if (review.prompt) throw new GameError(400, 'Finish choosing before you confirm.');
+    // Only Table persists the result and runs bots, once the entire chain
+    // succeeds. Each native command retains its revision and replay event.
+    return action.actions.reduce((next, cmd) => play(next, seatIndex, cmd), state);
+  }
   const game = restore(state);
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
     throw new GameError(400, 'Invalid seat.');
@@ -153,6 +170,7 @@ export function play(state, seatIndex, action) {
     save: game.latestSave, logLength: game.gameLog.length,
   };
   const cmd = copy(action);
+  const finish = recordPlay(game.players[seatIndex], cmd, state);
   try {
     game.players[seatIndex].process(copy(cmd));
   } catch {
@@ -160,7 +178,7 @@ export function play(state, seatIndex, action) {
   }
   const requestIds = decisions(game, previous, state.requestIds, seatIndex);
   const revision = state.revision + 1;
-  if (canCheckpoint(game, before)) return envelope(game, revision, requestIds, checkpoint(game));
+  if (canCheckpoint(game, before)) return finish(envelope(game, revision, requestIds, checkpoint(game)));
 
   // Keep just the inputs after the last safe checkpoint. Replaying them with
   // its saved RNG rebuilds nested choices without inventing new log times.
@@ -169,8 +187,8 @@ export function play(state, seatIndex, action) {
     times: game.gameLog.slice(before.logLength).map((entry) => entry.timestamp),
     timers: game.players.map((p) => p.timer.serialize()),
   };
-  return envelope(game, revision, requestIds,
-    {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]});
+  return finish(envelope(game, revision, requestIds,
+    {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]}));
 }
 
 // Use the same visibility rules as Activity before limiting the result.
@@ -187,6 +205,8 @@ export function inspect(state) {
   const views = game.players.map((p, i) => {
     const view = Server.getPlayerModel(p);
     explainHand(p, view);
+    explainCards(p, view, state);
+    describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
     return view;
   });

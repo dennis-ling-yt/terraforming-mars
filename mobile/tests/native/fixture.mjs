@@ -1,7 +1,7 @@
 // This entry point is bundled only by the loopback test runner. Tests can read
 // the next UI steps, but only real client requests advance either player's seat.
 import gateway, {Directory as Accounts, Table as Match} from '../../cloudflare/worker.mjs';
-import {inspect} from '../../cloudflare/engine.mjs';
+import {inspect, play, preview} from '../../cloudflare/engine.mjs';
 import {messageText} from '../../src/game.ts';
 import {decide} from '../../src/decisions.ts';
 import {dealDirectors, directorStep, directorsTable} from './directors.mjs';
@@ -77,11 +77,14 @@ export class Directory extends Accounts {
     const row = this.sql.exec('SELECT game FROM memberships LIMIT 1').toArray()[0];
     // Hold the guest back until the host has retried, or a quick guest accepts before the host sees the invitation.
     if (!row || !await this.ctx.storage.get('created')) return {status:'register', users:this.sql.exec('SELECT count(*) AS n FROM users').one().n};
-    return this.table(row.game).progress();
+    return this.table(row.game).qaProgress();
   }
 }
 
 export class Table extends Match {
+  // Native scripts deal specific cards to each test account.
+  static seatOrder = players => players;
+
   async initialize(...args) {
     const result = await super.initialize(...args);
     if (result.status !== 200) return result;
@@ -104,9 +107,8 @@ export class Table extends Match {
 
   viewReads = {};
 
-  progress() {
+  qaProgress(state = this.snapshot()) {
     if (!this.metadata().players.every(p => p.joined)) return {status:'invite'};
-    const state = this.snapshot();
     const {views} = inspect(state);
     const {phase, generation, oceans, temperature, oxygenLevel} = views[0].game;
     const info = {revision:state.revision, generation, phase, oceans, temperature, oxygenLevel, viewReads:this.viewReads};
@@ -124,15 +126,46 @@ export class Table extends Match {
     const draft = strategy(v, v.waitingFor, taps);
     const {response} = decide(v, v.waitingFor, draft);
     check(response, 'Invalid UI plan');
-    return {...info, status:'turn', seat, type:v.waitingFor.type, taps, response};
+    // A paired full-game client needs the same deterministic legal taps
+    // while the Worker is still waiting for a single atomic submission.
+    const part = response.type === 'or' ? response.response : response;
+    const prompt = response.type === 'or' ? v.waitingFor.options[response.index] : v.waitingFor;
+    const selected = part.card ?? part.cards?.[0];
+    let stages;
+    if (prompt.cards?.some(c => c.name === selected && c.stage)) {
+      stages = [];
+      const actions = [response];
+      for (;;) {
+        const next = preview(state, seat, actions).prompt;
+        if (!next) break;
+        const planned = [];
+        const answer = decide(v, next, strategy(v, next, planned)).response;
+        check(answer, 'Invalid staged UI plan');
+        stages.push(planned);
+        actions.push(answer);
+      }
+    }
+    return {...info, status:'turn', seat, type:v.waitingFor.type, taps, stages, response};
   }
 
   async seat(path, name, profile, body) {
     if (path === '/view') this.viewReads[name] = (this.viewReads[name] ?? 0) + 1;
     if (path === '/move') {
-      const {seat, response} = this.progress();
-      check(this.metadata().players[seat].name === name, 'Unexpected acting seat');
-      check(JSON.stringify(body.action) === JSON.stringify(response), 'Native controls submitted a different choice');
+      // Keep the original one-response oracle for every part of a batch.
+      // Advance only a local copy when we need to check another response.
+      const actions = body.action.type === 'staged' ? body.action.actions : [body.action];
+      let state = this.snapshot();
+      // Let the real table reject stale IDs before checking the next planned input.
+      const players = this.metadata().players;
+      const index = players.findIndex(p => p.name === name);
+      if (!state.requestIds[index] || state.requestIds[index] !== body.requestId)
+        return super.seat(path, name, profile, body);
+      for (const [i, action] of actions.entries()) {
+        const {seat, response} = this.qaProgress(state);
+        check(players[seat].name === name, 'Unexpected acting seat');
+        check(JSON.stringify(action) === JSON.stringify(response), 'Native controls submitted a different choice');
+        if (i + 1 < actions.length) state = play(state, seat, action);
+      }
     }
     return super.seat(path, name, profile, body);
   }

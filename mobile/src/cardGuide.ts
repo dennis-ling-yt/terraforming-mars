@@ -3,6 +3,7 @@ import type {Draft} from './decisions.ts';
 import type {Info, Vp} from './cards.ts';
 import {compactHeader, faceLayout, largeCard, layout, size, smallCard, type CardSize} from './design.ts';
 import {cardEffect} from './effects.ts';
+import {cardNotes} from './cardFacts.ts';
 
 /** True when the screen is too narrow, at the player's text size, for side by side labels. */
 export function isCompact(width: number, fontScale: number) {
@@ -116,6 +117,10 @@ export function cardHeight({card, info, status}: BoardCard, width: number, fontS
     const lines = Math.ceil(caption.length * size.caption * 0.52 / inner);
     height += lines * Math.ceil(faceLayout.captionLine * scale) + faceLayout.rowGap;
   }
+  for (const note of cardNotes(card)) {
+    const lines = Math.ceil(note.text.length * size.small * 0.54 / inner);
+    height += lines * Math.ceil(size.small * faceLayout.lineRatio * scale) + 8;
+  }
   return height;
 }
 
@@ -144,7 +149,7 @@ export function byType<T extends BoardCard>(cards: ReadonlyArray<T>) {
     ...cards.filter(item => !types.includes(item.info.type))];
 }
 
-function turnOptions(view: PlayerView) {
+export function turnOptions(view: PlayerView) {
   const p = view.waitingFor;
   return p?.type === 'or' && (p.title === 'Take your first action' || p.title === 'Take your next action')
     ? p.options : undefined;
@@ -240,7 +245,7 @@ export function storedChange(prompt: Prompt, view: PlayerView) {
 function requirementLabel(req: PlayCheck['requirements'][number]) {
   const {kind, current, target, max} = req;
   const unit = kind === 'temperature' ? '°C' : kind === 'oxygen' ? '%' : '';
-  const name = unit ? '' : ' ' + (target !== 1 && kind.endsWith(' tag') ? kind + 's' : kind);
+  const name = unit ? '' : kind === 'oceans' && target === 1 ? ' ocean' : ' ' + (target !== 1 && kind.endsWith(' tag') ? kind + 's' : kind);
   const delta = Math.abs(target - current) / (kind === 'temperature' ? 2 : 1);
   const short = (max ? 'Max ' : 'Needs ') + target + unit + name;
   const gap = unit || kind === 'oceans' ? delta + (delta === 1 ? ' step' : ' steps') + (max ? ' over' : ' short') : '';

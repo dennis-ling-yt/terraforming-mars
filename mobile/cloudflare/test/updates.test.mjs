@@ -109,6 +109,7 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   }});
   assert.equal((await read(7)).status,200);
   assert.equal((await read(8)).status,404);
+  assert.equal((await read(9)).status,404);
   assert.equal((await read(7,false)).status,403);
   await post('/logout',{},token);
   assert.equal((await read(7)).status,403);
@@ -121,7 +122,7 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   assert.deepEqual(await receipt.json(),{revision:1,packageDigest:'fixture'});
 });
 
-test('signed Friends manifests and identically named assets stay scoped to Builds 7 and 8', async () => {
+test('signed Friends manifests and identically named assets stay scoped to Builds 7, 8, and 9', async () => {
   const origin = 'https://local.invalid/ios/';
   const grant = 'a'.repeat(64);
   const hash = 'b'.repeat(64);
@@ -141,15 +142,19 @@ test('signed Friends manifests and identically named assets stay scoped to Build
     'expo-platform':'ios','expo-protocol-version':'1','expo-runtime-version':'terraformars-ios-'+build,
     'expo-extra-params':'grant="'+key+'"','x-mars-grant':key,
   }}),env);
-  for (const build of [7,8]) {
+  for (const build of [7,8,9]) {
     const manifest=await get(build);
     assert.equal(manifest.status,200);
     assert.ok((await manifest.text()).includes('"runtimeVersion":"terraformars-ios-'+build+'"'));
     assert.equal(await (await get(build,hash)).text(),'terraformars-ios-'+build+'/'+hash);
     assert.equal((await get(build,'manifest','c'.repeat(64))).status,403);
   }
-  current='terraformars-ios-7';
-  assert.equal((await get(8)).status,503);
-  assert.equal((await get(9)).status,404);
-  assert.equal((await get(9,hash)).status,404);
+  for (const served of [7,8,9]) {
+    current='terraformars-ios-'+served;
+    for (const requested of [7,8,9]) {
+      if (requested !== served) assert.equal((await get(requested)).status,503);
+    }
+  }
+  assert.equal((await get(10)).status,404);
+  assert.equal((await get(10,hash)).status,404);
 });

@@ -1,6 +1,8 @@
 // Loaded only by the temporary Wi-Fi partner. No test routes on the phone listener.
 import gateway from '../../cloudflare/worker.mjs';
 import {inspect, play} from '../../cloudflare/engine.mjs';
+import {emptyPayment} from '../../src/game.ts';
+import {deal} from './projects.mjs';
 import {decide} from '../../src/decisions.ts';
 import {selection} from '../selection.mjs';
 import {Table as Fixture} from './fixture.mjs';
@@ -61,10 +63,54 @@ function scoreStep(views, state, start) {
   return {status: 'turn', seat: 0, revision: state.revision, response: {type: 'or', index, response}};
 }
 
+// Use legal opening choices to reach a Director offer that is 3 M€ short.
+const complex = 'Industrial Complex';
+const select = (...cards) => ({type: 'card', cards});
+function shortfallOffer(state) {
+  const saved = state.saved;
+  const corps = [['Helion'], ['PhoboLog']];
+  const preludes = [['Board of Directors', 'Mohole'], ['Biofuels', 'Power Generation']];
+  deal(saved, 'Corporation', corps);
+  deal(saved, 'Prelude', [preludes[0], [...preludes[1], complex]]);
+  const other = saved.players[1].dealtPreludeCards;
+  const pile = saved.preludeDeck.drawPile;
+  [other[2], pile[pile.length - 1]] = [pile.at(-1), other[2]];
+  const projects = [saved.players[0].dealtProjectCards.slice(0, 6), []];
+  for (const seat of [0, 1]) {
+    state = play(state, seat, {type: 'initialCards', responses:
+      [corps, preludes, projects].map(cards => select(...cards[seat]))});
+  }
+  for (const seat of [0, 1]) {
+    for (const name of preludes[seat]) state = play(state, seat, select(name));
+  }
+  const index = inspect(state).views[0].waitingFor.options.findIndex(o => o.selectBlueCardAction);
+  return play(state, 0, {type: 'or', index, response: select('Board of Directors')});
+}
+
+function shortfallStep(state) {
+  const {revision} = state;
+  const {thisPlayer: me, waitingFor} = inspect(state).views[0];
+  const directors = me.tableau.find(c => c.name === 'Board of Directors').resources;
+  if (me.heat !== 3 || me.steelProduction !== 0 || me.tableau.some(c => c.name === complex) ||
+      me.megacredits !== (revision === 9 ? 27 : 24) || directors !== (revision === 9 ? 3 : 4))
+    throw Error('Unexpected payment or production');
+  if (revision === 9) return {status: 'shortfallComplete', revision};
+  if (revision === 7 && waitingFor.director?.shortfall === 3)
+    return {status: 'turn', seat: 0, revision, response: select(complex)};
+  if (revision === 8 && waitingFor.type === 'payment')
+    return {status: 'turn', seat: 0, revision, response: {type: 'payment', payment: {...emptyPayment(), megacredits: 12}}};
+  throw Error('Unexpected Director choice');
+}
+
 export class Table extends Fixture {
   async initialize(...args) {
     const result = await super.initialize(...args);
-    if (result.status !== 200 || args[1] !== 'Last generation') return result;
+    if (result.status !== 200) return result;
+    if (args[1] === 'Director shortfall') {
+      await this.progress(this.metadata(), shortfallOffer(this.snapshot()));
+      return result;
+    }
+    if (args[1] !== 'Last generation') return result;
     const table = this.metadata();
     const state = lastTurn(this.snapshot());
     const {views, log} = inspect(state);
@@ -79,10 +125,10 @@ export class Table extends Fixture {
     return result;
   }
 
-  progress() {
+  qaProgress(state = this.snapshot()) {
     const table = this.metadata();
-    if (!table.scoring || !table.players.every(p => p.joined)) return super.progress();
-    const state = this.snapshot();
+    if (table.title === 'Director shortfall') return shortfallStep(state);
+    if (!table.scoring || !table.players.every(p => p.joined)) return super.qaProgress(state);
     return scoreStep(inspect(state).views, state, table.scoring);
   }
 }

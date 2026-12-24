@@ -1,8 +1,9 @@
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {seatNumber, type PlayerView, type PublicPlayer} from './game';
+import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
+import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {LinearGradient} from 'expo-linear-gradient';
 import {Coin, ProductionPlate} from './CardFace';
@@ -136,6 +137,11 @@ const metrics = {
   heatProduction: 'Heat production',
 };
 type Metric = keyof typeof metrics;
+const productionKeys = {
+  megacredits: 'megacreditProduction', steel: 'steelProduction', titanium: 'titaniumProduction',
+  plants: 'plantProduction', energy: 'energyProduction', heat: 'heatProduction',
+} as const satisfies Record<keyof Units, Metric>;
+const resourceKeys = Object.keys(resources) as (keyof Units)[];
 
 function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
   return metric === 'vp' ? visiblePoints(view, player)?.total : player[metric];
@@ -144,6 +150,37 @@ function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
 function Compare({metric, setMetric, showVP}: {metric?: Metric; setMetric: (value?: Metric) => void; showVP: boolean}) {
   const [open, setOpen] = useState(false);
   const label = metric ? 'Compare · ' + metrics[metric] : 'Compare';
+  const {width, fontScale} = useWindowDimensions();
+  const room = Math.min(width, layout.maxWidth) / fontScale;
+  const columns = room >= layout.compact ? 3 : room >= 280 ? 2 : 1;
+
+  function option(key: Metric, resource?: keyof Units) {
+    const selected = metric === key;
+    return (
+      <Pressable key={key} testID={'compare.' + key} accessibilityRole="radio"
+        accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
+        aria-checked={selected} style={[s.grow, s.option, selected && s.chosen]}
+        onPress={() => {setMetric(key); setOpen(false);}}>
+        {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
+        <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
+        {selected && <Ionicons name="checkmark" size={size.head} color={c.mint} />}
+      </Pressable>
+    );
+  }
+
+  function group(title: string, choices: React.ReactNode[], across = columns) {
+    const rows = [];
+    for (let i = 0; i < choices.length; i += across) {
+      rows.push(<View key={i} style={s.options}>{choices.slice(i, i + across)}</View>);
+    }
+    return (
+      <View style={s.stack}>
+        <Text accessibilityRole="header" style={type.label}>{title}</Text>
+        {rows}
+      </View>
+    );
+  }
+
   return (
     <>
       <View style={[s.row, s.wide]}>
@@ -159,26 +196,20 @@ function Compare({metric, setMetric, showVP}: {metric?: Metric; setMetric: (valu
           <Ionicons color={c.mint} size={17} name={open ? 'chevron-up' : 'chevron-down'} />
         </Pressable>
         {!!metric && (
-          <Pressable accessibilityRole="button" style={s.menu} onPress={() => {setMetric(); setOpen(false);}}>
+          <Pressable testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(); setOpen(false);}}>
             <Text style={s.mint}>Turn order</Text>
           </Pressable>
         )}
       </View>
       {open && (
-        <View style={[s.options, s.wide]}>
-          {(Object.keys(metrics) as Metric[]).filter(key => key !== 'vp' || showVP).map(key => (
-            <Pressable
-              key={key}
-              testID={'compare.' + key}
-              accessibilityRole="button"
-              accessibilityState={{selected: metric === key}}
-              style={[s.option, metric === key && s.chosen]}
-              onPress={() => {setMetric(key); setOpen(false);}}
-            >
-              <Text style={s.body}>{metrics[key]}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <FilterSheet title="Compare players" onClose={() => setOpen(false)}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Compare players" style={s.groups}>
+            {group('General', [option('terraformRating'), option('cardsInHandNbr'), ...(showVP ? [option('vp')] : [])],
+              Math.min(columns, 2))}
+            {group('Stock', resourceKeys.map(key => option(key, key)))}
+            {group('Production', resourceKeys.map(key => option(productionKeys[key], key)))}
+          </View>
+        </FilterSheet>
       )}
     </>
   );
@@ -302,8 +333,11 @@ const s = StyleSheet.create({
   value: {maxWidth: '42%', textAlign: 'right'},
   menu: {backgroundColor: c.raised, borderRadius: layout.small, minHeight: layout.tap,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
-  options: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
-  option: {minHeight: layout.tap, padding: 10, backgroundColor: c.panel, borderRadius: layout.small, maxWidth: '100%'},
+  groups: {gap: layout.gutter},
+  options: {flexDirection: 'row', gap: 6},
+  option: {minHeight: layout.tap, paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised, borderRadius: layout.small},
+  optionLabel: {...display, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
   chosen: {backgroundColor: c.selected},
   open: {borderColor: c.switchOn},
   wide: {marginHorizontal: -layout.gap},

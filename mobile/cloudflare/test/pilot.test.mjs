@@ -58,30 +58,36 @@ test('pilot keeps two seats, private invitations, pending inputs and simulated a
   assert.equal(invite.simulatedAlerts.length, 0);
   assert.deepEqual((await send(alex, 'view', {id})).invitedNames, ['blair']);
   await send(blair, 'join', {id});
-  const first = opening(id, await send(alex,'view',{id}));
-  const second = opening(id, await send(blair,'view',{id}));
+  // Let the starting player finish setup first so the other player's
+  // submission must send them a fresh turn alert, whichever account starts.
+  const hostView = await send(alex, 'view', {id});
+  const [starter, other] = hostView.players[0].name === 'alex' ? [alex, blair] : [blair, alex];
+  const first = opening(id, await send(starter, 'view', {id}));
+  const second = opening(id, await send(other, 'view', {id}));
   assert.notEqual(first.requestId, second.requestId);
-  await send(blair, 'move', first, 409);
-  const initial = await send(blair,'home');
+  await send(other, 'move', first, 409);
+  const initial = await send(other, 'home');
   assert.deepEqual(initial.simulatedAlerts.map(a => a.kind), ['turn']);
-  await send(alex,'move', {...first, action:{type:'space'}}, 400);
-  const accepted = await send(alex, 'move', first);
+  await send(starter, 'move', {...first, action:{type:'space'}}, 400);
+  const accepted = await send(starter, 'move', first);
   assert.equal(accepted.preludeCardsInHand.length, 2);
   assert.deepEqual(accepted.invitedNames, []);
   await stack.restart();
-  await send(alex, 'move', first, 409);
-  assert.deepEqual((await send(alex,'view',{id})).preludeCardsInHand, accepted.preludeCardsInHand);
-  assert.deepEqual((await send(blair,'home')).simulatedAlerts, initial.simulatedAlerts);
-  assert.equal((await send(blair,'view',{id})).requestId, second.requestId);
-  await send(blair,'move',second);
+  await send(starter, 'move', first, 409);
+  assert.deepEqual((await send(starter,'view',{id})).preludeCardsInHand, accepted.preludeCardsInHand);
+  assert.deepEqual((await send(other,'home')).simulatedAlerts, initial.simulatedAlerts);
+  assert.equal((await send(other,'view',{id})).requestId, second.requestId);
+  await send(other,'move',second);
   await stack.restart();
-  const current = await send(alex,'view',{id});
+  const current = await send(starter,'view',{id});
+  assert.equal(current.thisPlayer.name, hostView.players[0].name);
   assert.equal(current.game.phase,'preludes');
   assert.ok(current.waitingFor);
-  const after = await send(alex,'home');
+  const after = await send(starter,'home');
   assert.deepEqual(after.simulatedAlerts.map(a=>a.kind), ['turn','turn']);
   assert.equal(after.games[0].turn, true);
-  assert.equal((await send(blair,'home')).games[0].turn, false);
+  assert.equal((await send(other,'home')).games[0].turn, false);
+  const hostAlerts = (await send(alex, 'home')).simulatedAlerts;
   await send(alex,'mute',{id, muted:true});
   await send(alex,'simulation',{enabled:false,zone:'UTC'});
   const log = await send(alex,'activity',{id,generation:1});
@@ -94,7 +100,7 @@ test('pilot keeps two seats, private invitations, pending inputs and simulated a
   assert.equal(resumed.games[0].muted,true);
   assert.equal(resumed.reminder,12);
   assert.equal(resumed.games[0].id,id);
-  assert.deepEqual(resumed.simulatedAlerts,after.simulatedAlerts);
+  assert.deepEqual(resumed.simulatedAlerts,hostAlerts);
 });
 
 test('concurrent independent decisions both commit, and only one duplicate commits', async t => {

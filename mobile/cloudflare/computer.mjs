@@ -3,6 +3,7 @@
 import {decide, openingBudget, paymentFor, productionLimit, target, isDirectorOffer} from '../src/decisions.ts';
 import {messageText} from '../src/game.ts';
 import {turnAction} from '../src/turnGuide.ts';
+import {hardStrategy} from './hard.mjs';
 import {cardInfo} from '../src/cards.ts';
 
 const units = ['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat'];
@@ -163,10 +164,17 @@ function strategy(v, level) {
   return {cardScore, project, location, option, easy, hard, claimSoon};
 }
 
+// New games and local matches use the same policy. Saved seats retain their version.
+export function newStrategyVersion(level) {
+  return level === 'hard' ? 2 : 1;
+}
+
 // Keep alternate legal candidates for prompts whose constraints can only be
 // checked by the rules engine. Never mutate the game to evaluate a candidate.
-export function choices(v, level) {
-  const ai = strategy(v, level);
+export function choices(v, level, strategyVersion = 1) {
+  const base = strategy(v, level);
+  const ai = level === 'hard' && strategyVersion === 2 ? hardStrategy(v, base, adjacent, payment) : base;
+  const pay = (p, card) => ai.payment ? ai.payment(p, card) : payment(v, p, card);
   function drafts(p) {
     const title = messageText(p.title), options = p.options ?? [];
     const enabled = (p.cards ?? []).filter(c => !c.isDisabled);
@@ -175,6 +183,8 @@ export function choices(v, level) {
     switch (p.type) {
       case 'initialCards':
       case 'and': {
+        const opening = p.type === 'initialCards' && ai.opening?.(p);
+        if (opening) return [opening];
         const children = {};
         for (const [i, o] of options.entries()) {
           if (p.type === 'initialCards' && i === options.length - 1) {
@@ -192,14 +202,14 @@ export function choices(v, level) {
         return ranked([...options.keys()], i => ai.option(p, options[i])).flatMap(index =>
           drafts(options[index]).map(child => ({index, children: {[index]: child}})));
       case 'projectCard':
-        return ranked(enabled, c => ai.project(c, title === 'Standard projects')).map(c => payment(v, p, c));
-      case 'payment': return [payment(v, p)];
+        return ranked(enabled, c => ai.project(c, title === 'Standard projects', p)).map(c => pay(p, c));
+      case 'payment': return [pay(p)];
       case 'card': {
         const min = p.min ?? 1, max = Math.min(p.max ?? 1, enabled.length);
         const discard = /discard|sell patents/i.test(title);
-        const cards = ranked(enabled, c => ai.cardScore(c) * (discard ? -1 : 1));
+        const cards = ranked(enabled, c => ai.cardScore(c, p) * (discard ? -1 : 1));
         if (min === 1 && max === 1) return cards.map(c => ({cards: [c.name]}));
-        let count = min;
+        let count = title === 'Sell patents' && ai.saleCount ? Math.min(max, ai.saleCount()) : min;
         if (p.purchaseCost !== undefined && !isDirectorOffer(p)) {
           const reserve = ai.claimSoon && !ai.easy ? 8 : 0;
           const cash = Math.floor(Math.max(0, v.thisPlayer.megacredits - reserve) / (p.purchaseCost || 1));
@@ -209,7 +219,7 @@ export function choices(v, level) {
         return [...new Set([Math.max(min, count), min])].map(n => ({cards: cards.slice(0, n).map(c => c.name)}));
       }
       case 'option': return [{}];
-      case 'player': return ranked(p.players, color => color === v.color ? -1 : 1).map(value => ({value}));
+      case 'player': return ranked(p.players, ai.target ?? (color => color === v.color ? -1 : 1)).map(value => ({value}));
       case 'space': return ranked(p.spaces, id => ai.location(id, title)).map(value => ({value}));
       case 'amount': return [p.max ?? 0, p.min ?? 0].map(amount => ({amount}));
       case 'resource': return ranked(p.include, key => stock[key] * (/discard|lose/i.test(title) ? -1 : 1))

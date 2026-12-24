@@ -34,7 +34,7 @@ export function identity() {
 // not advance when a UI package is published or rolled back.
 export function nativeBase(plan) {
   if (plan.runtime === 'terraformars-ios-7') return originalBase;
-  check(plan.runtime === 'terraformars-ios-8' && isCommit(plan.nativeBase), 'Unknown native baseline');
+  check(['terraformars-ios-8','terraformars-ios-9'].includes(plan.runtime) && isCommit(plan.nativeBase), 'Unknown native baseline');
   return plan.nativeBase;
 }
 
@@ -105,7 +105,7 @@ async function plan() {
   const proof=await validatedMain(head,get);
   const info=identity();
   const runtime = info.runtimeVersion;
-  if (!['terraformars-ios-7','terraformars-ios-8'].includes(runtime)) {
+  if (!['terraformars-ios-7','terraformars-ios-8','terraformars-ios-9'].includes(runtime)) {
     return summary('Use TestFlight. This runtime has no approved Friends policy.');
   }
   if (step==='auto') {

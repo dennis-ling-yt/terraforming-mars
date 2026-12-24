@@ -21,9 +21,9 @@ Anyone trusted to merge can change release code. Review workflow and dependency 
 3. Confirm the **Auto** job reports the next revision and digest. The app stages the update after sign-in and uses it on a later cold launch. Players may be on different versions until they restart.
 4. If server changes are pending, finish the normal Worker release first. If the automatic job fails or is held, check the current release and use **publish** manually if the correction is still appropriate. A rollback pauses automatic publishing until an approved manual publish.
 
-The workflow selects the build number from `mobile/app.json`. Build 7 and Build 8 each have their own native baseline, signed manifests and assets. Once main targets Build 8, Build 7 keeps its last compatible update. Install Build 8 through TestFlight to get computer players and subsequent Build 8 updates. The workflow never sends a Build 8 bundle to Build 7.
+The workflow selects the build number from `mobile/app.json`. Builds 7, 8, and 9 each have their own native baseline, signed manifests and assets. Once main targets Build 9, Builds 7 and 8 keep their last compatible updates. Install Build 9 through TestFlight to get the new card and setup flows and subsequent Build 9 fixes.
 
-For a release check, send the `X-Terraformars-Runtime` header with `terraformars-ios-8` or `terraformars-ios-7` to `/ios/releases`. Omitting the header selects Build 7 for compatibility. Verify the returned runtime before comparing revisions.
+For a release check, send the `X-Terraformars-Runtime` header with `terraformars-ios-9`, `terraformars-ios-8`, or `terraformars-ios-7` to `/ios/releases`. Omitting the header selects Build 7 for compatibility. Verify the returned runtime before comparing revisions.
 
 ### Manual operations
 
@@ -39,7 +39,7 @@ Limit approvals to compatible corrections. The compatibility filter allows top-l
 
 The unsigned artifact can be visible to repository readers. Only include public app assets and public client configuration. Both publishing jobs run without a checkout. The private Worker independently checks GitHub identity, workflow bytes, validation run or manual approval, current main, package files, revision and server release. A change to the pinned workflow or tool hashes requires coordinated review and a signer update. Keep signing credentials outside GitHub.
 
-Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7 and 8 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
+Keep the private signer binding and existing MARS_UPDATES namespace. The owner uses bind_updates only for the initial namespace binding. MARS_UPDATE_USERS accepts verified lowercase names separated by commas, `*` for all signed-in Build 7, 8, and 9 accounts or `!` to suspend downloads. The service cannot identify Apple's tester groups. Suspension cannot erase an installed package. Retain the baseline, active and previous files for recovery. Check storage growth before removing any older files.
 
 ## Shared approval rehearsal
 

@@ -1,9 +1,9 @@
 import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, play, inspect, recapFor} from './engine.mjs';
+import {create, play, preview, inspect, recapFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
-import {needsAction} from '../server/turns.mjs';
+import {needsAction, seatOrder} from '../server/turns.mjs';
 import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
@@ -46,10 +46,14 @@ function solo(table) {
 
 function summary(table, seat) {
   const {id, title, players, phase, generation} = table;
+  // The directory checks this exact order when retrying an interrupted create.
+  // Existing saves already have the original order and no inviteIndex.
+  const invites = players[0].inviteIndex === undefined ? players :
+    [...players].sort((a, b) => a.inviteIndex - b.inviteIndex);
   const game = {
-    id, title, host: players[0].name, joined: seat.joined,
+    id, title, host: invites[0].name, joined: seat.joined,
     ...(solo(table) ? {solo: true, muted: true} : {muted: seat.muted}),
-    names: players.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
+    names: invites.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
   };
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
   return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
@@ -113,14 +117,20 @@ export class Table extends DurableObject {
     return {views, log, revision: next.state.revision};
   }
 
+  static seatOrder = seatOrder;
+
   initialize(id, title, profiles, draft, showVP = 'yours') {
     return respond(async () => {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
-      const players = profiles.map((p,i) => ({...p, joined: i === 0 || !!p.computer, muted: false, alerts: []}));
+      const invites = profiles.map((p, inviteIndex) => ({
+        ...p, inviteIndex, joined: inviteIndex === 0 || !!p.computer, muted: false, alerts: [],
+      }));
+      // Shuffle once, before dealing. All private views and computer turns use this order.
+      const players = this.constructor.seatOrder(invites);
       const table = {id, title, players, jobs: []};
       const state = create(players.map(p => p.name), draft, showVP);
       // The host is already in the app. Only schedule a reminder for this decision.
-      await this.progress(table, state, this.live ? players[0].name : undefined);
+      await this.progress(table, state, this.live ? invites[0].name : undefined);
       return {};
     });
   }
@@ -198,6 +208,11 @@ export class Table extends DurableObject {
         return {};
       }
       const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
+      if (path === '/preview') {
+        check(state.requestIds[index] && state.requestIds[index] === body.requestId,
+          'This turn has changed. Refresh to continue.', 409);
+        return preview(state, index, body.actions);
+      }
       if (path === '/move' || path === '/retry-computer') {
         let next = state;
         if (path === '/move') {

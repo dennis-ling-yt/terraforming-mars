@@ -1,0 +1,70 @@
+import {cardShortcut, type CardSection} from './cardGuide.ts';
+import type {Draft} from './decisions.ts';
+import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
+
+export type Preview = {spaces?: Space[]; prompt?: Prompt; player?: Partial<PublicPlayer>; boundary?: 'draw' | 'handoff'};
+// A preview cannot commit anything. Only a transient failure warrants
+// replaying the exact same choices against the same turn.
+export function previewRecovery(status?: number) {
+  if (status === 401) return 'signin';
+  if (status === 409) return 'refresh';
+  if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return 'revise';
+  return 'retry';
+}
+
+export type PreviewRecovery = ReturnType<typeof previewRecovery>;
+export type Plan = {
+  name: string;
+  actions: Action[];
+  // Each read-only reply and its draft belong to exactly one prefix of actions.
+  steps: (Preview & {draft: Draft; summary?: string})[];
+};
+export type Route = {from: CardSection; name: string; draft: Draft; conflict?: string; resume: boolean};
+
+export function selectedAction(prompt: Prompt, draft: Draft) {
+  if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
+    const option = prompt.options[draft.index];
+    return draft.children?.[draft.index]?.cards?.[0] || messageText(option.title);
+  }
+  return draft.cards?.[0] || messageText(prompt.title);
+}
+
+export function cardRoute(view: PlayerView, from: CardSection, name: string, current: Draft) {
+  // Build a fresh selection from the current legal menu. An active move needs
+  // a specific resume/replace decision, never an implicit transfer of costs.
+  const fresh = cardShortcut(view, from, name, {});
+  if (!fresh || !view.waitingFor) return;
+  const sameMenu = current.index !== undefined && current.index === fresh.draft.index;
+  const selected = current.index === undefined ? undefined : current.children?.[current.index]?.cards?.[0];
+  const resume = sameMenu && selected === name;
+  const occupied = current.index !== undefined && (!sameMenu || !!selected);
+  const route: Route = {
+    name, from, resume, draft: resume ? current : fresh.draft,
+    conflict: !resume && occupied ? selectedAction(view.waitingFor, current) || 'current move' : undefined,
+  };
+  return {label: resume ? 'Resume ' + name : fresh.label, route};
+}
+
+export function revisePlan(plan: Plan, draft: Draft): Plan {
+  const last = plan.steps[plan.steps.length - 1];
+  return {...plan, steps: [...plan.steps.slice(0, -1), {...last, draft}]};
+}
+
+export function previousStep(plan: Plan): Plan | undefined {
+  if (plan.steps.length < 2) return;
+  return {...plan, actions: plan.actions.slice(0, -1), steps: plan.steps.slice(0, -1)};
+}
+
+export function queueStep(plan: Plan, response: Action, summary?: string): Plan {
+  const last = plan.steps[plan.steps.length - 1];
+  return {...plan, actions: [...plan.actions, response], steps: [...plan.steps.slice(0, -1), {...last, summary}]};
+}
+
+export function projectedView(view: PlayerView, plan: Plan) {
+  const {prompt, player} = plan.steps[plan.steps.length - 1];
+  const thisPlayer = {...view.thisPlayer, ...player};
+  const spaces = plan.steps[plan.steps.length - 1].spaces;
+  const game = spaces ? {...view.game, spaces} : view.game;
+  return {...view, thisPlayer, waitingFor: prompt, game,
+    players: view.players.map(p => p.color === view.color ? thisPlayer : p)};
+}

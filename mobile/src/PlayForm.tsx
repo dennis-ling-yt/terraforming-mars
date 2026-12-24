@@ -12,6 +12,7 @@ import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
+import {directorPreview} from './director';
 import {amount, pairedAmount, isDirectorOffer, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
@@ -94,6 +95,7 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  returnTo?: {label: string; back: () => void};
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   mapMode?: MapModeProps;
@@ -114,7 +116,7 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-type PaymentProps = Props & {card?: Card; covers?: boolean; issue?: string};
+type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
 
 /** True when the payment summary needs two lines for each part. */
 export function useTallSummary() {
@@ -149,7 +151,7 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
   );
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
   const [open, setOpen] = useSheet();
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
@@ -171,13 +173,14 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose another card" testID="payment.change"
-            onPress={() => onChange({cards: []})} style={{width: '100%'}}>
-            <Revision label="Choose another card" full />
-          </Pressable>
+          {!hideBack && <Pressable accessibilityRole="button" accessibilityLabel={returnTo?.label ?? 'Back to projects'} testID="payment.change"
+            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}}>
+            <Revision label={returnTo?.label ?? 'Back to projects'} full />
+          </Pressable>}
           {open && <CardDetails card={card} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
+      {card && <Warnings codes={card.warnings} />}
       {methods.map(({key, label, rate, max}) => (
         <Counter
           key={key}
@@ -200,11 +203,11 @@ function optionLabel(option: Prompt, view: PlayerView) {
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
 
-export function ChosenAction({option, view, onChange}: {option: Prompt; view: PlayerView; onChange: () => void}) {
+export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
   return (
     <Pressable accessibilityRole="button" testID="choice.change" style={s.choice} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
-      <Revision label="Change" />
+      <Revision label={label} />
     </Pressable>
   );
 }
@@ -235,7 +238,7 @@ export default function PlayForm(props: Props) {
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction option={options[index]} view={view} onChange={() => onChange({...draft, index: undefined})} />
+                <ChosenAction option={options[index]} view={view} onChange={props.returnTo?.back ?? (() => onChange({}))} label={props.returnTo?.label ?? 'Cancel'} />
               )}
               {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
@@ -298,12 +301,14 @@ export default function PlayForm(props: Props) {
         const chosen = cards.find((c) => c.name === selected[0]);
         if (isDirectorOffer(prompt)) {
           const card = cards[0];
+          const offer = directorPreview(prompt, view);
           const change = storedChange(prompt, view);
           return (
             <>
               <CardRow card={card} />
-              <Warnings codes={card.warnings} />
-              {['Play for 12 M€ + 1 Director', 'Discard Prelude'].map((label, i) => {
+              <Warnings codes={card.warnings?.filter(code => code !== 'preludeFizzle')} />
+              {!!offer.warning && <Text accessibilityRole="alert" style={s.warning}>{offer.warning}</Text>}
+              {[offer.paidLabel, 'Discard Prelude'].map((label, i) => {
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
                   <Pressable key={label} accessibilityRole="radio" accessibilityState={{checked, disabled: !i && !!card.isDisabled}}
@@ -312,6 +317,9 @@ export default function PlayForm(props: Props) {
                     style={[s.choice, checked && s.selected, !i && card.isDisabled && s.locked]}>
                     <View style={s.grow}>
                       <Text style={s.name}>{label}</Text>
+                      {i === 0 && !!offer.outcome && <Text style={offer.discarded ? s.warning : type.small}>{offer.outcome}</Text>}
+                      {i === 0 && !!offer.placement && <Text style={type.small}>{offer.placement}</Text>}
+                      {i === 0 && !!offer.balance && <Text style={type.small}>{offer.balance}</Text>}
                       {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
                     </View>
                     <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />

@@ -1,7 +1,7 @@
 import React, {useContext, useRef, useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {CardDetails, CardRow, Covered} from './CardRow';
-import {byType, cardHeight, cardWidths, splitColumns, type BoardCard} from './cardGuide';
+import {byType, cardHeight, cardWidths, splitColumns, type BoardCard, type CardOrder} from './cardGuide';
 import {cardInfo} from './cards';
 import {BoardIcon} from './GameIcon';
 import {layout, size, smallCard, tags, type} from './design';
@@ -15,22 +15,25 @@ type Props = {
   player: PublicPlayer;
   cards: Array<BoardCard>;
   grouped: boolean;
-  filtered?: boolean;
+  ownOrder?: CardOrder;
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
-export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
+export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const {board, columns} = cardWidths(width, fontScale);
   const [open, setOpen] = useState<string>();
   const left = useRef(false);
   if (useContext(Covered) && open) setOpen(undefined);
   if (!player.tableau.length) return;
-  const first = cards.filter(item => opening(item.info.type));
-  const played = cards.filter(item => !opening(item.info.type));
+  // Keep the existing Players tab grouped. On My board the selected
+  // order applies across the full list, including opening cards.
+  const splitOpening = !ownOrder || ownOrder === 'original';
+  const first = !splitOpening ? [] : cards.filter(item => opening(item.info.type));
+  const played = !splitOpening ? cards : cards.filter(item => !opening(item.info.type));
   const total = player.tableau.filter(card => !opening(cardInfo(card.name).type)).length;
   const runs = splitColumns(grouped ? byType(played) : played, item => cardHeight(item, board, fontScale), columns);
-  const counts = Object.entries(player.tags).filter(([, count]) => count > 0);
+  const counts = Object.entries(player.tags).filter(([name, count]) => count > 0 && (!ownOrder || name !== 'event'));
   const shown = cards.find(({card}) => card.name === open);
   function draw({card, info, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={board}
@@ -40,6 +43,7 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
   return (
     <View style={s.board}>
       {!!counts.length && <View style={s.tags}>
+        {ownOrder && <Text style={type.small}>Your tags · full board</Text>}
         {counts.map(([name, count]) => (
           <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
             <BoardIcon name={'tag-' + name} size={size.heading} />
@@ -52,9 +56,10 @@ export function Tableau({player, cards, grouped, filtered, shortcut}: Props) {
           <View key={i} style={s.columns}>{first.slice(i * columns, (i + 1) * columns).map(draw)}</View>
         ))}
       </View>}
-      {total > 0 && (
+      {played.length > 0 && (
         <>
-          <Text accessibilityRole="header" style={s.heading}>Played · {filtered ? played.length + ' of ' : ''}{total}</Text>
+          {!ownOrder && <Text accessibilityRole="header" style={s.heading}>Played · {total}</Text>}
+          {ownOrder && !!first.length && <Text accessibilityRole="header" style={type.strong}>Projects</Text>}
           <View style={s.columns}>
             {runs.map((run, i) => <View key={i} style={{width: board, gap: smallCard.gap}}>{run.map(draw)}</View>)}
           </View>

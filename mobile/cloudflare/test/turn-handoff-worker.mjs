@@ -2,7 +2,12 @@
 import {Directory as Accounts} from '../directory.mjs';
 import {createDevices} from '../devices.mjs';
 import {unwrap} from '../protocol.mjs';
-export {Table} from '../table.mjs';
+import {Table as Game} from '../table.mjs';
+
+// This scenario specifically exercises a handoff to the host.
+export class Table extends Game {
+  static seatOrder = players => players;
+}
 
 const account = name => new TextEncoder().encode(name);
 const digest = async name => new Uint8Array(await crypto.subtle.digest('SHA-256', account(name))).toHex();
