@@ -142,6 +142,22 @@ export function projectWarnings(card: Card, legacy?: Game) {
   });
 }
 
+export function offerWarnings(view: PlayerView, card: Card, projects?: ReadonlyMap<Card, CardAdvice>) {
+  if (!card.warnings?.length) return;
+  const advice = projects?.get(card);
+  if (advice) return advice.warnings;
+  if (!projects || card.isDisabled) return projectWarnings(card);
+
+  // A Prelude can offer a standalone project without an action menu or hand checks.
+  if (isProjectPicker(view.waitingFor) && view.waitingFor?.cards?.includes(card)) return card.warnings;
+  const offer = projectOffer(view, card.name);
+  const legacy = offer?.choice === card && !offer.hand.playCheck && !offer.hand.isDisabled &&
+    view.thisPlayer.color === view.color && view.thisPlayer.isActive && view.game.phase === 'action' &&
+    Number.isSafeInteger(card.calculatedCost) && card.comparison === undefined && offer.hand.comparison === undefined &&
+    offer.hand.calculatedCost === card.calculatedCost;
+  return projectWarnings(card, legacy ? view.game : undefined);
+}
+
 const signed = (value: number) => String(value).replace('-', '−');
 
 function resourceHint(unit: Unit, current: number, count: number, production: boolean): CardHint {

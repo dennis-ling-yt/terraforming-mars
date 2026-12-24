@@ -364,6 +364,11 @@ export function explainCards(player, view, state) {
       if (prompt.type === 'projectCard' && prompt.title === 'Standard projects') {
         const project = player.game.standardProjects.find(c => c.name === model.name);
         if (!project || project.name === 'Sell Patents') continue;
+        const source = player.tableau.get('ThorGate');
+        const amount = source?.getStandardProjectDiscount?.(player, project);
+        if (amount > 0 && project.cost - amount === model.calculatedCost) {
+          model.savings = [{name: source.name, amount}];
+        }
         const rebates = [];
         if (player.tableau.has('Standard Technology')) rebates.push({name:'Standard Technology', amount:3});
         if (player.tableau.has('CrediCor') && project.cost >= 20) rebates.push({name:'CrediCor',amount:4});

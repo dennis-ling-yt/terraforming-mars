@@ -39,7 +39,7 @@ export function Tableau({player, cards, grouped, own, shortcut, scroll, memory}:
     ...byType(cards.filter(item => !opening(item.info.type)))] : cards;
   const total = player.tableau.filter(card => !opening(cardInfo(card.name).type)).length;
   const discounts = player.tableau.flatMap(card => card.savings ?? [])
-    .filter(effect => effect.name === 'Earth Catapult' || effect.name === 'Research Outpost');
+    .filter(effect => ['Earth Catapult', 'Research Outpost', 'Anti-Gravity Technology'].includes(effect.name));
   const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
   const counts = Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
   function draw({card, info, status}: BoardCard) {

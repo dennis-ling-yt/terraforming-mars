@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-nati
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
 import {CardList, ProjectAdvice} from './CardList';
-import {projectWarnings} from './cardAdvice';
+import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
@@ -161,7 +161,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const projects = React.useContext(ProjectAdvice);
   const project = isProjectPicker(prompt);
   const advice = card && project ? projects?.get(card) : undefined;
-  const codes = card && project ? advice?.warnings ?? projectWarnings(card) : card?.warnings;
+  const codes = card && project ? offerWarnings(view, card, projects) : card?.warnings;
   const safeguards = codes?.length ? <Warnings codes={codes} /> : undefined;
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.

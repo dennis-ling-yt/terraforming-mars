@@ -79,12 +79,16 @@ export function CardHintLine({width, picker, selected, advice, conditions}: Prop
   const result = advice?.consequence;
   const warning = result?.kind === 'warning';
   const gain = result?.kind === 'gain';
+
+  // Expiring advice must not move the lens or the cards below it.
+  const [wide, setWide] = useState(warning || gain);
+  if (picker && !wide && (warning || gain)) setWide(true);
   const reasons = advice?.blockers ?? conditions ?? [];
   const blocked = advice?.playable === false || !!reasons.length;
   if (!picker && !blocked && !warning && !gain) return null;
   const margin = picker ? 1 : 2;
   const inner = width - 2 * (faceLayout.edge + margin);
-  const above = picker && inner - layout.tap < (warning || gain ? 90 : 60);
+  const above = picker && inner - layout.tap < (wide ? 90 : 60);
   const available = inner - (picker && !above ? layout.tap : 0);
   const line = selected ? (
     <View style={s.line}>

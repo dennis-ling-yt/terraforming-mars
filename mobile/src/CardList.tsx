@@ -5,7 +5,7 @@ import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
 import type {Draft} from './decisions';
 import {CardRow} from './CardRow';
-import {openingConditions, projectWarnings, type CardAdvice} from './cardAdvice';
+import {openingConditions, offerWarnings, type CardAdvice} from './cardAdvice';
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
@@ -53,7 +53,7 @@ function List(props: Props) {
       ? actionStatus(view, card.name) : undefined;
     const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
-    const codes = projects ? current?.warnings ?? projectWarnings(card) : card.warnings;
+    const codes = projects ? offerWarnings(view, card, advice) : card.warnings;
     const row = {card, check: current && check, advice: current, stale: !advice, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
@@ -84,7 +84,7 @@ function List(props: Props) {
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
       {(mode !== 'picker' || projects && (eligible || !!choices.length || result.filtered)) &&
-        <CardFilters {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />}
+        <CardFilters key={mode === 'hand' ? view.requestId : undefined} {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({
@@ -99,10 +99,10 @@ function List(props: Props) {
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
           payment={outside.length ? undefined : picker?.payment} rows={rows.map(({card, row, status}) => {
           const checked = !!picker?.selected.includes(card.name);
-          const owner = prompt?.showOwner
+          const owner = prompt?.type === 'card'
             ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
           return {
-            ...row, actionStatus: status, selected: checked,
+            ...row, played: !!owner, actionStatus: status, selected: checked,
             owner: !prompt?.showOwner ? undefined : !owner ? 'Owner unknown'
               : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
             shortcut: shortcut(card.name),
