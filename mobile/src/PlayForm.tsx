@@ -2,11 +2,13 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
-import {CardList} from './CardList';
-import {storedChange} from './cardGuide';
+import {CardList, ProjectAdvice} from './CardList';
+import {projectWarnings} from './cardAdvice';
+import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {GameIcon} from './GameIcon';
+import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {orderedChoices} from './turnGuide';
 import {messageText} from './game';
@@ -96,6 +98,7 @@ type Props = {
   onChange: (choice: Draft) => void;
   pinned?: boolean;
   opening?: boolean;
+  openingPrice?: number;
   returnTo?: {label: string; back: () => void};
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
@@ -153,7 +156,12 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
 }
 
 export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
-  const [open, setOpen] = useSheet();
+  const [open, setOpen] = useSheet(card?.name);
+  const projects = React.useContext(ProjectAdvice);
+  const project = isProjectPicker(prompt);
+  const advice = card && project ? projects?.get(card) : undefined;
+  const codes = card && project ? advice?.warnings ?? projectWarnings(card) : card?.warnings;
+  const safeguards = codes?.length ? <Warnings codes={codes} /> : undefined;
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);
@@ -178,10 +186,11 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}}>
             <Revision label={returnTo?.label ?? 'Back to projects'} full />
           </Pressable>}
-          {open && <CardDetails card={card} onClose={() => setOpen(false)} />}
+          {open && <CardDetails card={card} stale={!projects} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
-      {card && <Warnings codes={card.warnings} />}
+      {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
+      {safeguards}
       {methods.map(({key, label, rate, max}) => (
         <Counter
           key={key}
@@ -346,8 +355,8 @@ export default function PlayForm(props: Props) {
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            <CardList view={view} cards={cards} mode="picker" prompt={prompt} selected={selected}
-              onChange={(cards) => onChange({cards})} warnings={(card) => <Warnings codes={card.warnings} />}
+            <CardList view={view} cards={cards} mode="picker" openingPrice={props.openingPrice} prompt={prompt} selected={selected}
+              onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
           </>
         );
