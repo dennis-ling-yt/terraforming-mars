@@ -53,7 +53,7 @@ jobs:
         run: |
           sha256sum --check <<'HASHES'
           579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
-          6349fbf8b0974f31062438524239c1656c4652f8d7d2b6d01e6e3b44f864cdc4  .github/terraformars/ota-friends.mjs
+          dcfa42bc91f5857d164faeeb3d0f400ae9c3051feeb1b43c37847511ea13d0d9  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
           74fe15dfa173cab16206063894fcfc28b7a1f806b0b2894fd52195878c8d654a  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
@@ -73,6 +73,7 @@ jobs:
           EXPO_PUBLIC_MARS_BETA: '1'
           EXPO_PUBLIC_APNS_ENVIRONMENT: production
           MARS_IOS_UPDATES: '1'
+          MARS_UNIVERSAL_LINKS: '1'
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           ./node_modules/.bin/expo export --platform ios --max-workers 2 --output-dir "$RUNNER_TEMP/ios"
@@ -115,7 +116,7 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {createHash} from 'node:crypto';
           const audience = process.env.AUDIENCE;
-          const match = /^terraformars:terraformars-ota:(promote|rollback):(terraformars-ios-[789]):(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
+          const match = /^terraformars:terraformars-ota:(promote|rollback):(terraformars-ios-(?:[789]|10)):(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
           if (!match) throw Error('Invalid operation');
           const [,action,runtime,revision,digest,server] = match;
           let body;

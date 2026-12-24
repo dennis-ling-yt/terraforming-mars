@@ -1,5 +1,5 @@
 // Signed channels have independent manifests. Preserve the original Build 7 route.
-const signedRuntimes = new Set(['terraformars-ios-8', 'terraformars-ios-9']);
+const signedRuntimes = new Set(['terraformars-ios-8', 'terraformars-ios-9', 'terraformars-ios-10']);
 
 export async function download(request, env) {
   const headers = new Headers({'Cache-Control': 'private, no-store', 'expo-protocol-version': '1', 'expo-sfv-version': '0'});

@@ -110,6 +110,7 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   assert.equal((await read(7)).status,200);
   assert.equal((await read(8)).status,404);
   assert.equal((await read(9)).status,404);
+  assert.equal((await read(10)).status,404);
   assert.equal((await read(7,false)).status,403);
   await post('/logout',{},token);
   assert.equal((await read(7)).status,403);
@@ -142,19 +143,19 @@ test('signed Friends manifests and identically named assets stay scoped to Build
     'expo-platform':'ios','expo-protocol-version':'1','expo-runtime-version':'terraformars-ios-'+build,
     'expo-extra-params':'grant="'+key+'"','x-mars-grant':key,
   }}),env);
-  for (const build of [7,8,9]) {
+  for (const build of [7,8,9,10]) {
     const manifest=await get(build);
     assert.equal(manifest.status,200);
     assert.ok((await manifest.text()).includes('"runtimeVersion":"terraformars-ios-'+build+'"'));
     assert.equal(await (await get(build,hash)).text(),'terraformars-ios-'+build+'/'+hash);
     assert.equal((await get(build,'manifest','c'.repeat(64))).status,403);
   }
-  for (const served of [7,8,9]) {
+  for (const served of [7,8,9,10]) {
     current='terraformars-ios-'+served;
-    for (const requested of [7,8,9]) {
+    for (const requested of [7,8,9,10]) {
       if (requested !== served) assert.equal((await get(requested)).status,503);
     }
   }
-  assert.equal((await get(10)).status,404);
-  assert.equal((await get(10,hash)).status,404);
+  assert.equal((await get(11)).status,404);
+  assert.equal((await get(11,hash)).status,404);
 });
