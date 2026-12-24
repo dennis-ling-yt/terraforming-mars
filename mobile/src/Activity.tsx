@@ -110,15 +110,15 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
             <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {width: 62 * fontScale}]}>
               {time.format(latest.timestamp)}
             </Text>
-            <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 6}}>
+            <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 2}}>
               {fold ? <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
                 onPress={toggle} style={[s.row, {minHeight: 44}]}>
                 <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
               </Pressable> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
               {actions.map((events, index) => (
-                <View key={index} pointerEvents="box-none" style={[{gap: open ? 8 : 4}, index > 0 && {
-                  marginTop: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.line,
+                <View key={index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
+                  marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
                 }]}>
                   {open && <Text pointerEvents="none" style={type.label}>
                     {actions.length > 1 ? 'Action ' + (index + 1) : 'In order'}

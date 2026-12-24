@@ -6,7 +6,7 @@ import {cardGrid} from './presentation';
 import {byType, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
 import {BoardIcon} from './GameIcon';
-import {layout, size, smallCard, tags, type} from './design';
+import {size, smallCard, tags, type} from './design';
 import type {PublicPlayer} from './game';
 
 function opening(kind: string) {
@@ -18,12 +18,13 @@ type Props = {
   cards: Array<BoardCard>;
   grouped: boolean;
   own?: boolean;
+  controls?: React.ReactNode;
   scroll?: GridScroll;
   memory?: {reader?: string};
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
-export function Tableau({player, cards, grouped, own, shortcut, scroll, memory}: Props) {
+export function Tableau({player, cards, grouped, own, controls, shortcut, scroll, memory}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const grid = cardGrid(width, fontScale);
   const [open, setOpen] = useState<{name: string; color: string} | undefined>(() =>
@@ -51,14 +52,14 @@ export function Tableau({player, cards, grouped, own, shortcut, scroll, memory}:
     <View style={s.board}>
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
         effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
-      {!!counts.length && <View style={s.tags}>
-        {own && <Text style={type.small}>Your tags · full board</Text>}
+      {(!!counts.length || !!controls) && <View testID="board.tags" style={s.tags}>
         {counts.map(([name, count]) => (
           <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
             <BoardIcon name={'tag-' + name} size={size.heading} />
             <Text style={type.strong}>{count}</Text>
           </View>
         ))}
+        {controls}
       </View>}
       {!own && total > 0 && <Text accessibilityRole="header" style={s.heading}>Played · {total}</Text>}
       {!!ordered.length && <Mosaic grid={grid} scroll={scroll}>{ordered.map(draw)}</Mosaic>}
@@ -69,8 +70,8 @@ export function Tableau({player, cards, grouped, own, shortcut, scroll, memory}:
 }
 
 const s = StyleSheet.create({
-  board: {gap: layout.gap},
-  tags: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, rowGap: 2, marginHorizontal: -4},
+  board: {gap: 4},
+  tags: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, rowGap: 2, alignItems: 'center'},
   tag: {flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 24},
   heading: {...type.head, lineHeight: 26},
 });

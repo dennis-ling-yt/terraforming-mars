@@ -77,13 +77,14 @@ function List(props: Props) {
     const choice = cardRoute(view, props.mode, name, props.draft);
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
+  const controls = <CardFilters key={mode === 'hand' ? view.requestId : undefined}
+    {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
-      {(mode !== 'picker' || projects && (eligible || !!choices.length || result.filtered)) &&
-        <CardFilters key={mode === 'hand' ? view.requestId : undefined} {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />}
+      {(mode === 'hand' || projects && (eligible || !!choices.length || result.filtered)) && controls}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({
@@ -92,7 +93,7 @@ function List(props: Props) {
         }))} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
+        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}

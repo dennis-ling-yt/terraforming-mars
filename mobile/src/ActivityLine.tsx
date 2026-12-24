@@ -48,11 +48,10 @@ function PlacementLink({tile, open, actor}: Placement) {
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
       <Pressable accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={open}
-        style={({pressed}) => [{minHeight: 44, minWidth: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1}]}>
-        <Text style={s.text}>
-          {city && <BoardIcon name="city" size={20} />}
-          {city && ' '}<Text style={link}>{name}</Text>
-        </Text>
+        style={({pressed}) => [{minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center',
+          flexShrink: 1, gap: 4, opacity: pressed ? 0.6 : 1}]}>
+        {city && <BoardIcon name="city" size={20} />}
+        <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
       </Pressable>
     </View>
   );

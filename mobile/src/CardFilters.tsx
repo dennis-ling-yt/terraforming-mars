@@ -141,8 +141,8 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     </View>
   );
   return (
-    <View style={s.wrap}>
-      {icons ? <View style={s.row}>{count}{tools}</View> : tools}
+    <View style={[s.wrap, board && s.board, board && (editing || filtered) && {width: '100%'}]}>
+      {icons ? <View style={s.row}>{(!board || filtered) && count}{tools}</View> : tools}
       {editing && <View style={s.row}>
         <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
@@ -227,6 +227,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
 
 const s = StyleSheet.create({
   wrap: {gap: layout.gap},
+  board: {marginLeft: 'auto', maxWidth: '100%'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {minHeight: layout.tap, minWidth: layout.tap, borderRadius: layout.small,

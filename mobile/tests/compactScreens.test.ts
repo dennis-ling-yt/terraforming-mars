@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native} from './draw.ts';
+import type {PlayerView} from '../src/game.ts';
+import {cardGrid} from '../src/presentation.ts';
+import {faceLayout, layout} from '../src/design.ts';
+
+const {CardRow} = await import('../src/CardRow.tsx');
+const {CardList} = await import('../src/CardList.tsx');
+const {GameHeader} = await import('../src/GameHeader.tsx');
+const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
+
+const player = {color: 'red', name: 'Sol', tableau: [{name: 'Mine'}], tags: {building: 1}, terraformRating: 20};
+const view = {color: player.color, thisPlayer: player, players: [player],
+  game: {phase: 'action', gameOptions: {}, generation: 1, temperature: -30, oxygenLevel: 0, oceans: 0}} as unknown as PlayerView;
+
+test('selection divider spans the face while the lens keeps its independent target', async t => {
+  const {width} = cardGrid(375, 1);
+  const {id} = await draw(t, h(CardRow, {width, card: {name: 'ThorGate'}, selected: true, onPress() {}}));
+  const area = id('card.picker');
+  const rule = native(area.firstElementChild!).style;
+  assert.equal(rule.width, width - 2 * (faceLayout.edge + native(area).style.marginHorizontal));
+  assert.equal(rule.paddingRight, layout.tap);
+  assert.ok(rule.width - rule.paddingRight >= 60);
+  assert.equal(native(id('details.ThorGate')).style.width, layout.tap);
+});
+
+test('a delayed read gives Retry and global values a complete first page before the scores', async t => {
+  const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
+  const first = id('game.globals').parentElement!;
+  assert.ok(!first.contains(id('game.phase')));
+  assert.ok(native(first).style.minWidth >= 260);
+  assert.match(first.textContent!, /Updates delayed/);
+  const retry = get('[aria-label="Updates delayed. Retry"]');
+  await act(() => {
+    measure(retry, 124, 44);
+    measure(id('game.globals'), 156, 30);
+  });
+  assert.equal(native(retry).style.marginRight + 124, native(first).style.minWidth);
+  await act(() => measure(id('game.globals'), 119, 30));
+  assert.equal(native(retry).style.marginRight, 0);
+});
+
+test('an unfiltered board puts tools beside the totals without repeating the board count', async t => {
+  const {id, text} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau}));
+  assert.doesNotMatch(text(), /1 of 1 board cards|Your tags/);
+  assert.ok(id('filters.search').closest('[data-id="board.tags"]')?.querySelector('[data-art="tag-building"]'));
+});
+
+test('a city link centers the symbol beside the word and keeps the full tap area', async t => {
+  const {get} = await draw(t, h(ActivityLine, {entry: {text: 'Placed a city', timestamp: 1, private: false}, visible: true, placement: {tile: 2, open() {}}}));
+  const button = get('[aria-label="Show city on Mars"]');
+  assert.equal(native(button).style.minHeight, layout.tap);
+  assert.equal(native(button).style.flexDirection, 'row');
+  assert.equal(button.querySelector('[data-art="city"]')?.parentElement, button);
+});

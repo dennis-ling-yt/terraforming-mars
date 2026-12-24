@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
@@ -33,6 +33,15 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   const gap = retry || !keys.every(key => widths[key]) ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
   const pill = [s.line, {paddingHorizontal, gap}];
   const overflow = content > viewport + 1;
+  const indicator = 14;
+  const page = viewport - layout.gap - indicator;
+
+  // If the two groups cannot fit together, reveal the whole pill on the next swipe.
+  const separate = widths.retry + gap + widths.globals > page;
+  const remember = (key: string) => (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
+  };
   const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
     const node = row.current;
     const inner = node?.getInnerViewRef?.();
@@ -45,10 +54,7 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0} onFocus={focus}
         accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
-        onLayout={event => {
-          const width = event.nativeEvent.layout.width;
-          measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
-        }}>
+        onLayout={remember(key)}>
         {icon && <BoardIcon name={icon} size={tight ? 12 : 15} />}
         <Text style={[s.value, key === 'vp' && {color: c.gold}]}>{value}</Text>
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
@@ -75,21 +81,24 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
         <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
           style={{flex: 1}} onContentSizeChange={setContent} contentContainerStyle={[s.stats, {gap}]}>
-          {retry && <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-            style={s.retry}>
-            <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
-            <Ionicons name="refresh" size={17} color={c.warning}/>
-          </Pressable>}
           {!retry && identity}
-          <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals">
-            {track('temperature', '°', ' degrees Celsius')}
-            {track('oxygenLevel', '%', ' percent oxygen')}
-            {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}
+          <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
+            {retry && <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+              onLayout={remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
+              <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
+              <Ionicons name="refresh" size={17} color={c.warning}/>
+            </Pressable>}
+            <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals"
+              onLayout={retry ? remember('globals') : undefined}>
+              {track('temperature', '°', ' degrees Celsius')}
+              {track('oxygenLevel', '%', ' percent oxygen')}
+              {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}
+            </View>
           </View>
           {!!retry && identity}
         </ScrollView>
         {overflow && <View testID="game.overflow" accessible={false}>
-          <Ionicons name="swap-horizontal" color={c.muted} size={14} />
+          <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
         </View>}
         {busy && <ActivityIndicator color={c.hot} size="small" accessibilityLabel="Updating game" />}
       </View>
