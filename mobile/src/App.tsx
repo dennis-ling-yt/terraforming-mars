@@ -647,7 +647,7 @@ function AppContent() {
       const previous = latest.games.find(item => item.id === id);
       const next = previous && rematch(previous, latest.name);
       if (id && (!next || (next.computers.length && !latest.supportsComputers))) {
-        throw Error('This game is unavailable for a rematch.');
+        return setError('This game is unavailable for a rematch.');
       }
       setHome(latest);
       setGame(undefined);

@@ -17,7 +17,7 @@ const modules: Record<string, string> = {
   'react-native': `
     export const View = p => p.children, ScrollView = View, Text = View, Pressable = View, KeyboardAvoidingView = View,
       ActivityIndicator = () => null, RefreshControl = ActivityIndicator, TextInput = ActivityIndicator,
-      Platform = {OS:'ios'}, StyleSheet = {}, Keyboard = {}, Linking = {},
+      Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {}, Keyboard = {}, Linking = {},
       AppState = {currentState:'active', addEventListener: () => ({remove(){}})};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
@@ -71,4 +71,21 @@ test('a notification waits for setup recovery and the opened game points to Hist
   assert.equal(ui.play.view?.requestId, 'first');
   await act(async () => { void ui.play.onSubmit({type: 'card', cards: []}, 'Pass'); await settle(); });
   assert.match(text(), /The decision changed. Check History\./);
+});
+
+test('an unavailable rematch keeps the eligibility error on the finished game', async t => {
+  const game = {id: 'done', joined: true, title: 'Mars', names: [], phase: 'end'};
+  const home = {name: 'sol', games: [game], beta: true, pushAvailable: true, automaticTitles: true};
+  let views = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/home') return Response.json(views ? {...home, games: []} : home);
+    views++;
+    return Response.json({color: 'red', thisPlayer: {name: 'sol'}, game: {phase: 'end', generation: 12}});
+  });
+  const {text} = await draw(t, h(App));
+  await act(async () => { ui.notify(game.id); await settle(); });
+  await act(async () => { ui.play.onRematch?.(); await settle(); });
+  assert.match(text(), /This game is unavailable for a rematch/);
+  assert.equal(views, 1);
+  assert.equal(ui.play.delayed, false);
 });
