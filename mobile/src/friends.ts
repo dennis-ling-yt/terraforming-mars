@@ -1,0 +1,61 @@
+import type {Table} from './client.ts';
+import {friendFields} from './lobby.ts';
+
+export function savedFriends(value: string | null, self: string): string[] {
+  const names: unknown = JSON.parse(value ?? '[]');
+  if (
+    !Array.isArray(names) ||
+    !names.every(n => typeof n === 'string') ||
+    friendFields(names, self).some(({name, issue}, i) => issue || name !== names[i])
+  ) {
+    throw Error('Could not read saved friends.');
+  }
+  if (JSON.stringify(names).length >= 1800) throw Error('Friends list full. Remove a friend or invite by username.');
+  return names;
+}
+
+function opponents(game: Table, self: string) {
+  if (game.offline || !game.joined || !game.names.some(p => p.name === self && p.joined)) return [];
+  return game.names.filter(p => !p.computer && p.joined && !friendFields([p.name], self)[0].issue).map(p => p.name);
+}
+
+export function frequentFriends(games: Table[], self: string, saved?: string[]) {
+  const count = new Map<string, number>();
+  for (const game of new Map(games.map(g => [g.id, g])).values()) {
+    for (const n of opponents(game, self)) count.set(n, (count.get(n) ?? 0) + 1);
+  }
+  return [...(saved ?? count.keys())].sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b));
+}
+
+export function rematch(game: Table, self: string) {
+  if (
+    game.phase !== 'end' ||
+    game.offline ||
+    !game.joined ||
+    game.names.some(n => !n.joined) ||
+    !game.names.some(n => n.name === self)
+  )
+    return;
+  return {friends: opponents(game, self), computers: game.names.flatMap(n => (n.computer ? [n.computer] : []))};
+}
+
+export function gameLabel(game: Table, self: string) {
+  if (!game.automatic || game.offline || !game.createdAt || !Number.isFinite(new Date(game.createdAt).getTime()))
+    return game.title;
+  return (
+    game.names
+      .filter(n => n.name !== self)
+      .map(n => n.name)
+      .join(', ') || game.title
+  );
+}
+
+export function readLink(input: string, endpoint: string) {
+  const prefix = endpoint + '/join#';
+  const token = input.slice(prefix.length);
+  if (input.startsWith(prefix) && /^[0-9a-f]{64}$/.test(token)) return token;
+}
+
+export function canRetryCreation(body: {requestId: string} | undefined, hosted: boolean) {
+  return hosted && !!body?.requestId;
+}

@@ -28,6 +28,7 @@ const art = {
   '->': png('arrow', 'misc/arrow', 20),
   '*': png('star', 'misc/asterisc', 10),
   'production box': png('production', 'misc/production', 120),
+  mars: {file: 'mars.png', sources: ['board/mars-without-venus.png'], width: 620, height: 600},
   backdrop: {file: 'stars.png', sources: ['stars.jpg'], width: 444, height: 794},
   font: {file: 'Prototype.ttf', sources: ['Prototype.ttf']},
   no_tags: drawn,
@@ -126,7 +127,7 @@ if (require.main === module) {
     if (!files.has(file)) {
       const target = path.join(output, file);
       if (size) fs.writeFileSync(target, render(entry));
-      else if (width) fs.writeFileSync(target, draw(width, height, image(fs.readFileSync(path.join(assets, entry.sources[0])), 0, 0, width, height, 'jpeg')));
+      else if (width && entry.sources[0].endsWith('.jpg')) fs.writeFileSync(target, draw(width, height, image(fs.readFileSync(path.join(assets, entry.sources[0])), 0, 0, width, height, 'jpeg')));
       else fs.copyFileSync(path.join(assets, entry.sources[0]), target);
       files.add(file);
     }

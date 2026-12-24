@@ -1,9 +1,16 @@
 import React, {useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Image, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type Space} from './game';
 
-import {GameIcon} from './GameIcon';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {BoardIcon, GameIcon} from './GameIcon';
+import {CardDetails, useSheet} from './CardRow';
+import {boardArt} from './boardArt';
+import {cardInfo} from './cards';
+import {standardDescriptions} from './effects';
+import {Button, Tool} from './UI';
+import {type} from './design';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
@@ -68,9 +75,9 @@ const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos S
 function location(space: Space) {
   return colonies[space.id] ?? space.a9 ?? space.id;
 }
-export function describe(space: Space, view: PlayerView) {
+function terrain(space: Space) {
   const type = space.tileType;
-  const name =
+  return (
     type !== undefined
       ? (tiles[type] ?? 'Special tile')
       : space.highlight === 'noctis'
@@ -81,7 +88,11 @@ export function describe(space: Space, view: PlayerView) {
             ? 'Ocean reserve'
             : space.spaceType === 'colony'
               ? 'Off Mars'
-              : 'Land';
+              : 'Land');
+}
+export function describe(space: Space, view: PlayerView) {
+  const name = terrain(space);
+  const type = space.tileType;
   const owner = view.players.find((p) => p.color === space.color)?.name;
   const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
     const count = space.bonus.filter((item) => item === b).length;
@@ -100,19 +111,11 @@ function marker(space: Space, size: number) {
       const width = Math.round(size * 0.47);
       return <Image source={special} accessible={false} style={{width, height: width}} />;
     }
-    const icon =
-      space.tileType === 0
-        ? 'leaf'
-        : space.tileType === 1
-          ? 'water'
-          : space.tileType === 2
-            ? 'business'
-            : 'star';
-    return <Ionicons name={icon} size={17} color="white" />;
+    const icon = ['greenery','oceans','city'][space.tileType];
+    return icon ? <BoardIcon name={icon} size={Math.round(size * 0.91)} /> : <Ionicons name="star" size={17} color="white" />;
   }
-  const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic :
-    space.highlight === 'noctis' ? 'N' : '';
-  if (!terrain && !space.bonus.length) return <Text style={s.code}>·</Text>;
+  const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
+  if (!terrain && !space.bonus.length) return null;
   return (
     <View style={{alignItems: 'center'}}>
       {terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
@@ -143,7 +146,7 @@ function tone(space: Space) {
         ? c.oceanReserve
         : space.highlight === 'volcanic'
           ? c.volcanicLand
-          : c.land;
+          : space.spaceType === 'colony' ? c.raised : c.land;
     default:
       return c.specialTile;
   }
@@ -164,7 +167,58 @@ function Hex({size, color}: {size: number; color: string}) {
   );
 }
 
+function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) {
+  const [reader, setReader] = useState(false);
+  const {top,bottom} = useSafeAreaInsets();
+  const source = space.placement?.source;
+  const standard = source && Object.hasOwn(standardDescriptions,source);
+  const link = source && (standard || cardInfo(source).type);
+  const actor = space.color;
+  const owner = view.players.find(p => p.color === actor);
+  const title = terrain(space);
+  return <Modal transparent visible animationType="fade" onRequestClose={close}>
+    <View style={{flex:1,justifyContent:'flex-end',paddingTop:top+16,backgroundColor:c.shade}} accessibilityViewIsModal>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false}/>
+      <View style={[s.sheet,{paddingBottom:Math.max(bottom,16)}]}>
+        <View style={s.line}>
+          <Text style={[type.strong,{flex:1}]}>{view.game.gameOptions.boardName} · {location(space)}</Text>
+          <Tool label="Close tile" icon="close" onPress={close} />
+        </View>
+        <ScrollView contentContainerStyle={{gap:14,paddingBottom:16}}>
+          <View style={[s.line,{gap:12}]}>
+            <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
+            <View style={{flex:1}}>
+              <Text accessibilityRole="header" style={type.title}>{title}</Text>
+              {owner && <Text style={type.body}>{owner.name} · Seat {seatNumber(owner.color)}</Text>}
+            </View>
+          </View>
+          <View style={[s.space,{backgroundColor:c.raised,gap:8}]}>
+            <View style={s.line}>
+              <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
+              <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
+            </View>
+            {space.tileType !== undefined && <Pressable accessibilityRole={link ? 'button' : undefined}
+              onPress={() => setReader(true)} disabled={!link} style={[s.line,{minHeight:44}]}>
+              <Text style={[type.body,{flex:1}]}>Placed by</Text>
+              <Text style={[type.strong,{flexShrink:1,color:link ? c.revision : c.muted}]}>
+                {source ? source.replace(/:SP$/, '') + (standard ? ' · Standard project' : '') : 'Source not recorded'}
+              </Text>
+              {!!link && <Ionicons name="chevron-forward" color={c.muted} size={16}/>}
+            </Pressable>}
+          </View>
+          {space.spaceType === 'colony' ? <Text style={type.body}>This city is off Mars. It has no adjacent spaces.</Text>
+            : space.tileType === 2 && <Text style={type.body}>Each adjacent greenery scores 1 VP for the city owner, regardless of who owns the greenery.</Text>}
+        </ScrollView>
+        <Button label="Back to Mars" onPress={close}/>
+        {reader && source && <CardDetails card={{name:source}} onClose={() => setReader(false)}/>}
+      </View>
+    </View>
+  </Modal>;
+}
+
 type Props = {
+  highlight?: string;
+  dismiss?: () => void;
   view: PlayerView;
   allowed?: readonly string[];
   selected?: string;
@@ -191,20 +245,29 @@ export function MapMode({list, onChange}: MapModeProps) {
   );
 }
 
-export default function PlayMap({view, allowed, selected, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, highlight, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
   const [width, setWidth] = useState(0);
   const [ownList, setOwnList] = useState(false);
   const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
+  const [open,setOpen] = useSheet();
   const [inspecting, setInspecting] = useState<string>();
   const focus = view.game.spaces.find((space) =>
     space.id === (onPick ? selected : inspecting) && (!allowed || allowed.includes(space.id)));
-  const legal = onPick && allowed ? view.game.spaces.filter((space) => allowed.includes(space.id)) : undefined;
+  const legal = allowed ? view.game.spaces.filter((space) => allowed.includes(space.id)) : view.game.spaces;
+  const inspect = (space:Space) => {
+    if (onPick) return onPick(space.id);
+    setInspecting(space.id);
+    setOpen(true);
+  };
+  React.useEffect(() => {
+    if (highlight) {setOwnList(false); setZoom(false);}
+  },[highlight]);
   const land = view.game.spaces.filter((space) => space.spaceType !== 'colony');
   const orbit = view.game.spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   function cell(space: Space) {
-    const active = focus?.id === space.id;
+    const active = onPick ? focus?.id === space.id : highlight === space.id;
     const seat = seatNumber(space.color);
     const enabled = !allowed || allowed.includes(space.id);
     return (
@@ -216,16 +279,16 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
         aria-pressed={active}
         accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
         accessibilityState={{selected: active, disabled: !enabled}}
-        onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
+        onPress={() => inspect(space)}
         style={({pressed}) => [
           s.hex,
           {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : enabled ? 1 : 0.35},
         ]}
       >
-        {active && <Hex size={size} color={c.hot} />}
+        {active && <Hex size={size+2} color={c.minimum} />}
         <Hex size={active ? size - 5 : size} color={tone(space)} />
-        {marker(space, size)}
-        {active && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
+        {marker(space, active ? size-7 : size)}
+        {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
           {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
         </View>}
@@ -241,18 +304,20 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
   }
   return (
     <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {legal && !fixed && <MapMode list={list} onChange={onChange} />}
+      {open && focus && <Tile space={focus} view={view} close={() => setOpen(false)}/>}
+      {onPick && !fixed && <MapMode list={list} onChange={onChange} />}
       {list && legal ? (
         <>
-          <Text style={s.body}>{legal.length} available · Choose a space</Text>
+          {!onPick && <Pressable style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></Pressable>}
+          <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
-            const active = focus?.id === space.id;
+            const active = onPick ? focus?.id === space.id : highlight === space.id;
             return (
-              <Pressable key={space.id} accessibilityRole="radio" accessibilityState={{checked: active}}
-                testID={`list.${space.id}`} onPress={() => onPick?.(space.id)}
+              <Pressable key={space.id} accessibilityRole={onPick ? "radio" : "button"} accessibilityState={onPick ? {checked: active} : undefined}
+                testID={`list.${space.id}`} onPress={() => inspect(space)}
                 style={[s.space, s.line, {gap: 10, minHeight: 52}, active && s.focus]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{describe(space, view)}</Text>
-                <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
+                <Ionicons name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
               </Pressable>
             );
@@ -260,12 +325,18 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
         </>
       ) : (
         <>
-          <View style={s.line}>
-            <Text style={[s.body, {flex: 1}]} accessibilityLiveRegion="polite">
-              {focus && !pinned
+          <View style={[s.line,{columnGap:8,flexWrap:'wrap'}]}>
+            <Text style={[s.body, {flex: 1,minWidth:60}]} accessibilityLiveRegion="polite">
+              {onPick && focus && !pinned
                 ? describe(focus, view)
-                : allowed ? `${allowed.length} available · Tap to select a space` : ''}
+                : allowed ? `${allowed.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>
+            {highlight && <Pressable style={s.zoom} accessibilityRole="button" onPress={dismiss}>
+              <Text style={s.link}>Clear highlight</Text>
+            </Pressable>}
+            {!onPick && <Pressable accessibilityRole="button" onPress={() => setOwnList(true)} style={s.zoom}>
+              <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
+            </Pressable>}
             <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
               <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
@@ -273,47 +344,21 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
           </View>
           {size > 3 && (
             <ScrollView key={String(zoom)} horizontal scrollsToTop={false} scrollEnabled={zoom} contentContainerStyle={s.map}>
-              {rows.map((row, i) => (
-                <View key={i} style={s.line}>
-                  {row.map(cell)}
+              <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
+                <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
+                  <Image source={boardArt.mars} resizeMode="stretch" accessible={false}
+                    style={{width:'139%',height:'135%',top:'-1%'}}/>
                 </View>
-              ))}
+                {rows.map((row,i) => <View key={i} style={s.line}>{row.map(cell)}</View>)}
+                {orbit.filter(space => colonies[space.id]).map(space => (
+                  <View key={space.id} style={[s.orbit, space.id === 'c01' ? {left:0} : {right:0}]}>
+                    {cell(space)}
+                    <Text allowFontScaling={false} style={s.code}>{space.id === 'c01' ? 'Ganymede' : 'Phobos'}</Text>
+                  </View>
+                ))}
+              </View>
             </ScrollView>
           )}
-          <View style={[s.line, {gap: 10, flexWrap: 'wrap'}]}>
-            {[2, 1, 0, 3].map((b) => (
-              <View style={[s.line, {gap: 3}]} key={b}>
-                <GameIcon name={symbols[b]} size={14} color={c.muted} />
-                <Text style={s.body}>{bonuses[b]}</Text>
-              </View>
-            ))}
-            <View style={[s.line, {gap: 3}]}>
-              <GameIcon name={boardIcons.ocean} size={16} color={c.muted} />
-              <Text style={s.body}>Ocean reserve</Text>
-            </View>
-            <View style={[s.line, {gap: 3}]}>
-              <GameIcon name={boardIcons.volcanic} size={16} color={c.muted} />
-              <Text style={s.body}>Volcanic</Text>
-            </View>
-            <Text style={s.body}>N · Noctis</Text>
-          </View>
-          {orbit.map((space) => {
-            const enabled = !allowed || allowed.includes(space.id);
-            if (!enabled && space.tileType === undefined) return null;
-            return (
-              <Pressable
-                key={space.id}
-                accessibilityRole="button"
-                disabled={!enabled}
-                aria-pressed={focus?.id === space.id}
-                accessibilityState={{selected: focus?.id === space.id, disabled: !enabled}}
-                onPress={() => (onPick ? onPick(space.id) : setInspecting(space.id))}
-                style={[s.space, focus?.id === space.id && s.focus]}
-              >
-                <Text style={s.body}>{describe(space, view)}</Text>
-              </Pressable>
-            );
-          })}
         </>
       )}
     </View>
@@ -322,6 +367,9 @@ export default function PlayMap({view, allowed, selected, onPick, pinned, mode}:
 
 const s = StyleSheet.create({
   block: {gap: 8},
+  sheet: {padding:16, backgroundColor:c.panel, borderTopLeftRadius:28,borderTopRightRadius:28,maxHeight:'100%'},
+  planet: {position:'absolute', overflow:'hidden', alignItems:'center', justifyContent:'center',opacity:0.82},
+  orbit: {position:'absolute', bottom:-5, alignItems:'center',gap:7},
   line: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
   center: {...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center'},
   map: {flexDirection: 'column', flexGrow: 1, alignItems: 'center', paddingVertical: 10},

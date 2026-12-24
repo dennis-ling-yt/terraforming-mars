@@ -20,7 +20,7 @@ const directDrawActions = new Set(['Board of Directors', 'Search For Life', 'Foc
 const followUps = new Set(['space', 'player', 'option', 'or', 'and', 'amount',
   'resource', 'resources', 'productionToLose', 'payment', 'card', 'projectCard']);
 
-function turn(input) {
+export function turn(input) {
   return input?.type === 'or' && (input.title === 'Take your first action' || input.title === 'Take your next action');
 }
 

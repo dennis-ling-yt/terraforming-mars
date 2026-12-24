@@ -26,8 +26,8 @@ export function friendFields(fields: string[], account: string) {
   });
 }
 
-export function invitation(title: string) {
-  return 'In Terraformars, open My games and accept “' + title + '”. Refresh if you don’t see it.';
+export function invitation(title: string, automatic = false) {
+  return 'In Terraformars, open My games and accept “' + title + '”.' + (automatic ? '' : ' Refresh if you don’t see it.');
 }
 
 export function lobbyGroup(g: Table) {

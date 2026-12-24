@@ -6,9 +6,11 @@ import {cardRoute, type Route} from './moveFlow';
 import type {Draft} from './decisions';
 import {CardRow} from './CardRow';
 import {Tableau} from './Tableau';
-import {actionStatus, cardWidths, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
+import {actionStatus, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {largeCard, layout, type} from './design';
+import {Mosaic} from './Mosaic';
+import {gridSize} from './presentation';
+import {largeCard, smallCard, layout, type} from './design';
 import type {Card, PlayerView, Prompt} from './game';
 
 type Props = {view: PlayerView; cards: Card[]} & (
@@ -36,7 +38,7 @@ function List(props: Props) {
     const status = info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
       ? actionStatus(view, card.name) : undefined;
     const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
-    return {card, info, check, status, ready, cost: card.calculatedCost ?? info.cost};
+    return {card, info, check, status, ready, cost: card.comparison ?? card.calculatedCost ?? info.cost};
   });
   const actions = mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view) : projects && items.length > 0 && items.every(item => item.check);
@@ -91,8 +93,12 @@ export function CardRows({rows, payment}: {
   payment?: React.ReactNode;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const {across, hand} = cardWidths(width, fontScale);
-  const cards = rows.map(props => <CardRow key={props.card.name} {...props} width={hand} />);
+  const paired = !!payment || rows.every(({card}) => ['corporation','prelude'].includes(cardInfo(card.name).type));
+  const grid = gridSize(width, fontScale, paired);
+  const {count: across, width:hand, gap} = grid;
+  const cards = rows.map(props => <CardRow key={props.card.name} {...props}
+    measurements={across === 3 ? smallCard : largeCard} width={hand} />);
+  if (!paired) return <Mosaic grid={grid}>{cards}</Mosaic>;
   const chosen = rows.findIndex(item => item.selected);
 
   // Payment goes under the row holding the chosen card. One flat list keeps each card mounted when others leave.
@@ -100,7 +106,7 @@ export function CardRows({rows, payment}: {
     cards.splice((Math.floor(chosen / across) + 1) * across, 0, <View key="payment" style={s.payment}>{payment}</View>);
   }
   return (
-    <View style={[s.cards, {width: across * hand + (across - 1) * largeCard.gap}]}>
+    <View style={[s.cards, {width: across * hand + (across - 1) * gap, gap}]}>
       {cards}
     </View>
   );

@@ -1,6 +1,7 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {checkSteps, describeSteps, previewSteps} from './stage.mjs';
+import {recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
@@ -170,7 +171,9 @@ export function play(state, seatIndex, action) {
     save: game.latestSave, logLength: game.gameLog.length,
   };
   const cmd = copy(action);
-  const finish = recordPlay(game.players[seatIndex], cmd, state);
+  const outcome = recordPlay(game.players[seatIndex], cmd, state);
+  const history = recordHistory(game.players[seatIndex], state, cmd);
+  const finish = next => history(outcome(next));
   try {
     game.players[seatIndex].process(copy(cmd));
   } catch {
@@ -197,20 +200,31 @@ export function recapFor(id, players, log, marker) {
   const gameLog = sinceMove ? log.slice(marker) : log;
   const visible = new GameLogs().getLogsForGameView(id, {gameLog}, undefined);
   if (!visible.length) return undefined;
-  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players))};
+  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players, true))};
 }
 
-export function inspect(state) {
+export function inspect(state, phone = false) {
   const game = restore(state);
   const views = game.players.map((p, i) => {
     const view = Server.getPlayerModel(p);
+    if (phone) for (const space of view.game.spaces) {
+      const record = state.history?.placements?.[space.id];
+      if (record && space.tileType === record.tileType) space.placement = record;
+    }
     explainHand(p, view);
     explainCards(p, view, state);
     describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
     return view;
   });
-  return copy({views, log: game.gameLog});
+  if (!phone) return copy({views,log:game.gameLog});
+  const log = game.gameLog.map((entry,index) => {
+    const history = state.history?.rows?.[index];
+    if (!history || entry.playerId) return entry;
+    const pending = history.action && state.history.pending?.action === history.action;
+    return {...entry, history:pending ? {...history,turn:undefined,action:undefined} : history};
+  });
+  return copy({views, log});
 }
 
 // Project one seat through the same visibility boundary as a phone. Never

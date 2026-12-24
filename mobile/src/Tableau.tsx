@@ -1,7 +1,9 @@
 import React, {useContext, useRef, useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {CardDetails, CardRow, Covered} from './CardRow';
-import {byType, cardHeight, cardWidths, splitColumns, type BoardCard, type CardOrder} from './cardGuide';
+import {Mosaic} from './Mosaic';
+import {gridSize} from './presentation';
+import {byType, type BoardCard, type CardOrder} from './cardGuide';
 import {cardInfo} from './cards';
 import {BoardIcon} from './GameIcon';
 import {layout, size, smallCard, tags, type} from './design';
@@ -21,7 +23,8 @@ type Props = {
 
 export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
   const {width, fontScale} = useWindowDimensions();
-  const {board, columns} = cardWidths(width, fontScale);
+  const grid = gridSize(width,fontScale);
+  const {width:board,count:columns} = grid;
   const [open, setOpen] = useState<string>();
   const left = useRef(false);
   if (useContext(Covered) && open) setOpen(undefined);
@@ -32,7 +35,9 @@ export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
   const first = !splitOpening ? [] : cards.filter(item => opening(item.info.type));
   const played = !splitOpening ? cards : cards.filter(item => !opening(item.info.type));
   const total = player.tableau.filter(card => !opening(cardInfo(card.name).type)).length;
-  const runs = splitColumns(grouped ? byType(played) : played, item => cardHeight(item, board, fontScale), columns);
+  const discounts = player.tableau.flatMap(card => card.savings ?? [])
+    .filter(effect => effect.name === 'Earth Catapult' || effect.name === 'Research Outpost');
+  const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
   const counts = Object.entries(player.tags).filter(([name, count]) => count > 0 && (!ownOrder || name !== 'event'));
   const shown = cards.find(({card}) => card.name === open);
   function draw({card, info, status}: BoardCard) {
@@ -42,6 +47,8 @@ export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
   }
   return (
     <View style={s.board}>
+      {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
+        effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
       {!!counts.length && <View style={s.tags}>
         {ownOrder && <Text style={type.small}>Your tags · full board</Text>}
         {counts.map(([name, count]) => (
@@ -53,16 +60,14 @@ export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
       </View>}
       {!!first.length && <View style={{gap: smallCard.gap}}>
         {Array.from({length: Math.ceil(first.length / columns)}, (_, i) => (
-          <View key={i} style={s.columns}>{first.slice(i * columns, (i + 1) * columns).map(draw)}</View>
+          <View key={i} style={[s.columns,{gap:grid.gap}]}>{first.slice(i * columns, (i + 1) * columns).map(draw)}</View>
         ))}
       </View>}
       {played.length > 0 && (
         <>
           {!ownOrder && <Text accessibilityRole="header" style={s.heading}>Played · {total}</Text>}
           {ownOrder && !!first.length && <Text accessibilityRole="header" style={type.strong}>Projects</Text>}
-          <View style={s.columns}>
-            {runs.map((run, i) => <View key={i} style={{width: board, gap: smallCard.gap}}>{run.map(draw)}</View>)}
-          </View>
+          <Mosaic grid={grid}>{(grouped ? byType(played) : played).map(draw)}</Mosaic>
         </>
       )}
       {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}

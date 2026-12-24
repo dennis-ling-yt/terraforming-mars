@@ -1,4 +1,10 @@
 export default function configure({config}) {
+  // Associated domains require a new signed build with the matching entitlement.
+  if (process.env.MARS_UNIVERSAL_LINKS === '1') {
+    const origin = new URL(process.env.EXPO_PUBLIC_TABLE_URL);
+    if (origin.protocol !== 'https:' || origin.origin !== process.env.EXPO_PUBLIC_TABLE_URL) throw Error('Invalid link origin.');
+    config = {...config, ios: {...config.ios, associatedDomains: ['applinks:' + origin.host]}};
+  }
   if (process.env.MARS_IOS_UPDATES !== '1') return {...config, updates: {enabled: false}};
   const origin = 'https://mars-table-beta.dennislingyt.workers.dev';
   const build = config.ios.buildNumber;

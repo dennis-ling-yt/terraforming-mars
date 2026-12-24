@@ -1,0 +1,65 @@
+import type {Card, PlayCheck, PlayerView, Space} from './game.ts';
+import {playLabels} from './cardGuide.ts';
+import {standardProjects} from './effects.ts';
+import {layout} from './design.ts';
+
+export function openingLocked(view: PlayerView) {
+  const opening =
+    view.waitingFor?.type === 'initialCards' ||
+    view.game.phase === 'initial_drafting' ||
+    (view.game.generation === 1 && view.game.phase === 'research');
+  return (
+    opening &&
+    !(
+      view.cardsInHand?.length ||
+      view.preludeCardsInHand?.length ||
+      view.draftedCards?.length ||
+      view.thisPlayer.tableau?.length
+    )
+  );
+}
+
+export function gridSize(width: number, fontScale: number, paired = false) {
+  const page = Math.min(width, layout.maxWidth);
+  const scaled = page / Math.max(1, fontScale);
+  const count = scaled < 345 ? 1 : scaled >= 430 && !paired ? 3 : 2;
+  const gap = count === 3 ? 6 : 8;
+  return {count, gap, width: (page - 2 * layout.gap - (count - 1) * gap) / count};
+}
+
+export function readiness(card: Card, check?: PlayCheck) {
+  if (!check) return;
+  if (check.playable) return {label: 'Ready', more: 0};
+  const reasons = (card.facts?.losses ?? [])
+    .filter(l => !l.met)
+    .map(l => 'Need ' + l.count + ' ' + l.unit + (l.stock ? '' : ' prod.'));
+  const label = playLabels(check)?.label;
+  if (label && label !== 'Cannot play now') reasons.push(...label.split(' · '));
+  const distinct = [...new Set(reasons)];
+  return {label: distinct[0] ?? 'Cannot play now', more: Math.max(0, distinct.length - 1)};
+}
+
+export function referenceProjects(name?: string) {
+  return standardProjects.map(card =>
+    card.name === 'Power Plant:SP' && name === 'ThorGate' ? {...card, calculatedCost: 8} : card
+  );
+}
+
+export type PlacementLink = {id: string; event: string};
+export function placementTarget(spaces: Space[], target: PlacementLink) {
+  return spaces.find(
+    s => s.id === target.id && s.tileType !== undefined && target.event && s.placement?.event === target.event
+  )?.id;
+}
+
+// The children stay in deal order for focus, including when measurements change.
+export function placements(heights: number[], count: number, width: number, gap: number) {
+  const columns = Array<number>(count).fill(0);
+  const positions = heights.map(height => {
+    const top = Math.min(...columns);
+    const column = columns.indexOf(top);
+    columns[column] += height + gap;
+    return {left: column * (width + gap), top};
+  });
+  return {positions, height: Math.max(0, Math.max(...columns) - gap)};
+}

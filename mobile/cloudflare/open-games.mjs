@@ -1,0 +1,115 @@
+import {check} from './protocol.mjs';
+
+const unavailable = 'This link is no longer available.';
+export function setupOpenGames(sql) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS game_options(game TEXT PRIMARY KEY, automatic INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS open_games(
+      game TEXT PRIMARY KEY, host TEXT NOT NULL, created INTEGER NOT NULL, capacity INTEGER NOT NULL,
+      state TEXT NOT NULL, digest TEXT UNIQUE, expires INTEGER, actor TEXT
+    );
+    CREATE TABLE IF NOT EXISTS claims(
+      game TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(game,name)
+    );
+    CREATE TABLE IF NOT EXISTS confirmed_links(
+      game TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(name,digest),
+      FOREIGN KEY(game,name) REFERENCES claims(game,name) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS claimant ON claims(name,digest);
+  `);
+}
+
+function participants(sql, id) {
+  return sql
+    .exec('SELECT name FROM claims WHERE game=? ORDER BY rowid', id)
+    .toArray()
+    .map(r => r.name);
+}
+
+export function pendingGames(sql, name) {
+  const rows = sql
+    .exec(
+      `SELECT o.*, c.payload FROM open_games o JOIN creations c USING(game)
+    WHERE o.state IN ('open','frozen') AND (o.host=? OR EXISTS(
+      SELECT 1 FROM claims WHERE game=o.game AND name=?)) ORDER BY o.created DESC`,
+      name,
+      name
+    )
+    .toArray();
+  return rows.map(row => {
+    const {names, computers, draft} = JSON.parse(row.payload);
+    const claimed = participants(sql, row.game);
+    const host = row.host === name;
+    return {
+      id: row.game,
+      host,
+      createdAt: row.created,
+      frozen: row.state === 'frozen',
+      count: names.length + computers.length + row.capacity,
+      open: row.capacity - claimed.length,
+      ...(host ? {names: [...names.slice(1), ...claimed], draft, expires: row.expires} : {}),
+    };
+  });
+}
+
+// There is no await between checking a seat and freezing the final roster.
+export function updateRoster(sql, name, path, id, digest) {
+  const claim = path === '/claim';
+  const prior =
+    claim &&
+    sql
+      .exec(
+        'SELECT game FROM claims WHERE name=? AND digest=? UNION SELECT game FROM confirmed_links WHERE name=? AND digest=?',
+        name,
+        digest,
+        name,
+        digest
+      )
+      .toArray()[0];
+  if (claim)
+    id =
+      prior?.game ??
+      sql.exec('SELECT game FROM open_games WHERE digest=? AND expires>?', digest, Date.now()).toArray()[0]?.game;
+  check(typeof id === 'string', unavailable, 404);
+  const row = sql
+    .exec('SELECT o.*, c.payload FROM open_games o JOIN creations c USING(game) WHERE game=?', id)
+    .toArray()[0];
+  check(row && row.state !== 'cancelled', unavailable, 404);
+  const host = row.host === name;
+  const claims = participants(sql, id);
+  const members = [row.host, ...claims];
+  const setup = JSON.parse(row.payload);
+  const result = {id, members};
+  if (claim && !prior) {
+    check(row.state === 'open', unavailable, 404);
+    check(!setup.names.includes(name), 'This account already has a reserved seat.', 409);
+    if (claims.includes(name)) {
+      sql.exec('INSERT INTO confirmed_links VALUES(?,?,?)', id, name, digest);
+    } else {
+      check(claims.length < row.capacity, unavailable, 404);
+      sql.exec('INSERT INTO claims VALUES(?,?,?)', id, name, digest);
+      members.push(name);
+      claims.push(name);
+      if (claims.length === row.capacity) {
+        sql.exec("UPDATE open_games SET state='frozen',actor=?,digest=NULL WHERE game=?", name, id);
+        row.state = 'frozen';
+        row.actor = name;
+      }
+    }
+  } else if (path === '/finish-open' || prior) {
+    check(members.includes(name), unavailable, 404);
+    if (!prior) check(row.state !== 'open', 'Still waiting for players.', 409);
+  } else {
+    check(path === '/leave-open' ? claims.includes(name) : host, unavailable, 404);
+    check(row.state === 'open', 'The game has started.', 409);
+    if (path === '/leave-open') sql.exec('DELETE FROM claims WHERE game=? AND name=?', id, name);
+    if (path === '/cancel-open') sql.exec("UPDATE open_games SET state='cancelled',digest=NULL WHERE game=?", id);
+    if (path === '/revoke') sql.exec('UPDATE open_games SET digest=NULL,expires=NULL WHERE game=?', id);
+    if (path === '/link') {
+      result.expires = Date.now() + 86400000;
+      sql.exec('UPDATE open_games SET digest=?,expires=? WHERE game=?', digest, result.expires, id);
+    }
+  }
+  if (row.state === 'frozen') result.deal = {...setup, names: [...setup.names, ...claims], claims, actor: row.actor};
+  return result;
+}

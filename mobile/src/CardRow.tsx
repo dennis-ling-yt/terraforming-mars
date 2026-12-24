@@ -4,32 +4,16 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
 import {cardNotes} from './cardFacts';
-import {cardEffect, standardDescriptions} from './effects';
+import {readiness} from './presentation';
+import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {pressGuard, pressTime} from './turnDraft';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
-import {c, layout, type, tags, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
+import {c, layout, type, resources, display, faceLayout, largeCard, plate, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
-import {GameIcon} from './GameIcon';
-
-function Tags({names}: {names: string[]}) {
-  return (
-    <View style={s.tags}>
-      {names.map((name, i) => {
-        const label = tags[name]?.label ?? name;
-        return (
-          <View key={i} accessible accessibilityLabel={label} style={s.tag}>
-            <GameIcon name={tags[name]?.icon ?? 'pricetag'} color={c.white} size={16} />
-            <Text style={type.small}>{label}</Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
 type Props = {
   card: Card;
   width?: number;
@@ -80,10 +64,10 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
       ? info.startingMegaCredits
       : kind === 'prelude'
         ? undefined
-        : (played ? info.cost ?? card.calculatedCost : card.calculatedCost ?? info.cost);
+        : card.comparison ?? card.calculatedCost ?? info.cost;
+  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
+  const reduced = price !== undefined && printed !== undefined && price < printed;
   const description = info.description || standard;
-  const badge = <Text style={type.label}>{kind}</Text>;
-  const amount = price === undefined ? null : <Text style={s.price}>{price} M€</Text>;
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
@@ -97,6 +81,7 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
     kind,
     status,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : '') + price + ' M€',
+    reduced && 'Reduced from ' + printed + ' M€',
     ...info.tags,
     !effect?.includes('VP') && pointsLabel(info.face?.vp),
     condition,
@@ -106,7 +91,7 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
   ]
     .filter(Boolean)
     .join(', ');
-  return {name, info, price, effect, kind, locked, unavailable, status, description, badge, amount,
+  return {name, info, price, effect, kind, locked, unavailable, status, description, printed, reduced,
     condition, extra, context, label, quantity, rules, play, playIcon, hint, notes};
 }
 
@@ -167,59 +152,54 @@ export function CardRow(props: Props) {
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
-  const {name, info, price, effect, locked, unavailable, status, extra, label, notes} = describe(props);
-  const ready = check?.playable || props.actionStatus === 'Action ready';
-
-  // In a picker only the chosen cards are filled, so they stand out from cards that are merely playable.
-  const filled = onPress ? selected : ready;
-  const strip = status && (
-    <View style={s.status}>
-      {check && <Ionicons testID="card.playStatus" name={check.playable ? 'checkmark-circle' : 'ban'}
-        size={size.head} color={filled ? c.white : ready ? c.ready : c.blocker} />}
-      <Text testID={check && !check.playable ? 'card.blocker' : undefined}
-        style={[s.stripText, ready && {color: c.ready}, filled && s.positive]}>{status}</Text>
-    </View>
+  const {name, info, price, effect, unavailable, status, label, notes, reduced, printed} = describe(props);
+  const ready = readiness(card, check);
+  const choose = !!onPress && !unavailable;
+  const inspect = onPress && (
+    <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
+      accessibilityLabel={'Details for ' + label} onPress={show}
+      style={({pressed}) => [s.inspect,pressed && s.pressed]}>
+      <Ionicons name="search" size={16} color={c.ink} />
+    </Pressable>
   );
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
       {selected && chosen && <View ref={node => { chosen.current = node; }} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <Pressable
-        accessibilityRole="button"
-        ref={trigger}
-        testID={`details.${card.name}`}
-        accessibilityLabel={'Details for ' + label}
-        onPress={show}
-        style={({pressed}) => [s.main, pressed && s.pressed]}
-      >
-        <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price} effect={effect} measurements={measurements} form={form}
-          width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
-        {notes.map(({text, tone}, index) => (
-          <View key={index} style={[s.note, tone === 'result' && {backgroundColor: c.selected}]} testID="card.fact">
-            <Text style={[s.noteText, tone === 'result' && {color: c.mint},
-              tone === 'warning' && {color: c.blocker}, tone === 'positive' && {color: c.ready}]}>{text}</Text>
-          </View>
-        ))}
-        {!onPress && !played && !!strip && <View style={[s.strip, filled && s.filled]}>{strip}</View>}
-      </Pressable>
-      {onPress && (
+      <View style={s.main}>
+        {inspect}
         <Pressable
-          testID={`select.${card.name}`}
-          accessibilityRole="checkbox"
-          aria-checked={!!selected}
-          accessibilityLabel={(selected ? 'Undo ' : 'Select ') + name + (extra ? ', ' + extra : '') + (locked ? ', locked' : props.limit ? ', selection full' : '')}
-          accessibilityState={{disabled: unavailable, checked: !!selected}}
-          disabled={unavailable}
-          onPress={onPress}
-          style={({pressed}) => [s.strip, filled && s.filled, pressed && s.pressed]}
-        >
-          {strip}
-          <View style={s.check}>
-            <Ionicons name={locked ? 'lock-closed' : selected ? 'checkmark-circle' : 'ellipse-outline'}
-              size={size.heading} color={filled ? c.white : c.ink} />
-            {!unavailable && <Text style={[s.pick, filled && s.positive]}>{selected ? 'Undo' : 'Pick'}</Text>}
-          </View>
-        </Pressable>
-      )}
+          accessibilityRole={choose ? 'checkbox' : 'button'}
+          ref={onPress ? undefined : trigger}
+          testID={onPress ? `select.${card.name}` : `details.${card.name}`}
+          accessibilityState={choose ? {checked: !!selected} : undefined}
+          accessibilityLabel={(choose ? selected ? 'Undo ' : 'Select ' : 'Details for ') + label}
+          onPress={choose ? onPress : show}
+          style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:44}, {zIndex:1}, pressed && {backgroundColor:c.lens}]} />
+        {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={choose ? onPress : show}
+          style={{position:'absolute',left:0,right:44,bottom:0,height:44,zIndex:1}} />}
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.main}>
+          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+            reduced={reduced} effect={effect} measurements={measurements} form={form}
+            width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
+          {reduced && <Text style={s.saving}>{printed! - price!} M€ less</Text>}
+          {card.rebates?.map(({name,amount}) => <Text key={name} style={s.saving}>+{amount} M€ after payment</Text>)}
+          {notes.map(({text, tone}, index) => (
+            <View key={index} style={[s.note, tone === 'result' && {backgroundColor: c.selected}]} testID="card.fact">
+              <Text style={[s.noteText, tone === 'result' && {color: c.mint},
+                tone === 'warning' && {color: c.blocker}, tone === 'positive' && {color: c.ready}]}>{text}</Text>
+            </View>
+          ))}
+          {(onPress || (!played && status)) && <View style={[s.strip, !!onPress && {paddingRight:34}]}>
+            {selected && <View style={s.fill} />}
+            {selected && <Ionicons name="checkmark" size={15} color={c.ink} />}
+            <Text numberOfLines={1} testID={check ? check.playable ? 'card.playStatus' : 'card.blocker' : undefined}
+              style={[s.stripText, !selected && check && {color:check.playable ? c.ready : c.blocker}]}>
+              {selected ? check?.playable ? 'Playable · Undo' : 'Selected' : ready?.label ?? status}
+            </Text>
+            {!selected && !!ready?.more && <Text style={s.stripText}>+{ready.more}</Text>}
+          </View>}
+        </View>
+      </View>
       {warnings && <Pressable accessible={false} tabIndex={-1} onPress={show} style={s.warnings}>{warnings}</Pressable>}
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
@@ -229,17 +209,11 @@ export function CardRow(props: Props) {
 // Sets `left` when its shortcut opens another screen, so focus stays there.
 export function CardDetails(props: Props & {onClose: () => void; left?: React.RefObject<boolean>}) {
   const insets = useSafeAreaInsets();
-  const {width} = useWindowDimensions();
-  const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
+  const {width,height} = useWindowDimensions();
+  const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter, Math.max(240, height*0.365));
   const {card, selected, warnings, limit, onPress} = props;
-  const {name, info, price, kind, unavailable, effect, description, badge, amount, condition,
-    context, quantity, rules, play, playIcon, hint, notes} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
-  const priceLabel = amount && (
-    <View style={s.meta}>
-      <Text style={type.small}>{kind === 'corporation' ? 'Starting funds' : 'Play cost'}</Text>
-      {amount}
-    </View>
-  );
+  const {name, info, price, printed, reduced, kind, unavailable, description, condition, label,
+    context, quantity, play, hint, notes} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
   function close(event?: GestureResponderEvent) {
     // The second tap of a double tap would land on the button under this sheet.
     pressGuard.record(event && pressTime(event));
@@ -251,35 +225,33 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   }
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => close()}>
-      <View style={[s.scrim, {paddingTop: insets.top + 12}]} accessibilityViewIsModal>
+      <View style={[s.scrim, {paddingTop: insets.top + (height < 700 ? 42 : 54)}]} accessibilityViewIsModal>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[s.sheet, {paddingBottom: Math.max(insets.bottom, layout.gutter)}]}>
           <View style={s.close}>
             <Tool label="Close details" icon="close" onPress={close} />
           </View>
-          <ScrollView bounces={false} contentContainerStyle={{paddingBottom: 18}}>
-            <LinearGradient colors={plate.body} style={[s.box, {width: cardWidth, alignSelf: 'center'}]}>
-              <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price} effect={effect} measurements={largeCard} form="full"
-                width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
+          <ScrollView style={{flexGrow:0}} bounces={false} contentContainerStyle={{paddingBottom: 18}}>
+            <LinearGradient colors={plate.body} style={[s.box, {width:cardWidth, minHeight:kind === 'Standard project' ? undefined : cardWidth * 1.29, alignSelf:'center'}]}>
+              <View accessible accessibilityRole="header" accessibilityLabel={label}>
+                <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name}
+                  cost={printed ?? price} measurements={largeCard} form="full"
+                  width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
+              </View>
+              <View style={s.printed}>
+                <Text style={s.kind}>{kind}</Text>
+                {!!condition && !description?.toLowerCase().includes(condition.toLowerCase()) && <Text style={[s.rules, {fontWeight:'600'}]}>{condition}</Text>}
+                <Text selectable style={s.rules}>{description || 'No summary available for this card.'}</Text>
+              </View>
             </LinearGradient>
             <View style={s.detail}>
-              <View style={[s.meta, {justifyContent: 'space-between'}]}>
-                {badge}
-                {playIcon ?? priceLabel}
-              </View>
-              <Text accessibilityRole="header" style={type.heading}>
-                {name}
-              </Text>
-              {!!play && priceLabel}
+              {reduced && <Text style={s.stock}>{props.played ? 'Current comparison' : 'Play price'} · {price} M€ · {printed! - price!} M€ less</Text>}
+              {!!card.savings?.length && <Text style={type.body}>{card.savings.map(({name,amount}) => name+' −'+amount+' M€').join(' · ')}</Text>}
+              {card.rebates?.map(({name,amount}) => <Text key={name} style={type.body}>{name} · +{amount} M€ after payment</Text>)}
               {context}
-              {hint}
-              {!!info.tags.length && <Tags names={info.tags} />}
-              {(!!condition || notes.length > 0) && (
+              {!notes.length && hint}
+              {(!!condition || notes.length > 0 || !!play?.details.length) && (
                 <View style={s.condition}>
-                  {!!condition && <>
-                    <Text style={[type.label, {color: c.warning}]}>{card.facts?.owner ? 'Required at play' : 'Requirements'}</Text>
-                    <Text style={type.body}>{condition}</Text>
-                  </>}
                   {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
                   {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
                   {notes.map(({detail, tone}, i) => (
@@ -289,25 +261,6 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
                   {!notes.length && play?.details.map((text, i) => <Text key={i} style={type.small}>{text}</Text>)}
                 </View>
               )}
-              {rules && (
-                <View style={s.parts}>
-                  {[
-                    ['On play', rules.onPlay],
-                    ['Action', rules.action],
-                    ['Effect', rules.ongoing],
-                    ['Points', rules.points],
-                  ].map(([title, text]) => text && (
-                    <View key={title}>
-                      <Text style={type.label}>{title}</Text>
-                      <Text style={type.body}>{text}</Text>
-                    </View>
-                  ))}
-                  <Text style={type.label}>Full rules</Text>
-                </View>
-              )}
-              <Text selectable style={s.rules}>
-                {description || 'No summary available for this card.'}
-              </Text>
               {!!quantity && <Text style={s.stock}>◆ {quantity}</Text>}
               {warnings}
               {limit && <Text style={type.small}>Undo a selection to choose another card.</Text>}
@@ -337,47 +290,25 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   );
 }
 const s = StyleSheet.create({
-  box: {borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.white,
+  box: {borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.metal,
     backgroundColor: c.metal, overflow: 'hidden'},
   note: {paddingVertical: 4, paddingHorizontal: 6, backgroundColor: c.effect},
   noteText: {...display, color: c.cardText, fontSize: size.small, textAlign: 'center'},
   main: {flexGrow: 1, justifyContent: 'space-between'},
-  strip: {minHeight: layout.tap, borderTopWidth: 1, borderColor: c.cardLine, padding: 4,
-    flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, alignItems: 'center', alignContent: 'center', justifyContent: 'center'},
-  stripText: {...display, fontSize: size.small, color: c.blocker, flexShrink: 1, textAlign: 'center'},
-  positive: {color: c.white},
-  filled: {backgroundColor: c.ready},
-  check: {flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center', minWidth: layout.tap, maxWidth: '100%'},
-  pick: {...display, fontSize: size.small, color: c.ink},
+  inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:44, height:44,
+    justifyContent:'flex-end', alignItems:'flex-end', padding:7},
+  strip: {height:30, flexDirection:'row', gap:3, paddingHorizontal:4, alignItems:'center', backgroundColor:c.metal, overflow:'hidden'},
+  stripText: {...display,fontSize:size.caption,color:c.ink,flexShrink:1},
+  fill: {position:'absolute', top:0, bottom:-14, left:-15, right:29, borderTopRightRadius:9,
+    backgroundColor:c.minimum, transform:[{skewX:'-22deg'}]},
+  saving: {...display,fontSize:size.caption,color:c.discount,textAlign:'center',padding:2},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   status: {flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', flexShrink: 1},
   statusText: {flexShrink: 1, fontWeight: '700'},
-  parts: {gap: layout.gap},
-  meta: {flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap'},
-  tags: {flexDirection: 'row', gap: 4, alignItems: 'center', flexWrap: 'wrap', flexShrink: 1},
-  tag: {
-    backgroundColor: c.bg,
-    borderRadius: layout.radius,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    gap: 5,
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
   stock: {...type.small, color: c.mint, fontWeight: '700'},
-  price: {
-    color: c.gold,
-    backgroundColor: c.price,
-    borderRadius: layout.small,
-    overflow: 'hidden',
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    fontSize: size.small,
-    lineHeight: 17,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  selected: {borderColor: c.switchOn},
+  selected: {borderColor:c.minimum},
+  kind: {...type.label, color:c.cardText},
+  printed: {flexGrow:1,padding:14,gap:8,justifyContent:'center'},
   pressed: {opacity: 0.65},
   scrim: {backgroundColor: c.shade, flex: 1, justifyContent: 'flex-end', alignItems: 'center'},
   sheet: {
@@ -390,7 +321,7 @@ const s = StyleSheet.create({
     borderTopRightRadius: layout.radius,
   },
   close: {height: layout.tap, alignItems: 'flex-end', paddingHorizontal: layout.gap},
-  detail: {paddingHorizontal: 20, paddingTop: 16, gap: 12},
+  detail: {paddingHorizontal: 20, paddingTop: 12, gap: 7},
   condition: {padding: 12, gap: 3, backgroundColor: c.bg, borderRadius: layout.small},
-  rules: {color: c.white, fontSize: size.head, lineHeight: 26},
+  rules: {color: c.ink, fontSize: size.head, lineHeight: 23},
 });

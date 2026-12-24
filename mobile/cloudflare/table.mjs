@@ -33,6 +33,10 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
 function boardSummary(table, views) {
   table.phase = views[0].game.phase;
   table.generation = views[0].game.generation;
+  const active = views[0].players.find(p => p.isActive);
+  const waiting = views.filter(needsAction);
+  table.waiting = table.phase === 'action' && waiting.length === 1 && waiting[0].color === active?.color &&
+    !table.players.find(p => p.name === active.name)?.computer ? active.name : undefined;
   table.players.forEach((player, i) => {
     player.pending = needsAction(views[i]) ? views[i].requestId : null;
   });
@@ -56,6 +60,7 @@ function summary(table, seat) {
     names: invites.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
   };
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
+  if (seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
   return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
 }
 
@@ -111,7 +116,7 @@ export class Table extends DurableObject {
     const next = advance(state, table.players);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
-    const {views, log} = inspect(next.state);
+    const {views, log} = inspect(next.state,true);
     boardSummary(table, views);
     await this.persist(table, next.state, actor);
     return {views, log, revision: next.state.revision};
@@ -119,18 +124,18 @@ export class Table extends DurableObject {
 
   static seatOrder = seatOrder;
 
-  initialize(id, title, profiles, draft, showVP = 'yours') {
+  initialize(id, title, profiles, draft, showVP = 'yours', claims = [], actor) {
     return respond(async () => {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
       const invites = profiles.map((p, inviteIndex) => ({
-        ...p, inviteIndex, joined: inviteIndex === 0 || !!p.computer, muted: false, alerts: [],
+        ...p, inviteIndex, joined: inviteIndex === 0 || !!p.computer || claims.includes(p.name), muted: false, alerts: [],
       }));
       // Shuffle once, before dealing. All private views and computer turns use this order.
       const players = this.constructor.seatOrder(invites);
       const table = {id, title, players, jobs: []};
       const state = create(players.map(p => p.name), draft, showVP);
-      // The host is already in the app. Only schedule a reminder for this decision.
-      await this.progress(table, state, this.live ? invites[0].name : undefined);
+      // A link game starts while its host can be away.
+      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined));
       return {};
     });
   }
@@ -159,7 +164,8 @@ export class Table extends DurableObject {
       if (!this.isPending(name, requestId, kind, version)) continue;
       let result;
       try {
-        result = await this.env.DIRECTORY.getByName('friends').deliver({...job, table: table.id});
+        const attempts = table.jobs.find(j => j.name === name && j.requestId === requestId)?.unpublished;
+        result = await this.env.DIRECTORY.getByName('friends').deliver({...job, table: table.id, attempts});
       } catch (error) {
         alarmFailure(table.id);
         throw error;
@@ -167,6 +173,7 @@ export class Table extends DurableObject {
       const current = this.metadata();
       const pending = current.jobs.find(j => j.name === name && j.requestId === requestId);
       if (!pending || !this.isPending(name, requestId, kind, version)) continue;
+      pending.unpublished = result.unpublished ? (pending.unpublished ?? 0) + 1 : undefined;
       pending.retryAt = result.retryAt;
       if (result.retryAt === null) {
         if (!result.accepted) pending.stoppedVersion = version;
@@ -187,7 +194,15 @@ export class Table extends DurableObject {
       const updated = profile && profile.version > seat.profile.version;
       if (updated) seat.profile = profile;
       if (path === '/summary') {
-        if (updated) await this.persist(table);
+        // A host can recover a frozen deal long after publication retries have paused.
+        const resume = body.publishing && table.jobs.some(job => job.unpublished);
+        if (resume) for (const job of table.jobs) {
+          if (!job.unpublished) continue;
+          delete job.unpublished;
+          delete job.stoppedVersion;
+          job.retryAt = Date.now() + 60000;
+        }
+        if (updated || resume) await this.persist(table);
         else if (this.live) checkProgress(table);
         return summary(table, seat);
       }
@@ -229,7 +244,7 @@ export class Table extends DurableObject {
         const {views, log, revision} = await this.progress(table, next, name);
         return publicView(views[index], log, seat, table, revision);
       }
-      const {views, log} = inspect(state);
+      const {views, log} = inspect(state,true);
       const view = views[index];
       if (updated) await this.persist(table);
       if (path === '/view') return publicView(view, log, seat, table, state.revision);
@@ -237,7 +252,7 @@ export class Table extends DurableObject {
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
       return new GameLogs().getLogsForGameView(view.id, {gameLog: log}, body.generation)
-        .map(entry => activityEntry(entry, view.players)).reverse();
+        .map(entry => activityEntry(entry, view.players, true)).reverse();
     });
   }
 }
