@@ -31,6 +31,15 @@ export default {
     }
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     const path = new URL(request.url).pathname;
+    if (['GET', 'HEAD'].includes(request.method) && path === '/join') {
+      headers.set('Referrer-Policy', 'no-referrer');
+      headers.set('Content-Security-Policy', "default-src 'none'");
+      return new Response(request.method === 'HEAD' ? null :
+        'Open the original link in Terraformars or paste it into My games. Sign in before joining.', {headers});
+    }
+    if (path === '/.well-known/apple-app-site-association' && env.MARS_APP_ID && request.method === 'GET') {
+      return Response.json({applinks:{details:[{appIDs:[env.MARS_APP_ID], components:[{'/':'/join'}]}]}}, {headers});
+    }
     if (path === '/ios/releases') return releases(request, env);
     if (path === '/ios/plan' || path === '/ios/publish') return pilot(request, env);
     if (!origin && request.method === 'GET' && path.startsWith('/ios/')) {

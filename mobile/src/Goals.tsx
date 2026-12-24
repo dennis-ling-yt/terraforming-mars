@@ -7,7 +7,7 @@ import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
 
-type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
+type Props = {reading?:boolean; view: PlayerView; onChoose?: (draft: Draft) => void};
 
 function GoalRow({view, goal, onChoose, action}: Props & {
   goal: Game['milestones'][number]; action: 'Claim' | 'Fund';
@@ -71,18 +71,25 @@ function GoalRow({view, goal, onChoose, action}: Props & {
 
 export function Goals(props: Props) {
   const {game} = props.view;
+  const claimed = !remaining(game,'Claim');
+  const [awardsFirst, setAwardsFirst] = useState(claimed);
+  React.useEffect(() => {
+    if (!props.reading) setAwardsFirst(claimed);
+  }, [claimed,props.reading]);
+  const order: ('Claim'|'Fund')[] = !awardsFirst ? ['Claim','Fund'] : ['Fund','Claim'];
   const projected = game.awards.some(goal => goal.scores.length && isProjected(game, goal.name));
   return (
     <>
-      {(['Claim', 'Fund'] as const).map(action => {
+      {order.map(action => {
         const claim = action === 'Claim';
         const goals = claim ? game.milestones : game.awards;
         const left = remaining(game, action);
+        const quote = goals.map(goal => goalChoice(props.view,action,goal)).find(Boolean);
         return (
           <View key={action} style={s.section}>
             <View style={s.row}>
               <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
-              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left</Text>}
+              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{quote && ' · '+action+' '+quote.cost+' M€'}</Text>}
             </View>
             <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>
             <View style={s.panel}>

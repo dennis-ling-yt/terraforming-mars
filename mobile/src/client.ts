@@ -1,7 +1,7 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
 import {alertRecovery} from './alertRecovery.ts';
-const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
+export const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
 export const beta = endpoint.startsWith('https://') && process.env.EXPO_PUBLIC_MARS_BETA === '1';
 // Only the isolated development app can contact a Mac test fixture over Wi-Fi.
 // The TestFlight and development app IDs retain the HTTPS requirement.
@@ -18,12 +18,15 @@ const key = beta
 
 export {normalizeInvite} from './invite.ts';
 export type Table = {
+  automatic?: boolean;
+  createdAt?: number;
   solo?: boolean;
   id: string;
   title: string;
   host: string;
   names: {name: string; joined: number; computer?: import('./computers').Difficulty}[];
   turn?: boolean;
+  waiting?: string;
   joined: boolean;
   muted: boolean;
   offline?: boolean;
@@ -37,7 +40,22 @@ export type SimulatedAlert = {
   kind: 'turn' | 'reminder';
   at: number;
 };
+export type PendingGame = {
+  unavailable?:boolean;
+  id: string;
+  createdAt: number;
+  host: boolean;
+  frozen: boolean;
+  open: number;
+  count: number;
+  names?: string[];
+  draft?: boolean;
+  expires?: number;
+};
 export type Home = {
+  supportsLinks?: boolean;
+  automaticTitles?: boolean;
+  pending?: PendingGame[];
   marker?: string;
   name: string;
   games: Table[];
@@ -90,9 +108,12 @@ export async function request<T>(token: string, path: string, body: object = {},
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort);
-  const timeout = setTimeout(abort, 25000);
+  let timeout: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {abort(); reject(Error('Timed out'));}, 25000);
+  });
   try {
-    const response = await fetch(endpoint + path, {
+    const response = await Promise.race([deadline, fetch(endpoint + path, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -100,15 +121,15 @@ export async function request<T>(token: string, path: string, body: object = {},
       },
       body: JSON.stringify(body),
       signal: controller.signal,
-    });
-    const value = await response.json();
+    })]);
+    const value = await Promise.race([deadline, response.json()]);
     if (!response.ok) throw new RequestFailure(response.status, value.message || 'Request failed.');
     return value;
   } catch (e) {
     if (e instanceof RequestFailure) throw e;
     throw new Error('Could not reach the table service. Refresh before repeating a move.');
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(timeout!);
     signal?.removeEventListener('abort', abort);
   }
 }

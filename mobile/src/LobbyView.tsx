@@ -2,6 +2,8 @@ import React, {useEffect, useState} from 'react';
 import {Clipboard, Platform, Pressable, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {styles as s, c, Banner, Button} from './UI';
+import {localDate} from './localDate.ts';
+import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
 import type {Home, Table} from './client';
 
@@ -40,7 +42,7 @@ export function CopyButton({label, value, context}: {label: string; value: strin
 }
 
 export function Lobby({
-  home, open, create, busy, retry, children,
+  home, open, create, busy, retry, children, invitation: joining,
 }: {
   home: Home;
   open: (table: Table) => void;
@@ -48,12 +50,14 @@ export function Lobby({
   busy: boolean;
   retry: () => void;
   children?: React.ReactNode;
+  invitation?:boolean;
 }) {
   const [finished, setFinished] = useState(false);
   const sections = lobbySections(home.games);
+  const empty = !sections.length && !home.pending?.length && !joining;
   return (
     <>
-      {sections.length ? (
+      {!empty ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
           <Pressable
@@ -69,17 +73,17 @@ export function Lobby({
           </Pressable>
         </View>
       ) : (
-        <Banner title="My games" tag={'@' + home.name} />
+        <Banner title="My games" tag={home.name} />
       )}
       {children}
-      {!sections.length && (
+      {empty && (
         <>
           <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
           <View style={s.panel}>
             <Ionicons name="planet-outline" size={28} color={c.mint} />
             <Text style={s.head}>Your first game</Text>
             <Text style={s.muted}>
-              Play against a computer, invite a friend, or share @{home.name} to join their game.
+              Play against a computer, invite a friend, or share {home.name} to join their game.
             </Text>
           </View>
         </>
@@ -103,28 +107,30 @@ export function Lobby({
             )}
             {(!collapsible || finished) && rows.map((g, index) => {
               const skipped = g.offline || !g.joined;
-              const pending = pendingPlayers(g, home.name);
+              const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
+              const labelForGame = gameLabel(g, home.name);
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
-              const info = [g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
+              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + g.waiting, g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
               const title = rows.some(other => other !== g && other.title === g.title)
                 ? g.title + ', game ' + (index + 1) + ' of ' + rows.length : g.title;
               const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>
-                  <Text style={s.head}>{g.title}</Text>
+                  <Text style={s.head}>{labelForGame}</Text>
+                  {labelForGame !== g.title && <Text style={s.muted}>{localDate(g.createdAt!, true)}</Text>}
                   {!!info && <Text style={s.muted}>{info}</Text>}
-                  {!!roster && <Text style={s.muted}>{roster}</Text>}
+                  {!!roster && labelForGame === g.title && <Text style={s.muted}>{roster}</Text>}
                 </View>
               );
               if (skipped) {
                 const action = g.offline ? 'Retry' : 'Accept invitation';
                 return (
                   <View style={[s.panel, !g.offline && {borderColor: c.mint}]} key={g.id}>
-                    {!g.offline && <Text style={s.label}>Invitation from @{g.host}</Text>}
+                    {!g.offline && <Text style={s.label}>Invitation from {g.host}</Text>}
                     {details}
                     <Button
                       soft testID={g.offline ? 'lobby.retry' : 'lobby.join'}
-                      label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from @' + g.host)}
+                      label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from ' + g.host)}
                       icon={g.offline ? 'refresh' : 'arrow-forward'}
                       onPress={g.offline ? retry : () => open(g)} disabled={busy}
                     />
@@ -147,7 +153,7 @@ export function Lobby({
                       <Text style={[s.muted, {color: c.mint}]}>
                         Waiting for {pending.join(', ')} to accept.
                       </Text>
-                      <CopyButton label="Copy invite message" context={title} value={invitation(g.title)} />
+                      <CopyButton label="Copy invite message" context={title} value={g.automatic ? 'In Terraformars, open My games and accept the invitation from '+g.host+'.' : invitation(g.title,true)} />
                     </View>
                   )}
                 </View>

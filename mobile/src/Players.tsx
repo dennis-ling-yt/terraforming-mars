@@ -5,48 +5,34 @@ import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game
 import {Button} from './UI';
 import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
-import {LinearGradient} from 'expo-linear-gradient';
-import {Coin, ProductionPlate} from './CardFace';
+import {openingLocked} from './presentation';
 import {actionStatus} from './cardGuide';
 import {cardInfo} from './cards';
 import {Tableau} from './Tableau';
 import {playerColor} from './PlayMap';
-import {resources, c, display, type, layout, plate, size} from './design';
+import {resources, c, display, type, layout, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 
 export function Inventory({player, rates}: {player: PublicPlayer; rates?: boolean}) {
-  const largest = useWindowDimensions().width < layout.compact ? 1 : 1.25;
+  const {width, fontScale} = useWindowDimensions();
   return (
-    <LinearGradient colors={plate.inventory} style={s.inventory}>
+    <View style={s.inventory}>
       {balances(player).map(({key, amount, production}) => {
-        const {label, icon, gradient} = resources[key];
+        const {label, icon} = resources[key];
         const value = !rates ? undefined : key === 'steel' ? player.steelValue : key === 'titanium' ? player.titaniumValue : undefined;
-        return (
-          <View
-            key={key}
-            style={s.unit}
-            accessible
-            accessibilityLabel={label + ', stock ' + amount + ', production ' + production}
-            accessibilityValue={value === undefined ? undefined : {text: 'Worth ' + value + ' M€ each'}}
-          >
-            <LinearGradient colors={gradient} style={s.stock}>
-              <BoardIcon name={icon} size={size.heading} />
-              <Text maxFontSizeMultiplier={largest} style={[display, key === 'megacredits' && {color: c.ink},
-                {fontSize: String(amount).length >= 3 ? size.small : size.head}]}>{amount}</Text>
-            </LinearGradient>
-            <ProductionPlate style={s.production}>
-              <Text maxFontSizeMultiplier={largest} style={[display,
-                {fontSize: production.length >= 3 ? size.small : size.body}]}>{production}</Text>
-            </ProductionPlate>
-            {value !== undefined && <View style={s.rate}>
-              <Text allowFontScaling={false} style={[display, {fontSize: size.caption}]}>1 =</Text>
-              <Coin amount={value} width={size.head} />
-            </View>}
+        return <View key={key} style={[s.unit, width / fontScale < 290 && {width:'50%'}]} accessible
+          accessibilityLabel={label + ', stock ' + amount + ', production ' + production}
+          accessibilityValue={value === undefined ? undefined : {text:'Worth ' + value + ' M€ each'}}>
+          <View>
+            <BoardIcon name={icon} size={23}/>
+            {value !== undefined && <Text allowFontScaling={false} style={s.rate}>×{value}</Text>}
           </View>
-        );
+          <Text style={[type.head,{fontVariant:['tabular-nums']}]}>{amount}</Text>
+          <Text style={[type.small,{color:c.mint,fontWeight:'600'}]}>{production}</Text>
+        </View>;
       })}
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -285,7 +271,7 @@ export function Players({view}: {view: PlayerView}) {
   );
 }
 
-function Results({view, onPlayers}: {view: PlayerView; onPlayers: () => void}) {
+function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: () => void; onRematch: () => void}) {
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
   const mine = rows.find(row => row.player.color === view.color);
@@ -300,22 +286,24 @@ function Results({view, onPlayers}: {view: PlayerView; onPlayers: () => void}) {
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
       <PlayerRows view={view} rows={rows} compact />
+      <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
       <Button soft icon="people-outline" label="View players" onPress={onPlayers} />
     </View>
   );
 }
 
-export function Waiting({view, onCards, onMars, onActivity, onPlayers}: {
+export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch}: {
+  onRematch: () => void;
   view: PlayerView; onCards: () => void; onMars: () => void; onActivity: () => void; onPlayers: () => void;
 }) {
-  if (view.game.phase === 'end') return <Results view={view} onPlayers={onPlayers} />;
+  if (view.game.phase === 'end') return <Results view={view} onPlayers={onPlayers} onRematch={onRematch} />;
   return (
     <View style={s.section}>
       <View style={s.panel}>
         <Ionicons name="time-outline" color={c.mint} size={30} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
-      <Button soft icon="albums-outline" label="Cards" onPress={onCards} />
+      <Button soft icon="albums-outline" label="Cards" disabled={openingLocked(view)} onPress={onCards} />
       <Button soft icon="planet-outline" label="Mars" onPress={onMars} />
       <Button soft icon="time-outline" label="Recent activity" onPress={onActivity} />
     </View>
@@ -347,12 +335,11 @@ const s = StyleSheet.create({
   score: {backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12},
   summary: {minHeight: layout.tap, paddingVertical: 4},
   scoreText: {...display, color: c.body, fontSize: size.small},
-  inventory: {flexDirection: 'row', padding: 4, gap: 3, borderRadius: layout.radius},
-  unit: {flex: 1, borderRadius: layout.small, overflow: 'hidden', backgroundColor: c.panel},
-  stock: {flexDirection: 'row', alignItems: 'center', alignContent: 'center', justifyContent: 'center', minHeight: 32, gap: 3},
-  production: {alignItems: 'center', justifyContent: 'center', minHeight: 22},
-  rate: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 18},
   strong: type.strong,
   body: type.body,
   mint: {...display, fontSize: size.small, color: c.mint},
+  inventory: {flexDirection:'row', flexWrap:'wrap', rowGap:5},
+  unit: {width:'33.33%', flexDirection:'row', flexWrap:'wrap', gap:6, alignItems:'center', justifyContent:'center', minHeight:27},
+  rate: {position:'absolute', bottom:-2, left:-1, right:-1, backgroundColor:c.multiplier,
+    color:c.white, textAlign:'center', fontSize:size.fine, fontWeight:'700', borderRadius:3, overflow:'hidden'},
 });

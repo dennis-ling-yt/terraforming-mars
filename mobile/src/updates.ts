@@ -13,6 +13,7 @@ export function followChanges(
   catchUp: boolean,
   read: (signal: AbortSignal, recovering: boolean) => Promise<string | undefined | null>,
   expired: (error: RequestFailure) => void,
+  delayed?: (late: boolean) => void,
 ) {
   const controller = new AbortController();
   const {signal} = controller;
@@ -28,12 +29,17 @@ export function followChanges(
     if (signal.aborted) return;
     recovering = true;
     if (error instanceof RequestFailure && error.status === 401) expired(error);
-    else schedule(refresh, retryDelay(failures++));
+    else {
+      delayed?.(true);
+      schedule(refresh, retryDelay(failures++));
+    }
   }
   async function refresh(changed = false) {
     try {
       const next = await read(signal, recovering);
-      if (signal.aborted || next === null) return;
+      if (signal.aborted) return;
+      delayed?.(false);
+      if (next === null) return;
       recovering = false;
       quickReplies = 0;
       lastRead = Date.now();

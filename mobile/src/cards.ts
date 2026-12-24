@@ -25,8 +25,16 @@ export type Info = {
   w?: number[];
 };
 const cards = data as Record<string, Info>;
+const standards: Record<string, Face> = {
+  'Power Plant:SP': {prod:{m:[],p:[[{i:'energy'}]]}},
+  'Asteroid:SP': {out:[[{i:'temperature'}]]},
+  Aquifer: {out:[[{i:'oceans'}]]},
+  Greenery: {out:[[{i:'greenery',tag:'oxygen'}]]},
+  City: {out:[[{i:'city'}]],prod:{m:[],p:[[{i:'megacredits'}]]}},
+  'Sell Patents': {out:[[{i:'cards'},{s:'->'},{i:'megacredits'}]]},
+};
 export function cardInfo(name: string): Info {
   return Object.hasOwn(cards, name)
     ? cards[name]
-    : {type: '', description: '', requirements: '', tags: []};
+    : {type: '', description: '', requirements: '', tags: [], face:Object.hasOwn(standards,name) ? standards[name] : undefined};
 }

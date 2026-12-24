@@ -2,6 +2,7 @@ import React from 'react';
 import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
+import {Glass} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 export {c};
@@ -28,7 +29,7 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 51,
-    borderRadius: layout.radius,
+    borderRadius: 22,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -54,7 +55,7 @@ export const styles = StyleSheet.create({
     borderRadius: layout.radius,
     gap: 10,
   },
-  hero: {minHeight: 153, justifyContent: 'flex-end'},
+  hero: {minHeight: 122, justifyContent: 'flex-end'},
   error: {
     marginBottom: 8,
     padding: 13,
@@ -78,11 +79,12 @@ export function Backdrop() {
 export function Banner({title, tag}: {title: string; tag: string}) {
   return (
     <View style={s.hero}>
-      <View style={{paddingVertical: 16}}>
-        <Text style={[s.label, {color: c.gold}]}>
-          {tag}
-        </Text>
-        <Text style={[s.title, {marginTop: 1}]}>{title}</Text>
+      <View style={[s.row, {paddingVertical: 12}]}>
+        {title === 'Terraformars' && <Ionicons name="planet" size={39} color={c.hot}/>}
+        <View style={{flex:1}}>
+          <Text style={[s.label, {color: c.gold}]}>{tag}</Text>
+          <Text style={[s.title, {marginTop: 1}]}>{title}</Text>
+        </View>
       </View>
     </View>
   );
@@ -151,9 +153,11 @@ export function Tool({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => [s.icon, {opacity: disabled ? 0.4 : pressed ? 0.6 : 1}]}
+      style={({pressed}) => ({opacity: disabled ? 0.4 : pressed ? 0.6 : 1})}
     >
-      <Ionicons size={21} name={icon} color={c.white} />
+      <Glass style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+        <Ionicons size={21} name={icon} color={c.white} />
+      </Glass>
     </Pressable>
   );
 }

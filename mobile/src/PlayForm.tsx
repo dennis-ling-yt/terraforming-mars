@@ -95,6 +95,7 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  opening?: boolean;
   returnTo?: {label: string; back: () => void};
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
@@ -339,7 +340,7 @@ export default function PlayForm(props: Props) {
                 Keep cards for {prompt.purchaseCost} M€ each.
               </Text>
             )}
-            {!project && max > 1 && (
+            {!props.opening && !project && max > 1 && (
               <Text style={s.link}>
                 {selected.length} of {max} selected
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}

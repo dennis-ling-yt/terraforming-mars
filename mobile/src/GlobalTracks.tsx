@@ -23,12 +23,15 @@ function Token({reward}: {reward: NonNullable<Cell['reward']>}) {
   return (
     <View style={[s.tokenArea, reward.state !== 'ahead' && s.dim]}>
       <View style={s.token}>
-        {reward.bonus === 'temperature' ? <Text allowFontScaling={false} style={s.number}>+2°</Text>
+        {reward.bonus === 'temperature' ? <>
+            <Text allowFontScaling={false} style={[type.label,{color:c.white}]}>+2°</Text>
+            <GameIcon name="temperature" size={15} color={c.white} />
+          </>
           : reward.bonus === 'heatproduction' ? <GameIcon name={resources.heat.icon} size={14} color={resources.heat.color} />
           : reward.bonus === 'ocean' ? <GameIcon name={boardIcons.ocean} size={15} color={c.white} />
           : <GameIcon name="star" size={13} color={c.gold} />}
       </View>
-      <View style={s.stem} />
+
     </View>
   );
 }
@@ -48,6 +51,8 @@ function Track({track, cells}: {track: keyof typeof gradients; cells: Cell[]}) {
           <View key={cell.step} style={[s.cell, share < lastWidth && track === 'temperature' && i === last && s.lastCell,
             share < currentWidth && cell.current && s.currentCell, bulb && s.bulbCell,
             !!cell.number && s.front, cell.current && s.top]}>
+            {bulb && <View style={{position:'absolute',left:bulbSize/2,right:-1,height:barHeight,
+              backgroundColor:shade(gradients[track],0)}}/>}
             {cell.reward && <Token reward={cell.reward} />}
             <View style={[s.bar, bulb ? s.bulb : i === 0 && s.start, i === last && s.end,
               {backgroundColor: shade(gradients[track], last ? i / last : 0)}, !cell.taken && s.left]} />
@@ -98,7 +103,7 @@ export function GlobalTracks({game}: {game: Game}) {
         <View key={key} testID={'track.' + key} style={key === 'temperature' && s.bulbRoom}
           accessible accessibilityRole="image" accessibilityLabel={scale.label}>
           <View style={s.heading}>
-            <Text style={s.status}>{scale.title} <Text style={s.value}>{scale.value}</Text> · {scale.status}</Text>
+            <Text style={s.status}>{scale.title} <Text style={s.value}>{scale.value}</Text>{!scale.next && key !== 'oceans' && ' · ' + scale.status}</Text>
             {scale.next && <Text style={s.next}>{scale.next}</Text>}
             {key === 'oceans' && <Oceans cells={scale.cells} />}
           </View>
@@ -111,8 +116,8 @@ export function GlobalTracks({game}: {game: Game}) {
 
 // The whole map must stay on screen below this panel on a 440pt wide iPhone,
 // which leaves about 186pt for the panel.
-const barHeight = 20;
-const bulbSize = 28;
+const barHeight = 16;
+const bulbSize = 22;
 const inset = 10;
 // These hold the widest number, with the outline for the current cell.
 const lastWidth = 20;
@@ -128,7 +133,7 @@ const s = StyleSheet.create({
   status: {...type.small, letterSpacing: -0.2, color: c.body},
   value: {fontSize: type.body.fontSize, fontWeight: '700', color: c.white, fontVariant: ['tabular-nums']},
   next: {...type.small, letterSpacing: -0.2, color: c.gold, fontWeight: '600'},
-  track: {flexDirection: 'row', paddingTop: 23},
+  track: {flexDirection: 'row', marginTop:4, marginBottom:18},
   bulbRoom: {paddingBottom: bulbDrop},
   cell: {flex: 1, height: barHeight},
   lastCell: {flex: 0, flexBasis: lastWidth},
@@ -146,15 +151,13 @@ const s = StyleSheet.create({
   // Wider than the cell so that native text layout never wraps or clips a number.
   numberArea: {position: 'absolute', top: 0, bottom: 0, left: -20, right: -20, alignItems: 'center', justifyContent: 'center'},
   number: {fontSize: type.label.fontSize, lineHeight: 13, fontWeight: '700', letterSpacing: -0.3, color: c.white, fontVariant: ['tabular-nums']},
-  tokenArea: {position: 'absolute', bottom: barHeight, left: -20, right: -20, alignItems: 'center'},
+  tokenArea: {position: 'absolute', top:barHeight+1, left: -20, right: -20, alignItems: 'center'},
   token: {
-    height: 19, minWidth: 20, paddingHorizontal: 1, borderRadius: 4, borderWidth: 1.5, borderColor: c.muted,
-    backgroundColor: c.production, alignItems: 'center', justifyContent: 'center',
+    flexDirection:'row',height: 16, minWidth: 16, alignItems: 'center', justifyContent: 'center',
   },
-  stem: {width: 1, height: 3, backgroundColor: c.muted},
   dim: {opacity: 0.7},
   // Wraps below the heading when the places would get too small.
-  oceans: {flexDirection: 'row', gap: 4, flexGrow: 1, flexBasis: 212, marginVertical: 1},
-  ocean: {flex: 1, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: c.ocean, alignItems: 'center', justifyContent: 'center'},
+  oceans: {flexDirection: 'row', gap: 4, flexGrow: 1, flexBasis: 195, marginVertical: 1},
+  ocean: {flex: 1, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: c.ocean, alignItems: 'center', justifyContent: 'center'},
   placed: {backgroundColor: c.ocean},
 });

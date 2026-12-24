@@ -1,3 +1,4 @@
+import {isIProjectCard} from '../../src/server/cards/IProjectCard.ts';
 import {Counter} from '../../src/server/behavior/Counter.ts';
 import {PRODUCTION_MINIMUMS} from '../../src/common/constants.ts';
 import {Units} from '../../src/common/Units.ts';
@@ -206,6 +207,22 @@ function explainDirector(player, offer) {
   }
 }
 
+// The board shows a current comparison, never what a player paid in the past.
+function quote(owner, card, model, played, offer = false) {
+  if (!card || !isIProjectCard(card) || !Number.isInteger(card.cost)) return;
+  const price = offer ? model.calculatedCost : owner.getCardCost(card);
+  if (!offer && price !== model.calculatedCost) model.comparison = price;
+  if (price < card.cost) {
+    const savings = [];
+    for (const effect of owner.tableau) {
+      const amount = effect.getCardDiscount?.(owner,card);
+      if (amount > 0) savings.push({name:effect.name,amount});
+    }
+    if (savings.length) model.savings = savings;
+  }
+  if (!played && card.cost >= 20 && owner.tableau.has('CrediCor')) model.rebates = [{name:'CrediCor',amount:4}];
+}
+
 export function explainCards(player, view, state) {
   const opening = view.waitingFor?.type === 'initialCards';
   const scores = new Set(view.players.filter(p => visiblePoints(view, p)).map(p => p.color));
@@ -246,17 +263,21 @@ export function explainCards(player, view, state) {
     for (const model of seat.tableau) {
       const card = owner.tableau.get(model.name);
       if (!card) continue;
+      quote(owner, card, model, true);
       const value = facts(owner, card, true);
       if (value) model.facts = value;
       owners.set(card.name, {owner, card, value});
     }
   }
   // Some projections reuse the public tableau, others deserialize a copy.
-  for (const model of view.thisPlayer.tableau) {
+  if (!view.players.includes(view.thisPlayer)) for (const model of view.thisPlayer.tableau) {
     const shown = owners.get(model.name);
-    if (shown?.owner === player && shown.value) model.facts = shown.value;
+    if (shown?.owner === player) {
+      quote(player, shown.card, model, true);
+      if (shown.value) model.facts = shown.value;
+    }
   }
-  function annotate(model, copying = false) {
+  function annotate(model, copying = false, offer = false) {
     const board = owners.get(model.name);
     if (board) {
       const value = copying ? facts(board.owner, board.card, true, true) : board.value;
@@ -265,9 +286,10 @@ export function explainCards(player, view, state) {
     }
     if (!held.has(model.name)) {
       const card = newProjectCard(model.name);
-      held.set(model.name, card && facts(player, card, false));
+      held.set(model.name, {card, value:card && facts(player, card, false)});
     }
-    const value = held.get(model.name);
+    const {card, value} = held.get(model.name);
+    if (!opening) quote(player, card, model, false, offer);
     if (value) {
       // Keep requirement and loss notes, but a discarded Prelude gives
       // compensation in place of its printed benefit.
@@ -282,7 +304,17 @@ export function explainCards(player, view, state) {
   }
   function visit(prompt) {
     if (prompt && isDirectorOffer(prompt)) explainDirector(player, prompt);
-    for (const model of prompt?.cards ?? []) annotate(model, prompt.buttonLabel === 'Copy');
+    for (const model of prompt?.cards ?? []) {
+      annotate(model, prompt.buttonLabel === 'Copy', prompt.type === 'projectCard');
+      if (prompt.type === 'projectCard' && prompt.title === 'Standard projects') {
+        const project = player.game.standardProjects.find(c => c.name === model.name);
+        if (!project || project.name === 'Sell Patents') continue;
+        const rebates = [];
+        if (player.tableau.has('Standard Technology')) rebates.push({name:'Standard Technology', amount:3});
+        if (player.tableau.has('CrediCor') && project.cost >= 20) rebates.push({name:'CrediCor',amount:4});
+        if (rebates.length) model.rebates = rebates;
+      }
+    }
     for (const option of prompt?.options ?? []) visit(option);
   }
   visit(view.waitingFor);

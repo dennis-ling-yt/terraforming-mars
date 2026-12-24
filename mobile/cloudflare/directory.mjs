@@ -1,3 +1,4 @@
+import {setupOpenGames, pendingGames, updateRoster} from './open-games.mjs';
 import {computerName, difficulties} from '../src/computers.ts';
 import {newStrategyVersion} from './computer.mjs';
 import {tableFailure} from './monitor.mjs';
@@ -56,6 +57,7 @@ export class Directory extends DurableObject {
       CREATE TABLE IF NOT EXISTS attempts (bucket TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
       CREATE INDEX IF NOT EXISTS cleanup_attempts ON attempts(expires);
     `);
+    setupOpenGames(this.sql);
     this.beta = env.MARS_LOCAL !== 'pilot';
     this.devices = createDevices(this.sql, this.beta ? configuredProviders(env) : null);
   }
@@ -122,12 +124,15 @@ export class Directory extends DurableObject {
     return {token};
   }
 
-  async create(name, body) {
+  async create(name, body, linked) {
+    const open = linked ? body.open : 0;
+    check(linked ? Number.isInteger(open) && open > 0 && body.requestId : !body.open, 'Choose open seats.');
+    check(body.automatic === undefined || typeof body.automatic === 'boolean', 'Invalid title mode.');
     check(typeof body.title === 'string' && body.title.trim().length > 0 && body.title.trim().length <= 42,
       'Give your table a name.');
     const {computers = []} = body;
     check(Array.isArray(body.friends) && Array.isArray(computers) &&
-      body.friends.length + computers.length >= 1 && body.friends.length + computers.length <= 4,
+      body.friends.length + computers.length + open >= 1 && body.friends.length + computers.length + open <= 4,
       'Add 1–4 friends or computers.');
     check(computers.every(level => typeof level === 'string' && Object.hasOwn(difficulties, level)),
       'Choose a difficulty for each computer.');
@@ -143,27 +148,42 @@ export class Directory extends DurableObject {
     'Invalid creation request ID.');
     const request = body.requestId?.toLowerCase();
     // Retain the original shape for a retry sent by a previous client.
-    const payload = JSON.stringify(computers.length ? [title, names, draft, showVP, computers] :
+    const payload = JSON.stringify(linked ? {title, names, computers, open, draft, showVP} : computers.length ? [title, names, draft, showVP, computers] :
       showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
     const prior = request && this.sql.exec('SELECT * FROM creations WHERE host=? AND request=?',
       name, request).toArray()[0];
     check(!prior || prior.payload === payload, 'This request belongs to a different game.', 409);
-    if (prior?.published) return {id: prior.game};
+    const automatic = Number(body.automatic === true);
+    if (prior) {
+      const mode = this.sql.exec('SELECT automatic FROM game_options WHERE game=?', prior.game).toArray()[0];
+      check(!mode || mode.automatic === automatic, 'This request belongs to a different game.', 409);
+      if (prior.published || linked) return {id: prior.game};
+    }
     const id = prior?.game ?? crypto.randomUUID();
+    for (const n of names) this.profile(n);
+    if (!prior) this.ctx.storage.transactionSync(() => {
+      if (request) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)', name, request, payload, id);
+      if (request || automatic) this.sql.exec('INSERT INTO game_options VALUES (?,?)', id, automatic);
+      if (linked) this.sql.exec("INSERT INTO open_games(game,host,created,capacity,state) VALUES (?,?,?,?,'open')", id, name, Date.now(), open);
+    });
+    if (linked) {
+      this.notify(id, [name]);
+      return {id};
+    }
+    return this.publish(id, {names, title, computers, draft, showVP}, !!request);
+  }
+
+  async publish(id, {names, title, computers, draft, showVP, claims, actor}, hasRequest) {
+    const name = names[0];
     const players = names.map(n => ({name: n, profile: this.profile(n)}));
-    // Only human names get accounts, directory memberships and invitations.
     computers.forEach((computer, i) => players.push({
       name: computerName(i, computer), computer, strategyVersion: newStrategyVersion(computer),
     }));
-    // Reserve the server-generated ID before yielding. A retry after a crash
-    // or a concurrent submission must initialize the very same object.
-    if (request && !prior) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)',
-      name, request, payload, id);
     const table = this.table(id);
-    const result = await table.initialize(id, title, players, draft, showVP);
-    if (request && result.status === 409) {
+    const result = await table.initialize(id, title, players, draft, showVP, claims, actor);
+    if (hasRequest && result.status === 409) {
       // Initialization may have finished before its response was lost.
-      const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {}));
+      const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {publishing:true}));
       check(game.id === id && game.title === title && game.host === name && game.names.length === players.length &&
         game.names.every((p, i) => p.name === players[i].name && p.computer === players[i].computer), 'Could not confirm the original table.', 409);
     } else {
@@ -171,8 +191,9 @@ export class Directory extends DurableObject {
     }
     // Publish all seats together, only once the new table is recoverable.
     this.ctx.storage.transactionSync(() => {
-      if (request && !this.sql.exec('UPDATE creations SET published=1 WHERE game=? AND published=0 RETURNING game',
+      if (hasRequest && !this.sql.exec('UPDATE creations SET published=1 WHERE game=? AND published=0 RETURNING game',
         id).toArray().length) return;
+      if (claims) this.sql.exec("UPDATE open_games SET state='published' WHERE game=?", id);
       const created = Date.now();
       for (const n of names) this.sql.exec('INSERT INTO memberships VALUES (?,?,?,?)', n, id, title, created);
     });
@@ -180,9 +201,14 @@ export class Directory extends DurableObject {
     return {id};
   }
 
-  async deliver({name, table, requestId, kind, version}) {
+  async deliver({name, table, requestId, kind, version, attempts = 0}) {
     const member = () => this.sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?', name, table).toArray().length;
-    if (!this.beta || !member()) return {accepted: 0, acceptedAt: null, retryAt: null};
+    if (!this.beta || !member()) {
+      // A table alarm may beat publication, including after a lost initialize response.
+      const pending = this.beta && this.sql.exec('SELECT 1 FROM creations WHERE game=? AND published=0', table).toArray().length;
+      return {accepted: 0, acceptedAt: null, unpublished: !!pending,
+        retryAt: pending && attempts < 6 ? Date.now() + 60000 * 2 ** attempts : null};
+    }
     const valid = async () => {
       if (!await this.table(table).isPending(name, requestId, kind, version)) return false;
       const profile = this.profile(name);
@@ -222,9 +248,35 @@ export class Directory extends DurableObject {
       this.sql.exec('DELETE FROM sessions WHERE digest=?', key);
       return {};
     }
-    if (path === '/create') return this.create(name, body);
+    if (path === '/create') return this.create(name, body, false);
+    const supportsLinks = !this.beta || !!this.env.MARS_APP_ID;
+    if (path === '/create-status') {
+      check(typeof body.requestId === 'string', 'Invalid request.');
+      const prior = this.sql.exec('SELECT game,published,state FROM creations LEFT JOIN open_games USING(game) WHERE creations.host=? AND request=?',
+        name,body.requestId.toLowerCase()).toArray()[0];
+      if (!prior) return {};
+      if (prior.published) return {id:prior.game,state:'published'};
+      if (prior.state === 'cancelled') return {state:'cancelled'};
+      if (prior.state && supportsLinks) return {id:prior.game,state:prior.state};
+      return {state:prior.state ? 'unavailable' : 'unpublished'};
+    }
+    if (supportsLinks && path === '/open') return this.create(name, body, true);
+    if (supportsLinks && ['/link', '/claim', '/revoke', '/cancel-open', '/leave-open', '/finish-open'].includes(path)) {
+      const link = path === '/link' ? random(32) : undefined;
+      if (path === '/claim') {
+        this.limit('link:' + name, 30);
+        check(typeof body.link === 'string' && /^[0-9a-f]{64}$/.test(body.link), 'Invalid game link.');
+      }
+      const hash = link || path === '/claim' ? await digest(link ?? body.link) : undefined;
+      check(activeSession(this.sql, key), 'Sign in again to continue.', 401);
+      const {id, members, expires, deal} = this.ctx.storage.transactionSync(() =>
+        updateRoster(this.sql, name, path, body.id, hash));
+      this.notify(id, members);
+      if (deal) return this.publish(id, deal, true);
+      return {id, link, expires};
+    }
     const profile = this.profile(name);
-    const tables = this.sql.exec('SELECT game,title FROM memberships WHERE name=? ORDER BY created DESC', name).toArray();
+    const tables = this.sql.exec('SELECT game,title,created,automatic FROM memberships LEFT JOIN game_options USING(game) WHERE name=? ORDER BY created DESC', name).toArray();
     if (this.beta && ['/device', '/logout'].includes(path)) {
       if (path === '/logout') {
         this.devices.remove(key);
@@ -259,9 +311,13 @@ export class Directory extends DurableObject {
     if (path === '/home') {
       // Capture before fan-out. A racing move invalidates even a partially read lobby.
       const lobby = this.lobby(name);
-      const items = await Promise.all(tables.map(async ({game, title}) => {
+      const pending = pendingGames(this.sql, name).map(game => supportsLinks ? game :
+        {id:game.id, host:game.host, createdAt:game.createdAt, count:game.count, open:game.open, frozen:game.frozen, unavailable:true});
+      const items = await Promise.all(tables.map(async ({game, title, created, automatic}) => {
         try {
-          return unwrap(await this.table(game).seat('/summary', name, profile, {}));
+          const item = unwrap(await this.table(game).seat('/summary', name, profile, {}));
+          if (automatic) Object.assign(item.game, {automatic:true, createdAt:created});
+          return item;
         } catch {
           tableFailure(game, '/summary', 500);
           return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
@@ -275,7 +331,7 @@ export class Directory extends DurableObject {
         if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
       }
       return {
-        name, games, supportsComputers: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+        name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
         pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
         enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
         simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),

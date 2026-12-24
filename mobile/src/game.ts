@@ -77,6 +77,9 @@ export type Card = {
   playCheck?: PlayCheck;
   name: string;
   calculatedCost?: number;
+  comparison?: number;
+  savings?: {name:string; amount:number}[];
+  rebates?: {name:string; amount:number}[];
   resources?: number;
   bonusResource?: (keyof Units)[];
   isDisabled?: boolean;
@@ -179,6 +182,7 @@ export type PublicPlayer = Units & {
 type GoalPoints = {message: string; messageArgs?: string[]; victoryPoint: number};
 
 export type Space = {
+  placement?: {event:string; source?:string; actor?:string};
   id: string;
   a9?: string;
   spaceType: string;
@@ -225,7 +229,12 @@ export type Game = {
   deckSize: number;
   discardPileSize: number;
 };
-export type ActivityEntry = {text: string; timestamp: number; private: boolean};
+export type ActivityPart = {text:string; card?:string; icon?:string};
+export type ActivityEntry = {
+  text: string; timestamp: number; private: boolean;
+  parts?: ActivityPart[];
+  history?: {turn?:string; action?:string; actor?:string; cost?:number; paid?: Partial<Payment>; tile?:{event:string; id:string}};
+};
 export type PlayerView = {
   computerStatus?: 'playing' | 'paused';
   marker?: string;

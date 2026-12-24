@@ -8,14 +8,14 @@ import {c, display, faceLayout as face, kinds, largeCard, layout, plate, size, s
 import type {Card} from './game';
 import {BoardIcon} from './GameIcon';
 
-export function Coin({amount, width}: {amount: number | string; width: number}) {
+export function Coin({amount, width, reduced}: {reduced?: boolean; amount: number | string; width: number}) {
   const digits = String(amount).length;
   const fontSize = digits > 2 || width < smallCard.icon ? size.fine
     : digits === 2 || width < largeCard.icon ? size.caption : size.body;
   return (
     <View style={s.center}>
       <BoardIcon name="megacredits" size={width} />
-      <Text allowFontScaling={false} style={[s.print, {position: 'absolute', fontSize}]}>{amount}</Text>
+      <Text allowFontScaling={false} style={[s.print, {position: 'absolute', fontSize}, reduced && {color:c.discount}]}>{amount}</Text>
     </View>
   );
 }
@@ -135,7 +135,7 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
   );
 }
 
-function Header({info, cost, measurements, inset}: {info: Info; cost?: number; measurements: CardSize; inset: number}) {
+function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; info: Info; cost?: number; measurements: CardSize; inset: number}) {
   const req = info.face?.req;
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
@@ -143,7 +143,7 @@ function Header({info, cost, measurements, inset}: {info: Info; cost?: number; m
     <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset,
       minHeight: coin + 2 * inset + face.rowGap}]}>
       {label ? <Text allowFontScaling={false} style={s.kind}>{label}</Text>
-        : cost !== undefined && <Coin amount={cost} width={coin} />}
+        : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
       {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText} />}
       {!!info.tags.length && <View style={s.tags}>
         {info.tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
@@ -177,11 +177,12 @@ type Props = {
   form: 'full' | 'column';
   owner?: string;
   effect?: string;
+  reduced?: boolean;
   actionStatus?: ActionStatus;
 };
 
 // A full board holds up to 60 of these, and any change on the Turn tab reaches them.
-export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, width, measurements, form, owner, effect, actionStatus}: Props) {
+export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, reduced, width, measurements, form, owner, effect, actionStatus}: Props) {
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
@@ -196,7 +197,7 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
     actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header info={info} cost={cost} measurements={measurements} inset={inset} />
+      <Header reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: face.bandPad}}>
         <Text allowFontScaling={false} style={[s.print, {fontSize, lineHeight: Math.ceil(face.lineRatio * fontSize)}]}>

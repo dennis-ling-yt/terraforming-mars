@@ -1,3 +1,4 @@
+import * as Native from 'react-native';
 import {computerNames, difficulties, type Difficulty} from './computers';
 import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
 import {
@@ -6,21 +7,19 @@ import {
   ScrollView,
   Text,
   TextInput,
-  AccessibilityInfo,
   ActivityIndicator,
-  Modal,
   StyleSheet,
   Keyboard,
   Linking,
   KeyboardAvoidingView,
-  useWindowDimensions,
   Pressable,
   Platform,
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
-import {uuid} from 'expo';
-import * as Store from 'expo-secure-store';
+import {endpoint} from './client';
+import {readLink, rematch, gameLabel} from './friends';
+import {clearBrowserFriends, FriendChoices, OpenGame, useCreation} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
@@ -31,6 +30,7 @@ import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
+import type {PlacementLink} from './presentation';
 import Play from './Play';
 import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
@@ -43,7 +43,7 @@ import {downloadUpdate} from './iosUpdates';
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
 
 type Run = (job: () => Promise<void>, reading?: boolean) => Promise<void>;
-type Screen = 'home' | 'new' | 'settings' | 'game';
+type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
 async function authenticate(create: boolean, name: string, password: string, invite: string) {
   try {
@@ -260,107 +260,31 @@ function Login({
     </>
   );
 }
-// Keep one pending attempt per service and account. When a new matching table
-// appears in My games, submitting the same form again is a new invitation.
-async function createTable(
-  home: Home,
-  title: string,
-  friends: string[],
-  computers: Difficulty[],
-  draft: boolean,
-  showVP: 'all' | 'yours',
-  send: (body: object) => Promise<unknown>,
-) {
-  if (computers.length && !home.supportsComputers) {
-    throw new Error('This server does not support computers yet. Refresh your games and try again.');
-  }
-  // Omit the default to preserve retries from builds created before the VP toggle.
-  const body = {
-    title: title.trim(), friends: friends.map((n) => n.trim().toLowerCase()), draft,
-    ...(computers.length ? {computers} : {}),
-    ...(showVP === 'all' ? {showVP} : {}),
-  };
-  const visible = home.games.filter((g) => g.host === home.name && g.title === body.title &&
-    g.names.length === friends.length + computers.length + 1 &&
-    body.friends.every((n, i) => g.names[i + 1].name === n) &&
-    computers.every((level, i) => g.names[friends.length + i + 1].computer === level));
-  const account = uuid.v5(JSON.stringify([process.env.EXPO_PUBLIC_TABLE_URL, home.name]), uuid.namespace.url);
-  const key = 'mars.table.create.v1.' + account;
-  const form = uuid.v5(JSON.stringify([body, visible.map((g) => g.id).sort()]), account);
-  const web = Platform.OS === 'web';
-  const pending = web ? sessionStorage.getItem(key) : await Store.getItemAsync(key);
-  const [previous, id] = (pending ?? '').split(':');
-  const requestId = previous === form && id ? id : uuid.v4();
-  const value = form + ':' + requestId;
-  if (web) sessionStorage.setItem(key, value);
-  else await Store.setItemAsync(key, value, {keychainAccessible: Store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
-  await send({...body, requestId});
-  if (web) sessionStorage.removeItem(key);
-  else await Store.deleteItemAsync(key);
-}
-
-function Create({
-  name,
-  busy,
-  onCreate,
-}: {
-  name: string;
-  busy: boolean;
-  onCreate: (title: string, friends: string[], computers: Difficulty[], draft: boolean, showVP: 'all' | 'yours') => void;
+function Create({home, initial, busy, run, api, done, update, all}: {
+  all:boolean;
+  home:Home; update:(next:Home)=>void; initial?: ReturnType<typeof rematch>; busy:boolean; run:Run;
+  api:<T>(path:string, body?:object) => Promise<T>; done:() => Promise<void>;
 }) {
-  const [title, setTitle] = useState(''),
-    [friends, setFriends] = useState<string[]>([]),
-    [computers, setComputers] = useState<Difficulty[]>([]),
-    [draft, setDraft] = useState(false);
-  const [editingFriend, setEditingFriend] = useState<number>();
+  const [friends, setFriends] = useState<string[]>(initial?.friends ?? []);
+  const [computers, setComputers] = useState<Difficulty[]>(initial?.computers ?? []);
+  const [open, setOpen] = useState(0);
+  const [draft, setDraft] = useState(true);
   const [publicVP, setPublicVP] = useState(false);
   const [example, setExample] = useState(false);
-  const seats = friendFields(friends, name);
-  const count = friends.length + computers.length + 1;
-  const {width, fontScale} = useWindowDimensions();
-  const stackButtons = width / fontScale < 420;
+  const {submit, recovery, blocked} = useCreation({home, run, api, done, update});
+  const seats = friendFields(friends, home.name);
+  const count = friends.length + computers.length + 1 + open;
+  const lostLinks = open > 0 && !home.supportsLinks;
   return (
     <>
-      <Text style={s.title}>Set up your game</Text>
-      <Field
-        label="Game name"
-        placeholder="Sunday crew"
-        value={title}
-        onChangeText={setTitle}
-        maxLength={42}
-        autoCapitalize="sentences"
-      />
+      {recovery}
       <View style={s.panel}>
-        <Text style={s.label}>Players · {count} of 5</Text>
-        <Text style={s.text}>@{name} · Host, first player</Text>
-        {friends.map((n, i) => (
-          <View key={i} style={[s.row, {alignItems: 'flex-end'}]}>
-            <View style={{flex: 1}}>
-              <Field
-                label={'Friend ' + (i + 1)}
-                value={n}
-                placeholder="Existing username"
-                editable={!busy}
-                onFocus={() => setEditingFriend(i)}
-                onBlur={() => setEditingFriend(undefined)}
-                onChangeText={(v) => setFriends(friends.map((p, j) => (i === j ? v : p)))}
-              />
-              {!!n && !!seats[i].issue && (
-                <Text
-                  style={[s.muted, !(editingFriend === i && /^@?[a-z0-9_]{0,2}$/i.test(n.trim())) && {color: c.hot}]}
-                  accessibilityLiveRegion="polite"
-                >{seats[i].issue}</Text>
-              )}
-            </View>
-            {friends.length > 0 && (
-              <Tool
-                icon="remove"
-                label={'Remove friend ' + (i + 1)}
-                onPress={() => setFriends(friends.filter((_, j) => j !== i))}
-              />
-            )}
-          </View>
-        ))}
+        <View style={s.row}>
+          <Text style={[s.head,{flex:1}]}>{count-open} reserved · {open} open</Text>
+          <Text style={s.muted}>{home.name} · Host</Text>
+        </View>
+        <FriendChoices all={all} home={home} run={run} busy={busy} selected={friends} full={count >= 5}
+          toggle={n => setFriends(list => list.includes(n) ? list.filter(p => p !== n) : [...list, n])} />
         {computers.map((level, i) => (
           <View key={i} style={{gap: 4}}>
             <View style={s.row}>
@@ -383,23 +307,39 @@ function Create({
             </View>
           </View>
         ))}
-        {count < 5 && (
-          <View style={{gap: 8, flexDirection: stackButtons ? 'column' : 'row'}}>
-            <View style={!stackButtons && {flex: 1}}>
-              <Button soft testID="table.friend" label="Add friend" icon="person-add-outline" disabled={busy}
-                onPress={() => setFriends([...friends, ''])} />
-            </View>
-            <View style={!stackButtons && {flex: 1}}>
-              <Button soft testID="table.computer" label="Add computer" icon="hardware-chip-outline" disabled={busy}
-                onPress={() => setComputers([...computers, 'normal'])} />
+        {count < 5 && home.supportsComputers && (
+          <Pressable testID="table.computer" accessibilityRole="button" disabled={busy} onPress={() => setComputers([...computers,'normal'])}
+            style={[s.row,{minHeight:44,borderTopWidth:1,borderColor:c.line}]}>
+            <Text style={[s.text,{color:c.mint,flex:1}]}>Add computer</Text>
+            <Ionicons name="hardware-chip-outline" size={20} color={c.mint}/>
+          </Pressable>
+        )}
+        {(home.supportsLinks || lostLinks) && <>
+          <View style={[s.row,{borderTopWidth:1,borderColor:c.line,paddingTop:10,flexWrap:'wrap'}]}>
+            <Ionicons name="link-outline" size={20} color={c.mint} />
+            <Text style={[s.head,{flexGrow:1}]}>Open seats</Text>
+            <View style={[s.row,{gap:0,borderRadius:24,backgroundColor:c.raised}]}>
+              {([-1,1] as const).map(delta => {
+                const disabled = busy || (delta < 0 ? !open : lostLinks || count >= 5);
+                return <React.Fragment key={delta}>
+                  {delta === 1 && <Text style={s.head} accessibilityLiveRegion="polite">{open}</Text>}
+                  <Pressable accessibilityRole="button" disabled={disabled}
+                    accessibilityLabel={delta < 0 ? 'Remove open seat' : 'Add open seat'}
+                    onPress={() => setOpen(open + delta)}
+                    style={({pressed}) => ({width:44,height:44,alignItems:'center',justifyContent:'center',
+                      opacity:disabled || pressed ? 0.4 : 1})}>
+                    <Ionicons name={delta < 0 ? 'remove' : 'add'} size={20} color={c.mint}/>
+                  </Pressable>
+                </React.Fragment>;
+              })}
             </View>
           </View>
-        )}
+          {lostLinks && <Text style={s.muted}>Links are unavailable. Remove open seats to create this game.</Text>}
+          {!lostLinks && !!open && <Text style={s.muted}>Share one link from My games. The first players to join fill the open seats.</Text>}
+        </>}
       </View>
       <View style={s.panel}>
-        <Text style={s.label}>Fixed rules</Text>
-        <Text style={s.head}>Tharsis · Corporate Era</Text>
-        <Text style={s.text}>Prelude + Prelude 2</Text>
+        <Text style={s.head}>Tharsis · Corporate Era · Prelude + Prelude 2</Text>
         <Text style={s.muted}>
           Each player chooses one of two corporations and two of four Preludes. No turn timer.
         </Text>
@@ -409,6 +349,7 @@ function Create({
           title="Draft projects"
           detail="Pass cards during research after the first generation."
           value={draft}
+          disabled={busy}
           onChange={setDraft}
         />
         <Pressable
@@ -436,10 +377,10 @@ function Create({
       </Text>
       <Button
         testID="table.invite"
-        label={friends.length ? "Create and invite" : "Start game"}
+        label={open ? "Create game" : friends.length ? "Create and invite" : "Start game"}
         icon="people-outline"
-        disabled={busy || !title.trim() || count < 2 || seats.some(seat => !!seat.issue)}
-        onPress={() => onCreate(title, seats.map(seat => seat.name), computers, draft, publicVP ? 'all' : 'yours')}
+        disabled={busy || blocked || lostLinks || count < 2 || count > 5 || seats.some(seat => !!seat.issue)}
+        onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours'})}
       />
     </>
   );
@@ -555,83 +496,36 @@ function PilotAlerts({
   );
 }
 
-function GameMenu({title, visible, busy, close, activity, refresh, browse}: {
-  browse?: (tab: number) => void;
-  title: string;
-  visible: boolean;
-  busy: boolean;
-  close: () => void;
-  activity: () => void;
-  refresh: () => void;
-}) {
-  const heading = useRef<React.ComponentRef<typeof Text>>(null);
-  const showActivity = useRef(false);
-  function openActivity() {
-    if (busy) return;
-    // Present the Activity sheet only after iOS finishes dismissing this modal.
-    showActivity.current = Platform.OS === 'ios';
-    close();
-    if (!showActivity.current) activity();
-  }
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={close}
-      onShow={() => {
-        if (Platform.OS === 'ios' && heading.current) {
-          AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
-        }
-      }}
-      onDismiss={() => {
-        if (showActivity.current) {
-          showActivity.current = false;
-          activity();
-        }
-      }}
-    >
-      <SafeAreaView
-        accessibilityViewIsModal
-        onAccessibilityEscape={close}
-        style={{flex: 1, backgroundColor: c.shade, paddingHorizontal: 16, justifyContent: 'center'}}
-      >
-        <ScrollView
-          style={{zIndex: 1, flexGrow: 0, width: '100%', maxWidth: 400, alignSelf: 'center'}}
-          contentContainerStyle={s.panel}
-        >
-          <Text
-            ref={heading} testID="game.menu.title" accessibilityRole="header" accessible
-            style={[s.head, {marginBottom: 4}]}
-          >
-            {title}
-          </Text>
-          {browse && (['Mars', 'Players', 'Standard projects'] as const).map((label, i) => (
-            <Button key={label} testID={'opening.browse.' + i} soft label={label}
-              icon={(['planet-outline', 'people-outline', 'albums-outline'] as const)[i]}
-              disabled={busy} onPress={() => {close(); browse([1, 3, 4][i]);}} />
-          ))}
-          <Button
-            testID="game.activity" soft label="Game activity" icon="time-outline"
-            disabled={busy} onPress={openActivity}
-          />
-          <Button
-            testID="game.refresh" soft label="Refresh game" icon="refresh-outline"
-            disabled={busy} onPress={() => {
-              close();
-              refresh();
-            }}
-          />
-          <Button testID="game.menu.close" label="Close" onPress={close} />
-        </ScrollView>
-        <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={close} />
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
 function AppContent() {
-  const {width, fontScale} = useWindowDimensions();
+  const [allFriends, setAllFriends] = useState(false);
+  const setupScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [match, setMatch] = useState<ReturnType<typeof rematch>>();
+  const [delayed, setDelayed] = useState(false);
+  const [paste, setPaste] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState('');
+  const [arrival, received] = useReducer(n => n + 1, 0);
+  const linkAccount = useRef<string | undefined>(undefined);
+  const link = readLink(inviteUrl, endpoint);
+  useEffect(() => {
+    let mounted = true;
+    let delivered = false;
+    const incoming = (url:string | null | undefined) => {
+      if (mounted && url && readLink(url, endpoint)) {
+        delivered = true;
+        setInviteUrl(url);
+        received();
+      }
+    };
+    if (!Linking.getInitialURL) return;
+    void Linking.getInitialURL().then(url => {if (!delivered) incoming(url);}).catch(() => {});
+    const listener = Linking.addEventListener('url', e => incoming(e.url));
+    return () => {mounted = false; listener.remove();};
+  }, []);
+  useEffect(() => {
+    if (!inviteUrl) return;
+    const expire = setTimeout(() => setInviteUrl(''), 600000);
+    return () => clearTimeout(expire);
+  }, [inviteUrl,arrival]);
   const [startup, setStartup] = useState<Startup>('checking');
   const [creatingAccount, setCreatingAccount] = useState(true);
   const [token, setToken] = useState(''),
@@ -652,10 +546,11 @@ function AppContent() {
   const [notice, setNotice] = useState<{decision: string; message: string}>();
   const moveStatus = notice?.message;
   const [history, setHistory] = useState(false);
-  const browseOpening = useRef<((tab: number) => void) | undefined>(undefined);
-  const [gameMenu, setGameMenu] = useState(false);
+  const [placement, setPlacement] = useState<PlacementLink>();
+  const [activityLoaded, setActivityLoaded] = useState(false);
   function closeGameSheets() {
-    setGameMenu(false);
+    setPlacement(undefined);
+    setActivityLoaded(false);
     setHistory(false);
   }
   const restoreFor = useRef('');
@@ -674,16 +569,29 @@ function AppContent() {
     if (prior) {
       setError('');
       setNotice({decision: decisionKey(next), message: moveUpdate(prior, next)});
+    } else if (game?.id === id && view?.waitingFor?.type === 'initialCards' &&
+        next.waitingFor?.type === 'initialCards' && decisionKey(view) !== decisionKey(next)) {
+      setNotice({decision:decisionKey(next),message:'Opening choices changed. Review the new deal.'});
     } else {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
     setSavedTurn(drafts.restore(id, next));
     setView(next);
+    setDelayed(false);
   }
-  async function clear() {
+  async function clear(expired = false) {
     catchUp.current = false;
     restoreFor.current = '';
     drafts.clear();
+    setMatch(undefined);
+    clearBrowserFriends();
+    if (expired && home) linkAccount.current = home.name;
+    else {
+      linkAccount.current = undefined;
+      setInviteUrl('');
+    }
+    setPaste(false);
+    setDelayed(false);
     attempts.current.clear();
     setUnconfirmed('');
     setNotice(undefined);
@@ -709,7 +617,7 @@ function AppContent() {
       await job();
     } catch (e) {
       failedRead.current = reading;
-      if (e instanceof RequestFailure && e.status === 401 && token) await clear();
+      if (e instanceof RequestFailure && e.status === 401 && token) await clear(true);
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
       active.current = false;
@@ -721,6 +629,7 @@ function AppContent() {
   const expired = React.useCallback((error: RequestFailure) => void run(() => Promise.reject(error)), [token]);
   const reload = async () => {
     setHome(await api<Home>('/home'));
+    setDelayed(false);
   };
   const open = async (g: Table) => {
     if (!g.joined) await api('/join', {id: g.id});
@@ -730,6 +639,29 @@ function AppContent() {
     showView(g.id, next);
     setScreen('game');
   };
+  function startSetup(id?:string) {
+    setAllFriends(false);
+    if (!id && !home?.automaticTitles) {
+      setMatch(undefined);
+      setScreen('new');
+      return;
+    }
+    run(async () => {
+      const latest = await api<Home>('/home');
+      const previous = latest.games.find(item => item.id === id);
+      const next = previous && rematch(previous, latest.name);
+      if (id && (!next || (next.computers.length && !latest.supportsComputers))) {
+        throw Error('This game is unavailable for a rematch.');
+      }
+      closeGameSheets();
+      setHome(latest);
+      setGame(undefined);
+      setView(undefined);
+      catchUp.current = false;
+      setMatch(next);
+      setScreen('new');
+    }, true);
+  }
   const back = () => {
     if (active.current) return;
     closeGameSheets();
@@ -739,6 +671,22 @@ function AppContent() {
     setError('');
     run(reload, true);
   };
+  const offered = useRef(-1);
+  useEffect(() => {
+    if (!link || !home || !foreground || busy || active.current || history || screen === 'home' || offered.current === arrival) return;
+    offered.current = arrival;
+    if (!home.supportsLinks) {
+      Native.Alert.alert('Game invitation', 'Joining by link is unavailable right now.');
+      return;
+    }
+    Native.Alert.alert('Game invitation', 'Review the link in My games before joining.' +
+      (screen === 'new' ? ' Leaving New game clears this setup.' : ''), [
+      {text:'Later',style:'cancel'}, {text:'My games',onPress:() => {
+        if (active.current) offered.current = -1;
+        else back();
+      }},
+    ]);
+  }, [arrival,link,home,foreground,busy,history,screen,cycle]);
   const refresh = () =>
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
@@ -812,6 +760,7 @@ function AppContent() {
   useLayoutEffect(() => {
     if (!foreground || busy || active.current || !token) return;
     if (screen === 'new') {
+      if (catchUp.current && home?.automaticTitles) void run(reload,true);
       catchUp.current = false;
       return;
     }
@@ -819,7 +768,7 @@ function AppContent() {
     if ((finished || screen === 'settings') && !resume && !failedRead.current) return;
     const id = game?.id;
     const marker = id ? view?.marker : home?.marker;
-    const needsView = resume || failedRead.current || (id !== undefined && attempts.current.has(id));
+    const needsView = resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));
     function accept(signal: AbortSignal) {
       if (signal.aborted) return false;
       catchUp.current = false;
@@ -845,11 +794,11 @@ function AppContent() {
         setHome(prev => {
           if (!prev) return next;
           if (includeSettings) return deviceChanged ? {...next, enabled: prev.enabled} : next;
-          return {...prev, games: next.games, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
+          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
         });
       }
       return screen === 'settings' ? null : next.marker;
-    }, expired);
+    }, expired, setDelayed);
     stopUpdates.current = stop;
     return () => {
       stop();
@@ -935,8 +884,8 @@ function AppContent() {
   const settings = home && (
     <>
       <View style={s.panel}>
-        <Text style={s.label}>Account</Text>
-        <Text style={s.head}>@{home.name}</Text>
+        <Text style={s.label}>Account{home.beta?' · Beta':home.pilot?' · Pilot':''}</Text>
+        <Text style={s.head}>{home.name}</Text>
         <CopyButton label="Copy username" value={home.name} />
       </View>
       {home.pilot ? (
@@ -1011,7 +960,7 @@ function AppContent() {
             <Toggle
               key={g.id}
               value={g.muted}
-              title={'Mute ' + g.title}
+              title={'Mute ' + gameLabel(g,home.name)}
               disabled={busy}
               onChange={(muted) =>
                 run(async () => {
@@ -1038,7 +987,7 @@ function AppContent() {
       />
     </>
   );
-  const title = screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
+  const title = screen === 'friends' ? 'Friends' : screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
   const playing = screen === 'game' && !!game && !!view;
   // During a game, show this at the bottom of the list so no control moves when it appears.
   const messages = (
@@ -1086,9 +1035,19 @@ function AppContent() {
             >
               {title}
             </Text>
-            {hosted && screen === 'home' && width / fontScale >= 370 && !busy && <Text style={s.label}>{home.beta ? 'Beta' : 'Pilot'}</Text>}
+            {screen === 'new' && <Pressable style={[s.row,{minHeight:44,maxWidth:'45%'}]} disabled={busy}
+              accessibilityRole="button" accessibilityState={{expanded:allFriends}}
+              onPress={() => {
+                setupScroll.current?.scrollTo({y:0,animated:false});
+                setAllFriends(value => !value);
+              }}>
+              <Ionicons name="people-outline" size={19} color={c.mint}/>
+              <Text style={[s.text,{color:c.mint,flexShrink:1}]}>{allFriends ? 'Fewer' : 'Friends'}</Text>
+            </Pressable>}
+            {screen === 'home' && <Tool label="Friends" icon="people-outline" disabled={busy}
+              onPress={() => setScreen('friends')} />}
             {busy && <ActivityIndicator color={c.hot} />}
-            {(screen === 'home' || (hosted && screen === 'settings')) && (
+            {(hosted && screen === 'settings') && (
               <Tool label="Refresh" icon="refresh-outline" onPress={refresh} disabled={busy} />
             )}
             {screen === 'home' && (
@@ -1101,20 +1060,9 @@ function AppContent() {
             )}
           </View>
         )}
-        {playing && (
-          <GameMenu
-            key={game.id}
-            visible={gameMenu}
-            title={game.title}
-            busy={busy}
-            browse={view?.waitingFor?.type === 'initialCards' ? browseOpening.current : undefined}
-            close={() => setGameMenu(false)}
-            refresh={refresh}
-            activity={() => setHistory(true)}
-          />
-        )}
-        {history && game && view && (
-          <Activity
+        {activityLoaded && game && view && (
+          <Activity visible={history} names={Object.fromEntries((view.players ?? []).map(p => [p.color,p.name]))} title={gameLabel(game,home?.name ?? view.thisPlayer.name)} spaces={view.game.spaces}
+            locate={target => {setPlacement(target); setHistory(false);}}
             key={'activity:' + game.id}
             token={token}
             id={game.id}
@@ -1122,15 +1070,15 @@ function AppContent() {
             revision={view.marker ?? view}
             foreground={foreground && !busy}
             expired={expired}
-            onClose={() => setHistory(false)}
+            onClose={() => {setHistory(false); setActivityLoaded(false);}}
           />
         )}
         {!playing && messages}
         {playing ? (
           <Play
             key={game.id + ':' + decisionKey(view)}
-            covered={gameMenu || history}
-            notice={<>
+            covered={history}
+            notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
               {view.computerStatus === 'paused' && (
@@ -1142,7 +1090,7 @@ function AppContent() {
                   })} />
                 </View>
               )}
-            </>}
+            </> : undefined}
             attemptedAction={unconfirmed}
             onBack={back}
             onRefresh={refresh}
@@ -1153,11 +1101,15 @@ function AppContent() {
               return recovery;
             }}
             onPreview={actions => api('/preview', {id: game.id, requestId: view.requestId, actions})}
-            onMenu={browse => {
-              browseOpening.current = browse;
-              if (!active.current && !history) setGameMenu(true);
+            onRematch={() => startSetup(game.id)}
+            delayed={delayed}
+            title={gameLabel(game,home?.name ?? view.thisPlayer.name)}
+            placement={placement}
+            clearPlacement={() => {
+              setPlacement(undefined);
+              if (!history) setActivityLoaded(false);
             }}
-            onActivity={() => setHistory(true)}
+            onActivity={() => {setActivityLoaded(true); setHistory(true);}}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
             save={(value) => drafts.save(game.id, view, value)}
@@ -1186,7 +1138,10 @@ function AppContent() {
           />
         ) : (
           <ScrollView
+            ref={screen === 'new' ? setupScroll : undefined}
             key={screen + (home?.name || '')}
+            refreshControl={home && screen === 'home' && Platform.OS !== 'web'
+              ? <Native.RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.mint}/> : undefined}
             contentContainerStyle={s.content}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -1206,6 +1161,8 @@ function AppContent() {
                       const next = await request<Home>(session, '/home');
                       await remember(session);
                       restoreFor.current = create ? '' : next.name;
+                      if (linkAccount.current && linkAccount.current !== next.name) setInviteUrl('');
+                      linkAccount.current = undefined;
                       setToken(session);
                       setHome(next);
                     } catch {
@@ -1219,28 +1176,50 @@ function AppContent() {
                   })
                 }
               />
+            ) : screen === 'friends' ? (
+              <FriendChoices home={home} busy={busy} run={run} />
             ) : screen === 'new' ? (
-              <Create
-                name={home.name}
-                busy={busy}
-                onCreate={(title, friends, computers, draft, showVP) =>
-                  run(async () => {
-                    await createTable(home, title, friends, computers, draft, showVP, (body) => api('/create', body));
-                    setScreen('home');
-                    await reload();
-                  })
-                }
-              />
+              <Create all={allFriends} update={setHome} home={home} initial={match} busy={busy} run={run} api={api} done={async () => {
+                setScreen('home');
+                setMatch(undefined);
+                await reload();
+              }} />
             ) : screen === 'settings' ? (
               settings
             ) : (
               <Lobby
                 retry={refresh}
+                invitation={!!link || paste}
                 home={home}
                 busy={busy}
-                create={() => setScreen('new')}
+                create={() => startSetup()}
                 open={(g) => run(() => open(g))}
               >
+                {delayed && <View style={s.row}>
+                  <Text accessibilityRole="alert" style={[s.text,{color:c.warning,flex:1}]}>Updates delayed</Text>
+                  <Tool label="Retry" icon="refresh" onPress={refresh} disabled={busy}/>
+                </View>}
+                {!home.supportsLinks && !!link && <View style={s.panel}>
+                  <Text style={s.text}>Joining by link is unavailable right now.</Text>
+                  <Button soft label="Dismiss" onPress={() => setInviteUrl('')} />
+                </View>}
+                {home.supportsLinks && (link || paste) && <View style={s.panel}>
+                  <Text style={s.head}>Join as {home.name}</Text>
+                  {!link && <Field label="Game link" value={inviteUrl} secureTextEntry onChangeText={v => setInviteUrl(v.trim())} />}
+                  <Button disabled={busy || !link} label="Join game" onPress={() => run(async () => {
+                    const result = await api<{id:string}>('/claim', {link});
+                    setInviteUrl(current => current === inviteUrl ? '' : current);
+                    setPaste(false);
+                    const next = await api<Home>('/home');
+                    setHome(next);
+                    const joined = next.games.find(g => g.id === result.id && g.joined && !g.offline);
+                    if (joined) await open(joined);
+                  })} />
+                  <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
+                </View>}
+                {home.pending?.map(g => <OpenGame key={g.id} home={home} game={g} run={run} api={api} reload={reload} busy={busy}/>)}
+                {home.supportsLinks && !paste && !link && <Pressable accessibilityRole="button" style={{minHeight:44, justifyContent:'center'}}
+                  onPress={() => setPaste(true)}><Text style={[s.text,{color:c.mint}]}>Join with a link</Text></Pressable>}
                 {alertOffer.visible && (
                   <View style={s.panel}>
                     <Text style={s.head}>Get notified when it’s your turn?</Text>
