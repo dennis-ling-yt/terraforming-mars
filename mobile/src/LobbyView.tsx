@@ -5,7 +5,7 @@ import {styles as s, c, Banner, Button} from './UI';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
-import type {Home, Table} from './client';
+import type {Home, PendingGame, Table} from './client';
 
 export function CopyButton({label, value, context}: {label: string; value: string; context?: string}) {
   const [state, setState] = useState<'copied' | 'manual'>();
@@ -42,7 +42,7 @@ export function CopyButton({label, value, context}: {label: string; value: strin
 }
 
 export function Lobby({
-  home, open, create, busy, retry, children, invitation: joining,
+  home, open, create, busy, retry, children, seats, invitation: joining,
 }: {
   home: Home;
   open: (table: Table) => void;
@@ -50,11 +50,13 @@ export function Lobby({
   busy: boolean;
   retry: () => void;
   children?: React.ReactNode;
+  seats?: (game: PendingGame) => React.ReactNode;
   invitation?:boolean;
 }) {
   const [finished, setFinished] = useState(false);
-  const sections = lobbySections(home.games);
-  const empty = !sections.length && !home.pending?.length && !joining;
+  const rosters = home.pending ?? [];
+  const sections = lobbySections(home.games, rosters.length);
+  const empty = !sections.length && !joining;
   return (
     <>
       {!empty ? (
@@ -91,7 +93,8 @@ export function Lobby({
       {sections.map(({label, rows}) => {
         const collapsible = label === 'Finished';
         const ready = label === 'Your move';
-        const heading = label + ' · ' + rows.length;
+        const waiting = label === 'Waiting for players';
+        const heading = label + ' · ' + (rows.length + (waiting ? rosters.length : 0));
         return (
           <View key={label} style={{gap: 9}}>
             {collapsible ? (
@@ -105,6 +108,7 @@ export function Lobby({
             ) : (
               <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
             )}
+            {waiting && seats && rosters.map(seats)}
             {(!collapsible || finished) && rows.map((g, index) => {
               const skipped = g.offline || !g.joined;
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));

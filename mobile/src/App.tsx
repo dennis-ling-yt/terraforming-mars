@@ -1169,6 +1169,7 @@ function AppContent() {
               <Lobby
                 retry={refresh}
                 invitation={!!link || paste}
+                seats={g => <OpenGame key={g.id} home={home} game={g} run={run} api={api} reload={reload} busy={busy}/>}
                 home={home}
                 busy={busy}
                 create={() => startSetup()}
@@ -1196,7 +1197,6 @@ function AppContent() {
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}
-                {home.pending?.map(g => <OpenGame key={g.id} home={home} game={g} run={run} api={api} reload={reload} busy={busy}/>)}
                 {home.supportsLinks && !paste && !link && <Pressable accessibilityRole="button" style={{minHeight:44, justifyContent:'center'}}
                   onPress={() => setPaste(true)}><Text style={[s.text,{color:c.mint}]}>Join with a link</Text></Pressable>}
                 {alertOffer.visible && (
