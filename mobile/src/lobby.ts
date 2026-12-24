@@ -37,10 +37,10 @@ export function lobbyGroup(g: Table) {
   return g.turn ? 'Your move' : 'Waiting for players';
 }
 
-export function lobbySections(games: Table[]) {
+export function lobbySections(games: Table[], waiting = 0) {
   const labels = ['Your move', 'Invitations', 'Waiting for players', 'Unavailable', 'Finished'] as const;
   return labels.map(label => ({label, rows: games.filter(g => lobbyGroup(g) === label)}))
-    .filter(section => section.rows.length);
+    .filter(section => section.rows.length || (section.label === 'Waiting for players' && waiting));
 }
 
 export function pendingPlayers(game: Table, name: string) {

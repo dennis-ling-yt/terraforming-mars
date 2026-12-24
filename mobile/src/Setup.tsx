@@ -461,11 +461,18 @@ export function OpenGame({game, home, busy, run, api, reload}: Props & {game: Pe
       </View>
       <Text style={s.muted}>
         {localDate(game.createdAt, true)} · {game.count} players
+        {host && typeof game.draft === 'boolean' && (game.draft ? ' · Draft on' : ' · Draft off')}
       </Text>
       {frozen ? (
         <Button label="Finish starting game" disabled={busy} onPress={() => change('/finish-open')} />
       ) : host ? (
         <>
+          <View style={s.row}>
+            <Ionicons name="link-outline" size={20} color={c.mint} />
+            <Text style={[s.head, {flex: 1}]}>
+              {open === 1 ? 'Link for the last seat' : open === 2 ? 'One link for both seats' : 'One link for all open seats'}
+            </Text>
+          </View>
           <Text style={s.muted}>
             The first players to join get the open seats, even if the link is forwarded. Links expire after 24 hours.
           </Text>

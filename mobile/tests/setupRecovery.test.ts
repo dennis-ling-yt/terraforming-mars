@@ -115,3 +115,16 @@ for (const foreground of [true, false]) {
     assert.equal(flow.sends.length, 1);
   });
 }
+
+test('pending seats show the host one shared invitation and the confirmed draft setting', async t => {
+  const {OpenGame} = await import('../src/Setup.tsx');
+  const pending = {id: 'one', host: true, open: 2, count: 4, createdAt: 1, frozen: false, draft: true};
+  function render(game: typeof pending) {
+    return h(Lobby, {home: {...home, games: [], pending: [game]}, busy: false, create() {}, open() {}, retry() {},
+      seats: g => h(OpenGame, {key: g.id, game: g, home, busy: false, api: async () => assert.fail(), run: async () => {}, reload: async () => {}})});
+  }
+  const ui = await draw(t, render(pending));
+  assert.match(ui.text(), /Waiting for players · 1.*Draft on.*One link for both seats/);
+  await ui.render(render({...pending, host: false}));
+  assert.doesNotMatch(ui.text(), /Draft on|One link/);
+});
