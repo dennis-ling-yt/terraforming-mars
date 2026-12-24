@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Covered, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {FilterSheet} from './FilterSheet';
+import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, size, tags, type} from './design';
 
@@ -22,12 +23,13 @@ type Props = {
   actions: boolean;
   rival?: boolean;
   totals?: React.ReactNode;
+  scroll?: GridScroll;
 };
 
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
 const label = (id: string) => tags[id]?.label ?? id;
 
-export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, rival, totals}: Props) {
+export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, rival, totals, scroll}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
@@ -53,6 +55,36 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const ready = board ? 'Ready' : 'Playable';
   const readyOn = group === 'ready';
   const editing = panel === 'search';
+  const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const {ref, anchor, clearance} = scroll ?? {};
+  const reveal = React.useCallback(() => {
+    const input = field.current;
+    const node = ref?.current;
+    const inner = node?.getInnerViewRef?.();
+    if (!inner || !node || !anchor || !clearance || !input?.isFocused()) return;
+
+    // Native keyboard avoidance stops at the keyboard, underneath the floating tabs.
+    input.measureLayout(inner, (_, y, _width, height) => {
+      node.measure((_x, _y, _w, viewport) => {
+        if (field.current !== input || !input.isFocused() || ref.current !== node) return;
+
+        // Leave a dismissible move notice reachable if even the field cannot fit.
+        if (viewport < height + clearance) {
+          input.blur();
+          return;
+        }
+        const countHeight = board ? layout.gap + type.small.lineHeight * fontScale : 0;
+        const target = Math.max(0, Math.min(y, y + height + countHeight + clearance - viewport));
+        if (target > anchor.offset || y < anchor.offset) node.scrollTo({y: target, animated: false});
+      });
+    });
+  }, [ref, anchor, clearance, board, fontScale]);
+  React.useEffect(() => {
+    if (!editing || !ref) return;
+    if (Keyboard.isVisible?.()) reveal();
+    const listener = Keyboard.addListener?.('keyboardDidShow', reveal);
+    return () => listener?.remove();
+  }, [editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = result.preview(pending);
   const unit = hand && total === 1 ? 'project' : noun;
@@ -147,7 +179,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     <View style={s.wrap}>
       {icons ? <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View> : tools}
       {editing && <View style={s.row}>
-        <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
+        <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
           autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
           placeholder={'Find in ' + title} onSubmitEditing={close} />

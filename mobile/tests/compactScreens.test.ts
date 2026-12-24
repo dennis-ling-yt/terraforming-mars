@@ -107,3 +107,44 @@ test('large Ready totals keep their digit slots as board search narrows', async 
   assert.equal(ready.textContent!.length, 2);
   assert.equal(ready.getAttribute('aria-label'), 'Ready 1');
 });
+
+test('board search clears the floating tabs after the keyboard shortens the view', async t => {
+  const {Keyboard} = await import('react-native');
+  const prior = Keyboard.addListener;
+  t.after(() => {Keyboard.addListener = prior;});
+  let shown: (() => void) | undefined;
+  Object.assign(Keyboard, {addListener(event: string, callback: () => void) {
+    if (event === 'keyboardDidShow') shown = callback;
+    return {remove() {shown = undefined;}};
+  }});
+  const positions: number[] = [];
+  const content = {};
+  let viewport = 150;
+  const scroller = {
+    getInnerViewRef: () => content,
+    measure: (done: (...values: number[]) => void) => done(0, 0, 343, viewport),
+    scrollTo: ({y}: {y: number}) => positions.push(y),
+  };
+  const scroll = {ref: {current: scroller}, anchor: {offset: 0}, clearance: 76} as unknown as import('../src/Mosaic.tsx').GridScroll;
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau, scroll}));
+  await tap('filters.search');
+  assert.ok(shown);
+  let focused = true;
+  Object.assign(id('filters.query'), {
+    isFocused: () => focused,
+    blur: () => {focused = false;},
+    measureLayout: (node: unknown, done: (...values: number[]) => void) => {
+      assert.equal(node, content);
+      done(0, 220, 230, 44);
+    },
+  });
+  shown();
+  assert.ok(positions[0] >= 216 && positions[0] <= 220);
+  viewport = 104;
+  shown();
+  assert.equal(focused, false);
+  shown();
+  assert.equal(positions.length, 1);
+  await tap('filters.done');
+  assert.equal(shown, undefined);
+});
