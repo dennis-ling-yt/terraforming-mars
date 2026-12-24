@@ -44,6 +44,7 @@ export function useTransparency(available: boolean) {
 const Native = material();
 export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
   const visible = useTransparency(!!Native);
+  const layer = visible ? {position: 'absolute' as const, inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? 22} : undefined;
   const web =
     !clear && Platform.OS === 'web' &&
     typeof window !== 'undefined' &&
@@ -74,9 +75,11 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
           glassEffectStyle={clear ? 'clear' : 'regular'}
           tintColor={clear ? c.clearGlassTint : c.glassTint}
           pointerEvents="none"
-          style={{position: 'absolute', inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? 22}}
+          style={layer}
         />
       )}
+      {/* Light card faces scroll behind the clear tabs. */}
+      {visible && clear && <View pointerEvents="none" style={[layer, {backgroundColor: '#06112485'}]} />}
       {children}
     </View>
   );

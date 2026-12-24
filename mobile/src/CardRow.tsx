@@ -14,6 +14,8 @@ import {pressGuard, pressTime} from './turnDraft';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
+export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
+
 type Props = {
   card: Card;
   width?: number;
@@ -28,7 +30,6 @@ type Props = {
   warnings?: React.ReactNode;
   check?: PlayCheck;
   advice?: CardAdvice;
-  stale?: boolean;
   conditions?: CardHint[];
   openingPrice?: number;
   reference?: boolean;
@@ -39,7 +40,7 @@ type Props = {
   // Set when the parent draws the open card's details, so they survive the row moving.
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
-function describe({card, owner, check, advice, stale, openingPrice, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
+function useDescription({card, owner, check, advice, openingPrice, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
   const info = cardInfo(card.name);
   const rules = actionRules(card.name);
@@ -62,6 +63,7 @@ function describe({card, owner, check, advice, stale, openingPrice, reference, a
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
+  const stale = !React.useContext(ProjectAdvice);
   const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
   const quote = card.comparison ?? (played || card.facts?.opening || openingPrice !== undefined || (reference && !reduced) ||
     kind === 'corporation' || kind === 'prelude' ? undefined : card.calculatedCost);
@@ -156,7 +158,7 @@ export function CardRow(props: Props) {
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
-  const {name, info, price, effect, unavailable, label, reduced} = describe(props);
+  const {name, info, price, effect, unavailable, label, reduced} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
@@ -171,7 +173,7 @@ export function CardRow(props: Props) {
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
       {selected && chosen && <View ref={node => { chosen.current = node; }} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View style={s.main}>
+      <View>
         {inspect}
         <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -188,7 +190,7 @@ export function CardRow(props: Props) {
         </Pressable>
         {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={choose ? onPress : show}
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.main}>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
             reduced={reduced} effect={effect} measurements={measurements} form={form}
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
@@ -208,7 +210,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter, height * 0.31);
   const {card, selected, warnings, limit, onPress, advice, openingPrice} = props;
   const {name, info, price, printed, reduced, kind, unavailable, description, condition,
-    label, extra, quantity, notes, quote, priceLabel} = describe(props);
+    label, extra, quantity, notes, quote, priceLabel} = useDescription(props);
   const header = React.useRef<React.ComponentRef<typeof View>>(null);
   const [faceHeight, setFaceHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(0);
@@ -224,24 +226,25 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const summary = (
     <View testID="reader.summary" style={s.detail} onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}>
       {quote !== undefined && <>
-        {reduced && <View style={s.price}>
-          <Text style={type.small}>Printed price</Text>
-          <Text style={type.small}>{printed} M€</Text>
-        </View>}
-        {reduced && card.savings?.map(({name, amount}) => (
-          <View key={name} style={s.price}>
-            <Text style={type.body}>{name}</Text>
-            <Text style={type.strong}>{amount} less</Text>
+        {reduced && <View testID="reader.prices" style={s.terms}>
+          <View style={s.term}>
+            <Text style={type.small}>Printed price</Text>
+            <Text style={type.small}>{printed} M€</Text>
           </View>
-        ))}
+          {card.savings?.map(({name, amount}) => (
+            <Text key={name} style={type.small}>{name} {amount} less</Text>
+          ))}
+        </View>}
         <View style={s.price}>
           <Text style={type.strong}>{priceLabel}</Text>
           <Text style={[type.heading, {color:c.mint}]}>{quote} M€</Text>
         </View>
       </>}
       {openingPrice !== undefined && <Text style={type.body}>Opening purchase · {openingPrice} M€</Text>}
-      {!props.played && card.rebates?.map(({name, amount}) =>
-        <Text key={name} style={[type.body, {color:c.gold}]}>{name} returns {amount} M€ after payment</Text>)}
+      {!props.played && !!card.rebates?.length && <View testID="reader.rebates" style={s.group}>
+        {card.rebates.map(({name, amount}) =>
+          <Text key={name} style={[type.small, {color:c.gold}]}>{name} returns {amount} M€ after payment</Text>)}
+      </View>}
       {result && <View style={s.group} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Consequence result={result} />
       </View>}
@@ -250,7 +253,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         {advice.blockers.map((hint, i) => (
           <View key={i} style={s.reason}>
             <HintIcons hint={hint} width={18} />
-            <Text style={[type.body, {flex:1, color:c.blocked}]}>{hint.detail}</Text>
+            <Text style={[type.small, {flex:1, color:c.blocked}]}>{hint.detail}</Text>
           </View>
         ))}
       </View>}
@@ -330,7 +333,6 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
 const s = StyleSheet.create({
   box: {alignSelf: 'flex-start', borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.metal,
     backgroundColor: c.metal, overflow: 'hidden'},
-  main: {flexGrow: 1, justifyContent: 'space-between'},
   inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
     justifyContent:'flex-end', alignItems:'flex-end', padding:5},
   controlLabel: {position:'absolute', width:1, height:1, opacity:0},
@@ -351,9 +353,11 @@ const s = StyleSheet.create({
     borderTopRightRadius: layout.radius,
   },
   close: {minHeight: layout.tap, flexDirection:'row', alignItems:'center', justifyContent:'flex-end', paddingHorizontal: layout.gutter},
-  detail: {paddingHorizontal: layout.gutter, paddingTop: 10, paddingBottom: 15, gap: 6},
+  detail: {paddingHorizontal: layout.gutter, paddingVertical: 9, gap: 5},
+  terms: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2},
+  term: {flexDirection: 'row', gap: 4, flexWrap: 'wrap'},
   price: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent:'space-between', columnGap:8},
-  group: {borderTopColor:c.line, borderTopWidth:1, paddingTop:8, gap:5},
+  group: {borderTopColor:c.line, borderTopWidth:1, paddingTop:6, gap:4},
   reason: {flexDirection: 'row', gap: 6, alignItems: 'center'},
-  rules: {color: c.ink, fontSize: size.head, lineHeight: 23},
+  rules: {color: c.ink, fontSize: size.head, lineHeight: 21},
 });
