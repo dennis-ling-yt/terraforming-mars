@@ -75,6 +75,9 @@ export type CardFacts = {
 export type Card = {
   facts?: CardFacts;
   playCheck?: PlayCheck;
+
+  // Only the current hand and its enabled project offer share these direct effects.
+  increases?: {track: 'temperature' | 'oxygen' | 'oceans'; requested: number; guaranteed: number}[];
   name: string;
   calculatedCost?: number;
   comparison?: number;
