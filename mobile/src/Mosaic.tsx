@@ -3,7 +3,7 @@ import {View, type ScrollView} from 'react-native';
 import {placements, type cardGrid} from './presentation';
 
 export type GridAnchor = {offset: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
-export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number};
+export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number; noticeHeight?: number};
 
 type Props = {
   grid: ReturnType<typeof cardGrid>;

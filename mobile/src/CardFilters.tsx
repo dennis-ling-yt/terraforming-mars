@@ -56,7 +56,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const readyOn = group === 'ready';
   const editing = panel === 'search';
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  const {ref, anchor, clearance} = scroll ?? {};
+  const {ref, anchor, clearance, noticeHeight = 0} = scroll ?? {};
   const reveal = React.useCallback(() => {
     const input = field.current;
     const node = ref?.current;
@@ -68,17 +68,18 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
       node.measure((_x, _y, _w, viewport) => {
         if (field.current !== input || !input.isFocused() || ref.current !== node) return;
 
-        // Leave a dismissible move notice reachable if even the field cannot fit.
-        if (viewport < height + clearance) {
+        // Dismiss the keyboard only when clearing a notice would make the field fit.
+        const overlap = height + clearance - viewport;
+        if (overlap > 0 && overlap <= noticeHeight) {
           input.blur();
           return;
         }
         const countHeight = board ? layout.gap + type.small.lineHeight * fontScale : 0;
-        const target = Math.max(0, Math.min(y, y + height + countHeight + clearance - viewport));
+        const target = Math.max(0, Math.min(y, y + countHeight + overlap));
         if (target > anchor.offset || y < anchor.offset) node.scrollTo({y: target, animated: false});
       });
     });
-  }, [ref, anchor, clearance, board, fontScale]);
+  }, [ref, anchor, clearance, noticeHeight, board, fontScale]);
   React.useEffect(() => {
     if (!editing || !ref) return;
     if (Keyboard.isVisible?.()) reveal();

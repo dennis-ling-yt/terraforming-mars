@@ -125,7 +125,7 @@ test('board search clears the floating tabs after the keyboard shortens the view
     measure: (done: (...values: number[]) => void) => done(0, 0, 343, viewport),
     scrollTo: ({y}: {y: number}) => positions.push(y),
   };
-  const scroll = {ref: {current: scroller}, anchor: {offset: 0}, clearance: 76} as unknown as import('../src/Mosaic.tsx').GridScroll;
+  const scroll = {ref: {current: scroller}, anchor: {offset: 0}, clearance: 76, noticeHeight: 24} as unknown as import('../src/Mosaic.tsx').GridScroll;
   const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau, scroll}));
   await tap('filters.search');
   assert.ok(shown);
@@ -140,6 +140,10 @@ test('board search clears the floating tabs after the keyboard shortens the view
   });
   shown();
   assert.ok(positions[0] >= 216 && positions[0] <= 220);
+  viewport = 80;
+  shown();
+  assert.equal(focused, true);
+  assert.equal(positions.pop(), 220);
   viewport = 104;
   shown();
   assert.equal(focused, false);
