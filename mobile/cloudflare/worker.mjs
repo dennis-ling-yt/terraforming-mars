@@ -1,3 +1,5 @@
+import {resetPage} from './reset-page.mjs';
+import {authorizedHost, resetKey} from './passwords.mjs';
 import {check, respond, unwrap} from './protocol.mjs';
 import {download, pilot, releases} from './updates.mjs';
 import {inviteWord, normalizeInvite} from '../src/invite.ts';
@@ -31,6 +33,7 @@ export default {
     }
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     const path = new URL(request.url).pathname;
+    if (path === '/reset' && ['GET', 'HEAD'].includes(request.method)) return resetPage(request.method);
     if (['GET', 'HEAD'].includes(request.method) && path === '/join') {
       headers.set('Referrer-Policy', 'no-referrer');
       headers.set('Content-Security-Policy', "default-src 'none'");
@@ -49,7 +52,21 @@ export default {
       if (path === '/health' && request.method === 'GET') {
         return {service: 'mars-table', release: env.MARS_RELEASE ?? 'local'};
       }
-      check(!origin || headers.has('Access-Control-Allow-Origin'), 'Origin unavailable.', 403);
+      if (path.startsWith('/reset/')) {
+        headers.delete('Access-Control-Allow-Origin');
+        headers.set('Cache-Control', 'private, no-store');
+        check(resetKey(env.MARS_RESET_HOST_HASH), 'Password recovery is unavailable.', 503);
+        if (path === '/reset/issue' || path === '/reset/revoke') {
+          const token = request.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+          check(!origin && await authorizedHost(token, env.MARS_RESET_HOST_HASH), 'Host authorization required.', 403);
+          const {name, hash} = await readBody(request);
+          return unwrap(await env.DIRECTORY.getByName('friends').manageReset(path.slice(7), name, hash));
+        }
+        check(path === '/reset/details' || path === '/reset/save', 'Unknown route.', 404);
+        check(!origin || origin === new URL(request.url).origin, 'Origin unavailable.', 403);
+      } else {
+        check(!origin || headers.has('Access-Control-Allow-Origin'), 'Origin unavailable.', 403);
+      }
       if (path === '/ios/grant') headers.set('Cache-Control', 'private, no-store');
       const body = await readBody(request);
       const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1] ?? '';
