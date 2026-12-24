@@ -57,10 +57,10 @@ export function attemptedMove(view: PlayerView, title: string) {
   return {title, seat: view.color, player: view.thisPlayer.name, key: decisionKey(view)};
 }
 
-export function moveUpdate(attempt: ReturnType<typeof attemptedMove>, next: PlayerView) {
+export function moveUpdate(attempt: ReturnType<typeof attemptedMove>, next: PlayerView, logTitle = 'Activity') {
   if (attempt.seat !== next.color || attempt.player !== next.thisPlayer.name) return '';
   const same = !!next.waitingFor && decisionKey(next) === attempt.key;
   return same
     ? '“' + attempt.title + '” is still pending. Review before retrying.'
-    : '“' + attempt.title + '” · The decision changed. Check Activity.';
+    : '“' + attempt.title + '” · The decision changed. Check ' + logTitle + '.';
 }

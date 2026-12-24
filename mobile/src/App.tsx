@@ -565,7 +565,7 @@ function AppContent() {
     setUnconfirmed('');
     if (prior) {
       setError('');
-      setNotice({decision: decisionKey(next), message: moveUpdate(prior, next)});
+      setNotice({decision: decisionKey(next), message: moveUpdate(prior, next, 'History')});
     } else if (game?.id === id && view?.waitingFor?.type === 'initialCards' &&
         next.waitingFor?.type === 'initialCards' && decisionKey(view) !== decisionKey(next)) {
       setNotice({decision:decisionKey(next),message:'Opening choices changed. Review the new deal.'});
@@ -724,7 +724,7 @@ function AppContent() {
     if (nativeAlerts) return listen(setPending);
   }, [nativeAlerts]);
   useEffect(() => {
-    if (!pending || !home || busy) return;
+    if (!pending || !home || busy || active.current) return;
     setPending('');
     run(async () => {
       const latest = await api<Home>('/home');
@@ -733,7 +733,7 @@ function AppContent() {
       if (table) await open(table);
       else throw new Error('This alert is no longer available for this account.');
     });
-  }, [pending, home, busy]);
+  }, [pending, home, busy, cycle]);
   useLayoutEffect(() => {
     let visible = AppState.currentState === 'active';
     setForeground(visible);
