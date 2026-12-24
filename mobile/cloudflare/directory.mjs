@@ -2,7 +2,7 @@ import {setupOpenGames, pendingGames, updateRoster} from './open-games.mjs';
 import {computerName, difficulties} from '../src/computers.ts';
 import {newStrategyVersion} from './computer.mjs';
 import {tableFailure} from './monitor.mjs';
-import {derive} from './passwords.mjs';
+import {derive, resetKey, resetLifetime, validPassword} from './passwords.mjs';
 import {DurableObject} from 'cloudflare:workers';
 import {configuredProviders} from './apns.mjs';
 import {createDevices} from './devices.mjs';
@@ -45,6 +45,9 @@ export class Directory extends DurableObject {
       CREATE TABLE IF NOT EXISTS users (
         name TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL,
         profile TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS password_resets (
+        name TEXT PRIMARY KEY REFERENCES users, digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (
         digest TEXT PRIMARY KEY, name TEXT NOT NULL REFERENCES users, expires INTEGER NOT NULL
@@ -97,7 +100,7 @@ export class Directory extends DurableObject {
       }
     }
     const name = handle(body.name);
-    check(typeof body.password === 'string' && body.password.length >= 12 && body.password.length <= 128,
+    check(validPassword(body.password),
       'Use a password of 12–128 characters.');
     if (this.beta) {
       this.limit('user:' + name, 10);
@@ -119,7 +122,9 @@ export class Directory extends DurableObject {
           name, salt, verifier.toHex(), JSON.stringify(profile));
         check(insert.toArray().length === 1, 'That username is taken.', 409);
       } else {
-        check(account && crypto.subtle.timingSafeEqual(Uint8Array.fromHex(account.verifier), verifier),
+        // A password reset may have finished while this login was deriving its verifier.
+        check(account && this.sql.exec('SELECT 1 FROM users WHERE name=? AND salt=?', name, salt).toArray().length &&
+          crypto.subtle.timingSafeEqual(Uint8Array.fromHex(account.verifier), verifier),
           'Check your username and password.', 401);
       }
       this.sql.exec('DELETE FROM sessions WHERE expires<=?', Date.now());
@@ -228,7 +233,56 @@ export class Directory extends DurableObject {
     return !!session && updateMember(session.name, users);
   }
 
+  // The gateway authenticates the host before this private RPC. No player
+  // session or shared signup word can authorize issuing a reset.
+  manageReset(action, input, hash) {
+    return respond(() => {
+      const name = handle(input);
+      check(this.sql.exec('SELECT 1 FROM users WHERE name=?', name).toArray().length, 'Unknown player.', 404);
+      if (action === 'revoke') {
+        this.sql.exec('DELETE FROM password_resets WHERE name=?', name);
+        return {name};
+      }
+      check(action === 'issue' && resetKey(hash), 'Invalid reset request.');
+      const expires = Date.now() + resetLifetime;
+      this.sql.exec(`INSERT INTO password_resets VALUES (?,?,?)
+        ON CONFLICT(name) DO UPDATE SET digest=excluded.digest, expires=excluded.expires`, name, hash, expires);
+      return {name, expires};
+    });
+  }
+
+  async resetPassword(path, body, address) {
+    const invalid = 'This link has expired or was already used. Ask your host for another one.';
+    this.limit('reset:' + await digest(address), 20);
+    check(resetKey(body.code), invalid, 410);
+    const hash = await digest(body.code);
+    const row = this.sql.exec('SELECT name, expires FROM password_resets WHERE digest=? AND expires>?',
+      hash, Date.now()).toArray()[0];
+    check(row, invalid, 410);
+    if (path === '/reset/details') return row;
+    check(validPassword(body.password), 'Use a password of 12–128 characters.');
+    this.limit('reset-user:' + row.name, 5);
+    const salt = random(16);
+    const verifier = await derive(body.password, salt);
+    const revoked = this.ctx.storage.transactionSync(() => {
+      // Recheck after the asynchronous work. Only one concurrent save can win.
+      const consumed = this.sql.exec('DELETE FROM password_resets WHERE name=? AND digest=? AND expires>? RETURNING name',
+        row.name, hash, Date.now()).toArray();
+      check(consumed.length === 1, invalid, 410);
+      this.sql.exec('UPDATE users SET salt=?, verifier=? WHERE name=?', salt, verifier.toHex(), row.name);
+      const sessions = this.sql.exec('SELECT digest FROM sessions WHERE name=?', row.name).toArray();
+      for (const session of sessions) this.devices.remove(session.digest);
+      this.sql.exec('DELETE FROM sessions WHERE name=?', row.name);
+      return new Set(sessions.map(session => session.digest));
+    });
+    for (const key of revoked) this.waits.get(key)?.wake();
+    for (const [id, grant] of this.grants) if (revoked.has(grant.key)) this.grants.delete(id);
+    this.lobbies.delete(row.name);
+    return {};
+  }
+
   async route(path, token, body, address, invite, users) {
+    if (path === '/reset/details' || path === '/reset/save') return this.resetPassword(path, body, address);
     if (path === '/signup' || path === '/login') return this.signIn(path, body, address, invite);
     const key = await digest(token);
     const session = activeSession(this.sql, key);

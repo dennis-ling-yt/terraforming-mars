@@ -19,3 +19,13 @@ export async function derive(password, salt, subtle = crypto.subtle) {
     return pbkdf2(sha256, bytes, rawSalt, {c: iterations, dkLen: 32});
   }
 }
+
+export const resetLifetime = 24 * 60 * 60 * 1000;
+export const resetKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export const validPassword = value => typeof value === 'string' && value.length >= 12 && value.length <= 128;
+
+export async function authorizedHost(token, hash) {
+  if (!resetKey(hash) || !resetKey(token)) return false;
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
+  return crypto.subtle.timingSafeEqual(new Uint8Array(digest), Uint8Array.fromHex(hash));
+}
