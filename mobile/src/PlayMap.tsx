@@ -5,7 +5,7 @@ import {seatNumber, type PlayerView, type Space} from './game';
 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BoardIcon, GameIcon} from './GameIcon';
-import {CardDetails, useSheet} from './CardRow';
+import {CardDetails, focusOn, useDetailFocus, useSheet} from './CardRow';
 import {boardArt} from './boardArt';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
@@ -153,6 +153,8 @@ function Hex({size, color}: {size: number; color: string}) {
 
 function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) {
   const [reader, setReader] = useState(false);
+  const sourceTrigger = useDetailFocus(reader);
+  const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   const {top,bottom} = useSafeAreaInsets();
   const source = space.placement?.source;
   const standard = source && Object.hasOwn(standardDescriptions,source);
@@ -160,12 +162,14 @@ function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) 
   const actor = space.color;
   const owner = view.players.find(p => p.color === actor);
   const title = terrain(space);
-  return <Modal transparent visible animationType="fade" onRequestClose={close}>
-    <View style={{flex:1,justifyContent:'flex-end',paddingTop:top+16,backgroundColor:c.shade}} accessibilityViewIsModal>
+  return <Modal transparent visible animationType="fade" onShow={() => focusOn(heading.current)} onRequestClose={close}>
+    <View style={{flex:1,justifyContent:'flex-end',paddingTop:top+16,backgroundColor:c.shade}} accessibilityViewIsModal onAccessibilityEscape={close}>
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false}/>
       <View style={[s.sheet,{paddingBottom:Math.max(bottom,16)}]}>
         <View style={s.line}>
-          <Text style={[type.strong,{flex:1}]}>{view.game.gameOptions.boardName} · {location(space)}</Text>
+          <View ref={heading} accessible accessibilityRole="header" style={{flex:1}}>
+            <Text style={type.strong}>{view.game.gameOptions.boardName} · {location(space)}</Text>
+          </View>
           <Tool label="Close tile" icon="close" onPress={close} />
         </View>
         <ScrollView contentContainerStyle={{gap:14,paddingBottom:16}}>
@@ -181,7 +185,7 @@ function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) 
               <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
               <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
             </View>
-            {space.tileType !== undefined && <Pressable accessibilityRole={link ? 'button' : undefined}
+            {space.tileType !== undefined && <Pressable ref={sourceTrigger} accessibilityRole={link ? 'button' : undefined}
               onPress={() => setReader(true)} disabled={!link} style={[s.line,{minHeight:44}]}>
               <Text style={[type.body,{flex:1}]}>Placed by</Text>
               <Text style={[type.strong,{flexShrink:1,color:link ? c.revision : c.muted}]}>
@@ -236,6 +240,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
   const [open,setOpen] = useSheet();
+  const trigger = useDetailFocus(open);
   const [inspecting, setInspecting] = useState<Pick<Space, 'id' | 'placement'>>();
   const focus = view.game.spaces.find((space) =>
     space.id === (onPick ? selected : inspecting?.id) && (!allowed || allowed.includes(space.id)) &&
@@ -272,7 +277,10 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     return (
       <Pressable
         key={space.id}
-        ref={highlight === space.id ? target : undefined}
+        ref={node => {
+          if (highlight === space.id) target.current = node;
+          if (inspecting?.id === space.id) trigger.current = node;
+        }}
         disabled={!enabled}
         accessibilityRole="button"
         testID={`map.${space.id}`}
@@ -317,7 +325,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             const active = onPick ? focus?.id === space.id : highlight === space.id;
             return (
               <Pressable key={space.id} accessibilityRole={onPick ? "radio" : "button"} accessibilityState={onPick ? {checked: active} : undefined}
-                testID={`list.${space.id}`} onPress={() => inspect(space)}
+                ref={inspecting?.id === space.id ? trigger : undefined} testID={`list.${space.id}`} onPress={() => inspect(space)}
                 style={[s.space, s.line, {gap: 10, minHeight: 52}, active && s.focus]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{describe(space, view)}</Text>
                 <Ionicons name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}

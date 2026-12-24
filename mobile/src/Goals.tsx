@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, type ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button} from './UI';
 import {c, layout, type} from './design';
@@ -7,7 +7,7 @@ import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
 
-type Props = {reading?:boolean; view: PlayerView; onChoose?: (draft: Draft) => void};
+type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
 
 function GoalRow({view, goal, onChoose, action}: Props & {
   goal: Game['milestones'][number]; action: 'Claim' | 'Fund';
@@ -69,13 +69,22 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   );
 }
 
-export function Goals(props: Props) {
+export function Goals(props: Props & {
+  reading?: boolean;
+  scroll?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  offset?: React.RefObject<number>;
+}) {
+  const sections = React.useRef(new Map<string, {y: number; height: number}>());
+  const anchor = React.useRef<string | undefined>(undefined);
   const {game} = props.view;
   const claimed = !remaining(game,'Claim');
   const [awardsFirst, setAwardsFirst] = useState(claimed);
   React.useEffect(() => {
-    if (!props.reading) setAwardsFirst(claimed);
-  }, [claimed,props.reading]);
+    if (props.reading || awardsFirst === claimed) return;
+    const top = props.offset?.current ?? 0;
+    anchor.current = [...sections.current].find(([, box]) => top >= box.y && top < box.y + box.height)?.[0];
+    setAwardsFirst(claimed);
+  }, [claimed, props.reading, awardsFirst, props.offset]);
   const order: ('Claim'|'Fund')[] = !awardsFirst ? ['Claim','Fund'] : ['Fund','Claim'];
   const projected = game.awards.some(goal => goal.scores.length && isProjected(game, goal.name));
   return (
@@ -86,7 +95,14 @@ export function Goals(props: Props) {
         const left = remaining(game, action);
         const quote = goals.map(goal => goalChoice(props.view,action,goal)).find(Boolean);
         return (
-          <View key={action} style={s.section}>
+          <View key={action} style={s.section} onLayout={event => {
+            const box = event.nativeEvent.layout;
+            const prior = sections.current.get(action);
+            sections.current.set(action, box);
+            if (action !== anchor.current || !prior || !props.offset) return;
+            anchor.current = undefined;
+            props.scroll?.current?.scrollTo({y: props.offset.current + box.y - prior.y, animated: false});
+          }}>
             <View style={s.row}>
               <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
               {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{quote && ' · '+action+' '+quote.cost+' M€'}</Text>}

@@ -38,6 +38,7 @@ export type Browsing = {
 type Props = {
   view: PlayerView;
   browsing?: Browsing;
+  decision?: string;
   hand?: HandFilters & {anchor: GridAnchor};
   onActivity: (visible?: boolean) => void;
   onBodyLayout?: (top: number) => void;
@@ -174,7 +175,8 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   );
 }
 
-function Mars({view, onChoose, highlight, dismiss, viewport, reading}: {
+function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset}: {
+  offset: React.RefObject<number>;
   reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
   view: PlayerView; onChoose?: (draft: Draft) => void;
 }) {
@@ -182,7 +184,7 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading}: {
     <View style={s.section}>
       <GlobalTracks game={view.game} />
       <PlayMap view={view} highlight={highlight} dismiss={dismiss} viewport={viewport} />
-      <Goals reading={reading} view={view} onChoose={onChoose} />
+      <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view} onChoose={onChoose} />
     </View>
   );
 }
@@ -680,6 +682,8 @@ export default function Play(props: Props) {
   };
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [reading, setReading] = useState(false);
+  const offset = useRef(0);
+  const momentum = useRef(false);
   const [mapHeight, setMapHeight] = useState(0);
   const highlight = props.placement && placementTarget(view.game.spaces, props.placement);
   React.useLayoutEffect(() => {
@@ -699,6 +703,13 @@ export default function Play(props: Props) {
     setTab(0);
   };
   const [replace, setReplace] = useState<Route>();
+  const [decision, setDecision] = useState(props.decision);
+  if (decision !== props.decision) {
+    setDecision(props.decision);
+    setTurn(props.initial ?? {step: 0, draft: {}});
+    setReplace(undefined);
+    setNewTurn(tab !== 0 && !!view.waitingFor);
+  }
   const chooseCard = props.busy || props.confirmMove ? undefined : (route: Route) => {
     if (route.conflict) return setReplace(route);
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
@@ -735,7 +746,7 @@ export default function Play(props: Props) {
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
         <ProjectAdvice value={projects}>{mounted.map(i => (
-          <Layer key={i} hidden={tab !== i} under={props.covered}>
+          <Layer key={i === 0 ? decision ?? i : i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
@@ -755,13 +766,20 @@ export default function Play(props: Props) {
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
-                    onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
+                    scrollEventThrottle={16}
+                    onScroll={i === 1 ? e => {offset.current = e.nativeEvent.contentOffset.y;} : undefined}
+                    onScrollBeginDrag={i === 1 ? () => setReading(true) : undefined}
+                    onScrollEndDrag={i === 1 ? () => requestAnimationFrame(() => {
+                      if (!momentum.current) setReading(false);
+                    }) : undefined}
+                    onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
+                    onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
                     ref={i === 1 ? map : undefined} refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3)} />
-                      : <Mars reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                      : <Mars offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset}} />}
                   </ScrollView>
                 )}
