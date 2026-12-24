@@ -21,7 +21,7 @@ The player opens the link in Safari, checks the username, and enters the same ne
 
 ### One-time host setup
 
-After the reviewed Worker deployment, use the authorized Mac with the mars-table Wrangler profile and Wrangler on PATH. With deployment and credential approval, run `node owner-reset.mjs setup`. This creates a private local key in the user's Application Support folder and deploys only its digest as the Worker secret `MARS_RESET_HOST_HASH`. Keep the key outside the repo and out of logs. A repeat setup reuses the same local key. Leave the secret unset to disable issuance and redemption. Revoking a link does not change the player's current password.
+After the reviewed Worker deployment, use the authorized Mac with Wrangler on PATH and signed in to the account that hosts mars-table-beta. With deployment and credential approval, run `node owner-reset.mjs setup`. This creates a private local key in the user's Application Support folder and deploys only its digest as the Worker secret `MARS_RESET_HOST_HASH`. Keep the key outside the repo and out of logs. A repeat setup reuses the same local key. Leave the secret unset to disable issuance and redemption. Revoking a link does not change the player's current password.
 
 ## Change the invite word
 

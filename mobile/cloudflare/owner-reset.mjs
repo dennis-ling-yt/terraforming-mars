@@ -22,6 +22,13 @@ function hostKey() {
 
 // Explicit, one-time provisioning. Ordinary issuance never calls Wrangler.
 function setup() {
+  const env = {...process.env, CI:'1', WRANGLER_SEND_METRICS:'false'};
+  // Use the active Wrangler login. Confirm this is an existing deployment
+  // before provisioning anything on the Mac or in Cloudflare.
+  const check = spawnSync('wrangler', ['deployments','list','--name','mars-table-beta','--json'], {
+    env, encoding:'utf8', stdio:['ignore','pipe','ignore'], timeout:30000,
+  });
+  if (check.status !== 0 || !JSON.parse(check.stdout)?.length) throw Error();
   mkdirSync(folder, {recursive: true, mode: 0o700});
   try {
     writeFileSync(file, random(), {mode: 0o600, flag: 'wx'});
@@ -30,7 +37,7 @@ function setup() {
   }
   const result = spawnSync('wrangler', ['secret','put','MARS_RESET_HOST_HASH','--name','mars-table-beta'], {
     input: hash(hostKey()) + '\n', stdio: ['pipe','ignore','ignore'], timeout: 120000,
-    env: {...process.env, CI:'1', CLOUDFLARE_AUTH_PROFILE:'mars-table', WRANGLER_SEND_METRICS:'false'},
+    env,
   });
   if (result.status !== 0) throw Error();
   console.log('Reset authorization configured. Keep this Mac’s host key private.');
