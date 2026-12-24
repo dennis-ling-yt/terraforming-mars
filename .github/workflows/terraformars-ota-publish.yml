@@ -53,11 +53,11 @@ jobs:
         run: |
           sha256sum --check <<'HASHES'
           579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
-          bd78a0bad4d3bfca47dd17d28384b0abf8ab78b0f05bd599bebca270baa8d443  .github/terraformars/ota-friends.mjs
+          6349fbf8b0974f31062438524239c1656c4652f8d7d2b6d01e6e3b44f864cdc4  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
-          4ed670a4bc088bbbe6a80537c2be36bf9ece65cc9b53f68fadbb9617558bca4d  .github/terraformars/release.mjs
+          74fe15dfa173cab16206063894fcfc28b7a1f806b0b2894fd52195878c8d654a  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
-          7b435c35a9ab9c440394fae75c18a38b9396c4da36b8b19042aefe8bf31cbf7a  mobile/scripts/ios-release.mjs
+          4d55f75be0f01e82cc3e32e93f492d5e6c46507be4d30af246aa21c72b18c972  mobile/scripts/ios-release.mjs
           HASHES
       - id: plan
         env:
