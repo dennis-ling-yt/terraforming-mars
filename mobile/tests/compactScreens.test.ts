@@ -35,6 +35,7 @@ test('a delayed read gives Retry and global values a complete first page before 
   const retry = get('[aria-label="Updates delayed. Retry"]');
   await act(() => {
     measure(retry, 124, 44);
+    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
     measure(id('game.globals'), 156, 30);
   });
   assert.equal(native(retry).style.marginRight + 124, native(first).style.minWidth);
@@ -75,5 +76,11 @@ test('board search stays below its trigger and updates a persistent result count
   await tap('filters.search');
   assert.equal(id('filters.count'), count);
   assert.ok(tools.contains(id('filters.done')));
-  assert.ok(!tools.contains(id('filters.query')));
+  const query = id('filters.query');
+  assert.ok(!tools.contains(query));
+  const position = native(count).style.position;
+  const input = native(query) as ReturnType<typeof native> & {onChangeText: (value: string) => void};
+  await act(() => input.onChangeText('x'));
+  assert.equal(native(count).style.position, position);
+  assert.match(count.textContent!, /0 of 1/);
 });

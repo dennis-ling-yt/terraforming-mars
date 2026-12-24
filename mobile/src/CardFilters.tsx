@@ -56,7 +56,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = result.preview(pending);
   const unit = hand && total === 1 ? 'project' : noun;
-  const count = <Text style={[type.small, board && !filtered && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
+  const count = <Text style={[type.small, board && !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
     {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}
   </Text>;
