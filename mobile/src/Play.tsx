@@ -5,7 +5,7 @@ import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
-import {cardWidths} from './cardGuide';
+import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {CardRow, ChosenCard, Covered} from './CardRow';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
@@ -13,12 +13,13 @@ import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting} from './Players';
-import {CardList, CardRows, ProjectAdvice} from './CardList';
+import {CardList, CardRows, ProjectAdvice, type HandFilters} from './CardList';
+import type {GridAnchor} from './Mosaic';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
-import {c, size, type, layout} from './design';
-import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {c, size, smallCard, type, layout} from './design';
+import {cardGrid, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass} from './Glass';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import type {Draft} from './decisions';
@@ -26,6 +27,7 @@ import PlayMap, {describe, MapMode} from './PlayMap';
 
 type Props = {
   view: PlayerView;
+  hand?: HandFilters & {anchor: GridAnchor};
   onActivity: () => void;
   onBack: () => void;
   onRematch: () => void;
@@ -65,12 +67,17 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
   );
 }
 
-function Hand({view, draft, onChoose, refresh, active, side, setSide}: {
+function Hand({view, draft, onChoose, refresh, active, side, setSide, browsing}: {
+  browsing?: Props['hand'];
   side: 'board' | 'hand';
   setSide: (side: 'board' | 'hand') => void;
   view: PlayerView; draft: Draft; onChoose?: (route: Route) => void;
   refresh: Refresh; active: boolean;
 }) {
+  const handScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const boardScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const handAnchor = useRef<GridAnchor>({offset: 0});
+  const boardAnchor = useRef<GridAnchor>({offset: 0});
   const hand = view.cardsInHand.length + view.preludeCardsInHand.length + view.draftedCards.length;
   const board = view.thisPlayer.tableau.length;
   const sides = [['hand', 'Hand', hand], ['board', 'My board', board]] as const;
@@ -89,22 +96,25 @@ function Hand({view, draft, onChoose, refresh, active, side, setSide}: {
       <View style={s.grow}>
         {sides.map(([key]) => {
           const hidden = side !== key;
+          const scroll = key === 'hand' ? {ref: handScroll, anchor: browsing?.anchor ?? handAnchor.current}
+            : {ref: boardScroll, anchor: boardAnchor.current};
           return (
             <Layer key={key} hidden={hidden}>
               <ScrollView refreshControl={refresh('cards.' + key)} scrollsToTop={active && !hidden} style={s.grow}
+                ref={scroll.ref} onScroll={e => { scroll.anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
                 contentContainerStyle={[s.content, {paddingTop: 0, paddingBottom: 95}]}
                 keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                 {key === 'hand' ? (
                   <>
                     <Cards cards={view.preludeCardsInHand} title="Preludes" />
-                    <CardList view={view} cards={view.cardsInHand} mode="hand" draft={draft} onChoose={onChoose} />
+                    <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={scroll} draft={draft} onChoose={onChoose} />
                     <Cards cards={view.draftedCards} title="Drafted" />
                     {!hand && <Text style={s.body}>{board ? 'No cards in hand.'
                       : 'Your cards will appear here after your opening selection.'}</Text>}
                   </>
                 ) : (
                   <>
-                    <CardList view={view} cards={view.thisPlayer.tableau} mode="played" draft={draft} onChoose={onChoose} />
+                    <CardList view={view} cards={view.thisPlayer.tableau} mode="played" scroll={scroll} draft={draft} onChoose={onChoose} />
                     {!board && <Text style={s.body}>Cards you play will appear here.</Text>}
                   </>
                 )}
@@ -170,7 +180,7 @@ function Opening({
   const count = options.length;
   const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
   const {width, fontScale} = useWindowDimensions();
-  const {across, hand} = cardWidths(width, fontScale);
+  const grid = cardGrid(width, fontScale);
   const funds = name && balance !== undefined && (
     <View style={[s.panel, {padding: 10, gap: 5, flexShrink: 1}]}>
       <Text style={s.body}>Starts with {balance + spend - (name === 'Luna Trade Federation' ? 20 : 0)} M€</Text>
@@ -196,8 +206,8 @@ function Opening({
                   <Revision label="Edit" />
                 </Pressable>
                 {i === 0 && cards.length === 1 && funds ? (
-                  <View style={across === 2 ? [s.row, {alignItems: 'flex-start', marginHorizontal: -layout.gap}] : s.stack}>
-                    <CardRow card={cards[0]} width={hand} />
+                  <View style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
+                    <CardRow card={cards[0]} width={grid.width} measurements={smallCard} />
                     {funds}
                   </View>
                 ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
@@ -540,7 +550,12 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
 }
 
 export default function Play(props: Props) {
-  const {view} = props;
+  const {view, hand} = props;
+  React.useLayoutEffect(() => {
+    if (!hand?.filters.tags.length) return;
+    const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => cardInfo(card.name).tags.includes(tag)));
+    if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
+  }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(0);
   const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}});
   const [side, setSide] = useState<'board' | 'hand'>(turn.from === 'played' ? 'board' : 'hand');
@@ -638,7 +653,7 @@ export default function Play(props: Props) {
               </>
             ) : (
               <>
-                {i === 2 ? <Hand side={side} setSide={setSide} view={view} draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                {i === 2 ? <Hand side={side} setSide={setSide} view={view} browsing={hand} draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
                   <ScrollView onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
                     ref={i === 1 ? map : undefined} refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: 95}, i === 1 && {paddingTop: 8}]}

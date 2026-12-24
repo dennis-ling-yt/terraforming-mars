@@ -31,7 +31,7 @@ import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remembe
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import type {PlacementLink} from './presentation';
-import Play from './Play';
+import PlaySession from './PlaySession.tsx';
 import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
@@ -1075,8 +1075,8 @@ function AppContent() {
         )}
         {!playing && messages}
         {playing ? (
-          <Play
-            key={game.id + ':' + decisionKey(view)}
+          <PlaySession
+            service={endpoint} account={home?.name ?? view.thisPlayer.name} table={game.id}
             covered={history}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}

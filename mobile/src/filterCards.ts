@@ -1,10 +1,11 @@
-import {orderCards, type ActionStatus, type CardOrder} from './cardGuide.ts';
+import {byType, orderCards, type ActionStatus, type CardOrder} from './cardGuide.ts';
 import type {Card} from './game.ts';
 import type {Info} from './cards.ts';
 
 export type CardGroup = 'all' | 'actions' | 'ready' | 'used';
-export type Filters = {tags: string[]; query: string; group: CardGroup; order: CardOrder};
+export type Filters = {tags: string[]; query: string; group: CardGroup; order: CardOrder | 'type'};
 export const defaults: Filters = {tags: [], query: '', group: 'all', order: 'original'};
+export const handDefaults: Filters = {...defaults, order: 'type'};
 type Item = {card: Card; info: Info; ready: boolean; status?: ActionStatus; cost?: number};
 
 export function toggleTag(selected: string[], tag: string) {
@@ -34,7 +35,8 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   for (const row of category) {
     for (const tag of new Set(row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
-  const visible = paused ? [] : orderCards(category.filter(row => tagged(row, tags)), sort);
+  const matching = paused ? [] : matches.filter(row => inGroup(row, group));
+  const visible = sort === 'type' ? byType(matching, ['automated', 'active', 'event']) : orderCards(matching, sort);
   return {
     visible, counts, byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
     preview: (pending: string[]) => category.filter(row => tagged(row, pending)).length,

@@ -1,5 +1,5 @@
 import type {Card, PlayCheck, PlayerView, Space} from './game.ts';
-import {playLabels} from './cardGuide.ts';
+import {isCompact, playLabels} from './cardGuide.ts';
 import {standardProjects} from './effects.ts';
 import {layout} from './design.ts';
 
@@ -23,8 +23,16 @@ export function gridSize(width: number, fontScale: number, paired = false) {
   const page = Math.min(width, layout.maxWidth);
   const scaled = page / Math.max(1, fontScale);
   const count = scaled < 345 ? 1 : scaled >= 430 && !paired ? 3 : 2;
+  return dimensions(page, count);
+}
+
+export function cardGrid(width: number, fontScale: number) {
+  return dimensions(Math.min(width, layout.maxWidth), isCompact(width, fontScale) ? 2 : 3);
+}
+
+function dimensions(page: number, count: number) {
   const gap = count === 3 ? 6 : 8;
-  return {count, gap, width: (page - 2 * layout.gap - (count - 1) * gap) / count};
+  return {count, gap, width: (page - 2 * layout.gutter - (count - 1) * gap) / count};
 }
 
 export function readiness(card: Card, check?: PlayCheck) {
@@ -53,11 +61,18 @@ export function placementTarget(spaces: Space[], target: PlacementLink) {
 }
 
 // The children stay in deal order for focus, including when measurements change.
-export function placements(heights: number[], count: number, width: number, gap: number) {
+export function placements(heights: number[], count: number, width: number, gap: number, downColumns = false) {
   const columns = Array<number>(count).fill(0);
-  const positions = heights.map(height => {
-    const top = Math.min(...columns);
-    const column = columns.indexOf(top);
+  let column = 0;
+  let end = Math.ceil(heights.length / count);
+  const positions = heights.map((height, i) => {
+    if (!downColumns) {
+      column = columns.indexOf(Math.min(...columns));
+    } else if (i === end) {
+      column++;
+      end += Math.ceil((heights.length - i) / (count - column));
+    }
+    const top = columns[column];
     columns[column] += height + gap;
     return {left: column * (width + gap), top};
   });
