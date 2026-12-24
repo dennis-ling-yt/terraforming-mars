@@ -6,7 +6,6 @@ import {BoardIcon} from './GameIcon';
 import {FilterSheet} from './FilterSheet';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, size, tags, type} from './design';
-import type {CardOrder} from './cardGuide';
 
 const groups: Record<CardGroup, string> = {
   all: 'All cards', actions: 'Has action', ready: 'Ready', used: 'Used this generation',
@@ -28,29 +27,37 @@ const label = (id: string) => tags[id]?.label ?? id;
 
 export function CardFilters({mode, filters, change, result, total, choices, eligible, actions}: Props) {
   const board = mode === 'played';
+  const hand = mode === 'hand';
   const title = board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
   const compact = board && width / fontScale < layout.compact;
   const [panel, setPanel] = useState<Panel>();
   const [pending, setPending] = useState<string[]>([]);
+  const available = pending.filter(tag => choices.includes(tag));
+  if (available.length !== pending.length) setPending(available);
   const covered = useContext(Covered);
   if (covered && panel && panel !== 'search') setPanel(undefined);
   const trigger = {
     tags: useDetailFocus(panel === 'tags'), actions: useDetailFocus(panel === 'actions'),
-    sort: useDetailFocus(panel === 'sort'),
+    sort: useDetailFocus(panel === 'sort'), search: useDetailFocus(panel === 'search'),
   };
   const {group, query, order} = filters;
   const {visible, counts, byGroup, paused, sort, filtered} = result;
-  const ordering: Record<CardOrder, string> = {
+  const ordering: Record<Filters['order'], string> = {
     original: board ? 'Play order' : 'Hand order', ready: board ? 'Ready first' : 'Playable first',
-    cost: 'Lowest cost first', name: 'Name A–Z',
+    type: 'By type', cost: 'Lowest cost first', name: 'Name A to Z',
   };
   const ready = board ? 'Ready' : 'Playable';
   const readyOn = group === 'ready';
   const editing = panel === 'search';
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = result.preview(pending);
+  const unit = hand && total === 1 ? 'project' : noun;
+  const count = <Text style={type.small} testID="filters.count" accessibilityLiveRegion="polite"
+    accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
+    {hand && !filtered ? total : visible.length + ' of ' + total} {unit}
+  </Text>;
   function close() {
     Keyboard.dismiss();
     setPanel(undefined);
@@ -60,15 +67,22 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     change({...defaults, order});
   }
   function menu(id: 'tags' | 'actions' | 'sort', text: string, name = text) {
+    const selected = id === 'tags' ? !!filters.tags.length : order !== 'type';
+    const disabled = id === 'tags' && !choices.length;
     return <Pressable ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
-      accessibilityLabel={name} accessibilityState={{expanded: panel === id}} style={[s.tool, s.grow, compact && s.compact]}
+      accessibilityLabel={name} disabled={disabled}
+      accessibilityState={{expanded: panel === id, disabled, selected: hand ? selected : undefined}}
+      style={hand ? [s.icon, selected && s.selected] : [s.tool, s.grow, compact && s.compact]}
       onPress={() => {
         Keyboard.dismiss();
         if (id === 'tags') setPending(filters.tags);
         setPanel(id);
       }}>
-      <Text style={s.text}>{text}</Text>
-      <Ionicons name="chevron-down" size={13} color={c.muted} />
+      {hand ? <Ionicons name={id === 'tags' ? 'pricetags-outline' : 'swap-vertical-outline'}
+        size={20} color={disabled ? c.muted : c.revision} /> : <>
+        <Text style={s.text}>{text}</Text>
+        <Ionicons name="chevron-down" size={13} color={c.muted} />
+      </>}
     </Pressable>;
   }
   function choice(id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
@@ -90,29 +104,44 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   }
   const edit = () => setPanel('search');
   const resetGroup = () => change({...filters, group: 'all'});
+  const unavailable = !eligible && !readyOn;
+  const readyCount = eligible ? byGroup('ready') : undefined;
+  const playable = ready + (readyCount === undefined ? '' : ' ' + readyCount);
   const includeBlocked = !board && readyOn && byGroup('all') > 0;
   const explain = board && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
+  const tools = (
+    <View style={hand ? s.icons : s.row}>
+      {(hand || !!choices.length) && menu('tags', 'Tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
+      {(hand || eligible || readyOn) && <Pressable testID="filters.ready" accessibilityRole="button"
+        accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
+        style={[hand ? s.icon : [s.tool, s.grow, compact && s.compact], readyOn && s.selected]}
+        onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
+        {hand ? <>
+          <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
+            color={unavailable ? c.muted : c.revision} />
+          {eligible && <Text style={type.small}>{readyCount}</Text>}
+        </> : <>
+          {readyOn && <Ionicons name="checkmark" size={14} color={c.revision} />}
+          <Text style={s.text}>{playable}</Text>
+        </>}
+      </Pressable>}
+      {actions && menu('actions', 'Actions')}
+      {mode !== 'picker' && <>
+        <Pressable ref={trigger.search} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
+          accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
+          style={hand ? [s.icon, !!query.trim() && s.selected] : [s.tool, s.grow, compact && s.compact]}
+          onPress={editing ? close : edit}>
+          {hand ? <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
+            : <Text style={s.text}>{editing ? 'Done' : 'Search'}</Text>}
+        </Pressable>
+        {menu('sort', order === 'original' ? 'Sort' : ordering[order], 'Sort ' + title + ' · ' + ordering[order])}
+      </>}
+    </View>
+  );
   return (
     <View style={s.wrap}>
-      <View style={s.row}>
-        {!!choices.length && menu('tags', 'Tags')}
-        {(eligible || readyOn) && <Pressable testID="filters.ready" accessibilityRole="button"
-          accessibilityState={{selected: readyOn}} style={[s.tool, s.grow, compact && s.compact, readyOn && s.selected]}
-          onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
-          {readyOn && <Ionicons name="checkmark" size={14} color={c.revision} />}
-          <Text style={s.text}>{ready}{eligible ? ' ' + byGroup('ready') : ''}</Text>
-        </Pressable>}
-        {actions && menu('actions', 'Actions')}
-        {mode !== 'picker' && <>
-          <Pressable testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
-            accessibilityLabel={editing ? 'Done' : 'Search ' + title} style={[s.tool, s.grow, compact && s.compact]}
-            onPress={editing ? close : edit}>
-            <Text style={s.text}>{editing ? 'Done' : 'Search'}</Text>
-          </Pressable>
-          {menu('sort', {original: 'Sort', cost: 'Cost ↑', name: 'A–Z', ready: ready + ' first'}[order], 'Sort ' + title + ' · ' + ordering[order])}
-        </>}
-      </View>
+      {hand ? <View style={s.row}>{count}{tools}</View> : tools}
       {editing && <View style={s.row}>
         <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
@@ -139,18 +168,15 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
             <Text style={s.text}>Clear filters</Text>
           </Pressable>}
         </View>}
-      <View style={[s.row, {justifyContent: 'space-between'}]}>
-        <Text style={type.small} testID="filters.count" accessibilityLiveRegion="polite"
-          accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + noun}>
-          {visible.length} of {total} {noun}
-        </Text>
+      {!hand && <View style={[s.row, {justifyContent: 'space-between'}]}>
+        {count}
         {mode !== 'picker' && <Text style={type.small}>{ordering[sort]}</Text>}
-      </View>
+      </View>}
       {explain > 0 && <Text style={type.small}>
         {explain === 1 ? 'One matching event shows' : explain + ' matching events show'} {label(filters.tags[0])}. Event tags don’t count toward your total.
       </Text>}
       {(paused || order !== sort) && <Text style={type.body}>
-        {ready} {paused ? 'filter' : 'order'} paused until your next action.
+        {ready} {paused ? 'filter' : 'order'} paused until your next action.{hand && !paused && ' Showing Hand order.'}
       </Text>}
       {!visible.length && filtered && <View style={s.empty}>
         {!paused && <Text style={type.body}>{includeBlocked ? 'Matching projects can’t be played now.'
@@ -187,8 +213,8 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
         </View>
       </FilterSheet>}
       {panel === 'sort' && <FilterSheet title={'Sort ' + title} onClose={close}>
-        {(['original', 'ready', 'cost', 'name'] as const).map(key =>
-          (board && key === 'cost') || (!eligible && key === 'ready') ? null :
+        {(['type', 'original', 'ready', 'cost', 'name'] as const).map(key =>
+          (!hand && key === 'type') || (board && key === 'cost') || (!eligible && key === 'ready') ? null :
             choice('order.' + key, ordering[key], order === key, () => change({...filters, order: key})))}
       </FilterSheet>}
       {panel === 'actions' && <FilterSheet title="Filter board actions" onClose={close}>
@@ -202,8 +228,11 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
 }
 
 const s = StyleSheet.create({
-  wrap: {marginHorizontal: -layout.gap, gap: layout.gap},
+  wrap: {gap: layout.gap},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
+  icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
+  icon: {minHeight: layout.tap, minWidth: layout.tap, borderRadius: layout.small,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   grow: {flexGrow: 1, flexShrink: 1},
   compact: {paddingHorizontal: 4, gap: 2},
   shrink: {flexShrink: 1},

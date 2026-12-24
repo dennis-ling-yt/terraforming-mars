@@ -143,8 +143,7 @@ export function splitColumns<T>(items: ReadonlyArray<T>, height: (item: T) => nu
   return cuts.slice(1).map((stop, i) => items.slice(cuts[i], stop));
 }
 
-export function byType<T extends BoardCard>(cards: ReadonlyArray<T>) {
-  const types = ['active', 'automated', 'event'];
+export function byType<T extends BoardCard>(cards: ReadonlyArray<T>, types = ['active', 'automated', 'event']) {
   return [...types.flatMap(type => cards.filter(item => item.info.type === type)),
     ...cards.filter(item => !types.includes(item.info.type))];
 }
