@@ -85,3 +85,25 @@ test('board search stays below its trigger and updates a persistent result count
   assert.equal(native(count).style.position, position);
   assert.match(count.textContent!, /0 of 1/);
 });
+
+test('large Ready totals keep their digit slots as board search narrows', async t => {
+  screen.fontScale = 2;
+  const {CardFilters} = await import('../src/CardFilters.tsx');
+  const {cardInfo} = await import('../src/cards.ts');
+  const {defaults, filterCards} = await import('../src/filterCards.ts');
+  const cards = Array.from({length: 10}, (_, i) => {
+    const name = i ? 'Birds' : 'Fish';
+    return {card: {name}, ready: true, info: cardInfo(name)};
+  });
+  const toolbar = (query: string) => {
+    const filters = {...defaults, query};
+    return h(CardFilters, {mode: 'played', filters, change() {}, choices: [], eligible: true, actions: true,
+      result: filterCards(cards, filters, true), total: cards.length});
+  };
+  const {id, render} = await draw(t, toolbar(''));
+  const ready = id('filters.ready');
+  assert.equal(ready.textContent, '10');
+  await render(toolbar('fish'));
+  assert.equal(ready.textContent!.length, 2);
+  assert.equal(ready.getAttribute('aria-label'), 'Ready 1');
+});
