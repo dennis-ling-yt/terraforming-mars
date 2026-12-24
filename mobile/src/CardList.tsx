@@ -47,9 +47,10 @@ function List(props: Props) {
   const items = cards.map(card => {
     const info = cardInfo(card.name);
     const check = projects ? projectCheck(view, card.name) : undefined;
-    const status = !rival && info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
+    const action = !rival && info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
       ? actionStatus(view, card.name) : undefined;
-    const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
+    const status = advice || action === 'Used this generation' ? action : undefined;
+    const ready = mode === 'played' ? action === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
     const codes = projects ? offerWarnings(view, card, advice) : card.warnings;
     const row = {card, check: current && check, advice: current, openingPrice: picker?.openingPrice,
@@ -66,7 +67,7 @@ function List(props: Props) {
   const result = filterCards(items, filters, eligible);
 
   // Keep the filtered rows mounted during recovery without advertising a stale playable count.
-  const showReady = eligible && (!projects || !!advice);
+  const showReady = eligible && !!advice;
   const rows = result.visible;
   const flow = mode === 'hand' ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;

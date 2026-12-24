@@ -61,3 +61,23 @@ test('board filters keep the same small icons and named touch targets as the han
     assert.doesNotMatch(text(button), /[A-Za-z]/);
   }
 });
+
+test('stale boards and action pickers retain prior use without claiming an action is ready', async t => {
+  const {CardList} = await import('../src/CardList.tsx');
+  const cards = [{name: 'Fish'}, {name: 'Birds'}];
+  const player = {name: 'Sol', color: 'blue', tableau: cards, tags: {}, actionsThisGeneration: ['Birds']};
+  const prompt = {type: 'card', title: 'Use action', selectBlueCardAction: true, cards: cards.slice(0, 1)};
+  const view = {thisPlayer: player, players: [player], color: player.color, game: {phase: 'action'},
+    waitingFor: {type: 'or', title: 'Take your next action', options: [prompt]}} as unknown as import('../src/game').PlayerView;
+  const {render, id} = await draw(t, null);
+  for (const current of [true, false]) {
+    const provider = {value: current ? new Map() : undefined};
+    await render(h(ProjectAdvice, provider, h(CardList, {mode: 'played', view, cards, draft: {}})));
+    assert.equal(id('details.Fish').getAttribute('aria-label')!.includes('Action ready'), current);
+    assert.match(id('details.Birds').getAttribute('aria-label')!, /Used this generation/);
+    assert.equal(!!id('filters.ready'), current);
+    await render(h(ProjectAdvice, provider, h(CardList, {mode: 'picker', view, cards: prompt.cards, selected: [],
+      onChange() {}, warnings: () => null, prompt: view.waitingFor!.options![0]})));
+    assert.equal(id('select.Fish').getAttribute('aria-label')!.includes('Action ready'), current);
+  }
+});
