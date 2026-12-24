@@ -109,6 +109,8 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const resetGroup = () => change({...filters, group: 'all'});
   const unavailable = !eligible && !readyOn;
   const readyCount = eligible ? byGroup('ready') : undefined;
+  // Figure spaces reserve the same digit widths when search narrows the count.
+  const digits = board ? String(readyCount ?? '').padStart(String(total).length, '\u2007') : readyCount;
   const playable = ready + (readyCount === undefined ? '' : ' ' + readyCount);
   const includeBlocked = !board && readyOn && byGroup('all') > 0;
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
@@ -123,7 +125,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
         {icons ? <>
           <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
             color={unavailable ? c.muted : c.revision} />
-          {eligible && <Text style={type.small}>{readyCount}</Text>}
+          {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
         </> : <>
           {readyOn && <Ionicons name="checkmark" size={14} color={c.revision} />}
           <Text style={s.text}>{playable}</Text>
