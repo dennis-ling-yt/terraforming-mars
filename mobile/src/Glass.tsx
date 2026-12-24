@@ -79,7 +79,7 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
         />
       )}
       {/* Light card faces scroll behind the clear tabs. */}
-      {visible && clear && <View pointerEvents="none" style={[layer, {backgroundColor: '#06112485'}]} />}
+      {visible && clear && <View pointerEvents="none" style={[layer, {backgroundColor: c.clearGlassShade}]} />}
       {children}
     </View>
   );
