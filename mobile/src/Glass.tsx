@@ -11,12 +11,11 @@ function material() {
   if (glass.isGlassEffectAPIAvailable() && glass.isLiquidGlassAvailable()) return glass.GlassView;
 }
 
-const Native = material();
-export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
+export function useTransparency(available: boolean) {
   const [reduce, setReduce] = useState(true);
   const [contrast, setContrast] = useState(true);
   useEffect(() => {
-    if (!Native) return;
+    if (!available) return;
     function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged', initial: Promise<boolean>,
       update: (value: boolean) => void) {
       let pending = true;
@@ -38,8 +37,13 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
       transparency();
       colors();
     };
-  }, []);
-  const visible = !!Native && !reduce && !contrast;
+  }, [available]);
+  return available && !reduce && !contrast;
+}
+
+const Native = material();
+export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
+  const visible = useTransparency(!!Native);
   const web =
     !clear && Platform.OS === 'web' &&
     typeof window !== 'undefined' &&
@@ -64,7 +68,7 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
         style,
       ]}
     >
-      {visible && (
+      {visible && Native && (
         <Native
           colorScheme="dark"
           glassEffectStyle={clear ? 'clear' : 'regular'}
