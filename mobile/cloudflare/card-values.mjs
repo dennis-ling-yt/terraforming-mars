@@ -4,6 +4,7 @@ import {PRODUCTION_MINIMUMS} from '../../src/common/constants.ts';
 import {Units} from '../../src/common/Units.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {newPrelude, newProjectCard} from '../../src/server/createCard.ts';
+import {turnOptions} from '../src/cardGuide.ts';
 import {isDirectorOffer} from '../src/decisions.ts';
 import {visiblePoints} from '../src/standings.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
@@ -64,6 +65,60 @@ function targets(player, card) {
   const {type: unit, count} = loss;
   const eligible = player.game.players.filter(p => p.canHaveProductionReduced(unit, count, player));
   return {unit, count, eligible: eligible.length, onlySelf: eligible.length === 1 && eligible[0] === player};
+}
+
+function directIncreases(player, card, board) {
+  const {game} = player;
+  const {global, ocean} = card.properties.behavior ?? {};
+  const placement = card.name === 'Flooding' ? {} : ocean;
+  const increases = [];
+  function add(track, requested, current, size = 1) {
+    const steps = board.globalTracks?.[track]?.steps;
+    const value = track === 'oxygen' ? board.oxygenLevel : board[track];
+    if (!Number.isSafeInteger(requested) || requested <= 0 || value !== current ||
+        !Array.isArray(steps) || steps.at(-1) !== game.max[track] || !steps.includes(current)) return;
+    const remaining = (game.max[track] - current) / size;
+    if (!Number.isSafeInteger(remaining) || remaining < 0) return;
+    const guaranteed = Math.min(requested, remaining);
+    if (track === 'oceans' && guaranteed) {
+      const spaces = placement.on === 'land' ? game.board.getAvailableSpacesOnLand(player, undefined, false)
+        : game.board.getAvailableSpacesForOcean(player);
+      if (spaces.length < guaranteed) return;
+    }
+    increases.push({track, requested, guaranteed});
+  }
+  if (global?.temperature) add('temperature', global.temperature, game.getTemperature(), 2);
+  if (global?.oxygen) add('oxygen', global.oxygen, game.getOxygenLevel());
+  if (!placement || placement.firstPlayerPlaces) return increases;
+
+  // An oxygen reward can raise temperature enough to queue a competing ocean.
+  const crosses = (track, bonus, from, rise) => game.globalParameterTracks[track].some(
+    b => b.bonus === bonus && from < b.value && b.value <= from + rise);
+  const extra = crosses('oxygen', 'temperature', game.getOxygenLevel(), global?.oxygen ?? 0) ? 1 : 0;
+  const rise = 2 * ((global?.temperature ?? 0) + extra);
+  if (!crosses('temperature', 'ocean', game.getTemperature(), rise)) {
+    add('oceans', placement.count ?? 1, game.board.getOceanSpaces().length);
+  }
+  return increases;
+}
+
+function explainIncreases(player, view, held) {
+  const {game} = player;
+  const {boardName, expansions} = game.gameOptions;
+  const picker = turnOptions(view)?.find(o => o.type === 'projectCard' && o.title === 'Play project card');
+  if (!picker || !view.thisPlayer.isActive || view.color !== player.color || game.activePlayer !== player ||
+      game.phase !== Phase.ACTION || view.game.phase !== game.phase ||
+      game.isSoloMode() || boardName !== 'Tharsis' || Object.entries(expansions).some(
+        ([name, enabled]) => enabled && !['corpera', 'prelude', 'prelude2'].includes(name))) return;
+  for (const hand of view.cardsInHand) {
+    if (hand.playCheck?.playable !== true || hand.isDisabled || hand.comparison !== undefined) continue;
+    const choice = picker.cards.find(c => c.name === hand.name);
+    const card = held.get(hand.name)?.card;
+    if (!card || !choice || choice.isDisabled || !Number.isSafeInteger(hand.calculatedCost) ||
+        choice.calculatedCost !== hand.calculatedCost) continue;
+    const increases = directIncreases(player, card, view.game);
+    if (increases.length) hand.increases = choice.increases = increases;
+  }
 }
 
 function basis(rule) {
@@ -318,6 +373,7 @@ export function explainCards(player, view, state) {
     for (const option of prompt?.options ?? []) visit(option);
   }
   visit(view.waitingFor);
+  explainIncreases(player, view, held);
 }
 
 // The caller blocks draws, unknown cards and handoffs before reaching
