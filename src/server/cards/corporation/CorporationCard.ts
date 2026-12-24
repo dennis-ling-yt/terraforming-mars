@@ -5,6 +5,7 @@ import {IPlayer} from '../../IPlayer';
 import {getBehaviorExecutor} from '../../behavior/BehaviorExecutor';
 import {IActionCard} from '../ICard';
 import {PlayerInput} from '../../PlayerInput';
+import {CardName} from '@/common/cards/CardName';
 
 export abstract class CorporationCard extends Card implements ICorporationCard {
   constructor(external: Omit<StaticCardProperties, 'type'>) {
@@ -20,6 +21,15 @@ export abstract class CorporationCard extends Card implements ICorporationCard {
       getBehaviorExecutor().execute(this.firstAction, player, this);
     }
     return undefined;
+  }
+
+  // Saved turns include the rebate before placement unless Pharmacy Union must resolve first.
+  protected payAfterPharmacyUnion(player: IPlayer, pay: () => void) {
+    if (player.tableau.has(CardName.PHARMACY_UNION)) {
+      player.defer(pay);
+    } else {
+      pay();
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import {Tag} from '../../../common/cards/Tag';
 import {Card} from '../Card';
 import {CardType} from '../../../common/cards/CardType';
 import {IPlayer} from '../../IPlayer';
+import {AttackOptions} from '../../inputs/AttackOptions';
 import {OrOptions} from '../../inputs/OrOptions';
 import {PlayerInput} from '../../PlayerInput';
 import {CardName} from '../../../common/cards/CardName';
@@ -54,11 +55,11 @@ export class Virus extends Card implements IProjectCard {
     // If no other player has resources to remove
     // assume player will remove nothing from themselves
     if (removeAnimals === undefined && removePlants === undefined) {
-      player.game.log('There was nobody to steal plants or animals from.');
+      player.game.log('There was nobody to remove plants or animals from.');
       return undefined;
     }
 
-    const orOptions = new OrOptions().setSourceCard(this.name);
+    const orOptions = new AttackOptions(this.name);
     if (removeAnimals !== undefined) {
       orOptions.options.push(removeAnimals);
     }

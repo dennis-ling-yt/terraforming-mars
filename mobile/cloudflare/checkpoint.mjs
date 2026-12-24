@@ -1,6 +1,8 @@
 import {DEFAULT_GAME_OPTIONS} from '../../src/server/game/GameOptions.ts';
 import {GameCards} from '../../src/server/GameCards.ts';
 import {GameError, gameConfig} from '../src/game.ts';
+import {choiceTitle} from '../server/turns.mjs';
+import {message} from '../../src/server/logs/MessageBuilder.ts';
 
 // The storage format and the meaning of an action evolve independently.
 // Change the rules ID for incompatible gameplay, RNG or input changes. Keep
@@ -100,7 +102,7 @@ export function checkEnvelope(state) {
 function choice(input) {
   if (!input) return null;
   if (!input.options) return input.type;
-  return [input.type, input.options.map(option => [option.title, choice(option)])];
+  return [input.type, input.options.map(option => [choiceTitle(option.title), choice(option)])];
 }
 
 function resumePoint(game, saved) {
@@ -120,11 +122,33 @@ export function envelope(game, revision, requestIds, checkpoint) {
   return {version, rules, revision, requestIds, ...checkpoint, resume};
 }
 
+// The old engine let Vitor open an award picker even after the last award was funded.
+export function checkVitor(game, state, seat, card) {
+  const player = game.players[seat];
+  const event = state.tail[0];
+  if (state.tail.length > 1 || !card || !state.requestIds[seat] || state.requestIds.filter(Boolean).length !== 1) {
+    throw incompatible();
+  }
+  if (event) {
+    const cmd = {type: 'or', index: 0, response: {type: 'option'}};
+    if (event.seat !== seat || canonical(event.cmd) !== canonical(cmd) || event.times.length !== 1) throw incompatible();
+    game.log('${0} took the first action of ${1} corporation', b => b.player(player).card(card));
+    game.gameLog.at(-1).timestamp = event.times[0];
+  }
+  if (state.version === 1) return;
+  const expected = resumePoint(game, state.saved);
+  const title = message('Take first action of ${0} corporation', b => b.card(card));
+  expected.choices[seat] = event ? choice(card.initialAction(player)) :
+    ['or', [[title, 'option'], ['Pass for this generation', 'option']]];
+  if (canonical(expected) !== canonical(state.resume)) throw incompatible();
+}
+
 export function checkResume(game, state) {
   if (game.players.some((p, i) => Boolean(p.getWaitingFor()) !== Boolean(state.requestIds[i]))) {
     throw incompatible();
   }
-  if (state.version === version && canonical(resumePoint(game, state.saved)) !== canonical(state.resume)) {
-    throw incompatible();
-  }
+  if (state.version !== version) return;
+  const events = state.resume.events.map(event => event.message === 'There was nobody to steal plants or animals from.'
+    ? {...event, message: 'There was nobody to remove plants or animals from.'} : event);
+  if (canonical(resumePoint(game, state.saved)) !== canonical({...state.resume, events})) throw incompatible();
 }

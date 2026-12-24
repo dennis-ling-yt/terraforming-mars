@@ -1,6 +1,6 @@
 import {IPlayer} from '../IPlayer';
 import {Resource} from '../../common/Resource';
-import {OrOptions} from '../inputs/OrOptions';
+import {AttackOptions, LossOption} from '../inputs/AttackOptions';
 import {SelectOption} from '../inputs/SelectOption';
 import {DeferredAction} from './DeferredAction';
 import {Priority} from './Priority';
@@ -31,8 +31,7 @@ export class RemoveAnyPlants extends DeferredAction {
         .player(target)
         .getMessage();
 
-    return new SelectOption(message, 'Remove plants', target === this.player ? ['removeOwnPlants'] : undefined)
-      .setLoss({target: target.color, resource: Resource.PLANTS, amount: qtyToRemove})
+    return new LossOption(message, target, Resource.PLANTS, qtyToRemove, 'Remove plants', target === this.player ? ['removeOwnPlants'] : undefined)
       .andThen(() => {
         target.attack(this.player, Resource.PLANTS, qtyToRemove, {log: true});
         return undefined;
@@ -72,6 +71,6 @@ export class RemoveAnyPlants extends DeferredAction {
       removalOptions.push(this.createOption(player));
     }
 
-    return new OrOptions(...removalOptions).setTitle(this.title).setSourceCard(this.sourceCard);
+    return new AttackOptions(this.sourceCard, ...removalOptions).setTitle(this.title);
   }
 }

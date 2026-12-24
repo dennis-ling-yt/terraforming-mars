@@ -36,7 +36,7 @@ export class CrediCor extends CorporationCard implements ICorporationCard {
   }
   public onCardPlayed(player: IPlayer, card: ICard) {
     if (isIProjectCard(card)) {
-      this.effect(player, card);
+      this.payAfterPharmacyUnion(player, () => this.effect(player, card));
     }
   }
 

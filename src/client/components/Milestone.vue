@@ -16,9 +16,8 @@
           ></p>
           <p
             :class="getClass(score)"
-            v-text="score.score"
             data-test="player-score"
-          ></p>
+          >{{ score.score }}<span v-if="score.claimable" class="claimable-mark"> ✓</span></p>
         </template>
       </div>
     </div>
@@ -34,6 +33,7 @@
 import {defineComponent} from 'vue';
 import {ClaimedMilestoneModel, MilestoneScore} from '@/common/models/ClaimedMilestoneModel';
 import {getMilestone} from '@/client/MilestoneAwardManifest';
+import {maybeRenamedMilestone} from '@/common/ma/MilestoneName';
 import {playerSymbol} from '@/client/utils/playerSymbol';
 import {Color} from '@/common/Color';
 import {fitTextWhenReady} from '@/client/utils/textFit';
@@ -90,17 +90,21 @@ export default defineComponent({
     typedRefs(): Refs {
       return this.$refs as unknown as Refs;
     },
+    canonicalName() {
+      return maybeRenamedMilestone(this.milestone.name);
+    },
     name(): string {
-      return this.milestone.name.replace(/[0-9]+$/, '');
+      const name = this.milestone.name;
+      return this.canonicalName === name ? name.replace(/[0-9]+$/, '') : name;
     },
     nameCss(): string {
-      return 'ma-name ma-name--' + this.milestone.name.replaceAll(' ', '-').replaceAll('.', '').toLowerCase();
+      return 'ma-name ma-name--' + this.canonicalName.replaceAll(' ', '-').replaceAll('.', '').toLowerCase();
     },
     sortedScores(): Array<MilestoneScore> {
       return this.milestone.scores.toSorted(reversed(comparing((score) => score.score)));
     },
     description(): string {
-      return getMilestone(this.milestone.name).description;
+      return getMilestone(this.canonicalName).description;
     },
   },
 });

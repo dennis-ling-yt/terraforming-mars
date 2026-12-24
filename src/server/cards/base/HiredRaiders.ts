@@ -2,6 +2,7 @@ import {Card} from '../Card';
 import {IPlayer} from '../../IPlayer';
 import {IProjectCard} from '../IProjectCard';
 import {CardType} from '../../../common/cards/CardType';
+import {AttackOptions, LossOption} from '../../inputs/AttackOptions';
 import {OrOptions} from '../../inputs/OrOptions';
 import {SelectOption} from '../../inputs/SelectOption';
 import {Resource} from '../../../common/Resource';
@@ -43,31 +44,27 @@ export class HiredRaiders extends Card implements IProjectCard {
       );
     }
 
-    const availableActions = new OrOptions().setSourceCard(this.name);
+    const availableActions = new AttackOptions(this.name);
 
     player.opponents.forEach((target) => {
       if (target.steel > 0 && !target.alloysAreProtected()) {
         const amountStolen = Math.min(2, target.steel);
         const optionTitle = message('Steal ${0} steel from ${1}', (b) => b.number(amountStolen).player(target).getMessage());
 
-        availableActions.options.push(new SelectOption(optionTitle)
-          .setLoss({target: target.color, resource: Resource.STEEL, amount: amountStolen})
-          .andThen(() => {
-            target.attack(player, Resource.STEEL, 2, {stealing: true, log: true});
-            return undefined;
-          }));
+        availableActions.options.push(new LossOption(optionTitle, target, Resource.STEEL, amountStolen).andThen(() => {
+          target.attack(player, Resource.STEEL, 2, {stealing: true, log: true});
+          return undefined;
+        }));
       }
 
       if (target.megaCredits > 0) {
         const amountStolen = Math.min(3, target.megaCredits);
         const optionTitle = message('Steal ${0} M€ from ${1}', (b) => b.number(amountStolen).player(target));
 
-        availableActions.options.push(new SelectOption(optionTitle)
-          .setLoss({target: target.color, resource: Resource.MEGACREDITS, amount: amountStolen})
-          .andThen(() => {
-            target.attack(player, Resource.MEGACREDITS, 3, {log: true, stealing: true});
-            return undefined;
-          }));
+        availableActions.options.push(new LossOption(optionTitle, target, Resource.MEGACREDITS, amountStolen).andThen(() => {
+          target.attack(player, Resource.MEGACREDITS, 3, {log: true, stealing: true});
+          return undefined;
+        }));
       }
     });
 

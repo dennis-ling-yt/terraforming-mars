@@ -16,6 +16,7 @@ import {IMilestone} from './milestones/IMilestone';
 import {BaseMerchant} from '@/server/milestones/BaseMerchant';
 import {IProjectCard} from './cards/IProjectCard';
 import {OrOptions} from './inputs/OrOptions';
+import {GoalOptions} from './inputs/GoalOptions';
 import {PartyHooks} from './turmoil/parties/PartyHooks';
 import {PartyName} from '../common/turmoil/PartyName';
 import {Phase} from '../common/Phase';
@@ -1163,13 +1164,11 @@ export class Player implements IPlayer {
   }
 
   private fundAward(award: IAward): PlayerInput {
-    return new SelectOption(award.name, 'Fund - ' + '(' + award.name + ')')
-      .setGoal('Fund', award.description, this.awardFundingCost())
-      .andThen(() => {
-        this.game.defer(new SelectPaymentDeferred(this, this.awardFundingCost(), {title: 'Select how to pay for award'}));
-        this.game.fundAward(this, award);
-        return undefined;
-      });
+    return new SelectOption(award.name, message('Fund - (${0})', (b) => b.award(award))).andThen(() => {
+      this.game.defer(new SelectPaymentDeferred(this, this.awardFundingCost(), {title: 'Select how to pay for award'}));
+      this.game.fundAward(this, award);
+      return undefined;
+    });
   }
 
   private endTurnOption(): PlayerInput {
@@ -1521,9 +1520,8 @@ export class Player implements IPlayer {
       //   all 3 Awards are claimed before starting your turn as Vitor), you can skip this and
       //   proceed with other actions instead.
       // This code just uses "must skip" instead of "can skip".
-      const vitor = this.tableau.get(CardName.VITOR);
-      if (vitor !== undefined && this.game.allAwardsFunded()) {
-        this.pendingInitialActions = this.pendingInitialActions.filter((card) => card !== vitor);
+      if (this.game.allAwardsFunded()) {
+        this.pendingInitialActions = this.pendingInitialActions.filter((card) => card.name !== CardName.VITOR);
       }
 
       if (this.pendingInitialActions.length > 0) {
@@ -1606,14 +1604,12 @@ export class Player implements IPlayer {
 
     const claimableMilestones = this.claimableMilestones();
     if (claimableMilestones.length > 0) {
-      const milestoneOption = new OrOptions().setTitle('Claim a milestone');
+      const milestoneOption = new GoalOptions('Claim', claimableMilestones, (m) => this.claimCost(m)).setTitle('Claim a milestone');
       milestoneOption.options = claimableMilestones.map(
-        (milestone) => new SelectOption(milestone.name, 'Claim - ' + '('+ milestone.name + ')')
-          .setGoal('Claim', milestone.description, this.claimCost(milestone))
-          .andThen(() => {
-            this.claimMilestone(milestone);
-            return undefined;
-          }));
+        (milestone) => new SelectOption(milestone.name, message('Claim - (${0})', (b) => b.milestone(milestone))).andThen(() => {
+          this.claimMilestone(milestone);
+          return undefined;
+        }));
       action.options.push(milestoneOption);
     }
 
@@ -1645,10 +1641,7 @@ export class Player implements IPlayer {
     }
 
     // Turmoil
-    const turmoilInput = TurmoilHandler.partyAction(this);
-    if (turmoilInput !== undefined) {
-      action.options.push(turmoilInput);
-    }
+    action.options.push(...TurmoilHandler.partyActions(this));
 
     // Action cards
     const playableActionCards = this.getPlayableActionCards();
@@ -1697,7 +1690,7 @@ export class Player implements IPlayer {
     // Fund award
     const fundingCost = this.awardFundingCost();
     if (this.canAfford(fundingCost) && !this.game.allAwardsFunded()) {
-      const remainingAwards = new OrOptions()
+      const remainingAwards = new GoalOptions('Fund', this.game.awards, () => fundingCost)
         .setTitle(message('Fund an award (${0} M€)', (b) => b.number(fundingCost)))
         .setButtonLabel('Confirm');
       remainingAwards.options = this.game.awards

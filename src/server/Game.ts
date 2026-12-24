@@ -1775,9 +1775,13 @@ export class Game implements IGame, Logger {
 
     const milestones: Array<IMilestone> = [];
     d.milestones.forEach((milestoneName) => {
-      milestoneName = maybeRenamedMilestone(milestoneName);
-      const milestone = milestoneManifest.create(milestoneName);
+      const canonical = maybeRenamedMilestone(milestoneName);
+      const milestone = milestoneManifest.create(canonical);
       if (milestone !== undefined) {
+        // Older boards can contain both names with different owners.
+        if (canonical !== milestoneName && d.milestones.includes(canonical)) {
+          milestone.name = milestoneName;
+        }
         milestones.push(milestone);
       }
     });
