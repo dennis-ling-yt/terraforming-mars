@@ -91,13 +91,17 @@ export function faceScale(fontScale: number) {
   return Math.min(faceLayout.maxScale, Math.max(fontScale, 1));
 }
 
+export function printedTags(info: Info) {
+  return info.type === 'event' && !info.tags.includes('event') ? [...info.tags, 'event'] : info.tags;
+}
+
 /*
  * Header sizes for a card.
  *
  * Small cards with a requirement and two or more tags need the tighter step.
  */
 export function headerSize(info: Info, measurements: CardSize) {
-  return measurements === smallCard && info.face?.req && info.tags.length >= 2 ? compactHeader : measurements;
+  return measurements === smallCard && info.face?.req && printedTags(info).length >= 2 ? compactHeader : measurements;
 }
 
 export type ActionStatus = 'Action ready' | 'Used this generation';
