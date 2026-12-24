@@ -12,6 +12,7 @@ const {Phase} = require('../../src/common/Phase.ts');
 const {newCard} = require('../../src/server/createCard.ts');
 const {gameConfig, messageText} = require('../src/game.ts');
 const {decide} = require('../src/decisions.ts');
+const {phonePrompt} = require('../server/turns.mjs');
 
 // There is no game registry or storage in this test process.
 setTestGameLoader({async saveGame(game) { game.lastSaveId++; }});
@@ -26,7 +27,11 @@ const preludes = cards.getPreludeCards();
 const standards = cards.getStandardProjects().filter(c => c.name !== 'Buffer Gas');
 const wire = value => JSON.parse(JSON.stringify(value));
 const names = list => list.map(c => c.name);
-const view = player => wire(Server.getPlayerModel(player));
+function view(player) {
+  const model = wire(Server.getPlayerModel(player));
+  phonePrompt(model.waitingFor);
+  return model;
+}
 const prompt = player => view(player).waitingFor;
 const inputs = new Map();
 let submissions = 0;

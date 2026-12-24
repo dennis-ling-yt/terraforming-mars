@@ -51,7 +51,7 @@ export function deserializeClaimedMilestones(
 
   return filtered.map((element) => {
     const milestoneName = maybeRenamedMilestone(element.name);
-    const milestone: IMilestone | undefined = milestones.find((milestone) => milestone.name === milestoneName);
+    const milestone = milestones.find((m) => m.name === element.name) ?? milestones.find((m) => m.name === milestoneName);
     if (milestone === undefined) {
       throw new Error(`Milestone ${milestoneName} not found when rebuilding Claimed Milestone`);
     }

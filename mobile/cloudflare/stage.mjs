@@ -7,6 +7,7 @@ import {Tag} from '../../src/common/cards/Tag.ts';
 import {Card} from '../../src/server/cards/Card.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {isDirectorOffer} from '../src/decisions.ts';
+import {phonePrompt} from '../server/turns.mjs';
 import {explainPrompt} from './card-values.mjs';
 import {check} from './protocol.mjs';
 
@@ -170,6 +171,7 @@ export function previewSteps(game, seatIndex, actions) {
       result = {boundary: 'handoff'};
     } else {
       const prompt = Server.getWaitingFor(actor, input);
+      phonePrompt(prompt);
       productionLoss(prompt);
       explainPrompt(actor, prompt);
       result = {prompt, player: projected(actor)};

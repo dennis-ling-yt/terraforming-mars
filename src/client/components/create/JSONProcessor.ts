@@ -14,6 +14,7 @@ import {boardOptions} from '@/common/boards/randomBoardOptions';
 import {fromGameOptions, toGameOptions} from './goals/conversions';
 import {RandomMAOptionType} from '@/common/ma/RandomMAOptionType';
 import {CustomMA} from '@/common/ma/CustomMA';
+import {maybeRenamedMilestone} from '@/common/ma/MilestoneName';
 import {isShowVP, showVPFromLegacy} from '@/common/game/ShowVP';
 
 function safeBoolean(val: JSONValue): boolean {
@@ -38,7 +39,11 @@ function safeCustomMA(val: JSONValue | undefined): CustomMA | undefined {
   if (typeof val !== 'object' || Array.isArray(val) || !isNames(val.milestones) || !isNames(val.awards)) {
     throw new Error('customMA must have milestones and awards arrays of names');
   }
-  return val as unknown as CustomMA;
+  const {milestones, awards} = val as unknown as CustomMA;
+  const names = milestones.map(maybeRenamedMilestone);
+
+  // Merge retired names but leave original duplicates for validation.
+  return {milestones: new Set(milestones).size === milestones.length ? [...new Set(names)] : names, awards};
 }
 
 export class JSONProcessor {

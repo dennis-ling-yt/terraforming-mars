@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {createGame, getPlayer, submit, GameError} from '../src/game.ts';
 import {activityEntry} from './log.mjs';
-import {needsAction, nextAlert, quiet, payload, seatOrder} from './turns.mjs';
+import {needsAction, nextAlert, quiet, payload, phonePrompt, seatOrder} from './turns.mjs';
 import {configuredAPNs, validDevice} from './apns.mjs';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -31,6 +31,7 @@ function handle(name) {
 }
 function sanitized(view) {
   const {id, game, players, thisPlayer, ...rest} = view;
+  phonePrompt(rest.waitingFor);
   const {spectatorId, ...publicGame} = game;
   const strip = ({id, discordId, ...player}) => player;
   return {...rest, game: publicGame, players: players.map(strip), thisPlayer: strip(thisPlayer)};

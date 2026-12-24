@@ -8,13 +8,16 @@ import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
+import {phonePrompt} from '../server/turns.mjs';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {globalInitialize} from '../../src/server/globalInitialize.ts';
 import {StrongRandom} from '../../src/common/utils/Random.ts';
 import {Timer} from '../../src/common/Timer.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {GameError} from '../src/game.ts';
-import {checkEnvelope, checkResume, envelope, incompatible, preset} from './checkpoint.mjs';
+import {checkEnvelope, checkResume, checkVitor, envelope, incompatible, preset} from './checkpoint.mjs';
+import {CardName} from '../../src/common/cards/CardName.ts';
+import {MAX_AWARDS} from '../../src/common/constants.ts';
 
 globalInitialize();
 
@@ -66,6 +69,29 @@ function restoreTimers(game, timers) {
   });
 }
 
+// Invalidate the obsolete prompt before accepting an index from a phone. A read
+// must give the same new request ID on every retry until the next move is saved.
+export function loadTurn(state) {
+  try {
+    const {saved} = state;
+    if (saved.phase !== Phase.ACTION || saved.fundedAwards.length !== MAX_AWARDS) return state;
+    const seat = saved.players.findIndex(p => p.id === saved.activePlayer);
+    const pending = saved.players[seat].pendingInitialActions;
+    if (pending?.length !== 1 || pending[0] !== CardName.VITOR) return state;
+    checkEnvelope(state);
+    const game = replay({...state, tail: []});
+    if (!game.allAwardsFunded() || game.activePlayer !== game.players[seat]) throw incompatible();
+    if (state.tail.length) checkEvent(state.tail[0], game.players.length);
+    checkVitor(game, state, seat, game.activePlayer.tableau.get(CardName.VITOR));
+    if (state.tail.length) restoreTimers(game, state.tail[0].timers);
+    const ids = [...state.requestIds];
+    ids[seat] += ':vitor';
+    return {...state, ...envelope(game, state.revision, ids, checkpoint(game))};
+  } catch {
+    throw incompatible();
+  }
+}
+
 function restore(state) {
   try {
     checkEnvelope(state);
@@ -75,6 +101,13 @@ function restore(state) {
   } catch {
     // Never expose engine errors containing private state or replace a game
     // when a newer Worker cannot faithfully recover the previous decision.
+    throw incompatible();
+  }
+}
+
+function checkEvent(event, players) {
+  if (!Number.isInteger(event.seat) || !isCommand(event.cmd) || !Array.isArray(event.times) ||
+      !event.times.every(Number.isSafeInteger) || !Array.isArray(event.timers) || event.timers.length !== players) {
     throw incompatible();
   }
 }
@@ -92,10 +125,7 @@ function replay(state) {
     for (const warning of warnings) card.addWarning(warning);
   }
   for (const event of state.tail) {
-    if (!Number.isInteger(event.seat) || !isCommand(event.cmd) || !Array.isArray(event.times) ||
-        !event.times.every(Number.isSafeInteger) || event.timers?.length !== game.players.length) {
-      throw incompatible();
-    }
+    checkEvent(event, game.players.length);
     const offset = game.gameLog.length;
     game.players[event.seat].process(copy(event.cmd));
     if (game.gameLog.length - offset !== event.times.length) throw new Error('Game history changed during replay.');
@@ -207,6 +237,7 @@ export function inspect(state, phone = false) {
   const game = restore(state);
   const views = game.players.map((p, i) => {
     const view = Server.getPlayerModel(p);
+    phonePrompt(view.waitingFor);
     if (phone) for (const space of view.game.spaces) {
       const record = state.history?.placements?.[space.id];
       if (record && space.tileType === record.tileType) space.placement = record;

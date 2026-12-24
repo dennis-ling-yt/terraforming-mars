@@ -1,6 +1,6 @@
 import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, play, preview, inspect, recapFor} from './engine.mjs';
+import {create, loadTurn, play, preview, inspect, recapFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
@@ -8,8 +8,10 @@ import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
 
-function changeMarker(revision, seats, status) {
-  return revision + ':' + seats.filter(seat => seat.joined).length + (status ? ':' + status : '');
+function changeMarker(revision, {players, computerStatus, phase}) {
+  // A player can pass before using Vitor. Refresh open action menus once, in any generation.
+  const menu = phase === 'action' ? ':v2' : '';
+  return revision + ':' + players.filter(seat => seat.joined).length + (computerStatus ? ':' + computerStatus : '') + menu;
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
@@ -26,7 +28,7 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
   // Match the lobby's invitation status. A turn owner can differ from the
   // player answering a card, so keep the pending decision metadata private.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
-  return {...rest, marker: changeMarker(revision, seats, computerStatus), computerStatus, invitedNames,
+  return {...rest, marker: changeMarker(revision, table), computerStatus, invitedNames,
     game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
 }
 
@@ -148,7 +150,7 @@ export class Table extends DurableObject {
   async alarm() {
     const table = this.metadata();
     if (table.computerStatus === 'playing') {
-      const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
+      const state = loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
       await this.progress(table, state);
       // persist reschedules the next batch or the earliest human alert.
       await this.env.DIRECTORY.getByName('friends').computerChanged(table.id);
@@ -214,7 +216,7 @@ export class Table extends DurableObject {
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {
         const {revision} = this.sql.exec("SELECT json_extract(state, '$.revision') AS revision FROM game WHERE id=1").one();
-        return {changed: body.marker !== changeMarker(revision, table.players, table.computerStatus)};
+        return {changed: body.marker !== changeMarker(revision, table)};
       }
       if (path === '/mute') {
         check(typeof body.muted === 'boolean', 'Choose a mute setting.');
@@ -222,7 +224,7 @@ export class Table extends DurableObject {
         await this.persist(table);
         return {};
       }
-      const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
+      const state = loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
       if (path === '/preview') {
         check(state.requestIds[index] && state.requestIds[index] === body.requestId,
           'This turn has changed. Refresh to continue.', 409);
@@ -238,7 +240,7 @@ export class Table extends DurableObject {
           seat.lastMoveLogLength = next.saved.gameLog.length + next.tail.reduce((n, event) => n + event.times.length, 0);
         } else {
           check(table.computerStatus === 'paused' &&
-            body.marker === changeMarker(state.revision, table.players, table.computerStatus),
+            body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
         const {views, log, revision} = await this.progress(table, next, name);
