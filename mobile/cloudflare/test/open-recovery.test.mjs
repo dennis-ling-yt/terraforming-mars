@@ -56,3 +56,14 @@ test('a stopped alarm resumes after publication and alerts the host once, exclud
   await tick();
   assert.deepEqual(await api(0, 'receipts'), [{name: 'sol', kind: 'turn'}]);
 });
+
+test('a replay after publication leaves the host lobby current', async t => {
+  const {api} = await group(t, ['sol', 'lea'], 'test/open-worker.mjs', {pilot: true});
+  const {id} = await api(0, 'open', setup());
+  const {link} = await api(0, 'link', {id});
+  await api(1, 'claim', {link});
+  const {marker} = await api(0, 'home');
+  await api(1, 'claim', {link});
+  await api(0, 'finish-open', {id});
+  assert.equal((await api(0, 'home')).marker, marker);
+});

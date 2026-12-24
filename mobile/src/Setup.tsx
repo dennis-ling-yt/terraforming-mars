@@ -167,10 +167,7 @@ export function useCreation({
       do title = 'Mars ' + uuid.v4().slice(0, 6).toUpperCase();
       while (latest.games.some(game => game.title === title));
       const body = {...form, title, requestId: uuid.v4(), automatic: latest.automaticTitles || undefined};
-      const matches = latest.games
-        .filter(g => g.title === title)
-        .map(g => g.id)
-        .sort();
+      const matches: string[] = [];
       const fingerprint = uuid.v5(JSON.stringify([body, matches]), store.account);
       await send({body, matches, fingerprint}, true);
     });
@@ -373,6 +370,21 @@ export function FriendChoices({
       )}
     </>
   );
+}
+
+export function usePublishedLinks(home?: Home) {
+  const prior = useRef<Home | undefined>(undefined);
+  useEffect(() => {
+    const previous = prior.current;
+    prior.current = home;
+    if (!home || previous?.name !== home.name) return;
+    for (const game of previous.pending ?? []) {
+      if (game.host && home.games.some(table => table.id === game.id && !table.offline)) {
+        // Publication already invalidated the link. Cleanup must not interrupt play.
+        void privateStore(home.name, 'link.' + game.id).write().catch(() => {});
+      }
+    }
+  }, [home]);
 }
 
 export function OpenGame({game, home, busy, run, api, reload}: Props & {game: PendingGame}) {
