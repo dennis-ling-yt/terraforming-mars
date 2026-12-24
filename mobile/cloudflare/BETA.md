@@ -5,11 +5,23 @@ The signed iPhone app, iOS Simulator app and local Expo preview use the same hos
 ## Play
 
 1. Ask the host for the shared invite word. Everyone in the group can use the same four- or five-letter word. Capitalization does not matter.
-2. Open Terraformars on your iPhone. Enter the word in **Invite word** when creating your account. Choose a username and a unique password of 12–128 characters. Keep the password in a password manager. The beta has no password reset flow. You can also sign up in the local preview by running Start-Mars-Table-Beta.command and opening http://127.0.0.1:8090, then sign in on the phone. Stop any local pilot on the same port first.
+2. Open Terraformars on your iPhone. Enter the word in **Invite word** when creating your account. Choose a username and a unique password of 12–128 characters. Keep the password in a password manager. If you forget your password, ask the host privately for a one-time link. You can also sign up in the local preview by running Start-Mars-Table-Beta.command and opening http://127.0.0.1:8090, then sign in on the phone. Stop any local pilot on the same port first.
 3. Once everyone has registered, create a table and invite the other players by username. Accept invitations in My games. Updated apps watch for invitations and turns while open and catch up when reopened. On older servers the app checks every 15 seconds. The web preview keeps the session in memory and requires a new login on reload. iOS uses SecureStore. Server sessions expire after 30 days.
 4. On an iPhone using TestFlight or a signed development build, open Settings, enable Turn notifications and tap Allow. Choose one reminder after 12, 24 or 48 hours, or turn reminders off. Quiet hours defer alerts from 10 pm until 8 am local time. You can mute individual games. Use Refresh to check for turns at any time. The Mac can be off while games are waiting.
 
 With the updated iOS client, an active notification setting is remembered on this iPhone for the last opted-in account. After session expiration, signing in again with the same username restores alerts if iOS still permits them. A temporary registration failure retries on the next foreground event. Recovery preserves existing quiet hours and reminders. Signing out deliberately or turning off alerts clears recovery. Older clients that never recorded an opt-in need to enable alerts in Settings once if their session has already expired.
+
+## Reset a forgotten password
+
+Confirm the player's identity and exact username in an existing private conversation. Whoever holds the link can choose a new password. Never put it in a shared channel, issue, log or ticket. The shared invite word cannot authorize a reset.
+
+On the configured host Mac, from `mobile/cloudflare`, run `node owner-reset.mjs issue USERNAME`. Paste the clipboard into the player's private conversation. The host tool prints only the username and expiry. Reissuing replaces that player's previous link. To cancel a link, run `node owner-reset.mjs revoke USERNAME`. If the copy or delivery fails, issue a fresh link.
+
+The player opens the link in Safari, checks the username, and enters the same new password twice. The link expires 24 hours after issuance. Opening or previewing it does not consume the link. If you refresh and the page requests the full link, return to the original message. After saving, sign in again in Terraformars and check notification settings. Games, pending moves and preferences stay with the account. Existing sessions and device registrations are removed.
+
+### One-time host setup
+
+After the reviewed Worker deployment, use the authorized Mac with Wrangler on PATH and signed in to the account that hosts mars-table-beta. With deployment and credential approval, run `node owner-reset.mjs setup`. This creates a private local key in the user's Application Support folder and deploys only its digest as the Worker secret `MARS_RESET_HOST_HASH`. Keep the key outside the repo and out of logs. A repeat setup reuses the same local key. Leave the secret unset to disable issuance and redemption. Revoking a link does not change the player's current password.
 
 ## Change the invite word
 

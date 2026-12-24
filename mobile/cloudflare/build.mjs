@@ -47,7 +47,8 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
   return Object.keys(metafile.inputs);
 }
 
-export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false) {
+export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false, resetHostHash) {
+  if (resetHostHash !== undefined && !/^[a-f0-9]{64}$/.test(resetHostHash)) throw Error('Expected a host digest');
   if (inviteHash !== undefined && !/^[a-f0-9]{64}$/.test(inviteHash)) throw Error("Expected a test digest");
   if (testStep && !['prepare','verify'].includes(testStep)) throw Error('Unknown test stage');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid loopback port');
@@ -65,6 +66,7 @@ const local :Workerd.Config = (
       ],
       durableObjectStorage = (localDisk = "disk"),
       bindings = [
+        ${resetHostHash ? '(name = "MARS_RESET_HOST_HASH", text = "' + resetHostHash + '"),' : ''}
         ${qaDelivery ? '(name = "QA_DELIVERY", service = "qa-delivery"),' : ''}
         ${inviteHash ? '(name = "MARS_INVITE_HASH", text = "' + inviteHash + '"),' : '(name = "MARS_LOCAL", text = "pilot"),'}
         ${testStep ? '(name = "STEP", text = "' + testStep + '"),' : ''}
