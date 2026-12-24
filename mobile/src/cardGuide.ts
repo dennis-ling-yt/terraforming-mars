@@ -155,12 +155,16 @@ export function turnOptions(view: PlayerView) {
     ? p.options : undefined;
 }
 
+export function isProjectPicker(prompt?: Prompt) {
+  return prompt?.type === 'projectCard' && prompt.title === 'Play project card';
+}
+
 export function projectOffer(view: PlayerView, name: string) {
   const options = turnOptions(view);
   if (!options) return;
   const hand = view.cardsInHand.find(c => c.name === name);
   if (!hand) return;
-  const picker = options.find(o => o.type === 'projectCard' && o.title === 'Play project card');
+  const picker = options.find(isProjectPicker);
   return {hand, picker, choice: picker?.cards?.find(c => c.name === name)};
 }
 
@@ -201,7 +205,7 @@ export function cardShortcut(view: PlayerView, section: CardSection, name: strin
   const project = section === 'hand';
   if (!(project ? view.cardsInHand : view.thisPlayer.tableau).some(card => card.name === name)) return;
   const index = options.findIndex(option =>
-    (project ? option.type === 'projectCard' && option.title === 'Play project card'
+    (project ? isProjectPicker(option)
       : option.type === 'card' && option.selectBlueCardAction) &&
     (option.max ?? 1) === 1 && (option.min ?? 1) <= 1 &&
     option.cards?.some(card => card.name === name && !card.isDisabled));

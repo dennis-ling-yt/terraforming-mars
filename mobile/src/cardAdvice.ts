@@ -1,5 +1,5 @@
 import {cardNotes} from './cardFacts.ts';
-import {projectOffer} from './cardGuide.ts';
+import {isProjectPicker, projectOffer, turnOptions} from './cardGuide.ts';
 import {resources, tags} from './design.ts';
 import type {Card, CardFacts, CardResult, Game, PlayCheck, PlayerView, Units} from './game.ts';
 import {limits} from './turnGuide.ts';
@@ -155,7 +155,8 @@ function resourceHint(unit: Unit, current: number, count: number, production: bo
   const spoken = credits && current < 0 ? 'minus ' + ['zero', 'one', 'two', 'three', 'four', 'five'][-current] : current;
   const minimum = count - (credits ? 5 : 0);
   return {text: (credits && current > 0 ? '+' : '') + text, icons: [unit], production,
-    detail: 'Current ' + name + ' production ' + spoken + '. At least ' + signed(minimum) + ' needed.'};
+    detail: 'Current ' + name + ' production ' + text + '. At least ' + signed(minimum) + ' needed.',
+    speech: 'Current ' + name + ' production ' + spoken + '. At least ' + signed(minimum) + ' needed.'};
 }
 
 function requirement(req: Condition): CardHint | undefined {
@@ -194,17 +195,16 @@ function requirement(req: Condition): CardHint | undefined {
   }
 }
 
-function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check: PlayCheck) {
+function deficiencies(facts?: CardFacts, check?: PlayCheck) {
   const result: CardHint[] = [];
-  const facts = hand.facts;
-  for (const req of facts?.requirements ?? check.requirements) {
-    const verified = check.requirements.find(r => r.kind === req.kind);
+  for (const req of facts?.requirements ?? check?.requirements ?? []) {
+    const verified = check?.requirements.find(r => r.kind === req.kind);
     if (verified && (verified.satisfied !== req.satisfied || verified.current !== req.current ||
         verified.target !== req.target || verified.max !== req.max)) continue;
     const hint = requirement(req);
     if (hint) result.push(hint);
   }
-  if (check.combinedTagsMissing && !facts?.requirements?.some(r => r.kind === 'tag types')) {
+  if (check?.combinedTagsMissing && !facts?.requirements?.some(r => r.kind === 'tag types')) {
     result.push({text: 'Tags', icons: [], detail: 'The required tags must all be present together.'});
   }
   for (const loss of facts?.losses ?? []) {
@@ -214,7 +214,17 @@ function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check:
         !Number.isSafeInteger(count) || count <= 0 || current < floor || current - count >= floor) continue;
     result.push(resourceHint(unit, current, count, !loss.stock));
   }
-  const target = facts?.targets;
+  return result;
+}
+
+// Opening choices can show current requirements without claiming a card can be played.
+export function openingConditions(card: Card) {
+  return card.facts?.opening ? deficiencies(card.facts) : [];
+}
+
+function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check: PlayCheck) {
+  const result = deficiencies(hand.facts, check);
+  const target = hand.facts?.targets;
   if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(hand.name, target)) {
     const unit = target.unit === 'plants' ? 'plant' : target.unit;
     result.push({text: 'No target', icons: [],
@@ -284,6 +294,23 @@ export function projectAdvice(view: PlayerView, card: Card, current: boolean): C
     .filter(Boolean).join(' ');
   const warnings = projectWarnings(choice, !hand.increases && !choice.increases ? game : undefined);
   return {playable: true, label, blockers: [], consequence, warnings};
+}
+
+// Only the two objects from the same offer share an explanation. A preview or another prompt cannot borrow it.
+export function currentProjects(view: PlayerView, current: boolean) {
+  if (!current) return;
+  const results = new Map<Card, CardAdvice>();
+  const options = turnOptions(view);
+  if (!options) return results;
+  const picker = options.find(isProjectPicker);
+  for (const card of view.cardsInHand) {
+    const advice = projectAdvice(view, card, current);
+    if (!advice) continue;
+    results.set(card, advice);
+    const choice = picker?.cards?.find(c => c.name === card.name);
+    if (choice) results.set(choice, advice);
+  }
+  return results;
 }
 
 // Raw facts remain available for inspecting recorded results and unrelated effects.

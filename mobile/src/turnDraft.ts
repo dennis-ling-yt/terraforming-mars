@@ -1,5 +1,5 @@
 import type {Plan} from './moveFlow.ts';
-import type {CardSection} from './cardGuide.ts';
+import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
 import type {PlayerView} from './game.ts';
 import {turnKey} from './turnKey.ts';
@@ -10,7 +10,13 @@ export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: 
 // already include every option and price in turnKey and may rotate IDs.
 export function decisionKey(view: PlayerView) {
   if (view.waitingFor?.type === 'initialCards') return turnKey(view);
-  return JSON.stringify([view.requestId, view.color, view.thisPlayer.name, view.waitingFor]);
+
+  // Refreshing the projected result of a project leaves its legal choices and payment intact.
+  const options = turnOptions(view)?.map(option => isProjectPicker(option) ? {
+    ...option, cards: option.cards?.map(({facts, increases, ...terms}) => terms),
+  } : option);
+  const prompt = options ? {...view.waitingFor, options} : view.waitingFor;
+  return JSON.stringify([view.requestId, view.color, view.thisPlayer.name, prompt]);
 }
 
 // Rejects the second press of a double tap. A touch carries its own time, so a busy app

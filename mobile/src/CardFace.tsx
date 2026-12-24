@@ -4,17 +4,19 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
 import {faceScale, fitName, headerSize, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
-import {c, display, faceLayout as face, kinds, largeCard, layout, plate, size, smallCard, type CardSize} from './design';
+import {c, display, faceLayout as face, kinds, layout, plate, size, smallCard, type CardSize} from './design';
 import type {Card} from './game';
 import {BoardIcon} from './GameIcon';
 
 export function Coin({amount, width, reduced}: {reduced?: boolean; amount: number | string; width: number}) {
   const digits = String(amount).length;
-  const fontSize = digits > 2 || width < smallCard.icon ? size.fine
-    : digits === 2 || width < largeCard.icon ? size.caption : size.body;
+  const fontSize = Math.round(width * (digits > 2 ? 0.4 : digits === 2 ? 0.55 : 0.62));
   return (
     <View style={s.center}>
       <BoardIcon name="megacredits" size={width} />
+      {reduced && [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, y], i) =>
+        <Text key={i} accessible={false} allowFontScaling={false}
+          style={[s.print, {position: 'absolute', fontSize, transform: [{translateX:x}, {translateY:y}]}]}>{amount}</Text>)}
       <Text allowFontScaling={false} style={[s.print, {position: 'absolute', fontSize}, reduced && {color:c.discount}]}>{amount}</Text>
     </View>
   );
@@ -41,12 +43,12 @@ function NoTags({width}: {width: number}) {
   );
 }
 
-function Badge({tag}: {tag: string}) {
+function Badge({tag, size}: {tag: string; size: number}) {
   return (
-    <View style={s.badge}>
-      {tag === 'no_tags' ? <NoTags width={face.badge} />
+    <View style={[s.badge, {right: -size / 2}]}>
+      {tag === 'no_tags' ? <NoTags width={size} />
         : tag === 'req' ? <View style={s.badgePlate} />
-        : <BoardIcon name={'badge:' + tag} size={face.badge} />}
+        : <BoardIcon name={'badge:' + tag} size={size} />}
     </View>
   );
 }
@@ -82,17 +84,18 @@ function Piece({icon, width, inBox}: {icon: Icon; width: number; inBox?: boolean
   const greenery = i === 'greenery' && tag === 'oxygen';
   const badge = !greenery && tag;
   const count = !coin && n >= 2 && n <= 3 ? n : 1;
-  const dimension = i === 'wild' ? face.wild : width;
+  const dimension = i === 'wild' ? Math.max(face.wild, width) : width;
+  const badgeSize = Math.max(face.badge, Math.round(width * 0.55));
   const copies = (
     <View style={[s.copies, icon.any && s.any]}>
-      {!coin && n !== count && <Text allowFontScaling={false} style={[s.print, {marginRight: 1}, icon.any && {marginLeft: 2}, inBox && s.light]}>{n}</Text>}
+      {!coin && n !== count && <Text allowFontScaling={false} style={[s.print, {marginRight: 1, fontSize: Math.max(size.small, width / 2)}, icon.any && {marginLeft: 2}, inBox && s.light]}>{n}</Text>}
       {Array.from({length: count}, (_, index) => (
-        <View key={index} style={[s.center, badge && s.badged]}>
+        <View key={index} style={[s.center, badge && {marginRight: badgeSize / 2}]}>
           {coin ? <Coin amount={x ?? n} width={width} />
             : i === 'no_tags' ? <NoTags width={width} />
             : <BoardIcon name={greenery ? 'greenery^oxygen' : i} size={dimension} />}
           {no && <View style={s.cross} />}
-          {badge && <Badge tag={badge} />}
+          {badge && <Badge tag={badge} size={badgeSize} />}
         </View>
       ))}
     </View>
@@ -138,15 +141,15 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
 function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; info: Info; cost?: number; measurements: CardSize; inset: number}) {
   const req = info.face?.req;
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
+  const tags = info.type === 'event' && !info.tags.includes('event') ? [...info.tags, 'event'] : info.tags;
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
   return (
-    <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset,
-      minHeight: coin + 2 * inset + face.rowGap}]}>
+    <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset, paddingVertical: inset + face.rowGap / 2}]}>
       {label ? <Text allowFontScaling={false} style={s.kind}>{label}</Text>
         : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
       {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText} />}
-      {!!info.tags.length && <View style={s.tags}>
-        {info.tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
+      {!!tags.length && <View style={s.tags}>
+        {tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
       </View>}
     </LinearGradient>
   );
@@ -154,7 +157,7 @@ function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; i
 
 function Points({vp, measurements}: {vp: Vp; measurements: CardSize}) {
   const diameter = measurements.points;
-  const width = measurements === smallCard ? size.small : size.head;
+  const width = Math.max(size.small, Math.round(diameter * 0.6));
   return (
     <LinearGradient colors={plate.points} style={[s.points, {minWidth: diameter, minHeight: diameter}]}>
       <Text allowFontScaling={false} style={[display, {fontSize: width}]}>
@@ -186,9 +189,9 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
-  const inset = pad - face.edge;
+  const inset = Math.max(3, pad - face.edge);
   const full = form === 'full';
-  const fit = fitName(info.w, (width - 2 * pad) / scale, measurements.name, name);
+  const fit = fitName(info.w, (width - 2 * (inset + face.edge)) / scale, measurements.name, name);
   const fontSize = fit.size * scale;
   const {fx, prod, out, vp} = info.face ?? {};
   const effects = full || info.type === 'active' ? fx : undefined;
@@ -223,7 +226,7 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
           box={{m: [], p: [bonus.map(i => ({i}))]}} />}
         {actionStatus && <Text allowFontScaling={false}
           style={[s.status, actionStatus === 'Action ready' && {backgroundColor: c.ready}]}>
-          {actionStatus === 'Action ready' ? 'Ready' : 'Used'}
+          {actionStatus === 'Action ready' ? '✓' : 'Used'}
         </Text>}
         {vp !== undefined && <Points vp={vp} measurements={measurements} />}
       </View>}
@@ -262,8 +265,7 @@ const s = StyleSheet.create({
   contrast: {borderRadius: layout.small, borderWidth: 1, borderColor: c.white},
   empty: {backgroundColor: c.white, borderWidth: 1, borderColor: c.ink},
   cross: {position: 'absolute', width: '100%', height: face.edge, backgroundColor: c.anyPlayer, transform: [{rotate: '-45deg'}]},
-  badged: {marginRight: face.badge / 2},
-  badge: {position: 'absolute', right: -face.badge / 2, top: 0},
+  badge: {position: 'absolute', top: 0},
   badgePlate: {width: face.badge, height: size.caption, backgroundColor: c.minimum, borderWidth: 1,
     borderColor: c.requirementEdge, borderRadius: face.radius},
   plate: {...print, padding: 2, backgroundColor: c.minimum, borderRadius: face.radius,
@@ -277,5 +279,5 @@ const s = StyleSheet.create({
     borderColor: c.pointsEdge, borderRadius: layout.radius * 2, gap: 1},
   stored: {...row, gap: 2, paddingHorizontal: 4, minHeight: smallCard.icon, borderRadius: layout.small, backgroundColor: c.panel},
   status: {...display, fontSize: size.caption, padding: 2, backgroundColor: c.panel, borderRadius: face.radius, overflow: 'hidden'},
-  caption: {color: c.cardText, paddingVertical: face.rowGap / 2},
+  caption: {color: c.cardText, paddingTop: 2, paddingBottom: face.rowGap},
 });

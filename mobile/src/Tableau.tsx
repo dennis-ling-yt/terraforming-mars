@@ -25,9 +25,10 @@ export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const grid = gridSize(width,fontScale);
   const {width:board,count:columns} = grid;
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<{name: string; color: string}>();
+  const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
-  if (useContext(Covered) && open) setOpen(undefined);
+  if ((useContext(Covered) || !shown) && open) setOpen(undefined);
   if (!player.tableau.length) return;
   // Keep the existing Players tab grouped. On My board the selected
   // order applies across the full list, including opening cards.
@@ -39,11 +40,10 @@ export function Tableau({player, cards, grouped, ownOrder, shortcut}: Props) {
     .filter(effect => effect.name === 'Earth Catapult' || effect.name === 'Research Outpost');
   const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
   const counts = Object.entries(player.tags).filter(([name, count]) => count > 0 && (!ownOrder || name !== 'event'));
-  const shown = cards.find(({card}) => card.name === open);
   function draw({card, info, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={board}
       measurements={smallCard} form={opening(info.type) ? 'full' : 'column'}
-      detail={{open: card.name === open, show: () => setOpen(card.name), left}} />;
+      detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
   }
   return (
     <View style={s.board}>

@@ -13,7 +13,9 @@ export const c = {
   glassWeb: '#182638bc',
   glassTint: '#13233755',
   lens: '#fff2',
-  discount: '#00461d',
+  discount: '#54ff87',
+  selectedCard: '#005849',
+  caution: '#603306',
   multiplier: '#384657d9',
   friend: '#244449',
   glassShadow: 'inset 0 1px 1px #ffffff38, 0 4px 12px #0004',
@@ -101,7 +103,17 @@ export const largeCard = {
   pad: 8, gap: 8, coin: 24, tag: 20, reqIcon: 14, reqText: size.caption, icon: 22,
   name: [size.body, size.small], between: 4, points: 26,
 } as const;
-export type CardSize = typeof smallCard | typeof largeCard;
+export type CardSize = {
+  pad: number; gap: number; coin: number; tag: number; reqIcon: number; reqText: number; icon: number;
+  name: readonly [number, number]; between: number; points: number;
+};
+
+export function readerSize(width: number): CardSize {
+  const icon = Math.round(width / 8);
+  return {...largeCard, pad: Math.round(width / 25), coin: icon + 5, tag: icon - 2, icon,
+    reqIcon: Math.round(icon * 0.7), reqText: Math.round(icon * 0.5), points: icon + 2,
+    name: [Math.round(icon * 0.7), Math.round(icon * 0.55)]};
+}
 export const compactHeader = {coin: 18, tag: 14, reqIcon: 10, between: 2};
 export const faceLayout = {
   tagGap: 1, pieceGap: 2, bandPad: 3, rowGap: 4, wild: 24, badge: 14, radius: 3,

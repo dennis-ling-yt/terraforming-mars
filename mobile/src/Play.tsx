@@ -6,13 +6,14 @@ import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardWidths} from './cardGuide';
+import {currentProjects} from './cardAdvice';
 import {CardRow, ChosenCard, Covered} from './CardRow';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {Players, Waiting} from './Players';
-import {CardList, CardRows} from './CardList';
+import {CardList, CardRows, ProjectAdvice} from './CardList';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
@@ -199,7 +200,7 @@ function Opening({
                     <CardRow card={cards[0]} width={hand} />
                     {funds}
                   </View>
-                ) : cards.length ? <CardRows rows={cards.map(card => ({card}))} /> :
+                ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
                   <Text style={s.body}>{i === count - 1 ? 'No projects' : 'Selection required'}</Text>}
               </View>
             );
@@ -221,7 +222,7 @@ function Opening({
                 {i === count - 1 ? ' · ' + price + ' M€ each' : ''}
               </Text>
             </View>
-            <PlayForm opening view={view} prompt={option} draft={child(draft, i)}
+            <PlayForm opening openingPrice={i === count - 1 ? price : undefined} view={view} prompt={option} draft={child(draft, i)}
               onChange={next => onChange(withChild(draft, i, next))} />
           </View>
         ))
@@ -559,6 +560,8 @@ export default function Play(props: Props) {
     }} />
   );
   const locked = openingLocked(view);
+  const current = !props.delayed && !props.confirmMove;
+  const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
   const setTab = (i: number) => {
     if (i === 2 && locked) return;
@@ -619,7 +622,7 @@ export default function Play(props: Props) {
         <Button soft label="Keep browsing" onPress={() => setReplace(undefined)} />
       </ScrollView>}
       <View style={[s.grow, !!replace && s.hidden, ((tab === 0 && !!view.waitingFor) || !!props.notice) && {marginBottom: 72}]}>
-        {mounted.map(i => (
+        <ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
               <>
@@ -654,7 +657,7 @@ export default function Play(props: Props) {
               </>
             )}
           </Layer>
-        ))}
+        ))}</ProjectAdvice>
       </View>
       <Glass style={s.tabs}>
         {tabs.map(([name, icon], i) => {
