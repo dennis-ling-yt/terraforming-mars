@@ -3,6 +3,7 @@ import {Tag} from '../../../common/cards/Tag';
 import {Card} from '../Card';
 import {CardType} from '../../../common/cards/CardType';
 import {IPlayer} from '../../IPlayer';
+import {AttackOptions} from '../../inputs/AttackOptions';
 import {OrOptions} from '../../inputs/OrOptions';
 import {PlayerInput} from '../../PlayerInput';
 import {CardName} from '../../../common/cards/CardName';
@@ -58,7 +59,7 @@ export class Virus extends Card implements IProjectCard {
       return undefined;
     }
 
-    const orOptions = new OrOptions().setSourceCard(this.name);
+    const orOptions = new AttackOptions(this.name);
     if (removeAnimals !== undefined) {
       orOptions.options.push(removeAnimals);
     }

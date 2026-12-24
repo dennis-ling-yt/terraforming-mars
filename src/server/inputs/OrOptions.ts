@@ -6,13 +6,6 @@ import {OptionsInput} from './OptionsPlayerInput';
 import {InputError} from './InputError';
 
 export class OrOptions extends OptionsInput<undefined> {
-  private sourceCard?: OrOptionsModel['sourceCard'];
-
-  public setSourceCard(name: OrOptionsModel['sourceCard']): this {
-    this.sourceCard = name;
-    return this;
-  }
-
   constructor(...options: Array<PlayerInput>) {
     super('or', 'Select one option', options);
   }
@@ -25,9 +18,6 @@ export class OrOptions extends OptionsInput<undefined> {
       type: 'or',
       options: this.options.map((option) => option.toModel(player)),
     };
-    if (this.sourceCard !== undefined) {
-      model.sourceCard = this.sourceCard;
-    }
     if (initialIdx > -1) {
       model.initialIdx = initialIdx;
     }

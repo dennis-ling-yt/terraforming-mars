@@ -7,7 +7,6 @@ import {Warning} from '../../common/cards/Warning';
 import {InputError} from './InputError';
 
 export class SelectOption extends BasePlayerInput<undefined> {
-  private loss?: SelectOptionModel['loss'];
   public warnings: ReadonlyArray<Warning> | undefined = undefined;
   constructor(
     title: string | Message,
@@ -19,18 +18,12 @@ export class SelectOption extends BasePlayerInput<undefined> {
     this.warnings = warnings;
   }
 
-  public setLoss(loss: NonNullable<SelectOptionModel['loss']>): this {
-    this.loss = loss;
-    return this;
-  }
-
   public override toModel(): SelectOptionModel {
     return {
       title: this.title,
       buttonLabel: this.buttonLabel,
       type: 'option',
       warnings: this.warnings,
-      ...(this.loss ? {loss: this.loss} : {}),
     };
   }
   public process(response: InputResponse): PlayerInput | undefined {
