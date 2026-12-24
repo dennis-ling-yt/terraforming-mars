@@ -221,41 +221,57 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const overflow = faceHeight + summaryHeight > space;
   const pin = overflow && space - summaryHeight >= 150 * fontScale;
   const result = advice?.consequence;
+  const blocked = advice?.playable === false;
+  const reasons = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
+  const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
   const cue = pin || !result ? 'Scroll for full rules' :
     result.kind === 'warning' ? 'Scroll for warning' : 'Scroll for result';
   const summary = (
     <View testID="reader.summary" style={s.detail} onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}>
-      {quote !== undefined && <>
-        {reduced && <View testID="reader.prices" style={s.terms}>
+      {quote !== undefined && <View style={{flexDirection: 'column-reverse', gap: 4}}>
+        {reduced && <View testID="reader.prices" style={s.price}>
           <View style={s.term}>
             <Text style={type.small}>Printed price</Text>
             <Text style={type.small}>{printed} M€</Text>
           </View>
-          {card.savings?.map(({name, amount}) => (
-            <Text key={name} style={type.small}>{name} {amount} less</Text>
-          ))}
+          <View style={s.terms}>
+            {card.savings?.map(({name, amount}) => (
+              <Text key={name} style={type.small}>{name} {amount} less</Text>
+            ))}
+          </View>
         </View>}
         <View style={s.price}>
           <Text style={type.strong}>{priceLabel}</Text>
-          <Text style={[type.heading, {color:c.mint}]}>{quote} M€</Text>
+          <Text style={[type.heading, s.trailing, {color:c.mint}]}>{quote} M€</Text>
         </View>
-      </>}
+      </View>}
       {openingPrice !== undefined && <Text style={type.body}>Opening purchase · {openingPrice} M€</Text>}
       {!props.played && !!card.rebates?.length && <View testID="reader.rebates" style={s.group}>
         {card.rebates.map(({name, amount}) =>
-          <Text key={name} style={[type.small, {color:c.gold}]}>{name} returns {amount} M€ after payment</Text>)}
+          <View key={name} style={s.price}>
+            <Text style={type.small}>{name} returns </Text>
+            <Text style={[type.strong, s.trailing, {color:c.gold}]}>{amount} M€ after payment</Text>
+          </View>)}
       </View>}
       {result && <View style={s.group} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Consequence result={result} />
       </View>}
-      {advice?.playable === false && <View style={s.group}>
-        <Text style={type.strong}>{advice.blockers.length ? 'Still needed' : 'Blocked'}</Text>
-        {advice.blockers.map((hint, i) => (
-          <View key={i} style={s.reason}>
-            <HintIcons hint={hint} width={18} />
-            <Text style={[type.small, {flex:1, color:c.blocked}]}>{hint.detail}</Text>
+      {blocked && <View style={{flexDirection: 'column-reverse', gap: 5}}>
+        {(!!reasons.length || !funds) && <View testID="reader.needed" style={[s.group, s.price]}>
+          <Text style={type.strong}>{reasons.length ? 'Still needed' : 'Blocked'}</Text>
+          <View style={s.terms}>
+            {reasons.map((hint, i) => (
+              <View key={i} accessible accessibilityLabel={hint.speech ?? hint.detail} style={s.reason}>
+                <HintIcons hint={hint} width={18} />
+                <Text style={[type.small, {flexShrink: 1, color:c.blocked}]}>{hint.missing ?? hint.detail}</Text>
+              </View>
+            ))}
           </View>
-        ))}
+        </View>}
+        {funds && <View testID="reader.funds" style={s.price}>
+          <Text style={type.small}>{funds[0]} </Text>
+          <Text style={[type.small, s.trailing, {color: c.blocked}]}>{funds[1]}</Text>
+        </View>}
       </View>}
       {!!extra && <Text style={s.stock}>{extra}</Text>}
       {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
@@ -354,10 +370,11 @@ const s = StyleSheet.create({
   },
   close: {minHeight: layout.tap, flexDirection:'row', alignItems:'center', justifyContent:'flex-end', paddingHorizontal: layout.gutter},
   detail: {paddingHorizontal: layout.gutter, paddingVertical: 9, gap: 5},
-  terms: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2},
+  trailing: {marginLeft: 'auto', textAlign: 'right'},
+  terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2},
   term: {flexDirection: 'row', gap: 4, flexWrap: 'wrap'},
   price: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent:'space-between', columnGap:8},
   group: {borderTopColor:c.line, borderTopWidth:1, paddingTop:6, gap:4},
-  reason: {flexDirection: 'row', gap: 6, alignItems: 'center'},
+  reason: {maxWidth: '100%', flexDirection: 'row', gap: 6, alignItems: 'center'},
   rules: {color: c.ink, fontSize: size.head, lineHeight: 21},
 });
