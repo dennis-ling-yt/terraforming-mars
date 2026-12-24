@@ -1,13 +1,15 @@
 import React, {useRef, useState} from 'react';
 import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
-import {CardRow, ChosenCard, Covered} from './CardRow';
+import {CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
+import {FilterSheet} from './FilterSheet';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -21,7 +23,8 @@ import {Button, Revision} from './UI';
 import {c, size, smallCard, type, layout} from './design';
 import {cardGrid, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass} from './Glass';
-import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
+import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
+import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, MapMode} from './PlayMap';
 
@@ -38,6 +41,7 @@ type Props = {
   hand?: HandFilters & {anchor: GridAnchor};
   onActivity: (visible?: boolean) => void;
   onBodyLayout?: (top: number) => void;
+  onClearance?: (height: number) => void;
   onBack: () => void;
   onRematch: () => void;
   delayed?: boolean;
@@ -76,6 +80,7 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
 }
 
 type Browse = {
+  clearance: number;
   view: PlayerView; player: PublicPlayer; select: (player: PublicPlayer) => void;
   draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
 };
@@ -84,7 +89,7 @@ function boardKey(player: PublicPlayer) {
   return player.color + ':' + player.name;
 }
 
-function Board({view, player, select, active, refresh, draft, onChoose, boards, visible}: Browse & {visible: boolean}) {
+function Board({view, player, select, active, refresh, draft, onChoose, boards, visible, clearance}: Browse & {visible: boolean}) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
@@ -100,7 +105,7 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
     <Layer hidden={!visible}>
       <ScrollView testID={'board.' + player.color} refreshControl={refresh('board.' + player.color)}
         scrollsToTop={active && visible} style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={s.browse}
+        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingBottom: clearance}]}
         onScroll={e => {state.anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
@@ -145,9 +150,9 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
       </View>}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
-          <ScrollView refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
+          <ScrollView testID="cards.scroll" refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
             ref={ref} onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
-            contentContainerStyle={s.browse} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            contentContainerStyle={[s.browse, {paddingBottom: props.clearance}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <Cards cards={view.preludeCardsInHand} title="Preludes" />
             <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor}} draft={draft} onChoose={onChoose} />
             <Cards cards={view.draftedCards} title="Drafted" />
@@ -189,16 +194,12 @@ function stageName(index: number, count: number) {
   return 'Preludes';
 }
 
-function StandardProjects({name, back}: {name?: string; back: () => void}) {
+function StandardProjects({name, close}: {name?: string; close: React.ComponentProps<typeof FilterSheet>['onClose']}) {
   return (
-    <View style={s.stack}>
-      <Pressable accessibilityRole="button" onPress={back} style={s.return}>
-        <Revision label="Back to opening" />
-      </Pressable>
-      <Text accessibilityRole="header" style={s.heading}>Standard projects</Text>
+    <FilterSheet title="Standard projects" onClose={close}>
       <Text style={s.body}>{name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
-      <CardRows rows={referenceProjects(name).map(card => ({card}))} />
-    </View>
+      <CardRows flow="rows" rows={referenceProjects(name).map(card => ({card, reference: true}))} />
+    </FilterSheet>
   );
 }
 
@@ -329,27 +330,30 @@ function Layer({hidden, under = false, children}: {hidden: boolean; under?: bool
 
 type Refresh = (list: string) => React.ComponentProps<typeof ScrollView>['refreshControl'];
 
-function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction}: Props & {refresh: Refresh; active: boolean}) {
+function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Props & {
+  refresh: Refresh; active: boolean; clearance: number;
+}) {
   return (
-    <>
-      <ScrollView refreshControl={refresh('unconfirmed')} scrollsToTop={active} style={s.grow} contentContainerStyle={s.content}>
-        <View style={s.panel} accessibilityRole="alert">
-          <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
-          <Text style={s.heading}>Move unconfirmed</Text>
-          {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
-          <Text style={s.body}>Your move may have gone through. Check its status before trying again.</Text>
-          <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={() => confirmMove?.()} disabled={busy} />
-        </View>
-      </ScrollView>
+    <ScrollView testID="unconfirmed.scroll" refreshControl={refresh('unconfirmed')} scrollsToTop={active}
+      style={s.grow} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+      <View style={s.panel} accessibilityRole="alert">
+        <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
+        <Text style={s.heading}>Move unconfirmed</Text>
+        {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
+        <Text style={s.body}>Your move may have gone through. Check its status before trying again.</Text>
+        <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={() => confirmMove?.()} disabled={busy} />
+      </View>
       {notice}
-    </>
+    </ScrollView>
   );
 }
 
-function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}: Props & {
-  reference: () => void; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
+function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}: Props & {
+  clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft} = turn;
+  const [reference, showReference] = useSheet();
+  const book = useDetailFocus(reference);
   const [mapList, setMapList] = useState(false);
   const edit = useRef<number | undefined>(undefined);
   const setStep = (n: number) => {
@@ -395,9 +399,7 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
   };
   const {height, fontScale} = useWindowDimensions();
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
-  const project = choice.prompt.type === 'projectCard'
-    ? choice.prompt.cards?.find((card) => card.name === choice.draft.cards?.[0] && !card.isDisabled)
-    : undefined;
+  const project = choice.prompt.type === 'projectCard' ? selectedProject(choice.prompt, choice.draft) : undefined;
   const paying = !!project || choice.prompt.type === 'payment';
   const tight = height / fontScale < 780;
   // When the counters need more than the compact panel, give them the full
@@ -408,7 +410,7 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
     if (turn.from) returnToCards();
   };
   const returnTo = turn.from ? {label: turn.from === 'hand' ? 'Back to hand' : 'Back to my board', back: endMove}
-    : project ? {label: choice.prompt.title === 'Standard projects' ? 'Back to standard projects' : 'Back to projects',
+    : project ? {label: isStandardPicker(choice.prompt) ? 'Back to standard projects' : 'Back to projects',
       back: () => choice.onChange({})}
     : undefined;
   // Without a card to name, the payment needs the decision's own title.
@@ -432,6 +434,10 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
   // Moves that arrive during this decision would lengthen the recap and push the choices down.
   const [recap] = useState(view.recap);
   const opening = prompt.type === 'initialCards';
+  const [footer, setFooter] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const inset = opening ? 0 : footer + clearance;
+  const content = opening ? s.content : [s.content, {paddingBottom: inset + layout.gutter}];
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
   const result = decide(view, prompt, draft);
@@ -451,6 +457,7 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
   const quantity = pairedAmount(choice.prompt, choice.draft);
   const short = height / fontScale < 600;
   const swapped = expandedPayment;
+  React.useLayoutEffect(() => resized(viewport - inset), [viewport, inset]);
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const announced = useRef(false);
@@ -479,8 +486,9 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
       </View>}
       <View style={s.grow}>
         <Layer hidden={swapped}>
-          <ScrollView key={step} ref={scroller} refreshControl={refresh('turn' + step)} scrollsToTop={active && !swapped} contentContainerStyle={s.content}
-            onLayout={e => resized(e.nativeEvent.layout.height)}
+          <ScrollView testID="turn.scroll" key={step} ref={scroller} refreshControl={refresh('turn' + step)}
+            scrollsToTop={active && !swapped && !reference} contentContainerStyle={content}
+            onLayout={e => setViewport(e.nativeEvent.layout.height)}
             onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
             <View ref={origin} collapsable={false} style={s.section}>
               {opening ? (
@@ -506,13 +514,16 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {expandedPayment && !unconfirmed && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
+        {expandedPayment && !unconfirmed && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={content}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      {notice}
-      <View style={[s.footer, short && {paddingVertical: 5, gap: 4}]}>
+      <View testID={opening ? 'opening.panel' : 'turn.actions'}
+        onLayout={opening ? undefined : e => setFooter(e.nativeEvent.layout.height)}
+        style={[s.footer, short && {paddingVertical: 5, gap: 4},
+          opening ? [s.opening, {paddingBottom: clearance}] : [s.dock, {bottom: clearance}]]}>
+        {notice}
         {paying && !expandedPayment && (
           <ScrollView key="payment" scrollsToTop={false} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
             <Payment {...choice} returnTo={returnTo} card={project} pinned />
@@ -541,14 +552,15 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
           {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
           {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
             {budget.balance === undefined ? <Text style={s.small}>Choose a corporation</Text> : (
-              <Text style={over ? s.active : s.mint} accessibilityLiveRegion="polite">
+              <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">
                 {over ? `Over budget by ${-budget.balance} M€`
                   : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'left'}`}
               </Text>
             )}
-            <Pressable testID="opening.browse.2" accessibilityRole="button" onPress={reference} style={[s.return,s.row]}>
+            <Pressable ref={book} testID="opening.browse.2" accessibilityRole="button" disabled={busy}
+              onPress={() => showReference(true)} style={({pressed}) => [s.return, s.row, (pressed || busy) && {opacity: 0.6}]}>
               <Ionicons name="book-outline" size={18} color={c.revision}/>
-              <Text style={[s.mint,{color:c.revision}]}>Standard projects</Text>
+              <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
             </Pressable>
           </View>}
           {!!result.issue && !paying && (
@@ -588,6 +600,10 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
           )}
         </Pressable>
       </View>
+      {reference && budget && <StandardProjects name={budget.name} close={event => {
+        pressGuard.record(event && pressTime(event));
+        showReference(false);
+      }} />}
     </>
   );
 }
@@ -615,10 +631,16 @@ export default function Play(props: Props) {
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
   const [mounted, setMounted] = useState(() => tab !== 0 && tab !== 3 ? [0, tab] : turn.from ? [0, 2] : [0]);
 
-  // Only the opening reference belongs to the current decision.
+  const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
+  const [barHeight, setBarHeight] = useState(62);
+  const clearance = bottom + barHeight + 12;
+  const [noticeHeight, setNoticeHeight] = useState(0);
+  const listInset = clearance + (props.notice ? noticeHeight : 0);
+  React.useLayoutEffect(() => props.onClearance?.(clearance), [props.onClearance, clearance]);
+
   React.useLayoutEffect(() => {
     if (!browsing) return;
-    browsing.tab = tab === 4 ? 0 : tab;
+    browsing.tab = tab;
     browsing.side = side;
     browsing.rival = rival;
     for (const key of browsing.boards.keys()) {
@@ -699,7 +721,7 @@ export default function Play(props: Props) {
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
-      {replace && !props.confirmMove && <ScrollView contentContainerStyle={s.content}>
+      {replace && !props.confirmMove && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
         <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={() => setTab(0)} />
@@ -711,48 +733,48 @@ export default function Play(props: Props) {
       </ScrollView>}
       <View pointerEvents={props.covered ? 'none' : 'auto'} aria-hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
-        style={[s.grow, !!replace && s.hidden, ((tab === 0 && !!view.waitingFor) || !!props.notice) && {marginBottom: 72}]}>
+        style={[s.grow, !!replace && s.hidden]}>
         <ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} onActivity={() => setTab(3)} reference={() => setTab(4)} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
-                  plan={turn.plan} view={view} preview={props.onPreview} busy={props.busy}
+                  plan={turn.plan} view={view} preview={props.onPreview} busy={props.busy} clearance={clearance}
                   recover={props.onPreviewFailure} refresh={props.onRefresh}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}
-                {props.confirmMove && <Unconfirmed {...props} refresh={refresh} active={tab === i} />}
+                {props.confirmMove && <Unconfirmed {...props} clearance={clearance} refresh={refresh} active={tab === i} />}
               </>
             ) : (
               <>
-                {i === 2 ? <PlayerCards side={side} setSide={setSide} view={view} browsing={hand}
+                {i === 2 ? <PlayerCards clearance={listInset} side={side} setSide={setSide} view={view} browsing={hand}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                     onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
                     ref={i === 1 ? map : undefined} refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
-                    contentContainerStyle={[s.content, {paddingBottom: 95}, i === 1 && {paddingTop: 8}]}
+                    contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3)} />
-                      : i === 1 ? <Mars reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
-                        viewport={{ref: map, height: mapHeight - 95}} />
-                      : <StandardProjects back={() => setTab(0)} name={view.waitingFor && openingBudget(view, view.waitingFor, turn.draft).name} />}
+                      : <Mars reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                        viewport={{ref: map, height: mapHeight - listInset}} />}
                   </ScrollView>
                 )}
-                {props.notice}
+                {props.notice && <View style={[s.dock, {bottom: clearance}]}
+                  onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
               </>
             )}
           </Layer>
         ))}</ProjectAdvice>
       </View>
-      <Glass style={s.tabs}>
+      <Glass clear testID="game.tabs" style={[s.tabs, {bottom}]} onLayout={event => setBarHeight(event.nativeEvent.layout.height)}>
         {tabs.map(([name, icon], i) => {
-          const selected = tab === i || (i === 0 && tab === 4);
+          const selected = tab === i;
           const disabled = i === 3 && props.busy;
           const pending = i === 0 && newTurn;
           return <Pressable key={name} testID={`tab.${i}`} accessibilityRole="tab"
@@ -782,14 +804,14 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  browse: {paddingHorizontal: layout.gutter, paddingBottom: 95, gap: layout.gap},
+  browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingBottom: 10},
   side: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center',
     backgroundColor: c.bg, borderRadius: 16},
   currentSide: {backgroundColor: c.raised},
-  tabs: {position:'absolute', bottom:5, left:12, right:12, flexDirection:'row', padding:4, borderRadius:36},
+  tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:4, borderRadius:36},
   tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30},
-  selectedTab: {backgroundColor:c.lens},
+  selectedTab: {backgroundColor:c.revisionSurface},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   tabText: {color:c.white, fontSize:size.caption, textAlign:'center'},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
@@ -800,10 +822,13 @@ const s = StyleSheet.create({
   mint: {fontSize: size.small, color: c.mint, fontWeight: '600'},
   active: {color: c.hot, fontWeight: '700'},
   return: {minHeight: layout.tap, alignItems: 'center', justifyContent: 'center'},
+  dock: {position: 'absolute', left: 0, right: 0, backgroundColor: c.bg},
+  opening: {backgroundColor: c.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    borderTopWidth: 0, paddingTop: 2, gap: 2},
   footer: {
     borderTopColor: c.line,
     borderTopWidth: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: layout.gutter,
     paddingVertical: 12,
     gap: 8,
   },

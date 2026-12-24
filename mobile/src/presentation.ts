@@ -47,10 +47,17 @@ export function readiness(card: Card, check?: PlayCheck) {
   return {label: distinct[0] ?? 'Cannot play now', more: Math.max(0, distinct.length - 1)};
 }
 
+export function orderStandardProjects(cards: ReadonlyArray<Card>) {
+  const printed = standardProjects.map(card => card.name);
+  return [...cards].sort((a, b) =>
+    (a.calculatedCost ?? Infinity) - (b.calculatedCost ?? Infinity) ||
+    printed.indexOf(a.name) - printed.indexOf(b.name));
+}
+
 export function referenceProjects(name?: string) {
-  return standardProjects.map(card =>
+  return orderStandardProjects(standardProjects.map(card =>
     card.name === 'Power Plant:SP' && name === 'ThorGate' ? {...card, calculatedCost: 8} : card
-  );
+  ));
 }
 
 // Numeric IDs match the server's TileType.

@@ -1,5 +1,5 @@
 import {directorPreview} from './director.ts';
-import {turnAction} from './turnGuide.ts';
+import {isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText} from './game.ts';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
@@ -32,6 +32,24 @@ export function openingBudget(view: PlayerView, prompt: Prompt, draft: Draft) {
       ? undefined
       : info.startingMegaCredits + (name === 'Luna Trade Federation' ? 20 : 0) - spend;
   return {name, projects, price, spend, balance};
+}
+
+export function offeredCards(prompt: Prompt) {
+  const cards = prompt.cards ?? [];
+  if (!isStandardPicker(prompt)) return cards;
+
+  // An absent standard project quote must never become a free payment.
+  return cards.map(card => {
+    const cost = card.calculatedCost;
+    if (cost === undefined || !Number.isSafeInteger(cost) || cost < 0) {
+      return {...card, calculatedCost: undefined, comparison: undefined, isDisabled: true};
+    }
+    return card.comparison === undefined ? card : {...card, comparison: undefined};
+  });
+}
+
+export function selectedProject(prompt: Prompt, draft: Draft) {
+  return offeredCards(prompt).find(card => card.name === draft.cards?.[0] && !card.isDisabled);
 }
 
 // Apply optional resources first, then fill the remainder with M€. Preserve
@@ -130,7 +148,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
       return {response: {type, cards}};
     case 'projectCard':
     case 'payment': {
-      const card = prompt.cards?.find((c) => c.name === cards[0] && !c.isDisabled);
+      const card = selectedProject(prompt, draft);
       if (type === 'projectCard' && !card) return {issue: 'Choose a project.'};
       const {payment, short} = paymentFor(view, prompt, draft, card);
       if (short > 0) return {issue: `Add ${short} M€ to pay.`};
@@ -199,7 +217,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     return buttonTitle(choice, child(draft, draft.index), view);
   }
   if (prompt.type === 'projectCard' && view && draft.cards?.length) {
-    const chosen = prompt.cards?.find(c => c.name === draft.cards![0] && !c.isDisabled);
+    const chosen = selectedProject(prompt, draft);
     if (chosen) {
       const {cost} = paymentFor(view, prompt, draft, chosen);
       return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + chosen.name.replace(/:SP$/, '') + ' · ' + cost + ' M€';

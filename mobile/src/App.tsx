@@ -1004,7 +1004,7 @@ function AppContent() {
     </>
   );
   return (
-    <SafeAreaView style={s.page}>
+    <SafeAreaView style={s.page} edges={playing ? ['top', 'left', 'right'] : undefined}>
       <Backdrop />
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>

@@ -19,6 +19,7 @@ type Targets = {
   visible: boolean;
 };
 type Props = Targets & {
+  clearance: number;
   id: string;
   token: string;
   generation: number;
@@ -27,7 +28,7 @@ type Props = Targets & {
   expired: (error: RequestFailure) => void;
 };
 
-function Log({id, token, generation, revision, foreground, expired, ...targets}: Props) {
+function Log({id, token, generation, revision, foreground, expired, ...targets}: Omit<Props, 'clearance'>) {
   const [entries, setEntries] = useState<ActivityEntry[]>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -137,7 +138,7 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
   </>;
 }
 
-export default function Activity({generation, revision, foreground, visible, ...props}: Props) {
+export default function Activity({generation, revision, foreground, visible, clearance, ...props}: Props) {
   const [selected, setSelected] = useState<number>();
   const [menu, setMenu] = useState(false);
   const current = Math.min(selected ?? generation, generation);
@@ -146,7 +147,7 @@ export default function Activity({generation, revision, foreground, visible, ...
     setSelected(value);
     setMenu(false);
   }
-  const content = {paddingHorizontal: layout.gutter, paddingBottom: 95, gap: 10};
+  const content = {paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: 10};
   return <>
     <View style={[s.row, {paddingHorizontal: layout.gutter, paddingBottom: 8, flexWrap: 'wrap'}]}>
       <Text accessibilityRole="header" style={[s.title, {flexGrow: 1}]}>History</Text>

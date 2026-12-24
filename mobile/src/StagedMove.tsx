@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {directorPreview} from './director';
-import {buttonTitle, decide, isDirectorOffer} from './decisions';
+import {buttonTitle, decide, isDirectorOffer, selectedProject} from './decisions';
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
@@ -14,6 +14,7 @@ type Props = {
   plan: Plan;
   view: PlayerView;
   busy: boolean;
+  clearance: number;
   notice?: React.ReactNode;
   recover: (error: unknown) => PreviewRecovery;
   refresh: () => Promise<void>;
@@ -50,15 +51,16 @@ function paymentSummary(action: Action): string[] {
 
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
-export function StagedMove({plan, view, busy, notice, preview, recover, refresh, update, cancel, submit}: Props) {
+export function StagedMove({plan, view, busy, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
+  const [footer, setFooter] = useState(0);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
   const pending = plan.steps.length < plan.actions.length;
   const prompt = pending ? undefined : last?.prompt;
   const projected = last ? projectedView(view, plan) : view;
   const complete = !!last && !pending && !prompt;
-  const project = prompt?.type === 'projectCard' ? prompt.cards?.find(card => card.name === last.draft.cards?.[0]) : undefined;
+  const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
   const boundary = last?.boundary;
   const payment = paymentSummary(plan.actions[0]);
@@ -110,7 +112,8 @@ export function StagedMove({plan, view, busy, notice, preview, recover, refresh,
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   const reviewLines = plan.steps.slice(0, pending ? plan.steps.length : -1).map(step => step.summary).filter(Boolean);
   return <View style={s.full} testID="stage.screen">
-    <ScrollView key={plan.actions.length} style={{flex: 1}} contentContainerStyle={s.body}>
+    <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}}
+      contentContainerStyle={[s.body, {paddingBottom: clearance + footer + layout.gutter}]}>
       <View style={s.line}>
         <Pressable accessibilityRole="button" testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy} style={s.back}>
           <Revision label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
@@ -168,25 +171,27 @@ export function StagedMove({plan, view, busy, notice, preview, recover, refresh,
           : 'This confirms your choices. You can’t undo them once play continues.'}</Text>}
       </>}
     </ScrollView>
-    {notice}
-    {!pending && <View style={s.footer}>
-      <Button testID={complete ? 'stage.confirm' : 'stage.next'} disabled={busy || !complete && !decision?.response}
+    <View testID="stage.actions" style={[s.dock, {bottom: clearance}, !pending && s.footer]}
+      onLayout={event => setFooter(event.nativeEvent.layout.height)}>
+      {notice}
+      {!pending && <Button testID={complete ? 'stage.confirm' : 'stage.next'} disabled={busy || !complete && !decision?.response}
         label={complete ? confirm : 'Continue'} onPress={event => {
           if (!pressGuard.accept(pressTime(event))) return;
           if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
           else if (decision?.response) update(queueStep(plan, decision.response, chosen));
-        }} />
-    </View>}
+        }} />}
+    </View>
   </View>;
 }
 
 const s = StyleSheet.create({
   full: {flex: 1},
-  body: {paddingHorizontal: layout.gutter, paddingBottom: 28, gap: 12},
+  body: {paddingHorizontal: layout.gutter, gap: 12},
   line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
   back: {minHeight: layout.tap, justifyContent: 'center'},
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
   warning: {...type.body, color: c.warning},
+  dock: {position: 'absolute', left: 0, right: 0, backgroundColor: c.bg},
   footer: {padding: layout.gutter, borderTopWidth: 1, borderTopColor: c.line},
 });
