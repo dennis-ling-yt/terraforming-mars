@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, measure, native} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 import {cardGrid} from '../src/presentation.ts';
 import {faceLayout, layout} from '../src/design.ts';
@@ -54,4 +54,26 @@ test('a city link centers the symbol beside the word and keeps the full tap area
   assert.equal(native(button).style.minHeight, layout.tap);
   assert.equal(native(button).style.flexDirection, 'row');
   assert.equal(button.querySelector('[data-art="city"]')?.parentElement, button);
+});
+
+test('a wide delayed header keeps the generation and rating on screen', async t => {
+  screen.width = 620;
+  const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
+  await act(() => {
+    measure(get('[aria-label="Updates delayed. Retry"]'), 124, 44);
+    measure(id('game.globals'), 156, 30);
+    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
+  });
+  assert.ok(!native(id('game.globals').parentElement!).style.minWidth);
+});
+
+test('board search stays below its trigger and updates a persistent result count', async t => {
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau}));
+  const count = id('filters.count');
+  assert.ok(count);
+  const tools = id('board.tags');
+  await tap('filters.search');
+  assert.equal(id('filters.count'), count);
+  assert.ok(tools.contains(id('filters.done')));
+  assert.ok(!tools.contains(id('filters.query')));
 });

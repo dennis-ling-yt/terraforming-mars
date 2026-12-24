@@ -18,7 +18,7 @@ type Props = {
   cards: Array<BoardCard>;
   grouped: boolean;
   own?: boolean;
-  controls?: React.ReactNode;
+  controls?: (totals: React.ReactNode) => React.ReactNode;
   scroll?: GridScroll;
   memory?: {reader?: string};
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
@@ -43,6 +43,12 @@ export function Tableau({player, cards, grouped, own, controls, shortcut, scroll
     .filter(effect => ['Earth Catapult', 'Research Outpost', 'Anti-Gravity Technology'].includes(effect.name));
   const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
   const counts = Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
+  const totals = counts.map(([name, count]) => (
+    <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
+      <BoardIcon name={'tag-' + name} size={size.heading} />
+      <Text style={type.strong}>{count}</Text>
+    </View>
+  ));
   function draw({card, info, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={grid.width}
       measurements={smallCard} form={opening(info.type) ? 'full' : 'column'}
@@ -52,15 +58,7 @@ export function Tableau({player, cards, grouped, own, controls, shortcut, scroll
     <View style={s.board}>
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
         effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
-      {(!!counts.length || !!controls) && <View testID="board.tags" style={s.tags}>
-        {counts.map(([name, count]) => (
-          <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
-            <BoardIcon name={'tag-' + name} size={size.heading} />
-            <Text style={type.strong}>{count}</Text>
-          </View>
-        ))}
-        {controls}
-      </View>}
+      {controls ? controls(totals) : <View style={s.tags}>{totals}</View>}
       {!own && total > 0 && <Text accessibilityRole="header" style={s.heading}>Played · {total}</Text>}
       {!!ordered.length && <Mosaic grid={grid} scroll={scroll}>{ordered.map(draw)}</Mosaic>}
       {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}

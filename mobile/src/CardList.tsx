@@ -77,14 +77,14 @@ function List(props: Props) {
     const choice = cardRoute(view, props.mode, name, props.draft);
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
-  const controls = <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />;
+  const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
+    {...{mode, filters, change, result, actions, choices, rival, totals}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
-      {(mode === 'hand' || projects && (eligible || !!choices.length || result.filtered)) && controls}
+      {(mode === 'hand' || projects && (eligible || !!choices.length || result.filtered)) && controls()}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({
