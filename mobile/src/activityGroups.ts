@@ -25,7 +25,7 @@ export function groups(entries: ActivityEntry[]) {
       previous.latest = entry;
     } else {
       list.push({
-        key: groupable ? action + ':' + (entries.length - i) : String(entries.length - i),
+        key: JSON.stringify([turn, actor, action, entries.length - i]),
         actions: [[entry]],
         latest: entry,
       });

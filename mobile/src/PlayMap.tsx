@@ -11,28 +11,12 @@ import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
 import {Button, Tool} from './UI';
 import {type} from './design';
+import {tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
 }
 
-// Numeric IDs match the server's TileType and SpaceBonus enums.
-const tiles = [
-  'Greenery',
-  'Ocean',
-  'City',
-  'Capital',
-  'Commercial District',
-  'Ecological Zone',
-  'Industrial Center',
-  'Lava Flows',
-  'Mining Area',
-  'Mining Rights',
-  'Mohole Area',
-  'Natural Preserve',
-  'Nuclear Zone',
-  'Restricted Area',
-];
 const specialTiles: Record<number, number> = {
   3: require('./art/tile-capital.png'),
   4: require('./art/tile-commercial.png'),
@@ -79,7 +63,7 @@ function terrain(space: Space) {
   const type = space.tileType;
   return (
     type !== undefined
-      ? (tiles[type] ?? 'Special tile')
+      ? (tileNames[type] ?? 'Special tile')
       : space.highlight === 'noctis'
         ? 'Noctis City reserve'
         : space.highlight === 'volcanic'
@@ -218,6 +202,7 @@ function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) 
 
 type Props = {
   highlight?: string;
+  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number};
   dismiss?: () => void;
   view: PlayerView;
   allowed?: readonly string[];
@@ -245,19 +230,21 @@ export function MapMode({list, onChange}: MapModeProps) {
   );
 }
 
-export default function PlayMap({view, highlight, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
   const [width, setWidth] = useState(0);
   const [ownList, setOwnList] = useState(false);
   const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
   const [open,setOpen] = useSheet();
-  const [inspecting, setInspecting] = useState<string>();
+  const [inspecting, setInspecting] = useState<Pick<Space, 'id' | 'placement'>>();
   const focus = view.game.spaces.find((space) =>
-    space.id === (onPick ? selected : inspecting) && (!allowed || allowed.includes(space.id)));
+    space.id === (onPick ? selected : inspecting?.id) && (!allowed || allowed.includes(space.id)) &&
+    (onPick || space.placement?.event === inspecting?.placement?.event));
+  if (open && !focus) setOpen(false);
   const legal = allowed ? view.game.spaces.filter((space) => allowed.includes(space.id)) : view.game.spaces;
   const inspect = (space:Space) => {
     if (onPick) return onPick(space.id);
-    setInspecting(space.id);
+    setInspecting(space);
     setOpen(true);
   };
   React.useEffect(() => {
@@ -266,6 +253,18 @@ export default function PlayMap({view, highlight, dismiss, allowed, selected, on
   const land = view.game.spaces.filter((space) => space.spaceType !== 'colony');
   const orbit = view.game.spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
+  const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
+  React.useEffect(() => {
+    if (!highlight || zoom || list || !viewport || viewport.height <= 0) return;
+    const scroll = viewport.ref.current;
+    const content = scroll?.getInnerViewRef?.();
+    if (!scroll || !content) return;
+    let current = true;
+    target.current?.measureLayout(content, (_, y, _width, h) => {
+      if (current) scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
+    });
+    return () => { current = false; };
+  }, [highlight, size, zoom, list, viewport?.height, viewport?.ref]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const seat = seatNumber(space.color);
@@ -273,6 +272,7 @@ export default function PlayMap({view, highlight, dismiss, allowed, selected, on
     return (
       <Pressable
         key={space.id}
+        ref={highlight === space.id ? target : undefined}
         disabled={!enabled}
         accessibilityRole="button"
         testID={`map.${space.id}`}
@@ -303,8 +303,11 @@ export default function PlayMap({view, highlight, dismiss, allowed, selected, on
     i += count;
   }
   return (
-    <View style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {open && focus && <Tile space={focus} view={view} close={() => setOpen(false)}/>}
+    <View testID="map.board" style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {open && focus && <Tile space={focus} view={view} close={() => {
+        setOpen(false);
+        if (focus.id === highlight) dismiss?.();
+      }} />}
       {onPick && !fixed && <MapMode list={list} onChange={onChange} />}
       {list && legal ? (
         <>
@@ -331,7 +334,7 @@ export default function PlayMap({view, highlight, dismiss, allowed, selected, on
                 ? describe(focus, view)
                 : allowed ? `${allowed.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>
-            {highlight && <Pressable style={s.zoom} accessibilityRole="button" onPress={dismiss}>
+            {highlight && <Pressable style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
             </Pressable>}
             {!onPick && <Pressable accessibilityRole="button" onPress={() => setOwnList(true)} style={s.zoom}>

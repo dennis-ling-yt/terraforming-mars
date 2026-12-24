@@ -1,12 +1,17 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo} from 'react-native';
+import {AccessibilityInfo, Platform, View} from 'react-native';
 import Play, {type Browsing} from './Play';
 import {decisionKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
+import type {PlacementLink} from './presentation';
 
-type Props = React.ComponentProps<typeof Play>;
+type PlayProps = React.ComponentProps<typeof Play>;
+type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
+type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> & {
+  history?: (route: {visible: boolean; locate: (target: PlacementLink) => void}) => React.ReactNode;
+};
 
 // A renewed decision resets the form. Only a change of viewer or table resets browsing.
 export default function PlaySession({service, account, table, ...props}: Props & {
@@ -22,6 +27,9 @@ function Session(props: Props) {
   const [filters, change] = useState(handDefaults);
   const anchor = React.useRef<GridAnchor>({offset: 0});
   const browsing = React.useRef<Browsing>({boards: new Map()});
+  const [top, setTop] = useState(0);
+  const [history, setHistory] = useState<boolean>();
+  const [placement, setPlacement] = useState<PlacementLink>();
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);
@@ -29,5 +37,23 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <Play key={decisionKey(props.view)} {...props} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}} />;
+  return <View style={{flex: 1}}>
+    {history !== undefined && props.history && (
+      <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
+        style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
+          !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
+        {props.history({visible: history, locate: setPlacement})}
+      </View>
+    )}
+    <Play key={decisionKey(props.view)} {...props} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+      onBodyLayout={setTop} covered={props.covered || !!history}
+      placement={placement ?? props.placement} clearPlacement={() => {
+        setPlacement(undefined);
+        props.clearPlacement?.();
+      }}
+      onActivity={(visible = true) => {
+        if (visible) props.onActivity?.();
+        setHistory(visible);
+      }} />
+  </View>;
 }
