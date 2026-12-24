@@ -59,6 +59,7 @@ export function globalScales(game: Pick<Game, 'phase' | 'temperature' | 'oxygenL
   const tracks = game.globalTracks;
   if (!tracks || !parameters.every(key => validTrack(tracks[key]))) return;
   const values = {temperature: game.temperature, oxygen: game.oxygenLevel, oceans: game.oceans};
+  if (!parameters.every(key => Number.isFinite(values[key]))) return;
   const stepsLeft = (key: typeof parameters[number]) => tracks[key].steps.filter(step => step > values[key]).length;
   return parameters.map(key => {
     const {steps, bonuses} = tracks[key];
