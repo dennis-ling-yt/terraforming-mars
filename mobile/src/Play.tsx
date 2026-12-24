@@ -36,7 +36,8 @@ type Props = {
   view: PlayerView;
   browsing?: Browsing;
   hand?: HandFilters & {anchor: GridAnchor};
-  onActivity: () => void;
+  onActivity: (visible?: boolean) => void;
+  onBodyLayout?: (top: number) => void;
   onBack: () => void;
   onRematch: () => void;
   delayed?: boolean;
@@ -52,7 +53,6 @@ type Props = {
   notice?: React.ReactNode;
   busy: boolean;
 
-  // Set while Activity covers the game.
   covered: boolean;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
@@ -169,13 +169,14 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   );
 }
 
-function Mars({view, onChoose, highlight, dismiss, scroll, reading}: {reading:boolean; highlight?:string; dismiss:()=>void; scroll:(y:number)=>void; view: PlayerView; onChoose?: (draft: Draft) => void}) {
+function Mars({view, onChoose, highlight, dismiss, viewport, reading}: {
+  reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
+  view: PlayerView; onChoose?: (draft: Draft) => void;
+}) {
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
-      <View onLayout={event => scroll(event.nativeEvent.layout.y)}>
-        <PlayMap view={view} highlight={highlight} dismiss={dismiss}/>
-      </View>
+      <PlayMap view={view} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} view={view} onChoose={onChoose} />
     </View>
   );
@@ -612,7 +613,7 @@ export default function Play(props: Props) {
   };
   const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}});
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
-  const [mounted, setMounted] = useState(() => tab !== 0 ? [0, tab] : turn.from ? [0, 2] : [0]);
+  const [mounted, setMounted] = useState(() => tab !== 0 && tab !== 3 ? [0, tab] : turn.from ? [0, 2] : [0]);
 
   // Only the opening reference belongs to the current decision.
   React.useLayoutEffect(() => {
@@ -643,12 +644,13 @@ export default function Play(props: Props) {
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
   const setTab = (i: number) => {
+    if (i === 3 && props.busy) return;
     if (i !== 2) setRival(undefined);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
     Keyboard.dismiss();
-    if (i === 3) return props.onActivity();
-    setMounted(current => current.includes(i) ? current : [...current, i]);
+    if (i === 3 || tab === 3) props.onActivity(i === 3);
+    if (i !== 3) setMounted(current => current.includes(i) ? current : [...current, i]);
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
     if (i === 0) setNewTurn(false);
@@ -656,16 +658,16 @@ export default function Play(props: Props) {
   };
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [reading, setReading] = useState(false);
-  const mapTop = useRef(0);
+  const [mapHeight, setMapHeight] = useState(0);
   const highlight = props.placement && placementTarget(view.game.spaces, props.placement);
   React.useLayoutEffect(() => {
     if (!props.placement) return;
     if (!highlight) return props.clearPlacement();
+    if (tab === 1) return;
     setTab(1);
-    map.current?.scrollTo({y:mapTop.current,animated:false});
     const space = view.game.spaces.find(space => space.id === highlight);
     if (space) AccessibilityInfo.announceForAccessibility?.(describe(space,view));
-  },[props.placement,highlight]);
+  }, [props.placement, highlight, tab]);
   const update = (next: TurnDraft) => {
     setTurn(next);
     props.save(next);
@@ -694,7 +696,7 @@ export default function Play(props: Props) {
     if (turn.from) returnToCards();
   };
   return (
-    <View style={s.screen}>
+    <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
       {replace && !props.confirmMove && <ScrollView contentContainerStyle={s.content}>
@@ -707,13 +709,15 @@ export default function Play(props: Props) {
         }} />
         <Button soft label="Keep browsing" onPress={() => setReplace(undefined)} />
       </ScrollView>}
-      <View style={[s.grow, !!replace && s.hidden, ((tab === 0 && !!view.waitingFor) || !!props.notice) && {marginBottom: 72}]}>
+      <View pointerEvents={props.covered ? 'none' : 'auto'} aria-hidden={props.covered}
+        onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
+        style={[s.grow, !!replace && s.hidden, ((tab === 0 && !!view.waitingFor) || !!props.notice) && {marginBottom: 72}]}>
         <ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} reference={() => setTab(4)} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} onActivity={() => setTab(3)} reference={() => setTab(4)} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} view={view} preview={props.onPreview} busy={props.busy}
@@ -727,17 +731,16 @@ export default function Play(props: Props) {
                 {i === 2 ? <PlayerCards side={side} setSide={setSide} view={view} browsing={hand}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
-                  <ScrollView onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
+                  <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
+                    onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
+                    onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
                     ref={i === 1 ? map : undefined} refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: 95}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                      onPlayers={showBoard} onActivity={props.onActivity} />
+                      onPlayers={showBoard} onActivity={() => setTab(3)} />
                       : i === 1 ? <Mars reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
-                        scroll={y => {
-                          mapTop.current = y;
-                          if (highlight) map.current?.scrollTo({y,animated:false});
-                        }}/>
+                        viewport={{ref: map, height: mapHeight - 95}} />
                       : <StandardProjects back={() => setTab(0)} name={view.waitingFor && openingBudget(view, view.waitingFor, turn.draft).name} />}
                   </ScrollView>
                 )}

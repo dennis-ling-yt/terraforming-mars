@@ -30,7 +30,6 @@ import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
-import type {PlacementLink} from './presentation';
 import PlaySession from './PlaySession.tsx';
 import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
@@ -545,14 +544,6 @@ function AppContent() {
   const [unconfirmed, setUnconfirmed] = useState('');
   const [notice, setNotice] = useState<{decision: string; message: string}>();
   const moveStatus = notice?.message;
-  const [history, setHistory] = useState(false);
-  const [placement, setPlacement] = useState<PlacementLink>();
-  const [activityLoaded, setActivityLoaded] = useState(false);
-  function closeGameSheets() {
-    setPlacement(undefined);
-    setActivityLoaded(false);
-    setHistory(false);
-  }
   const restoreFor = useRef('');
   const active = useRef(false);
   const deviceWrites = useRef(0);
@@ -597,7 +588,6 @@ function AppContent() {
     setNotice(undefined);
     setSavedTurn(undefined);
     setCreatingAccount(false);
-    closeGameSheets();
     setToken('');
     setHome(undefined);
     setView(undefined);
@@ -634,7 +624,6 @@ function AppContent() {
   const open = async (g: Table) => {
     if (!g.joined) await api('/join', {id: g.id});
     const next = await api<PlayerView>('/view', {id: g.id});
-    closeGameSheets();
     setGame({...g, joined: true});
     showView(g.id, next);
     setScreen('game');
@@ -653,7 +642,6 @@ function AppContent() {
       if (id && (!next || (next.computers.length && !latest.supportsComputers))) {
         throw Error('This game is unavailable for a rematch.');
       }
-      closeGameSheets();
       setHome(latest);
       setGame(undefined);
       setView(undefined);
@@ -664,7 +652,6 @@ function AppContent() {
   }
   const back = () => {
     if (active.current) return;
-    closeGameSheets();
     setScreen('home');
     setGame(undefined);
     setView(undefined);
@@ -673,7 +660,7 @@ function AppContent() {
   };
   const offered = useRef(-1);
   useEffect(() => {
-    if (!link || !home || !foreground || busy || active.current || history || screen === 'home' || offered.current === arrival) return;
+    if (!link || !home || !foreground || busy || active.current || screen === 'home' || offered.current === arrival) return;
     offered.current = arrival;
     if (!home.supportsLinks) {
       Native.Alert.alert('Game invitation', 'Joining by link is unavailable right now.');
@@ -686,7 +673,7 @@ function AppContent() {
         else back();
       }},
     ]);
-  }, [arrival,link,home,foreground,busy,history,screen,cycle]);
+  }, [arrival,link,home,foreground,busy,screen,cycle]);
   const refresh = () =>
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
@@ -1060,24 +1047,10 @@ function AppContent() {
             )}
           </View>
         )}
-        {activityLoaded && game && view && (
-          <Activity visible={history} names={Object.fromEntries((view.players ?? []).map(p => [p.color,p.name]))} title={gameLabel(game,home?.name ?? view.thisPlayer.name)} spaces={view.game.spaces}
-            locate={target => {setPlacement(target); setHistory(false);}}
-            key={'activity:' + game.id}
-            token={token}
-            id={game.id}
-            generation={view.game.generation}
-            revision={view.marker ?? view}
-            foreground={foreground && !busy}
-            expired={expired}
-            onClose={() => {setHistory(false); setActivityLoaded(false);}}
-          />
-        )}
         {!playing && messages}
         {playing ? (
           <PlaySession
             service={endpoint} account={home?.name ?? view.thisPlayer.name} table={game.id}
-            covered={history}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
@@ -1104,12 +1077,10 @@ function AppContent() {
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
             title={gameLabel(game,home?.name ?? view.thisPlayer.name)}
-            placement={placement}
-            clearPlacement={() => {
-              setPlacement(undefined);
-              if (!history) setActivityLoaded(false);
-            }}
-            onActivity={() => {setActivityLoaded(true); setHistory(true);}}
+            history={route => <Activity {...route} id={game.id} token={token} spaces={view.game.spaces}
+              names={Object.fromEntries((view.players ?? []).map(p => [p.color, p.name]))}
+              generation={view.game.generation} revision={view.marker ?? view}
+              foreground={foreground && !busy} expired={expired} />}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
             save={(value) => drafts.save(game.id, view, value)}

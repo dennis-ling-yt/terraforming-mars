@@ -53,11 +53,34 @@ export function referenceProjects(name?: string) {
   );
 }
 
+// Numeric IDs match the server's TileType.
+export const tileNames = [
+  'Greenery',
+  'Ocean',
+  'City',
+  'Capital',
+  'Commercial District',
+  'Ecological Zone',
+  'Industrial Center',
+  'Lava Flows',
+  'Mining Area',
+  'Mining Rights',
+  'Mohole Area',
+  'Natural Preserve',
+  'Nuclear Zone',
+  'Restricted Area',
+];
+
 export type PlacementLink = {id: string; event: string};
 export function placementTarget(spaces: Space[], target: PlacementLink) {
-  return spaces.find(
-    s => s.id === target.id && s.tileType !== undefined && target.event && s.placement?.event === target.event
-  )?.id;
+  if (!target.id || typeof target.event !== 'string' || !target.event) return;
+  const matches = spaces.filter(s => s.id === target.id || s.placement?.event === target.event);
+  if (matches.length !== 1) return;
+  const [space] = matches;
+  if (space.id !== target.id || space.placement?.event !== target.event) return;
+  if (space.tileType === undefined || !Number.isInteger(space.tileType) || !tileNames[space.tileType]) return;
+  if (space.spaceType === 'colony' && !['c01', 'c02'].includes(space.id)) return;
+  return space.id;
 }
 
 // The children stay in deal order for focus, including when measurements change.
