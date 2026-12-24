@@ -78,6 +78,7 @@ test('board search stays below its trigger and updates a persistent result count
   assert.ok(tools.contains(id('filters.done')));
   const query = id('filters.query');
   assert.ok(!tools.contains(query));
+  assert.ok(query.parentElement!.nextElementSibling === count);
   const position = native(count).style.position;
   const input = native(query) as ReturnType<typeof native> & {onChangeText: (value: string) => void};
   await act(() => input.onChangeText('x'));

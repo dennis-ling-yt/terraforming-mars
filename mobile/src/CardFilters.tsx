@@ -144,7 +144,6 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   return (
     <View style={s.wrap}>
       {icons ? <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View> : tools}
-      {board && count}
       {editing && <View style={s.row}>
         <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
@@ -154,6 +153,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
           <Text style={s.text}>Clear</Text>
         </Pressable>
       </View>}
+      {board && count}
       {(!!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions') &&
         <View style={s.row}>
           {filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t))}
