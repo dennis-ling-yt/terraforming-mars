@@ -2,7 +2,7 @@ import React from 'react';
 import {Image, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
-import {faceScale, fitName, headerSize, type ActionStatus} from './cardGuide';
+import {faceScale, fitName, headerSize, printedTags, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
 import {c, display, faceLayout as face, kinds, layout, plate, size, smallCard, type CardSize} from './design';
 import type {Card} from './game';
@@ -141,7 +141,7 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
 function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; info: Info; cost?: number; measurements: CardSize; inset: number}) {
   const req = info.face?.req;
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
-  const tags = info.type === 'event' && !info.tags.includes('event') ? [...info.tags, 'event'] : info.tags;
+  const tags = printedTags(info);
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
   return (
     <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset, paddingVertical: inset + face.rowGap / 2}]}>
