@@ -21,12 +21,13 @@ type Props = {
   eligible: boolean;
   actions: boolean;
   rival?: boolean;
+  totals?: React.ReactNode;
 };
 
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
 const label = (id: string) => tags[id]?.label ?? id;
 
-export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, rival}: Props) {
+export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, rival, totals}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
@@ -55,9 +56,9 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = result.preview(pending);
   const unit = hand && total === 1 ? 'project' : noun;
-  const count = <Text style={type.small} testID="filters.count" accessibilityLiveRegion="polite"
+  const count = <Text style={[type.small, board && !filtered && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
-    {hand && !filtered ? total : visible.length + ' of ' + total} {unit}
+    {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}
   </Text>;
   function close() {
     Keyboard.dismiss();
@@ -141,8 +142,9 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     </View>
   );
   return (
-    <View style={[s.wrap, board && s.board, board && (editing || filtered) && {width: '100%'}]}>
-      {icons ? <View style={s.row}>{(!board || filtered) && count}{tools}</View> : tools}
+    <View style={s.wrap}>
+      {icons ? <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View> : tools}
+      {board && count}
       {editing && <View style={s.row}>
         <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
@@ -227,7 +229,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
 
 const s = StyleSheet.create({
   wrap: {gap: layout.gap},
-  board: {marginLeft: 'auto', maxWidth: '100%'},
+  live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {minHeight: layout.tap, minWidth: layout.tap, borderRadius: layout.small,

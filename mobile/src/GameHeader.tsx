@@ -30,14 +30,16 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
 
   // Measure the groups without their gaps so a spacing change never feeds back into the next measurement.
   const room = viewport - 4 * paddingHorizontal - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
-  const gap = retry || !keys.every(key => widths[key]) ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
+  const measured = keys.every(key => widths[key]);
+  const gap = retry || !measured ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
   const pill = [s.line, {paddingHorizontal, gap}];
   const overflow = content > viewport + 1;
   const indicator = 14;
-  const page = viewport - layout.gap - indicator;
+  const fits = measured && widths.retry + keys.length * gap <= room;
+  const page = fits ? 0 : viewport - layout.gap - indicator;
 
   // If the two groups cannot fit together, reveal the whole pill on the next swipe.
-  const separate = widths.retry + gap + widths.globals > page;
+  const separate = page > 0 && widths.retry + gap + widths.globals > page;
   const remember = (key: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
     measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
