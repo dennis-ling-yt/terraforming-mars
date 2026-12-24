@@ -4,8 +4,8 @@ import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
 import type {Draft} from './decisions';
-import {CardRow} from './CardRow';
-import {openingConditions, offerWarnings, type CardAdvice} from './cardAdvice';
+import {CardRow, ProjectAdvice} from './CardRow';
+import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
@@ -13,8 +13,6 @@ import {Mosaic, type GridAnchor, type GridScroll} from './Mosaic';
 import {cardGrid, gridSize} from './presentation';
 import {largeCard, smallCard, layout, type} from './design';
 import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
-
-export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
@@ -54,7 +52,7 @@ function List(props: Props) {
     const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
     const codes = projects ? offerWarnings(view, card, advice) : card.warnings;
-    const row = {card, check: current && check, advice: current, stale: !advice, openingPrice: picker?.openingPrice,
+    const row = {card, check: current && check, advice: current, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
     return {card, info, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};

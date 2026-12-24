@@ -32,7 +32,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
-  const compact = board && width / fontScale < layout.compact;
+  const icons = mode !== 'picker';
   const [panel, setPanel] = useState<Panel>();
   const [pending, setPending] = useState<string[]>([]);
   const available = pending.filter(tag => choices.includes(tag));
@@ -68,18 +68,19 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     change({...defaults, order});
   }
   function menu(id: 'tags' | 'actions' | 'sort', text: string, name = text) {
-    const selected = id === 'tags' ? !!filters.tags.length : order !== 'type';
+    const selected = id === 'tags' ? !!filters.tags.length
+      : id === 'actions' ? group !== 'all' : order !== (hand ? 'type' : 'original');
     const disabled = id === 'tags' && !choices.length;
     return <Pressable ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
       accessibilityLabel={name} disabled={disabled}
-      accessibilityState={{expanded: panel === id, disabled, selected: hand ? selected : undefined}}
-      style={hand ? [s.icon, selected && s.selected] : [s.tool, s.grow, compact && s.compact]}
+      accessibilityState={{expanded: panel === id, disabled, selected: icons ? selected : undefined}}
+      style={icons ? [s.icon, selected && s.selected] : [s.tool, s.grow]}
       onPress={() => {
         Keyboard.dismiss();
         if (id === 'tags') setPending(filters.tags);
         setPanel(id);
       }}>
-      {hand ? <Ionicons name={id === 'tags' ? 'pricetags-outline' : 'swap-vertical-outline'}
+      {icons ? <Ionicons name={id === 'tags' ? 'pricetags-outline' : id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
         size={20} color={disabled ? c.muted : c.revision} /> : <>
         <Text style={s.text}>{text}</Text>
         <Ionicons name="chevron-down" size={13} color={c.muted} />
@@ -112,13 +113,13 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const tools = (
-    <View style={hand ? s.icons : s.row}>
+    <View style={icons ? s.icons : s.row}>
       {(hand || !!choices.length) && menu('tags', 'Tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
       {(hand || eligible || readyOn) && <Pressable testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
-        style={[hand ? s.icon : [s.tool, s.grow, compact && s.compact], readyOn && s.selected]}
+        style={[icons ? s.icon : [s.tool, s.grow], readyOn && s.selected]}
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
-        {hand ? <>
+        {icons ? <>
           <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
             color={unavailable ? c.muted : c.revision} />
           {eligible && <Text style={type.small}>{readyCount}</Text>}
@@ -131,10 +132,9 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
       {mode !== 'picker' && <>
         <Pressable ref={trigger.search} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
           accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
-          style={hand ? [s.icon, !!query.trim() && s.selected] : [s.tool, s.grow, compact && s.compact]}
+          style={[s.icon, !!query.trim() && s.selected]}
           onPress={editing ? close : edit}>
-          {hand ? <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
-            : <Text style={s.text}>{editing ? 'Done' : 'Search'}</Text>}
+          <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
         </Pressable>
         {menu('sort', order === 'original' ? 'Sort' : ordering[order], 'Sort ' + title + ' · ' + ordering[order])}
       </>}
@@ -142,7 +142,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   );
   return (
     <View style={s.wrap}>
-      {hand ? <View style={s.row}>{count}{tools}</View> : tools}
+      {icons ? <View style={s.row}>{count}{tools}</View> : tools}
       {editing && <View style={s.row}>
         <TextInput testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
@@ -169,10 +169,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
             <Text style={s.text}>Clear filters</Text>
           </Pressable>}
         </View>}
-      {!hand && <View style={[s.row, {justifyContent: 'space-between'}]}>
-        {count}
-        {mode !== 'picker' && <Text style={type.small}>{ordering[sort]}</Text>}
-      </View>}
+      {!icons && count}
       {explain > 0 && <Text style={type.small}>
         {explain === 1 ? 'One matching event shows' : explain + ' matching events show'} {label(filters.tags[0])}. Event tags don’t count toward your total.
       </Text>}
@@ -235,7 +232,6 @@ const s = StyleSheet.create({
   icon: {minHeight: layout.tap, minWidth: layout.tap, borderRadius: layout.small,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   grow: {flexGrow: 1, flexShrink: 1},
-  compact: {paddingHorizontal: 4, gap: 2},
   shrink: {flexShrink: 1},
   tool: {minHeight: layout.tap, minWidth: layout.tap, maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,
     backgroundColor: c.panel, borderRadius: layout.small, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},

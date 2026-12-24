@@ -8,14 +8,14 @@ import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSumma
 import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
-import {CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {BoardSummary, Seats, Waiting} from './Players';
-import {CardList, CardRows, ProjectAdvice, type BoardState, type HandFilters} from './CardList';
+import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import type {GridAnchor} from './Mosaic';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';

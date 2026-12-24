@@ -2,11 +2,11 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
-import {CardList, ProjectAdvice} from './CardList';
+import {CardList} from './CardList';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
@@ -187,7 +187,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}}>
             <Revision label={returnTo?.label ?? 'Back to projects'} full />
           </Pressable>}
-          {open && <CardDetails card={card} stale={!projects} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
+          {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
       {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
