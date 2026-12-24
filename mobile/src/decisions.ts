@@ -1,3 +1,4 @@
+import {directorPreview} from './director.ts';
 import {turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText} from './game.ts';
@@ -243,7 +244,8 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     // Board of Directors offers a single optional Prelude. An empty answer discards it.
     if (isDirectorOffer(prompt)) {
       if (view && draft.cards === undefined) return 'Choose an outcome';
-      return n ? 'Play for 12 M€ + 1 Director' : 'Discard Prelude';
+      if (!n) return 'Discard Prelude';
+      return view ? directorPreview(prompt, view).paidLabel : 'Play for 12 M€ + 1 Director';
     }
     if (n === 1 && prompt.selectBlueCardAction) return 'Use ' + draft.cards![0];
   }

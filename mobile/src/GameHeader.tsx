@@ -3,7 +3,8 @@ import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {c, display, layout, size} from './design';
 import type {PlayerView} from './game';
 import {BoardIcon} from './GameIcon';
-import {limits} from './turnGuide';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {limits, marsComplete} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory} from './Players';
@@ -12,6 +13,7 @@ type Props = {view: PlayerView; onBack: () => void; onMenu: () => void; busy: bo
 
 export function GameHeader({view, onBack, onMenu, busy}: Props) {
   const {game, thisPlayer: player} = view;
+  const complete = marsComplete(game);
   const vp = visiblePoints(view, player)?.total;
   return (
     <>
@@ -29,7 +31,7 @@ export function GameHeader({view, onBack, onMenu, busy}: Props) {
             {vp !== undefined && <Text testID="game.vp" accessibilityLabel={vp + ' victory points'}
               style={[s.value, {color: c.gold}]}>{vp} VP</Text>}
           </View>
-          <View style={s.line} testID="game.globals">
+          <View style={[s.line, complete && s.complete]} testID="game.globals">
             <View accessible accessibilityLabel={game.temperature + ' degrees Celsius'} style={s.pair}>
               <BoardIcon name="temperature" size={17} />
               <Text style={s.global}>{game.temperature}°C</Text>
@@ -38,9 +40,13 @@ export function GameHeader({view, onBack, onMenu, busy}: Props) {
               <BoardIcon name="oxygen" size={19} />
               <Text style={s.global}>{game.oxygenLevel}%</Text>
             </View>
-            <View accessible accessibilityLabel={game.oceans + ' of ' + limits.oceans + ' oceans'} style={s.pair}>
+            <View accessible accessibilityLiveRegion="polite"
+              accessibilityLabel={game.oceans + ' of ' + limits.oceans + ' oceans' + (complete ? ' · Mars terraformed' : '')} style={s.pair}>
               <BoardIcon name="oceans" size={19} />
               <Text style={s.global}>{game.oceans} / {limits.oceans}</Text>
+              {complete && <View style={s.check} testID="game.terraformed" accessible={false}>
+                <Ionicons name="checkmark-circle" color={c.mint} size={16} />
+              </View>}
             </View>
           </View>
         </View>
@@ -60,5 +66,7 @@ const s = StyleSheet.create({
   pair: {flexDirection: 'row', gap: 3, alignItems: 'center'},
   value: {...display, fontSize: size.body, color: c.white, fontVariant: ['tabular-nums']},
   global: {...display, fontSize: size.small, color: c.body, fontVariant: ['tabular-nums']},
+  complete: {backgroundColor: c.selected, borderRadius: layout.small},
+  check: {position: 'absolute', right: -17, width: 16, height: 16, alignSelf: 'center'},
   stock: {paddingHorizontal: layout.gap, paddingBottom: 4},
 });

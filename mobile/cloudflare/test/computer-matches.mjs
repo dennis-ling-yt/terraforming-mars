@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 const dir = await mkdtemp(join(tmpdir(), 'terraformars-matches-'));
 try {
   await bundle(dir, 'test/computer-game.mjs');
-  const {Game, Server, create, choices} = await import(join(dir, 'worker.mjs'));
+  const {Game, Server, create, choices, newStrategyVersion} = await import(join(dir, 'worker.mjs'));
+  const order = ['easy', 'normal', 'hard'];
+  const versions = Object.fromEntries(order.map(level => [level, newStrategyVersion(level)]));
+  console.log({versions});
   function match(saved, levels) {
     const game = Game.deserialize(structuredClone(saved));
     for (let moves = 0; moves < 1500; moves++) {
@@ -17,7 +20,7 @@ try {
       const i = game.players.findIndex(p => p.getWaitingFor() && !p.getWaitingFor().optional);
       assert.ok(i >= 0, 'No player to act');
       const p = game.players[i];
-      const [action] = choices(Server.getPlayerModel(p), levels[i]);
+      const [action] = choices(Server.getPlayerModel(p), levels[i], versions[levels[i]]);
       assert.ok(action, 'No choice for ' + p.getWaitingFor().type);
       p.process(action);
     }
@@ -40,7 +43,6 @@ try {
     console.log({strong, weak, pairs, games: pairs * 2, wins, ties, pairWins, meanVPLead: margin / (pairs * 2)});
   }
   // Rotate all three levels through every seat on each multiplayer deal.
-  const order = ['easy', 'normal', 'hard'];
   const stats = Object.fromEntries(order.map(level => [level, {vp: 0, rank: 0, games: 0}]));
   for (let i = 0; i < pairs; i++) {
     const {saved} = create(['West', 'East', 'South'], i % 2 === 0);

@@ -53,7 +53,7 @@ jobs:
         run: |
           sha256sum --check <<'HASHES'
           579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
-          723d293e4a1a907c15f3c69d385c60c1c9a913ef35b18be6b92c5128fdb7c125  .github/terraformars/ota-friends.mjs
+          bd78a0bad4d3bfca47dd17d28384b0abf8ab78b0f05bd599bebca270baa8d443  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
           4ed670a4bc088bbbe6a80537c2be36bf9ece65cc9b53f68fadbb9617558bca4d  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
@@ -115,7 +115,7 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {createHash} from 'node:crypto';
           const audience = process.env.AUDIENCE;
-          const match = /^terraformars:terraformars-ota:(promote|rollback):(terraformars-ios-[78]):(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
+          const match = /^terraformars:terraformars-ota:(promote|rollback):(terraformars-ios-[789]):(\d+):([a-f0-9]{64}):([a-f0-9]{40})$/.exec(audience);
           if (!match) throw Error('Invalid operation');
           const [,action,runtime,revision,digest,server] = match;
           let body;

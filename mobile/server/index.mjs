@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {createGame, getPlayer, submit, GameError} from '../src/game.ts';
 import {activityEntry} from './log.mjs';
-import {needsAction, nextAlert, quiet, payload} from './turns.mjs';
+import {needsAction, nextAlert, quiet, payload, seatOrder} from './turns.mjs';
 import {configuredAPNs, validDevice} from './apns.mjs';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -354,7 +354,7 @@ export function service({
           get('SELECT 1 FROM accounts WHERE name=?', n),
           'Ask @' + n + ' to create an account first.',
         );
-      const created = await createGame(engine, names, !!b.draft, b.showVP);
+      const created = await createGame(engine, seatOrder(names), !!b.draft, b.showVP);
       const id = randomUUID();
       db.exec('BEGIN');
       try {

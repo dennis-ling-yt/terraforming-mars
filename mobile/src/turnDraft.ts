@@ -1,8 +1,10 @@
+import type {Plan} from './moveFlow.ts';
+import type {CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
 import type {PlayerView} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
-export type TurnDraft = {step: number; draft: Draft; visited?: number[]};
+export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
 
 // A server can update legal choices in the same request. Opening prompts
 // already include every option and price in turnKey and may rotate IDs.

@@ -74,6 +74,14 @@ test('Build 8 uses its own pinned baseline, current revision and native fingerpr
   assert.equal(decide('auto',eight,info,ui,ui,[]),'native');
   assert.equal(decide('auto',plan,client,ui,ui,[]),'native');
   assert.throws(()=>decide('auto',{...eight,nativeBase:undefined},client,ui,ui,[]));
-  assert.throws(()=>decide('auto',{...eight,runtime:'terraformars-ios-9'},client,ui,ui,[]));
+  assert.throws(()=>decide('auto',{...eight,runtime:'terraformars-ios-10'},client,ui,ui,[]));
+  const nine={...eight,runtime:'terraformars-ios-9',nativeBase:'e'.repeat(40),fingerprint:'9'.repeat(64)};
+  const next={build:'9',runtimeVersion:nine.runtime,fingerprint:nine.fingerprint};
+  assert.equal(decide('auto',nine,client,ui,ui,[]),'native');
+  assert.equal(decide('auto',eight,next,ui,ui,[]),'native');
+  assert.equal(decide('auto',nine,next,ui,ui,[]),'build');
+  assert.equal(decide('auto',nine,next,ui,ui,['mobile/cloudflare/engine.mjs']),'server');
+  assert.equal(decide('publish',nine,next,['mobile/src/App.tsx'],ui,[]),'native');
+  assert.throws(()=>decide('auto',{...nine,nativeBase:undefined},next,ui,ui,[]));
   assert.equal(decide('auto',{...eight,paused:true},client,ui,ui,[]),'paused');
 });

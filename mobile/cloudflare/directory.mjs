@@ -1,4 +1,5 @@
 import {computerName, difficulties} from '../src/computers.ts';
+import {newStrategyVersion} from './computer.mjs';
 import {tableFailure} from './monitor.mjs';
 import {derive} from './passwords.mjs';
 import {DurableObject} from 'cloudflare:workers';
@@ -151,7 +152,9 @@ export class Directory extends DurableObject {
     const id = prior?.game ?? crypto.randomUUID();
     const players = names.map(n => ({name: n, profile: this.profile(n)}));
     // Only human names get accounts, directory memberships and invitations.
-    computers.forEach((computer, i) => players.push({name: computerName(i, computer), computer, strategyVersion: 1}));
+    computers.forEach((computer, i) => players.push({
+      name: computerName(i, computer), computer, strategyVersion: newStrategyVersion(computer),
+    }));
     // Reserve the server-generated ID before yielding. A retry after a crash
     // or a concurrent submission must initialize the very same object.
     if (request && !prior) this.sql.exec('INSERT INTO creations(host,request,payload,game) VALUES (?,?,?,?)',
@@ -278,7 +281,7 @@ export class Directory extends DurableObject {
         simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
       };
     }
-    check(['/join', '/mute', '/view', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
+    check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
     check(typeof body.id === 'string' && tables.some(row => row.game === body.id), 'Table unavailable.', 404);
     let result;
     try {

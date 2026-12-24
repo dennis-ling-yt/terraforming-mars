@@ -541,3 +541,5 @@ test('active card spend previews use exact actions and current stored quantities
     assert.equal(card.resourceCount, 3);
   }
 });
+
+require('./qa-card-values.cjs');

@@ -15,6 +15,7 @@ const cases = new Map([
   ['opening', ['First landing', 'openingComplete']],
   ['projects', [projectTable, 'projectsComplete']],
   ['recovery', [projectTable, 'recoveryComplete']],
+  ['shortfall', ['Director shortfall', 'shortfallComplete']],
   ['directors', [directorsTable, 'directorsComplete']],
   ['scoring', ['Last generation', 'scoringComplete']],
 ]);
@@ -65,11 +66,11 @@ async function handoff(id) {
   return state;
 }
 
-const routes = new Set(['/home', '/preferences', '/create', '/view', '/move', '/activity']);
+const routes = new Set(['/home', '/preferences', '/create', '/view', '/preview', '/move', '/activity']);
 if (recovery) routes.add('/login');
 let recoveryStep = 'playing';
 let offlineUntil = 0;
-let host, table, done = false;
+let host, table, guestJoined = false, done = false;
 const server = createServer(async (req, res) => {
   const reject = () => {res.writeHead(403); res.end();};
   try {
@@ -96,7 +97,9 @@ const server = createServer(async (req, res) => {
     } else if (!host || req.headers.authorization !== host) return reject();
     // Exercise both sides of a dropped reply. First lose an uncommitted
     // payment and one read. A second read must restore the original draft.
-    if (recovery && recoveryStep === 'playing' && path === '/move' && data.action?.response?.card === 'Asteroid') {
+    const staged = data.action?.type === 'staged';
+    const first = staged ? data.action.actions[0] : data.action;
+    if (recovery && recoveryStep === 'playing' && path === '/move' && first?.response?.card === 'Asteroid') {
       recoveryStep = 'interrupted';
       res.destroy();
       return;
@@ -122,8 +125,14 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/create' && (data.title !== title || data.draft || data.friends?.length !== 1 ||
         data.friends[0] !== 'luna')) return reject();
-    if (['/view', '/activity', '/move'].includes(path) && (!table || data.id !== table)) return reject();
-    if (path === '/move' && done) return reject();
+    if (['/view', '/activity', '/preview', '/move'].includes(path) && (!table || data.id !== table)) return reject();
+    if (['/move', '/preview'].includes(path) && done) return reject();
+    // Leave the invitation visible until the host opens the game. The native
+    // test checks the pending guest in the lobby before tapping Open.
+    if (path === '/view' && !guestJoined) {
+      await partner('/join', {id: table});
+      guestJoined = true;
+    }
     const result = await post(path, data, req.headers.authorization);
     const response = await result.json();
     if (path === '/home' && recoveryStep === 'offline' && result.status === 401) {
@@ -143,13 +152,12 @@ const server = createServer(async (req, res) => {
         host = 'Bearer ' + response.token;
         console.log('QA signup accepted.');
       }
-      if (path === '/create') {
-        table = response.id;
-        await partner('/join', {id:table});
-      }
-      if (path === '/move') {
+      if (path === '/create') table = response.id;
+      // A staged payment already includes its target. The first fresh
+      // view after sign-in must verify both without another phone move.
+      if (path === '/move' || (path === '/view' && recoveryStep === 'resumed' && !done)) {
         const state = await handoff(table);
-        if (recovery && state.revision === 7 && recoveryStep === 'restored') {
+        if (recovery && state.revision === (staged ? 8 : 7) && recoveryStep === 'restored') {
           // The Worker accepted the Asteroid payment. Close only this
           // response socket, leaving the app uncertain about the result.
           recoveryStep = 'lost';

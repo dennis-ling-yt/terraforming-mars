@@ -1,3 +1,6 @@
+// Signed channels have independent manifests. Preserve the original Build 7 route.
+const signedRuntimes = new Set(['terraformars-ios-8', 'terraformars-ios-9']);
+
 export async function download(request, env) {
   const headers = new Headers({'Cache-Control': 'private, no-store', 'expo-protocol-version': '1', 'expo-sfv-version': '0'});
   const empty = status => new Response(null, {status, headers});
@@ -9,7 +12,7 @@ export async function download(request, env) {
   if (!env.MARS_UPDATES || env.MARS_LOCAL || request.headers.get('expo-platform') !== 'ios' ||
       request.headers.get('expo-protocol-version') !== '1' || !/^terraformars-ios-[1-9]\d{0,9}$/.test(runtime) ||
       (env.MARS_UPDATE_USERS === '*' && runtime !== 'terraformars-ios-7' &&
-        !(runtime === 'terraformars-ios-8' && env.OTA_SIGNER)) ||
+        !(signedRuntimes.has(runtime) && env.OTA_SIGNER)) ||
       !/^(manifest|[a-f0-9]{64})$/.test(file)) return empty(404);
   try {
     if (!/^[a-f0-9]{64}$/.test(grant) || !await env.DIRECTORY.getByName('friends').canDownload(grant, env.MARS_UPDATE_USERS)) {
@@ -95,11 +98,11 @@ export async function releases(request, env) {
   if (url.pathname !== '/ios/releases' || url.search || request.headers.has('origin') ||
       env.MARS_LOCAL || !env.MARS_UPDATES || !env.MARS_UPDATE_USERS || !env.OTA_SIGNER) return empty(404);
   // Older workflows address Build 7 without a header. Never forward a caller
-  // supplied URL or let a Build 8 request fall back to the Build 7 ledger.
+  // supplied URL or let a newer request fall back to the Build 7 ledger.
   const runtime = request.headers.get('x-terraformars-runtime') ?? 'terraformars-ios-7';
-  if (!['terraformars-ios-7', 'terraformars-ios-8'].includes(runtime)) return empty(404);
+  if (runtime !== 'terraformars-ios-7' && !signedRuntimes.has(runtime)) return empty(404);
   const target = runtime === 'terraformars-ios-7' ? 'https://signer.internal/releases' :
-    'https://signer.internal/releases/terraformars-ios-8';
+    'https://signer.internal/releases/' + runtime;
   let init;
   if (request.method === 'POST') {
     const auth = request.headers.get('authorization') ?? '';

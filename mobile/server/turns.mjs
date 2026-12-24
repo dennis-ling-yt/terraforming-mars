@@ -1,3 +1,14 @@
+import {StrongRandom} from '../../src/common/utils/Random.ts';
+import {inplaceShuffle} from '../../src/server/utils/shuffle.ts';
+
+// Shuffle once before dealing. The lobby and creation retries use the original
+// invitation order, while the game keeps these seats across generations.
+export function seatOrder(invites, random = StrongRandom.newInstance()) {
+  const seats = [...invites];
+  inplaceShuffle(seats, random);
+  return seats;
+}
+
 // Track the uninterrupted period in which one player owes a response.
 // A follow-up payment within the same period does not need another alert.
 export function needsAction(view) {

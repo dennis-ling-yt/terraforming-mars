@@ -3,6 +3,7 @@ import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, Scro
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
+import {cardNotes} from './cardFacts';
 import {cardEffect, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
@@ -88,6 +89,7 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
   const context = extra ? <Text style={s.stock}>{extra}</Text> : null;
+  const notes = cardNotes(card);
   const label = [
     name,
     extra,
@@ -98,12 +100,14 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
     ...info.tags,
     !effect?.includes('VP') && pointsLabel(info.face?.vp),
     condition,
+    card.facts?.owner && 'Current board · ' + card.facts.owner,
+    ...notes.map(note => note.detail),
     quantity,
   ]
     .filter(Boolean)
     .join(', ');
   return {name, info, price, effect, kind, locked, unavailable, status, description, badge, amount,
-    condition, extra, context, label, quantity, rules, play, playIcon, hint};
+    condition, extra, context, label, quantity, rules, play, playIcon, hint, notes};
 }
 
 export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
@@ -163,7 +167,7 @@ export function CardRow(props: Props) {
   const {width: windowWidth} = useWindowDimensions();
   const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
     width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
-  const {name, info, price, effect, locked, unavailable, status, extra, label} = describe(props);
+  const {name, info, price, effect, locked, unavailable, status, extra, label, notes} = describe(props);
   const ready = check?.playable || props.actionStatus === 'Action ready';
 
   // In a picker only the chosen cards are filled, so they stand out from cards that are merely playable.
@@ -189,6 +193,12 @@ export function CardRow(props: Props) {
       >
         <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price} effect={effect} measurements={measurements} form={form}
           width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
+        {notes.map(({text, tone}, index) => (
+          <View key={index} style={[s.note, tone === 'result' && {backgroundColor: c.selected}]} testID="card.fact">
+            <Text style={[s.noteText, tone === 'result' && {color: c.mint},
+              tone === 'warning' && {color: c.blocker}, tone === 'positive' && {color: c.ready}]}>{text}</Text>
+          </View>
+        ))}
         {!onPress && !played && !!strip && <View style={[s.strip, filled && s.filled]}>{strip}</View>}
       </Pressable>
       {onPress && (
@@ -223,7 +233,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter);
   const {card, selected, warnings, limit, onPress} = props;
   const {name, info, price, kind, unavailable, effect, description, badge, amount, condition,
-    context, quantity, rules, play, playIcon, hint} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
+    context, quantity, rules, play, playIcon, hint, notes} = describe({...props, check: props.useAction ? undefined : props.check ?? card.playCheck});
   const priceLabel = amount && (
     <View style={s.meta}>
       <Text style={type.small}>{kind === 'corporation' ? 'Starting funds' : 'Play cost'}</Text>
@@ -264,11 +274,19 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
               {context}
               {hint}
               {!!info.tags.length && <Tags names={info.tags} />}
-              {!!condition && (
+              {(!!condition || notes.length > 0) && (
                 <View style={s.condition}>
-                  <Text style={[type.label, {color: c.warning}]}>Requirements</Text>
-                  <Text style={type.body}>{condition}</Text>
-                  {play?.details.map((text, i) => <Text key={i} style={type.small}>{text}</Text>)}
+                  {!!condition && <>
+                    <Text style={[type.label, {color: c.warning}]}>{card.facts?.owner ? 'Required at play' : 'Requirements'}</Text>
+                    <Text style={type.body}>{condition}</Text>
+                  </>}
+                  {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
+                  {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
+                  {notes.map(({detail, tone}, i) => (
+                    <Text key={i} style={[type.body, (tone === 'positive' || tone === 'result') && {color: c.mint},
+                      tone === 'warning' && {color: c.blocked}]}>{detail}</Text>
+                  ))}
+                  {!notes.length && play?.details.map((text, i) => <Text key={i} style={type.small}>{text}</Text>)}
                 </View>
               )}
               {rules && (
@@ -321,6 +339,8 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
 const s = StyleSheet.create({
   box: {borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.white,
     backgroundColor: c.metal, overflow: 'hidden'},
+  note: {paddingVertical: 4, paddingHorizontal: 6, backgroundColor: c.effect},
+  noteText: {...display, color: c.cardText, fontSize: size.small, textAlign: 'center'},
   main: {flexGrow: 1, justifyContent: 'space-between'},
   strip: {minHeight: layout.tap, borderTopWidth: 1, borderColor: c.cardLine, padding: 4,
     flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, alignItems: 'center', alignContent: 'center', justifyContent: 'center'},

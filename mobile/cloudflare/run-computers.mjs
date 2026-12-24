@@ -5,8 +5,9 @@ import {choices} from './computer.mjs';
 // Never reuse a game mutated by a rejection. A new prompt is always resolved
 // from the last accepted envelope, exactly like a human submission.
 function answer(state, index, view, seat) {
-  if (seat.strategyVersion !== 1) return;
-  for (const cmd of choices(view, seat.computer).slice(0, 32)) {
+  // A saved table keeps its original policy through upgrades and restarts.
+  if (seat.strategyVersion !== 1 && !(seat.computer === 'hard' && seat.strategyVersion === 2)) return;
+  for (const cmd of choices(view, seat.computer, seat.strategyVersion).slice(0, 32)) {
     try {
       return play(state, index, cmd);
     } catch (error) {

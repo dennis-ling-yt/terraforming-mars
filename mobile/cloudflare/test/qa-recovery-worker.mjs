@@ -5,12 +5,12 @@ import {deal, dealProjects, projectTable} from '../../tests/native/projects.mjs'
 export {Directory} from '../worker.mjs';
 
 export class Table extends Game {
+  // The scripted deal and moves refer to specific accounts by seat.
+  static seatOrder = players => players;
+
   async initialize(...args) {
     const result = await super.initialize(...args);
     if (result.status !== 200) return result;
-    // Simulate an interrupted RPC after the table exists but before the
-    // directory can publish its seats. A second initialize will return 409.
-    if (args[1] === 'Interrupted setup') return {status: 500, data: {message: 'Test interruption'}};
     const state = JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state);
     if (args[1] === projectTable) {
       dealProjects(state.saved);
@@ -35,6 +35,9 @@ export class Table extends Game {
       ]);
       this.sql.exec('UPDATE game SET state=? WHERE id=1', JSON.stringify(state));
     }
+    // Simulate an interrupted RPC after the table exists but before the
+    // directory can publish its seats. A second initialize will return 409.
+    if (args[1] === 'Interrupted setup') return {status: 500, data: {message: 'Test interruption'}};
     return result;
   }
 }

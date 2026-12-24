@@ -136,3 +136,28 @@ test('all simultaneous picks wait for batch capacity and computers ignore option
   }
   assert.fail('Did not reach drafting');
 });
+
+test('saved Hard and new Hard use their respective policies after a cold start', () => {
+  const roster = [{}, {computer: 'hard', strategyVersion: 1}, {computer: 'hard', strategyVersion: 2}];
+  const start = engine.create(['Human', 'West', 'East']);
+  const views = engine.computerViews(start, [1, 2]);
+  const actions = views.map((view, i) => engine.choices(view, 'hard', i + 1)[0]);
+  assert.deepEqual(actions[0], engine.choices(views[0], 'hard')[0]);
+  const deferred = engine.advance(start, roster, 1);
+  assert.equal(deferred.status, 'playing');
+  assert.equal(deferred.state.revision, 0);
+  const next = engine.advance(JSON.parse(JSON.stringify(deferred.state)), roster);
+  assert.equal(next.status, undefined);
+  assert.equal(next.state.revision, 2);
+  assert.equal(next.state.requestIds[0], start.requestIds[0]);
+  const after = engine.computerViews(next.state, [1, 2]);
+  for (const [i, action] of actions.entries()) {
+    assert.equal(next.state.saved.players[i+1].pickedCorporationCard, action.responses[0].cards[0]);
+    assert.deepEqual(after[i].preludeCardsInHand.map(c => c.name), action.responses[1].cards);
+    assert.deepEqual(after[i].cardsInHand.map(c => c.name), action.responses[2].cards);
+  }
+  assert.equal(engine.advance(structuredClone(next.state), roster).state.revision, 2);
+  const invalid = engine.advance(start, [{}, {}, {computer: 'easy', strategyVersion: 2}]);
+  assert.equal(invalid.status, 'paused');
+  assert.equal(invalid.state.revision, 0);
+});

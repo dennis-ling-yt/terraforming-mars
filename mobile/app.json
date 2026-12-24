@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.dennisling.marstable",
-      "buildNumber": "8",
+      "buildNumber": "9",
       "config": {"usesNonExemptEncryption": false}
     },
     "plugins": ["expo-secure-store", "expo-font", "expo-notifications"]

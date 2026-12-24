@@ -32,6 +32,7 @@ import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remembe
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import Play from './Play';
+import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
@@ -554,7 +555,8 @@ function PilotAlerts({
   );
 }
 
-function GameMenu({title, visible, busy, close, activity, refresh}: {
+function GameMenu({title, visible, busy, close, activity, refresh, browse}: {
+  browse?: (tab: number) => void;
   title: string;
   visible: boolean;
   busy: boolean;
@@ -604,6 +606,11 @@ function GameMenu({title, visible, busy, close, activity, refresh}: {
           >
             {title}
           </Text>
+          {browse && (['Mars', 'Players', 'Standard projects'] as const).map((label, i) => (
+            <Button key={label} testID={'opening.browse.' + i} soft label={label}
+              icon={(['planet-outline', 'people-outline', 'albums-outline'] as const)[i]}
+              disabled={busy} onPress={() => {close(); browse([1, 3, 4][i]);}} />
+          ))}
           <Button
             testID="game.activity" soft label="Game activity" icon="time-outline"
             disabled={busy} onPress={openActivity}
@@ -645,6 +652,7 @@ function AppContent() {
   const [notice, setNotice] = useState<{decision: string; message: string}>();
   const moveStatus = notice?.message;
   const [history, setHistory] = useState(false);
+  const browseOpening = useRef<((tab: number) => void) | undefined>(undefined);
   const [gameMenu, setGameMenu] = useState(false);
   function closeGameSheets() {
     setGameMenu(false);
@@ -1099,6 +1107,7 @@ function AppContent() {
             visible={gameMenu}
             title={game.title}
             busy={busy}
+            browse={view?.waitingFor?.type === 'initialCards' ? browseOpening.current : undefined}
             close={() => setGameMenu(false)}
             refresh={refresh}
             activity={() => setHistory(true)}
@@ -1137,7 +1146,15 @@ function AppContent() {
             attemptedAction={unconfirmed}
             onBack={back}
             onRefresh={refresh}
-            onMenu={() => {
+            onPreviewFailure={error => {
+              const recovery = previewRecovery(error instanceof RequestFailure ? error.status : undefined);
+              if (recovery === 'signin' && error instanceof RequestFailure) expired(error);
+              if (recovery === 'refresh') void refresh();
+              return recovery;
+            }}
+            onPreview={actions => api('/preview', {id: game.id, requestId: view.requestId, actions})}
+            onMenu={browse => {
+              browseOpening.current = browse;
               if (!active.current && !history) setGameMenu(true);
             }}
             onActivity={() => setHistory(true)}
