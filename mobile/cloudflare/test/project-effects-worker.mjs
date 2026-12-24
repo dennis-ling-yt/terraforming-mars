@@ -13,7 +13,7 @@ export class Table extends Game {
     deal(state.saved, 'Prelude', [['Donation', 'Power Generation'], ['Supply Drop', 'Biofuels']]);
     deal(state.saved, 'Project', [
       ['Media Archives', 'Mineral Deposit', 'Mine', 'Ice Asteroid'],
-      ['Release of Inert Gases', 'Import of Advanced GHG'],
+      ['Release of Inert Gases', 'Import of Advanced GHG', 'Giant Ice Asteroid'],
     ]);
     this.sql.exec('UPDATE game SET state=? WHERE id=1', JSON.stringify(state));
     return result;

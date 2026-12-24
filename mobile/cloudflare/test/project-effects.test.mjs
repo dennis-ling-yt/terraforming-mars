@@ -74,7 +74,8 @@ test('workerd pays gross Media Archives earnings across seats after the Teractor
     assert.deepEqual(card.facts.result, {
       when: 'play', unit: 'megacredits', production: false, amount: events, count: events, basis: 'events played',
     });
-    assert.doesNotMatch(JSON.stringify(await read(1)), /Media Archives|Ice Asteroid|"increases"/);
+    // The other seat can see Giant Ice Asteroid in its own deal.
+    assert.doesNotMatch(JSON.stringify(await read(1)), /Media Archives|(?<!Giant )Ice Asteroid|"increases"/);
     const activity = await api(1, 'activity', {id, generation: 1});
     assert.doesNotMatch(JSON.stringify(activity), /Media Archives|Ice Asteroid/);
     await play(0, name, card.calculatedCost);
