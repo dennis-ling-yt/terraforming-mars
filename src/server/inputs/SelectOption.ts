@@ -8,7 +8,6 @@ import {InputError} from './InputError';
 
 export class SelectOption extends BasePlayerInput<undefined> {
   private loss?: SelectOptionModel['loss'];
-  private goal?: SelectOptionModel['goal'];
   public warnings: ReadonlyArray<Warning> | undefined = undefined;
   constructor(
     title: string | Message,
@@ -25,10 +24,6 @@ export class SelectOption extends BasePlayerInput<undefined> {
     return this;
   }
 
-  public setGoal(action: 'Claim' | 'Fund', description: string, cost: number): this {
-    this.goal = {action, description, cost};
-    return this;
-  }
   public override toModel(): SelectOptionModel {
     return {
       title: this.title,
@@ -36,7 +31,6 @@ export class SelectOption extends BasePlayerInput<undefined> {
       type: 'option',
       warnings: this.warnings,
       ...(this.loss ? {loss: this.loss} : {}),
-      ...(this.goal ? {goal: this.goal} : {}),
     };
   }
   public process(response: InputResponse): PlayerInput | undefined {
