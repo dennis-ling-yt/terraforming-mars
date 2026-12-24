@@ -12,6 +12,6 @@ export function balances(player: PublicPlayer) {
   };
   return (Object.keys(rates) as (keyof Units)[]).map(key => {
     const rate = rates[key];
-    return {key, amount: player[key], production: (rate >= 0 ? '+' : '') + rate};
+    return {key, amount: player[key], production: Number.isFinite(rate) ? (rate >= 0 ? '+' : '') + rate : undefined};
   });
 }

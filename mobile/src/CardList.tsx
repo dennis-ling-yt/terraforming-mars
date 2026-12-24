@@ -9,16 +9,18 @@ import {openingConditions, projectWarnings, type CardAdvice} from './cardAdvice'
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {Mosaic, type GridScroll} from './Mosaic';
+import {Mosaic, type GridAnchor, type GridScroll} from './Mosaic';
 import {cardGrid, gridSize} from './presentation';
 import {largeCard, smallCard, layout, type} from './design';
-import type {Card, PlayerView, Prompt} from './game';
+import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
 
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
 
+export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]} & (
-  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters; scroll?: GridScroll}
+  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters; scroll?: GridScroll;
+    player?: PublicPlayer; boardState?: BoardState}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode}
 );
@@ -31,17 +33,23 @@ export function CardList(props: Props) {
 
 function List(props: Props) {
   const {view, cards, mode} = props;
+  const board = props.mode === 'played' ? props.player ?? view.thisPlayer : undefined;
+  const rival = !!board && board.color !== view.color;
   const picker = props.mode === 'picker' ? props : undefined;
   const prompt = picker?.prompt;
   const max = prompt?.max ?? 1;
   const projects = mode === 'hand' || isProjectPicker(prompt);
   const advice = React.useContext(ProjectAdvice);
-  const [local, setLocal] = useState(mode === 'hand' ? handDefaults : defaults);
+  const boardState = props.mode === 'played' ? props.boardState : undefined;
+  const [local, setLocal] = useState(boardState?.filters ?? (mode === 'hand' ? handDefaults : defaults));
+  React.useLayoutEffect(() => {
+    if (boardState) boardState.filters = local;
+  }, [boardState, local]);
   const {filters, change} = props.mode === 'hand' && props.hand ? props.hand : {filters: local, change: setLocal};
   const items = cards.map(card => {
     const info = cardInfo(card.name);
     const check = projects ? projectCheck(view, card.name) : undefined;
-    const status = info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
+    const status = !rival && info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
       ? actionStatus(view, card.name) : undefined;
     const ready = mode === 'played' ? status === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
@@ -51,7 +59,7 @@ function List(props: Props) {
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
     return {card, info, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
   });
-  const actions = mode === 'played' && items.some(item => item.info.hasAction);
+  const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view) : projects && items.length > 0 && items.every(item => item.check);
   const choices = [...new Set(items.flatMap(item => item.info.tags))].sort();
   if (local.tags.some(tag => !choices.includes(tag))) {
@@ -63,7 +71,7 @@ function List(props: Props) {
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
   const outside = picker ? items.filter(item => picker.selected.includes(item.card.name) && !rows.includes(item)) : [];
   function shortcut(name: string) {
-    if (props.mode === 'picker' || !props.onChoose) return;
+    if (rival || props.mode === 'picker' || !props.onChoose) return;
     const choice = cardRoute(view, props.mode, name, props.draft);
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
@@ -73,7 +81,7 @@ function List(props: Props) {
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
       {(mode !== 'picker' || projects && (eligible || !!choices.length || result.filtered)) &&
-        <CardFilters {...{mode, filters, change, result, eligible, actions, choices}} total={cards.length} />}
+        <CardFilters {...{mode, filters, change, result, eligible, actions, choices, rival}} total={cards.length} />}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({
@@ -81,8 +89,8 @@ function List(props: Props) {
           onPress: () => picker?.onChange(nextCards(picker.selected, card, max)),
         }))} payment={picker?.payment} />
       </>}
-      {mode === 'played' ? (
-        <Tableau player={view.thisPlayer} cards={rows} grouped={false} own
+      {mode === 'played' && board ? (
+        <Tableau memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}

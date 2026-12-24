@@ -1,94 +1,114 @@
-import React from 'react';
+import React, {useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
-import {c, display, layout, size} from './design';
-import type {PlayerView} from './game';
-import {BoardIcon} from './GameIcon';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {c, display, layout, size} from './design';
+import type {PlayerView, PublicPlayer} from './game';
+import {BoardIcon} from './GameIcon';
 import {limits, marsComplete} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory} from './Players';
 import {Glass} from './Glass';
 
-type Props = {title: string; view: PlayerView; onBack: () => void; onActivity: () => void; retry?: () => void; busy: boolean};
+type Props = {
+  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean;
+};
 
-export function GameHeader({title, view, onBack, onActivity, retry, busy}: Props) {
-  const {game, thisPlayer: player} = view;
-  const {width, fontScale} = useWindowDimensions();
+export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
+  const {game, thisPlayer} = view;
+  const {width, height, fontScale} = useWindowDimensions();
+  const row = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [widths, measure] = useState<Record<string, number>>({});
+  const [content, setContent] = useState(0);
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap - (busy ? 24 : 0);
+  const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
-  const tight = width / fontScale < 330 || (!!retry && compact);
-  const [overflow,setOverflow] = React.useState(false);
-  const viewport = Math.min(width,layout.maxWidth) - 2 * layout.tap - 12;
-  const vp = visiblePoints(view, player)?.total;
-  const identity = <>
-    <Text testID="game.phase" accessibilityLabel={title + ', Generation ' + game.generation} style={s.value}>
-      {compact ? 'G' : 'Gen '}{game.generation}
-    </Text>
-    <View style={[s.line,tight && s.tight]}>
-      <View testID="game.tr" accessible accessibilityLabel={'Terraform rating ' + player.terraformRating} style={s.pair}>
-        <BoardIcon name="tr" size={tight ? 13 : 16} />
-        <Text style={s.value}>{player.terraformRating}{!compact && " TR"}</Text>
+  const tight = width / fontScale < 330 || (compact && game.generation >= 10) || !!retry;
+  const paddingHorizontal = tight ? 6 : compact ? 8 : 10;
+  const keys = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+  if (vp !== undefined) keys.push('vp');
+
+  // Measure the groups without their gaps so a spacing change never feeds back into the next measurement.
+  const room = viewport - 4 * paddingHorizontal - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
+  const gap = retry || !keys.every(key => widths[key]) ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
+  const pill = [s.line, {paddingHorizontal, gap}];
+  const overflow = content > viewport + 1;
+  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
+    const node = row.current;
+    const inner = node?.getInnerViewRef?.();
+    if (!node || !inner || typeof event.currentTarget === 'number') return;
+    event.currentTarget.measureLayout(inner, (x, _, w) => {
+      node.scrollTo({x: Math.max(0, x - (viewport - w) / 2), animated: false});
+    });
+  };
+  function stat(key: string, value: string, label: string, icon?: string, complete?: boolean) {
+    return (
+      <View testID={'game.' + key} accessible focusable tabIndex={0} onFocus={focus}
+        accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
+        onLayout={event => {
+          const width = event.nativeEvent.layout.width;
+          measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
+        }}>
+        {icon && <BoardIcon name={icon} size={tight ? 12 : 15} />}
+        <Text style={[s.value, key === 'vp' && {color: c.gold}]}>{value}</Text>
+        {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
       </View>
-      {vp !== undefined && <Text testID="game.vp" accessibilityLabel={vp + ' victory points'}
-        style={[s.value, {color: c.gold}]}>{vp} VP</Text>}
+    );
+  }
+  function track(key: keyof typeof limits, suffix: string, unit: string) {
+    const value = game[key];
+    const icon = key === 'oxygenLevel' ? 'oxygen' : key;
+    if (!Number.isFinite(value)) return stat(icon, '?', icon + ' unavailable', icon);
+    return stat(icon, value + suffix, value + unit, icon, value >= limits[key]);
+  }
+  const tr = thisPlayer.terraformRating;
+  const identity = <>
+    {stat('phase', (compact ? 'G' : 'Gen ') + game.generation, title + ', Generation ' + game.generation)}
+    <View style={pill}>
+      {stat('tr', tr + (compact ? '' : ' TR'), 'Your terraform rating ' + tr, 'tr')}
+      {vp !== undefined && stat('vp', vp + ' VP', 'Your score, ' + vp + ' victory points')}
     </View>
   </>;
-  const complete = marsComplete(game);
   return (
     <>
       <View style={s.toolbar}>
         <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />
-        <ScrollView horizontal key={retry ? 'delayed' : 'stats'} style={{flex:1}}
-          onContentSizeChange={w => setOverflow(w > viewport + 1)}
-          contentContainerStyle={s.stats}>
-          <View style={[s.stats,tight && {gap:2}, !!retry && viewport < 480 && {minWidth:viewport - 16}]}>
+        <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
+          style={{flex: 1}} onContentSizeChange={setContent} contentContainerStyle={[s.stats, {gap}]}>
           {retry && <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-              style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:4}}>
-            {!compact && <Ionicons name="cloud-offline-outline" size={16} color={c.warning}/>}
+            style={s.retry}>
             <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
             <Ionicons name="refresh" size={17} color={c.warning}/>
           </Pressable>}
           {!retry && identity}
-          <View style={[s.line,tight && s.tight, complete && s.complete]} testID="game.globals">
-            <View accessible accessibilityLabel={game.temperature + ' degrees Celsius'} style={s.pair}>
-              <BoardIcon name="temperature" size={tight ? 12 : 15} />
-              <Text style={s.value}>{game.temperature}°</Text>
-            </View>
-            <View accessible accessibilityLabel={game.oxygenLevel + ' percent oxygen'} style={s.pair}>
-              <BoardIcon name="oxygen" size={tight ? 12 : 15} />
-              <Text style={s.value}>{game.oxygenLevel}%</Text>
-            </View>
-            <View accessible accessibilityLiveRegion="polite"
-              accessibilityLabel={game.oceans + ' of ' + limits.oceans + ' oceans' + (complete ? ' · Mars terraformed' : '')} style={s.pair}>
-              <BoardIcon name="oceans" size={tight ? 12 : 15} />
-              <Text style={s.value}>{game.oceans}/{limits.oceans}</Text>
-              {complete && <View style={s.check} testID="game.terraformed" accessible={false}>
-                <Ionicons name="checkmark-circle" color={c.mint} size={16} />
-              </View>}
-            </View>
-          </View>
+          <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals">
+            {track('temperature', '°', ' degrees Celsius')}
+            {track('oxygenLevel', '%', ' percent oxygen')}
+            {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}
           </View>
           {!!retry && identity}
         </ScrollView>
-        {overflow && <Ionicons name="swap-horizontal" color={c.muted} size={14} accessible={false}/>}
-        {busy ? <ActivityIndicator color={c.hot} style={s.busy} accessibilityLabel="Updating game" />
-          : <Tool label="Game activity" icon="time-outline" onPress={onActivity} />}
+        {overflow && <View testID="game.overflow" accessible={false}>
+          <Ionicons name="swap-horizontal" color={c.muted} size={14} />
+        </View>}
+        {busy && <ActivityIndicator color={c.hot} size="small" accessibilityLabel="Updating game" />}
       </View>
-      <Glass testID="game.stock" style={s.stock}><Inventory player={player} rates /></Glass>
+      <Glass testID="game.stock" style={s.stock}>
+        <ScrollView key={player.color} scrollsToTop={false} style={{maxHeight: height * 0.32}}>
+          <Inventory player={player} rival={player.color !== view.color} />
+        </ScrollView>
+      </Glass>
     </>
   );
 }
 
 const s = StyleSheet.create({
-  toolbar: {paddingHorizontal: 4, paddingVertical: 4, flexDirection:'row', alignItems:'center', gap:2},
-  stats: {flexGrow:1, flexDirection:'row', justifyContent:'space-evenly', alignItems:'center', gap:4},
-  busy: {width:44,height:44},
-  line: {flexDirection:'row', alignItems:'center', gap:5, backgroundColor:c.raised,
-    paddingHorizontal:8, paddingVertical:6, borderRadius:18},
-  tight: {gap:2,paddingHorizontal:6},
-  pair: {flexDirection:'row',gap:2,alignItems:'center'},
-  value: {...display,fontSize:size.small,fontVariant:['tabular-nums']},
-  complete: {backgroundColor:c.selected},
-  check: {width:16,height:16},
-  stock: {marginHorizontal:10, marginVertical:4, paddingVertical:6},
+  toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
+  stats: {flexDirection: 'row', alignItems: 'center'},
+  retry: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', gap: 4},
+  line: {flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, paddingVertical: 6, borderRadius: 18},
+  pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
+  value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
+  complete: {backgroundColor: c.selected},
+  stock: {marginHorizontal: layout.gutter, marginVertical: 6, paddingVertical: 6},
 });
