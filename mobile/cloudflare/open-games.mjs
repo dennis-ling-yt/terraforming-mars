@@ -53,7 +53,7 @@ export function pendingGames(sql, name) {
 }
 
 // There is no await between checking a seat and freezing the final roster.
-export function updateRoster(sql, name, path, id, digest) {
+export function updateRoster(sql, name, path, id, digest, expectedExpires) {
   const claim = path === '/claim';
   const prior =
     claim &&
@@ -106,7 +106,12 @@ export function updateRoster(sql, name, path, id, digest) {
     if (path === '/cancel-open') sql.exec("UPDATE open_games SET state='cancelled',digest=NULL WHERE game=?", id);
     if (path === '/revoke') sql.exec('UPDATE open_games SET digest=NULL,expires=NULL WHERE game=?', id);
     if (path === '/link') {
-      result.expires = Date.now() + 86400000;
+      const now = Date.now();
+      check(expectedExpires === undefined ? row.expires <= now : row.expires === expectedExpires,
+        'The link changed. Check open seats before sharing.', 409);
+
+      // A replacement must differ even if both requests arrive in the same millisecond.
+      result.expires = Math.max(now + 86400000, (row.expires ?? 0) + 1);
       sql.exec('UPDATE open_games SET digest=?,expires=? WHERE game=?', digest, result.expires, id);
     }
   }

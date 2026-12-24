@@ -150,13 +150,14 @@ export class Directory extends DurableObject {
     // Retain the original shape for a retry sent by a previous client.
     const payload = JSON.stringify(linked ? {title, names, computers, open, draft, showVP} : computers.length ? [title, names, draft, showVP, computers] :
       showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
-    const prior = request && this.sql.exec('SELECT * FROM creations WHERE host=? AND request=?',
+    const prior = request && this.sql.exec('SELECT c.*,o.state FROM creations c LEFT JOIN open_games o USING(game) WHERE c.host=? AND request=?',
       name, request).toArray()[0];
     check(!prior || prior.payload === payload, 'This request belongs to a different game.', 409);
     const automatic = Number(body.automatic === true);
     if (prior) {
       const mode = this.sql.exec('SELECT automatic FROM game_options WHERE game=?', prior.game).toArray()[0];
       check(!mode || mode.automatic === automatic, 'This request belongs to a different game.', 409);
+      if (prior.state === 'cancelled') return {state: 'cancelled'};
       if (prior.published || linked) return {id: prior.game};
     }
     const id = prior?.game ?? crypto.randomUUID();
@@ -270,7 +271,7 @@ export class Directory extends DurableObject {
       const hash = link || path === '/claim' ? await digest(link ?? body.link) : undefined;
       check(activeSession(this.sql, key), 'Sign in again to continue.', 401);
       const {id, members, expires, deal} = this.ctx.storage.transactionSync(() =>
-        updateRoster(this.sql, name, path, body.id, hash));
+        updateRoster(this.sql, name, path, body.id, hash, body.expectedExpires));
       this.notify(id, members);
       if (deal) return this.publish(id, deal, true);
       return {id, link, expires};

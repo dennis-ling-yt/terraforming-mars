@@ -117,7 +117,7 @@ export function Lobby({
               const details = (
                 <View style={{flex: 1, gap: 4}}>
                   <Text style={s.head}>{labelForGame}</Text>
-                  {labelForGame !== g.title && <Text style={s.muted}>{localDate(g.createdAt!, true)}</Text>}
+                  {labelForGame !== g.title && <Text style={s.muted}>{localDate(g.createdAt!, true)} · {g.title}</Text>}
                   {!!info && <Text style={s.muted}>{info}</Text>}
                   {!!roster && labelForGame === g.title && <Text style={s.muted}>{roster}</Text>}
                 </View>
@@ -153,7 +153,7 @@ export function Lobby({
                       <Text style={[s.muted, {color: c.mint}]}>
                         Waiting for {pending.join(', ')} to accept.
                       </Text>
-                      <CopyButton label="Copy invite message" context={title} value={g.automatic ? 'In Terraformars, open My games and accept the invitation from '+g.host+'.' : invitation(g.title,true)} />
+                      <CopyButton label="Copy invite message" context={title} value={invitation(g.title, true)} />
                     </View>
                   )}
                 </View>
