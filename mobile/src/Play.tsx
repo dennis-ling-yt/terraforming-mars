@@ -110,7 +110,7 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
         onScroll={e => {state.anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
-          scroll={{ref, anchor: state.anchor}} onChoose={own ? onChoose : undefined} boardState={state} />
+          scroll={{ref, anchor: state.anchor, clearance}} onChoose={own ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
       </ScrollView>
     </Layer>
@@ -155,7 +155,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
             ref={ref} onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
             contentContainerStyle={[s.browse, {paddingBottom: props.clearance}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <Cards cards={view.preludeCardsInHand} title="Preludes" />
-            <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor}} draft={draft} onChoose={onChoose} />
+            <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor, clearance: props.clearance}} draft={draft} onChoose={onChoose} />
             <Cards cards={view.draftedCards} title="Drafted" />
             {!hand && (opening ? <>
               <Text style={s.heading}>No cards yet</Text>

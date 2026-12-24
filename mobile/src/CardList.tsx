@@ -78,6 +78,7 @@ function List(props: Props) {
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
+    scroll={props.mode === 'picker' ? undefined : props.scroll}
     {...{mode, filters, change, result, actions, choices, rival, totals}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
