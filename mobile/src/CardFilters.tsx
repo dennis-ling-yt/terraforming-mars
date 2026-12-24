@@ -63,7 +63,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     const inner = node?.getInnerViewRef?.();
     if (!inner || !node || !anchor || !clearance || !input?.isFocused()) return;
 
-    // Native keyboard avoidance stops at the keyboard, underneath the floating tabs.
+    // Native avoidance reveals the field but can leave its matches behind the keyboard.
     input.measureLayout(inner, (_, y, _width, height) => {
       node.measure((_x, _y, _w, viewport) => {
         if (field.current !== input || !input.isFocused() || ref.current !== node) return;
@@ -75,8 +75,10 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
           return;
         }
         const countHeight = board ? layout.gap + type.small.lineHeight * fontScale : 0;
-        const target = Math.max(0, Math.min(y, y + countHeight + overlap));
-        if (target > anchor.offset || y < anchor.offset) node.scrollTo({y: target, animated: false});
+        // Keep enough of the first row visible to read a two-line card title.
+        if (y < anchor.offset || y + countHeight + 2 * layout.tap + overlap > anchor.offset) {
+          node.scrollTo({y: Math.max(0, y), animated: false});
+        }
       });
     });
   }, [ref, anchor, clearance, noticeHeight, board, fontScale]);

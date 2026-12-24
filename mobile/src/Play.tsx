@@ -620,6 +620,18 @@ export default function Play(props: Props) {
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(browsing?.tab ?? 0);
+  const [typing, setTyping] = useState(false);
+  React.useEffect(() => {
+    if (tab !== 2) return;
+    const show = Keyboard.addListener?.('keyboardWillShow', () => setTyping(true));
+    const hide = Keyboard.addListener?.('keyboardWillHide', () => setTyping(false));
+    return () => {
+      show?.remove();
+      hide?.remove();
+      setTyping(false);
+    };
+  }, [tab]);
+  const searching = tab === 2 && typing;
   const [newTurn, setNewTurn] = useState(tab !== 0 && !!view.waitingFor);
   React.useEffect(() => {
     if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');
@@ -637,7 +649,7 @@ export default function Play(props: Props) {
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
-  const clearance = bottom + barHeight + 12;
+  const clearance = searching ? layout.gap : bottom + barHeight + 12;
   const [noticeHeight, setNoticeHeight] = useState(0);
   const listInset = clearance + (props.notice ? noticeHeight : 0);
   React.useLayoutEffect(() => props.onClearance?.(clearance), [props.onClearance, clearance]);
@@ -792,7 +804,8 @@ export default function Play(props: Props) {
           </Layer>
         ))}</ProjectAdvice>
       </View>
-      <Glass clear testID="game.tabs" style={[s.tabs, {bottom}]} onLayout={event => setBarHeight(event.nativeEvent.layout.height)}>
+      <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
+        style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => setBarHeight(event.nativeEvent.layout.height)}>
         {tabs.map(([name, icon], i) => {
           const selected = tab === i;
           const disabled = i === 3 && props.busy;

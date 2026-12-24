@@ -20,6 +20,12 @@ function Triangle() {
 
 export function Consequence({result}: {result: Result}) {
   const warning = result.kind === 'warning';
+  if (result.payout) return (
+    <View style={[s.explanation, {flexWrap: 'wrap', justifyContent: 'space-between'}]}>
+      <Text style={type.small}>{result.payout[0]} </Text>
+      <Text style={[type.strong, {color: c.mint, marginLeft: 'auto', textAlign: 'right'}]}>{result.payout[1]}</Text>
+    </View>
+  );
   return (
     <View style={s.explanation} accessible accessibilityLabel={(warning ? 'Warning. ' : '') + (result.speech ?? result.detail)}>
       {warning && <Triangle />}

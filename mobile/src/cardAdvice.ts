@@ -8,8 +8,9 @@ type Unit = keyof Units;
 type Target = NonNullable<CardFacts['targets']>;
 type Increase = NonNullable<Card['increases']>[number];
 type Condition = NonNullable<CardFacts['requirements']>[number];
-export type CardHint = {text: string; icons: string[]; production?: boolean; detail: string; speech?: string};
-type Consequence = CardHint & {kind: 'warning' | 'gain' | 'neutral'};
+export type CardHint = {text: string; icons: string[]; production?: boolean; detail: string; speech?: string;
+  missing?: string; funds?: [string, string]};
+type Consequence = CardHint & {kind: 'warning' | 'gain' | 'neutral'; payout?: [string, string]};
 export type CardAdvice = {
   playable: boolean;
   label: string;
@@ -126,8 +127,9 @@ function gain(hand: Card, choice: Card): Consequence | undefined {
   const icons = ['megacredits'];
   if (amount === 0) return {kind: 'warning', text: 'Gain 0', icons,
     detail: 'No events played. This card pays 0 M€.', speech: 'No events have been played. You gain zero megacredits.'};
-  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: amount === 1 ?
-    'One event has been played. You gain 1 megacredit.' : amount + ' events have been played. You gain ' + amount + ' megacredits.'};
+  const events = amount === 1 ? 'One event has been played.' : amount + ' events have been played.';
+  const gain = 'You gain ' + amount + (amount === 1 ? ' megacredit.' : ' megacredits.');
+  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: events + ' ' + gain, payout: [events, gain]};
 }
 
 // Older offers can still carry a matching full-track safeguard without a count.
@@ -171,6 +173,7 @@ function resourceHint(unit: Unit, current: number, count: number, production: bo
   const spoken = credits && current < 0 ? 'minus ' + ['zero', 'one', 'two', 'three', 'four', 'five'][-current] : current;
   const minimum = count - (credits ? 5 : 0);
   return {text: (credits && current > 0 ? '+' : '') + text, icons: [unit], production,
+    missing: credits ? undefined : (minimum - current) + ' production',
     detail: 'Current ' + name + ' production ' + text + '. At least ' + signed(minimum) + ' needed.',
     speech: 'Current ' + name + ' production ' + spoken + '. At least ' + signed(minimum) + ' needed.'};
 }
@@ -196,7 +199,8 @@ function requirement(req: Condition): CardHint | undefined {
     const tag = kind.slice(0, -4);
     if (!Object.hasOwn(tags, tag)) return;
     const label = tag === 'jovian' || tag === 'earth' ? tags[tag].label : tag;
-    return {text, icons: ['tag-' + tag], detail: count + label + (target === 1 ? ' tag.' : ' tags.')};
+    const missing = max ? undefined : (target - current) + (target - current === 1 ? ' tag' : ' tags');
+    return {text, icons: ['tag-' + tag], missing, detail: count + label + (target === 1 ? ' tag.' : ' tags.')};
   }
   if (kind.endsWith(' production')) {
     const unit = kind.slice(0, -11);
@@ -261,13 +265,13 @@ function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check:
   const cost = hand.calculatedCost;
   if (shortfall && Number.isSafeInteger(shortfall) && shortfall > 0 && (cost === undefined || shortfall <= cost)) {
     const speech = shortfall + ' more ' + (shortfall === 1 ? 'megacredit' : 'megacredits') + ' needed.';
-    let detail = speech;
+    let funds: CardHint['funds'];
     if (cost !== undefined) {
       const usable = cost - shortfall;
       const label = view.thisPlayer.megacredits === usable ? 'available' : 'Usable for this card';
-      detail = 'Cost ' + cost + ' M€, ' + label + ' ' + usable + ' M€, still needed ' + shortfall + ' M€.';
+      funds = ['Cost ' + cost + ' M€, ' + label + ' ' + usable + ' M€,', 'still needed ' + shortfall + ' M€.'];
     }
-    result.push({text: '−' + shortfall, icons: ['megacredits'], detail, speech});
+    result.push({text: '−' + shortfall, icons: ['megacredits'], funds, detail: funds?.join(' ') ?? speech, speech});
   }
   return result;
 }

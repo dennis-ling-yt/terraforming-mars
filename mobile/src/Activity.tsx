@@ -106,7 +106,8 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
         {(!i || day !== localDate(turns[i - 1].latest.timestamp)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
         <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
           {fold && <Pressable testID="history.expand" accessible={false} onPress={toggle} style={StyleSheet.absoluteFill} />}
-          <View pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: 8}}>
+          <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: 8,
+            alignItems: !stacked && !fold && !latest.private ? 'center' : 'stretch'}}>
             <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {width: 62 * fontScale}]}>
               {time.format(latest.timestamp)}
             </Text>

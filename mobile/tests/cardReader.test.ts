@@ -447,3 +447,44 @@ test('a narrow selected warning keeps the lens and line still with a readable bo
   await render(h(CardHintLine, {width: 110, selected: true, picker: true}));
   assert.ok(native(id('card.picker').firstElementChild!).style.width >= 60);
 });
+
+test('the reader gives amounts a separate aligned column and leads visually with the current price', async t => {
+  const card = {name: 'AI Central', calculatedCost: 18,
+    savings: [{name: 'Earth Catapult', amount: 2}, {name: 'Research Outpost', amount: 1}],
+    rebates: [{name: 'CrediCor', amount: 4}]};
+  const {id} = await draw(t, h(CardDetails, {card, onClose() {}}));
+  assert.equal(native(id('reader.prices').parentElement!).style.flexDirection, 'column-reverse');
+  assert.equal(native(id('reader.prices').lastElementChild!).style.marginLeft, 'auto');
+  const refund = id('reader.rebates').firstElementChild!;
+  assert.equal(native(refund).style.justifyContent, 'space-between');
+  assert.match(refund.lastElementChild!.textContent!, /4 M€/);
+});
+
+test('search gives the keyboard the space normally occupied by the floating tabs', async t => {
+  const {Keyboard} = await import('react-native');
+  const prior = Keyboard.addListener;
+  t.after(() => {Keyboard.addListener = prior;});
+  const listeners = new Map<string, () => void>();
+  Object.assign(Keyboard, {addListener(event: string, fn: () => void) {
+    listeners.set(event, fn);
+    return {remove() {listeners.delete(event);}};
+  }});
+  const {id, tap} = await draw(t, play(offer(3).view));
+  await tap('tab.2');
+  await act(() => listeners.get('keyboardWillShow')?.());
+  assert.equal(native(id('game.tabs')).style.opacity, 0);
+  await act(() => listeners.get('keyboardWillHide')?.());
+  assert.notEqual(native(id('game.tabs')).style.opacity, 0);
+});
+
+test('the reader separates missing tag counts from available and needed credits', async t => {
+  const {view} = offer(0, {name: 'Beam From A Thorium Asteroid', calculatedCost: 32, facts: {}, savings: [],
+    playCheck: {playable: false, shortfall: 26, requirements: [
+      {kind: 'jovian tag', current: 0, target: 1, satisfied: false, max: false},
+    ]}});
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('details.Beam From A Thorium Asteroid');
+  assert.match(id('reader.needed').textContent!, /1 tag/);
+  assert.match(id('reader.funds').lastElementChild!.textContent!, /still needed 26 M€/);
+});

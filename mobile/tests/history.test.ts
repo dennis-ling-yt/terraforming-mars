@@ -343,3 +343,11 @@ test('History preserves the placement announcement across a new decision and cle
   assert.doesNotMatch(text(), /Clear highlight/);
   assert.ok(!state(id('map.34'))?.selected);
 });
+
+test('single public History entries center the time against the full card link', async t => {
+  log(t, [played('Helion')]);
+  const {tap, get} = await draw(t, play(game()));
+  await tap('tab.3');
+  const row = get('[aria-label^="Helion"]').closest('[data-id="history.entry"]')!;
+  assert.equal(native(row).style.alignItems, 'center');
+});
