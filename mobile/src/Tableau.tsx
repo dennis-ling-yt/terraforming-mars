@@ -19,16 +19,21 @@ type Props = {
   grouped: boolean;
   own?: boolean;
   scroll?: GridScroll;
+  memory?: {reader?: string};
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
-export function Tableau({player, cards, grouped, own, shortcut, scroll}: Props) {
+export function Tableau({player, cards, grouped, own, shortcut, scroll, memory}: Props) {
   const {width, fontScale} = useWindowDimensions();
   const grid = cardGrid(width, fontScale);
-  const [open, setOpen] = useState<{name: string; color: string}>();
+  const [open, setOpen] = useState<{name: string; color: string} | undefined>(() =>
+    memory?.reader ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
   if ((useContext(Covered) || !shown) && open) setOpen(undefined);
+  React.useLayoutEffect(() => {
+    if (memory) memory.reader = shown?.card.name;
+  }, [memory, shown?.card.name]);
   if (!player.tableau.length) return;
   const ordered = grouped ? [...cards.filter(item => opening(item.info.type)),
     ...byType(cards.filter(item => !opening(item.info.type)))] : cards;

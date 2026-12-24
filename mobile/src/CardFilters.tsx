@@ -20,15 +20,16 @@ type Props = {
   choices: string[];
   eligible: boolean;
   actions: boolean;
+  rival?: boolean;
 };
 
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
 const label = (id: string) => tags[id]?.label ?? id;
 
-export function CardFilters({mode, filters, change, result, total, choices, eligible, actions}: Props) {
+export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, rival}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
-  const title = board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
+  const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
   const compact = board && width / fontScale < layout.compact;
@@ -45,7 +46,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const {group, query, order} = filters;
   const {visible, counts, byGroup, paused, sort, filtered} = result;
   const ordering: Record<Filters['order'], string> = {
-    original: board ? 'Play order' : 'Hand order', ready: board ? 'Ready first' : 'Playable first',
+    original: rival ? 'Board order' : board ? 'Play order' : 'Hand order', ready: board ? 'Ready first' : 'Playable first',
     type: 'By type', cost: 'Lowest cost first', name: 'Name A to Z',
   };
   const ready = board ? 'Ready' : 'Playable';
@@ -108,7 +109,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const readyCount = eligible ? byGroup('ready') : undefined;
   const playable = ready + (readyCount === undefined ? '' : ' ' + readyCount);
   const includeBlocked = !board && readyOn && byGroup('all') > 0;
-  const explain = board && filters.tags.length === 1 && !query.trim() && group === 'all'
+  const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const tools = (
     <View style={hand ? s.icons : s.row}>

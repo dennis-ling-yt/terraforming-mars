@@ -2,7 +2,7 @@ import React, {useRef, useState} from 'react';
 import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {messageText} from './game';
-import type {Card, InputResponse, PlayerView, Prompt, Units} from './game';
+import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
 import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
@@ -12,8 +12,8 @@ import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {Players, Waiting} from './Players';
-import {CardList, CardRows, ProjectAdvice, type HandFilters} from './CardList';
+import {BoardSummary, Seats, Waiting} from './Players';
+import {CardList, CardRows, ProjectAdvice, type BoardState, type HandFilters} from './CardList';
 import type {GridAnchor} from './Mosaic';
 import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
@@ -25,8 +25,16 @@ import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, paire
 import type {Draft} from './decisions';
 import PlayMap, {describe, MapMode} from './PlayMap';
 
+export type Browsing = {
+  tab?: number;
+  side?: 'hand' | 'board';
+  rival?: string;
+  boards: Map<string, BoardState>;
+};
+
 type Props = {
   view: PlayerView;
+  browsing?: Browsing;
   hand?: HandFilters & {anchor: GridAnchor};
   onActivity: () => void;
   onBack: () => void;
@@ -53,7 +61,7 @@ const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
   ['Cards', 'albums-outline'],
-  ['Players', 'people-outline'],
+  ['History', 'time-outline'],
 ] as const;
 function Cards({cards, title}: {cards: Card[]; title: string}) {
   if (!cards.length) return null;
@@ -67,23 +75,65 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
   );
 }
 
-function Hand({view, draft, onChoose, refresh, active, side, setSide, browsing}: {
+type Browse = {
+  view: PlayerView; player: PublicPlayer; select: (player: PublicPlayer) => void;
+  draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
+};
+
+function boardKey(player: PublicPlayer) {
+  return player.color + ':' + player.name;
+}
+
+function Board({view, player, select, active, refresh, draft, onChoose, boards, visible}: Browse & {visible: boolean}) {
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const key = boardKey(player);
+  const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
+  const [visited, setVisited] = useState(visible);
+  React.useLayoutEffect(() => {
+    if (visited) boards?.set(key, state);
+    if (!visible || !player.tableau.length) state.reader = undefined;
+  }, [boards, key, state, visited, visible, player.tableau]);
+  if (!visited && !visible) return null;
+  if (!visited) setVisited(true);
+  const own = player.color === view.color;
+  return (
+    <Layer hidden={!visible}>
+      <ScrollView testID={'board.' + player.color} refreshControl={refresh('board.' + player.color)}
+        scrollsToTop={active && visible} style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag" contentContainerStyle={s.browse}
+        onScroll={e => {state.anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
+        <BoardSummary view={view} player={player} select={select} />
+        <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
+          scroll={{ref, anchor: state.anchor}} onChoose={own ? onChoose : undefined} boardState={state} />
+        {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
+      </ScrollView>
+    </Layer>
+  );
+}
+
+function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   browsing?: Props['hand'];
   side: 'board' | 'hand';
   setSide: (side: 'board' | 'hand') => void;
-  view: PlayerView; draft: Draft; onChoose?: (route: Route) => void;
-  refresh: Refresh; active: boolean;
+  back: () => void;
 }) {
-  const handScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const boardScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const handAnchor = useRef<GridAnchor>({offset: 0});
-  const boardAnchor = useRef<GridAnchor>({offset: 0});
+  const {view, player, select, active, draft, onChoose, refresh} = props;
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const local = useRef<GridAnchor>({offset: 0});
+  const anchor = browsing?.anchor ?? local.current;
   const hand = view.cardsInHand.length + view.preludeCardsInHand.length + view.draftedCards.length;
-  const board = view.thisPlayer.tableau.length;
-  const sides = [['hand', 'Hand', hand], ['board', 'My board', board]] as const;
+  const sides = [['hand', 'Hand', hand], ['board', 'Board', view.thisPlayer.tableau.length]] as const;
+  const own = player.color === view.color;
+  const showHand = own && side === 'hand';
+  const opening = openingLocked(view);
+  const compare = (seat: PublicPlayer) => {
+    if (seat.color === view.color) setSide('board');
+    select(seat);
+  };
   return (
     <>
-      <View style={s.sides}>
+      <Seats view={view} player={player} select={select} />
+      {own && <View style={s.sides}>
         {sides.map(([key, label, count]) => (
           <Pressable key={key} testID={'cards.side.' + key} accessibilityRole="tab"
             accessibilityState={{selected: key === side}} aria-selected={key === side}
@@ -92,36 +142,28 @@ function Hand({view, draft, onChoose, refresh, active, side, setSide, browsing}:
             <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
           </Pressable>
         ))}
-      </View>
+      </View>}
       <View style={s.grow}>
-        {sides.map(([key]) => {
-          const hidden = side !== key;
-          const scroll = key === 'hand' ? {ref: handScroll, anchor: browsing?.anchor ?? handAnchor.current}
-            : {ref: boardScroll, anchor: boardAnchor.current};
-          return (
-            <Layer key={key} hidden={hidden}>
-              <ScrollView refreshControl={refresh('cards.' + key)} scrollsToTop={active && !hidden} style={s.grow}
-                ref={scroll.ref} onScroll={e => { scroll.anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-                contentContainerStyle={[s.content, {paddingTop: 0, paddingBottom: 95}]}
-                keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-                {key === 'hand' ? (
-                  <>
-                    <Cards cards={view.preludeCardsInHand} title="Preludes" />
-                    <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={scroll} draft={draft} onChoose={onChoose} />
-                    <Cards cards={view.draftedCards} title="Drafted" />
-                    {!hand && <Text style={s.body}>{board ? 'No cards in hand.'
-                      : 'Your cards will appear here after your opening selection.'}</Text>}
-                  </>
-                ) : (
-                  <>
-                    <CardList view={view} cards={view.thisPlayer.tableau} mode="played" scroll={scroll} draft={draft} onChoose={onChoose} />
-                    {!board && <Text style={s.body}>Cards you play will appear here.</Text>}
-                  </>
-                )}
-              </ScrollView>
-            </Layer>
-          );
-        })}
+        <Layer hidden={!showHand}>
+          <ScrollView refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
+            ref={ref} onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
+            contentContainerStyle={s.browse} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            <Cards cards={view.preludeCardsInHand} title="Preludes" />
+            <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor}} draft={draft} onChoose={onChoose} />
+            <Cards cards={view.draftedCards} title="Drafted" />
+            {!hand && (opening ? <>
+              <Text style={s.heading}>No cards yet</Text>
+              <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
+              <Pressable testID="cards.return" accessibilityRole="button" onPress={back} style={s.return}>
+                <Revision label="Return to Turn" />
+              </Pressable>
+            </> : <Text style={s.body}>No cards in hand.</Text>)}
+          </ScrollView>
+        </Layer>
+        {[view.thisPlayer, ...view.players.filter(p => p.color !== view.color)].map(seat => (
+          <Board key={boardKey(seat)} {...props} player={seat} select={compare}
+            visible={!showHand && seat.color === player.color} />
+        ))}
       </View>
     </>
   );
@@ -550,16 +592,39 @@ function Turn({reference, view, refresh, active, notice, onSubmit, onActivity, b
 }
 
 export default function Play(props: Props) {
-  const {view, hand} = props;
+  const {view, hand, browsing} = props;
   React.useLayoutEffect(() => {
     if (!hand?.filters.tags.length) return;
     const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => cardInfo(card.name).tags.includes(tag)));
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
-  const [tab, setActive] = useState(0);
+  const [tab, setActive] = useState(browsing?.tab ?? 0);
+  const [newTurn, setNewTurn] = useState(tab !== 0 && !!view.waitingFor);
+  React.useEffect(() => {
+    if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');
+  }, [newTurn]);
+  const [rival, setRival] = useState(browsing?.rival);
+  const viewed = rival ? view.players.find(player => boardKey(player) === rival) : undefined;
+  if (rival && !viewed) setRival(undefined);
+  const select = (player: PublicPlayer) => {
+    Keyboard.dismiss();
+    setRival(player.color === view.color ? undefined : boardKey(player));
+  };
   const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}});
-  const [side, setSide] = useState<'board' | 'hand'>(turn.from === 'played' ? 'board' : 'hand');
-  const [mounted, setMounted] = useState(() => turn.from ? [0, 2] : [0]);
+  const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
+  const [mounted, setMounted] = useState(() => tab !== 0 ? [0, tab] : turn.from ? [0, 2] : [0]);
+
+  // Only the opening reference belongs to the current decision.
+  React.useLayoutEffect(() => {
+    if (!browsing) return;
+    browsing.tab = tab === 4 ? 0 : tab;
+    browsing.side = side;
+    browsing.rival = rival;
+    for (const key of browsing.boards.keys()) {
+      if (!view.players.some(p => boardKey(p) === key)) browsing.boards.delete(key);
+    }
+  }, [browsing, tab, side, rival, view.players]);
+
   // Only the list that was pulled spins: iOS moves any other list by the height of its spinner.
   // Every list keeps its control, because iOS rebuilds the content when one comes or goes.
   const [pulling, setPulling] = useState<string>();
@@ -574,17 +639,19 @@ export default function Play(props: Props) {
       }
     }} />
   );
-  const locked = openingLocked(view);
   const current = !props.delayed && !props.confirmMove;
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
   const setTab = (i: number) => {
-    if (i === 2 && locked) return;
+    if (i !== 2) setRival(undefined);
+
     // The tab being left stays mounted, so its search field would keep the keyboard open.
     Keyboard.dismiss();
+    if (i === 3) return props.onActivity();
     setMounted(current => current.includes(i) ? current : [...current, i]);
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
+    if (i === 0) setNewTurn(false);
     setActive(i);
   };
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -613,6 +680,11 @@ export default function Play(props: Props) {
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
     setTab(0);
   };
+  const showBoard = (player: PublicPlayer = view.thisPlayer) => {
+    select(player);
+    setSide('board');
+    setTab(2);
+  };
   const returnToCards = () => {
     setSide(turn.from === 'played' ? 'board' : 'hand');
     setTab(2);
@@ -623,9 +695,8 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen}>
-      <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined} view={view} busy={props.busy} title={props.title} onBack={props.onBack} onActivity={props.onActivity} />
-      {/* Mount lazily and retain each view for this decision only. The parent
-          keys Play to the seat, request and legal choices. */}
+      <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined}
+        view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
       {replace && !props.confirmMove && <ScrollView contentContainerStyle={s.content}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
@@ -653,19 +724,21 @@ export default function Play(props: Props) {
               </>
             ) : (
               <>
-                {i === 2 ? <Hand side={side} setSide={setSide} view={view} browsing={hand} draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                {i === 2 ? <PlayerCards side={side} setSide={setSide} view={view} browsing={hand}
+                  player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
+                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
                   <ScrollView onScroll={i === 1 ? e => setReading(e.nativeEvent.contentOffset.y > 10) : undefined}
                     ref={i === 1 ? map : undefined} refreshControl={refresh('tab' + i)} scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: 95}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                      onPlayers={() => setTab(3)} onActivity={props.onActivity} />
+                      onPlayers={showBoard} onActivity={props.onActivity} />
                       : i === 1 ? <Mars reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         scroll={y => {
                           mapTop.current = y;
                           if (highlight) map.current?.scrollTo({y,animated:false});
                         }}/>
-                      : i === 4 ? <StandardProjects back={() => setTab(0)} name={view.waitingFor && openingBudget(view, view.waitingFor, turn.draft).name} /> : <Players view={view} />}
+                      : <StandardProjects back={() => setTab(0)} name={view.waitingFor && openingBudget(view, view.waitingFor, turn.draft).name} />}
                   </ScrollView>
                 )}
                 {props.notice}
@@ -677,15 +750,16 @@ export default function Play(props: Props) {
       <Glass style={s.tabs}>
         {tabs.map(([name, icon], i) => {
           const selected = tab === i || (i === 0 && tab === 4);
-          const disabled = i === 2 && locked;
+          const disabled = i === 3 && props.busy;
+          const pending = i === 0 && newTurn;
           return <Pressable key={name} testID={`tab.${i}`} accessibilityRole="tab"
-            accessibilityLabel={name}
+            accessibilityLabel={pending ? 'Your turn' : name}
             accessibilityState={{selected,disabled}} disabled={disabled}
-            accessibilityHint={disabled ? 'Available when you have cards' : undefined}
             onPress={() => setTab(i)}
             style={({pressed}) => [s.tab, selected && s.selectedTab, (disabled || pressed) && {opacity:0.45}]}>
             <GameIcon name={icon} size={21} color={selected ? c.hot : c.white} />
             <Text style={[s.tabText, selected && {color:c.hot}]}>{name}</Text>
+            {pending && <View style={s.pending} />}
           </Pressable>;
         })}
       </Glass>
@@ -705,14 +779,15 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  // The bar above already leaves a gap over the switch.
-  sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gap, paddingBottom: layout.gap},
+  browse: {paddingHorizontal: layout.gutter, paddingBottom: 95, gap: layout.gap},
+  sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingBottom: 10},
   side: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.panel, borderRadius: layout.small},
-  currentSide: {backgroundColor: c.primary},
+    backgroundColor: c.bg, borderRadius: 16},
+  currentSide: {backgroundColor: c.raised},
   tabs: {position:'absolute', bottom:5, left:12, right:12, flexDirection:'row', padding:4, borderRadius:36},
   tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30},
   selectedTab: {backgroundColor:c.lens},
+  pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   tabText: {color:c.white, fontSize:size.caption, textAlign:'center'},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
