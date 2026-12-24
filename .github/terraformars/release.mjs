@@ -15,16 +15,24 @@ export function baseline(release) {
   throw Error('Unknown live release. Reconcile the deployment baseline before publishing.');
 }
 
+// The beta bundle also imports mobile logic. The Worker input test checks
+// this list against esbuild, including transitive imports and card data.
+const shared = new Set([
+  'card-data.json', 'cardFacts.ts', 'cardGuide.ts', 'cards.ts', 'computers.ts',
+  'decisions.ts', 'design.ts', 'director.ts', 'effects-actions.ts', 'effects-automated.ts',
+  'effects-opening.ts', 'effects.ts', 'game.ts', 'invite.ts', 'standings.ts', 'turnGuide.ts',
+].map(file => 'mobile/src/' + file));
+
 export function route(files) {
   let worker = false;
   for (const path of files) {
     if (/\.md$/i.test(path) || path.startsWith('mobile/cloudflare/test/')) continue;
-    // Require an explicit owner dispatch for contracts, persistence, rules and access changes.
-    if (/^src\/(server|common)\//.test(path) ||
-        /^(package(-lock)?\.json|mobile\/src\/(game|invite)\.ts)$/.test(path) ||
-        /^mobile\/cloudflare\/(checkpoint|engine|directory|passwords|protocol|table|updates|build(-beta)?)\.mjs$/.test(path) ||
+    // Keep credentials, update delivery and deployment inputs behind owner review.
+    if (/^package(-lock)?\.json$/.test(path) ||
+        /^mobile\/cloudflare\/(passwords|owner-invite|updates|build(-beta)?)\.mjs$/.test(path) ||
         /^mobile\/cloudflare\/(wrangler.*|package(-lock)?\.json)$/.test(path)) return 'review';
-    if (/^mobile\/cloudflare\//.test(path) || /^mobile\/server\/(log|turns)\.mjs$/.test(path)) worker = true;
+    if (shared.has(path) || /^src\/(server|common)\//.test(path) ||
+        /^mobile\/cloudflare\//.test(path) || /^mobile\/server\/(log|turns)\.mjs$/.test(path)) worker = true;
   }
   return worker ? 'publish' : 'skip';
 }
@@ -32,7 +40,9 @@ export function route(files) {
 export function deploymentMode(files, bind) {
   const mode = route(files);
   if (bind === 'true' || (mode === 'publish' && files.some(path =>
-    path === '.github/workflows/terraformars.yml' || /^\.github\/terraformars\/(bindings|release)\.mjs$/.test(path)))) return 'review';
+    /^\.github\/workflows\/terraformars(-ota(-publish)?)?\.yml$/.test(path) ||
+    /^\.github\/terraformars\/(bindings|release|ota(-friends|-pilot)?)\.mjs$/.test(path) ||
+    /^mobile\/scripts\/ios-(release|automatic)\.mjs$/.test(path)))) return 'review';
   return mode;
 }
 

@@ -16,7 +16,14 @@ export function check(ok, message) {
   if (!ok) throw Error(message);
 }
 
-export function route(record, candidate, paths) {
+// Only the pinned Friends workflow checks the live Worker, the trusted merge
+// and both cumulative diffs. Keep the standalone publisher on its original scope.
+function friendsSource(path) {
+  return !/^mobile\/src\/iosUpdates[./]/.test(path) &&
+    /^mobile\/src\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:[jt]sx?|json|png|ttf)$/.test(path);
+}
+
+export function route(record, candidate, paths, {friends = false} = {}) {
   if (!record || !isCommit(record.revision) || !/^[a-f0-9]{64}$/.test(record.fingerprint) ||
       !/^[1-9]\d{0,9}$/.test(record.build) || Number(record.build) <= 6 ||
       record.runtimeVersion !== 'terraformars-ios-' + record.build ||
@@ -25,8 +32,10 @@ export function route(record, candidate, paths) {
   let result = 'skip';
   for (const path of paths) {
     if (!path.startsWith('mobile/') || path.endsWith('.md') || /^mobile\/(cloudflare|server|tests)\//.test(path)) continue;
-    if (path === 'mobile/src/App.tsx' ||
-        !/^mobile\/src\/(\w+\.tsx|design\.ts|boardArt\.ts|art\/(board\/)?[\w-]+\.png)$/.test(path)) return 'native';
+    if (friends && /^mobile\/scripts\/ios-(automatic|release)\.mjs$/.test(path)) continue;
+    const compatible = friends ? friendsSource(path) :
+      path !== 'mobile/src/App.tsx' && /^mobile\/src\/(\w+\.tsx|design\.ts|boardArt\.ts|art\/(board\/)?[\w-]+\.png)$/.test(path);
+    if (!compatible) return 'native';
     result = 'eligible';
   }
   return result;

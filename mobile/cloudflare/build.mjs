@@ -24,7 +24,8 @@ const storageAdapters = {
 
 export async function bundle(dest = output, entry = 'worker.mjs') {
   await mkdir(dest, {recursive: true});
-  await build({
+  const {metafile} = await build({
+    metafile: true,
     absWorkingDir: root,
     entryPoints: [entry],
     outfile: resolve(dest, 'worker.mjs'),
@@ -43,6 +44,7 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
       'process.env.THROW_STATE_ERRORS': 'undefined',
     },
   });
+  return Object.keys(metafile.inputs);
 }
 
 export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false) {

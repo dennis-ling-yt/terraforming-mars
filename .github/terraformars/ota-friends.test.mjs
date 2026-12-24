@@ -12,7 +12,9 @@ test('offer cumulative UI corrections, never a native change, partial server rel
   assert.equal(decide('auto',plan,info,[],ui,ui),'build');
   assert.equal(decide('auto',plan,info,ui,ui,['mobile/cloudflare/directory.mjs']),'server');
   assert.equal(decide('auto',plan,{...info,build:'8'},ui,ui,[]),'native');
-  for(const f of ['mobile/src/App.tsx','mobile/app.json','mobile/src/iosUpdates.ts','mobile/package.json']) {
+  for(const f of ['mobile/app.config.js','mobile/app.json','mobile/src/iosUpdates.ts','mobile/package.json',
+    'mobile/package-lock.json','mobile/src/iosUpdates.ios.ts','mobile/testflight.txt','mobile/ios/Info.plist',
+    'mobile/src/bridge.swift','mobile/index.ts','mobile/src/../other.ts','mobile/src/unsupported.svg']) {
     assert.equal(decide('publish',plan,info,[f],ui,[]),'native');
     assert.equal(decide('auto',plan,info,ui,[f],[]),'native');
   }
@@ -68,7 +70,7 @@ test('Build 8 uses its own pinned baseline, current revision and native fingerpr
   assert.equal(decide('auto',eight,client,ui,ui,[]),'build');
   assert.equal(decide('auto',eight,client,ui,[],[]),'skip');
   assert.equal(decide('auto',eight,client,ui,ui,['mobile/cloudflare/table.mjs']),'server');
-  assert.equal(decide('auto',eight,client,['mobile/src/App.tsx'],ui,[]),'native');
+  assert.equal(decide('auto',eight,client,['mobile/src/App.tsx'],ui,[]),'build');
   assert.equal(decide('auto',eight,client,ui,['mobile/app.json'],[]),'native');
   assert.equal(decide('auto',eight,{...client,fingerprint:info.fingerprint},ui,ui,[]),'native');
   assert.equal(decide('auto',eight,info,ui,ui,[]),'native');
@@ -81,7 +83,23 @@ test('Build 8 uses its own pinned baseline, current revision and native fingerpr
   assert.equal(decide('auto',eight,next,ui,ui,[]),'native');
   assert.equal(decide('auto',nine,next,ui,ui,[]),'build');
   assert.equal(decide('auto',nine,next,ui,ui,['mobile/cloudflare/engine.mjs']),'server');
-  assert.equal(decide('publish',nine,next,['mobile/src/App.tsx'],ui,[]),'native');
+  assert.equal(decide('publish',nine,next,['mobile/src/App.tsx'],ui,[]),'build');
   assert.throws(()=>decide('auto',{...nine,nativeBase:undefined},next,ui,ui,[]));
   assert.equal(decide('auto',{...eight,paused:true},client,ui,ui,[]),'paused');
+});
+
+test('Friends accepts application logic and packaged assets on a matching runtime', () => {
+  for (const file of ['mobile/src/App.tsx','mobile/src/client.ts','mobile/src/game.ts',
+    'mobile/src/cards/filters.ts','mobile/src/Glass.ios.tsx','mobile/src/card-data.json',
+    'mobile/src/art/cards/detail.png','mobile/src/type/body.ttf','mobile/src/views/summary.jsx']) {
+    for (const step of ['auto','publish','check']) {
+      assert.equal(decide(step,plan,info,[file],[file],[]),'build',file);
+      assert.equal(decide(step,plan,info,[file],[file],['src/common/Phase.ts']),'server',file);
+    }
+  }
+  assert.equal(decide('auto',plan,info,ui,ui,['mobile/src/decisions.ts']),'server');
+  assert.equal(decide('auto',plan,info,ui,ui,['mobile/cloudflare/passwords.mjs']),'server');
+  assert.equal(decide('auto',plan,info,ui,['mobile/scripts/ios-release.mjs'],[]),'skip');
+  assert.equal(decide('auto',plan,info,['mobile/testflight.txt',...ui],ui,[]),'native');
+  assert.equal(decide('auto',plan,info,ui,ui,['mobile/src/App.tsx']),'build');
 });

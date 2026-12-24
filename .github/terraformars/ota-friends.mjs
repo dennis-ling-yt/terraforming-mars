@@ -49,10 +49,12 @@ export function decide(step, plan, info, baseline, delta, pending) {
     return 'rollback';
   }
   const record={revision:source, fingerprint:plan.fingerprint, runtimeVersion:runtime, build:runtime.split('-').at(-1)};
-  if (route(record,info,baseline)==='native' || route(record,info,delta)==='native') return 'native';
+  const original = route(record,info,baseline,{friends:true});
+  const unpublished = route(record,info,delta,{friends:true});
+  if (original==='native' || unpublished==='native') return 'native';
   if (workerRoute(pending)!=='skip') return 'server';
   if (step==='auto' && plan.paused) return 'paused';
-  if (step!=='check' && route(record,info,delta)==='skip') return 'skip';
+  if (step!=='check' && unpublished==='skip') return 'skip';
   return 'build';
 }
 
@@ -121,10 +123,10 @@ async function plan() {
   const server=live.server?.slice(3);
   const mode=decide(step,live,info,baseline,changed(live.active,head),changed(server,head));
   const messages={
-    native:'Use TestFlight. This change is outside the approved UI files or changes native inputs.',
+    native:'Use TestFlight. Check native inputs, update delivery, unsupported files and mobile/testflight.txt.',
     server:'Worker changes remain pending. After deployment run Publish manually from current main.',
     paused:'Automatic releases are paused after rollback. Use Publish manually after reviewing the fix.',
-    skip:'There are no unpublished eligible UI changes.',
+    skip:'There are no unpublished compatible client changes.',
   };
   summary('## Friends · Build '+info.build+' · '+step);
   summary('Validated main '+head+' (run and attempt '+proof+'). Live Worker '+live.server+'.');
