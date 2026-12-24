@@ -21,7 +21,7 @@ test('printed tags keep catalog order and duplicates, adding one Event only on e
       const measurements = form === 'reader' ? readerSize(width) : smallCard;
       await render(h(CardFace, {name, info, width, cost: info.cost, measurements, form: form === 'column' ? form : 'full'}));
       const header = main.firstElementChild!.firstElementChild!;
-      const printed = Array.from(header.children).find(node => native(node).style.marginLeft === 'auto');
+      const printed = Array.from(header.children).find(node => String(native(node).style.marginLeft) === 'auto');
       const images = Array.from(printed?.querySelectorAll('i') ?? []);
       assert.deepEqual(images.map(image => image.dataset.art), expected.map(tag => 'tag-' + tag), name + ' ' + form);
       assert.deepEqual(info.tags, original);

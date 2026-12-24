@@ -49,13 +49,13 @@ function describe({card, owner, check, advice, stale, openingPrice, reference, a
   const locked = !!inspectOnly || (!!card.isDisabled && !!onPress);
   const unavailable = locked || !!limit;
   const status = advice?.label ?? playLabels(check)?.label ?? actionStatus;
+  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
   const price =
     kind === 'corporation'
       ? info.startingMegaCredits
       : kind === 'prelude'
         ? undefined
-        : card.comparison ?? card.calculatedCost ?? info.cost;
-  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
+        : card.comparison ?? card.calculatedCost ?? printed;
   const reduced = price !== undefined && printed !== undefined && price < printed;
   const description = info.description || standard;
   const condition = info.requirements;
