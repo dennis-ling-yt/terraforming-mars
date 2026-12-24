@@ -270,7 +270,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
   const [draft, setDraft] = useState(true);
   const [publicVP, setPublicVP] = useState(false);
   const [example, setExample] = useState(false);
-  const {submit, recovery, blocked} = useCreation({home, run, api, done, update});
+  const {submit, recovery, blocked} = useCreation({home, run, api, done, update, selected: friends});
   const seats = friendFields(friends, home.name);
   const count = friends.length + computers.length + 1 + open;
   const lostLinks = open > 0 && !home.supportsLinks;
@@ -542,6 +542,11 @@ function AppContent() {
     void downloadUpdate(token);
   }, [token]);
   const [unconfirmed, setUnconfirmed] = useState('');
+  useEffect(() => {
+    if (delayed && !unconfirmed && Platform.OS === 'ios') {
+      Native.AccessibilityInfo.announceForAccessibility?.('Updates delayed');
+    }
+  }, [delayed, unconfirmed]);
   const [notice, setNotice] = useState<{decision: string; message: string}>();
   const moveStatus = notice?.message;
   const restoreFor = useRef('');
@@ -607,6 +612,7 @@ function AppContent() {
       await job();
     } catch (e) {
       failedRead.current = reading;
+      if (reading) setDelayed(true);
       if (e instanceof RequestFailure && e.status === 401 && token) await clear(true);
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
@@ -943,11 +949,12 @@ function AppContent() {
         />
         {home.games
           .filter((g) => g.joined && !g.solo)
-          .map((g) => (
-            <Toggle
+          .map((g) => {
+            const label = gameLabel(g, home.name);
+            return <Toggle
               key={g.id}
               value={g.muted}
-              title={'Mute ' + gameLabel(g,home.name)}
+              title={'Mute ' + label + (label === g.title ? '' : ' · ' + g.title)}
               disabled={busy}
               onChange={(muted) =>
                 run(async () => {
@@ -955,8 +962,8 @@ function AppContent() {
                   await reload();
                 })
               }
-            />
-          ))}
+            />;
+          })}
       </View>}
       <Button
         soft

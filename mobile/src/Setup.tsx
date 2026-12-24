@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import * as Native from 'react-native';
 import {Platform, Pressable, Text, View} from 'react-native';
 import {uuid} from 'expo';
@@ -37,6 +37,13 @@ function privateStore(name: string, purpose: string) {
   const account = uuid.v5(JSON.stringify([process.env.EXPO_PUBLIC_TABLE_URL, name]), uuid.namespace.url);
   const key = 'mars.table.' + purpose + '.' + account;
   const web = Platform.OS === 'web';
+  if (web && purpose === 'create.v1') {
+    return {
+      account,
+      read: async () => sessionStorage.getItem(key),
+      write: async (value?: string) => value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key),
+    };
+  }
   return {
     account,
     read: async () => (web ? (browser.get(key) ?? null) : Store.getItemAsync(key)),
@@ -60,12 +67,14 @@ export function useCreation({
   api,
   done,
   update,
+  selected,
 }: {
   home: Home;
   run: Run;
   api: Api;
   done: () => Promise<void>;
   update: (next: Home) => void;
+  selected: string[];
 }) {
   const store = privateStore(home.name, 'create.v1');
   const [attempt, setAttempt] = useState<Intent | 'legacy' | null>();
@@ -73,6 +82,13 @@ export function useCreation({
   const [resolved, setResolved] = useState('');
   const hosted = !!(home.beta || home.pilot);
   const pending = attempt && attempt !== 'legacy' ? attempt.body : undefined;
+
+  // Keep the source of a picked seat through refreshes until the user removes it.
+  const verified = useRef<string[]>([]);
+  useEffect(() => {
+    const current = frequentFriends(home.games, home.name);
+    verified.current = selected.filter(name => verified.current.includes(name) || current.includes(name));
+  }, [home.games, home.name, selected]);
   async function readHome() {
     const latest = await api<Home>('/home');
     if (latest.name !== home.name) throw Error('Sign in again.');
@@ -119,9 +135,10 @@ export function useCreation({
       await store.write(raw);
       setAttempt(intent);
     }
+    let result: Status;
     try {
-      const result = await api<{id: string}>(body.open ? '/open' : '/create', body);
-      if (!result?.id) throw Error('Could not confirm the game.');
+      result = await api<Status>(body.open ? '/open' : '/create', body);
+      if (!result?.id && result?.state !== 'cancelled') throw Error('Could not confirm the game.');
     } catch (error) {
       if (first && error instanceof RequestFailure && error.status === 400) {
         await store.write();
@@ -131,6 +148,7 @@ export function useCreation({
     }
     await store.write();
     setAttempt(null);
+    if (result.state === 'cancelled') return setResolved(body.title + ' was cancelled.');
     await done();
   }
   function submit(form: Setup) {
@@ -140,10 +158,10 @@ export function useCreation({
       if ((form.open && !latest.supportsLinks) || (form.computers.length && !latest.supportsComputers)) {
         throw Error('These seats are unavailable. Review the players.');
       }
-      const known = frequentFriends(home.games, home.name);
       const fresh = frequentFriends(latest.games, home.name);
-      if (form.friends.some(n => known.includes(n) && !fresh.includes(n))) {
-        throw Error('The player list changed. Review the selected usernames before creating.');
+      const lost = verified.current.filter(name => !fresh.includes(name));
+      if (lost.length) {
+        throw Error('The player list changed. Remove and reselect ' + lost.join(', ') + ' before creating.');
       }
       let title: string;
       do title = 'Mars ' + uuid.v4().slice(0, 6).toUpperCase();
@@ -392,7 +410,7 @@ export function OpenGame({game, home, busy, run, api, reload}: Props & {game: Pe
         }
         link = saved.link;
       } else {
-        const result = await api<{link: string; expires: number}>('/link', {id});
+        const result = await api<{link: string; expires: number}>('/link', {id, expectedExpires: current.expires ?? null});
         await store.write(JSON.stringify(result));
         setMissing(false);
         link = result.link;
