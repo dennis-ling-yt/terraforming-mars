@@ -12,6 +12,7 @@ export const c = {
   glassEdge: '#d8ecff45',
   glassWeb: '#182638bc',
   glassTint: '#13233755',
+  clearGlassTint: '#09182938',
   lens: '#fff2',
   discount: '#54ff87',
   selectedCard: '#005849',

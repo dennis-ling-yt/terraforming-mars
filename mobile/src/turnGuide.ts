@@ -1,5 +1,10 @@
 import type {Game, GlobalTrack, Prompt} from './game.ts';
 
+export function isStandardPicker(prompt: Prompt) {
+  return prompt.type === 'projectCard' &&
+    (typeof prompt.title === 'string' ? prompt.title : prompt.title.message) === 'Standard projects';
+}
+
 // Match the original server options, independent of order and interpolated cost.
 // Only decorate the turn menu. Card-specific branches can have similar labels.
 export function turnAction(menu: Prompt, option: Prompt) {
@@ -8,7 +13,7 @@ export function turnAction(menu: Prompt, option: Prompt) {
   }
   const title = typeof option.title === 'string' ? option.title : option.title.message;
   switch (option.type) {
-    case 'projectCard': return title === 'Standard projects' ? 'standard' : 'project';
+    case 'projectCard': return isStandardPicker(option) ? 'standard' : 'project';
     case 'card':
       if (option.selectBlueCardAction) return 'activate';
       if (title === 'Sell patents') return 'sell';

@@ -10,12 +10,13 @@ import {CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
-import {orderedChoices} from './turnGuide';
+import {isStandardPicker, orderedChoices} from './turnGuide';
+import {orderStandardProjects} from './presentation';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -307,8 +308,9 @@ export default function PlayForm(props: Props) {
       case 'projectCard': {
         const max = prompt.max ?? 1;
         const project = prompt.type === 'projectCard';
-        const cards = prompt.cards ?? [];
-        const chosen = cards.find((c) => c.name === selected[0]);
+        const offered = offeredCards(prompt);
+        const cards = isStandardPicker(prompt) ? orderStandardProjects(offered) : offered;
+        const chosen = cards.find(c => c.name === selected[0] && !c.isDisabled);
         if (isDirectorOffer(prompt)) {
           const card = cards[0];
           const offer = directorPreview(prompt, view);

@@ -12,22 +12,36 @@ function material() {
 }
 
 const Native = material();
-export function Glass({style, children, ...props}: ViewProps) {
+export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
   const [reduce, setReduce] = useState(true);
+  const [contrast, setContrast] = useState(true);
   useEffect(() => {
     if (!Native) return;
-    let live = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(value => {
-      if (live) setReduce(value);
-    });
-    const handle = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduce);
+    function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged', initial: Promise<boolean>,
+      update: (value: boolean) => void) {
+      let pending = true;
+      void initial.catch(() => true).then(value => {
+        if (pending) update(value);
+      });
+      const handle = AccessibilityInfo.addEventListener(event, value => {
+        pending = false;
+        update(value);
+      });
+      return () => {
+        pending = false;
+        handle.remove();
+      };
+    }
+    const transparency = preference('reduceTransparencyChanged', AccessibilityInfo.isReduceTransparencyEnabled(), setReduce);
+    const colors = preference('darkerSystemColorsChanged', AccessibilityInfo.isDarkerSystemColorsEnabled(), setContrast);
     return () => {
-      live = false;
-      handle.remove();
+      transparency();
+      colors();
     };
   }, []);
+  const visible = !!Native && !reduce && !contrast;
   const web =
-    Platform.OS === 'web' &&
+    !clear && Platform.OS === 'web' &&
     typeof window !== 'undefined' &&
     !window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches;
   return (
@@ -35,11 +49,11 @@ export function Glass({style, children, ...props}: ViewProps) {
       {...props}
       style={[
         {
-          backgroundColor: Native && !reduce ? 'transparent' : c.panel,
+          backgroundColor: visible ? 'transparent' : c.panel,
           borderRadius: 22,
           borderWidth: 1,
-          borderColor: Native && !reduce ? 'transparent' : c.glassEdge,
-          overflow: 'hidden',
+          borderColor: visible && !clear ? 'transparent' : c.glassEdge,
+          overflow: clear ? 'visible' : 'hidden',
         },
         web &&
           ({
@@ -50,11 +64,11 @@ export function Glass({style, children, ...props}: ViewProps) {
         style,
       ]}
     >
-      {Native && !reduce && (
+      {visible && (
         <Native
           colorScheme="dark"
-          glassEffectStyle="regular"
-          tintColor={c.glassTint}
+          glassEffectStyle={clear ? 'clear' : 'regular'}
+          tintColor={clear ? c.clearGlassTint : c.glassTint}
           pointerEvents="none"
           style={{position: 'absolute', inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? 22}}
         />

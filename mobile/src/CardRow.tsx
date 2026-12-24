@@ -31,6 +31,7 @@ type Props = {
   stale?: boolean;
   conditions?: CardHint[];
   openingPrice?: number;
+  reference?: boolean;
   actionStatus?: ActionStatus;
   useAction?: boolean;
   shortcut?: {label: string; onPress: () => void};
@@ -38,7 +39,7 @@ type Props = {
   // Set when the parent draws the open card's details, so they survive the row moving.
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
-function describe({card, owner, check, advice, stale, openingPrice, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
+function describe({card, owner, check, advice, stale, openingPrice, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
   const info = cardInfo(card.name);
   const rules = actionRules(card.name);
@@ -62,9 +63,9 @@ function describe({card, owner, check, advice, stale, openingPrice, actionStatus
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
   const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
-  const quote = card.comparison ?? (played || card.facts?.opening || openingPrice !== undefined ||
+  const quote = card.comparison ?? (played || card.facts?.opening || openingPrice !== undefined || (reference && !reduced) ||
     kind === 'corporation' || kind === 'prelude' ? undefined : card.calculatedCost);
-  const priceLabel = played ? 'Current comparison' : 'Play price';
+  const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
     name, extra, kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : quote !== undefined ? priceLabel + ' ' : 'Printed price ') +
@@ -102,6 +103,18 @@ export function moveFocus(move: () => void) {
 
 // True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
 export const Covered = React.createContext(false);
+
+// Only the header takes the gesture, so a scroll through long rules never dismisses a sheet.
+export function useSheetSwipe(close: (event: GestureResponderEvent) => void) {
+  const start = React.useRef(0);
+  return {
+    onStartShouldSetResponder: () => true,
+    onResponderGrant: (event: GestureResponderEvent) => { start.current = event.nativeEvent.pageY; },
+    onResponderRelease: (event: GestureResponderEvent) => {
+      if (event.nativeEvent.pageY - start.current >= layout.tap) close(event);
+    },
+  };
+}
 
 export function useSheet(identity = '') {
   const covered = React.useContext(Covered);
@@ -262,12 +275,13 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     close(event);
     onPress?.();
   }
+  const swipe = useSheetSwipe(close);
   return (
     <Modal transparent visible animationType="fade" onShow={() => focusOn(header.current)} onRequestClose={() => close()}>
       <View style={[s.scrim, {paddingTop}]} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[s.sheet, {paddingBottom}]}>
-          <View style={s.close}>
+          <View style={s.close} {...swipe}>
             {overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
             <Tool label="Close details" icon="close" onPress={close} />
           </View>
