@@ -89,11 +89,13 @@ export function CardHintLine({width, picker, selected, advice, conditions}: Prop
   const margin = picker ? 1 : 2;
   const inner = width - 2 * (faceLayout.edge + margin);
   const above = picker && inner - layout.tap < (wide ? 90 : 60);
-  const available = inner - (picker && !above ? layout.tap : 0);
+  const paddingRight = picker && !above ? layout.tap : 0;
+  const available = inner - paddingRight;
+  const compact = available < 68;
   const line = selected ? (
     <View style={s.line}>
-      <Ionicons allowFontScaling={false} name="checkmark-circle" size={12} color={c.selectedCard} />
-      <Text allowFontScaling={false} style={[s.text, {color: c.selectedCard}]}>Selected</Text>
+      <Ionicons allowFontScaling={false} name="checkmark-circle" size={compact ? size.compact : 12} color={c.selectedCard} />
+      <Text allowFontScaling={false} style={[s.text, compact && {fontSize: size.compact}, {color: c.selectedCard}]}>Selected</Text>
     </View>
   ) : blocked ? (
     <Blockers key={JSON.stringify(reasons)} reasons={reasons} width={available} opening={!advice} />
@@ -106,7 +108,7 @@ export function CardHintLine({width, picker, selected, advice, conditions}: Prop
   ) : null;
   return (
     <View testID={picker ? 'card.picker' : undefined} style={{height: 26 + (above ? layout.tap : 0), marginHorizontal: margin}}>
-      {line && <View style={[s.ruled, {width: available}]}>{line}</View>}
+      {line && <View style={[s.ruled, {width: inner, paddingRight}]}>{line}</View>}
     </View>
   );
 }

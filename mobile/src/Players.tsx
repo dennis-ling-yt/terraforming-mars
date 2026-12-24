@@ -128,7 +128,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
   const state = !ended && playerState(view, player);
   const title = player.color === view.color ? 'My board' : player.name;
   return (
-    <View style={s.stack}>
+    <View>
       <View style={s.row}>
         <Text accessibilityRole="header" style={[type.heading, s.grow]}>{title}</Text>
         <Pressable ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
