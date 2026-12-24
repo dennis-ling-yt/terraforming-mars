@@ -4,6 +4,8 @@ import {emptyPayment} from '../src/game.ts';
 import {turnAction} from '../src/turnGuide.ts';
 import {turn} from './stage.mjs';
 
+const corporationAction = '${0} took the first action of ${1} corporation';
+
 // Keep annotations outside the serialized game. Replay compares the exact original log.
 export function recordHistory(player, state, cmd) {
   const game = player.game;
@@ -49,18 +51,28 @@ export function recordHistory(player, state, cmd) {
     input?.type === 'projectCard' &&
     Server.getWaitingFor(player, input)?.cards?.find(c => c.name === card)?.calculatedCost;
   const solo = game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
+  const prelude = game.phase === Phase.PRELUDES && prompt?.type === 'card' && prompt.cards === player.preludeCardsInHand;
   return next => {
     const rows = {...current.rows};
     const placements = {...current.placements};
     const lines = game.gameLog.slice(offset);
     let source = conversion ?? (first ? undefined : previous?.source);
     let play;
+    let turnId = group.turn;
+    let segments = 0;
+    let started = first || prelude || !!previous;
     for (const [i, line] of lines.entries()) {
-      if (line.playerId) continue;
+      if (line.playerId) {
+        // A rival's filtered log must not join actions across a private entry.
+        turnId = undefined;
+        continue;
+      }
       const [actor, ref] = line.data;
       if (actor?.type !== 2 || actor.value !== seat) continue;
-      if (!solo && action !== 'end' && action !== 'pass' && (first || previous || game.phase === Phase.PRELUDES)) {
-        rows[offset + i] = {turn: group.turn, action: group.action, actor: seat};
+      if (ref?.type === 3 && line.message === corporationAction) started = true;
+      if (!solo && action !== 'end' && action !== 'pass' && started) {
+        turnId ??= event + ':' + ++segments;
+        rows[offset + i] = {turn: turnId, action: group.action, actor: seat};
       }
       if (
         ref?.type === 3 &&
@@ -69,7 +81,7 @@ export function recordHistory(player, state, cmd) {
           '${0} played ${1} [ ${2} ]',
           '${0} used ${1} standard project',
           '${0} used ${1} action',
-          '${0} took the first action of ${1} corporation',
+          corporationAction,
         ].includes(line.message)
       ) {
         source = ref.value;
@@ -113,7 +125,7 @@ export function recordHistory(player, state, cmd) {
       };
       // The engine has no separate placement log line for orbital cities.
       const at = index >= 0 ? offset + index : play;
-      if (at !== undefined && !rows[at]?.tile) rows[at] = {...rows[at], tile: link};
+      if (at !== undefined && !rows[at]?.tile) rows[at] = {...rows[at], actor: placements[id].actor, tile: link};
     }
     const waiting = player.getWaitingFor();
     const pending =
@@ -122,13 +134,14 @@ export function recordHistory(player, state, cmd) {
       !turn(waiting) &&
       game.generation === generation &&
       game.activePlayer === player &&
-      (game.phase === Phase.ACTION || (game.phase === Phase.PRELUDES && waiting.type !== 'card'));
+      (game.phase === Phase.ACTION ||
+        (game.phase === Phase.PRELUDES && !(waiting.type === 'card' && waiting.cards === player.preludeCardsInHand)));
     next.history = {
       version: 1,
       rows,
       placements,
-      pending: pending ? {...group, source} : undefined,
-      last: !solo && !pending && turn(waiting) ? group : undefined,
+      pending: pending ? {...group, source, turn: turnId} : undefined,
+      last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
     return next;
   };
