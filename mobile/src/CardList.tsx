@@ -66,6 +66,9 @@ function List(props: Props) {
     setLocal({...local, tags: local.tags.filter(tag => choices.includes(tag))});
   }
   const result = filterCards(items, filters, eligible);
+
+  // Keep the filtered rows mounted during recovery without advertising a stale playable count.
+  const showReady = eligible && (!projects || !!advice);
   const rows = result.visible;
   const flow = mode === 'hand' ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
@@ -81,7 +84,7 @@ function List(props: Props) {
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
       {(mode !== 'picker' || projects && (eligible || !!choices.length || result.filtered)) &&
-        <CardFilters {...{mode, filters, change, result, eligible, actions, choices, rival}} total={cards.length} />}
+        <CardFilters {...{mode, filters, change, result, actions, choices, rival}} eligible={showReady} total={cards.length} />}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({
