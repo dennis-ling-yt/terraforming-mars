@@ -7,6 +7,8 @@ import {draw} from './draw.ts';
 
 const ui = {
   create() {},
+  settings() {},
+  reminder: '',
   notify(_id: string) {},
   play: {} as React.ComponentProps<typeof import('../src/Play').default>,
 };
@@ -15,7 +17,11 @@ Object.assign(globalThis, {ui});
 // Mount App and the real creation and request effects. Keep notification taps under test control.
 const modules: Record<string, string> = {
   'react-native': `
-    export const View = p => p.children, ScrollView = View, Text = View, Pressable = View, KeyboardAvoidingView = View,
+    export const View = p => p.children, ScrollView = View, Text = View, KeyboardAvoidingView = View,
+      Pressable = p => {
+        if (p.testID?.startsWith('reminder.') && p['aria-checked']) ui.reminder = p.testID;
+        return p.children;
+      },
       ActivityIndicator = () => null, RefreshControl = ActivityIndicator, TextInput = ActivityIndicator,
       Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {}, Keyboard = {}, Linking = {},
       AppState = {currentState:'active', addEventListener: () => ({remove(){}})};
@@ -31,7 +37,10 @@ const modules: Record<string, string> = {
   `,
   './Activity': 'export default () => null',
   './UI': `
-    export const styles = {}, c = {}, Tool = () => null, Button = Tool, Backdrop = Tool, Banner = Tool, Field = Tool, Toggle = Tool;
+    export const styles = {}, c = {}, Tool = p => {
+      if (p.label === 'Settings') ui.settings = p.onPress;
+      return null;
+    }, Button = Tool, Backdrop = Tool, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
   './PlaySession.tsx': 'export default p => { ui.play = p; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.create = p.create; return null; }',
@@ -96,3 +105,15 @@ for (const delayed of [false, true]) {
     assert.equal(views, delayed ? 4 : 1);
   });
 }
+
+test('opening Settings while the lobby is delayed recovers the current reminder', async t => {
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/changes') return Response.json({}, {status: 503});
+    return Response.json({name: 'sol', games: [], pilot: true, marker: 'first', reminder: ++reads === 1 ? 24 : 48});
+  });
+  await draw(t, h(App));
+  await act(async () => { ui.settings(); await settle(); });
+  assert.equal(reads, 2);
+  assert.equal(ui.reminder, 'reminder.48');
+});
