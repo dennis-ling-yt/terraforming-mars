@@ -780,7 +780,7 @@ function AppContent() {
         return next.game.phase === 'end' ? null : next.marker;
       }
       const next = await request<Home>(token, '/home', {}, signal);
-      const includeSettings = recovering || catchUp.current || failedRead.current;
+      const includeSettings = screen === 'settings' || recovering || catchUp.current || failedRead.current;
       if (accept(signal)) {
         // Device registration can complete independently, including between retries.
         const deviceChanged = deviceVersion !== deviceWrites.current;
