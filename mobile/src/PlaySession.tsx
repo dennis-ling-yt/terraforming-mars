@@ -27,6 +27,15 @@ function Session(props: Props) {
   const [filters, change] = useState(handDefaults);
   const anchor = React.useRef<GridAnchor>({offset: 0});
   const browsing = React.useRef<Browsing>({boards: new Map()});
+  const decision = decisionKey(props.view);
+  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor});
+
+  // Keep the map and a read-only hand mounted as the next turn starts.
+  if (decision !== prior.decision) {
+    const {tab, side, rival} = browsing.current;
+    const reading = tab === 1 || (tab === 2 && !rival && side === 'hand' && prior.waiting);
+    setPrior({decision, key: reading ? prior.key : prior.key + 1, waiting: !props.view.waitingFor});
+  }
   const [top, setTop] = useState(0);
   const [clearance, setClearance] = useState(0);
   const [history, setHistory] = useState<boolean>();
@@ -46,7 +55,7 @@ function Session(props: Props) {
         {props.history({visible: history, locate: setPlacement, clearance})}
       </View>
     )}
-    <Play key={decisionKey(props.view)} {...props} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);
