@@ -759,7 +759,7 @@ function AppContent() {
       return;
     }
     const resume = catchUp.current;
-    if ((finished || screen === 'settings') && !resume && !failedRead.current) return;
+    if ((finished || screen === 'settings') && !resume && !failedRead.current && !delayed) return;
     const id = game?.id;
     const marker = id ? view?.marker : home?.marker;
     const needsView = resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));

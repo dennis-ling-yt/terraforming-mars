@@ -73,19 +73,26 @@ test('a notification waits for setup recovery and the opened game points to Hist
   assert.match(text(), /The decision changed. Check History\./);
 });
 
-test('an unavailable rematch keeps the eligibility error on the finished game', async t => {
-  const game = {id: 'done', joined: true, title: 'Mars', names: [], phase: 'end'};
-  const home = {name: 'sol', games: [game], beta: true, pushAvailable: true, automaticTitles: true};
-  let views = 0;
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    if (new URL(url).pathname === '/home') return Response.json(views ? {...home, games: []} : home);
-    views++;
-    return Response.json({color: 'red', thisPlayer: {name: 'sol'}, game: {phase: 'end', generation: 12}});
+for (const delayed of [false, true]) {
+  test('an unavailable rematch keeps its error with delayed scores ' + delayed, async t => {
+    const game = {id: 'done', joined: true, title: 'Mars', names: [], phase: 'end'};
+    const home = {name: 'sol', games: [game], beta: true, pushAvailable: true, automaticTitles: true};
+    let views = 0;
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+      if (new URL(url).pathname === '/home') return Response.json(views ? {...home, games: []} : home);
+      views++;
+      if (delayed && (views === 2 || views === 3)) return Response.json({}, {status: 503});
+      return Response.json({color: 'red', thisPlayer: {name: 'sol'}, game: {phase: 'end', generation: 12}});
+    });
+    const {text} = await draw(t, h(App));
+    await act(async () => { ui.notify(game.id); await settle(); });
+    if (delayed) {
+      await act(async () => { void ui.play.onRefresh(); await settle(); });
+      assert.equal(ui.play.delayed, true);
+    }
+    await act(async () => { ui.play.onRematch?.(); await settle(); });
+    assert.equal(ui.play.delayed, false);
+    assert.match(text(), /This game is unavailable for a rematch/);
+    assert.equal(views, delayed ? 4 : 1);
   });
-  const {text} = await draw(t, h(App));
-  await act(async () => { ui.notify(game.id); await settle(); });
-  await act(async () => { ui.play.onRematch?.(); await settle(); });
-  assert.match(text(), /This game is unavailable for a rematch/);
-  assert.equal(views, 1);
-  assert.equal(ui.play.delayed, false);
-});
+}
