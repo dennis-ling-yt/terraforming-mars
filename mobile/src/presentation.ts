@@ -63,3 +63,14 @@ export function placements(heights: number[], count: number, width: number, gap:
   });
   return {positions, height: Math.max(0, Math.max(...columns) - gap)};
 }
+
+export function fitBlockers(width: number, widths: ReadonlyArray<number>, moreWidth: (n: number) => number, gap: number) {
+  let used = 0;
+  let count = 0;
+  for (const [i, size] of widths.entries()) {
+    used += size + (i ? gap : 0);
+    const more = widths.length - i - 1;
+    if (used + (more ? gap + moreWidth(more) : 0) <= width) count = i + 1;
+  }
+  return {count, more: count ? widths.length - count : 0};
+}

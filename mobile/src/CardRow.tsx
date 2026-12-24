@@ -3,7 +3,7 @@ import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, Scro
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
-import {cardNotes} from './cardFacts';
+import {visibleCardNotes} from './cardAdvice';
 import {readiness} from './presentation';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -73,7 +73,7 @@ function describe({card, owner, check, actionStatus, useAction, onPress, limit, 
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
   const context = extra ? <Text style={s.stock}>{extra}</Text> : null;
-  const notes = cardNotes(card);
+  const notes = visibleCardNotes(card);
   const label = [
     name,
     extra,
