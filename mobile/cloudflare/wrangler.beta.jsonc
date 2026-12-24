@@ -14,6 +14,7 @@
   },
   "limits": {"cpu_ms": 2000},
   "vars": {
+    "MARS_APP_ID": "799RE99MHL.com.dennisling.marstable",
     "MARS_RELEASE": "beta-10",
     "MARS_ENABLE_APNS": "yes",
     "MARS_ENABLE_PRODUCTION_APNS": "yes",
