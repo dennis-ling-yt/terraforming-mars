@@ -1,7 +1,7 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {styles as s, c} from './UI';
-import type {ActivityEntry} from './game';
+import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {boardArt} from './boardArt';
@@ -68,12 +68,12 @@ export default function ActivityLine({entry, placement, visible}: {entry: Activi
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
   if (!parts) return placement ? <PlacementLink {...placement} /> : <Text style={s.text}>{entry.text}</Text>;
-  const cardIndex = parts.findIndex(
-    p => p.card && p.card === p.text && (cardInfo(p.card).type || Object.hasOwn(standardDescriptions, p.card))
-  );
+  const cardLink = ({card, text}: ActivityPart) =>
+    card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
+  const cardIndex = parts.findIndex(cardLink);
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const runs = parts.map(({card, icon, text}, i) => {
-    if (card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card))) {
+    if (card && cardLink(parts[i])) {
       return <CardLink key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;

@@ -2,7 +2,8 @@ import {Phase} from '../../src/common/Phase.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {emptyPayment} from '../src/game.ts';
 import {turnAction} from '../src/turnGuide.ts';
-import {turn} from './stage.mjs';
+import {preludeChoice, turn} from './stage.mjs';
+import {LogMessageDataType} from '../../src/common/logs/LogMessageDataType.ts';
 
 const corporationAction = '${0} took the first action of ${1} corporation';
 
@@ -51,7 +52,7 @@ export function recordHistory(player, state, cmd) {
     input?.type === 'projectCard' &&
     Server.getWaitingFor(player, input)?.cards?.find(c => c.name === card)?.calculatedCost;
   const solo = game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
-  const prelude = game.phase === Phase.PRELUDES && prompt?.type === 'card' && prompt.cards === player.preludeCardsInHand;
+  const prelude = game.phase === Phase.PRELUDES && preludeChoice(player, prompt);
   return next => {
     const rows = {...current.rows};
     const placements = {...current.placements};
@@ -68,14 +69,14 @@ export function recordHistory(player, state, cmd) {
         continue;
       }
       const [actor, ref] = line.data;
-      if (actor?.type !== 2 || actor.value !== seat) continue;
-      if (ref?.type === 3 && line.message === corporationAction) started = true;
+      if (actor?.type !== LogMessageDataType.PLAYER || actor.value !== seat) continue;
+      if (ref?.type === LogMessageDataType.CARD && line.message === corporationAction) started = true;
       if (!solo && action !== 'end' && action !== 'pass' && started) {
         turnId ??= event + ':' + ++segments;
         rows[offset + i] = {turn: turnId, action: group.action, actor: seat};
       }
       if (
-        ref?.type === 3 &&
+        ref?.type === LogMessageDataType.CARD &&
         [
           '${0} played ${1}',
           '${0} played ${1} [ ${2} ]',
@@ -110,7 +111,7 @@ export function recordHistory(player, state, cmd) {
       const index = lines.findIndex(
         line =>
           !line.playerId &&
-          line.data?.[3]?.type === 13 &&
+          line.data?.[3]?.type === LogMessageDataType.SPACE &&
           line.data[3].value === space.id &&
           line.data[1]?.value === 'placed'
       );
@@ -135,7 +136,7 @@ export function recordHistory(player, state, cmd) {
       game.generation === generation &&
       game.activePlayer === player &&
       (game.phase === Phase.ACTION ||
-        (game.phase === Phase.PRELUDES && !(waiting.type === 'card' && waiting.cards === player.preludeCardsInHand)));
+        (game.phase === Phase.PRELUDES && !preludeChoice(player, waiting)));
     next.history = {
       version: 1,
       rows,

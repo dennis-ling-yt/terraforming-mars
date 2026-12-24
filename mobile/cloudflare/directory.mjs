@@ -17,6 +17,10 @@ function activeSession(sql, key) {
   return sql.exec('SELECT name FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray()[0];
 }
 
+function member(sql, name, id) {
+  return typeof id === 'string' && sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?', name, id).toArray().length;
+}
+
 function updateMember(name, users) {
   return users === '*' || users?.split(',').includes(name) === true;
 }
@@ -203,8 +207,7 @@ export class Directory extends DurableObject {
   }
 
   async deliver({name, table, requestId, kind, version, attempts = 0}) {
-    const member = () => this.sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?', name, table).toArray().length;
-    if (!this.beta || !member()) {
+    if (!this.beta || !member(this.sql, name, table)) {
       // A table alarm may beat publication, including after a lost initialize response.
       const pending = this.beta && this.sql.exec('SELECT 1 FROM creations WHERE game=? AND published=0', table).toArray().length;
       return {accepted: 0, acceptedAt: null, unpublished: !!pending,
@@ -272,12 +275,11 @@ export class Directory extends DurableObject {
       check(activeSession(this.sql, key), 'Sign in again to continue.', 401);
       const {id, members, expires, deal} = this.ctx.storage.transactionSync(() =>
         updateRoster(this.sql, name, path, body.id, hash, body.expectedExpires));
-      this.notify(id, members);
+      if (members) this.notify(id, members);
       if (deal) return this.publish(id, deal, true);
       return {id, link, expires};
     }
     const profile = this.profile(name);
-    const tables = this.sql.exec('SELECT game,title,created,automatic FROM memberships LEFT JOIN game_options USING(game) WHERE name=? ORDER BY created DESC', name).toArray();
     if (this.beta && ['/device', '/logout'].includes(path)) {
       if (path === '/logout') {
         this.devices.remove(key);
@@ -306,12 +308,14 @@ export class Directory extends DurableObject {
       this.sql.exec('UPDATE users SET profile=? WHERE name=?', JSON.stringify(profile), name);
       // Only user settings fan out. Home and the next seat request also repair
       // a missed update using the version, without a background scan.
+      const tables = this.sql.exec('SELECT game FROM memberships WHERE name=?', name).toArray();
       await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
       return {};
     }
     if (path === '/home') {
       // Capture before fan-out. A racing move invalidates even a partially read lobby.
       const lobby = this.lobby(name);
+      const tables = this.sql.exec('SELECT game,title,created,automatic FROM memberships LEFT JOIN game_options USING(game) WHERE name=? ORDER BY created DESC', name).toArray();
       const pending = pendingGames(this.sql, name).map(game => supportsLinks ? game :
         {id:game.id, host:game.host, createdAt:game.createdAt, count:game.count, open:game.open, frozen:game.frozen, unavailable:true});
       const items = await Promise.all(tables.map(async ({game, title, created, automatic}) => {
@@ -339,7 +343,7 @@ export class Directory extends DurableObject {
       };
     }
     check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
-    check(typeof body.id === 'string' && tables.some(row => row.game === body.id), 'Table unavailable.', 404);
+    check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
     try {
       result = await this.table(body.id).seat(path, name, profile, body);
@@ -378,8 +382,7 @@ export class Directory extends DurableObject {
     check(typeof marker === 'string' && marker.length > 0 && marker.length <= 64, 'Invalid marker.');
     const game = id !== undefined;
     if (game) {
-      check(typeof id === 'string' && this.sql.exec('SELECT 1 FROM memberships WHERE name=? AND game=?',
-        name, id).toArray().length, 'Table unavailable.', 404);
+      check(member(this.sql, name, id), 'Table unavailable.', 404);
     }
     const changed = async () => game
       ? unwrap(await this.table(id).seat('/changes', name, undefined, {marker})).changed

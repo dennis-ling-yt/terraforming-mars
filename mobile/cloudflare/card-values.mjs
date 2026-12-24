@@ -4,7 +4,7 @@ import {PRODUCTION_MINIMUMS} from '../../src/common/constants.ts';
 import {Units} from '../../src/common/Units.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {newPrelude, newProjectCard} from '../../src/server/createCard.ts';
-import {turnOptions} from '../src/cardGuide.ts';
+import {isProjectPicker, turnOptions} from '../src/cardGuide.ts';
 import {isDirectorOffer} from '../src/decisions.ts';
 import {visiblePoints} from '../src/standings.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
@@ -105,7 +105,7 @@ function directIncreases(player, card, board) {
 function explainIncreases(player, view, held) {
   const {game} = player;
   const {boardName, expansions} = game.gameOptions;
-  const picker = turnOptions(view)?.find(o => o.type === 'projectCard' && o.title === 'Play project card');
+  const picker = turnOptions(view)?.find(isProjectPicker);
   if (!picker || !view.thisPlayer.isActive || view.color !== player.color || game.activePlayer !== player ||
       game.phase !== Phase.ACTION || view.game.phase !== game.phase ||
       game.isSoloMode() || boardName !== 'Tharsis' || Object.entries(expansions).some(

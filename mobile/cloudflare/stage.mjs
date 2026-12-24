@@ -20,6 +20,10 @@ const directDrawActions = new Set(['Board of Directors', 'Search For Life', 'Foc
 const followUps = new Set(['space', 'player', 'option', 'or', 'and', 'amount',
   'resource', 'resources', 'productionToLose', 'payment', 'card', 'projectCard']);
 
+export function preludeChoice(player, input) {
+  return input?.type === 'card' && input.cards === player.preludeCardsInHand;
+}
+
 export function turn(input) {
   return input?.type === 'or' && (input.title === 'Take your first action' || input.title === 'Take your next action');
 }
@@ -159,7 +163,7 @@ export function previewSteps(game, seatIndex, actions) {
     // A normal second action or next Prelude starts a fresh move even when
     // it belongs to the same player as the previous one.
     if (actor.actionsTakenThisGame !== count || turn(input) ||
-        (input?.type === 'card' && input.cards === actor.preludeCardsInHand)) {
+        preludeChoice(actor, input)) {
       result = {player: projected(actor)};
     } else if (!input || game.activePlayer !== actor ||
         game.players.some(p => p !== actor && p.getWaitingFor()) || !knownPrompt(input, known)) {

@@ -332,7 +332,8 @@ function Layer({hidden, under = false, children}: {hidden: boolean; under?: bool
 
 type Refresh = (list: string) => React.ComponentProps<typeof ScrollView>['refreshControl'];
 
-function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Props & {
+function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Pick<Props, 'busy' | 'notice' | 'attemptedAction'> & {
+  confirmMove: () => void;
   refresh: Refresh; active: boolean; clearance: number;
 }) {
   return (
@@ -343,14 +344,15 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
         <Text style={s.heading}>Move unconfirmed</Text>
         {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
         <Text style={s.body}>Your move may have gone through. Check its status before trying again.</Text>
-        <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={() => confirmMove?.()} disabled={busy} />
+        <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={confirmMove} disabled={busy} />
       </View>
       {notice}
     </ScrollView>
   );
 }
 
-function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}: Props & {
+function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}:
+  Pick<Props, 'view' | 'notice' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove'> & {
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft} = turn;
@@ -757,7 +759,7 @@ export default function Play(props: Props) {
                   recover={props.onPreviewFailure} refresh={props.onRefresh}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}
-                {props.confirmMove && <Unconfirmed {...props} clearance={clearance} refresh={refresh} active={tab === i} />}
+                {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
               </>
             ) : (
               <>

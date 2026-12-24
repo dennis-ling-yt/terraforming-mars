@@ -19,7 +19,7 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {endpoint} from './client';
 import {readLink, rematch, gameLabel} from './friends';
-import {clearBrowserFriends, FriendChoices, OpenGame, useCreation} from './Setup.tsx';
+import {clearBrowserFriends, FriendChoices, OpenGame, useCreation, usePublishedLinks} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
@@ -530,6 +530,7 @@ function AppContent() {
   const [token, setToken] = useState(''),
     [home, setHome] = useState<Home>(),
     [screen, setScreen] = useState<Screen>('home');
+  usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, setView] = useState<PlayerView>();
   const [busy, setBusy] = useState(true),

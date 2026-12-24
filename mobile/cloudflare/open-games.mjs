@@ -79,7 +79,7 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires) {
   const claims = participants(sql, id);
   const members = [row.host, ...claims];
   const setup = JSON.parse(row.payload);
-  const result = {id, members};
+  const result = {id};
   if (claim && !prior) {
     check(row.state === 'open', unavailable, 404);
     check(!setup.names.includes(name), 'This account already has a reserved seat.', 409);
@@ -89,6 +89,7 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires) {
       check(claims.length < row.capacity, unavailable, 404);
       sql.exec('INSERT INTO claims VALUES(?,?,?)', id, name, digest);
       members.push(name);
+      result.members = members;
       claims.push(name);
       if (claims.length === row.capacity) {
         sql.exec("UPDATE open_games SET state='frozen',actor=?,digest=NULL WHERE game=?", name, id);
@@ -102,6 +103,7 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires) {
   } else {
     check(path === '/leave-open' ? claims.includes(name) : host, unavailable, 404);
     check(row.state === 'open', 'The game has started.', 409);
+    result.members = members;
     if (path === '/leave-open') sql.exec('DELETE FROM claims WHERE game=? AND name=?', id, name);
     if (path === '/cancel-open') sql.exec("UPDATE open_games SET state='cancelled',digest=NULL WHERE game=?", id);
     if (path === '/revoke') sql.exec('UPDATE open_games SET digest=NULL,expires=NULL WHERE game=?', id);

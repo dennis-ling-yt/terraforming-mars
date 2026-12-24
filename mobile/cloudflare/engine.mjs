@@ -1,6 +1,6 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
-import {checkSteps, describeSteps, previewSteps} from './stage.mjs';
+import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mjs';
 import {recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
@@ -39,7 +39,7 @@ function canCheckpoint(game, before) {
   if (game.phase === Phase.PRELUDES) {
     // A response to a prelude (for example, the second ocean of Great
     // Aquifer) is different from the next top-level prelude selection.
-    return prompt.type === 'card' && prompt.cards === active.preludeCardsInHand;
+    return preludeChoice(active, prompt);
   }
   if (game.phase === Phase.PRODUCTION) {
     return game.gameIsOver() && prompt.type === 'or' && prompt.title === 'Place any final greenery from plants';
