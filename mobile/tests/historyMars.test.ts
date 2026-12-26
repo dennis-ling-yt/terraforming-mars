@@ -86,7 +86,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
       assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
       assert.ok(native(link).style.minHeight >= layout.tap);
-      assert.ok((native(link).style.paddingHorizontal ?? 0) < 1);
+      assert.ok(native(link).style.paddingHorizontal >= layout.small, 'keep the underline inside the curved edge');
       await tap(link);
       assert.ok(label(id('reader.face').firstElementChild!).includes('Printed price ' + printed + ' megacredits'));
       assert.equal(text(id('reader.summary')), '');

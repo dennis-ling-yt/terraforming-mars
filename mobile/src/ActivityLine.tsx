@@ -1,6 +1,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {styles as s, c} from './UI';
+import {layout} from './design';
 import {GlassControl} from './Glass';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
@@ -11,7 +12,7 @@ import {cardInfo} from './cards';
 import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
-const target = {flexShrink: 1, justifyContent: 'center'} as const;
+const target = {paddingHorizontal: layout.small, flexShrink: 1, justifyContent: 'center'} as const;
 
 function CardLink({name, cost}: {name: string; cost?: number}) {
   const [open, setOpen] = useSheet(name);
