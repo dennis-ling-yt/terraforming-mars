@@ -157,7 +157,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
     if (seat.color === view.color) setSide('board');
     select(seat);
   };
-  return (
+  const controls = (
     <>
       <Seats view={view} player={player} select={select} />
       {own && <View style={s.sides}>
@@ -170,19 +170,27 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
           </GlassControl>
         ))}
       </View>}
+    </>
+  );
+  return (
+    <>
+      {!showHand && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
           <ScrollView testID="cards.scroll" refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
             ref={ref} onScroll={onScroll} scrollEventThrottle={16}
-            contentContainerStyle={[s.browse, {paddingBottom: props.clearance}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            <Cards cards={view.preludeCardsInHand} title="Preludes" />
-            <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight}} draft={draft} onChoose={onChoose} />
-            <Cards cards={view.draftedCards} title="Drafted" />
-            {!hand && (opening ? <>
-              <Text style={s.heading}>No cards yet</Text>
-              <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
-              <Revision testID="cards.return" label="Return to Turn" onPress={back} />
-            </> : <Text style={s.body}>No cards in hand.</Text>)}
+            contentContainerStyle={{paddingBottom: props.clearance}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {showHand && controls}
+            <View style={s.browse}>
+              <Cards cards={view.preludeCardsInHand} title="Preludes" />
+              <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight}} draft={draft} onChoose={onChoose} />
+              <Cards cards={view.draftedCards} title="Drafted" />
+              {!hand && (opening ? <>
+                <Text style={s.heading}>No cards yet</Text>
+                <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
+                <Revision testID="cards.return" label="Return to Turn" onPress={back} />
+              </> : <Text style={s.body}>No cards in hand.</Text>)}
+            </View>
           </ScrollView>
         </Layer>
         {[view.thisPlayer, ...view.players.filter(p => p.color !== view.color)].map(seat => (
@@ -636,7 +644,12 @@ export default function Play(props: Props) {
   };
   const [turn, setTurn] = useState<TurnDraft>(() => props.initial ?? {step: 0, draft: {}});
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
-  const [mounted, setMounted] = useState(() => tab !== 0 && tab !== 3 ? [0, tab] : turn.from ? [0, 2] : [0]);
+  // Lay out the private hand behind Turn so its first visible frame has the final columns and art.
+  const [mounted, setMounted] = useState(() => {
+    const tabs = tab === 1 ? [0, 1] : [0];
+    if (tab === 2 || turn.from || view.cardsInHand.length || view.draftedCards.length || view.preludeCardsInHand.length) tabs.push(2);
+    return tabs;
+  });
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);

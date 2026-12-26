@@ -31,7 +31,7 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   const index = view.players.findIndex(p => p.color === player.color);
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
-    if (overflow) row.current?.scrollTo({x: start * stride, animated: false});
+    if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
   };
   React.useLayoutEffect(() => reveal(index), [index, stride, count, visible, overflow]);
   return (

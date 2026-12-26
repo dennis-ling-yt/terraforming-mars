@@ -66,6 +66,30 @@ function waiting(list: HTMLElement) {
 }
 
 for (const width of [375, 440]) {
+  test('the private Hand can finish layout before first display and scrolls its controls at ' + width, async t => {
+    screen.width = width;
+    const {id, get, tap} = await draw(t, play());
+    const list = id('cards.scroll');
+    assert.ok(list && list.closest('[aria-hidden="true"]'));
+    assert.equal(Reflect.get(native(list.closest('[aria-hidden="true"]')!), 'pointerEvents'), 'none');
+    assert.ok(list.contains(id('cards.side.board')) && list.contains(id('cards.seats')));
+    const {art, layout} = grid(id('cards.hand'));
+    await act(() => {
+      names.forEach((_, i) => layout(i, 140 + i));
+      for (const image of art) props(image).onLoadEnd?.();
+    });
+    await tap('tab.2');
+    assert.equal(list.closest('[aria-hidden="true"]'), null);
+    assert.ok(!get('[data-id="cards.hand"] [aria-hidden="true"] [data-id="details.Viral Enhancers"]'));
+    assert.equal(id('cards.scroll'), list);
+    await tap('cards.side.board');
+    assert.ok(!id('cards.seats').closest('[hidden]'));
+    assert.ok(list.closest('[hidden]'));
+    await tap('cards.side.hand');
+    assert.equal(id('cards.scroll'), list);
+    assert.ok(list.contains(id('cards.seats')));
+  });
+
   test('cold Hand reveals complete faces down columns and keeps the visible card at ' + width, async t => {
     screen.width = width;
     const {id, tap, render} = await draw(t, play());
