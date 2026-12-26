@@ -345,7 +345,7 @@ export default function PlayForm(props: Props) {
         if (isDirectorOffer(prompt)) {
           const card = cards[0];
           const offer = directorPreview(prompt, view);
-          const change = storedChange(prompt, view);
+          const summary = [offer.balance, storedChange(prompt, view)].filter(Boolean).join(' · ');
           return (
             <>
               <CardRows rows={[{card}]} />
@@ -356,15 +356,15 @@ export default function PlayForm(props: Props) {
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
                   <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
-                    accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, offer.balance, change].filter(Boolean).join(' ')}
+                    accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, summary].filter(Boolean).join(' ')}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
-                    onPress={guardNextPress(() => onChange({cards: i ? [] : [card.name]}))} style={s.choice}>
+                    onPress={guardNextPress(() => onChange({cards: i ? [] : [card.name]}))}
+                    style={[s.choice, {minHeight: layout.tap, paddingVertical: layout.small}]}>
                     <View style={s.grow}>
                       <Text style={[s.name, !i && card.isDisabled && {color: c.muted}]}>{label}</Text>
                       {i === 0 && !!offer.outcome && <Text style={offer.discarded ? s.warning : type.small}>{offer.outcome}</Text>}
                       {i === 0 && !!offer.placement && <Text style={type.small}>{offer.placement}</Text>}
-                      {i === 0 && !!offer.balance && <Text style={type.small}>{offer.balance}</Text>}
-                      {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
+                      {i === 0 && !!summary && <Text style={type.small}>{summary}</Text>}
                     </View>
                     <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
                   </GlassControl>

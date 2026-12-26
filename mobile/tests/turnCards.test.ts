@@ -61,6 +61,17 @@ function scroll(list: HTMLElement, offset: number) {
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2.2], [440, 956, 2.2]]) {
   const profile = width + ' pt at ' + fontScale;
+  test('a legal zero-project opening warns before the cards at ' + profile, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {id, tap, text, press, moves} = await turn(t, opening);
+    for (const name of ['ThorGate', 'Donation', 'Supply Drop']) await tap('select.' + name);
+    await press();
+    assert.match(text(id('opening.review')), /^Review your opening.*starting without buying.*Corporation/);
+    assert.equal(id('opening.browse.2').getAttribute('aria-label'), 'Standard projects');
+    assert.equal(text(id('turn.submit')), 'Confirm opening');
+    assert.deepEqual(moves, []);
+  });
+
   test('opening review keeps the deal and returns to the edited heading at ' + profile, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {id, tap, text, press, get, moves, refresh} = await turn(t, opening);
@@ -69,8 +80,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const last = id('details.Asteroid');
     const offsets = scroll(deal, 450);
     const heading = Array.from(deal.querySelectorAll('[data-role="header"]')).find(h => h.textContent === 'Projects')!;
+    Object.assign(deal, {getInnerViewRef: () => deal});
     Object.assign(heading.parentElement!.parentElement!, {
-      measureLayout: (_: Element, done: (x: number, y: number) => void) => done(0, 420),
+      measureLayout: (origin: Element, done: (x: number, y: number) => void) => done(0, origin === deal ? 420 : 420 - layout.gutter),
     });
     for (const name of ['ThorGate', 'Donation', 'Supply Drop', 'Research Outpost', 'Earth Catapult']) {
       await tap('select.' + name);
@@ -92,7 +104,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await refresh(structuredClone(opening));
     await press('review.edit.2');
     assert.ok(id('turn.scroll') === deal && id('details.Earth Catapult') === first && id('details.Asteroid') === last);
-    assert.ok(offsets.at(-1)! <= 420 && offsets.at(-1)! >= 390);
+    assert.ok(offsets.at(-1)! <= 420 && offsets.at(-1)! >= 420 - layout.gap);
     assert.ok(checked(id('select.Research Outpost')) && checked(id('select.Earth Catapult')));
     await tap(last);
     await tap(get('[aria-label="Select card"]'));
@@ -204,7 +216,18 @@ test('a Director offer keeps paid discard separate from free discard through rev
   assert.equal(text(id('turn.submit')), 'Choose an outcome');
   assert.match(text(), /3 M€ short.*Spend 12 M€.*Receive 15 M€.*27 → 30 M€.*Directors · 4 → 3/);
   assert.match(id('select.' + name).getAttribute('aria-label')!, /^Spend 12 M€.*Receive 15 M€.*27 → 30 M€.*Directors · 4 → 3$/);
-  assert.equal(id('director.discard').getAttribute('aria-label'), 'Discard Prelude');
+  const free = id('director.discard');
+  assert.equal(free.getAttribute('aria-label'), 'Discard Prelude');
+  const paid = id('select.' + name);
+  assert.match(text(paid), /27 → 30 M€ · Directors · 4 → 3/);
+
+  // At 375 pt the warning leaves 131 pt above the fixed action for both choices.
+  const paidStyle = native(paid).style;
+  const freeHeight = native(free).style.minHeight;
+  assert.ok(freeHeight >= layout.tap);
+  assert.ok(60 + 2 * (paidStyle.paddingVertical + paidStyle.borderWidth) + 10 + freeHeight <= 131);
+  await tap(free);
+  assert.equal(text(id('turn.submit')), 'Discard Prelude');
   await tap('select.' + name);
   await press();
   assert.equal(text(id('stage.confirm')), 'Spend 1 Director and discard');

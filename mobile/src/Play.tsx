@@ -262,6 +262,9 @@ function OpeningReview({prompt, draft, budget, go}: OpeningProps & {go: (n: numb
   return (
     <View style={s.section}>
       <Text accessibilityRole="header" style={s.heading}>Review your opening</Text>
+      {!projects.length && (
+        <Text style={s.active}>You’re starting without buying any project cards.</Text>
+      )}
       {options.map((option, i) => {
         const selected = child(draft, i).cards ?? [];
         const cards = (option.cards ?? []).filter(card => selected.includes(card.name));
@@ -281,9 +284,6 @@ function OpeningReview({prompt, draft, budget, go}: OpeningProps & {go: (n: numb
           </View>
         );
       })}
-      {!projects.length && (
-        <Text style={s.active}>You’re starting without buying any project cards.</Text>
-      )}
     </View>
   );
 }
@@ -409,8 +409,9 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
   const parts = useRef(new Map<number, React.ComponentRef<typeof View>>());
   const focusPart = (index: number) => {
     const node = parts.current.get(index);
-    if (!node || !origin.current) return;
-    node.measureLayout(origin.current, (_, y) => {
+    const inner = scroller.current?.getInnerViewRef?.() ?? origin.current;
+    if (!node || !inner) return;
+    node.measureLayout(inner, (_, y) => {
       scroller.current?.scrollTo({y: Math.max(0, y - 6), animated: false});
     });
   };
@@ -597,9 +598,9 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
                 : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'left'}`}
             </Text>
           )}
-          <GlassControl ref={book} testID="opening.browse.2" accessibilityRole="button" disabled={busy}
+          <GlassControl ref={book} testID="opening.browse.2" accessibilityRole="button" accessibilityLabel="Standard projects" disabled={busy}
             onPress={() => showReference(true)} style={[s.row, {paddingHorizontal: 10, marginLeft: 'auto'}]}>
-            <Ionicons name="book-outline" size={18} color={c.revision}/>
+            <Ionicons accessible={false} name="book-outline" size={18} color={c.revision}/>
             <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
           </GlassControl>
         </View>}
