@@ -66,18 +66,18 @@ function Session(props: Props) {
   React.useLayoutEffect(() => {
     if (!swipes) return;
     swipes.blocked = !!props.covered || props.busy || sheet;
-    return swipes.cancel;
+    return swipes.interrupt;
   }, [swipes, props.covered, props.busy, sheet, decision, width, height, fontScale, top, clearance]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
     const reader = preference('screenReaderChanged', AccessibilityInfo?.isScreenReaderEnabled, enabled => {
-      swipes.cancel();
+      swipes.interrupt();
       swipes.reader = enabled !== false;
     });
     if (!reader) return;
     swipes.active = !AppState || AppState.currentState === 'active';
     const state = AppState?.addEventListener?.('change', value => {
-      swipes.cancel();
+      swipes.interrupt();
       swipes.active = value === 'active';
     });
 
@@ -85,7 +85,7 @@ function Session(props: Props) {
     const changes = ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged'] as const;
     const subscriptions = changes.map(name => {
       try {
-        return AccessibilityInfo?.addEventListener?.(name, swipes.cancel);
+        return AccessibilityInfo?.addEventListener?.(name, swipes.interrupt);
       } catch {
         return undefined;
       }

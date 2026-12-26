@@ -5,7 +5,8 @@ import {pressGuard} from './turnDraft.ts';
 const intent = 12;
 
 type Route = {index: number; count: number; select: (index: number) => void};
-type Drag = {start: NativeTouchEvent; route: Route; width: number; state: 'waiting' | 'requested' | 'claimed'};
+type GlassMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
+type Drag = {start: NativeTouchEvent; route: Route; width: number; glass?: GlassMotion; state: 'waiting' | 'requested' | 'claimed'};
 
 export const GameSwipes = React.createContext<Swipes | undefined>(undefined);
 
@@ -43,6 +44,7 @@ export function useSwipePair(second: boolean, select: (second: boolean) => void)
 
 export class Swipes {
   page?: Route;
+  glass?: GlassMotion;
   active = true;
   blocked = false;
   reader = true;
@@ -54,14 +56,23 @@ export class Swipes {
   private end?: number;
   private moved = false;
 
-  cancel = () => {
+  cancel = () => this.finish(false);
+
+  interrupt = () => {
     this.drag = undefined;
+    this.glass?.snap();
   };
+
+  finish(changing: boolean) {
+    const drag = this.drag;
+    this.drag = undefined;
+    drag?.glass?.finish(changing);
+  }
 
   begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width = this.width) => {
     if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
         start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.width - 24) return;
-    this.drag = {start, route, width: width || this.width, state: 'waiting'};
+    this.drag = {start, route, width: width || this.width, state: 'waiting', glass: route === this.page ? this.glass : undefined};
   };
 
   // A wide button can still receive its press after a horizontal drag inside its bounds.
@@ -75,7 +86,7 @@ export class Swipes {
 
   handlers = {
     onLayout: ({nativeEvent}: LayoutChangeEvent) => {
-      this.cancel();
+      this.interrupt();
       this.width = nativeEvent.layout.width;
     },
     onStartShouldSetResponderCapture: (event: GestureResponderEvent) => {
@@ -120,22 +131,27 @@ export class Swipes {
     },
     onResponderGrant: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
-      if (drag?.state === 'requested' && this.matches(nativeEvent, drag)) drag.state = 'claimed';
+      if (drag?.state !== 'requested' || !this.matches(nativeEvent, drag)) return;
+      drag.state = 'claimed';
+      drag.glass?.move(drag.start.pageX - nativeEvent.pageX);
     },
     onResponderReject: this.cancel,
     onResponderTerminate: this.cancel,
     onResponderMove: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
-      if (drag?.state === 'claimed') this.matches(nativeEvent, drag);
+      if (drag?.state === 'claimed' && this.matches(nativeEvent, drag)) {
+        drag.glass?.move(drag.start.pageX - nativeEvent.pageX);
+      }
     },
     onResponderRelease: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
       if (drag?.state !== 'claimed' || !this.matches(nativeEvent, drag, 0)) return;
-      this.cancel();
       const dx = drag.start.pageX - nativeEvent.pageX;
-      if (Math.abs(dx) < Math.min(80, Math.max(44, drag.width / 5))) return;
       const next = drag.route.index + Math.sign(dx);
-      if (next >= 0 && next < drag.route.count) drag.route.select(next);
+      if (Math.abs(dx) >= Math.min(80, Math.max(44, drag.width / 5)) && next >= 0 && next < drag.route.count) {
+        drag.route.select(next);
+      }
+      this.cancel();
     },
   };
 

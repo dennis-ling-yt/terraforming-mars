@@ -816,8 +816,9 @@ export default function Play(props: Props) {
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
   const setTab = (i: number) => {
-    swipes?.cancel();
-    if (i === 3 && props.busy) return;
+    const blocked = i === 3 && props.busy;
+    swipes?.finish(!blocked && i !== tab);
+    if (blocked) return;
     if (i !== 2) setRival(undefined);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
@@ -962,7 +963,7 @@ export default function Play(props: Props) {
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
           if (swipes) {
-            swipes.cancel();
+            swipes.interrupt();
             swipes.barWidth = event.nativeEvent.layout.width;
           }
           setBarHeight(event.nativeEvent.layout.height);
