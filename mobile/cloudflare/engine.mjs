@@ -1,7 +1,7 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mjs';
-import {recordHistory} from './history.mjs';
+import {phoneLog, recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
@@ -249,13 +249,7 @@ export function inspect(state, phone = false) {
     return view;
   });
   if (!phone) return copy({views,log:game.gameLog});
-  const log = game.gameLog.map((entry,index) => {
-    const history = state.history?.rows?.[index];
-    if (!history || entry.playerId) return entry;
-    const pending = history.action && state.history.pending?.action === history.action;
-    return {...entry, history:pending ? {...history,turn:undefined,action:undefined} : history};
-  });
-  return copy({views, log});
+  return copy({views, log: phoneLog(game, state.history)});
 }
 
 // Project one seat through the same visibility boundary as a phone. Never

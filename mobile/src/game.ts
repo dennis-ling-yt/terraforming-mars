@@ -239,7 +239,15 @@ export type ActivityPart = {text:string; card?:string; icon?:string};
 export type ActivityEntry = {
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
-  history?: {turn?:string; action?:string; actor?:string; cost?:number; paid?: Partial<Payment>; tile?:{event:string; id:string}};
+  history?: {
+    turn?: string;
+    action?: string;
+    actor?: string;
+    role?: 'action' | 'result';
+    cost?: number;
+    paid?: Partial<Payment>;
+    tile?: {event: string; id: string};
+  };
 };
 export type PlayerView = {
   computerStatus?: 'playing' | 'paused';
