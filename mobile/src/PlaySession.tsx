@@ -1,13 +1,16 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, View} from 'react-native';
+import * as RN from 'react-native';
+import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {SheetVisibility} from './navigation';
-import {GlassVisible} from './Glass.tsx';
+import {GlassVisible, preference} from './Glass.tsx';
 import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
+
+const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
@@ -51,7 +54,50 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <SheetVisibility value={setSheet}><View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
+  const {width, height, fontScale} = useWindowDimensions();
+  const [swipes] = useState(() => {
+    if (Platform.isTV) return;
+    if (Platform.OS === 'ios' && !Platform.isPad && !Platform.isVision && !Platform.isMacCatalyst) return new Swipes();
+    if (Platform.OS === 'android' && Math.min(width, height) < 600) return new Swipes();
+  });
+  React.useLayoutEffect(() => {
+    if (swipes) swipes.width = width;
+  }, [swipes, width]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    swipes.blocked = !!props.covered || props.busy || sheet;
+    return swipes.cancel;
+  }, [swipes, props.covered, props.busy, sheet, decision, width, height, fontScale, top, clearance]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    const reader = preference('screenReaderChanged', AccessibilityInfo?.isScreenReaderEnabled, enabled => {
+      swipes.cancel();
+      swipes.reader = enabled !== false;
+    });
+    if (!reader) return;
+    swipes.active = !AppState || AppState.currentState === 'active';
+    const state = AppState?.addEventListener?.('change', value => {
+      swipes.cancel();
+      swipes.active = value === 'active';
+    });
+
+    // A change can interrupt a drag even on phones without animated glass.
+    const changes = ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged'] as const;
+    const subscriptions = changes.map(name => {
+      try {
+        return AccessibilityInfo?.addEventListener?.(name, swipes.cancel);
+      } catch {
+        return undefined;
+      }
+    });
+    return () => {
+      state?.remove();
+      reader();
+      subscriptions.forEach(subscription => subscription?.remove());
+    };
+  }, [swipes]);
+  const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
+  return <SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
     {history !== undefined && props.history && (
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
@@ -71,5 +117,5 @@ function Session(props: Props) {
         if (visible) props.onActivity?.();
         setHistory(visible);
       }} />
-  </View></SheetVisibility>;
+  </View></GameSwipes></SheetVisibility>;
 }

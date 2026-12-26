@@ -1,0 +1,148 @@
+import React from 'react';
+import {Platform, type GestureResponderEvent, type LayoutChangeEvent, type NativeTouchEvent} from 'react-native';
+import {pressGuard} from './turnDraft.ts';
+
+const intent = 12;
+
+type Route = {index: number; count: number; select: (index: number) => void};
+type Drag = {start: NativeTouchEvent; route: Route; width: number; state: 'waiting' | 'requested' | 'claimed'};
+
+export const GameSwipes = React.createContext<Swipes | undefined>(undefined);
+
+export function keepTouch(event: GestureResponderEvent) {
+  if (Platform.OS !== 'web') event.stopPropagation();
+}
+
+export function useTap(press?: (event: GestureResponderEvent) => void) {
+  const swipes = React.useContext(GameSwipes);
+  if (!swipes || !press) return press;
+  return (event: GestureResponderEvent) => {
+    if (swipes.dragged(event)) return;
+    swipes.cancel();
+    press(event);
+  };
+}
+
+// A local switch owns both directions even inside the map or at the end of its range.
+export function useSwipePair(second: boolean, select: (second: boolean) => void) {
+  const swipes = React.useContext(GameSwipes);
+  const width = React.useRef(0);
+  React.useLayoutEffect(() => swipes?.cancel, [swipes, second]);
+  if (!swipes) return;
+  return {
+    onLayout(event: LayoutChangeEvent) {
+      width.current = event.nativeEvent.layout.width;
+      swipes.cancel();
+    },
+    onTouchStart(event: GestureResponderEvent) {
+      keepTouch(event);
+      swipes.begin(event, {index: Number(second), count: 2, select: i => select(i === 1)}, width.current);
+    },
+  };
+}
+
+export class Swipes {
+  page?: Route;
+  active = true;
+  blocked = false;
+  reader = true;
+  width = 0;
+  barWidth = 0;
+  private drag?: Drag;
+  private contact?: NativeTouchEvent;
+  private repeat?: number;
+  private end?: number;
+  private moved = false;
+
+  cancel = () => {
+    this.drag = undefined;
+  };
+
+  begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width = this.width) => {
+    if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
+        start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.width - 24) return;
+    this.drag = {start, route, width: width || this.width, state: 'waiting'};
+  };
+
+  // A wide button can still receive its press after a horizontal drag inside its bounds.
+  dragged(event: GestureResponderEvent) {
+    const touch = event?.nativeEvent;
+    const start = this.contact;
+    if (!start || touch?.identifier === undefined || touch.timestamp < start.timestamp ||
+        this.end !== undefined && this.end !== touch.timestamp) return false;
+    return this.moved || Math.abs(touch.pageX - start.pageX) >= intent;
+  }
+
+  handlers = {
+    onLayout: ({nativeEvent}: LayoutChangeEvent) => {
+      this.cancel();
+      this.width = nativeEvent.layout.width;
+    },
+    onStartShouldSetResponderCapture: (event: GestureResponderEvent) => {
+      if (!pressGuard.captureRepeat(event)) return false;
+      this.repeat = event.nativeEvent.timestamp;
+      this.cancel();
+      return true;
+    },
+    onTouchStartCapture: ({nativeEvent}: GestureResponderEvent) => {
+      this.cancel();
+      this.moved = nativeEvent.touches.length !== 1;
+      if (!this.moved) this.contact = nativeEvent;
+      this.end = undefined;
+    },
+    onTouchStart: this.begin,
+    onTouchMoveCapture: ({nativeEvent}: GestureResponderEvent) => {
+      if (nativeEvent.touches.length !== 1) {
+        this.moved = true;
+        this.cancel();
+      }
+      if (this.contact && Math.abs(nativeEvent.pageX - this.contact.pageX) >= intent) this.moved = true;
+    },
+    onTouchEndCapture: ({nativeEvent}: GestureResponderEvent) => {
+      if (!this.contact || nativeEvent.timestamp < this.contact.timestamp) return;
+      if (!nativeEvent.touches.length) this.end = nativeEvent.timestamp;
+      if (this.drag?.state !== 'claimed') this.cancel();
+    },
+    onTouchCancel: this.cancel,
+    onMoveShouldSetResponderCapture: ({nativeEvent}: GestureResponderEvent) => {
+      const drag = this.drag;
+      if (!drag || drag.state !== 'waiting' || !this.matches(nativeEvent, drag)) return false;
+      const dx = Math.abs(nativeEvent.pageX - drag.start.pageX);
+      const dy = Math.abs(nativeEvent.pageY - drag.start.pageY);
+      if (Math.max(dx, dy) < intent) return false;
+      if (dx < 1.5 * dy) {
+        this.cancel();
+        return false;
+      }
+      drag.state = 'requested';
+      this.moved = true;
+      return true;
+    },
+    onResponderGrant: ({nativeEvent}: GestureResponderEvent) => {
+      const drag = this.drag;
+      if (drag?.state === 'requested' && this.matches(nativeEvent, drag)) drag.state = 'claimed';
+    },
+    onResponderReject: this.cancel,
+    onResponderTerminate: this.cancel,
+    onResponderMove: ({nativeEvent}: GestureResponderEvent) => {
+      const drag = this.drag;
+      if (drag?.state === 'claimed') this.matches(nativeEvent, drag);
+    },
+    onResponderRelease: ({nativeEvent}: GestureResponderEvent) => {
+      const drag = this.drag;
+      if (drag?.state !== 'claimed' || !this.matches(nativeEvent, drag, 0)) return;
+      this.cancel();
+      const dx = drag.start.pageX - nativeEvent.pageX;
+      if (Math.abs(dx) < Math.min(80, Math.max(44, drag.width / 5))) return;
+      const next = drag.route.index + Math.sign(dx);
+      if (next >= 0 && next < drag.route.count) drag.route.select(next);
+    },
+  };
+
+  private matches(event: NativeTouchEvent, {start}: Drag, fingers = 1) {
+    if (event.timestamp < start.timestamp) return false;
+    if (event.touches.length === fingers && event.identifier === start.identifier) return true;
+    this.cancel();
+    return false;
+  }
+}

@@ -10,6 +10,7 @@ import {visiblePoints} from './standings';
 import {Inventory, useRowFocus} from './Players';
 import {Glass, GlassControl} from './Glass';
 import {PressGuard, pressGuard, pressTime} from './turnDraft';
+import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 
 type Props = {
@@ -109,7 +110,7 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
   </>;
   return (
     <>
-      <View style={s.toolbar}>
+      <View style={s.toolbar} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon="chevron-back" disabled={busy}
             onPressIn={event => {contact.repeat = guard.recent(pressTime(event));}}
@@ -150,7 +151,7 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </GlassControl>}
       </View>
-      <Glass testID="game.stock" style={s.stock}>
+      <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
         <Inventory key={player.color} player={player} rival={player.color !== view.color} />
       </Glass>
     </>

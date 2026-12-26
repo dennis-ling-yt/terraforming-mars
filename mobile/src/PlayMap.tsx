@@ -3,6 +3,7 @@ import {Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vie
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type Space} from './game';
 
+import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -219,8 +220,9 @@ type Props = {
 export type MapModeProps = {list: boolean; onChange: (list: boolean) => void; fixed?: boolean};
 
 export function MapMode({list, onChange}: MapModeProps) {
+  const pair = useSwipePair(list, onChange);
   return (
-    <View style={[s.line, {gap: 8}]}>
+    <View style={[s.line, {gap: 8}]} {...pair}>
       {['Map', 'List'].map((label, i) => (
         <GlassControl key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab" accessibilityLabel={label}
           accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
@@ -234,6 +236,7 @@ export function MapMode({list, onChange}: MapModeProps) {
 }
 
 export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
+  const swipes = React.useContext(GameSwipes);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
   const [mapTop, setMapTop] = useState(0);
@@ -306,7 +309,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
         aria-pressed={active}
         accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
         accessibilityState={{selected: active, disabled}}
-        onPress={() => inspect(space)}
+        onPress={event => {if (!swipes?.dragged(event)) inspect(space);}}
         style={({pressed}) => [
           s.hex,
           {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled ? 0.35 : 1},
@@ -330,7 +333,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     i += count;
   }
   return (
-    <View testID="map.board" style={[s.block, compact && {gap: 4}]} onLayout={({nativeEvent: {layout}}) => {
+    <View testID="map.board" onTouchStart={keepTouch} style={[s.block, compact && {gap: 4}]} onLayout={({nativeEvent: {layout}}) => {
       setWidth(layout.width);
       if (viewport?.top) viewport.top.current = layout.y ?? 0;
       setMapTop(layout.y ?? 0);

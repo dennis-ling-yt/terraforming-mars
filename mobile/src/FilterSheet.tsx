@@ -3,6 +3,7 @@ import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Sty
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {Glass} from './Glass';
+import {keepTouch} from './gameSwipes';
 import {SheetVisibility} from './navigation';
 import {Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
@@ -60,7 +61,7 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     <Modal visible transparent onShow={() => {
       if (!nested.current && !closed.current) focusOn(heading.current);
     }} onRequestClose={() => close()}>
-      <View accessibilityViewIsModal style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
+      <View accessibilityViewIsModal onTouchStart={keepTouch} style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
         onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <Glass style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>

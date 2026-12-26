@@ -5,6 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
@@ -173,15 +174,20 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
     if (seat.color === view.color) setSide('board');
     select(seat);
   };
+  const changeSide = (board: boolean) => {
+    Keyboard.dismiss();
+    setSide(board ? 'board' : 'hand');
+  };
+  const pair = useSwipePair(side === 'board', changeSide);
   const controls = (
     <>
       <Seats view={view} player={player} select={select} />
-      {own && <View style={s.sides}>
+      {own && <View style={s.sides} {...pair}>
         {sides.map(([key, label, count]) => (
           <GlassControl key={key} testID={'cards.side.' + key} accessibilityRole="tab"
             accessibilityState={{selected: key === side}} aria-selected={key === side}
             style={s.side}
-            onPress={() => {Keyboard.dismiss(); setSide(key);}}>
+            onPress={() => changeSide(key === 'board')}>
             <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
           </GlassControl>
         ))}
@@ -693,6 +699,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
 
 export default function Play(props: Props) {
   const {view, hand, browsing} = props;
+  const swipes = React.useContext(GameSwipes);
   React.useLayoutEffect(() => {
     if (!hand?.filters.tags.length) return;
     const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => cardInfo(card.name).tags.includes(tag)));
@@ -701,15 +708,13 @@ export default function Play(props: Props) {
   const [tab, setActive] = useState(browsing?.tab ?? 0);
   const [typing, setTyping] = useState(false);
   React.useEffect(() => {
-    if (tab !== 2 && tab !== 0) return;
-    const show = Keyboard.addListener?.('keyboardWillShow', () => setTyping(true));
-    const hide = Keyboard.addListener?.('keyboardWillHide', () => setTyping(false));
+    const show = Keyboard.addListener?.(Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow', () => setTyping(true));
+    const hide = Keyboard.addListener?.(Platform.OS === 'android' ? 'keyboardDidHide' : 'keyboardWillHide', () => setTyping(false));
     return () => {
       show?.remove();
       hide?.remove();
-      setTyping(false);
     };
-  }, [tab]);
+  }, []);
   const searching = (tab === 2 || tab === 0) && typing;
   const [newTurn, setNewTurn] = useState(tab !== 0 && !!view.waitingFor);
   React.useEffect(() => {
@@ -811,6 +816,7 @@ export default function Play(props: Props) {
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
   const setTab = (i: number) => {
+    swipes?.cancel();
     if (i === 3 && props.busy) return;
     if (i !== 2) setRival(undefined);
 
@@ -863,6 +869,11 @@ export default function Play(props: Props) {
     // A refresh can mark an action spent while its preview is open.
     setTurn({...turn, plan: undefined});
   }
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    swipes.page = typing || replace ? undefined : {index: tab, count: tabs.length, select: setTab};
+  });
+  React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rival, typing, replacement, turn, !!props.confirmMove]);
   const chooseCard = props.busy || !current ? undefined : (route: Route) => {
     if (route.conflict) return setReplace(route);
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
@@ -949,7 +960,16 @@ export default function Play(props: Props) {
         ))}</ProjectAdvice>
       </View>
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
-        style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => setBarHeight(event.nativeEvent.layout.height)}>
+        style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
+          if (swipes) {
+            swipes.cancel();
+            swipes.barWidth = event.nativeEvent.layout.width;
+          }
+          setBarHeight(event.nativeEvent.layout.height);
+        }} onTouchStart={swipes && (event => {
+          keepTouch(event);
+          swipes.begin(event, swipes.page, swipes.barWidth);
+        })}>
         {!searching && <TabSelector index={tab} count={tabs.length} inset={tabInset} />}
         {tabs.map(([name, icon], i) => {
           const selected = !searching && tab === i;
@@ -959,7 +979,7 @@ export default function Play(props: Props) {
           return <Pressable key={name} testID={`tab.${i}`} accessibilityRole="tab"
             accessibilityLabel={pending ? 'Your turn' : name}
             accessibilityState={{selected,disabled}} disabled={disabled}
-            onPress={() => setTab(i)}
+            onPress={event => {if (!swipes?.dragged(event)) setTab(i);}}
             style={({pressed}) => [s.tab, pressed && !disabled && {borderColor: c.white}]}>
             <Ionicons name={icon} size={21} color={color} style={s.tabShadow} />
             <Text style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>

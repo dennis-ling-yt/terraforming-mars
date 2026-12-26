@@ -1,6 +1,7 @@
 import React, {useSyncExternalStore} from 'react';
 import * as RN from 'react-native';
 import type {ViewProps} from 'react-native';
+import {useTap} from './gameSwipes';
 import {c, layout} from './design';
 
 const {AccessibilityInfo, Platform, Pressable, StyleSheet, View} = RN;
@@ -19,7 +20,7 @@ const listeners = new Set<() => void>();
 let allowed = false;
 let disconnect: (() => void) | undefined;
 
-function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged' | 'reduceMotionChanged',
+export function preference(event: 'screenReaderChanged' | 'reduceTransparencyChanged' | 'darkerSystemColorsChanged' | 'reduceMotionChanged',
   read: () => Promise<boolean>, update: (value: boolean) => void) {
   if (typeof read !== 'function') return;
   let active = true;
@@ -169,12 +170,13 @@ export function TabSelector({index, count, inset}: {index: number; count: number
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'children' | 'style'> &
   Pick<ViewProps, 'children' | 'style'> & {surface?: string};
 
-export function GlassControl({style, children, surface = c.panel, disabled = false, accessibilityState, ...props}: ControlProps) {
+export function GlassControl({style, children, surface = c.panel, disabled = false, accessibilityState, onPress, ...props}: ControlProps) {
+  const press = useTap(onPress);
   const selected = accessibilityState?.selected || accessibilityState?.checked === true || props['aria-checked'] === true;
   const color = disabled ? c.raised : selected ? c.revisionSurface : accessibilityState?.expanded ? c.raised : surface;
   const layer = useMaterial(style, color);
   return (
-    <Pressable {...props} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}
+    <Pressable {...props} onPress={press} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}
       style={({pressed}) => [
         {minWidth: layout.tap, minHeight: layout.tap, borderWidth: 1, borderRadius: layout.tap / 2,
           borderColor: layer ? c.glassEdge : c.controlEdge},

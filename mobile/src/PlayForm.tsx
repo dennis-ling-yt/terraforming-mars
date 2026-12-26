@@ -3,6 +3,7 @@ import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-nat
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
 import {guardNextPress, pressGuard, pressTime} from './turnDraft';
+import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
@@ -69,7 +70,7 @@ function Counter({
 }) {
   const item = resource ? resources[resource as Unit] : undefined;
   return (
-    <View style={s.row}>
+    <View style={s.row} onTouchStart={keepTouch}>
       {item && <GameIcon name={item.icon} color={item.color} size={18} />}
       <Text style={[s.body, s.grow]}>{label}</Text>
       <GlassControl
@@ -162,7 +163,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
 }) {
   const disabled = paused || (!!decision && !decision.response);
   return (
-    <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
+    <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={s.controls}>
