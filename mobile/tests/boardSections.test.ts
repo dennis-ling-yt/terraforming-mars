@@ -56,13 +56,14 @@ test('a short rival board fits the filters and the last public card at large typ
   await tap('tab.2');
   await tap('seat.green');
   const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
-  const margin = native(id('cards.seats').parentElement!).style.marginBottom ?? 0;
+  assert.ok(id('cards.seats').parentElement!.nextElementSibling === id('game.stock'));
 
-  // The measured public cards and tools use 391 pt below the 46 pt seats.
-  const available = 667 - 155 - 46 - margin - content.paddingBottom + (20 - 8);
-  assert.ok(available >= 391);
+  // Frame 20 ends the stock at 204 pt. The measured 391 pt included 10 pt of top padding.
+  const gap = native(id('game.stock')).style.marginVertical + content.paddingTop;
+  const available = 667 - 204 - gap - content.paddingBottom + (20 - 8);
+  assert.ok(available >= 391 - 10);
   assert.ok(content.paddingBottom > 20 + 62);
-  assert.equal(margin + (content.paddingTop ?? 0), 10);
+  assert.equal(gap, 8);
 });
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
@@ -327,7 +328,10 @@ test('a corporation action, a spent action and replacing a project use the offer
   await tap('details.Robinson Industries');
   await tap('card.start');
   assert.match(text(), /Replace AI Central/);
+  assert.equal(id('seat.green').dataset.role, 'text');
+  assert.ok(!get('[data-id^="seat."][data-role="tab"]'));
   await tap(get('[aria-label="Keep browsing"]'));
+  assert.equal(id('seat.green').dataset.role, 'tab');
   assert.equal(saved.length, 1);
   await tap('details.Robinson Industries');
   await tap('card.start');

@@ -26,7 +26,7 @@ test('selection divider spans the face while the lens keeps its independent targ
   assert.equal(native(id('details.ThorGate')).style.width, layout.tap);
 });
 
-test('a delayed read gives Retry and global values a complete first page before the scores', async t => {
+test('a delayed read gives Retry and global values a complete first page before generation', async t => {
   const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
   const first = id('game.globals').parentElement!;
   assert.ok(!first.contains(id('game.phase')));
@@ -35,7 +35,7 @@ test('a delayed read gives Retry and global values a complete first page before 
   const retry = get('[aria-label="Updates delayed. Retry"]');
   await act(() => {
     measure(retry, 124, 44);
-    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
+    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
     measure(id('game.globals'), 156, 30);
   });
   assert.equal(native(retry).style.marginRight + 124, native(first).style.minWidth);
@@ -63,8 +63,9 @@ test('a wide delayed header keeps the generation and rating on screen', async t 
   await act(() => {
     measure(get('[aria-label="Updates delayed. Retry"]'), 124, 44);
     measure(id('game.globals'), 156, 30);
-    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
+    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
   });
+  assert.equal(id('seat.red').textContent, 'You20 TR');
   assert.ok(!native(id('game.globals').parentElement!).style.minWidth);
 });
 

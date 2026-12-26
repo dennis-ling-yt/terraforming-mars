@@ -237,7 +237,12 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('recap.toggle');
     assert.ok(!id('recap.all'));
     await tap('tab.2');
-    surface(id('seat.blue'), id('seat.red'), id('filters.search'));
+    surface(id('filters.search'));
+    for (const seat of [id('seat.blue'), id('seat.red')]) {
+      assert.ok(!seat.querySelector('[data-tint]'));
+      assert.equal(seat.dataset.role, 'tab');
+      assert.ok(native(seat).style.minHeight >= layout.tap);
+    }
     await tap('filters.search');
     surface(id('filters.query'));
     await tap('filters.done');
@@ -249,7 +254,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     surface(id('player.red'), id('filters.close'));
     await reduce(true);
     assert.ok(!get('[data-tint]'));
-    assert.equal(native(id('seat.blue')).style.backgroundColor, c.revisionSurface);
+    assert.equal(native(id('seat.blue')).style.backgroundColor, undefined);
+    assert.equal(native(id('seat.blue')).style.borderBottomColor, c.warning);
     assert.equal(native(id('player.red')).style.backgroundColor, c.panel);
     await reduce(false);
     await tap('player.red');

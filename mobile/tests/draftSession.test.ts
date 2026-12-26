@@ -275,7 +275,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const original = proto.getBoundingClientRect;
     t.after(() => {proto.getBoundingClientRect = original;});
     proto.getBoundingClientRect = function() {
-      return {width: this.dataset.id === 'game.globals' ? 139 : 36};
+      const stat = width === 375 ? 36 : 48;
+      return {width: this.dataset.id === 'game.globals' ? 3 * stat + 20 : stat};
     };
     const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
     const previous = buttons.getBoundingClientRect;
@@ -288,7 +289,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const page = native(id('game.globals').parentElement!).style.minWidth;
     assert.equal(margin, width === 375 ? page - 142 : 0);
     const row = id('game.stats');
-    const end = width === 375 ? 243 : 157;
+    const end = width === 375 ? 4 + 128 + 4 + 36 : 4 + 48;
     const report = Reflect.get(native(row), 'onContentSizeChange');
     await act(() => report(page + end, 44));
     assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, end]);
@@ -300,12 +301,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(screen, {width, height, fontScale: 1});
     const {id, open, server, pull, press} = await app(t);
     await open();
-    const stats = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+    const stats = ['phase', 'temperature', 'oxygen', 'oceans'];
     await act(() => {
       for (const [i, key] of stats.entries()) {
-        measure(id('game.' + key), [18, 38, 44, 36, 55][i], 18);
+        measure(id('game.' + key), [18, 44, 36, 55][i], 18);
       }
-      if (id('game.vp')) measure(id('game.vp'), 38, 18);
+      assert.equal(id('seat.red').textContent, 'You26 TR');
       Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
     });
     const gap = native(id('game.globals')).style.gap;

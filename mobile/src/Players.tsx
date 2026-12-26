@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
@@ -19,43 +19,97 @@ function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
 
-export function Seats({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
+export function Seats({view, player, select, crowded}: {
+  view: PlayerView; player?: PublicPlayer; select?: SelectPlayer; crowded?: boolean;
+}) {
   const {width, fontScale} = useWindowDimensions();
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const count = view.players.length;
-  const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
-  const minimum = Math.max(64 * fontScale, layout.tap + 2);
+  const focused = React.useRef<string | undefined>(undefined);
+  const active = React.useRef(select);
+  React.useLayoutEffect(() => {
+    active.current = select;
+    return () => {active.current = undefined;};
+  }, [select]);
+
+  const {game, players} = view;
+  const paired = game.phase === 'end' || game.gameOptions.showVP === 'all';
+  const count = players.length;
+  const seats = players.map(seat => {
+    const own = !!player && seat.color === view.color;
+    const show = paired || (own && !crowded && game.gameOptions.showVP === 'yours');
+
+    // visiblePoints uses the private total for a matching color even if that seat has changed hands.
+    const points = show ? (player ? visiblePoints(view, seat) : seat.victoryPointsBreakdown) : undefined;
+    const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
+    const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
+    return {seat, own, tr, vp: show ? vp : undefined};
+  });
+  const keyWidth = paired ? 46 * fontScale : 0;
+  const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
+
+  // Allow for the widest Prototype digits and the separator, even for unusually long totals.
+  const digits = Math.max(0, ...seats.map(({tr, vp}) => tr.length + (paired ? vp?.length ?? 0 : 0)));
+  const scoreWidth = paired ? 15 + digits * 8.5 : 23 + digits * 8.5;
+  const minimum = Math.max(layout.tap + 2, 12 + 40 * fontScale, scoreWidth * fontScale + 2);
   const overflow = count * minimum > available + 2;
   const room = available + 2 - (overflow ? 16 : 0);
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
-  const stride = room / visible;
-  const index = view.players.findIndex(p => p.color === player.color);
+  const stride = Math.max(minimum, room / visible);
+  const index = players.findIndex(p => p.color === player?.color && p.name === player.name);
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
     if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
   };
-  React.useLayoutEffect(() => reveal(index), [index, stride, count, visible, overflow]);
+  React.useLayoutEffect(() => {
+    focused.current = undefined;
+  }, [player?.color, player?.name]);
+  React.useLayoutEffect(() => {
+    const focus = players.findIndex(p => p.color === focused.current);
+    reveal(focus >= 0 ? focus : index);
+  }, [players, index, stride, count, visible, overflow]);
+  if (!count) return null;
+  const Cell = select ? Pressable : View;
   return (
     <View style={s.seats}>
-      <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false}
+      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth}]}>
+        TR / <Text style={s.gold}>VP</Text>
+      </Text>}
+      <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} style={s.grow}
         snapToInterval={overflow ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
-        {view.players.map((seat, i) => {
+        {seats.map(({seat, own, tr, vp}, i) => {
           const selected = index === i;
-          const own = seat.color === view.color;
+          const number = seatNumber(seat.color);
           const name = seat.name + (own ? ' (you)' : '');
-          const status = playerState(view, seat);
-          return <GlassControl testID={'seat.' + seat.color} key={seat.color} accessibilityRole="tab"
-            accessibilityLabel={[name, 'Seat ' + seatNumber(seat.color), status].filter(Boolean).join(', ')}
-            accessibilityState={{selected}} onFocus={() => reveal(i)} onPress={() => select(seat)}
+          const similar = !own && seats.some(other => other.seat !== seat && !other.own &&
+            other.seat.name.slice(0, 3).toLowerCase() === seat.name.slice(0, 3).toLowerCase());
+          const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
+          const label = [name, 'Seat ' + number, status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+            vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
+          return <Cell testID={'seat.' + seat.color} key={seat.color + ':' + seat.name} accessible focusable tabIndex={0}
+            accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
+            onFocus={() => {focused.current = seat.color; reveal(i);}} onBlur={() => {focused.current = undefined;}}
+            {...select && {accessibilityState: {selected}, onPress: () => {
+              if (active.current === select) select(seat);
+            }}}
             style={[s.seat, {width: stride - 2}, selected && s.selected]}>
-            <SeatMark color={seat.color} />
-            <Text style={[s.name, selected && s.current]} numberOfLines={1}>{own ? 'You' : seat.name}</Text>
-          </GlassControl>;
+            {i > 0 && <View style={s.divider} />}
+            <View style={s.identity}>
+              <SeatMark color={seat.color} />
+              <Text style={[s.name, selected && s.current]} numberOfLines={1}>
+                {own ? 'You' : (similar ? number + ' ' : '') + seat.name}
+              </Text>
+            </View>
+            {paired ? <Text style={[s.rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
+              <View style={[s.row, s.scores]}>
+                <Text style={s.rating}>{tr} TR</Text>
+                {vp && <Text style={[s.rating, s.gold]}>{vp} VP</Text>}
+              </View>}
+          </Cell>;
         })}
       </ScrollView>
       {overflow && <View testID="cards.overflow" aria-hidden>
-        <Ionicons name="swap-horizontal" color={c.muted} size={16} />
+        <Ionicons name="swap-horizontal" color={c.muted} size={16} allowFontScaling={false} />
       </View>}
     </View>
   );
@@ -459,10 +513,16 @@ const s = StyleSheet.create({
   panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
   seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
-  seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46, paddingHorizontal: 5,
-    borderRadius: layout.small, borderBottomWidth: 2},
+  seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
+    borderBottomWidth: 2, borderBottomColor: 'transparent'},
+  divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
+  identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
+  key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
+  scores: {marginHorizontal: -5},
+  rating: {...display, fontSize: size.small},
+  gold: {color: c.gold},
   selected: {borderBottomColor: c.warning},
-  name: {color: c.body, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
+  name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
   current: {color: c.warning, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
   compare: {paddingHorizontal: 10, flexShrink: 1},

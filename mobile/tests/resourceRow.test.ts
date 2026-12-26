@@ -122,7 +122,10 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end <= 4));
       assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + viewport));
     }
+    assert.ok(!id('cards.overflow'));
+    screen.fontScale = 2;
     await tap('tab.2');
+    assert.ok(id('cards.overflow'));
     const seat = id('seat.red');
     const stride = native(seat).style.width + 2;
     assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), stride);
@@ -215,8 +218,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(stock()), /North_Observatory.*Resources/);
     assert.deepEqual(groups(stock()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(stock())[2]), 'Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.equal(label(id('game.tr')), 'Your terraform rating 22');
-    assert.equal(text(id('game.vp')), '26 VP');
+    assert.match(label(id('seat.red'))!, /Nova \(you\), Seat 1.*22 TR/);
+    assert.equal(text(id('game.ownScore')), 'You26 VP');
     assert.match(text(), /1 in hand.*VP hidden/);
     assert.ok(id('details.PhoboLog') && !id('cards.side.hand'));
     assert.ok(id('cards.scroll').closest('[aria-hidden="true"]'));
