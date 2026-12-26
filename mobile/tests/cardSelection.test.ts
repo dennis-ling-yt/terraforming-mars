@@ -150,6 +150,23 @@ test('the longest production row can wrap inside a three-column face', async t =
   assert.equal(native(condition).style.flexWrap, 'wrap');
 });
 
+for (const width of [375, 440]) {
+  test('opening text hints leave the Fish lens clear at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const conditions = [
+      {text: '−30°', icons: ['temperature'], detail: 'Below 2°C'},
+      {text: 'No target', icons: [], detail: 'Nobody can lose plant production.'},
+    ];
+    const {id, main, text} = await draw(t, h(CardRow, {card: {name: 'Fish'}, conditions, onPress() {}}));
+    await act(() => main.querySelectorAll('[data-id="card.measure"]').forEach((node, i) => measure(node, [37, 53, 15][i], 16)));
+    const line = id('card.hint');
+    assert.equal(text(line), width === 440 ? '−30°No target' : '−30°+1');
+    assert.ok(native(line).style.paddingRight >= layout.gap);
+    assert.equal(native(id('details.Fish')).style.width, layout.tap);
+    assert.ok(Array.from(line.children).every(node => node.getAttribute('data-id') === 'card.measure'));
+  });
+}
+
 test('the three-column opening fits both deficits, and a blocked offer only opens details', async t => {
   const conditions = [
     {text: '0', icons: ['tag-science'], detail: '0 of 3 science tags.'},

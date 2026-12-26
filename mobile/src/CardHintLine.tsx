@@ -48,8 +48,10 @@ function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width:
   const [widths, setWidths] = useState<number[]>([]);
   const fontSize = size.caption * scale;
   const total = reasons.length;
-  const {count, more} = fitBlockers(width, reasons.map((_, i) => widths[i] ?? Infinity),
-    n => widths[total + n - 1] ?? Infinity, 2 * gap + divider);
+  const textHint = opening && reasons.some(hint => !hint.icons.length);
+  const inset = textHint ? layout.gap : 0;
+  const {count, more} = fitBlockers(width - inset, reasons.map((_, i) => widths[i] ?? Infinity),
+    n => widths[total + n - 1] ?? Infinity, textHint ? 2 : 2 * gap + divider);
   const parts = reasons.map(hint => (
     <>
       <Text allowFontScaling={false} style={[s.text, {fontSize, color: hint.production && hint.icons[0] === 'megacredits' ? c.ink : c.blocker}]}>
@@ -60,11 +62,11 @@ function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width:
   ));
   for (let i = 1; i < total; i++) parts.push(<Text allowFontScaling={false} style={[s.text, {fontSize}]}>+{i}</Text>);
   return (
-    <View style={s.line} testID="card.hint">
+    <View style={[s.line, {paddingRight: inset}]} testID="card.hint">
       {parts.map((part, i) => {
         const visible = i < count || (more > 0 && i === total + more - 1);
         return <React.Fragment key={i}>
-          {visible && i > 0 && <View style={s.divider} />}
+          {visible && !textHint && i > 0 && <View style={s.divider} />}
           <View style={[s.pair, !visible && s.measure]} testID="card.measure" onLayout={event => {
             const value = event.nativeEvent.layout.width;
             setWidths(prev => {
