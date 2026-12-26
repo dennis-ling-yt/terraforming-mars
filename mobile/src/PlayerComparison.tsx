@@ -5,7 +5,7 @@ import {c, display, layout, resources, size, type} from './design';
 import {seatNumber, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {balances} from './inventory';
-import {SeatMark, useRowFocus} from './Players';
+import {productionColor, SeatMark, useRowFocus} from './Players';
 import {visiblePoints} from './standings';
 
 type Cell = {
@@ -76,8 +76,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
         const value = hidden ? 'Hidden' : Number.isFinite(amount) ? amount : undefined;
         const description = resource ? 'stock ' + (value ?? 'unavailable') + ', production ' + (production ?? 'unavailable') :
           value ?? 'unavailable';
-        const color = production === undefined ? c.muted : production === '+0' ? c.white :
-          production.startsWith('-') ? c.hot : c.mint;
+        const color = productionColor(production);
         return <View key={key} testID={id + '.' + key} style={[...rowStyle(cell, index), stacked && s.stacked]}
           accessible accessibilityRole="text" accessibilityLabel={[player.name, cell.spoken, description].join(', ')}
           focusable tabIndex={0} onFocus={overflow ? focus : undefined}>

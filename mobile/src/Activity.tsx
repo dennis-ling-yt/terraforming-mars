@@ -93,6 +93,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
 } & Targets) {
   const rows = groups(entries);
+  let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
@@ -113,11 +114,13 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   return <>
     {rows.map(({key, root, results}, i) => {
       const day = localDate(root.timestamp, false, year);
+      const showDay = day !== lastDay;
+      lastDay = day;
       const clock = time.format(root.timestamp);
       let previousDay = day;
       let previousTime = clock;
       return <React.Fragment key={key}>
-        {(!i || day !== localDate(rows[i - 1].root.timestamp, false, year)) && (
+        {showDay && (
           <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
             <Text accessibilityRole="header" style={s.head}>{day}</Text>
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
@@ -187,7 +190,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
     if (!pending.current || !viewport || !heading.height || content.current + 1 < viewport + heading.y) return;
     pending.current = false;
     scroll(heading.y);
-    if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
+    if (title.current) AccessibilityInfo.sendAccessibilityEvent?.(title.current, 'focus');
   }
   useLayoutEffect(() => {
     pending.current = !!direct && visible;

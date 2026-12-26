@@ -644,3 +644,18 @@ test('dragging before the first direct link settles cancels it, and a hidden rol
   await tap(get('[aria-label="Go to generation 2"]'));
   assert.equal(offsets.at(-1), 140);
 });
+
+test('a direct History link scrolls when native accessibility events are not available', async t => {
+  log(t);
+  const {tap, id, get} = await draw(t, play(game()));
+  await tap(get('[aria-label="Recent activity"]'));
+  const {ready, offsets} = position(id('history.entries'), id('history.controls'));
+  const send = AccessibilityInfo.sendAccessibilityEvent;
+  Reflect.deleteProperty(AccessibilityInfo, 'sendAccessibilityEvent');
+  try {
+    await ready();
+    assert.deepEqual(offsets, [330]);
+  } finally {
+    AccessibilityInfo.sendAccessibilityEvent = send;
+  }
+});

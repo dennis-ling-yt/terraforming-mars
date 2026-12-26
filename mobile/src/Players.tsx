@@ -14,6 +14,11 @@ import {balances} from './inventory';
 
 type SelectPlayer = (player: PublicPlayer) => void;
 
+export function productionColor(rate?: string) {
+  if (rate === undefined) return c.muted;
+  return rate === '+0' ? c.white : rate.startsWith('-') ? c.hot : c.mint;
+}
+
 export function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
@@ -172,8 +177,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             const worth = Number.isFinite(value) ? value : undefined;
             let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
-            const color = production === undefined ? c.muted : production === '+0' ? c.white :
-              production.startsWith('-') ? c.hot : c.mint;
+            const color = productionColor(production);
             return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const w = event.nativeEvent.layout.width;
