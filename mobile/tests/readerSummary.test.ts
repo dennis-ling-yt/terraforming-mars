@@ -174,6 +174,29 @@ test('an owned card prints the owner once and keeps its bonus production in the 
   assert.match(spoken(get('[data-role="header"]')), /Owned by Luna/);
 });
 
+test('draft and Research readers group only unmet counts with the matching symbol', async t => {
+  const {render, id, text} = await draw(t, null);
+  for (const [name, kind, target, art] of [
+    ['Rad-Suits', 'cities', 2, 'city'],
+    ['AI Central', 'science tag', 3, 'tag-science'],
+    ['Great Escarpment Consortium', 'steel production', 1, 'steel'],
+  ] as const) {
+    for (const purchaseCost of [undefined, 3]) {
+      for (const current of [0, target]) {
+        const requirements = [{kind, current, target, max: false, satisfied: current === target}];
+        await render(h(ProjectAdvice, {value: new Map()},
+          h(CardDetails, {card: {name, facts: {requirements}}, purchaseCost, onPress() {}, onClose() {}})));
+        const group = id('reader.needed');
+        assert.equal(!!group, current === 0, name);
+        if (group) {
+          assert.ok(group.querySelector('[data-art="' + art + '"]'));
+          assert.match(text(group), /Still needed.*0 \/ \d.*Not met/);
+        }
+      }
+    }
+  }
+});
+
 test('counted requirements use one threshold in choices, blocked offers and stale descriptions', async t => {
   const {render, id} = await draw(t, null);
   for (const [name, kind, printed, target] of [

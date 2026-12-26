@@ -3,7 +3,7 @@ import {Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
-import {openingConditions, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
+import {deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
 import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -272,7 +272,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const blocked = advice?.playable === false;
   const reasons: CardHint[] = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
   const remaining = [];
-  const requirements = props.conditions ?? openingConditions(card);
+  const requirements = props.conditions ?? (!advice && notes.length ? deficiencies(card) : []);
   for (const note of notes) {
     if (note.condition && note.tone === 'positive' && result?.kind === 'warning') continue;
     if (!advice && !props.played && !card.facts?.owner && note.tone === 'warning') {

@@ -217,7 +217,7 @@ function requirement(req: Condition): CardHint | undefined {
   }
 }
 
-function deficiencies({facts, name}: Card, check?: PlayCheck) {
+export function deficiencies({facts, name}: Card, check?: PlayCheck) {
   const result: CardHint[] = [];
   for (const req of facts?.requirements ?? check?.requirements ?? []) {
     const verified = check?.requirements.find(r => r.kind === req.kind);
