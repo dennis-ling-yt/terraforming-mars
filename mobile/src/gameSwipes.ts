@@ -4,6 +4,10 @@ import {pressGuard} from './turnDraft.ts';
 
 const intent = 12;
 
+function movedFrom(start: NativeTouchEvent, touch: NativeTouchEvent) {
+  return Math.abs(touch.pageX - start.pageX) >= intent || Math.abs(touch.pageY - start.pageY) >= intent;
+}
+
 type Route = {index: number; count: number; select: (index: number) => void};
 type GlassMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
 type Drag = {start: NativeTouchEvent; route: Route; width: number; glass?: GlassMotion; state: 'waiting' | 'requested' | 'claimed'};
@@ -48,8 +52,9 @@ export class Swipes {
   active = true;
   blocked = false;
   reader = true;
-  width = 0;
+  windowWidth = 0;
   barWidth = 0;
+  private pageWidth = 0;
   private drag?: Drag;
   private contact?: NativeTouchEvent;
   private repeat?: number;
@@ -69,25 +74,26 @@ export class Swipes {
     drag?.glass?.finish(changing);
   }
 
-  begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width = this.width) => {
+  begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width?: number) => {
     if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
-        start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.width - 24) return;
-    this.drag = {start, route, width: width || this.width, state: 'waiting', glass: route === this.page ? this.glass : undefined};
+        start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.windowWidth - 24) return;
+    this.drag = {start, route, width: width || this.pageWidth || this.windowWidth,
+      state: 'waiting', glass: route === this.page ? this.glass : undefined};
   };
 
-  // A wide button can still receive its press after a horizontal drag inside its bounds.
+  // A button can still receive a press after a drag inside its bounds.
   dragged(event: GestureResponderEvent) {
     const touch = event?.nativeEvent;
     const start = this.contact;
     if (!start || touch?.identifier === undefined || touch.timestamp < start.timestamp ||
         this.end !== undefined && this.end !== touch.timestamp) return false;
-    return this.moved || Math.abs(touch.pageX - start.pageX) >= intent;
+    return this.moved || movedFrom(start, touch);
   }
 
   handlers = {
     onLayout: ({nativeEvent}: LayoutChangeEvent) => {
       this.interrupt();
-      this.width = nativeEvent.layout.width;
+      this.pageWidth = nativeEvent.layout.width;
     },
     onStartShouldSetResponderCapture: (event: GestureResponderEvent) => {
       if (!pressGuard.captureRepeat(event)) return false;
@@ -98,7 +104,7 @@ export class Swipes {
     onTouchStartCapture: ({nativeEvent}: GestureResponderEvent) => {
       this.cancel();
       this.moved = nativeEvent.touches.length !== 1;
-      if (!this.moved) this.contact = nativeEvent;
+      this.contact = nativeEvent;
       this.end = undefined;
     },
     onTouchStart: this.begin,
@@ -107,7 +113,7 @@ export class Swipes {
         this.moved = true;
         this.cancel();
       }
-      if (this.contact && Math.abs(nativeEvent.pageX - this.contact.pageX) >= intent) this.moved = true;
+      if (this.contact && movedFrom(this.contact, nativeEvent)) this.moved = true;
     },
     onTouchEndCapture: ({nativeEvent}: GestureResponderEvent) => {
       if (!this.contact || nativeEvent.timestamp < this.contact.timestamp) return;

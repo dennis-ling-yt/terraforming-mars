@@ -61,7 +61,7 @@ function Session(props: Props) {
     if (Platform.OS === 'android' && Math.min(width, height) < 600) return new Swipes();
   });
   React.useLayoutEffect(() => {
-    if (swipes) swipes.width = width;
+    if (swipes) swipes.windowWidth = width;
   }, [swipes, width]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
