@@ -1,22 +1,36 @@
 import type {Plan} from './moveFlow.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
-import type {PlayerView} from './game.ts';
+import type {PlayerView, Prompt} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
 export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
 
+// Projected effects can refresh without changing the offer.
+function cardTerms(prompt: Prompt) {
+  return {...prompt, cards: prompt.cards?.map(({facts, increases, ...terms}) => terms)};
+}
+
 // A server can update legal choices in the same request. Opening prompts
 // already include every option and price in turnKey and may rotate IDs.
 export function decisionKey(view: PlayerView) {
-  if (view.waitingFor?.type === 'initialCards') return turnKey(view);
+  const {requestId, color, thisPlayer, game, waitingFor} = view;
+  if (waitingFor?.type === 'initialCards') return turnKey(view);
 
-  // Refreshing the projected result of a project leaves its legal choices and payment intact.
-  const options = turnOptions(view)?.map(option => isProjectPicker(option) ? {
-    ...option, cards: option.cards?.map(({facts, increases, ...terms}) => terms),
-  } : option);
-  const prompt = options ? {...view.waitingFor, options} : view.waitingFor;
-  return JSON.stringify([view.requestId, view.color, view.thisPlayer.name, prompt]);
+  if (game?.phase === 'drafting' && waitingFor?.type === 'card') {
+    const picks = view.draftedCards?.map(card => card.name);
+    const decision = [requestId, color, thisPlayer.name, game.phase, game.generation, picks, cardTerms(waitingFor)];
+
+    // A rebuilt prompt can reorder fields. The order of the pack and picks identifies the round.
+    return JSON.stringify(decision, (_, value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    });
+  }
+
+  const options = turnOptions(view)?.map(option => isProjectPicker(option) ? cardTerms(option) : option);
+  const prompt = options ? {...waitingFor, options} : waitingFor;
+  return JSON.stringify([requestId, color, thisPlayer.name, prompt]);
 }
 
 // Rejects the second press of a double tap. A touch carries its own time, so a busy app
