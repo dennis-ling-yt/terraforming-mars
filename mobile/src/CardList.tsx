@@ -17,7 +17,7 @@ export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
-    player?: PublicPlayer; boardState?: BoardState; separateOpening?: boolean}
+    player?: PublicPlayer; boardState?: BoardState}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
@@ -138,7 +138,7 @@ function List(props: Props) {
       </>}
       {mode === 'played' && board ? (
         <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} own={!rival}
-          grouped={rival && result.sort === 'original'} separateOpening={props.separateOpening && result.sort === 'original'}
+          grouped={rival && result.sort === 'original'} separateOpening={result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}

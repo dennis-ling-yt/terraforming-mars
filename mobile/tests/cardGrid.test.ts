@@ -72,7 +72,7 @@ for (const width of [375, 440]) {
         rows: cards(names).map(card => ({card, selected: card.name === selected, onPress() {}})),
       });
       const pair = ['CrediCor', 'ThorGate'];
-      const {id, render, main} = await draw(t, row(pair));
+      const {id, render, main, tap} = await draw(t, row(pair));
       const lens = id('details.CrediCor');
       const box = face(lens);
       assert.equal(native(box).style.width, expected);
@@ -93,9 +93,20 @@ for (const width of [375, 440]) {
       view.thisPlayer.tableau = tableau;
       await render(h(CardList, {view, cards: tableau, draft: {}, mode: 'played'}));
       assert.deepEqual(order(main), tableau.map(card => card.name));
-      const cells = await layout(main, [170, 60, 90, 80]);
-      assert.ok(cells.every(cell => cell.width === expected));
-      assert.equal(cells[2].top, 60 + 8);
+      const group = (name: string) => face(id('details.' + name)).parentElement!.parentElement!;
+      const opening = group('CrediCor');
+      const played = group('Mine');
+      assert.notEqual(opening, played);
+      for (const [list, heights] of [[opening, [170, 60]], [played, [90, 80]]] as const) {
+        const cells = await layout(list, [...heights]);
+        assert.deepEqual(cells.map(cell => [cell.width, cell.top]), [[expected, 0], [expected, 0]]);
+        assert.equal(native(list).style.height, heights[0]);
+      }
+      await tap('filters.sort');
+      await tap('filters.order.name');
+      const sorted = await layout(main, [170, 60, 90, 80]);
+      assert.ok(sorted.every(cell => cell.width === expected));
+      assert.equal(sorted[2].top, 60 + 8);
     });
   }
 }
