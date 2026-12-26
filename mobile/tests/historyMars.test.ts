@@ -316,6 +316,29 @@ test('List exposes the linked tile and its Standard project, then returns to the
   assert.ok(!state(id('map.36')).selected);
 });
 
+test('the placement List reads only the space and keeps the same helper line when checked', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  const view = game();
+  view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
+  const {id, tap, get} = await draw(t, play(view));
+  await act(() => measure(id('map.board'), 343, 400));
+  const helper = () => native(id('turn.actions').firstElementChild!).style.lineHeight;
+  const height = helper();
+  const padding = Reflect.get(native(id('turn.scroll')), 'contentContainerStyle');
+  assert.ok(Object.assign({}, ...padding).paddingBottom <= layout.gap);
+  await tap('map.list');
+  const cell = id('list.60');
+  assert.equal(label(cell), cell.firstElementChild!.textContent);
+  assert.ok(!state(cell).checked);
+  await tap('list.60');
+  assert.ok(state(cell).checked);
+  assert.equal(label(cell), cell.firstElementChild!.textContent);
+  assert.ok(height && helper() === height);
+  await tap('tab.1');
+  await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
+  assert.equal(label(id('list.36')), id('list.36').firstElementChild!.textContent);
+});
+
 test('a space choice without any recorded options cannot enable the whole map', async t => {
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean'};

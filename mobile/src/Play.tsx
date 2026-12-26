@@ -493,7 +493,8 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
   const warning = !candidate?.stage && candidate?.commitWarning;
 
   // Keep the last offer in reach when payment takes over the list.
-  const content = [s.content, {paddingBottom: layout.gutter + (swapped ? footer + clearance : 0)}];
+  const inset = choosingSpace && !mapList ? layout.gap : layout.gutter;
+  const content = [s.content, {paddingBottom: inset + (swapped ? footer + clearance : 0)}];
   const scroll = {ref: scroller, anchor, clearance: 0};
   const {chosen: chosenCard, setViewport} = useChosenCard(scroll, active && !swapped && !review);
   React.useLayoutEffect(toForm, [draft.index]);
@@ -590,7 +591,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
         {!!warning && <Text style={s.active}>{warning}</Text>}
         {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
         {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
-        {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
+        {space && <Text style={[s.small, s.mint]} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
         {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
           {budget.balance !== undefined && (
             <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">

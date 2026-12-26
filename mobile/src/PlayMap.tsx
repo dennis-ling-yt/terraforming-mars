@@ -338,12 +338,13 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
           <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
             const active = onPick ? focus?.id === space.id : highlight === space.id;
+            const label = describe(space, view);
             return (
               <GlassControl key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
-                ref={spaceRef(space)} testID={`list.${space.id}`} onPress={() => inspect(space)}
+                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={label} onPress={() => inspect(space)}
                 style={[s.space, s.line, {gap: 10, minHeight: 52}]}>
-                <Text style={[s.body, {flex: 1, color: c.white}]}>{describe(space, view)}</Text>
-                <Ionicons name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
+                <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
+                <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
               </GlassControl>
             );
