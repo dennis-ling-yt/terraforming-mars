@@ -110,7 +110,7 @@ const modules: Record<string, string> = {
   'expo': 'export const uuid = {}',
   'expo-status-bar': 'export const StatusBar = () => null',
   'expo-font': 'export const useFonts = () => [true]',
-  'expo-secure-store': 'export const getItemAsync = async () => "local", deleteItemAsync = async () => {}',
+  'expo-secure-store': 'export const getItemAsync = async () => "local", setItemAsync = async () => {}, deleteItemAsync = async () => {}',
   './alerts': `
     export const permissionDenied = async () => false, authorizedDevice = async () => null,
       register = async () => {}, listen = fn => { alerts.open = fn; return () => {}; }, watchDevice = () => () => {};
@@ -147,6 +147,7 @@ async function app(t: TestContext) {
       reads.push(body.id);
       return server.hold ? (await server.hold).clone() : Response.json(server.next);
     case '/activity': return Response.json([]);
+    case '/login': return Response.json({token: 'local'});
     case '/logout': return Response.json({});
     case '/move':
       moves.push(body);
@@ -241,8 +242,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
   });
 }
 
-test('a different account at the same table and seat cannot see or overwrite a pick', async t => {
-  const {server, tap, press, open, back, selected, text} = await app(t);
+test('draft picks stay private to each account and expire on sign out', async t => {
+  const {server, tap, press, open, back, selected, text, id} = await app(t);
   await open();
   await tap('select.Mine');
   server.home.name = 'luna';
@@ -258,6 +259,13 @@ test('a different account at the same table and seat cannot see or overwrite a p
   await press('Settings');
   await press('Sign out');
   assert.match(text(), /Welcome back/);
+  await act(() => {
+    Reflect.get(native(id('field.Username')), 'onChangeText')(server.home.name);
+    Reflect.get(native(id('auth.password')), 'onChangeText')('x'.repeat(12));
+  });
+  await act(async () => { id('auth.submit').click(); });
+  await open();
+  selected();
   assert.deepEqual(server.moves, []);
 });
 
