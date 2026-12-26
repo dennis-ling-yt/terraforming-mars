@@ -114,11 +114,13 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 ## Card design system
 
-The Cards tab keeps Hand and My board separate. Each side remembers its search, filters, sort order and scroll position until the next decision. Hands and pickers show two cards across. Player boards show the corporation and Preludes above three columns of played cards. Narrow screens and larger text switch to one card across in hand and two columns on the board.
+The Cards tab keeps Hand and Board separate. Each remembers its search, filters, sort order and scroll position. Board groups the corporation and Preludes above played projects by default. Each visible group normally uses three columns, or two for groups of two or four cards. Narrow spaces and larger text can reduce the column count.
 
-Tap a card to inspect its full rules. In a picker, use the strip below the card to select it or undo the selection. Locked cards still open for inspection. Confirm the move separately.
+When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. Tap the magnifier to read the rules without changing your choice. Locked cards still open for inspection. Confirm the move separately.
 
-`src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects omit one-time gains. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Its author marked it free for personal use, so replace it or get permission before any public release. Captions and rules use the system font.
+If you leave a draft, the app restores your unsubmitted pick when you return to the same decision in the same signed-in session. Signing out clears those picks.
+
+`src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects keep their printed production changes and one-time gains alongside stored resources and action status. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Its author marked it free for personal use, so replace it or get permission before any public release. Captions and rules use the system font.
 
 After changing the deck, rebuild the engine and run `npm run cards` in `mobile/`. Review the generated faces and update the captions. Run `node scripts/board-art.cjs` to refresh the bundled game icons, font and backdrop from the repository assets. Run `npm test` and `npm run test:cards`, then follow the [resource icon checklist](tests/native/README.md#resource-icon-review).
 
