@@ -8,7 +8,7 @@ import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment,
 import {draftPrompt, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
@@ -204,31 +204,21 @@ function StandardProjects({name, close}: {name?: string; close: () => void}) {
   );
 }
 
-function Opening({
-  view,
-  prompt,
-  draft,
-  onChange,
-  parts,
-  review,
-  go,
-}: {
-  view: PlayerView;
+type OpeningProps = {
   prompt: Prompt;
   draft: Draft;
-  onChange: (draft: Draft) => void;
-  parts: Map<number, React.ComponentRef<typeof View>>;
-  review: boolean;
-  go: (n: number) => void;
-}) {
+  budget: ReturnType<typeof openingBudget>;
+};
+
+function OpeningReview({prompt, draft, budget, go}: OpeningProps & {go: (n: number) => void}) {
   const options = prompt.options ?? [];
   const count = options.length;
-  const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
+  const {name, price, spend, projects, balance} = budget;
   const grid = useCardGrid(1);
   const funds = name && balance !== undefined && (
     <View style={[s.panel, {padding: 10, gap: 5, flexShrink: 1}]}>
       <Text style={s.body}>Starts with {balance + spend - (name === 'Luna Trade Federation' ? 20 : 0)} M€</Text>
-              {name === 'Luna Trade Federation' && <Text style={s.body}>Plus up to 20 M€ from starting titanium. Choose payment later.</Text>}
+      {name === 'Luna Trade Federation' && <Text style={s.body}>Plus up to 20 M€ from starting titanium. Choose payment later.</Text>}
       <Text style={s.body}>{projects.length} × {price} M€ = {spend} M€ for projects</Text>
       <Text style={s.mint}>{balance + spend} M€ − {spend} M€ = {balance} M€ {name === 'Luna Trade Federation' ? 'in buying power' : 'left'}</Text>
       <Text style={s.small}>Prelude effects apply later.</Text>
@@ -236,50 +226,60 @@ function Opening({
   );
   return (
     <View style={s.section}>
-      <Text accessibilityRole="header" style={s.heading}>{review ? 'Review your opening' : 'Opening deal'}</Text>
-      {review ? (
-        <>
-          {options.map((option, i) => {
-            const selected = child(draft, i).cards ?? [];
-            const cards = (option.cards ?? []).filter(card => selected.includes(card.name));
-            return (
-              <View key={i} style={s.stack} testID={'review.' + i}>
-                <Revision label="Edit" accessibilityLabel={'Edit ' + stageName(i, count)}
-                  testID={'review.edit.' + i} onPress={() => go(i)}>
-                  <Text style={[s.strong, s.grow]}>{stageName(i, count)} · {cards.length}</Text>
-                </Revision>
-                {i === 0 && cards.length === 1 && funds ? (
-                  <View onLayout={grid.onLayout} style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
-                    <CardRow card={cards[0]} width={grid.width} measurements={grid.measurements} />
-                    {funds}
-                  </View>
-                ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
-                  <Text style={s.body}>{i === count - 1 ? 'No projects' : 'Selection required'}</Text>}
+      <Text accessibilityRole="header" style={s.heading}>Review your opening</Text>
+      {options.map((option, i) => {
+        const selected = child(draft, i).cards ?? [];
+        const cards = (option.cards ?? []).filter(card => selected.includes(card.name));
+        return (
+          <View key={i} style={s.stack} testID={'review.' + i}>
+            <Revision label="Edit" accessibilityLabel={'Edit ' + stageName(i, count)}
+              testID={'review.edit.' + i} onPress={() => go(i)}>
+              <Text style={[s.strong, s.grow]}>{stageName(i, count)} · {cards.length}</Text>
+            </Revision>
+            {i === 0 && cards.length === 1 && funds ? (
+              <View onLayout={grid.onLayout} style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
+                <CardRow card={cards[0]} width={grid.width} measurements={grid.measurements} />
+                {funds}
               </View>
-            );
-          })}
-          {!projects.length && (
-            <Text style={s.active}>You’re starting without buying any project cards.</Text>
-          )}
-        </>
-      ) : (
-        options.map((option, i) => (
-          <View key={i} collapsable={false} style={s.stack} ref={node => {
-            if (node) parts.set(i, node);
-            else parts.delete(i);
-          }}>
-            <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
-              <Text accessibilityRole="header" style={type.heading}>{i === 0 && !name ? 'Choose a corporation' : stageName(i, count)}</Text>
-              <Text style={type.strong} accessibilityLiveRegion="polite">
-                {child(draft,i).cards?.length ?? 0} of {option.max}
-                {i === count - 1 ? ' · ' + price + ' M€ each' : ''}
-              </Text>
-            </View>
-            <PlayForm opening openingPrice={i === count - 1 ? price : undefined} view={view} prompt={option} draft={child(draft, i)}
-              onChange={next => onChange(withChild(draft, i, next))} />
+            ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
+              <Text style={s.body}>{i === count - 1 ? 'No projects' : 'Selection required'}</Text>}
           </View>
-        ))
+        );
+      })}
+      {!projects.length && (
+        <Text style={s.active}>You’re starting without buying any project cards.</Text>
       )}
+    </View>
+  );
+}
+
+function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & {
+  view: PlayerView;
+  onChange: (draft: Draft) => void;
+  parts: Map<number, React.ComponentRef<typeof View>>;
+}) {
+  const {name, price} = budget;
+  const options = prompt.options ?? [];
+  const count = options.length;
+  return (
+    <View style={s.section}>
+      <Text accessibilityRole="header" style={s.heading}>Opening deal</Text>
+      {options.map((option, i) => (
+        <View key={i} collapsable={false} style={s.stack} ref={node => {
+          if (node) parts.set(i, node);
+          else parts.delete(i);
+        }}>
+          <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
+            <Text accessibilityRole="header" style={type.heading}>{i === 0 && !name ? 'Choose a corporation' : stageName(i, count)}</Text>
+            <Text style={type.strong} accessibilityLiveRegion="polite">
+              {child(draft,i).cards?.length ?? 0} of {option.max}
+              {i === count - 1 ? ' · ' + price + ' M€ each' : ''}
+            </Text>
+          </View>
+          <PlayForm opening openingPrice={i === count - 1 ? price : undefined} view={view} prompt={option} draft={child(draft, i)}
+            onChange={next => onChange(withChild(draft, i, next))} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -385,21 +385,6 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
       scroller.current?.scrollTo({y, animated: false});
     });
   };
-  // The payment takes room from the list, which must not hide the card just chosen.
-  const chosenCard = useRef<React.ComponentRef<typeof View>>(null);
-  const room = useRef(0);
-  const resized = (next: number) => {
-    const before = room.current;
-    room.current = next;
-    if (next >= before || !active || swapped || !origin.current) return;
-    chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
-      const top = y + layout.gutter;
-      const bottom = top + height;
-      const seen = top < anchor.offset + before && bottom > anchor.offset;
-      if (!seen || bottom + layout.gap <= anchor.offset + next) return;
-      scroller.current?.scrollTo({y: Math.min(top - layout.gap, bottom + layout.gap - next), animated: false});
-    });
-  };
   const {height, fontScale} = useWindowDimensions();
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
   const project = choice.prompt.type === 'projectCard' ? selectedProject(choice.prompt, choice.draft) : undefined;
@@ -438,7 +423,6 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const [recap] = useState(view.recap);
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
-  const [viewport, setViewport] = useState(0);
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
   const result = decide(view, prompt, draft);
@@ -448,7 +432,8 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
-    focusPart(edit.current);
+    if (edit.current > 0) focusPart(edit.current);
+    else if (anchor.offset > 0) scroller.current?.scrollTo({y: 0, animated: false});
     edit.current = undefined;
   }, [review]);
   const candidate = project ?? (choice.prompt.type === 'card' && choice.draft.cards?.length === 1
@@ -463,7 +448,8 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const inline = !!(opening || notice || compound || warning || loss || paying || space || result.issue);
   const inset = inline && !swapped ? 0 : footer + clearance;
   const content = [s.content, {paddingBottom: inset + layout.gutter}];
-  React.useLayoutEffect(() => resized(viewport - inset), [viewport, inset]);
+  const scroll = {ref: scroller, anchor, clearance: inset};
+  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, active && !swapped && !review);
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const announced = useRef(false);
@@ -491,34 +477,37 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
         {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
       </View>}
       <View style={s.grow}>
-        <Layer hidden={swapped}>
-          <ScrollView testID="turn.scroll" key={step} ref={scroller} refreshControl={refresh('turn' + step)}
-            scrollsToTop={active && !swapped && !reference} contentContainerStyle={content}
+        {review && budget && <ScrollView testID="opening.review" refreshControl={refresh('turn' + step)}
+          scrollsToTop={active && !reference} contentContainerStyle={content} style={s.grow}>
+          <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
+        </ScrollView>}
+        <Layer hidden={swapped || review}>
+          <ScrollView testID="turn.scroll" ref={scroller} refreshControl={refresh('turn0')}
+            scrollsToTop={active && !swapped && !review && !reference} contentContainerStyle={content}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             onScroll={e => { anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
-            <View ref={origin} collapsable={false} style={s.section}>
-              {opening ? (
-                <Opening view={view} prompt={prompt} draft={draft} onChange={setDraft}
-                  review={review} go={setStep} parts={parts.current} />
-              ) : (
-                <>
-                  {!titledPayment && question}
-                  {recap && (
-                    <View style={payable && s.hidden}>
-                      <Recap recap={recap} onActivity={onActivity} />
-                    </View>
-                  )}
-                  <View ref={form} collapsable={false}>
-                    <ChosenCard value={chosenCard}>
+            <ChosenCard value={chosenCard}>
+              <View ref={origin} collapsable={false} style={s.section}>
+                {budget ? (
+                  <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
+                ) : (
+                  <>
+                    {!titledPayment && question}
+                    {recap && (
+                      <View style={payable && s.hidden}>
+                        <Recap recap={recap} onActivity={onActivity} />
+                      </View>
+                    )}
+                    <View ref={form} collapsable={false}>
                       <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                        scroll={{ref: scroller, anchor, clearance: inset}}
-                        choicePinned={!!chosen || !!project} returnTo={returnTo} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
-                    </ChosenCard>
-                  </View>
-                </>
-              )}
-            </View>
+                        scroll={scroll} choicePinned={!!chosen || !!project} returnTo={returnTo}
+                        mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                    </View>
+                  </>
+                )}
+              </View>
+            </ChosenCard>
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
@@ -749,7 +738,7 @@ export default function Play(props: Props) {
                   <Turn {...props} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
-                  plan={turn.plan} view={view} preview={props.onPreview} busy={props.busy} clearance={clearance}
+                  plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} clearance={clearance}
                   recover={props.onPreviewFailure} refresh={props.onRefresh}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}

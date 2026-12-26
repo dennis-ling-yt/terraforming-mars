@@ -13,6 +13,7 @@ import {actionRules} from './actionRules';
 import {BottomSheet, focusOn} from './FilterSheet';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
+import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
 import {Button, Revision} from './UI';
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
@@ -32,6 +33,7 @@ type Props = {
   advice?: CardAdvice;
   conditions?: CardHint[];
   openingPrice?: number;
+  purchaseCost?: number;
   reference?: boolean;
   actionStatus?: ActionStatus;
   useAction?: boolean;
@@ -49,7 +51,7 @@ function knownAdjustment({name, amount}: {name: string; amount: number}) {
   return !!name && Number.isSafeInteger(amount) && amount > 0;
 }
 
-function useDescription({card, owner, check, advice, openingPrice, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
+function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
   const info = cardInfo(card.name);
   const rules = actionRules(card.name);
@@ -85,6 +87,7 @@ function useDescription({card, owner, check, advice, openingPrice, reference, ac
       credits(price),
     reduced && 'Reduced from ' + credits(printed),
     openingPrice !== undefined && 'Opening purchase ' + credits(openingPrice),
+    purchaseCost !== undefined && 'Keep for ' + credits(purchaseCost),
     status,
     locked ? 'Cannot select' : limit ? 'Selection full' : undefined,
     ...info.tags,
@@ -153,6 +156,32 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
 // Marks where the chosen card is, so the turn screen can keep all of it in sight.
 export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
+export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean) {
+  const chosen = React.useRef<React.ComponentRef<typeof View>>(null);
+  const [viewport, setViewport] = useState(0);
+  const room = viewport - clearance;
+  const previous = React.useRef(room);
+  React.useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = room;
+    const card = chosen.current;
+    const list = ref.current;
+    if (!active || !card || !list || room >= before || room <= 0) return;
+    const content = list.getInnerViewRef?.();
+    if (!content) return;
+    let current = true;
+    card.measureLayout(content, (_, top, _width, height) => {
+      if (!current || chosen.current !== card || ref.current !== list) return;
+      const bottom = top + height;
+      const seen = top < anchor.offset + before && bottom > anchor.offset;
+      if (!seen || bottom + layout.gap <= anchor.offset + room) return;
+      list.scrollTo({y: Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room)), animated: false});
+    });
+    return () => { current = false; };
+  }, [active, anchor, ref, room]);
+  return {chosen, setViewport};
+}
+
 export function CardRow(props: Props) {
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
@@ -161,6 +190,13 @@ export function CardRow(props: Props) {
   const trigger = useDetailFocus(open, left);
   const chosen = React.useContext(ChosenCard);
   const {card, onPress, selected, warnings, check, owner, played} = props;
+  const marker = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useLayoutEffect(() => {
+    const node = marker.current;
+    if (!selected || !chosen || !node) return;
+    chosen.current = node;
+    return () => { if (chosen.current === node) chosen.current = null; };
+  }, [chosen, selected]);
   const window = useWindowDimensions();
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
@@ -178,7 +214,7 @@ export function CardRow(props: Props) {
   );
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
-      {selected && chosen && <View ref={node => { chosen.current = node; }} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
+      {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View>
         {inspect}
         <Pressable
@@ -258,6 +294,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         </View>
       </View>}
       {openingPrice !== undefined && <Text style={type.body}>Opening purchase · {openingPrice} M€</Text>}
+      {props.purchaseCost !== undefined && <Text style={type.body}>Keep for {props.purchaseCost} M€</Text>}
       {!!rebates?.length && <View testID="reader.rebates" style={s.group}>
         {rebates.map(({name, amount}) =>
           <View key={name} style={s.price} accessible accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>

@@ -31,6 +31,17 @@ export function CardList(props: Props) {
   </FilterFocus>;
 }
 
+export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
+  const owner = prompt.type === 'card'
+    ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
+  return {
+    card, played: !!owner, useAction: prompt.selectBlueCardAction,
+    purchaseCost: prompt.max === 0 || card.isDisabled ? undefined : prompt.purchaseCost,
+    owner: !prompt.showOwner ? undefined : !owner ? 'Owner unknown'
+      : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
+  };
+}
+
 function List(props: Props) {
   const {view, cards, mode} = props;
   const board = props.mode === 'played' ? props.player ?? view.thisPlayer : undefined;
@@ -82,6 +93,16 @@ function List(props: Props) {
     const choice = cardRoute(view, props.mode, name, props.draft);
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
+  function cardRow({card, row, status}: typeof items[number]) {
+    const selected = !!picker?.selected.includes(card.name);
+    return {
+      ...row, ...(prompt && choiceCard(view, prompt, card)), actionStatus: status, selected,
+      shortcut: shortcut(card.name),
+      limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
+      inspectOnly: !!picker && max === 0,
+      onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
+    };
+  }
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
     scroll={props.scroll}
     {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
@@ -93,31 +114,14 @@ function List(props: Props) {
       {projects && cards.length > 0 && controls()}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
-        <CardRows flow="rows" rows={outside.map(({card, row}) => ({
-          ...row, selected: true,
-          onPress: () => picker?.onChange(nextCards(picker.selected, card, max)),
-        }))} payment={picker?.payment} />
+        <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
         <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
-          payment={outside.length ? undefined : picker?.payment} rows={rows.map(({card, row, status}) => {
-          const checked = !!picker?.selected.includes(card.name);
-          const owner = prompt?.type === 'card'
-            ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
-          return {
-            ...row, played: !!owner, actionStatus: status, selected: checked,
-            owner: !prompt?.showOwner ? undefined : !owner ? 'Owner unknown'
-              : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
-            shortcut: shortcut(card.name),
-            useAction: prompt?.selectBlueCardAction,
-            limit: !!picker && !checked && max > 1 && picker.selected.length >= max,
-            inspectOnly: !!picker && max === 0,
-            onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
-          };
-        })} />
+          payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
       )}
     </View>
   );
