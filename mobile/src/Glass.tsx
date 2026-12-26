@@ -166,7 +166,7 @@ type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'children' | 's
 
 export function GlassControl({style, children, surface = c.panel, disabled = false, accessibilityState, ...props}: ControlProps) {
   const selected = accessibilityState?.selected || accessibilityState?.checked === true || props['aria-checked'] === true;
-  const color = disabled ? c.raised : selected ? c.revisionSurface : surface;
+  const color = disabled ? c.raised : selected ? c.revisionSurface : accessibilityState?.expanded ? c.raised : surface;
   const layer = useMaterial(style, color);
   return (
     <Pressable {...props} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}

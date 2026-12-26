@@ -113,11 +113,11 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
               {time.format(latest.timestamp)}
             </Text>
             <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 2}}>
-              {fold ? <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
-                onPress={toggle} style={[s.row, {minHeight: 44}]}>
+              {fold ? <GlassControl accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
+                onPress={toggle} style={s.controlRow}>
                 <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
-              </Pressable> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+              </GlassControl> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
               {actions.map((events, index) => (
                 <View key={index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
                   marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,

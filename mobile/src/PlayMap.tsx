@@ -175,7 +175,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
           {owner && <Text style={type.body}>{owner.name} · Seat {seatNumber(owner.color)}</Text>}
         </View>
       </View>
-      <View style={[s.space,{backgroundColor:c.raised,gap:8}]}>
+      <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
         <View style={s.line}>
           <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
           <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
@@ -411,11 +411,5 @@ const s = StyleSheet.create({
   mode: {flex: 1, padding: 12, borderRadius: layout.radius, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8},
-  space: {
-    backgroundColor: c.panel,
-    padding: 12,
-    borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
-  },
+  space: {padding: 12, borderRadius: layout.radius},
 });

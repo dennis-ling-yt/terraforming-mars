@@ -289,17 +289,18 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
   const covered = React.useContext(Covered);
   return (
     <View style={[s.panel, {paddingVertical: 4}]}>
-      <Pressable
+      <GlassControl
         testID="recap.toggle"
         accessibilityRole="button"
+        accessibilityLabel="Recap"
         accessibilityState={{expanded}}
         onPress={() => setExpanded(!expanded)}
-        style={[s.row, {minHeight: layout.tap}]}
+        style={styles.controlRow}
       >
         <Ionicons name="time-outline" color={c.mint} size={19} />
         <Text style={[s.strong, s.grow]}>Recap</Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </Pressable>
+      </GlassControl>
       {expanded && (
         <>
           {recap.entries.map((entry, i) => (
@@ -308,11 +309,11 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
               <ActivityLine entry={entry} visible={!covered} />
             </View>
           ))}
-          <Pressable testID="recap.all" accessibilityRole="button" onPress={onActivity}
-            style={[s.row, {minHeight: layout.tap}]}>
-            <Text style={s.mint}>View all activity</Text>
+          <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+            onPress={onActivity} style={styles.controlRow}>
+            <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
-          </Pressable>
+          </GlassControl>
         </>
       )}
     </View>
@@ -535,10 +536,10 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
               : part.type === 'card' && partDraft.cards?.length
                 ? (part.title === 'Select card to discard' ? 'Discard ' : '') + partDraft.cards.join(', ')
               : buttonTitle(part, partDraft, view);
-            return <Pressable accessibilityRole="button" key={index} testID={'part.' + index}
-              style={{minHeight: layout.tap, justifyContent: 'center'}} onPress={() => focusPart(index)}>
+            return <GlassControl accessibilityRole="button" key={index} testID={'part.' + index}
+              style={{paddingHorizontal: 12, justifyContent: 'center'}} onPress={() => focusPart(index)}>
               <Text style={valid ? s.mint : s.body}>{index + 1} · {valid ? '✓ ' : ''}{answer}</Text>
-            </Pressable>;
+            </GlassControl>;
           })}
         </View>}
         {!!warning && <Text style={s.active}>{warning}</Text>}

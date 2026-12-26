@@ -1,7 +1,7 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Button, Revision} from './UI';
+import {Button, Revision, styles} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
@@ -205,11 +205,11 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     <View style={s.card}>
       {card ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
-          <Pressable ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityHint="View card details" onPress={() => setOpen(true)} style={[s.row, {minHeight: 44, flexGrow: 1, flexShrink: 1}]}>
+          <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
+            accessibilityHint="View card details" onPress={() => setOpen(true)} style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
             <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
-          </Pressable>
+          </GlassControl>
           {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
             onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}} />}
           {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
@@ -8,7 +8,7 @@ import {limits, marsComplete} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory, useRowFocus} from './Players';
-import {Glass} from './Glass';
+import {Glass, GlassControl} from './Glass';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean;
@@ -77,11 +77,11 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
           style={{flex: 1}} onContentSizeChange={setContent} contentContainerStyle={[s.stats, {gap}]}>
           {!retry && identity}
           <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-            {retry && <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+            {retry && <GlassControl onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
               onLayout={remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
               <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
               <Ionicons name="refresh" size={17} color={c.warning}/>
-            </Pressable>}
+            </GlassControl>}
             <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals"
               onLayout={retry ? remember('globals') : undefined}>
               {track('temperature', '°', ' degrees Celsius')}
@@ -106,7 +106,7 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
 const s = StyleSheet.create({
   toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
-  retry: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', gap: 4},
+  retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   line: {flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, paddingVertical: 6, borderRadius: 18},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},

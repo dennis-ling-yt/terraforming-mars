@@ -12,7 +12,6 @@ import {
   Keyboard,
   Linking,
   KeyboardAvoidingView,
-  Pressable,
   Platform,
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -154,49 +153,41 @@ function Login({
         )}
       </View>
       <View style={{gap: 7}}>
-        <Text style={[s.text, {fontWeight: '600'}]}>Password</Text>
-        <View style={{justifyContent: 'center'}}>
-          <TextInput
-            key={create ? 'new-password' : 'current-password'}
-            ref={passwordInput}
-            testID="auth.password"
-            accessibilityLabel="Password"
-            value={password}
-            editable={!busy}
-            onChangeText={(value) => {
-              clearError();
-              setPassword(value);
-            }}
-            autoCorrect={false}
-            autoCapitalize="none"
-            spellCheck={false}
-            secureTextEntry={!visible}
-            autoComplete={
-              Platform.OS === 'ios' ? undefined : create ? 'new-password' : 'current-password'
-            }
-            textContentType={Platform.OS === 'ios' ? (create ? 'newPassword' : 'password') : undefined}
-            passwordRules={
-              Platform.OS === 'ios' && create ? 'minlength: 12; maxlength: 128;' : undefined
-            }
-            placeholder={create ? undefined : 'Your password'}
-            placeholderTextColor={c.muted}
-            selectionColor={c.hot}
-            onFocus={() => setTouched(t => ({...t, password: false}))}
-            onBlur={() => setTouched(t => ({...t, password: true}))}
-            returnKeyType={needsInvite ? 'next' : 'go'}
-            submitBehavior={needsInvite ? 'submit' : 'blurAndSubmit'}
-            onSubmitEditing={() => needsInvite ? inviteInput.current?.focus() : submit()}
-            style={[s.field, {paddingRight: 56}]}
-          />
-          <View style={{position: 'absolute', right: 5}}>
+        <Field
+          key={create ? 'new-password' : 'current-password'}
+          ref={passwordInput}
+          testID="auth.password"
+          label="Password"
+          value={password}
+          editable={!busy}
+          onChangeText={(value) => {
+            clearError();
+            setPassword(value);
+          }}
+          spellCheck={false}
+          secureTextEntry={!visible}
+          autoComplete={
+            Platform.OS === 'ios' ? undefined : create ? 'new-password' : 'current-password'
+          }
+          textContentType={Platform.OS === 'ios' ? (create ? 'newPassword' : 'password') : undefined}
+          passwordRules={
+            Platform.OS === 'ios' && create ? 'minlength: 12; maxlength: 128;' : undefined
+          }
+          placeholder={create ? undefined : 'Your password'}
+          onFocus={() => setTouched(t => ({...t, password: false}))}
+          onBlur={() => setTouched(t => ({...t, password: true}))}
+          returnKeyType={needsInvite ? 'next' : 'go'}
+          submitBehavior={needsInvite ? 'submit' : 'blurAndSubmit'}
+          onSubmitEditing={() => needsInvite ? inviteInput.current?.focus() : submit()}
+          trailing={
             <Tool
               label={visible ? 'Hide password' : 'Show password'}
               icon={visible ? 'eye-off-outline' : 'eye-outline'}
               onPress={() => setVisible(!visible)}
               disabled={busy}
             />
-          </View>
-        </View>
+          }
+        />
         {(create || passwordError) && (
           <Text style={[s.muted, passwordError && {color: c.hot}]}>
             {passwordHint}
@@ -205,29 +196,23 @@ function Login({
       </View>
       {needsInvite && (
         <View style={{gap: 7}}>
-          <Text style={[s.text, {fontWeight: '600'}]}>Invite word</Text>
-          <TextInput
+          <Field
             ref={inviteInput}
             onFocus={() => setTouched(t => ({...t, invite: false}))}
             onBlur={() => setTouched(t => ({...t, invite: true}))}
-            accessibilityLabel="Invite word"
+            label="Invite word"
             value={invite}
             onChangeText={(value) => {
               clearError();
               setInvite(value);
             }}
             editable={!busy}
-            autoCapitalize="none"
-            autoCorrect={false}
             autoComplete="off"
             textContentType="none"
             spellCheck={false}
             placeholder="4 or 5 letters"
-            placeholderTextColor={c.muted}
-            selectionColor={c.hot}
             returnKeyType="go"
             onSubmitEditing={submit}
-            style={s.field}
           />
           {!code && (touched.invite || !/^[a-zA-Z]{0,3}$/.test(invite.trim())) ? (
             <Text style={[s.muted, {color: c.hot}]} accessibilityLiveRegion="polite">
@@ -281,7 +266,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
       <View style={s.panel}>
         <View style={s.row}>
           <Text style={[s.head,{flex:1}]}>{count-open} reserved · {open} open</Text>
-          <Text style={s.muted}>{home.name} · Host</Text>
+          <Text style={[s.muted, {maxWidth: '48%'}]}>{home.name} · Host</Text>
         </View>
         <FriendChoices all={all} home={home} run={run} busy={busy} selected={friends} full={count >= 5}
           toggle={n => setFriends(list => list.includes(n) ? list.filter(p => p !== n) : [...list, n])} />
@@ -307,28 +292,23 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           </View>
         ))}
         {count < 5 && home.supportsComputers && (
-          <Pressable testID="table.computer" accessibilityRole="button" disabled={busy} onPress={() => setComputers([...computers,'normal'])}
-            style={[s.row,{minHeight:44,borderTopWidth:1,borderColor:c.line}]}>
+          <GlassControl testID="table.computer" accessibilityRole="button" accessibilityLabel="Add computer"
+            disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={s.controlRow}>
             <Text style={[s.text,{color:c.mint,flex:1}]}>Add computer</Text>
             <Ionicons name="hardware-chip-outline" size={20} color={c.mint}/>
-          </Pressable>
+          </GlassControl>
         )}
         {(home.supportsLinks || lostLinks) && <>
           <View style={[s.row,{borderTopWidth:1,borderColor:c.line,paddingTop:10,flexWrap:'wrap'}]}>
             <Ionicons name="link-outline" size={20} color={c.mint} />
             <Text style={[s.head,{flexGrow:1}]}>Open seats</Text>
-            <View style={[s.row,{gap:0,borderRadius:24,backgroundColor:c.raised}]}>
+            <View style={s.row}>
               {([-1,1] as const).map(delta => {
                 const disabled = busy || (delta < 0 ? !open : lostLinks || count >= 5);
                 return <React.Fragment key={delta}>
                   {delta === 1 && <Text style={s.head} accessibilityLiveRegion="polite">{open}</Text>}
-                  <Pressable accessibilityRole="button" disabled={disabled}
-                    accessibilityLabel={delta < 0 ? 'Remove open seat' : 'Add open seat'}
-                    onPress={() => setOpen(open + delta)}
-                    style={({pressed}) => ({width:44,height:44,alignItems:'center',justifyContent:'center',
-                      opacity:disabled || pressed ? 0.4 : 1})}>
-                    <Ionicons name={delta < 0 ? 'remove' : 'add'} size={20} color={c.mint}/>
-                  </Pressable>
+                  <Tool label={delta < 0 ? 'Remove open seat' : 'Add open seat'} icon={delta < 0 ? 'remove' : 'add'}
+                    disabled={disabled} onPress={() => setOpen(open + delta)} />
                 </React.Fragment>;
               })}
             </View>
@@ -351,13 +331,13 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           disabled={busy}
           onChange={setDraft}
         />
-        <Pressable
+        <GlassControl
           accessibilityRole="button" accessibilityLabel="How drafting works" accessibilityState={{expanded: example}}
-          onPress={() => setExample(!example)} style={[s.row, {minHeight: 44}]}
+          onPress={() => setExample(!example)} style={s.controlRow}
         >
           <Text style={[s.text, {color: c.mint, flex: 1}]}>How drafting works</Text>
           <Ionicons name={example ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
-        </Pressable>
+        </GlassControl>
         {example && <Text style={s.muted}>
           Choose one project and pass the rest. Repeat until you have four, then decide which to buy.
         </Text>}
@@ -456,32 +436,28 @@ function PilotAlerts({
         const turn = alert.kind === 'turn';
         const kind = turn ? 'Turn alert' : 'Reminder';
         const time = date.format(alert.at);
-        return (
-          <Pressable
-            key={alert.id}
-            disabled={!joined || busy}
-            accessibilityRole={joined ? 'button' : 'text'}
-            accessibilityLabel={joined
-              ? `Open ${alert.title} from simulated ${kind.toLowerCase()}, ${time}`
-              : `${alert.title}, ${kind}, ${time}, game unavailable`}
-            onPress={() => onOpen(alert.table)}
-            style={({pressed}) => [
-              s.row,
-              {paddingTop: 10, borderTopWidth: 1, borderColor: c.line, opacity: pressed ? 0.65 : 1},
-            ]}
-          >
-            <Ionicons
-              name={turn ? 'notifications-outline' : 'time-outline'}
-              size={20}
-              color={turn ? c.hot : c.mint}
-            />
+        const details = (
+          <>
+            <Ionicons name={turn ? 'notifications-outline' : 'time-outline'} size={20} color={turn ? c.hot : c.mint} />
             <View style={{flex: 1}}>
-              <Text style={s.text} numberOfLines={2}>{alert.title}</Text>
+              <Text style={s.text}>{alert.title}</Text>
               <Text style={s.muted}>{kind} · {time}</Text>
               {!joined && <Text style={s.muted}>Game unavailable</Text>}
             </View>
-            {joined && <Ionicons name="chevron-forward" size={18} color={c.muted} />}
-          </Pressable>
+          </>
+        );
+        return joined ? (
+          <GlassControl key={alert.id} accessibilityRole="button" disabled={busy}
+            accessibilityLabel={`Open ${alert.title} from simulated ${kind.toLowerCase()}, ${time}`}
+            onPress={() => onOpen(alert.table)} style={[s.controlRow, {paddingVertical: 8}]}>
+            {details}
+            <Ionicons name="chevron-forward" size={18} color={c.muted} />
+          </GlassControl>
+        ) : (
+          <View key={alert.id} accessible accessibilityRole="text" style={s.row}
+            accessibilityLabel={`${alert.title}, ${kind}, ${time}, game unavailable`}>
+            {details}
+          </View>
         );
       })}
       {alerts.length > previewCount && (
@@ -928,7 +904,7 @@ function AppContent() {
       {(!home.beta || home.pushAvailable) && <View style={s.panel}>
         <Text style={s.label}>Reminder preferences</Text>
         <Text style={s.text}>{home.pilot ? 'Simulate one reminder after' : 'Remind me once after'}</Text>
-        <View style={s.row}>
+        <View style={[s.row, {flexWrap: 'wrap'}]}>
           {[0, 12, 24, 48].map((n) => (
             <GlassControl
               key={n}
@@ -937,7 +913,7 @@ function AppContent() {
               aria-checked={home.reminder === n}
               onPress={() => preferences(n, home.sleep)}
               disabled={busy}
-              style={[s.icon, {flex: 1}]}
+              style={[s.icon, {flexGrow: 1, paddingHorizontal: 8}]}
             >
               <Text style={{fontWeight: '600', color: busy ? c.muted : home.reminder === n ? c.mint : c.white}}>
                 {n ? n + 'h' : 'Off'}
@@ -992,26 +968,26 @@ function AppContent() {
   const messages = (
     <>
       {screen === 'game' && !!moveStatus && !error && (
-        <Pressable
+        <GlassControl
           accessibilityRole="button"
           accessibilityLabel={moveStatus}
           accessibilityHint="Dismisses this message."
           onPress={() => setNotice(undefined)}
-          style={[s.error, {backgroundColor: c.line, minHeight: 44}]}>
-          <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1}]}>{moveStatus}</Text>
+          style={s.notice} surface={c.line}>
+          <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{moveStatus}</Text>
           <Ionicons name="close" color={c.white} size={19} />
-        </Pressable>
+        </GlassControl>
       )}
       {!!error && (
-        <Pressable
+        <GlassControl
           accessibilityRole="alert"
           accessibilityLabel={error}
           accessibilityHint="Dismisses this message."
-          style={s.error}
+          style={s.notice} surface={c.error}
           onPress={() => setError('')}>
           <Text style={[s.text, {flex: 1}]}>{error}</Text>
           <Ionicons name="close" color={c.white} size={19} />
-        </Pressable>
+        </GlassControl>
       )}
     </>
   );
@@ -1034,15 +1010,15 @@ function AppContent() {
             >
               {title}
             </Text>
-            {screen === 'new' && <Pressable style={[s.row,{minHeight:44,maxWidth:'45%'}]} disabled={busy}
-              accessibilityRole="button" accessibilityState={{expanded:allFriends}}
+            {screen === 'new' && <GlassControl style={[s.controlRow, {maxWidth: '45%'}]} disabled={busy}
+              accessibilityRole="button" accessibilityLabel={allFriends ? 'Fewer' : 'Friends'} accessibilityState={{expanded: allFriends}}
               onPress={() => {
                 setupScroll.current?.scrollTo({y:0,animated:false});
                 setAllFriends(value => !value);
               }}>
               <Ionicons name="people-outline" size={19} color={c.mint}/>
               <Text style={[s.text,{color:c.mint,flexShrink:1}]}>{allFriends ? 'Fewer' : 'Friends'}</Text>
-            </Pressable>}
+            </GlassControl>}
             {screen === 'home' && <Tool label="Friends" icon="people-outline" disabled={busy}
               onPress={() => setScreen('friends')} />}
             {busy && <ActivityIndicator color={c.hot} />}
@@ -1200,8 +1176,10 @@ function AppContent() {
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}
-                {home.supportsLinks && !paste && !link && <Pressable accessibilityRole="button" style={{minHeight:44, justifyContent:'center'}}
-                  onPress={() => setPaste(true)}><Text style={[s.text,{color:c.mint}]}>Join with a link</Text></Pressable>}
+                {home.supportsLinks && !paste && !link && <GlassControl accessibilityRole="button"
+                  style={s.controlRow} onPress={() => setPaste(true)}>
+                  <Text style={[s.text, {color: c.mint, flexShrink: 1}]}>Join with a link</Text>
+                </GlassControl>}
                 {alertOffer.visible && (
                   <View style={s.panel}>
                     <Text style={s.head}>Get notified when it’s your turn?</Text>

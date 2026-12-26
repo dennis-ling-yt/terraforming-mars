@@ -1,8 +1,8 @@
 import React from 'react';
-import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
-import {GlassControl} from './Glass';
+import {Glass, GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 import {pressGuard, pressTime} from './turnDraft';
@@ -34,12 +34,17 @@ export const styles = StyleSheet.create({
     gap: 9,
   },
   row: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: layout.radius},
   field: {
-    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
-    backgroundColor: c.panel,
+    borderColor: c.controlEdge,
+    paddingRight: 4,
+  },
+  input: {
+    flex: 1,
+    minHeight: 50,
     paddingHorizontal: 15,
     color: c.white,
     fontSize: size.head,
@@ -53,12 +58,11 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   hero: {minHeight: 122, justifyContent: 'flex-end'},
-  error: {
+  notice: {
     marginBottom: 8,
     padding: 13,
     marginHorizontal: 16,
     borderRadius: layout.radius,
-    backgroundColor: c.error,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -160,20 +164,23 @@ export function Tool({
     </GlassControl>
   );
 }
-export function Field({label, ...props}: TextInputProps & {label: string}) {
+export function Field({label, trailing, ...props}: React.ComponentProps<typeof TextInput> & {label: string; trailing?: React.ReactNode}) {
   return (
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
-      <TextInput
-        testID={`field.${label}`}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholderTextColor={c.muted}
-        accessibilityLabel={label}
-        selectionColor={c.hot}
-        style={s.field}
-        {...props}
-      />
+      <Glass style={s.field}>
+        <TextInput
+          testID={`field.${label}`}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholderTextColor={c.muted}
+          accessibilityLabel={label}
+          selectionColor={c.hot}
+          style={s.input}
+          {...props}
+        />
+        {trailing}
+      </Glass>
     </View>
   );
 }

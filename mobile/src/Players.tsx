@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
@@ -39,13 +39,13 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
           const own = seat.color === view.color;
           const name = seat.name + (own ? ' (you)' : '');
           const status = playerState(view, seat);
-          return <Pressable testID={'seat.' + seat.color} key={seat.color} accessibilityRole="tab"
+          return <GlassControl testID={'seat.' + seat.color} key={seat.color} accessibilityRole="tab"
             accessibilityLabel={[name, 'Seat ' + seatNumber(seat.color), status].filter(Boolean).join(', ')}
             accessibilityState={{selected}} onFocus={() => reveal(i)} onPress={() => select(seat)}
-            style={({pressed}) => [s.seat, {width: stride - 2}, selected && s.selected, pressed && {backgroundColor: c.lens}]}>
+            style={[s.seat, {width: stride - 2}, selected && s.selected]}>
             <SeatMark color={seat.color} />
             <Text style={[s.name, selected && s.current]} numberOfLines={1}>{own ? 'You' : seat.name}</Text>
-          </Pressable>;
+          </GlassControl>;
         })}
       </ScrollView>
       {overflow && <View testID="cards.overflow" accessible={false}>
@@ -127,7 +127,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
       <View style={s.row}>
         <Text style={[s.body, s.grow]}>{label}</Text>
         {!!details.length && (
-          <Pressable
+          <GlassControl
             testID={'score.' + category}
             accessibilityRole="button"
             aria-expanded={expanded} accessibilityState={{expanded}}
@@ -136,7 +136,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
             style={s.expand}
           >
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-          </Pressable>
+          </GlassControl>
         )}
         <Text style={s.strong}>{points[category]} VP</Text>
       </View>
@@ -165,23 +165,23 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
     <View>
       <View style={s.row}>
         <Text accessibilityRole="header" style={[type.heading, s.grow]}>{title}</Text>
-        <Pressable ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
+        <GlassControl ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
           onPress={() => compare(true)} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
-          <Text style={[type.strong, {color: c.revision}]}>Compare</Text>
-        </Pressable>
+          <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
+        </GlassControl>
       </View>
       <View style={[s.row, {flexWrap: 'wrap'}]}>
         <BoardIcon name="tr" size={20} />
         <Text style={type.strong}>{player.terraformRating} TR</Text>
         <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
         {points && !ended ? (
-          <Pressable testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
+          <GlassControl testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
             accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
             accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
             <Text style={s.points}>{points.total} VP</Text>
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
-          </Pressable>
+          </GlassControl>
         ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : 'VP hidden'}</Text>}
       </View>
       {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
@@ -313,7 +313,7 @@ function PlayerRows({view, rows, metric, select}: {
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <Pressable key={player.color} testID={'player.' + player.color} accessibilityRole="button"
+          <GlassControl key={player.color} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
             disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={() => select?.(player)}>
@@ -322,7 +322,7 @@ function PlayerRows({view, rows, metric, select}: {
             {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
             {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
             {!!value && <Text style={[s.mint, s.value]}>{value}</Text>}
-          </Pressable>
+          </GlassControl>
         );
       })}
     </>
@@ -372,15 +372,15 @@ const s = StyleSheet.create({
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
-  compact: {paddingVertical: 8, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line},
+  compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
   seats: {marginHorizontal: layout.gutter, marginBottom: 10, flexDirection: 'row', alignItems: 'center'},
   seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46,
-    borderBottomWidth: 2, borderColor: c.line},
-  selected: {borderColor: c.warning},
+    borderRadius: layout.small, borderBottomWidth: 2},
+  selected: {borderBottomColor: c.warning},
   name: {color: c.body, fontSize: size.small, flexShrink: 1},
   current: {color: c.warning, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
-  compare: {minHeight: layout.tap, flexShrink: 1},
+  compare: {paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
@@ -392,10 +392,10 @@ const s = StyleSheet.create({
   option: {paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
     alignItems: 'center', justifyContent: 'center', borderRadius: layout.small},
   optionLabel: {...display, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
-  expand: {minHeight: layout.tap, minWidth: layout.tap, justifyContent: 'center', alignItems: 'center'},
+  expand: {justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},
-  summary: {minHeight: layout.tap, minWidth: layout.tap, marginLeft: 'auto'},
+  summary: {paddingHorizontal: 10, marginLeft: 'auto'},
   points: {...type.strong, color: c.gold},
   strong: type.strong,
   body: type.body,

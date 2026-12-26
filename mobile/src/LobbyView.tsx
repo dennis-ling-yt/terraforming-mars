@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {Clipboard, Platform, Pressable, Text, View} from 'react-native';
+import {Clipboard, Platform, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {styles as s, c, Banner, Button} from './UI';
+import {GlassControl} from './Glass';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
@@ -62,17 +63,17 @@ export function Lobby({
       {!empty ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
-          <Pressable
+          <GlassControl
             accessibilityRole="button"
             accessibilityLabel="New game"
             testID="lobby.create"
             disabled={busy}
             onPress={create}
-            style={[s.row, {minHeight: 44, gap: 4, flexShrink: 1}]}
+            style={[s.controlRow, {gap: 4, flexShrink: 1}]}
           >
             <Ionicons name="add-circle-outline" size={21} color={c.mint} />
             <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
-          </Pressable>
+          </GlassControl>
         </View>
       ) : (
         <Banner title="My games" tag={home.name} />
@@ -98,13 +99,13 @@ export function Lobby({
         return (
           <View key={label} style={{gap: 9}}>
             {collapsible ? (
-              <Pressable
+              <GlassControl
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
-                style={[s.row, {minHeight: 44}]} onPress={() => setFinished(!finished)}
+                style={s.controlRow} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-              </Pressable>
+              </GlassControl>
             ) : (
               <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
             )}
@@ -142,18 +143,18 @@ export function Lobby({
                 );
               }
               return (
-                <View style={[s.panel, {padding: 0, gap: 0}, ready && {borderColor: c.hot}]} key={g.id}>
-                  <Pressable
+                <View key={g.id}>
+                  <GlassControl
                     testID="lobby.open" accessibilityRole="button"
                     accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
                     disabled={busy} onPress={() => open(g)}
-                    style={({pressed}) => [s.row, {padding: 16, opacity: pressed ? 0.65 : 1}]}
+                    style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot}]}
                   >
                     {details}
                     <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
-                  </Pressable>
+                  </GlassControl>
                   {pending.length > 0 && (
-                    <View style={{gap: 10, paddingHorizontal: 16, paddingBottom: 16}}>
+                    <View style={{gap: 10, padding: 16}}>
                       <Text style={[s.muted, {color: c.mint}]}>
                         Waiting for {pending.join(', ')} to accept.
                       </Text>

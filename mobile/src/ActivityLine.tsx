@@ -1,6 +1,7 @@
 import React from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {styles as s, c} from './UI';
+import {GlassControl} from './Glass';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
 import {BoardIcon} from './GameIcon';
@@ -10,6 +11,7 @@ import {cardInfo} from './cards';
 import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
+const target = {flexShrink: 1, paddingHorizontal: 8, justifyContent: 'center'} as const;
 
 function CardLink({name, cost}: {name: string; cost?: number}) {
   const [open, setOpen] = useSheet(name);
@@ -17,13 +19,13 @@ function CardLink({name, cost}: {name: string; cost?: number}) {
   const label = name.replace(/:SP$/, '');
   return (
     <>
-      <Pressable
+      <GlassControl
         ref={trigger}
         accessibilityRole="link"
         onPress={() => setOpen(true)}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
-        style={({pressed}) => [{minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center', opacity: pressed ? 0.6 : 1}]}
+        style={target}
       >
         <Text style={s.text}>
           <Text style={link}>{label}</Text>
@@ -33,7 +35,7 @@ function CardLink({name, cost}: {name: string; cost?: number}) {
             </Text>
           )}
         </Text>
-      </Pressable>
+      </GlassControl>
       {open && <CardDetails card={{name}} onClose={() => setOpen(false)} />}
     </>
   );
@@ -48,12 +50,11 @@ function PlacementLink({tile, open, actor}: Placement) {
   return (
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
-      <Pressable accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={open}
-        style={({pressed}) => [{minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center',
-          flexShrink: 1, gap: 4, opacity: pressed ? 0.6 : 1}]}>
+      <GlassControl accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={open}
+        style={[s.row, target, {gap: 4}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
-      </Pressable>
+      </GlassControl>
     </View>
   );
 }

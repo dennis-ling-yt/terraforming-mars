@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import * as Native from 'react-native';
-import {Platform, Pressable, Text, View} from 'react-native';
+import {Platform, Text, View} from 'react-native';
 import {uuid} from 'expo';
 import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -288,10 +288,11 @@ export function FriendChoices({
             <Text style={s.muted}>New usernames are checked when creating the game.</Text>
           )}
           {!full && (
-            <Pressable style={[s.row, {minHeight: 44, borderTopWidth: 1, borderColor: c.line}]} accessibilityRole="button" onPress={() => setEditing(!editing)}>
+            <GlassControl style={s.controlRow} accessibilityRole="button" accessibilityLabel="Add by username"
+              accessibilityState={{expanded: editing}} onPress={() => setEditing(!editing)}>
               <Text style={[s.text, {color: c.mint, flex: 1}]}>Add by username</Text>
               <Ionicons name={editing ? 'chevron-up' : 'person-add-outline'} size={19} color={c.mint} />
-            </Pressable>
+            </GlassControl>
           )}
         </>
       ) : (

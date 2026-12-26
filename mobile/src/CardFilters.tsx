@@ -3,7 +3,7 @@ import {Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View} from '
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
-import {GlassControl} from './Glass';
+import {Glass, GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
@@ -178,15 +178,16 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View>
-      {editing && <View style={s.row}>
+      {editing && <Glass style={[s.row, s.search]}>
         <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
-          value={query} onChangeText={value => change({...filters, query: value})} style={s.search}
+          value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
           autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
           placeholder={'Find in ' + title} onSubmitEditing={close} />
-        <GlassControl style={s.tool} accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => change({...filters, query: ''})}>
+        <GlassControl style={s.tool} surface={c.line} accessibilityRole="button" accessibilityLabel="Clear search"
+          onPress={() => change({...filters, query: ''})}>
           <Text style={s.text}>Clear</Text>
         </GlassControl>
-      </View>}
+      </Glass>}
       {board && count}
       {(!!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions') &&
         <View style={s.row}>
@@ -272,9 +273,9 @@ const s = StyleSheet.create({
   tool: {maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,
     borderRadius: layout.small, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
-  search: {...type.body, flex: 1, minHeight: layout.tap, paddingHorizontal: 12, backgroundColor: c.panel,
-    borderRadius: layout.small, borderWidth: 1, borderColor: c.revision},
-  query: {flexDirection: 'row', maxWidth: '100%', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision},
+  search: {borderRadius: layout.small, borderColor: c.revision},
+  input: {...type.body, flex: 1, minHeight: layout.tap, paddingHorizontal: 12},
+  query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6, borderRadius: layout.small},
   empty: {gap: layout.gap, alignItems: 'flex-start'},
 });
