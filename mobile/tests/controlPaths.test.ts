@@ -182,6 +182,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     surface(label('Remove leo'));
     await tap(label('Back to games'));
     await tap('lobby.create');
+    assert.ok(get('[aria-hidden="true"] [data-icon="link-outline"]'));
     surface(button('Friends'), button('Add by username'), id('table.computer'), label('How drafting works'),
       label('Add open seat'), label('Remove open seat'));
     assert.ok(state(label('Remove open seat')).disabled && state(id('table.invite')).disabled);
@@ -316,6 +317,16 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
 });
 
+test('unavailable turn alerts are disabled for touch and accessibility without guessing the build', async t => {
+  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false});
+  await tap(label('Settings'));
+  const toggle = label('Turn notifications');
+  assert.equal(prop(toggle, 'disabled'), true);
+  assert.equal(state(toggle)?.disabled, true);
+  assert.match(text(), /Turn notifications are unavailable/);
+  assert.doesNotMatch(text(), /local build/);
+});
+
 test('reconnecting to an empty lobby keeps a single New game action', async t => {
   storage.set('mars.table.session.v1', 'local');
   let offline = true;
@@ -326,6 +337,7 @@ test('reconnecting to an empty lobby keeps a single New game action', async t =>
   offline = false;
   await tap(retry);
   assert.match(text(), /Your first game/);
+  assert.ok(main.querySelector('[aria-hidden="true"] [data-icon="planet-outline"]'));
   assert.equal(main.querySelectorAll('[data-id="lobby.create"]').length, 1);
   surface(id('lobby.create'));
 });

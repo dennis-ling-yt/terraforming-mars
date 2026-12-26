@@ -300,7 +300,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
         )}
         {(home.supportsLinks || lostLinks) && <>
           <View style={[s.row,{borderTopWidth:1,borderColor:c.line,paddingTop:10,flexWrap:'wrap'}]}>
-            <Ionicons name="link-outline" size={20} color={c.mint} />
+            <View aria-hidden><Ionicons name="link-outline" size={20} color={c.mint} /></View>
             <Text style={[s.head,{flexGrow:1}]}>Open seats</Text>
             <View style={s.row}>
               {([-1,1] as const).map(delta => {
@@ -888,9 +888,7 @@ function AppContent() {
             detail={
               home.pushAvailable && Platform.OS === 'ios'
                 ? 'Notify me when I need to make a choice.'
-                : home.beta
-                  ? 'Apple notifications aren’t available in this beta yet.'
-                  : 'Push delivery is off in this local build.'
+                : 'Turn notifications are unavailable.'
             }
             onChange={setAlerts}
           />

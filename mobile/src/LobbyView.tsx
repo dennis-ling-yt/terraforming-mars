@@ -84,7 +84,7 @@ export function Lobby({
         <>
           <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
           <View style={s.panel}>
-            <Ionicons name="planet-outline" size={28} color={c.mint} />
+            <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
             <Text style={s.head}>Your first game</Text>
             <Text style={s.muted}>
               Play against a computer, invite a friend, or share {home.name} to join their game.

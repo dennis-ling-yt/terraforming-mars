@@ -205,6 +205,7 @@ export function Toggle({
       </View>
       <Switch
         accessibilityLabel={title}
+        accessibilityState={{disabled}}
         value={value}
         disabled={disabled}
         trackColor={{true: c.switchOn, false: c.switchOff}}
