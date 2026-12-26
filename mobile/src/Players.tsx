@@ -60,7 +60,7 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   );
 }
 
-export function useRowFocus(viewport: number, paged = false) {
+export function useRowFocus(viewport: number, paged = false, onReveal?: (x: number) => void) {
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
     const node = row.current;
@@ -68,7 +68,9 @@ export function useRowFocus(viewport: number, paged = false) {
     if (!node || !inner || typeof event.currentTarget === 'number') return;
     event.currentTarget.measureLayout(inner, (x, _, w) => {
       const left = paged ? Math.floor((x + w / 2) / viewport) * viewport : x - Math.max(0, (viewport - w) / 2);
-      node.scrollTo({x: Math.max(0, left), animated: false});
+      const offset = Math.max(0, left);
+      onReveal?.(offset);
+      node.scrollTo({x: offset, animated: false});
     });
   };
   return {row, focus};
@@ -117,14 +119,28 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
   const [widths, setWidths] = useState(() => items.map(() => 0));
   const measured = widths.every(w => w > 0);
   const gap = s.inventory.gap;
-  const natural = measured ? widths.reduce((sum, w) => sum + w) + (items.length - 1) * gap : content;
+  const units = widths.reduce((sum, w) => sum + w);
+  const gaps = items.length - 1;
+  const spacing = compact && fontScale > 1 && units + gaps * gap > available ? 3 : gap;
+  const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
-  const {row, focus} = useRowFocus(viewport, paged);
 
-  const spacing = overflow && compact && fontScale > 1 ? 3 : gap;
   const pages = paged && balanceMargins(widths, viewport, spacing);
+  const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
+  const atEnd = React.useRef(false);
+  const rememberOffset = (x: number) => {atEnd.current = end > 0 && x >= end - 1;};
+  const {row, focus} = useRowFocus(viewport, paged, rememberOffset);
+  const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
+    rememberOffset(nativeEvent.contentOffset.x);
+  };
+
+  // An updated balance can change which neighbors fit beside Heat.
+  React.useLayoutEffect(() => {
+    if (!end) atEnd.current = false;
+    if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
+  }, [end, row]);
   const strip = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
     const size = strip.current?.getBoundingClientRect?.().width;
@@ -145,8 +161,9 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+          onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
-          onContentSizeChange={setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
+          onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
           {items.map(({key, amount, production}, i) => {
             const {label, icon} = resources[key];
             const resource = key === 'megacredits' ? 'Megacredits' : label;
