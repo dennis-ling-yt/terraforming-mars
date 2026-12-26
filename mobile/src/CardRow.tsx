@@ -173,8 +173,11 @@ export function useChosenCard({ref, anchor}: GridScroll, active: boolean) {
     card.measureLayout(content, (_, top, _width, height) => {
       if (!current || chosen.current !== card || ref.current !== list) return;
       const bottom = top + height;
-      const seen = top < anchor.offset + before && bottom > anchor.offset;
-      if (!seen || bottom + layout.gap <= anchor.offset + room) return;
+
+      // A pull temporarily moves the list below its resting edge.
+      const offset = Math.max(0, anchor.offset);
+      const seen = top < offset + before && bottom > offset;
+      if (!seen || bottom + layout.gap <= offset + room) return;
       list.scrollTo({y: Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room)), animated: false});
     });
     return () => { current = false; };

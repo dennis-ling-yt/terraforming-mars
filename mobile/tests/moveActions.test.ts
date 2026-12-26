@@ -187,6 +187,25 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(moves.length, 1);
   });
 
+  test('a shrinking viewport ignores pull overscroll when revealing a pick at ' + width + ' scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {id, tap} = await turn(t, pick, {...view, game: {...view.game, phase: 'drafting'}});
+    await tap('select.Birds');
+    const list = id('turn.scroll');
+    const marker = id('select.Birds').parentElement!.previousElementSibling!;
+    const offsets: number[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    Object.assign(marker, {measureLayout: (_: Element, done: (x: number, y: number, w: number, h: number) => void) =>
+      done(0, 85, 160, 213)});
+    await act(() => measure(list, width, 405));
+    Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: -56}}});
+    await act(() => measure(list, width, 335));
+    assert.deepEqual(offsets, []);
+    Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 0}}});
+    await act(() => measure(list, width, 250));
+    assert.deepEqual(offsets, [298 + layout.gap - 250]);
+  });
+
   test('visible draft lenses stay separate from submit at ' + width + ' pt, scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const pack = ['Birds', 'Mine', 'Designed Microorganisms', 'Windmills'].map(name => ({name}));
@@ -459,6 +478,14 @@ test('staged project search reveals matches above the keyboard and returning can
   assert.equal(moves.length, 0);
 });
 
+test('a checked steel radio announces its name without a private glyph', async t => {
+  const {get, press} = await turn(t, {type: 'resource', title: 'Choose a resource', buttonLabel: 'Take', include: ['steel']});
+  const radio = get('[data-role="radio"]');
+  await press(radio);
+  assert.equal(radio.getAttribute('aria-label'), 'Steel');
+  assert.equal(Reflect.get(native(radio), 'aria-checked'), true);
+});
+
 test('a second tap on a player cannot confirm the target when the name wraps', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 2});
   const rival = {...view.thisPlayer, color: 'red', name: 'OlympusMonsTerraform'};
@@ -466,6 +493,7 @@ test('a second tap on a player cannot confirm the target when the name wraps', a
     type: 'player', title: 'Choose a player', buttonLabel: 'Save', players: [rival.color, view.color],
   }, {...view, players: [view.thisPlayer, rival]});
   await press(get('[data-role="radio"]'));
+  assert.equal(get('[data-role="radio"]').getAttribute('aria-label'), rival.name);
   const label = 'Choose · ' + rival.name;
   action(label);
   await press('turn.submit', 45);

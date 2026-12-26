@@ -128,11 +128,12 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   }
   function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
     return <GlassControl key={id} testID={'filters.' + id} accessibilityRole="radio" disabled={disabled}
+      accessibilityLabel={count === undefined ? text : text + ', ' + count}
       accessibilityState={{checked: selected, disabled}} style={s.choice}
       onPress={event => dismiss(event, onPress)}>
       <Text style={[type.strong, s.grow, disabled && {color: c.muted}]}>{text}</Text>
       {count !== undefined && <Text style={type.body}>{count}</Text>}
-      {selected && <Ionicons name="checkmark" size={18} color={c.revision} />}
+      {selected && <Ionicons accessible={false} name="checkmark" size={18} color={c.revision} />}
     </GlassControl>;
   }
   function remove(id: string, text: string, onPress: () => void, icon?: string) {

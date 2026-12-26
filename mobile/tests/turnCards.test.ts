@@ -208,12 +208,16 @@ test('a Director offer keeps paid discard separate from free discard through rev
   await tap('select.' + name);
   await press();
   assert.equal(text(id('stage.confirm')), 'Spend 1 Director and discard');
+  await act(() => measure(id('stage.actions'), 375, 58));
+  const padding = Object.assign({}, ...[Reflect.get(native(id('stage.scroll')), 'contentContainerStyle')].flat()).paddingBottom;
+  assert.equal(padding, layout.gutter);
   assert.deepEqual(order(id('stage.screen')), [name]);
   assert.match(text(id('stage.screen')), /3 M€ short.*Receive 15 M€.*INDUSTRIAL\s+COMPLEX/);
   await tap('stage.cancel');
   assert.ok(id('details.' + name) === lens);
   assert.equal(text(id('turn.submit')), 'Choose an outcome');
   await refresh({...offer, cards: [{name, isDisabled: true}]});
+  assert.equal(get('[data-role="radio"]'), id('director.discard'));
   await tap('select.' + name);
   assert.equal(checked(id('select.' + name)), false);
   await tap('director.discard');

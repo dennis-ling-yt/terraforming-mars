@@ -131,12 +131,12 @@ export function activeChoice(props: Props): Props {
 
 export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  label?: string; onHeight: (height: number) => void; onPress: () => void; staged?: boolean;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   return (
     <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
-      keyboardShouldPersistTaps="handled" onLayout={e => onHeight(e.nativeEvent.layout.height)}
+      keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={s.controls}>
       {children}
@@ -351,7 +351,8 @@ export default function PlayForm(props: Props) {
               <CardRows rows={[{card}]} />
               <Warnings codes={card.warnings?.filter(code => code !== 'preludeFizzle')} />
               {!!offer.warning && <Text accessibilityRole="alert" style={s.warning}>{offer.warning}</Text>}
-              {[offer.paidLabel, 'Discard Prelude'].map((label, i) => {
+              {(card.isDisabled ? [1, 0] : [0, 1]).map(i => {
+                const label = i ? 'Discard Prelude' : offer.paidLabel;
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
                   <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
@@ -365,7 +366,7 @@ export default function PlayForm(props: Props) {
                       {i === 0 && !!offer.balance && <Text style={type.small}>{offer.balance}</Text>}
                       {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
                     </View>
-                    <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
+                    <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
                   </GlassControl>
                 );
               })}
@@ -414,28 +415,30 @@ export default function PlayForm(props: Props) {
       case 'resource': {
         const delta = stockDelta(prompt, props.paired);
         const values = prompt.players ?? prompt.include ?? [];
-        return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map((value) => (
-          <React.Fragment key={value}>
-          {value === view.color && <Text style={s.group}>Yourself</Text>}
-          <GlassControl
-            key={value}
-            accessibilityRole="radio"
-            aria-checked={draft.value === value}
-            onPress={guardNextPress(() => onChange({value}))}
-            style={s.choice}
-          >
-            <Text style={[s.name, s.grow]}>
-              {prompt.type === 'player'
-                ? (view.players.find((p) => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
-                : (resources[value as Unit]?.label ?? value)}
-            </Text>
-            {delta !== undefined && <Text style={s.link}>
-              Stock {view.thisPlayer[value as Unit]} → {view.thisPlayer[value as Unit] + delta}
-            </Text>}
-            {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}
-          </GlassControl>
-          </React.Fragment>
-        ));
+        return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map(value => {
+          const label = prompt.type === 'player'
+            ? (view.players.find(p => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
+            : resources[value as Unit]?.label ?? value;
+          const stock = view.thisPlayer?.[value as Unit];
+          const change = delta === undefined || stock === undefined ? undefined : 'Stock ' + stock + ' → ' + (stock + delta);
+          return (
+            <React.Fragment key={value}>
+              {value === view.color && <Text style={s.group}>Yourself</Text>}
+              <GlassControl
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={change ? label + ', ' + change : label}
+                aria-checked={draft.value === value}
+                onPress={guardNextPress(() => onChange({value}))}
+                style={s.choice}
+              >
+                <Text style={[s.name, s.grow]}>{label}</Text>
+                {change && <Text style={s.link}>{change}</Text>}
+                {draft.value === value && <Ionicons accessible={false} name="checkmark" size={20} color={c.mint} />}
+              </GlassControl>
+            </React.Fragment>
+          );
+        });
       }
       case 'resources':
       case 'productionToLose': {

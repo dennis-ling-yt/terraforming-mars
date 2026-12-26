@@ -302,6 +302,7 @@ test('a corporation action, a spent action and replacing a project use the offer
   assert.match(label(id('details.Robinson Industries')), /Action ready/);
   assert.match(label(id('details.Birds')), /Used this generation/);
   await tap(tool(board, 'actions'));
+  assert.equal(label(id('filters.action.used')), 'Used this generation, 1');
   await tap('filters.action.used');
   assert.deepEqual(names(board), ['Birds']);
   await tap('details.Birds');

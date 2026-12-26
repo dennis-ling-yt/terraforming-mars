@@ -254,6 +254,7 @@ test('toolbar selections stay distinct and return focus to the same control', as
   checkMaterial(id('filters.order.type'));
   assert.equal(id('filters.order.type').dataset.role, 'radio');
   assert.ok(state(id('filters.order.type')).checked);
+  assert.equal(id('filters.order.type').getAttribute('aria-label'), 'By type');
 });
 
 test('turn choices and revision keep their actions separate from printed pieces', async t => {

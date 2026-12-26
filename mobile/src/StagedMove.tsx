@@ -73,7 +73,6 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 // submitted once from the final page through the normal lost-reply guard.
 export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
-  const [footer, setFooter] = useState(0);
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
   const covered = React.useContext(Covered);
@@ -151,7 +150,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
       onLayout={e => setViewport(e.nativeEvent.layout.height)}
       onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={[s.body, {paddingBottom: layout.gutter + (complete ? clearance + footer : 0)}]}>
+      contentContainerStyle={s.body}>
       <View style={s.line}>
         <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
           label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
@@ -221,7 +220,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         <Changes before={view} after={projected} />
       </View>}
     </ScrollView>
-    <MoveActions staged busy={busy} paused={paused} clearance={clearance} onHeight={setFooter} decision={decision}
+    <MoveActions staged busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));
@@ -233,7 +232,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
 
 const s = StyleSheet.create({
   full: {flex: 1},
-  body: {paddingHorizontal: layout.gutter, gap: 12},
+  body: {paddingHorizontal: layout.gutter, paddingBottom: layout.gutter, gap: 12},
   line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
