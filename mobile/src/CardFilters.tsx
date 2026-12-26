@@ -1,11 +1,12 @@
 import React, {useContext, useState} from 'react';
-import {Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
+import {Keyboard, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {Glass, GlassControl} from './Glass';
 import {FilterSheet, type Close} from './FilterSheet';
+import {guardNextPress} from './turnDraft';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, size, tags, type} from './design';
@@ -31,7 +32,7 @@ type Props = {
 };
 
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
-const label = (id: string) => tags[id]?.label ?? id;
+const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 
 export function CardFilters({mode, filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
   const board = mode === 'played';
@@ -112,7 +113,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = panel === 'tags' ? result.preview(pending) : 0;
   const unit = hand && total === 1 ? 'project' : noun;
-  const count = <Text style={[type.small, board && !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
+  const count = <Text style={[type.small, !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
     {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}
   </Text>;
@@ -173,7 +174,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const tools = (
     <View style={s.icons}>
-      {(hand || !!choices.length) && menu('tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
+      {board && !!choices.length && menu('tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
       {(hand || eligible || readyOn) && <GlassControl testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
@@ -196,7 +197,22 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   );
   return (
     <View style={s.wrap}>
-      <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View>
+      <View style={s.row} testID={board ? 'board.tags' : undefined}>
+        {board ? totals : <ScrollView horizontal testID="filters.tagRow" style={{flex: 1}} contentContainerStyle={s.tags}
+          keyboardShouldPersistTaps="handled" onTouchStart={event => event.stopPropagation()}>
+          {choices.map(tag => {
+            const n = counts.get(tag) ?? 0;
+            return <GlassControl key={tag} testID={'filters.tag.' + tag} accessibilityRole="button" style={s.icon}
+              accessibilityLabel={label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
+              accessibilityState={{selected: filters.tags.includes(tag)}}
+              onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
+              <BoardIcon name={'tag-' + tag} size={19} />
+              <Text style={type.strong}>{n}</Text>
+            </GlassControl>;
+          })}
+        </ScrollView>}
+        {tools}
+      </View>
       {editing && <Glass style={[s.row, s.search]}>
         <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
@@ -207,10 +223,11 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
           <Text style={s.text}>Clear</Text>
         </GlassControl>
       </Glass>}
-      {board && count}
-      {(!!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions') &&
+      {(board || !filtered) && count}
+      {(board ? !!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
-          {filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t))}
+          {!board && count}
+          {board && filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t))}
           {!editing && !!query.trim() && <View style={s.query}>
             <GlassControl style={[s.tool, s.shrink]} accessibilityRole="button" accessibilityLabel={'Edit search ' + query} onPress={edit}>
               <Text numberOfLines={1} style={s.text}>“{query.trim()}”</Text>
@@ -286,6 +303,7 @@ const s = StyleSheet.create({
   wrap: {gap: layout.gap},
   live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
+  tags: {gap: 4, alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {borderRadius: layout.small,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},

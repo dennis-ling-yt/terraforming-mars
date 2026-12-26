@@ -7,6 +7,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
 import {draftPrompt, hasSeat, guardNextPress, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
+import {printedTags} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
@@ -690,7 +691,7 @@ export default function Play(props: Props) {
   const {view, hand, browsing} = props;
   React.useLayoutEffect(() => {
     if (!hand?.filters.tags.length) return;
-    const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => cardInfo(card.name).tags.includes(tag)));
+    const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => printedTags(cardInfo(card.name)).includes(tag)));
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(browsing?.tab ?? 0);

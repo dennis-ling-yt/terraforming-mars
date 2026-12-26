@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
 import {faceScale, fitName, headerSize, printedTags, type ActionStatus} from './cardGuide';
@@ -144,7 +144,8 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
   );
 }
 
-function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; info: Info; cost?: number; measurements: CardSize; inset: number}) {
+function Header({info, cost, measurements, inset, reduced, onTagsLayout}:
+  Pick<Props, 'info' | 'cost' | 'measurements' | 'reduced' | 'onTagsLayout'> & {inset: number}) {
   const req = info.face?.req;
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
   const tags = printedTags(info);
@@ -156,7 +157,7 @@ function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; i
       {label ? <Text allowFontScaling={false} style={s.kind}>{label}</Text>
         : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
       {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText} />}
-      {!!tags.length && <View style={s.tags}>
+      {!!tags.length && <View style={s.tags} onLayout={onTagsLayout}>
         {tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
       </View>}
     </LinearGradient>
@@ -190,10 +191,11 @@ type Props = {
   effect?: string;
   reduced?: boolean;
   actionStatus?: ActionStatus;
+  onTagsLayout?: (event: LayoutChangeEvent) => void;
 };
 
 // A full board holds up to 60 of these, and any change on the Turn tab reaches them.
-export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, reduced, width, measurements, form, owner, effect, actionStatus}: Props) {
+export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, reduced, width, measurements, form, owner, effect, actionStatus, onTagsLayout}: Props) {
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
@@ -204,7 +206,7 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
   const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} />
+      <Header reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} onTagsLayout={onTagsLayout} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: form === 'column' ? face.rowGap : face.bandPad}}>
         <Text allowFontScaling={false} style={[s.print, {fontSize, lineHeight: Math.ceil(face.lineRatio * fontSize)}]}>

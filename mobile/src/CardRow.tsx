@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type LayoutRectangle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
@@ -12,7 +12,7 @@ import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {guardNextPress} from './turnDraft';
 import {BottomSheet, focusOn} from './FilterSheet';
-import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
+import {playLabels, pointsLabel, printedTags, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
@@ -27,6 +27,7 @@ type Props = {
   selected?: boolean;
   owner?: string;
   onPress?: () => void;
+  onTag?: (tag: string) => void;
   limit?: boolean;
   inspectOnly?: boolean;
   warnings?: React.ReactNode;
@@ -210,7 +211,9 @@ export function CardRow(props: Props) {
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const target = React.useContext(ChosenCard);
-  const {card, onPress, selected, warnings, check, owner, played} = props;
+  const {card, onPress, onTag, selected, warnings, check, owner, played} = props;
+  const [strip, setStrip] = useState<LayoutRectangle>();
+  const measureTags = React.useCallback((event: LayoutChangeEvent) => setStrip(event.nativeEvent.layout), []);
   const chosen = target?.pick && target.pick !== card.name ? undefined : target?.ref;
   const marker = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
@@ -259,10 +262,21 @@ export function CardRow(props: Props) {
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
           <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+            onTagsLayout={onTag && measureTags}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
+        {onTag && strip && (
+          <View testID="card.tagStrip" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            onStartShouldSetResponder={() => true}
+            style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
+            {printedTags(info).map((tag, i) => (
+              <Pressable key={i} accessible={false} tabIndex={-1} pressRetentionOffset={0}
+                style={{width: strip.height, height: strip.height}} onPress={guardNextPress(() => onTag(tag))} />
+            ))}
+          </View>
+        )}
       </View>
       {warnings && <Pressable accessible={false} tabIndex={-1} onPress={read} style={s.warnings}>{warnings}</Pressable>}
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
@@ -428,6 +442,9 @@ const s = StyleSheet.create({
   inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
     justifyContent:'flex-end', alignItems:'flex-end', padding:6},
   picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
+
+  // The padding catches misses before they reach the card underneath.
+  tagStrip: {position: 'absolute', zIndex: 2, flexDirection: 'row', gap: faceLayout.tagGap, padding: layout.gap},
   controlLabel: {position:'absolute', width:1, height:1, opacity:0},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},

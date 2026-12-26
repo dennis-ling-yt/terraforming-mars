@@ -642,11 +642,9 @@ final class MarsUITests: XCTestCase {
         let frame = visible.frame
 
         tap("cards.side.hand")
-        tap("filters.tags")
-        let tags = ["Plant", "Building", "Space", "Animal", "Science", "Microbe", "Jovian", "Earth", "City", "Power", "Wild"]
-        let tag = try XCTUnwrap(tags.map { $0.lowercased() }.first { control("filters.tag." + $0).exists })
-        tap("filters.tag." + tag)
-        tap("filters.apply")
+        let tags = find("filters.tagRow").descendants(matching: .button).allElementsBoundByIndex
+        let tag = try XCTUnwrap(tags.first { $0.isHittable }).identifier
+        tap(tag)
         tap("filters.search")
         let field = find("filters.query")
         field.tap()
@@ -659,7 +657,7 @@ final class MarsUITests: XCTestCase {
         tap("tab.2")
         XCTAssertEqual(find(id).frame, frame)
         tap("cards.side.hand")
-        XCTAssertTrue(find("filters.remove." + tag).isSelected)
+        XCTAssertTrue(find(tag).isSelected)
         XCTAssertEqual(find("filters.query").value as? String, "a")
         tap("filters.done")
         find("filters.remove.query")

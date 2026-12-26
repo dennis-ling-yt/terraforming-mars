@@ -338,9 +338,9 @@ for (const width of [375, 440]) {
     await tap('option.0');
     const picker = id('cards.picker');
     const tool = (name: string) => get('[data-id="cards.picker"] [data-id="filters.' + name + '"]');
-    for (const name of ['tags', 'ready', 'search', 'sort']) {
+    for (const name of ['tag.building', 'ready', 'search', 'sort']) {
       const button = tool(name);
-      assert.ok(button.querySelector('[data-icon]'), name);
+      assert.ok(button.querySelector(name === 'tag.building' ? '[data-art="tag-building"]' : '[data-icon]'), name);
       assert.doesNotMatch(text(button), /[a-z]/i);
       assert.ok(button.getAttribute('aria-label'));
       assert.ok(native(button).style.minWidth >= 44 && native(button).style.minHeight >= 44);
@@ -356,9 +356,7 @@ for (const width of [375, 440]) {
     await act(() => props(tool('query')).onChangeText('mine'));
     await tap(tool('done'));
     assert.deepEqual(order(picker), ['Titanium Mine']);
-    await tap(tool('tags'));
     await tap(tool('tag.building'));
-    await tap(tool('apply'));
     await tap('tab.2');
     assert.deepEqual(order(id('cards.hand')), names);
     await tap('tab.0');
@@ -379,7 +377,7 @@ for (const width of [375, 440]) {
     await current.finish([120, 140, 160, 150, 110]);
     assert.equal(current.positions()[1][1], 126);
     assert.deepEqual(order(picker), names);
-    await tap(tool('tags'));
+    await tap(tool('sort'));
     await tap('tab.2');
     assert.ok(!get('aside'));
     await tap('tab.0');

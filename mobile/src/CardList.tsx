@@ -1,13 +1,13 @@
 import React, {useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {CardFilters} from './CardFilters';
-import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
+import {defaults, filterCards, handDefaults, toggleTag, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
 import {spentAction, type Draft} from './decisions';
 import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
-import {actionStatus, isProjectPicker, nextCards, openingTypes, projectCheck, turnOptions, type CardSection} from './cardGuide';
+import {actionStatus, isProjectPicker, nextCards, openingTypes, printedTags, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
@@ -89,11 +89,13 @@ function List(props: Props) {
     const row = {card, check: current && check, advice: current, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
-    return {card, info, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
+    const tags = projects ? printedTags(info) : info.tags;
+    return {card, info, tags, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
   });
   const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view) : projects && items.length > 0 && items.every(item => item.check);
-  const choices = [...new Set(items.flatMap(item => item.info.tags))].sort();
+  const choices = [...new Set(items.flatMap(item => item.tags))];
+  if (!projects) choices.sort();
   if (local.tags.some(tag => !choices.includes(tag))) {
     setLocal({...local, tags: local.tags.filter(tag => choices.includes(tag))});
   }
@@ -108,6 +110,7 @@ function List(props: Props) {
   const flow = projects && sortable ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
   const outside = picker ? items.filter(item => picker.selected.includes(item.card.name) && !rows.includes(item)) : [];
+  const onTag = projects ? (tag: string) => change({...filters, tags: toggleTag(filters.tags, tag)}) : undefined;
   function shortcut(name: string) {
     if (rival || props.mode === 'picker' || !props.onChoose) return;
     const choice = cardRoute(view, props.mode, name, props.draft);
@@ -117,7 +120,7 @@ function List(props: Props) {
     const selected = !!picker?.selected.includes(card.name);
     return {
       ...row, ...(prompt && choiceCard(view, prompt, card)), actionStatus: status, selected,
-      shortcut: shortcut(card.name),
+      shortcut: shortcut(card.name), onTag,
       limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
       inspectOnly: !!picker && (max === 0 || !selected && spentAction(view, picker.prompt, card.name)),
       onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
