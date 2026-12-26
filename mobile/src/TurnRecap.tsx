@@ -48,7 +48,7 @@ function count(n: number, unit: string) {
   return n + ' ' + unit + (n === 1 ? '' : 's');
 }
 
-function Summary({entries, names, color}: {entries: TurnEntry[]; names: Map<string, string>; color: string}) {
+const Summary = React.memo(function Summary({entries, names, color}: {entries: TurnEntry[]; names: Map<string, string>; color: string}) {
   const covered = React.useContext(Covered);
   let cards = 0;
   let standards = 0;
@@ -88,7 +88,7 @@ function Summary({entries, names, color}: {entries: TurnEntry[]; names: Map<stri
     {!!passes.size && <Text style={type.body}>{Array.from(passes).join(' · ')}</Text>}
     <Text style={type.small}>Generation {first}{first !== last && ' to Generation ' + last}</Text>
   </>;
-}
+});
 
 type LineProps = {
   entry: TurnEntry; actor?: string; compact: boolean; tile?: number; locate: (target: PlacementLink) => void;
@@ -117,9 +117,9 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const [initial] = useState(view.waitingFor ? {view, hand} : undefined);
   const snapshot = initial ?? {view, hand};
   const {turnWindow, thisPlayer, color, players, game} = snapshot.view;
+  const names = React.useMemo(() => new Map(players.map(p => [p.color, p.color === color ? 'You' : p.name])), [players, color]);
   if (!turnWindow) return null;
   const {entries, scope, incomplete, actions} = turnWindow;
-  const names = new Map(players.map(p => [p.color, p.color === color ? 'You' : p.name]));
   const actors = Object.keys(actions).filter(actor => names.has(actor));
   const total = entries.length === 1 ? '1 entry' : entries.length + ' entries';
   const title = actors.map(actor => names.get(actor) + ' · ' + count(actions[actor], 'action')).join(' · ') ||

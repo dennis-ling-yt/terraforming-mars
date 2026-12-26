@@ -11,7 +11,7 @@ import {useRecap} from './TurnRecap';
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> & {
+type Props = Omit<PlayProps, Navigation | 'recap'> & Partial<Pick<PlayProps, Navigation>> & {
   history?: (route: {visible: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 

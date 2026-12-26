@@ -127,17 +127,16 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   function menu(id: 'tags' | 'actions' | 'sort', name: string) {
     const selected = id === 'tags' ? !!filters.tags.length
       : id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
-    const disabled = id === 'tags' && !choices.length;
     return <GlassControl ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
-      accessibilityLabel={name} disabled={disabled}
-      accessibilityState={{expanded: panel === id, disabled, selected}} style={s.icon}
+      accessibilityLabel={name}
+      accessibilityState={{expanded: panel === id, selected}} style={s.icon}
       onPress={guardNextPress(() => {
         Keyboard.dismiss();
         if (id === 'tags') setPending(filters.tags);
         setPanel(id);
       })}>
       <Ionicons name={id === 'tags' ? 'pricetags-outline' : id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
-        size={20} color={disabled ? c.muted : c.revision} />
+        size={20} color={c.revision} />
     </GlassControl>;
   }
   function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
