@@ -683,7 +683,7 @@ export default function Play(props: Props) {
     setTurn(next);
     props.save(next);
   };
-  const chooseGoal = props.busy || props.confirmMove || turn.plan || turn.draft.index !== undefined ? undefined : (next: Draft) => {
+  const chooseGoal = props.busy || !current || turn.plan || turn.draft.index !== undefined ? undefined : (next: Draft) => {
     update({...turn, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
     setTab(0);
   };

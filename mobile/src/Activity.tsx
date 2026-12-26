@@ -153,14 +153,16 @@ export default function Activity({generation, revision, foreground, visible, cle
   return <>
     <View style={[s.row, {paddingHorizontal: layout.gutter, paddingBottom: 8, flexWrap: 'wrap'}]}>
       <Text accessibilityRole="header" style={[s.title, {flexGrow: 1}]}>History</Text>
-      <Tool label="Previous generation" disabled={current <= 1} icon="chevron-back" onPress={() => jump(current - 1)} />
-      <Pressable style={[s.row, {minHeight: 44}]} accessibilityRole="button"
-        accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
-        onPress={() => setMenu(!menu)}>
-        <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
-        <Text style={s.head}>Generation {current}</Text>
-      </Pressable>
-      <Tool label="Next generation" disabled={current >= generation} icon="chevron-forward" onPress={() => jump(current + 1)} />
+      <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
+        {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
+        <GlassControl style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
+          accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
+          onPress={() => setMenu(!menu)}>
+          <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.revision} />
+          <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Generation {current}</Text>
+        </GlassControl>
+        {current < generation && <Tool label="Next generation" icon="chevron-forward" onPress={() => jump(current + 1)} />}
+      </View>
     </View>
     {menu && <ScrollView scrollsToTop={visible} contentContainerStyle={[content, {flexDirection: 'row', flexWrap: 'wrap'}]}>
       {Array.from({length: generation}, (_, i) => i + 1).map(n => (

@@ -12,7 +12,7 @@ import {standardDescriptions} from './effects';
 import {Button} from './UI';
 import {GlassControl} from './Glass';
 import {type} from './design';
-import {tileNames} from './presentation';
+import {placementTarget, tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
@@ -152,13 +152,13 @@ function Hex({size, color}: {size: number; color: string}) {
   );
 }
 
-function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) {
-  const source = space.placement?.source;
+function Tile({space, view, source, close}: {space: Space; view: PlayerView; source?: string; close: () => void}) {
   const [reader, setReader] = useSheet(source);
   const sourceTrigger = useDetailFocus(reader);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   const standard = source && Object.hasOwn(standardDescriptions,source);
   const link = source && (standard || cardInfo(source).type);
+  const name = source?.replace(/:SP$/, '');
   const actor = space.color;
   const owner = view.players.find(p => p.color === actor);
   const title = terrain(space);
@@ -180,14 +180,21 @@ function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) 
           <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
           <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
         </View>
-        {space.tileType !== undefined && <Pressable ref={sourceTrigger} accessibilityRole={link ? 'button' : undefined}
-          onPress={() => setReader(true)} disabled={!link} style={[s.line,{minHeight:44}]}>
-          <Text style={[type.body,{flex:1}]}>Placed by</Text>
-          <Text style={[type.strong,{flexShrink:1,color:link ? c.revision : c.muted}]}>
-            {source ? source.replace(/:SP$/, '') + (standard ? ' · Standard project' : '') : 'Source not recorded'}
-          </Text>
-          {!!link && <Ionicons name="chevron-forward" color={c.muted} size={16}/>}
-        </Pressable>}
+        {space.tileType !== undefined && (link ?
+          <GlassControl ref={sourceTrigger} accessibilityRole="button"
+            accessibilityLabel={'Placed by ' + name + (standard ? ', Standard project' : '')}
+            onPress={() => setReader(true)} style={[s.line, {padding: 8, gap: 6}]}>
+            <Text style={type.body}>Placed by</Text>
+            <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.revision}]}>
+              {name}{standard && ' · Standard project'}
+            </Text>
+            <Ionicons name="chevron-forward" color={c.revision} size={16}/>
+          </GlassControl> :
+          <View style={[s.line, {gap: 6}]}>
+            <Text style={type.body}>Placed by</Text>
+            <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.muted}]}>{source || 'Source not recorded'}</Text>
+          </View>
+        )}
       </View>
       {space.spaceType === 'colony' ? <Text style={type.body}>This city is off Mars. It has no adjacent spaces.</Text>
         : space.tileType === 2 && <Text style={type.body}>Each adjacent greenery scores 1 VP for the city owner, regardless of who owns the greenery.</Text>}
@@ -233,26 +240,36 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   const [zoom, setZoom] = useState(false);
   const [open,setOpen] = useSheet();
   const trigger = useDetailFocus(open);
-  const [inspecting, setInspecting] = useState<Pick<Space, 'id' | 'placement'>>();
-  const focus = view.game.spaces.find((space) =>
-    space.id === (onPick ? selected : inspecting?.id) && (!allowed || allowed.includes(space.id)) &&
-    (onPick || space.placement?.event === inspecting?.placement?.event));
-  if (open && !focus) setOpen(false);
-  const legal = allowed ? view.game.spaces.filter((space) => allowed.includes(space.id)) : view.game.spaces;
-  const inspect = (space:Space) => {
+  const [inspecting, setInspecting] = useState<{id: string; tileType?: number; event?: string}>();
+  const {spaces} = view.game;
+  const enabled = (space: Space) => allowed?.includes(space.id) ?? !onPick;
+  const legal = allowed || onPick ? spaces.filter(enabled) : spaces;
+  const focus = legal.find(space => space.id === (onPick ? selected : inspecting?.id));
+  function placement(space: Space) {
+    const record = space.placement;
+    if (record && placementTarget(spaces, {id: space.id, event: record.event})) return record;
+  }
+  const record = open && focus ? placement(focus) : undefined;
+  if (open && (!focus || focus.tileType !== inspecting?.tileType || record?.event !== inspecting?.event)) setOpen(false);
+  const inspect = (space: Space) => {
     if (onPick) return onPick(space.id);
-    setInspecting(space);
+    setInspecting({id: space.id, tileType: space.tileType, event: placement(space)?.event});
     setOpen(true);
   };
   React.useEffect(() => {
     if (highlight) {setOwnList(false); setZoom(false);}
   },[highlight]);
-  const land = view.game.spaces.filter((space) => space.spaceType !== 'colony');
-  const orbit = view.game.spaces.filter((space) => space.spaceType === 'colony');
+  const land = spaces.filter((space) => space.spaceType !== 'colony');
+  const orbit = spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
+  const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
+    if (highlight === space.id) target.current = node;
+    if (inspecting?.id === space.id) trigger.current = node;
+  };
   React.useEffect(() => {
-    if (!highlight || zoom || list || !viewport || viewport.height <= 0) return;
+    if (!highlight || !viewport || viewport.height <= 0) return;
     const scroll = viewport.ref.current;
     const content = scroll?.getInnerViewRef?.();
     if (!scroll || !content) return;
@@ -260,29 +277,31 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     target.current?.measureLayout(content, (_, y, _width, h) => {
       if (current) scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
     });
+    const row = horizontal.current;
+    const board = row?.getInnerViewRef?.();
+    if (zoom && row && board) target.current?.measureLayout(board, (x, _, w) => {
+      if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
+    });
     return () => { current = false; };
-  }, [highlight, size, zoom, list, viewport?.height, viewport?.ref]);
+  }, [highlight, size, width, zoom, list, viewport?.height, viewport?.ref]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const seat = seatNumber(space.color);
-    const enabled = !allowed || allowed.includes(space.id);
+    const disabled = !enabled(space);
     return (
       <Pressable
         key={space.id}
-        ref={node => {
-          if (highlight === space.id) target.current = node;
-          if (inspecting?.id === space.id) trigger.current = node;
-        }}
-        disabled={!enabled}
+        ref={spaceRef(space)}
+        disabled={disabled}
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
         accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
-        accessibilityState={{selected: active, disabled: !enabled}}
+        accessibilityState={{selected: active, disabled}}
         onPress={() => inspect(space)}
         style={({pressed}) => [
           s.hex,
-          {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : enabled ? 1 : 0.35},
+          {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled ? 0.35 : 1},
         ]}
       >
         {active && <Hex size={size+2} color={c.minimum} />}
@@ -304,25 +323,25 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   }
   return (
     <View testID="map.board" style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {open && focus && <Tile space={focus} view={view} close={() => {
+      {open && focus && <Tile space={focus} view={view} source={record?.source} close={() => {
         setOpen(false);
         if (focus.id === highlight) dismiss?.();
       }} />}
       {onPick && !fixed && <MapMode list={list} onChange={onChange} />}
-      {list && legal ? (
+      {list ? (
         <>
-          {!onPick && <Pressable style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></Pressable>}
+          {!onPick && <GlassControl style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></GlassControl>}
           <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
             const active = onPick ? focus?.id === space.id : highlight === space.id;
             return (
-              <Pressable key={space.id} accessibilityRole={onPick ? "radio" : "button"} accessibilityState={onPick ? {checked: active} : undefined}
-                ref={inspecting?.id === space.id ? trigger : undefined} testID={`list.${space.id}`} onPress={() => inspect(space)}
-                style={[s.space, s.line, {gap: 10, minHeight: 52}, active && s.focus]}>
+              <GlassControl key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
+                ref={spaceRef(space)} testID={`list.${space.id}`} onPress={() => inspect(space)}
+                style={[s.space, s.line, {gap: 10, minHeight: 52}]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{describe(space, view)}</Text>
                 <Ionicons name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
-              </Pressable>
+              </GlassControl>
             );
           })}
         </>
@@ -332,21 +351,21 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             <Text style={[s.body, {flex: 1,minWidth:60}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
                 ? describe(focus, view)
-                : allowed ? `${allowed.length} available · Tap to select a space` : view.game.gameOptions.boardName}
+                : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>
-            {highlight && <Pressable style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
+            {highlight && <GlassControl style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
-            </Pressable>}
-            {!onPick && <Pressable accessibilityRole="button" onPress={() => setOwnList(true)} style={s.zoom}>
+            </GlassControl>}
+            {!onPick && <GlassControl accessibilityRole="button" onPress={() => setOwnList(true)} style={s.zoom}>
               <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
-            </Pressable>}
-            <Pressable accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
+            </GlassControl>}
+            <GlassControl accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
               <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
-            </Pressable>
+            </GlassControl>
           </View>
           {size > 3 && (
-            <ScrollView key={String(zoom)} horizontal scrollsToTop={false} scrollEnabled={zoom} contentContainerStyle={s.map}>
+            <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom} contentContainerStyle={s.map}>
               <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
                 <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
                   <Image source={boardArt.mars} resizeMode="stretch" accessible={false}
@@ -391,7 +410,7 @@ const s = StyleSheet.create({
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},
   mode: {flex: 1, padding: 12, borderRadius: layout.radius, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
-  zoom: {flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 62},
+  zoom: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8},
   space: {
     backgroundColor: c.panel,
     padding: 12,
@@ -399,5 +418,4 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: c.line,
   },
-  focus: {borderColor: c.hot},
 });

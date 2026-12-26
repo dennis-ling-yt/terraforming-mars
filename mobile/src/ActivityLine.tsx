@@ -21,7 +21,8 @@ function CardLink({name, cost}: {name: string; cost?: number}) {
         ref={trigger}
         accessibilityRole="link"
         onPress={() => setOpen(true)}
-        accessibilityLabel={label + (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
+        accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
+          (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         style={({pressed}) => [{minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center', opacity: pressed ? 0.6 : 1}]}
       >
         <Text style={s.text}>

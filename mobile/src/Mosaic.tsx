@@ -35,9 +35,13 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   const key = JSON.stringify([width, grid.fontScale, count, downColumns, order]);
   const [layout, setLayout] = useState<Measurements>({key: '', sizes: []});
   const [pending] = useState(() => new Set<string>());
-  const track = React.useCallback((id: string, loading: boolean) => {
-    if (loading) pending.add(id);
-    else if (pending.delete(id) && !pending.size) {
+  const multipleRows = children.length > count;
+  const track = React.useCallback<NonNullable<React.ContextType<typeof CardArt>>>((id, event) => {
+    if (event === 'mount') {
+      pending.add(id);
+    } else if (event === 'start') {
+      setLayout(previous => previous.loading || previous.initial ? previous : {...previous, loading: true});
+    } else if (pending.delete(id) && !pending.size) {
       setLayout(previous => previous.loading ? {...previous, loading: false} : previous);
     }
   }, [pending]);
@@ -52,8 +56,10 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   // Retained cells with unchanged bounds need not send another layout event after sorting.
   useLayoutEffect(() => {
     const sizes = readHeights();
-    setLayout({key, sizes, initial: sizes.every(Boolean) ? sizes : undefined, loading: pending.size > 0});
-  }, [key, pending]);
+
+    // A single row already has its final positions. Only an actual image load can delay it.
+    setLayout({key, sizes, initial: sizes.every(Boolean) ? sizes : undefined, loading: multipleRows && pending.size > 0});
+  }, [key, pending, multipleRows]);
 
   function measure(i: number, height: number) {
     if (!(height > 0)) return;
@@ -67,7 +73,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   }
 
   const waiting = children.length > 1 && (layout.key !== key ||
-    (!layout.expired && (layout.loading || (!position && children.length > count))));
+    (!layout.expired && (layout.loading || (!position && multipleRows))));
 
   // A lost native callback must never leave the cards inaccessible.
   React.useEffect(() => {

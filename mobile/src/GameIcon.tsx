@@ -4,17 +4,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {boardArt} from './boardArt';
 import {c, size as textSize, type GameGlyph} from './design';
 
-export const CardArt = React.createContext<((id: string, loading: boolean) => void) | undefined>(undefined);
+export const CardArt = React.createContext<((id: string, event: 'mount' | 'start' | 'end') => void) | undefined>(undefined);
 
 export function BoardImage(props: React.ComponentProps<typeof Image>) {
   const track = React.useContext(CardArt);
   const id = React.useId();
   React.useLayoutEffect(() => {
     if (!track) return;
-    track(id, true);
-    return () => track(id, false);
+    track(id, 'mount');
+    return () => track(id, 'end');
   }, [track, id, props.source]);
-  return <Image {...props} onLoadEnd={track && (() => track(id, false))} />;
+  return <Image {...props} onLoadStart={track && (() => track(id, 'start'))} onLoadEnd={track && (() => track(id, 'end'))} />;
 }
 
 export function BoardIcon({name, size}: {name: string; size: number}) {

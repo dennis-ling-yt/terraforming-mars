@@ -157,7 +157,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'option':
       return {response: {type}};
     case 'space':
-      return draft.value && prompt.spaces?.includes(draft.value)
+      return draft.value && prompt.spaces?.includes(draft.value) && view.game.spaces.some(space => space.id === draft.value)
         ? {response: {type, spaceId: draft.value}}
         : {issue: 'Choose an available space.'};
     case 'player':
