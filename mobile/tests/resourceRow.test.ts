@@ -90,6 +90,46 @@ function line(items: Element[]) {
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('Heat keeps all the complete neighbors that fit at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const positions: number[] = [];
+    const prototype = window.HTMLElement.prototype;
+    const previous = prototype.scrollTo;
+    Object.assign(prototype, {scrollTo: ({x}: {x: number}) => positions.push(x)});
+    t.after(() => {prototype.scrollTo = previous;});
+    const {id, tap} = await draw(t, play(game()));
+    const cells = groups(id('game.stock'));
+    const {row, available} = line(cells);
+    const gap = props(row).contentContainerStyle.gap;
+    const viewport = available - 16;
+    const widths = width === 375 ? [69, 59.5, 51.5, 57, 57, 63.5] : [83, 71, 62, 68, 68, 76];
+    await act(() => {
+      measure(row.parentElement!, available, 54);
+      cells.forEach((item, i) => measure(item, widths[i], 30));
+    });
+    let total = 0;
+    const bounds = cells.map((item, i) => {
+      const start = total;
+      const end = start + widths[i];
+      total = end + (native(item).style.marginRight ?? 0) + (i === cells.length - 1 ? 0 : gap);
+      return {start, end};
+    });
+    const last = total - viewport;
+    assert.ok(last > 0 && last < viewport);
+    for (const offset of [0, last]) {
+      const visible = bounds.filter(({start, end}) => end > offset && start < offset + viewport);
+      assert.equal(visible.length, offset === 0 && width === 375 ? 4 : 5);
+      assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + viewport));
+    }
+    await tap('tab.2');
+    const seat = id('seat.red');
+    const stride = native(seat).style.width + 2;
+    assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), stride);
+    assert.ok(positions.at(-1)! > 0);
+    assert.ok(Math.abs(positions.at(-1)! / stride - Math.round(positions.at(-1)! / stride)) < 0.01);
+    assert.ok(Math.abs(Math.round((width - 46) / stride) * stride - (width - 46)) < 1);
+  });
+
   test('the five-card Hand fits all six signed balances after reopening at ' + width, async t => {
     Object.assign(screen, {width, height});
     const view = game();
@@ -218,7 +258,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       const positions: number[] = [];
       Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
       let x = 0;
+      const left: number[] = [];
       for (const [i, item] of items.entries()) {
+        left.push(x);
         const start = Math.floor(x / page) * page;
         assert.ok(x + widths[i] <= start + page, label(item)!);
         Object.assign(item, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, widths[i])});
@@ -226,7 +268,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
         assert.equal(positions.at(-1), start);
         x += widths[i] + (native(item).style.marginRight ?? 0) + (i < items.length - 1 ? gap : 0);
       }
-      assert.equal(x % page, 0);
+      const end = x - page;
+      const first = left.findIndex(start => start >= end);
+      assert.equal(end, left[first]);
+      assert.ok(left.slice(first).every((start, i) => start + widths[first + i] <= x));
+      const suffix = widths.slice(first - 1);
+      assert.ok(suffix.reduce((sum, w) => sum + w) + gap * (suffix.length - 1) > page);
       await act(() => measure(items[0], available + 20, 50));
       assert.ok(props(row).scrollEnabled && !Reflect.get(native(row), 'pagingEnabled'));
       await act(() => items.forEach(item => measure(item, 42, 30)));

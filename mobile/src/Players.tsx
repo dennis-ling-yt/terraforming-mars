@@ -23,16 +23,21 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const count = view.players.length;
   const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
-  const stride = Math.max((available + 2) / Math.max(count, 1), 64 * fontScale, layout.tap + 2);
-  const overflow = count * stride > available + 2;
+  const minimum = Math.max(64 * fontScale, layout.tap + 2);
+  const overflow = count * minimum > available + 2;
+  const room = available + 2 - (overflow ? 16 : 0);
+  const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
+  const stride = room / visible;
   const index = view.players.findIndex(p => p.color === player.color);
   const reveal = (i: number) => {
-    if (overflow) row.current?.scrollTo({x: Math.max(0, (i + 0.5) * stride - available / 2), animated: false});
+    const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
+    if (overflow) row.current?.scrollTo({x: start * stride, animated: false});
   };
-  React.useLayoutEffect(() => reveal(index), [index, stride, available, overflow]);
+  React.useLayoutEffect(() => reveal(index), [index, stride, count, visible, overflow]);
   return (
     <View style={s.seats}>
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false}
+        snapToInterval={overflow ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
         {view.players.map((seat, i) => {
           const selected = index === i;
@@ -48,7 +53,7 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
           </GlassControl>;
         })}
       </ScrollView>
-      {overflow && <View testID="cards.overflow" accessible={false}>
+      {overflow && <View testID="cards.overflow" aria-hidden>
         <Ionicons name="swap-horizontal" color={c.muted} size={16} />
       </View>}
     </View>
@@ -69,6 +74,34 @@ export function useRowFocus(viewport: number, paged = false) {
   return {row, focus};
 }
 
+function balanceMargins(widths: number[], viewport: number, gap: number) {
+  let remaining = viewport;
+  let split = -1;
+  const margins = widths.map((width, i) => {
+    remaining -= width;
+    if (i === widths.length - 1) return remaining;
+    remaining -= gap;
+    if (widths[i + 1] <= remaining) return 0;
+    split = i;
+    const spare = remaining;
+    remaining = viewport;
+    return spare;
+  });
+
+  // The last stop can overlap the preceding page. Align both edges between complete balances.
+  let first = split + 1;
+  while (first > 1 && widths[first - 1] + gap <= remaining) {
+    remaining -= widths[--first] + gap;
+  }
+  if (first <= split) {
+    const spare = margins[split];
+    margins[first - 1] += Math.max(0, spare - remaining);
+    margins[split] = Math.min(spare, remaining);
+    margins[widths.length - 1] = Math.max(0, remaining - spare);
+  }
+  return margins;
+}
+
 export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
@@ -85,17 +118,16 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
   const paged = overflow && measured && widths.every(w => w <= viewport);
   const {row, focus} = useRowFocus(viewport, paged);
 
-  // End each page between resources so a partially visible balance cannot read as a smaller number.
-  let remaining = viewport;
-  const margins = paged && widths.map((w, i) => {
-    remaining -= w;
-    if (i === widths.length - 1) return remaining;
-    remaining -= gap;
-    if (widths[i + 1] <= remaining) return 0;
-    const margin = remaining;
-    remaining = viewport;
-    return margin;
-  });
+  const margins = paged && balanceMargins(widths, viewport, gap);
+  const strip = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useLayoutEffect(() => {
+    const size = strip.current?.getBoundingClientRect?.().width;
+    if (size) setAvailable(size);
+    const cells = row.current?.getInnerViewRef?.()?.children;
+    if (!cells?.length) return;
+    const sizes = Array.from(cells, cell => cell.getBoundingClientRect().width);
+    if (sizes.length === items.length && sizes.every(Boolean)) setWidths(sizes);
+  }, [width, fontScale, row, items.length]);
   return (
     <>
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
@@ -105,7 +137,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
           <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
         </View>
       </ScrollView>}
-      <View style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+      <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={setContent} contentContainerStyle={s.inventory}>
@@ -135,7 +167,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             </View>;
           })}
         </ScrollView>
-        {overflow && <Ionicons accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
+        {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
           size={size.head} style={{width: size.head}} />}
       </View>
     </>
@@ -187,10 +219,12 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
   const title = player.color === view.color ? 'My board' : player.name;
+  const {fontScale} = useWindowDimensions();
+  const large = player.color !== view.color && fontScale > 1.2;
   return (
     <View>
-      <View style={s.row}>
-        <Text accessibilityRole="header" style={[type.heading, s.grow]}>{title}</Text>
+      <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
+        <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
         <GlassControl ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
           onPress={() => compare(true)} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
