@@ -119,7 +119,12 @@ for (const width of [375, 440]) {
     await act(() => cells.forEach((_, i) => layout(i, 190)));
     await act(() => measure(list, width - 56, 420));
     await act(() => cells.forEach((_, i) => layout(i, 210)));
+    await act(() => {
+      measure(list, width - 32, 420);
+      measure(list, width - 56, 420);
+    });
     assert.ok(!list.hidden);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
     assert.deepEqual(moves, []);
     for (const frame of frames) assert.deepEqual(frame, ['picked', 'visible', 'visible', 'visible']);
   });

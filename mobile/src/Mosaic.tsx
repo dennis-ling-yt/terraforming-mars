@@ -79,8 +79,10 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   const report = React.useContext(GridPending);
   function onLayout(event: LayoutChangeEvent) {
     const available = event.nativeEvent.layout.width;
-    if (report && children.length > 1 && available > 0 && width !== (available - (count - 1) * gap) / count) {
-      report(true);
+    if (report && children.length > 1 && available > 0) {
+      // Two size events can cancel each other before the next layout effect.
+      const next = cardGrid(available, grid.fontScale, children.length, available);
+      report(waiting || next.width !== width || next.count !== count);
     }
     grid.onLayout(event);
   }
