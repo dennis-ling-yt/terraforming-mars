@@ -355,7 +355,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await open();
     const list = (name: string) => native(id(name));
     const ring = (name: string) => Reflect.get(list(name), 'refreshControl').props;
-    const begin = (name: string) => act(() => Reflect.get(list(name), 'onScrollBeginDrag')());
+    const begin = (name: string) => act(() => Reflect.get(list(name), 'onScrollBeginDrag')?.());
     const color = ring('turn.scroll').tintColor;
     assert.notEqual(color, 'transparent');
     assert.ok(ring('turn.scroll').progressViewOffset >= -10, 'leave space for the expanded spokes');
@@ -370,6 +370,26 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await begin('cards.scroll');
     assert.equal(ring('cards.scroll').tintColor, color);
     assert.deepEqual(server.moves, []);
+  });
+
+  test('a completed iOS pull moves the native fade out of only its own viewport at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const {open, pull, tap, id} = await app(t);
+    const ring = (name: string) => Reflect.get(native(id(name)), 'refreshControl').props;
+    await open();
+    await tap('tab.2');
+    await pull('cards.scroll');
+    await tap('cards.side.board');
+    const board = 'board.red';
+    const control = ring(board);
+    assert.equal(control.tintColor, ring('turn.scroll').tintColor);
+    assert.notEqual(control.tintColor, 'transparent');
+    assert.ok(ring('cards.scroll').progressViewOffset <= -44);
+    assert.ok(control.progressViewOffset >= -10);
+    await pull(board);
+    assert.ok(ring(board).progressViewOffset <= -44);
+    await act(() => Reflect.get(native(id(board)), 'onScrollBeginDrag')());
+    assert.equal(ring(board).progressViewOffset, control.progressViewOffset);
   });
 
   test('an older recovery response arriving after Retry cannot restore a previous pack at ' + width, async t => {

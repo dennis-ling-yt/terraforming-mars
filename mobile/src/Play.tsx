@@ -694,19 +694,22 @@ export default function Play(props: Props) {
   // Only the list that was pulled spins: iOS moves any other list by the height of its spinner.
   // Every list keeps its control, because iOS rebuilds the content when one comes or goes.
   const [pulling, setPulling] = useState<string>();
-  const [finished, setFinished] = useState(false);
+  const [finished, setFinished] = useState<string>();
   const refresh: Refresh = (list, begin) => ({
-    onScrollBeginDrag: finished ? () => {setFinished(false); begin?.();} : begin,
+    onScrollBeginDrag: finished === list ? () => {setFinished(undefined); begin?.();} : begin,
     refreshControl: Platform.OS === 'web' ? undefined : (
       <RefreshControl refreshing={pulling === list} accessibilityLabel={pulling === list ? 'Updating game' : undefined}
-        tintColor={finished ? 'transparent' : c.hot} progressViewOffset={Platform.OS === 'ios' ? -9 : undefined} onRefresh={async () => {
+        tintColor={finished === list ? 'transparent' : c.hot}
+        progressViewOffset={Platform.OS === 'ios' ? (finished === list ? -60 : -9) : undefined}
+        onRefresh={async () => {
           if (props.busy || pulling) return;
+          setFinished(undefined);
           setPulling(list);
           try {
             await props.onRefresh();
           } finally {
             // UIKit fades the ring over the first row after the content has sprung back.
-            if (Platform.OS === 'ios') setFinished(true);
+            if (Platform.OS === 'ios') setFinished(list);
             setPulling(undefined);
           }
         }} />
