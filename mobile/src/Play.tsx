@@ -46,6 +46,7 @@ type Props = {
   onBack: () => void;
   onRematch: () => void;
   delayed?: boolean;
+  refreshing?: boolean;
   title: string;
   placement?: PlacementLink;
   clearPlacement: () => void;
@@ -370,8 +371,9 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
   );
 }
 
-function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}:
+function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards}:
   Pick<Props, 'view' | 'hand' | 'notice' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove'> & {
+    paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft} = turn;
@@ -534,7 +536,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      <MoveActions busy={busy} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions busy={busy} paused={paused} clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});
@@ -657,16 +659,18 @@ export default function Play(props: Props) {
   // Every list keeps its control, because iOS rebuilds the content when one comes or goes.
   const [pulling, setPulling] = useState<string>();
   const refresh: Refresh = list => Platform.OS === 'web' ? undefined : (
-    <RefreshControl refreshing={pulling === list} tintColor={c.hot} onRefresh={async () => {
-      if (props.busy || pulling) return;
-      setPulling(list);
-      try {
-        await props.onRefresh();
-      } finally {
-        setPulling(undefined);
-      }
-    }} />
+    <RefreshControl refreshing={pulling === list} accessibilityLabel={pulling === list ? 'Updating game' : undefined}
+      tintColor={c.hot} onRefresh={async () => {
+        if (props.busy || pulling) return;
+        setPulling(list);
+        try {
+          await props.onRefresh();
+        } finally {
+          setPulling(undefined);
+        }
+      }} />
   );
+  const paused = !!(props.delayed || props.refreshing || pulling);
   const current = !props.delayed && !props.confirmMove && hasSeat(view);
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
@@ -743,7 +747,7 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen} pointerEvents="box-none">
-      <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined}
+      <GameHeader retry={props.delayed && !props.confirmMove ? props.onRefresh : undefined} updating={props.refreshing && !pulling}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
@@ -763,10 +767,10 @@ export default function Play(props: Props) {
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} paused={paused} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
-                  plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} clearance={clearance}
+                  plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
                   recover={props.onPreviewFailure} refresh={props.onRefresh}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}

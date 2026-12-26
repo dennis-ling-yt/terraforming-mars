@@ -129,11 +129,11 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-export function MoveActions({busy, clearance, children, decision, label, onHeight, onPress, staged = false}: {
-  busy: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
+export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+  busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
-  const disabled = !!decision && !decision.response;
+  const disabled = paused || (!!decision && !decision.response);
   return (
     <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight(e.nativeEvent.layout.height)}
@@ -141,7 +141,7 @@ export function MoveActions({busy, clearance, children, decision, label, onHeigh
       contentContainerStyle={s.controls}>
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
-        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy} disabled={disabled}
+        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
         onPress={event => {
           if (!busy && !disabled && pressGuard.accept(pressTime(event))) onPress();
         }} />}

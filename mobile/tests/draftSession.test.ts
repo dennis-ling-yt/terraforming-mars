@@ -264,6 +264,75 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
   });
 }
 
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('pulling keeps Draft visible without submitting or moving the game stats at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {tap, open, server, id, submit, selected} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const held = Promise.withResolvers<Response>();
+    server.hold = held.promise;
+    const control = () => Reflect.get(native(id('turn.scroll')), 'refreshControl').props;
+    await act(async () => { void control().onRefresh(); await settle(); });
+    assert.ok(control().refreshing);
+    assert.equal(control().accessibilityLabel, 'Updating game');
+    const action = native(id('turn.submit'));
+    assert.equal(Reflect.get(action, 'accessibilityLabel'), 'Draft');
+    assert.equal(Reflect.get(action, 'disabled'), true);
+    assert.ok(!Reflect.get(action, 'accessibilityState').busy);
+    assert.ok(!id('turn.submit').querySelector('span[hidden]'));
+    assert.ok(!id('game.overflow'));
+    await submit();
+    await act(async () => { held.resolve(Response.json(refreshed)); await settle(); });
+    selected('Birds');
+    assert.deepEqual(server.moves, []);
+  });
+
+  for (const timeout of [false, true]) {
+    test('Draft waits for a current view after ' + (timeout ? 'timeout' : '503') + ' at ' + width, async t => {
+      Object.assign(screen, {width, height, fontScale: 1});
+      const {open, tap, server, id, press, selected, submit} = await app(t);
+      await open();
+      await tap('select.Birds');
+      const stale = Promise.withResolvers<Response>();
+      server.hold = stale.promise;
+      await act(async () => { void Reflect.get(native(id('turn.scroll')), 'refreshControl').props.onRefresh(); });
+      const retry = Promise.withResolvers<Response>();
+      server.hold = retry.promise;
+      await act(async () => {
+        if (timeout) t.mock.timers.tick(25000);
+        else stale.resolve(Response.json({message: 'Refresh failed'}, {status: 503}));
+        await settle();
+      });
+      assert.equal(server.reads.length, 3, 'automatic recovery started');
+      const blocked = async () => {
+        assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+        assert.equal(Reflect.get(native(id('select.Birds')), 'accessibilityState').checked, true);
+        await submit();
+        assert.deepEqual(server.moves, []);
+      };
+      await blocked();
+      await press(timeout ? 'Could not reach the table service. Refresh before repeating a move.' : 'Refresh failed');
+      await blocked();
+      await tap('details.Mine');
+      await press('Close details');
+      if (timeout) {
+        await act(async () => { stale.resolve(Response.json(pair)); await settle(); });
+        await blocked();
+      } else {
+        server.hold = undefined;
+        server.next = refreshed;
+        await press('Updates delayed. Retry');
+      }
+      await act(async () => { retry.resolve(Response.json(timeout ? refreshed : pair)); await settle(); });
+      selected('Birds');
+      assert.deepEqual(server.moves, []);
+      await submit();
+      assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
+    });
+  }
+}
+
 test('draft picks stay private to each account and expire on sign out', async t => {
   const {server, tap, press, open, back, selected, text, id} = await app(t);
   await open();

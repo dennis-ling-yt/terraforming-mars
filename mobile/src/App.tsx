@@ -509,9 +509,10 @@ function AppContent() {
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, setView] = useState<PlayerView>();
-  const [busy, setBusy] = useState(true),
+  const [operation, setOperation] = useState<'read' | 'action' | undefined>('read'),
     [error, setError] = useState(''),
     [pending, setPending] = useState('');
+  const busy = operation !== undefined;
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
   const attempts = useRef(new Map<string, ReturnType<typeof attemptedMove>>());
@@ -583,7 +584,7 @@ function AppContent() {
     active.current = true;
     failedRead.current = false;
     stopUpdates.current?.();
-    setBusy(true);
+    setOperation(reading ? 'read' : 'action');
     setError('');
     try {
       await job();
@@ -594,7 +595,7 @@ function AppContent() {
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
       active.current = false;
-      setBusy(false);
+      setOperation(undefined);
       // A fast operation can batch both busy changes into one render.
       restart();
     }
@@ -1074,9 +1075,10 @@ function AppContent() {
             save={(value) => drafts.save(tableKey(endpoint, home.name, game.id), view, value)}
             view={view}
             busy={busy}
-            onSubmit={(action, title, accepted) =>
-              run(async () => {
-                if (attempts.current.has(game.id)) return;
+            refreshing={operation === 'read'}
+            onSubmit={(action, title, accepted) => {
+              if (delayed || failedRead.current || attempts.current.has(game.id)) return;
+              return run(async () => {
                 setNotice(undefined);
                 try {
                   const next = await api<PlayerView>('/move', {id: game.id, requestId: view.requestId, action});
@@ -1091,8 +1093,8 @@ function AppContent() {
                   const fresh = await api<PlayerView>('/view', {id: game.id});
                   showView(game.id, fresh);
                 }
-              })
-            }
+              });
+            }}
           />
         ) : (
           <ScrollView

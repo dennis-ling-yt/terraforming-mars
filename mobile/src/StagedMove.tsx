@@ -17,6 +17,7 @@ type Props = {
   draft: Draft;
   view: PlayerView;
   busy: boolean;
+  paused: boolean;
   clearance: number;
   notice?: React.ReactNode;
   recover: (error: unknown) => PreviewRecovery;
@@ -70,7 +71,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
-export function StagedMove({plan, draft, view, busy, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
+export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
   const [footer, setFooter] = useState(0);
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -220,7 +221,7 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
         <Changes before={view} after={projected} />
       </View>}
     </ScrollView>
-    <MoveActions staged busy={busy} clearance={clearance} onHeight={setFooter} decision={decision}
+    <MoveActions staged busy={busy} paused={paused} clearance={clearance} onHeight={setFooter} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));

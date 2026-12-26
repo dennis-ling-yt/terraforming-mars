@@ -11,15 +11,15 @@ import {Inventory, useRowFocus} from './Players';
 import {Glass, GlassControl} from './Glass';
 
 type Props = {
-  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean;
+  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
 };
 
-export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
+export function GameHeader({title, view, player, onBack, retry, busy, updating}: Props) {
   const {game, thisPlayer} = view;
   const {width, fontScale} = useWindowDimensions();
   const [widths, measure] = useState<Record<string, number>>({});
   const [content, setContent] = useState(0);
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap - (busy ? 24 : 0);
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
   const {row, focus} = useRowFocus(viewport);
   const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
@@ -72,12 +72,13 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   return (
     <>
       <View style={s.toolbar}>
-        <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />
+        {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
+          : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
           style={{flex: 1}} onContentSizeChange={setContent} contentContainerStyle={[s.stats, {gap}]}>
           {!retry && identity}
           <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-            {retry && <GlassControl onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+            {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
               onLayout={remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
               <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
               <Ionicons name="refresh" size={17} color={c.warning}/>
@@ -94,7 +95,6 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
         {overflow && <View testID="game.overflow" accessible={false}>
           <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
         </View>}
-        {busy && <ActivityIndicator color={c.hot} size="small" accessibilityLabel="Updating game" />}
       </View>
       <Glass testID="game.stock" style={s.stock}>
         <Inventory key={player.color} player={player} rival={player.color !== view.color} />
