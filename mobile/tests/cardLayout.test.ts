@@ -7,6 +7,7 @@ import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {CardList, CardRows} = await import('../src/CardList.tsx');
+const {pressGuard} = await import('../src/turnDraft.ts');
 const names = ['Titanium Mine', 'Viral Enhancers', 'Asteroid', 'Hired Raiders', 'Release of Inert Gases'];
 const cards = names.map((name, i) => ({name, calculatedCost: [7, 9, 14, 1, 14][i], isDisabled: i === 2}));
 const prompt: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards};
@@ -67,6 +68,39 @@ function waiting(list: HTMLElement) {
 }
 
 for (const width of [375, 440]) {
+  for (const count of [2, 3]) {
+    test('a restored one-row Draft exposes the pick before submission at ' + width + ' for ' + count, async t => {
+      Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+      const view = game();
+      view.game.phase = 'drafting';
+      pressGuard.record(-Infinity);
+      t.after(() => pressGuard.record(-Infinity));
+      const pack = ['Birds', 'Mine', 'Windmills'].slice(0, count);
+      view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+      const {id, render, tap} = await draw(t, null);
+      const moves: unknown[] = [];
+      let enabled = 0;
+      const onRender = () => {
+        const button = id('turn.submit');
+        if (!button || button.closest('[aria-hidden="true"]') || Reflect.get(native(button), 'disabled')) return;
+        enabled++;
+        for (const name of pack) {
+          const card = id('select.' + name);
+          assert.ok(card && !card.closest('[hidden], [aria-hidden="true"]'));
+          assert.equal(props(card).accessibilityState.checked, name === 'Birds');
+        }
+      };
+      const page = play(view, action => moves.push(action));
+      await render(h(Profiler, {id: 'small', onRender},
+        h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Birds']}}})));
+      await grid(id('cards.picker')).finish(pack.map(() => 140));
+      assert.ok(enabled);
+      assert.deepEqual(moves, []);
+      await tap('turn.submit');
+      assert.equal(moves.length, 1);
+    });
+  }
+
   test('every enabled restored Draft commit exposes its marked pack at ' + width, async t => {
     Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
     const view = game();
