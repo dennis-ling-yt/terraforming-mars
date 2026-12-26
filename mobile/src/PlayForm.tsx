@@ -143,7 +143,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
         onPress={event => {
-          if (!busy && !disabled && pressGuard.accept(pressTime(event))) onPress();
+          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent)) onPress();
         }} />}
     </ScrollView>
   );

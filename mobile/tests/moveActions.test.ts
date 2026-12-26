@@ -165,6 +165,28 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     });
   }
 
+  test('Draft accepts a quick distinct tap but rejects a repeat at ' + width + ' pt, scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const state = {...view, game: {...view.game, phase: 'drafting'}};
+    const {main, id, action, moves} = await turn(t, pick, state);
+    const face = {pageX: 85, pageY: 270};
+    const dock = {pageX: width / 2, pageY: height - 120};
+    const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+    time += 500;
+    await act(() => Reflect.get(native(id('select.Birds')), 'onPress')({nativeEvent: {...face, timestamp: time}}));
+    action('Draft');
+    time += 180;
+    assert.ok(capture({nativeEvent: {...face, timestamp: time}}));
+    const event = {nativeEvent: {...dock, timestamp: time}};
+    assert.ok(!capture(event));
+    const send = Reflect.get(native(id('turn.submit')), 'onPress');
+    await act(() => send(event));
+    assert.deepEqual(moves, [{action: {type: 'card', cards: ['Birds']}, label: 'Draft'}]);
+    time += 120;
+    await act(() => send({nativeEvent: {...dock, timestamp: time}}));
+    assert.equal(moves.length, 1);
+  });
+
   test('visible draft lenses stay separate from submit at ' + width + ' pt, scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const pack = ['Birds', 'Mine', 'Designed Microorganisms', 'Windmills'].map(name => ({name}));

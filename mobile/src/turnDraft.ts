@@ -56,8 +56,8 @@ export class PressGuard {
   private last = -Infinity;
   private point?: Point;
 
-  accept(touch = performance.now()) {
-    if (this.recent(touch)) return false;
+  accept(touch = performance.now(), point?: Point) {
+    if (this.recent(touch) && !(point && this.distance(point) > layout.tap / 2)) return false;
     this.record(touch);
     return true;
   }
@@ -70,10 +70,12 @@ export class PressGuard {
 
   // Catch a second tap on the newly exposed surface without blocking a different target.
   captureRepeat = (event: GestureResponderEvent) => {
-    const {pageX, pageY} = event.nativeEvent;
-    return !!this.point && this.recent(pressTime(event)) &&
-      Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) <= layout.tap / 2;
+    return !!this.point && this.recent(pressTime(event)) && this.distance(event.nativeEvent) <= layout.tap / 2;
   };
+
+  private distance({pageX, pageY}: Point) {
+    return this.point ? Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) : 0;
+  }
 
   private recent(touch = performance.now()) {
     return touch - this.last < 350;
