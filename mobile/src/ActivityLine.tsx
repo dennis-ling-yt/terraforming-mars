@@ -11,7 +11,7 @@ import {cardInfo} from './cards';
 import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
-const target = {flexShrink: 1, paddingHorizontal: 8, justifyContent: 'center'} as const;
+const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
 function CardLink({name, cost}: {name: string; cost?: number}) {
   const [open, setOpen] = useSheet(name);
@@ -51,7 +51,7 @@ function PlacementLink({tile, open, actor}: Placement) {
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
       <GlassControl accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={open}
-        style={[s.row, target, {gap: 4}]}>
+        style={[s.row, target, {gap: 4, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
       </GlassControl>
