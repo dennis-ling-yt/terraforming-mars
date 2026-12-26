@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createElement as h} from 'react';
+import {act, createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
 import type {PlayerView, TurnEntry, TurnWindow} from '../src/game.ts';
 
@@ -57,6 +57,40 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlayS
     onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(), ...props});
 }
 const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
+
+test('Recap guards against a repeat on exposed controls after reflow or navigation', async t => {
+  const {id, main} = await draw(t, play(game(many)));
+  const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+  const touch = (timestamp: number) => ({nativeEvent: {pageX: 170, pageY: 300, timestamp}});
+  let clock = 0;
+  for (const name of ['recap.expand', 'recap.expand', 'recap.toggle', 'recap.toggle', 'recap.all']) {
+    clock += 600;
+    await act(() => Reflect.get(native(id(name)), 'onPress')(touch(clock)));
+    assert.equal(capture(touch(clock + 100)), true);
+    assert.equal(capture(touch(clock + 420)), false);
+  }
+});
+
+test('long links in Recap keep their inset, reader dismissal and pending project independent', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+  const card = 'Beam From A Thorium Asteroid';
+  const view = game([row(card, {parts: [{text: card, card}]})]);
+  const {get, tap, id} = await draw(t, play(view));
+  await tap('option.0');
+  const project = id('select.Mine');
+  assert.ok(project);
+  for (const name of ['Helion', 'Supply Drop', card]) {
+    const link = get('[aria-label="' + name + '"]');
+    assert.ok(native(link).style.paddingVertical >= 6);
+    assert.ok(native(link).style.paddingHorizontal >= 12);
+    await tap(link);
+    assert.ok(id('reader.face'));
+    await tap(get('[aria-label="Close details"]'));
+  }
+  await tap('recap.toggle');
+  assert.equal(id('select.Mine'), project);
+  assert.ok(id('details.Mine'));
+});
 
 for (const waiting of [false, true]) {
   test((waiting ? 'Waiting' : 'Turn') + ' shows my played cards, counts and the complete short sequence', async t => {

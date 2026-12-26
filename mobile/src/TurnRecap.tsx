@@ -3,6 +3,7 @@ import {Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
+import {guardNextPress} from './turnDraft';
 import {GlassControl} from './Glass';
 import {styles} from './UI';
 import {shortLine} from './activityGroups';
@@ -34,8 +35,8 @@ function PlayedCard({card}: {card: Card}) {
   const [open, show] = useSheet(card.name);
   const trigger = useDetailFocus(open);
   return <>
-    <GlassControl ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={() => show(true)}
-      style={{justifyContent: 'center', flexShrink: 1, maxWidth: '100%', borderWidth: 0, borderRadius: layout.small}}>
+    <GlassControl glassInset={6} ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={guardNextPress(() => show(true))}
+      style={{justifyContent: 'center', flexShrink: 1, maxWidth: '100%', paddingHorizontal: layout.small * 2}}>
       <Text style={type.small}>{label}</Text>
       <Text style={[type.head, {color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
     </GlassControl>
@@ -133,7 +134,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex',
     backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: 10}}>
     <GlassControl testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
-      onPress={() => setMode(open ? 'closed' : 'summary')}
+      onPress={guardNextPress(() => setMode(open ? 'closed' : 'summary'))}
       style={[styles.controlRow, {paddingHorizontal: 0, borderWidth: 0}]}>
       <Text style={type.heading}>Recap</Text>
       <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
@@ -155,12 +156,12 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact} tile={tile} locate={locate} />;
       })}
       {long && <GlassControl testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
-        accessibilityState={{expanded: all}} onPress={() => setMode(all ? 'summary' : 'all')} style={styles.controlRow}>
+        accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>{toggle}</Text>
         <Ionicons name={all ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </GlassControl>}
       {onActivity && <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
-        onPress={onActivity} style={styles.controlRow}>
+        onPress={guardNextPress(onActivity)} style={styles.controlRow}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>View all activity</Text>
         <Ionicons name="arrow-forward" color={c.mint} size={18} />
       </GlassControl>}

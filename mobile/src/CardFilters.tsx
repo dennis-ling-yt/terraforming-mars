@@ -6,7 +6,6 @@ import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {Glass, GlassControl} from './Glass';
 import {FilterSheet, type Close} from './FilterSheet';
-import {guardNextPress} from './turnDraft';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, size, tags, type} from './design';

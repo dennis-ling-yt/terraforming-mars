@@ -310,7 +310,7 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
       ]} : pick;
     const {id, tap, get} = await draw(t, play(game(prompt)));
     if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
-    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'filters.tags' || name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
     if (name === 'payment.details') await tap('select.Mine');
     const touch = contact(id(name));
     await touch.press();
