@@ -1,4 +1,4 @@
-import {cardNotes, missingProduction} from './cardFacts.ts';
+import {cardNotes, missingProduction, printedRequirement} from './cardFacts.ts';
 import {isProjectPicker, projectOffer, turnOptions} from './cardGuide.ts';
 import {resources, tags} from './design.ts';
 import type {Card, CardFacts, CardResult, Game, PlayCheck, PlayerView, Units} from './game.ts';
@@ -8,7 +8,7 @@ type Unit = keyof Units;
 type Target = NonNullable<CardFacts['targets']>;
 type Increase = NonNullable<Card['increases']>[number];
 type Condition = NonNullable<CardFacts['requirements']>[number];
-export type CardHint = {text: string; icons: string[]; production?: boolean; detail: string; speech?: string;
+export type CardHint = {text: string; icons: string[]; condition?: string; production?: boolean; detail: string; speech?: string;
   missing?: string; funds?: [string, string]};
 type Consequence = CardHint & {kind: 'warning' | 'gain' | 'neutral'; payout?: [string, string]};
 export type CardAdvice = {
@@ -224,7 +224,7 @@ function deficiencies(facts?: CardFacts, check?: PlayCheck) {
     if (verified && (verified.satisfied !== req.satisfied || verified.current !== req.current ||
         verified.target !== req.target || verified.max !== req.max)) continue;
     const hint = requirement(req);
-    if (hint) result.push(hint);
+    if (hint) result.push({...hint, condition: printedRequirement(req)});
   }
   if (check?.combinedTagsMissing && !facts?.requirements?.some(r => r.kind === 'tag types')) {
     result.push({text: 'Tags', icons: [], detail: 'The required tags must all be present together.'});

@@ -3,7 +3,7 @@ import type {Card, CardFacts, CardResult} from './game.ts';
 type Condition = NonNullable<CardFacts['requirements']>[number];
 type Note = {
   text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result';
-  condition?: string; track?: string; production?: boolean;
+  condition?: string; track?: string; production?: boolean; speech?: string;
 };
 
 function resource(unit: string, n: number) {
@@ -17,6 +17,14 @@ export function missingProduction({unit, count}: NonNullable<CardFacts['targets'
   return 'No player can lose ' + count + (count === 1 ? ' step' : ' steps') + ' of ' + resource(unit, 1) + ' production.';
 }
 
+// Match one clause of the printed requirement. Preserve any clauses without a live reading.
+export function printedRequirement({kind, target, max}: Condition) {
+  if (kind.endsWith(' tag')) return target + ' ' + kind + (target === 1 ? '' : 's');
+  if (kind.endsWith(' production')) return target + ' ' + kind;
+  const suffix = kind === 'temperature' ? '°C' : kind === 'oxygen' ? '%' : '';
+  return (max ? 'Max ' : 'Min ') + target + suffix + ' ' + kind + (kind === 'cities' ? ' in play' : '');
+}
+
 function progress(req: Condition, played: boolean): Note {
   const {kind, current, max, target, satisfied, wild, waived} = req;
   const suffix = kind === 'temperature' ? '°C' : kind === 'oxygen' ? '%' : '';
@@ -28,8 +36,9 @@ function progress(req: Condition, played: boolean): Note {
   const text = (played ? 'Now · ' : '') + count + (waived && !played ? ' · Waived' : '');
   const detail = waived && !played ? count + ' · Waived by Ecology Experts'
     : text + (wild ? ' · Includes ' + wild + ' wild' : '') + (played ? '' : satisfied ? ' · Met' : ' · Not met');
-  const condition = suffix ? (max ? 'Max ' : 'Min ') + target + suffix + ' ' + kind : undefined;
-  return {text, detail, condition, track: suffix ? kind : undefined, tone: played || waived ? 'neutral' : satisfied ? 'positive' : 'warning'};
+  const speech = suffix ? kind + ' ' + detail : max ? detail : detail.replace(' / ', ' · Min ');
+  return {text, detail, speech, condition: printedRequirement(req), track: suffix ? kind : undefined,
+    tone: played || waived ? 'neutral' : satisfied ? 'positive' : 'warning'};
 }
 
 function effect(result: CardResult, card: Card): Note {

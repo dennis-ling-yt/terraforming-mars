@@ -94,9 +94,10 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     ...info.tags,
     effect,
     !effect?.includes('VP') && pointsLabel(info.face?.vp),
-    !notes.some(note => note.condition === condition) && condition,
+    ...condition.split(' · ').filter(rule => !notes.some(note => note.condition === rule) &&
+      !advice?.blockers.some(hint => hint.condition === rule)),
     card.facts?.owner && 'Current board · ' + card.facts.owner,
-    ...notes.map(note => note.condition ? note.track + ' ' + note.detail : note.detail),
+    ...notes.map(note => note.speech ?? note.detail),
     quantity,
   ].filter(Boolean).join(', ');
   return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,

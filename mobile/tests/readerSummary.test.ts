@@ -146,6 +146,31 @@ test('an owned card prints the owner once and keeps its bonus production in the 
   assert.match(spoken(get('[data-role="header"]')), /Owned by Luna/);
 });
 
+test('counted requirements use one threshold in choices, blocked offers and stale descriptions', async t => {
+  const {render, id} = await draw(t, null);
+  for (const [name, kind, printed, target] of [
+    ['Rad-Suits', 'cities', 'Min 2 cities in play', 2],
+    ['AI Central', 'science tag', '3 science tags', 3],
+    ['Great Escarpment Consortium', 'steel production', '1 steel production', 1],
+  ] as const) {
+    const requirements = [{kind, current: 0, target, satisfied: false, max: false}];
+    const card = {name, facts: {requirements}, playCheck: {playable: false, requirements}};
+    for (const mode of ['choice', 'blocked', 'stale']) {
+      const advice = mode === 'blocked' ? projectAdvice(offer(card), card, true) : undefined;
+      await render(h(ProjectAdvice, {value: mode === 'stale' ? undefined : new Map()},
+        h(CardRow, {card, advice, onPress() {}})));
+      const label = spoken(id('select.' + name));
+      assert.equal(label.split(kind).length, 2, label);
+      if (mode === 'stale') {
+        assert.ok(label.includes(printed), label);
+        assert.doesNotMatch(label, /Not met/);
+      } else {
+        assert.match(label, new RegExp('0 (?:of |· Min )' + target + ' ' + kind), label);
+      }
+    }
+  }
+});
+
 test('known zeroes give exact counts and a separate cash gap, missing facts stay unknown', async t => {
   const requirements = [{...science, current: 0}];
   const card = {...central, facts: {requirements, losses: [energy]}, playCheck: {playable: false, requirements, shortfall: 18}};
