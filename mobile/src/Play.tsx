@@ -152,6 +152,12 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   const own = player.color === view.color;
   const showHand = own && side === 'hand';
   const {ref, onScroll} = useCardScroll(active && showHand, anchor);
+  const [height, setHeight] = useState(0);
+  const [body, setBody] = useState({y: 0, height: 0});
+
+  // If the cards fit alone, let both rows of controls scroll completely out of view.
+  const inset = body.y + body.height + props.clearance > height ?
+    Math.max(props.clearance, height - body.height) : props.clearance;
   const opening = openingLocked(view);
   const compare = (seat: PublicPlayer) => {
     if (seat.color === view.color) setSide('board');
@@ -179,9 +185,10 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
         <Layer hidden={!showHand}>
           <ScrollView testID="cards.scroll" refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
             ref={ref} onScroll={onScroll} scrollEventThrottle={16}
-            contentContainerStyle={{paddingBottom: props.clearance}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            onLayout={event => setHeight(event.nativeEvent.layout.height)}
+            contentContainerStyle={{paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {showHand && controls}
-            <View style={s.browse}>
+            <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
               <Cards cards={view.preludeCardsInHand} title="Preludes" />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight}} draft={draft} onChoose={onChoose} />
               <Cards cards={view.draftedCards} title="Drafted" />

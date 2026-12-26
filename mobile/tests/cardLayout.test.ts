@@ -91,6 +91,27 @@ for (const width of [375, 440]) {
     assert.ok(list.contains(id('cards.seats')));
   });
 
+  test('a short overflowing Hand can scroll both control rows clear of the grid at ' + width, async t => {
+    screen.width = width;
+    const {id, tap} = await draw(t, play());
+    await tap('tab.2');
+    const list = id('cards.scroll');
+    const inset = () => Reflect.get(native(list), 'contentContainerStyle').paddingBottom;
+    const clearance = inset();
+    const height = width === 375 ? 542 : 789;
+    const layout = (body: number) => act(() => {
+      measure(list, width, height);
+      const layout = {y: 110, width, height: body};
+      native(id('cards.body')).onLayout({nativeEvent: {layout}});
+    });
+    await layout(410);
+    assert.equal(inset(), width === 375 ? height - 410 : clearance);
+    await layout(774);
+    assert.equal(inset(), clearance);
+    await layout(150);
+    assert.equal(inset(), clearance);
+  });
+
   test('cold Hand reveals complete faces down columns and keeps the visible card at ' + width, async t => {
     screen.width = width;
     const {id, tap, render} = await draw(t, play());
