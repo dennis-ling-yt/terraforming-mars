@@ -22,7 +22,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Revision, styles} from './UI';
 import {c, size, type, layout} from './design';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {Glass, GlassControl, TabSelector} from './Glass';
+import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
 import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
@@ -351,9 +351,12 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 function Layer({hidden, under = false, children}: {hidden: boolean; under?: boolean; children: React.ReactNode}) {
   const covered = React.useContext(Covered) || under;
+  const visible = React.useContext(GlassVisible) && !hidden;
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-      <Covered value={covered || hidden}>{children}</Covered>
+      <GlassVisible value={visible}>
+        <Covered value={covered || hidden}>{children}</Covered>
+      </GlassVisible>
     </View>
   );
 }

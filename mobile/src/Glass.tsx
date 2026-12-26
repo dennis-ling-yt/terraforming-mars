@@ -91,9 +91,13 @@ export function useTransparency(available: boolean) {
   return useSyncExternalStore(available ? subscribe : ignore, available ? snapshot : opaque, opaque);
 }
 
+// A native effect created under a transparent parent can remain clear after the tab opens.
+export const GlassVisible = React.createContext(true);
+
 function useMaterial(style: ViewProps['style'], color: string, clear = false) {
-  const visible = useTransparency(!!Native);
-  if (!visible || !Native) return;
+  const enabled = useTransparency(!!Native);
+  const visible = React.useContext(GlassVisible);
+  if (!enabled || !visible || !Native) return;
   const layer = {position: 'absolute' as const, inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? layout.tap / 2};
   return <>
     <Native

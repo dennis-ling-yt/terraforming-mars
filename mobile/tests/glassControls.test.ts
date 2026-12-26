@@ -170,6 +170,34 @@ function checkMaterial(control: HTMLElement) {
   return glass.dataset.tint;
 }
 
+test('the premeasured Hand mounts native glass only when the controls become visible', async t => {
+  const {default: PlaySession} = await import('../src/PlaySession.tsx');
+  const player = {color: 'blue', name: 'Sol', isActive: true, megacredits: 38, tags: {}, tableau: []};
+  const view = {
+    color: player.color, thisPlayer: player, players: [player, {...player, name: 'Luna', color: 'red'}],
+    cardsInHand: [{name: 'Mine'}], draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [],
+    game: {phase: 'action', generation: 2, gameOptions: {boardName: 'Tharsis'}, passedPlayers: [], spaces: []},
+    waitingFor: {type: 'option', title: 'Pass', buttonLabel: 'Pass'}, requestId: 'first',
+  } as unknown as PlayerView;
+  const {id, tap} = await draw(t, h(PlaySession, {
+    view, title: 'Game', service: 'local', account: 'Sol', table: 'one', busy: false, save() {},
+    onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(),
+  }));
+  await allowGlass();
+  const list = id('cards.scroll');
+  for (let pass = 0; pass < 2; pass++) {
+    assert.ok(list.closest('[aria-hidden="true"]'));
+    assert.ok(!list.querySelector('[data-glass]'));
+    await tap('tab.2');
+    assert.equal(id('cards.scroll'), list);
+    checkMaterial(id('cards.side.hand'));
+    checkMaterial(id('seat.blue'));
+    checkMaterial(id('filters.ready'));
+    await tap('tab.0');
+  }
+});
+
 test('pressing or disabling a toolbar icon never dims its material', async t => {
   const back = (disabled: boolean) => h(Tool, {icon: 'chevron-back', label: 'Back', onPress() {}, disabled});
   touch.pressed = true;
