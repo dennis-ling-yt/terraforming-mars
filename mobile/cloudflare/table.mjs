@@ -1,8 +1,8 @@
 import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, loadTurn, play, preview, inspect, recapFor, turnWindowFor} from './engine.mjs';
+import {create, loadTurn, play, preview, inspect, turnWindowFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
-import {activityEntry} from '../server/log.mjs';
+import {activityEntry, recapPreview} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
 import {check, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
@@ -17,13 +17,10 @@ function changeMarker(revision, {players, computerStatus, phase}) {
 // Never send the internal engine IDs or the other seats' private views to a phone.
 function publicView(view, log, table, state) {
   const {id, game, players, thisPlayer, ...rest} = view;
-  const {revision, turnCuts} = state;
+  const {revision} = state;
   const {players: seats, computerStatus} = table;
-  const cut = turnCuts?.[view.color];
   rest.turnWindow = turnWindowFor(view, log, state);
-  if (rest.waitingFor && rest.turnWindow) {
-    rest.recap = recapFor(id, players, log, rest.turnWindow.scope === 'turn' ? cut.length : undefined, state);
-  }
+  if (rest.waitingFor && rest.turnWindow) rest.recap = recapPreview(rest.turnWindow);
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => {
     const computer = seats.find(p => p.name === player.name)?.computer;

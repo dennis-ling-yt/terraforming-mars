@@ -3,6 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
+import {recapPreview} from '../../server/log.mjs';
 import {phoneView} from '../../server/index.mjs';
 import {emptyPayment} from '../../src/game.ts';
 import {deal, projectStep, projectTable} from '../../tests/native/projects.mjs';
@@ -129,10 +130,10 @@ test('private draws and pending placement survive replay until the second action
 });
 
 function checkPendingPreview(g, seat) {
-  const {views, log} = g.read();
-  const {id, players} = views[seat];
-  const preview = engine.recapFor(id, players, log, undefined, g.state);
-  assert.deepEqual(preview.entries.map(row => row.history), g.window(seat).entries.slice(-3).map(row => row.history));
+  const window = g.window(seat);
+  const preview = recapPreview(window);
+  assert.deepEqual(preview.entries.map(row => row.history), window.entries.slice(-3).map(row => row.history));
+  assert.ok(preview.entries.every(row => !('ordinal' in row) && !('actor' in row)));
 }
 
 test('a different seat resolving an effect ends the original active turn only', t => {

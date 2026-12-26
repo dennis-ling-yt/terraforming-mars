@@ -7,7 +7,7 @@ import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
-import {activityEntry, recapAllowed, recapRow, turnEnd, turnWindow} from '../server/log.mjs';
+import {recapAllowed, recapRow, turnEnd, turnWindow} from '../server/log.mjs';
 import {phonePrompt} from '../server/turns.mjs';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {globalInitialize} from '../../src/server/globalInitialize.ts';
@@ -246,7 +246,7 @@ function visibleRows(id, log, marker, state) {
   const rows = new GameLogs().getVisibleLogs(id, marker ? log.slice(marker) : log).filter(recapRow);
 
   // A choice delegated to another seat can outlive the history grouper's pending prompt.
-  if (state?.tail.length && state.saved.phase === Phase.ACTION) {
+  if (state.tail.length && state.saved.phase === Phase.ACTION) {
     const unresolved = new Set(log.slice(state.saved.gameLog.length));
     for (const [i, row] of rows.entries()) {
       if (!row.history?.action || !unresolved.has(row)) continue;
@@ -267,13 +267,6 @@ export function turnWindowFor(view, log, state) {
 
   const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
   return turnWindow(view.players, rows, scope, exact ? cut : undefined);
-}
-
-export function recapFor(id, players, log, marker, state) {
-  const sinceMove = Number.isSafeInteger(marker) && marker >= 0 && marker <= log.length;
-  const visible = visibleRows(id, log, sinceMove ? marker : 0, state);
-  if (!visible.length) return undefined;
-  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players, true))};
 }
 
 export function inspect(state, phone = false) {

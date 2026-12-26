@@ -6,7 +6,7 @@ import {randomBytes, randomUUID, createHash, timingSafeEqual, scrypt} from 'node
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {createGame, getPlayer, submit, GameError} from '../src/game.ts';
-import {activityEntry, recapAllowed, recapRow, turnWindow} from './log.mjs';
+import {activityEntry, recapAllowed, recapPreview, recapRow, turnWindow} from './log.mjs';
 import {needsAction, nextAlert, quiet, payload, phonePrompt, seatOrder} from './turns.mjs';
 import {configuredAPNs, validDevice} from './apns.mjs';
 
@@ -56,9 +56,7 @@ export async function phoneView(engine, view) {
     const rows = pages.flatMap(page => page.status === 'fulfilled' ? page.value : []).filter(recapRow);
     result.turnWindow = turnWindow(view.players, rows, 'history');
     if (pages.some(page => page.status === 'rejected')) result.turnWindow.incomplete = true;
-    if (view.waitingFor && rows.length) {
-      result.recap = {sinceMove: false, entries: rows.slice(-3).map(row => activityEntry(row, view.players, true))};
-    }
+    if (view.waitingFor) result.recap = recapPreview(result.turnWindow);
   } catch {
     result.turnWindow = {scope: 'history', incomplete: true, entries: [], actions: {}};
   }

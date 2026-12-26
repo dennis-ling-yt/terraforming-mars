@@ -121,3 +121,9 @@ export function turnWindow(players, rows, scope, cut) {
   });
   return {scope, boundary: cut?.boundary, entries, actions};
 }
+
+// Draft and older clients read the short preview without the turn-specific fields.
+export function recapPreview({scope, entries}) {
+  if (!entries.length) return undefined;
+  return {sinceMove: scope === 'turn', entries: entries.slice(-3).map(({actor, kind, change, generation, ordinal, ...entry}) => entry)};
+}
