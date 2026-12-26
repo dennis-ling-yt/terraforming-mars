@@ -188,7 +188,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         }[error]}</Text>
         {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
         {(error === 'refresh' || error === 'signin') &&
-          <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={refresh} />}
+          <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {prompt && <>
         <Text style={type.strong}>{question}</Text>

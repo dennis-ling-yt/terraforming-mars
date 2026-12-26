@@ -2,7 +2,7 @@ import type {PlayerView} from '../src/game.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
-import {act, createElement as h} from 'react';
+import {act, createElement as h, Fragment} from 'react';
 import {draw, native} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
 import {pressGuard} from '../src/turnDraft.ts';
@@ -110,7 +110,7 @@ test('a failed alert for this table cannot release Draft until its view recovers
 });
 
 test('a held read ends during the next drag without hiding its ring or announcing two updates', async t => {
-  const {main, id, server} = await open(t);
+  const {main, id, server, render} = await open(t);
   const held = Promise.withResolvers<Response>();
   server.next = () => held.promise;
   const list = () => native(id('turn.scroll'));
@@ -128,9 +128,11 @@ test('a held read ends during the next drag without hiding its ring or announcin
   await act(async () => held.resolve(Response.json(view)));
   assert.equal(updates().length, 0);
   const control = Reflect.get(list(), 'refreshControl');
-  const indicator = control.type(control.props);
-  assert.equal(indicator.props.animating, true);
-  assert.equal(indicator.props['aria-hidden'], true);
-  assert.notEqual(indicator.props.color, 'transparent');
-  assert.ok(indicator.props.style.transform[0].translateY >= -50);
+  await render(h(Fragment, null, h(App), control));
+  assert.ok(id('turn.scroll'));
+  const indicator = Reflect.get(main.lastElementChild!, 'props');
+  assert.equal(indicator.animating, true);
+  assert.equal(indicator['aria-hidden'], true);
+  assert.notEqual(indicator.color, 'transparent');
+  assert.ok(indicator.style.transform[0].translateY >= -50);
 });

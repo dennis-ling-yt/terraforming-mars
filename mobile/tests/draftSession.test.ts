@@ -623,3 +623,42 @@ for (const count of [1, 2]) {
     assert.equal(server.moves.length, 1);
   });
 }
+
+for (const release of [-100, -28]) {
+  test('Draft stays guarded between reads until the next pull ' + (release < -80 ? 'finishes' : 'reverses'), async t => {
+    const {server, tap, id, open, submit, selected} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const reads = server.reads.length;
+    const list = () => native(id('turn.scroll'));
+    const drag = (name: string, y = -100) => act(() => {
+      Reflect.get(list(), name)({nativeEvent: {contentOffset: {y}}});
+    });
+    const first = Promise.withResolvers<Response>();
+    server.hold = first.promise;
+    await drag('onScrollBeginDrag');
+    await drag('onScroll');
+    await drag('onScrollEndDrag');
+    await drag('onScrollBeginDrag');
+    await drag('onScroll');
+    await act(async () => { first.resolve(Response.json(refreshed)); await settle(); });
+    assert.equal(server.reads.length, reads + 1);
+    assert.equal(Reflect.get(list(), 'refreshControl').props.ready, true);
+    await submit();
+    assert.deepEqual(server.moves, []);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    const second = Promise.withResolvers<Response>();
+    server.hold = second.promise;
+    await drag('onScroll', release);
+    await drag('onScrollEndDrag', release);
+    if (release < -80) {
+      await submit();
+      assert.deepEqual(server.moves, []);
+      await act(async () => { second.resolve(Response.json(refreshed)); await settle(); });
+    }
+    assert.equal(server.reads.length, reads + (release < -80 ? 2 : 1));
+    selected('Birds');
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
+  });
+}

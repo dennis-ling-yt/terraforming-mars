@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
 import {GlassControl} from './Glass';
@@ -249,7 +250,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
       <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
         <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
         <GlassControl ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
-          onPress={() => compare(true)} style={[s.row, s.compare]}>
+          onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
           <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
         </GlassControl>
@@ -427,9 +428,9 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
-      <PlayerRows view={view} rows={rows} select={onPlayers} />
+      <PlayerRows view={view} rows={rows} select={(player, event) => guardNextPress(() => onPlayers(player))(event)} />
       <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
-      <Button soft icon="people-outline" label="View players" onPress={() => onPlayers()} />
+      <Button soft icon="people-outline" label="View players" onPress={guardNextPress(() => onPlayers())} />
     </View>
   );
 }
@@ -445,9 +446,9 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
         <Ionicons name="time-outline" color={c.mint} size={30} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
-      <Button soft icon="albums-outline" label="Cards" onPress={onCards} />
-      <Button soft icon="planet-outline" label="Mars" onPress={onMars} />
-      <Button soft icon="time-outline" label="Recent activity" onPress={onActivity} />
+      <Button soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
+      <Button soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
+      <Button soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
     </View>
   );
 }

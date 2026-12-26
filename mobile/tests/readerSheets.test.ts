@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act, createElement as h} from 'react';
+import {act, createElement as h, Fragment} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
 import type {ActivityEntry, PlayerView, Prompt} from '../src/game.ts';
@@ -285,3 +285,175 @@ test('a tile keeps its sheet when the inspected placement source changes', async
   await tap(get('[aria-label="Back to Mars"]'));
   assert.ok(!get('aside'));
 });
+
+function contact(element: Element) {
+  const event = (pageX: number, delay: number) => ({nativeEvent: {pageX, pageY: 340, timestamp: time + delay}});
+  time += 500;
+  return {
+    press: () => act(() => Reflect.get(native(element), 'onPress')(event(112, 0))),
+    check(surface: Element) {
+      const capture = Reflect.get(native(surface), 'onStartShouldSetResponderCapture');
+      assert.equal(capture(event(115, 110)), true);
+      assert.equal(capture(event(212, 120)), false);
+      assert.equal(capture(event(112, 400)), false);
+    },
+  };
+}
+
+for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sort', 'filters.actions',
+  'board.compare', 'payment.details', 'opening.browse.2']) {
+  test(name + ' protects the open sheet from the second contact', async t => {
+    const prompt: Prompt = name === 'payment.details' ? project : name === 'opening.browse.2'
+      ? {type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
+        {...pick, title: 'Corporation', cards: [{name: 'ThorGate'}, {name: 'CrediCor'}]},
+        {...pick, title: 'Projects', min: 0, max: 2},
+      ]} : pick;
+    const {id, tap, get} = await draw(t, play(game(prompt)));
+    if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
+    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'payment.details') await tap('select.Mine');
+    const touch = contact(id(name));
+    await touch.press();
+    touch.check(get('aside').firstElementChild!);
+  });
+}
+
+for (const list of [false, true]) {
+  test('repeating the ' + (list ? 'list' : 'map') + ' touch cannot dismiss a tile or its source', async t => {
+    const view = game();
+    const {id, get, tap, text} = await draw(t, h(PlayMap, {view: {...view, game: {...view.game, spaces: [{
+      id: '1', spaceType: 'land', bonus: [], tileType: 2, placement: {event: 'one', source: 'City'},
+    }]}}}));
+    await act(() => measure(id('map.board'), 343, 400));
+    if (list) await tap(get('[aria-label="List"]'));
+    const touch = contact(id(list ? 'list.1' : 'map.1'));
+    await touch.press();
+    touch.check(get('aside').firstElementChild!);
+    const source = contact(Array.from(get('aside').querySelectorAll('button')).find(node => text(node).includes('Placed by'))!);
+    await source.press();
+    source.check(get('aside aside').firstElementChild!);
+  });
+}
+
+test('a second tap on a History link cannot close the card reader', async t => {
+  const entry: ActivityEntry = {text: 'Played Mine', timestamp: 1, private: false,
+    parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
+  const {get} = await draw(t, h(ActivityLine, {entry, visible: true}));
+  const touch = contact(get('[data-role="link"]'));
+  await touch.press();
+  touch.check(get('aside').firstElementChild!);
+});
+
+for (const staged of [true, false]) {
+  test('the ' + (staged ? 'preview' : 'move') + ' recovery touch cannot activate the restored choice', async t => {
+    const view = game(staged ? project : pick);
+    const refresh = t.mock.fn(async () => {});
+    const {main, render, id, tap} = await draw(t, play(view, staged ? {
+      async onPreview() {throw new Error('Changed');}, onPreviewFailure: () => 'refresh', onRefresh: refresh,
+    } : {confirmMove: refresh}));
+    if (staged) {
+      await tap('select.Mine');
+      await act(async () => press(id('turn.submit')));
+    }
+    const touch = contact(id(staged ? 'stage.refresh' : 'turn.refresh'));
+    await touch.press();
+    assert.equal(refresh.mock.callCount(), 1);
+    await render(play({...view, requestId: staged ? 'new' : view.requestId}));
+    assert.ok(id(staged ? 'select.Mine' : 'select.Fish'));
+    touch.check(main.firstElementChild!);
+  });
+}
+
+function armPull(list: Element) {
+  return act(() => {
+    Reflect.get(native(list), 'onScrollBeginDrag')();
+    Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: -105}}});
+  });
+}
+
+for (const staged of [false, true]) {
+  test('a disappearing status list releases ' + (staged ? 'Confirm' : 'Select') + ' without a drag end', async t => {
+    const view = game(staged ? project : pick);
+    const current = play(view, {onPreview: async () => ({boundary: 'draw'})});
+    const {tap, id, render} = await draw(t, current);
+    await tap(staged ? 'select.Mine' : 'select.Fish');
+    if (staged) await act(async () => press(id('turn.submit')));
+    const action = staged ? 'stage.confirm' : 'turn.submit';
+    assert.equal(Reflect.get(native(id(action)), 'disabled'), false);
+    await render(play(view, {confirmMove() {}}));
+    await armPull(id('unconfirmed.scroll'));
+    assert.equal(Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl').props.ready, true);
+    // The native scroll mock exposes refreshControl as a prop without mounting it.
+    const indicator = Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl');
+    await render(h(Fragment, null, play(view, {confirmMove() {}}), indicator));
+    await render(current);
+    assert.ok(!id('unconfirmed.scroll'));
+    assert.equal(Reflect.get(native(id(action)), 'disabled'), false);
+  });
+}
+
+test('a pull during submission keeps the busy indicator and accessibility state', async t => {
+  const {id} = await draw(t, play(game(), {busy: true}));
+  await armPull(id('turn.scroll'));
+  assert.equal(Reflect.get(native(id('turn.submit')), 'accessibilityState')?.busy, true);
+  assert.ok(id('turn.submit').querySelector('b'));
+});
+
+for (const label of ['Cards', 'Mars', 'Recent activity', 'View all activity', 'Show city on Mars']) {
+  test('a repeating shortcut touch cannot press the destination below ' + label, async t => {
+    const view = game();
+    const entry = {text: 'Placed a city', timestamp: 1, private: false};
+    if (label === 'View all activity') view.recap = {sinceMove: true, entries: [entry]};
+    else if (label !== 'Show city on Mars') delete view.waitingFor;
+    const {get, main} = await draw(t, play(view, {history: () => h(ActivityLine, {entry, visible: true,
+      placement: {tile: 2, open() {}}})}));
+    const selector = '[aria-label="' + label + '"]';
+    if (label === 'Show city on Mars') await act(() => get('[data-id="tab.3"]').click());
+    const touch = contact(get(selector));
+    await touch.press();
+    touch.check(main.firstElementChild!);
+  });
+}
+
+test('Keep browsing protects the underlying board after a replacement prompt', async t => {
+  const view = game({type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
+    options: [project, {...pick, title: 'Use action', selectBlueCardAction: true}]});
+  const {tap, get, main} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="details.Mine"]'));
+  await tap('card.start');
+  await tap('tab.2');
+  await tap('cards.side.board');
+  await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
+  await tap('card.start');
+  const touch = contact(get('[aria-label="Keep browsing"]'));
+  await touch.press();
+  assert.ok(!get('[aria-label="Keep browsing"]'));
+  touch.check(main.firstElementChild!);
+});
+
+for (const tab of [1, 2]) {
+  test('a status response preserves the held pull on tab ' + tab, async t => {
+    const view = game();
+    const {id, tap, render} = await draw(t, play(view, {confirmMove() {}}));
+    await tap('tab.' + tab);
+    const list = id(tab === 1 ? 'mars.scroll' : 'cards.scroll');
+    await armPull(list);
+    await render(play(view));
+    assert.ok(list.isConnected);
+    assert.equal(Reflect.get(native(list), 'refreshControl').props.ready, true);
+  });
+}
+
+for (const target of ['player.red', 'View players']) {
+  test('a second touch on the final ' + target + ' control cannot press the next screen', async t => {
+    const view = game();
+    delete view.waitingFor;
+    view.game.phase = 'end';
+    view.players.forEach((player, i) => Object.assign(player, {victoryPointsBreakdown: {total: 25 + i}}));
+    const {id, get, main} = await draw(t, play(view));
+    const touch = contact(id(target) || get('[aria-label="' + target + '"]'));
+    await touch.press();
+    touch.check(main.firstElementChild!);
+  });
+}

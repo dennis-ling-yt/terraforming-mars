@@ -1,6 +1,7 @@
 import React, {useContext, useState} from 'react';
 import {Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {guardNextPress} from './turnDraft';
 import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {Glass, GlassControl} from './Glass';
@@ -130,11 +131,11 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
     return <GlassControl ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
       accessibilityLabel={name} disabled={disabled}
       accessibilityState={{expanded: panel === id, disabled, selected}} style={s.icon}
-      onPress={() => {
+      onPress={guardNextPress(() => {
         Keyboard.dismiss();
         if (id === 'tags') setPending(filters.tags);
         setPanel(id);
-      }}>
+      })}>
       <Ionicons name={id === 'tags' ? 'pricetags-outline' : id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
         size={20} color={disabled ? c.muted : c.revision} />
     </GlassControl>;

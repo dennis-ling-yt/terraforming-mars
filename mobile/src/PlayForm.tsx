@@ -211,7 +211,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
       {card ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={() => setOpen(true)}
+            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
             style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
             <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />

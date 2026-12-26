@@ -1,5 +1,6 @@
 import React from 'react';
 import {Text, View} from 'react-native';
+import {guardNextPress} from './turnDraft';
 import {styles as s, c} from './UI';
 import {layout} from './design';
 import {GlassControl} from './Glass';
@@ -23,7 +24,7 @@ function CardLink({name, cost}: {name: string; cost?: number}) {
       <GlassControl
         ref={trigger}
         accessibilityRole="link"
-        onPress={() => setOpen(true)}
+        onPress={guardNextPress(() => setOpen(true))}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         style={target}
@@ -51,7 +52,7 @@ function PlacementLink({tile, open, actor}: Placement) {
   return (
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
-      <GlassControl accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={open}
+      <GlassControl accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={guardNextPress(open)}
         style={[s.row, target, {gap: 4, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>

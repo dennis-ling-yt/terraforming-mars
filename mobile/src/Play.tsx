@@ -365,7 +365,7 @@ function Recap({initial, hidden, onActivity}: {initial: PlayerView['recap']; hid
             </View>
           ))}
           <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
-            onPress={onActivity} style={styles.controlRow}>
+            onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
           </GlassControl>
@@ -395,7 +395,10 @@ type Refresh = (list: string, active: boolean, drag?: Drag) => Drag &
 // UIRefreshControl can insert its 60 pt inset while the finger is still moving.
 // Keep the system spinner in the exposed space and refresh on release instead.
 const pullDistance = 80;
-function GamePull({ready, ...control}: React.ComponentProps<typeof RefreshControl> & {ready: boolean}) {
+function GamePull({ready, list, detach, ...control}: React.ComponentProps<typeof RefreshControl> & {
+  ready: boolean; list: string; detach: (list: string) => void;
+}) {
+  React.useLayoutEffect(() => () => detach(list), [list, detach]);
   if (Platform.OS !== 'ios') return <RefreshControl {...control} />;
   return <ActivityIndicator size="large" color={control.tintColor} animating={ready} aria-hidden
     style={{position: 'absolute', alignSelf: 'center', transform: [{translateY: (control.progressViewOffset ?? 0) - 40}]}} />;
@@ -413,7 +416,7 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
         <Text style={s.heading}>Move unconfirmed</Text>
         {!!attemptedAction && <Text style={s.mint}>{attemptedAction}</Text>}
         <Text style={s.body}>Your move may have gone through. Check its status before trying again.</Text>
-        <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={confirmMove} disabled={busy} />
+        <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={guardNextPress(confirmMove)} disabled={busy} />
       </View>
       {notice}
     </ScrollView>
@@ -653,7 +656,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
             </Text>
           )}
           <GlassControl ref={book} testID="opening.browse.2" accessibilityRole="button" accessibilityLabel="Standard projects" disabled={busy}
-            onPress={() => showReference(true)} style={[s.row, {paddingHorizontal: 10, marginLeft: 'auto'}]}>
+            onPress={guardNextPress(() => showReference(true))} style={[s.row, {paddingHorizontal: 10, marginLeft: 'auto'}]}>
             <Ionicons accessible={false} name="book-outline" size={18} color={c.revision}/>
             <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
           </GlassControl>
@@ -749,6 +752,14 @@ export default function Play(props: Props) {
   const [finished, setFinished] = useState<string>();
   const [ready, setReady] = useState<string>();
   const dragging = useRef<string | undefined>(undefined);
+
+  // A replaced scroll view can disappear before it sends the end of its drag.
+  const detach = React.useCallback((list: string) => {
+    if (dragging.current !== list) return;
+    dragging.current = undefined;
+    setReady(undefined);
+  }, []);
+
   const retry = props.delayed && !props.confirmMove ? props.onRefresh : undefined;
   const refresh: Refresh = (list, active, drag = {}) => {
     const read = async () => {
@@ -769,7 +780,7 @@ export default function Play(props: Props) {
       scrollsToTop: active && !retry,
       scrollEventThrottle: 16,
       refreshControl: Platform.OS === 'web' ? undefined : (
-        <GamePull ready={ready === list} refreshing={pulling === list} onRefresh={read}
+        <GamePull list={list} detach={detach} ready={ready === list} refreshing={pulling === list} onRefresh={read}
           accessibilityLabel={pulling === list ? 'Updating game' : undefined}
           tintColor={done ? 'transparent' : c.hot} progressViewOffset={Platform.OS === 'ios' ? (done ? -60 : -9) : undefined} />
       ),
@@ -794,7 +805,7 @@ export default function Play(props: Props) {
       }),
     };
   };
-  const paused = !!(props.delayed || props.refreshing || pulling);
+  const paused = !!(props.delayed || props.refreshing || pulling || (ready && !props.busy));
   const current = !props.delayed && !props.confirmMove && hasSeat(view);
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
@@ -884,7 +895,7 @@ export default function Play(props: Props) {
           update({step: 0, draft: replace.draft, from: replace.from});
           resumeTurn(event);
         }} />
-        <Button soft label="Keep browsing" onPress={() => setReplace(undefined)} />
+        <Button soft label="Keep browsing" onPress={guardNextPress(() => setReplace(undefined))} />
       </ScrollView>}
       <View pointerEvents={props.covered ? 'none' : 'auto'} aria-hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}

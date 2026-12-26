@@ -225,12 +225,13 @@ export function CardRow(props: Props) {
   const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;
-  const activate = choose ? guardNextPress(onPress) : show;
+  const read = guardNextPress(show);
+  const activate = choose ? guardNextPress(onPress) : read;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
   const inspect = onPress && (
     <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-      accessibilityLabel={'Inspect ' + name} onPress={show}
+      accessibilityLabel={'Inspect ' + name} onPress={read}
       style={({pressed}) => [s.inspect,pressed && s.pressed]}>
       <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
     </Pressable>
@@ -263,7 +264,7 @@ export function CardRow(props: Props) {
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
       </View>
-      {warnings && <Pressable accessible={false} tabIndex={-1} onPress={show} style={s.warnings}>{warnings}</Pressable>}
+      {warnings && <Pressable accessible={false} tabIndex={-1} onPress={read} style={s.warnings}>{warnings}</Pressable>}
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
   );

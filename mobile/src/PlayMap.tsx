@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type Space} from './game';
 
 import {BottomSheet} from './FilterSheet';
@@ -183,7 +184,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         {space.tileType !== undefined && (link ?
           <GlassControl ref={sourceTrigger} accessibilityRole="button"
             accessibilityLabel={'Placed by ' + name + (standard ? ', Standard project' : '')}
-            onPress={() => setReader(true)} style={[s.line, {padding: 8, gap: 6}]}>
+            onPress={guardNextPress(() => setReader(true))} style={[s.line, {padding: 8, gap: 6}]}>
             <Text style={type.body}>Placed by</Text>
             <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.revision}]}>
               {name}{standard && ' · Standard project'}
@@ -306,7 +307,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
         aria-pressed={active}
         accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
         accessibilityState={{selected: active, disabled}}
-        onPress={() => inspect(space)}
+        onPress={guardNextPress(() => inspect(space))}
         style={({pressed}) => [
           s.hex,
           {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled ? 0.35 : 1},
@@ -349,7 +350,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             const label = describe(space, view);
             return (
               <GlassControl key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
-                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={label} onPress={() => inspect(space)}
+                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={label} onPress={guardNextPress(() => inspect(space))}
                 style={[s.space, s.line, {gap: 10, minHeight: 52}]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
                 <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
