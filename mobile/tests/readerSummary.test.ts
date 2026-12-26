@@ -161,6 +161,7 @@ test('counted requirements use one threshold in choices, blocked offers and stal
         h(CardRow, {card, advice, onPress() {}})));
       const label = spoken(id('select.' + name));
       assert.equal(label.split(kind).length, 2, label);
+      assert.doesNotMatch(label, /\.,/, label);
       if (mode === 'stale') {
         assert.ok(label.includes(printed), label);
         assert.doesNotMatch(label, /Not met/);
