@@ -50,11 +50,13 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
   await tap('details.Media Archives');
   await play(1, 'Release of Inert Gases', 14);
   await render(game(await read(0)));
-  assert.doesNotMatch(label() + text(get('aside')), /Playable|You gain|If played now/);
+  assert.doesNotMatch(label() + text(get('aside')), /Playable|You gain|\d+ events? played|Gain \d+ M€ now|If played now/);
   await play(1, 'Import of Advanced GHG', 9);
   const active = await read(0);
   await render(game(active));
   const gain = /3 events have been played\. You gain 3 megacredits\./;
+  const payout = /3 events played Gain 3 M€ now/;
+  const speech = () => get('aside [data-role="header"]').getAttribute('aria-label');
   assert.match(label(), gain);
   assert.match(text(), /Gain 3/);
   const playable = () => find('filters.ready').getAttribute('aria-label');
@@ -69,10 +71,11 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
     await render(game(active, stale));
     assert.equal(playable(), 'Playable');
     assert.ok(get('aside') === reader);
-    assert.doesNotMatch(text(reader), gain);
+    assert.doesNotMatch(text(reader) + speech(), /You gain|3 events|Gain 3/);
     await render(game(active));
     assert.equal(playable(), 'Playable 1');
-    assert.match(text(reader), gain);
+    assert.match(text(reader), payout);
+    assert.match(speech(), gain);
   }
   await tap(get('[aria-label="Close details"]'));
   await tap('tab.0');
@@ -86,7 +89,8 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
   assert.match(text(), /Pay 5 M€/);
   assert.doesNotMatch(text(), /You gain|Gain 3/);
   await tap('payment.details');
-  assert.match(text(get('aside')), gain);
+  assert.match(text(get('aside')), payout);
+  assert.match(speech(), gain);
   await tap(get('[aria-label="Close details"]'));
   assert.equal(moves.length, 0);
   await act(() => find('turn.submit').props.onPress({nativeEvent: {timestamp: Date.now() + 500}}));

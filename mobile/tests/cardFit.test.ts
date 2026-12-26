@@ -27,7 +27,9 @@ test('reader groups printed cost and discounts with the quote and separates the 
   const prices = id('reader.prices');
   assert.ok(prices);
   assert.equal(String(native(prices).style.flexWrap), 'wrap');
-  assert.match(text(prices), /21 M€.*Earth Catapult.*Research Outpost/);
+  assert.equal(text(prices), 'Printed 21Earth Catapult −2Research Outpost −1');
+  assert.equal(prices.firstElementChild!.getAttribute('aria-label'), 'Printed price 21 megacredits');
+  assert.match(text(id('reader.summary')), /Play price18 M€/);
   assert.doesNotMatch(text(prices), /after payment/);
   assert.ok(native(id('reader.rebates')).style.borderTopWidth);
 });

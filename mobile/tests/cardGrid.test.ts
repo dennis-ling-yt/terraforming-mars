@@ -67,8 +67,7 @@ for (const width of [375, 440]) {
   for (const fontScale of [1, 1.6]) {
     test('compact opening and board at ' + width + ' pt, scale ' + fontScale, async t => {
       Object.assign(screen, {width, fontScale});
-      const count = fontScale === 1 ? 3 : 2;
-      const expected = (width - 32 - (count - 1) * (count === 3 ? 6 : 8)) / count;
+      const expected = (width - 32 - 8) / 2;
       const row = (names: string[], selected = '') => h(CardRows, {
         rows: cards(names).map(card => ({card, selected: card.name === selected, onPress() {}})),
       });
@@ -88,7 +87,7 @@ for (const width of [375, 440]) {
       assert.equal(native(prelude).style.width, expected);
       assert.notEqual(native(prelude.parentElement!).style.justifyContent, 'center');
       await render(row(['Mine']));
-      assert.equal(native(face(id('details.Mine'))).style.width, expected);
+      assert.equal(native(face(id('details.Mine'))).style.width, fontScale === 1 ? (width - 32 - 12) / 3 : expected);
       const view = game();
       const tableau = cards([...pair.slice(0, 1), 'Loan', 'Mine', 'Fish']);
       view.thisPlayer.tableau = tableau;
@@ -96,7 +95,7 @@ for (const width of [375, 440]) {
       assert.deepEqual(order(main), tableau.map(card => card.name));
       const cells = await layout(main, [170, 60, 90, 80]);
       assert.ok(cells.every(cell => cell.width === expected));
-      assert.equal(cells[count].top, 60 + (count === 3 ? 6 : 8));
+      assert.equal(cells[2].top, 60 + 8);
     });
   }
 }
@@ -135,7 +134,7 @@ test('type order is stable after filters and leaves unknown and opening types in
 });
 
 for (const [length, fontScale, counts] of [
-  [0, 1, []], [1, 1, [1]], [2, 1, [1, 1]], [4, 1, [2, 1, 1]], [5, 1, [2, 2, 1]],
+  [0, 1, []], [1, 1, [1]], [2, 1, [1, 1]], [4, 1, [2, 2]], [5, 1, [2, 2, 1]],
   [12, 1, [4, 4, 4]], [4, 1.6, [2, 2]], [5, 1.6, [3, 2]],
 ] as const) {
   test('hand traversal for ' + length + ' cards, scale ' + fontScale, async t => {
@@ -147,7 +146,7 @@ for (const [length, fontScale, counts] of [
     if (!length) return;
     const heights = names.map((_, i) => i === 0 || i === 3 ? 210 : 60);
     const cells = await layout(id('cards.hand'), heights);
-    const gap = fontScale === 1 ? 6 : 8;
+    const gap = fontScale === 1 && length !== 2 && length !== 4 ? 6 : 8;
     let i = 0;
     for (const [column, size] of counts.entries()) {
       let top = 0;
@@ -325,7 +324,7 @@ test('the visible card and its offset survive a taller predecessor and a decisio
   const offsets: number[] = [];
   async function measured(names: string[], firstHeight: number) {
     const hand = id('cards.hand');
-    const scroll = hand.parentElement!;
+    const scroll = id('cards.scroll');
     Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
     const list = face(id('details.Mine')).parentElement!.parentElement!;
     Object.assign(list, {measureLayout: (_: Element, done: (x: number, y: number) => void) => done(0, 50)});
@@ -382,5 +381,6 @@ test('filtered hands rebalance by count when switching back to By type', async t
   const hand = id('cards.hand');
   assert.deepEqual(order(hand), [beam, 'Io Mining Industries', 'Giant Ice Asteroid', 'Technology Demonstration']);
   const positions = await layout(hand, [192, 110, 110, 110]);
-  assert.deepEqual(positions.map(p => p.top), [0, 198, 0, 0]);
+  assert.deepEqual(positions.map(p => p.top), [0, 200, 0, 118]);
+  assert.deepEqual(positions.map(p => p.left), [0, 0, 175.5, 175.5]);
 });

@@ -60,10 +60,15 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   const readyOn = group === 'ready';
   const editing = panel === 'search';
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const done = trigger.search;
   React.useEffect(() => {
     if (covered && editing) field.current?.blur();
   }, [covered, editing]);
-  const {ref, anchor, clearance, noticeHeight = 0} = scroll ?? {};
+  const {ref, anchor, clearance, noticeHeight = 0, setSearchHeight} = scroll ?? {};
+  const beforeKeyboard = React.useRef(0);
+  React.useLayoutEffect(() => {
+    if (editing) return () => setSearchHeight?.(0);
+  }, [editing, setSearchHeight]);
   const reveal = React.useCallback(() => {
     const input = field.current;
     const node = ref?.current;
@@ -81,22 +86,30 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
           input.blur();
           return;
         }
+        // Keep Done reachable above the field whenever both fit, even if the toolbar wrapped.
+        const button = done.current?.getBoundingClientRect?.();
+        const distance = button ? input.getBoundingClientRect().top - button.top : 0;
+        const top = distance > 0 && distance + overlap <= 0 ? y - distance : y;
         const countHeight = board ? layout.gap + type.small.lineHeight * fontScale : 0;
-        // Keep enough of the first row visible to read a two-line card title.
-        if (y < anchor.offset || y + countHeight + 2 * layout.tap + overlap > anchor.offset) {
-          node.scrollTo({y: Math.max(0, y), animated: false});
+        const move = top < anchor.offset || y + countHeight + 2 * layout.tap + overlap > anchor.offset;
+        const offset = Math.max(0, move ? top : anchor.offset);
+
+        // Keep one row of travel for the drag already in progress when the keyboard hides.
+        if (beforeKeyboard.current > viewport) {
+          setSearchHeight?.(beforeKeyboard.current + Math.min(y, offset + layout.tap));
         }
+        if (move) node.scrollTo({y: offset, animated: false});
       });
     });
-  }, [ref, anchor, clearance, noticeHeight, board, fontScale]);
+  }, [ref, anchor, clearance, noticeHeight, board, fontScale, done, setSearchHeight]);
   React.useEffect(() => {
-    if (!editing || !ref) return;
+    if (covered || !editing || !ref) return;
     if (Keyboard.isVisible?.()) reveal();
     const listener = Keyboard.addListener?.('keyboardDidShow', reveal);
     return () => listener?.remove();
-  }, [editing, ref, reveal]);
+  }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
-  const preview = result.preview(pending);
+  const preview = panel === 'tags' ? result.preview(pending) : 0;
   const unit = hand && total === 1 ? 'project' : noun;
   const count = <Text style={[type.small, board && !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
@@ -144,14 +157,17 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
       <Ionicons name="close" color={c.revision} size={17} />
     </GlassControl>;
   }
-  const edit = () => setPanel('search');
+  const edit = () => {
+    beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
+    setPanel('search');
+  };
   const resetGroup = () => change({...filters, group: 'all'});
   const unavailable = !eligible && !readyOn;
   const readyCount = eligible ? byGroup('ready') : undefined;
   // Figure spaces reserve the same digit widths when search narrows the count.
   const digits = board ? String(readyCount ?? '').padStart(String(total).length, '\u2007') : readyCount;
   const playable = ready + (readyCount === undefined ? '' : ' ' + readyCount);
-  const includeBlocked = !board && readyOn && byGroup('all') > 0;
+  const includeBlocked = !board && eligible && readyOn && byGroup('all') > 0;
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const tools = (

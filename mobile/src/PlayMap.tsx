@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type Space} from './game';
 
@@ -205,7 +205,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
 
 type Props = {
   highlight?: string;
-  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number};
+  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>};
   dismiss?: () => void;
   view: PlayerView;
   allowed?: readonly string[];
@@ -234,11 +234,14 @@ export function MapMode({list, onChange}: MapModeProps) {
 }
 
 export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
-  const [width, setWidth] = useState(0);
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
   const [mapTop, setMapTop] = useState(0);
   const [ownList, setOwnList] = useState(false);
   const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
+  // Leave room for a wrapped placement hint above the last row without shrinking the hexes.
+  const compact = onPick && !list && window.height < 700 && window.fontScale > 1.2;
   const [open,setOpen] = useSheet();
   const trigger = useDetailFocus(open);
   const [inspecting, setInspecting] = useState<{id: string; tileType?: number; event?: string}>();
@@ -276,7 +279,11 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     if (!scroll || !content) return;
     let current = true;
     target.current?.measureLayout(content, (_, y, _width, h) => {
-      if (current) scroll.scrollTo({y: Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
+      if (!current) return;
+
+      // Keep the wrapped toolbar above the highlighted hex when both fit.
+      const fits = !zoom && !list && y + h <= mapTop + viewport.height;
+      scroll.scrollTo({y: fits ? mapTop : Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
     });
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
@@ -323,8 +330,9 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     i += count;
   }
   return (
-    <View testID="map.board" style={s.block} onLayout={({nativeEvent: {layout}}) => {
+    <View testID="map.board" style={[s.block, compact && {gap: 4}]} onLayout={({nativeEvent: {layout}}) => {
       setWidth(layout.width);
+      if (viewport?.top) viewport.top.current = layout.y ?? 0;
       setMapTop(layout.y ?? 0);
     }}>
       {open && focus && <Tile space={focus} view={view} source={record?.source} close={() => {
@@ -353,7 +361,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
       ) : (
         <>
           <View style={[s.line,{columnGap:8,flexWrap:'wrap'}]}>
-            <Text style={[s.body, {flex: 1,minWidth:60}]} accessibilityLiveRegion="polite">
+            <Text style={[s.body, {flex: 1,minWidth:60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
                 ? describe(focus, view)
                 : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
@@ -370,7 +378,8 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             </GlassControl>
           </View>
           {size > 3 && (
-            <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom} contentContainerStyle={s.map}>
+            <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
+              contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
               <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
                 <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
                   <Image source={boardArt.mars} resizeMode="stretch" accessible={false}

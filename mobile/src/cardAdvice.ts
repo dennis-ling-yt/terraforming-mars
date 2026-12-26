@@ -49,6 +49,10 @@ function validTarget(name: string, target: Target) {
     Object.keys(target).every(k => ['unit', 'count', 'eligible', 'onlySelf', 'gainFirst'].includes(k));
 }
 
+function prospectiveTarget(name: string, target: Target) {
+  return target.onlySelf === false && !target.gainFirst && target.eligible >= 0 && validTarget(name, target);
+}
+
 function ownLoss(hand: Card, choice: Card): Consequence | undefined {
   const {name} = hand;
   const target = hand.facts?.targets;
@@ -237,7 +241,7 @@ export function deficiencies({facts, name}: Card, check?: PlayCheck) {
     result.push(resourceHint(unit, current, count, !loss.stock));
   }
   const target = facts?.targets;
-  if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(name, target)) {
+  if (target?.eligible === 0 && prospectiveTarget(name, target)) {
     result.push({text: 'No target', icons: [], detail: missingProduction(target)});
   }
   return result;
@@ -338,7 +342,8 @@ export function visibleCardNotes(card: Card, advice?: CardAdvice) {
   const {name, facts} = card;
   if (facts?.result?.when === 'played') return cardNotes(card);
   const blocked = advice?.playable === false;
-  const hideTarget = facts?.targets?.onlySelf || (blocked && facts?.targets?.eligible === 0);
+  const target = facts?.targets;
+  const hideTarget = target && (!prospectiveTarget(name, target) || (blocked && target.eligible === 0));
   const hideGain = name === 'Media Archives' || (name === 'Greenhouses' && !payout(name, facts?.result));
   if (!blocked && !hideTarget && !hideGain) return cardNotes(card);
   const requirements: Condition[] = facts?.requirements ?? card.playCheck?.requirements ?? [];

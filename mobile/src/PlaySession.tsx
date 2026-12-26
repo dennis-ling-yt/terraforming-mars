@@ -1,7 +1,8 @@
 import React, {useState} from 'react';
 import {AccessibilityInfo, Platform, View} from 'react-native';
 import Play, {type Browsing} from './Play';
-import {decisionKey, hasSeat, pressGuard, tableKey} from './turnDraft';
+import {GlassVisible} from './Glass.tsx';
+import {decisionKey, draftPrompt, hasSeat, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
@@ -27,13 +28,15 @@ function Session(props: Props) {
   const anchor = React.useRef<GridAnchor>({offset: 0});
   const browsing = React.useRef<Browsing>({boards: new Map()});
   const decision = decisionKey(props.view);
-  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor});
+  const drafting = !!draftPrompt(props.view);
+  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting});
 
-  // Keep the map and a read-only hand mounted as the next turn starts.
+  // Keep the browsing surfaces and a returning draft list mounted across decisions.
   if (decision !== prior.decision) {
     const {tab, side, rival} = browsing.current;
     const reading = tab === 1 || (tab === 2 && !rival && side === 'hand' && prior.waiting);
-    setPrior({decision, key: reading ? prior.key : prior.key + 1, waiting: !props.view.waitingFor});
+    const keep = reading || prior.drafting && drafting;
+    setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting});
   }
   const [top, setTop] = useState(0);
   const [clearance, setClearance] = useState(0);
@@ -51,7 +54,9 @@ function Session(props: Props) {
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
-        {props.history({visible: history, locate: setPlacement, clearance})}
+        <GlassVisible value={history}>
+          {props.history({visible: history, locate: setPlacement, clearance})}
+        </GlassVisible>
       </View>
     )}
     <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}

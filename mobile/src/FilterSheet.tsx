@@ -80,16 +80,17 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
   );
 }
 
-type Props = {title: string; onClose: () => void; children: Content; footer?: SheetProps['footer']};
+type Props = {title: string; inlineTitle?: boolean; onClose: () => void; children: Content; footer?: SheetProps['footer']};
 
-export function FilterSheet({title, onClose, children, footer}: Props) {
+export function FilterSheet({title, inlineTitle, onClose, children, footer}: Props) {
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
+  const label = <View ref={heading} accessible accessibilityRole="header" style={inlineTitle && {flex: 1}}>
+    <Text style={type.heading}>{title}</Text>
+  </View>;
   return (
-    <BottomSheet label={title} closeID="filters.close" heading={heading} onClose={onClose} footer={footer}>
+    <BottomSheet label={title} closeID="filters.close" heading={heading} header={inlineTitle && label} onClose={onClose} footer={footer}>
       {close => <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View ref={heading} accessible accessibilityRole="header">
-          <Text style={type.heading}>{title}</Text>
-        </View>
+        {!inlineTitle && label}
         {typeof children === 'function' ? children(close) : children}
       </ScrollView>}
     </BottomSheet>

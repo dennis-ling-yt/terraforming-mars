@@ -59,11 +59,12 @@ function effect(result: CardResult, card: Card): Note {
 // compact columns, picker rows, modal details and spoken descriptions.
 export function cardNotes(card: Card): Note[] {
   const facts = card.facts;
-  const requirements = facts?.requirements ?? card.playCheck?.requirements ?? [];
-  const notes = requirements.filter(req => req.kind && Number.isSafeInteger(req.current) && Number.isSafeInteger(req.target))
+  const requirements: Condition[] = facts?.requirements ?? card.playCheck?.requirements ?? [];
+  const notes = requirements.filter(req => req.kind && typeof req.max === 'boolean' && Number.isSafeInteger(req.current) && Number.isSafeInteger(req.target) &&
+    (facts?.owner || req.waived || typeof req.satisfied === 'boolean'))
     .map(req => progress(req, !!facts?.owner));
   for (const loss of facts?.losses ?? []) {
-    if (!loss.unit || !Number.isSafeInteger(loss.current) || !Number.isSafeInteger(loss.count)) continue;
+    if (!loss.unit || typeof loss.met !== 'boolean' || !Number.isSafeInteger(loss.current) || !Number.isSafeInteger(loss.count)) continue;
     const name = resource(loss.unit, loss.count) + (loss.stock ? '' : ' prod.');
     const text = loss.met && !loss.stock
       ? name + ' · ' + loss.current + ' → ' + (loss.current - loss.count)

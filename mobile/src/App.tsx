@@ -35,13 +35,14 @@ import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
-import {decisionKey, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
+import {decisionKey, guardNextPress, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
 
-type Run = (job: () => Promise<void>, reading?: boolean) => Promise<void>;
+type Operation = 'read' | 'action' | 'alert';
+type Run = (job: () => Promise<void>, operation?: Operation) => Promise<void>;
 type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
 async function authenticate(create: boolean, name: string, password: string, invite: string) {
@@ -509,7 +510,7 @@ function AppContent() {
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, setView] = useState<PlayerView>();
-  const [operation, setOperation] = useState<'read' | 'action' | undefined>('read'),
+  const [operation, setOperation] = useState<Operation | undefined>('read'),
     [error, setError] = useState(''),
     [pending, setPending] = useState('');
   const busy = operation !== undefined;
@@ -579,18 +580,18 @@ function AppContent() {
     setPending('');
     await remember(null);
   }
-  const run: Run = async (job, reading = false) => {
+  const run: Run = async (job, kind = 'action') => {
     if (active.current) return;
     active.current = true;
     failedRead.current = false;
     stopUpdates.current?.();
-    setOperation(reading ? 'read' : 'action');
+    setOperation(kind);
     setError('');
     try {
       await job();
     } catch (e) {
-      failedRead.current = reading;
-      if (reading) setDelayed(true);
+      failedRead.current = kind === 'read';
+      if (failedRead.current) setDelayed(true);
       if (e instanceof RequestFailure && e.status === 401 && token) await clear(true);
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
@@ -632,7 +633,7 @@ function AppContent() {
       catchUp.current = false;
       setMatch(next);
       setScreen('new');
-    }, true);
+    }, 'read');
   }
   const leaveGame = () => {
     setScreen('home');
@@ -643,7 +644,7 @@ function AppContent() {
     if (active.current) return;
     leaveGame();
     setError('');
-    run(reload, true);
+    run(reload, 'read');
   };
   const offered = useRef(-1);
   useEffect(() => {
@@ -665,7 +666,7 @@ function AppContent() {
     run(async () => {
       if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
       else await reload();
-    }, true);
+    }, 'read');
   const reconnect = () =>
     run(async () => {
       setStartup('checking');
@@ -713,8 +714,8 @@ function AppContent() {
       const table = latest.games.find((g) => g.id === pending && g.joined);
       if (table) await open(table, latest.name);
       else throw new Error('This alert is no longer available for this account.');
-    });
-  }, [pending, home, busy, cycle]);
+    }, pending === game?.id ? 'read' : 'alert');
+  }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
     let visible = AppState.currentState === 'active';
     setForeground(visible);
@@ -735,7 +736,7 @@ function AppContent() {
   useLayoutEffect(() => {
     if (!foreground || busy || active.current || !token) return;
     if (screen === 'new') {
-      if (catchUp.current && home?.automaticTitles) void run(reload,true);
+      if (catchUp.current && home?.automaticTitles) void run(reload, 'read');
       catchUp.current = false;
       return;
     }
@@ -971,7 +972,7 @@ function AppContent() {
           accessibilityRole="button"
           accessibilityLabel={moveStatus}
           accessibilityHint="Dismisses this message."
-          onPress={() => setNotice(undefined)}
+          onPress={guardNextPress(() => setNotice(undefined))}
           style={s.notice} surface={c.line}>
           <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{moveStatus}</Text>
           <Ionicons name="close" color={c.white} size={19} />
@@ -983,7 +984,7 @@ function AppContent() {
           accessibilityLabel={error}
           accessibilityHint="Dismisses this message."
           style={s.notice} surface={c.error}
-          onPress={() => setError('')}>
+          onPress={guardNextPress(() => setError(''))}>
           <Text style={[s.text, {flex: 1}]}>{error}</Text>
           <Ionicons name="close" color={c.white} size={19} />
         </GlassControl>
@@ -1073,7 +1074,7 @@ function AppContent() {
             save={(value) => drafts.save(tableKey(endpoint, home.name, game.id), view, value)}
             view={view}
             busy={busy}
-            refreshing={operation === 'read'}
+            refreshing={operation === 'read' || operation === 'alert'}
             onSubmit={(action, title, accepted) => {
               if (delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async () => {

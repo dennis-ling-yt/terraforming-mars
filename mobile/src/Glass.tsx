@@ -95,9 +95,9 @@ export function useTransparency(available: boolean) {
 export const GlassVisible = React.createContext(true);
 
 function useMaterial(style: ViewProps['style'], color: string, clear = false) {
-  const enabled = useTransparency(!!Native);
   const visible = React.useContext(GlassVisible);
-  if (!enabled || !visible || !Native) return;
+  const enabled = useTransparency(!!Native && visible);
+  if (!enabled || !Native) return;
   const layer = {position: 'absolute' as const, inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? layout.tap / 2};
   return <>
     <Native
@@ -114,7 +114,8 @@ function useMaterial(style: ViewProps['style'], color: string, clear = false) {
 }
 
 export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
-  const layer = useMaterial(style, c.panel, clear);
+  const material = useMaterial(style, c.panel, clear);
+  const layer = !props['aria-hidden'] && material;
   return (
     <View {...props} style={[{
       borderRadius: layout.tap / 2,

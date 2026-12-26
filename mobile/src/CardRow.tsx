@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
@@ -89,7 +89,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     reduced && 'Reduced from ' + credits(printed),
     openingPrice !== undefined && 'Opening purchase ' + credits(openingPrice),
     purchaseCost !== undefined && 'Keep for ' + credits(purchaseCost),
-    status?.replace(/\.$/, ''),
+    status,
     locked ? 'Cannot select' : limit ? 'Selection full' : undefined,
     ...info.tags,
     effect,
@@ -99,7 +99,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     card.facts?.owner && 'Current board · ' + card.facts.owner,
     ...notes.map(note => note.speech ?? note.detail),
     quantity,
-  ].filter(Boolean).join(', ');
+  ].filter(Boolean).join(', ').replace(/\., /g, '. ');
   return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,
     condition, extra, label, quantity, notes, quote, priceLabel};
 }
@@ -156,18 +156,25 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
 }
 
 // Marks where the chosen card is, so the turn screen can keep all of it in sight.
-export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
+export const ChosenCard = React.createContext<{
+  ref: React.RefObject<React.ComponentRef<typeof View> | null>; pick?: string;
+} | undefined>(undefined);
 
-export function useChosenCard({ref, anchor}: GridScroll, active: boolean) {
+export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[]) {
+  // A restored draft can list picks in a different order from the grid.
+  const latest = Array.isArray(selection) ? selection.at(-1) : undefined;
+  const pick = typeof selection === 'string' ? selection : latest;
   const chosen = React.useRef<React.ComponentRef<typeof View>>(null);
-  const [room, setViewport] = useState(0);
-  const previous = React.useRef(room);
+  const [viewport, setViewport] = useState(0);
+  const room = Math.max(0, viewport - clearance);
+  const previous = React.useRef({room, pick});
   React.useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = room;
+    previous.current = {room, pick};
     const card = chosen.current;
     const list = ref.current;
-    if (!active || !card || !list || room >= before || room <= 0) return;
+    if (!active || !card || !list || room <= 0) return;
+    if (room >= before.room && !(pick && (pick !== before.pick || !before.room))) return;
     const content = list.getInnerViewRef?.();
     if (!content) return;
     let current = true;
@@ -177,13 +184,23 @@ export function useChosenCard({ref, anchor}: GridScroll, active: boolean) {
 
       // A pull temporarily moves the list below its resting edge.
       const offset = Math.max(0, anchor.offset);
-      const seen = top < offset + before && bottom > offset;
-      if (!seen || bottom + layout.gap <= offset + room) return;
-      list.scrollTo({y: Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room)), animated: false});
+      const seen = top < offset + (before.room || room) && bottom > offset;
+      if ((!seen && (before.room || !pick)) || bottom + layout.gap <= offset + room) return;
+      const y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      const reveal = (reduced: boolean) => {
+        if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
+      };
+      const read = AccessibilityInfo?.isReduceMotionEnabled;
+      if ((pick || clearance) && typeof read === 'function') {
+        void Promise.resolve().then(read).then(reveal, () => reveal(true));
+      } else {
+        list.scrollTo({y, animated: false});
+      }
     });
     return () => { current = false; };
-  }, [active, anchor, ref, room]);
-  return {chosen, setViewport};
+  }, [active, anchor, ref, room, pick, clearance]);
+  const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
+  return {chosen: target, setViewport};
 }
 
 export function CardRow(props: Props) {
@@ -192,8 +209,9 @@ export function CardRow(props: Props) {
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
-  const chosen = React.useContext(ChosenCard);
+  const target = React.useContext(ChosenCard);
   const {card, onPress, selected, warnings, check, owner, played} = props;
+  const chosen = target?.pick && target.pick !== card.name ? undefined : target?.ref;
   const marker = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
     const node = marker.current;

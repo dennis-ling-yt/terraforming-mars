@@ -9,7 +9,7 @@ import {messageText, type Action, type PlayerView, type Prompt, type Units} from
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {MoveActions, offerDetails, Payment} from './PlayForm';
 import {describe} from './PlayMap';
-import {pressGuard, pressTime} from './turnDraft';
+import {guardNextPress} from './turnDraft';
 import {Button, Revision} from './UI';
 
 type Props = {
@@ -86,7 +86,8 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
   const scroll = {ref: scroller, anchor, clearance: 0};
-  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying);
+  const target = prompt?.type === 'card' && prompt.max === 1 ? last.draft.cards?.[0] : undefined;
+  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying, target);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
     const y = paying ? 0 : anchor.projects;
@@ -171,7 +172,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         {reviewCards(view, view.waitingFor, draft, projects)}
       </>}
       {previous.map((step, i) => {
-        const cards = complete && reviewCards(view, step.prompt, step.draft, projects);
+        const cards = complete && reviewCards({...view, waitingFor: step.prompt}, step.prompt, step.draft, projects);
         const label = cards && step.prompt?.type === 'card' ? messageText(step.prompt.title, view) : step.summary;
         return <React.Fragment key={i}>
           {!!label && <Text style={type.body}>{label}</Text>}
@@ -185,10 +186,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
           signin: 'Your session expired. Sign in again to continue.',
           revise: 'This choice is no longer available. Go back to change it.',
         }[error]}</Text>
-        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy} onPress={event => {
-          pressGuard.record(pressTime(event), event.nativeEvent);
-          setRetry(n => n + 1);
-        }} />}
+        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
         {(error === 'refresh' || error === 'signin') &&
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={refresh} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}

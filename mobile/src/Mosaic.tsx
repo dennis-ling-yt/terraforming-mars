@@ -5,7 +5,10 @@ import {CardArt} from './GameIcon';
 
 export const GridPending = React.createContext<((pending: boolean) => void) | undefined>(undefined);
 export type GridAnchor = {offset: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
-export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number; noticeHeight?: number};
+export type GridScroll = {
+  ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor;
+  clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
+};
 
 export function useCardGrid(visible: number, pairedPayment = false) {
   const {width, fontScale} = useWindowDimensions();

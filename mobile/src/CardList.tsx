@@ -34,8 +34,11 @@ export function CardList(props: Props) {
 export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
   const owner = prompt.type === 'card'
     ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
+  // A staged target can be on the projected board before the public tableau updates.
+  const target = prompt.type === 'card' && !!(card.facts?.owner || prompt.showOwner || prompt.selectBlueCardAction ||
+    (card.resources !== undefined && cardInfo(card.name).resourceType && /^Add (microbes?|animals?|resources?|floaters?)$/.test(prompt.buttonLabel)));
   return {
-    card, played: !!owner, useAction: prompt.selectBlueCardAction,
+    card, played: !!owner || target, useAction: prompt.selectBlueCardAction,
     purchaseCost: prompt.max === 0 || card.isDisabled ? undefined : prompt.purchaseCost,
     owner: !prompt.showOwner ? undefined : !owner ? 'Owner unknown'
       : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,

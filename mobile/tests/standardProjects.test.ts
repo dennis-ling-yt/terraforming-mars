@@ -252,7 +252,7 @@ for (const [cost, refund] of [[11, 0], [8, 0], [8, 3], [0, 0]]) {
     assert.ok(text().includes('Pay ' + cost + ' M€'));
     await tap('payment.details');
     assert.ok(text(get('aside')).includes('Play price' + cost + ' M€'));
-    if (refund) assert.match(text(get('aside')), /Standard Technology returns 3 M€ after payment/);
+    if (refund) assert.equal(text(id('reader.rebates')), 'Standard Technology after payment+3 M€');
     else assert.doesNotMatch(text(get('aside')), /after payment/);
     await tap(get('[aria-label="Close details"]'));
     assert.equal(moves.length, 0);
@@ -305,7 +305,12 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
   await act(async () => props(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 1000}}));
   assert.match(text(), /Preview.*Pay 8 M€/);
   await act(() => measure(id('stage.actions'), 375, 88));
-  assert.ok(padding('stage.scroll') > 198);
+  const actions = id('stage.actions');
+  assert.equal(actions.previousElementSibling, id('stage.scroll'));
+  assert.equal(native(id('stage.scroll')).style.flex, 1);
+  assert.equal(padding('stage.scroll'), layout.gutter);
+  assert.notEqual(native(actions).style.position, 'absolute');
+  assert.equal(native(actions).style.marginBottom, 20 + 90 + 12);
   await tap('stage.back');
   assert.ok(!id('stage.screen') && id('payment.details'));
   await render(play(view, {confirmMove() {}}));
