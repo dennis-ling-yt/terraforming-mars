@@ -133,7 +133,7 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {minHeight, paddingTop: own ? 0 : 10, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} select={select} />
-        <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft} separateOpening
+        <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
       </ScrollView>
@@ -528,6 +528,8 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   const [keepSpace, setKeepSpace] = useState(false);
   const covered = overlay && !returning ? noticeHeight : 0;
   const inset = choosingSpace && !mapList ? layout.gap : layout.gutter;
+
+  // A shorter payment dock can expand the hidden list and clamp its saved position.
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
@@ -605,7 +607,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {expandedPayment && !unconfirmed && <ScrollView {...refresh('payment', active)} style={StyleSheet.absoluteFill}
+        {expandedPayment && !unconfirmed && <ScrollView testID="payment.scroll" {...refresh('payment', active)} style={StyleSheet.absoluteFill}
           contentContainerStyle={[s.content, {paddingBottom: s.content.paddingBottom + covered}]}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
@@ -760,7 +762,8 @@ export default function Play(props: Props) {
         setPulling(undefined);
       }
     };
-    const done = finished === list;
+    // A prior read can finish under the next pull.
+    const done = finished === list && ready !== list;
     return {
       // Tapping Retry in the iOS header can also scroll the active list to the top.
       scrollsToTop: active && !retry,

@@ -541,3 +541,31 @@ test('payment and staged target are previews until a single guarded confirmation
     {type: 'card', cards: ['Fish']},
   ]}}]);
 });
+
+test('a second contact cannot press the next Back button or a newly exposed action', async t => {
+  const first = {...pick, cards: [{name: 'Fish', stage: true}]};
+  const {tap, id, main, moves, previews} = await turn(t, first, view,
+    {...pick, type: 'projectCard', title: 'Play project card'});
+  const contact = (pageX: number, after = 0) => ({nativeEvent: {timestamp: time + after, pageX, pageY: 200}});
+  const press = (button: string) => act(async () => {
+    time += 500;
+    Reflect.get(native(id(button)), 'onPress')(contact(70));
+  });
+  const captures = (x: number, ms: number) =>
+    Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(contact(x, ms));
+  await tap('select.Fish');
+  await press('turn.submit');
+  assert.equal(captures(72, 80), true);
+  const {pressGuard} = await import('../src/turnDraft.ts');
+  assert.equal(pressGuard.accept(time + 100, contact(240).nativeEvent), false);
+  await tap('select.Mine');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to projects');
+  await press('stage.back');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to cards');
+  assert.equal(captures(72, 100), true);
+  assert.equal(captures(240, 100), false);
+  assert.equal(pressGuard.accept(time + 100, contact(240).nativeEvent), false);
+  assert.equal(captures(72, 400), false);
+  assert.equal(previews.length, 1);
+  assert.deepEqual(moves, []);
+});

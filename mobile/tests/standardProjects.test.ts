@@ -301,7 +301,15 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
   await tap('option.2');
   await tap('select.Power Plant:SP');
   await act(() => measure(id('turn.actions'), 375, 80));
-  assert.ok(padding('turn.scroll') > 190);
+  const payment = id('payment.scroll');
+  const dock = id('turn.actions');
+  assert.equal(id('payment.change').closest('[hidden]'), null);
+  assert.ok(payment?.contains(id('payment.details')) && payment.contains(id('payment.change')));
+  assert.equal(payment.parentElement, dock.previousElementSibling);
+  assert.equal(native(payment.parentElement!).style.flex, 1);
+  assert.equal(padding('payment.scroll'), 32);
+  assert.notEqual(native(dock).style.position, 'absolute');
+  assert.equal(native(dock).style.marginBottom, 20 + 90 + 12);
   await act(async () => props(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 1000}}));
   assert.match(text(), /Preview.*Pay 8 M€/);
   await act(() => measure(id('stage.actions'), 375, 88));

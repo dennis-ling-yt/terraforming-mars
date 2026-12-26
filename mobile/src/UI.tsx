@@ -219,7 +219,7 @@ export function Revision({label, style, children, onPress, ...props}: React.Comp
   return (
     <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
       onPress={event => {
-        pressGuard.record(pressTime(event));
+        pressGuard.record(pressTime(event), event.nativeEvent, 'action');
         onPress?.(event);
       }}
       style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,

@@ -108,3 +108,29 @@ test('a failed alert for this table cannot release Draft until its view recovers
   assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
   assert.ok(Reflect.get(native(id('select.Birds')), 'accessibilityState').checked);
 });
+
+test('a held read ends during the next drag without hiding its ring or announcing two updates', async t => {
+  const {main, id, server} = await open(t);
+  const held = Promise.withResolvers<Response>();
+  server.next = () => held.promise;
+  const list = () => native(id('turn.scroll'));
+  const event = {nativeEvent: {contentOffset: {y: -100}}};
+  const drag = async () => {
+    await act(() => Reflect.get(list(), 'onScrollBeginDrag')(event));
+    await act(() => Reflect.get(list(), 'onScroll')(event));
+  };
+  const updates = () => Array.from(main.querySelectorAll('[aria-label="Updating game"]'))
+    .filter(node => !node.closest('[hidden], [aria-hidden="true"]'));
+  await drag();
+  await act(() => Reflect.get(list(), 'onScrollEndDrag')(event));
+  assert.equal(updates().length, 1);
+  await drag();
+  await act(async () => held.resolve(Response.json(view)));
+  assert.equal(updates().length, 0);
+  const control = Reflect.get(list(), 'refreshControl');
+  const indicator = control.type(control.props);
+  assert.equal(indicator.props.animating, true);
+  assert.equal(indicator.props['aria-hidden'], true);
+  assert.notEqual(indicator.props.color, 'transparent');
+  assert.ok(indicator.props.style.transform[0].translateY >= -50);
+});

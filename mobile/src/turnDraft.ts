@@ -55,15 +55,18 @@ type Point = {pageX: number; pageY: number};
 export class PressGuard {
   private last = -Infinity;
   private point?: Point;
+  private scope: 'action' | 'target' = 'target';
 
   accept(touch = performance.now(), point?: Point) {
-    if (this.recent(touch) && !(point && this.distance(point) > layout.tap / 2)) return false;
-    this.record(touch);
+    const differentTarget = this.scope === 'target' && point && this.distance(point) > layout.tap / 2;
+    if (this.recent(touch) && !differentTarget) return false;
+    this.record(touch, point, 'action');
     return true;
   }
 
   // Counts a press that needs no answer, so the next one can still be its second tap.
-  record(touch = performance.now(), point?: Point) {
+  record(touch = performance.now(), point?: Point, scope: 'action' | 'target' = 'target') {
+    this.scope = scope;
     this.last = touch;
     this.point = point && {pageX: point.pageX, pageY: point.pageY};
   }
