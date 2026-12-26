@@ -349,6 +349,29 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(server.moves, []);
   });
 
+  test('the pull indicator clears before content returns and resets on the next drag at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, id, pull, tap, server} = await app(t);
+    await open();
+    const list = (name: string) => native(id(name));
+    const ring = (name: string) => Reflect.get(list(name), 'refreshControl').props;
+    const begin = (name: string) => act(() => Reflect.get(list(name), 'onScrollBeginDrag')());
+    const color = ring('turn.scroll').tintColor;
+    assert.notEqual(color, 'transparent');
+    assert.ok(ring('turn.scroll').progressViewOffset >= -10, 'leave space for the expanded spokes');
+    await pull('turn.scroll');
+    assert.equal(ring('turn.scroll').tintColor, 'transparent');
+    await tap('tab.2');
+    await begin('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, color);
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, 'transparent');
+    await begin('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, color);
+    assert.deepEqual(server.moves, []);
+  });
+
   test('an older recovery response arriving after Retry cannot restore a previous pack at ' + width, async t => {
     Object.assign(screen, {width, height, fontScale: 1});
     const {open, tap, id, server, selected, press, submit} = await app(t);
