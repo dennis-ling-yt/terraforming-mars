@@ -10,6 +10,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
+import {guardNextPress} from './turnDraft';
 import {BottomSheet, focusOn} from './FilterSheet';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
@@ -202,6 +203,7 @@ export function CardRow(props: Props) {
   const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;
+  const activate = choose ? guardNextPress(onPress) : show;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
   const inspect = onPress && (
@@ -224,12 +226,12 @@ export function CardRow(props: Props) {
           accessibilityLabel={action}
           accessibilityLabelledBy={choose ? control : undefined}
           accessibilityHint={choose ? undefined : hint}
-          onPress={choose ? onPress : show}
+          onPress={activate}
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
           {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
             style={s.controlLabel} accessible={false}>{action}</Text>}
         </Pressable>
-        {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={choose ? onPress : show}
+        {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={activate}
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>

@@ -73,6 +73,39 @@ function reachable(button: HTMLElement) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
+  for (const target of ['heat option', 'card face', 'card strip']) {
+    test(`a second tap on the ${target} cannot confirm a move at ${width} pt, scale ${fontScale}`, async t => {
+      Object.assign(screen, {width, height, fontScale});
+      const card = {name: 'Advanced Alloys', calculatedCost: 9};
+      const heat = 'Convert 8 heat into temperature';
+      const player = {...view.thisPlayer, heat: 8};
+      const {main, id, tap, action, press, moves} = await turn(t, {
+        type: 'or', title: 'Take your first action', buttonLabel: 'Take action', options: [
+          {type: 'option', title: heat, buttonLabel: 'Convert heat'},
+          {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [card]},
+        ],
+      }, {...view, thisPlayer: player, players: [player], cardsInHand: [card]});
+      const convert = target === 'heat option';
+      if (!convert) await tap('option.1');
+      action(convert ? 'Take action' : 'Choose card', true);
+      const choice = reachable(id(convert ? 'option.0' : 'select.' + card.name));
+      const button = target === 'card strip' ? choice.nextElementSibling! : choice;
+      const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 175}});
+      time += 500;
+      await act(() => Reflect.get(native(button), 'onPress')(touch()));
+      const label = convert ? heat : 'Play Advanced Alloys · 9 M€';
+      action(label);
+      time += 45;
+      await act(() => Reflect.get(native(id('turn.submit')), 'onPress')(touch()));
+      assert.deepEqual(moves, []);
+      assert.equal(Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(touch()), true);
+      await press();
+      const expected = convert ? {type: 'or', index: 0, response: {type: 'option'}}
+        : {type: 'or', index: 1, response: {type: 'projectCard', card: card.name, payment: {...emptyPayment(), megacredits: 9}}};
+      assert.deepEqual(moves, [{action: expected, label}]);
+    });
+  }
+
   for (const choice of ['resume', 'replace']) {
     test(`a double tap on ${choice} cannot submit a move at ${width} pt, scale ${fontScale}`, async t => {
       Object.assign(screen, {width, height, fontScale});
@@ -402,6 +435,21 @@ test('staged project search reveals matches above the keyboard and returning can
   await tap('stage.cancel');
   action('Choose card', true);
   assert.equal(moves.length, 0);
+});
+
+test('a second tap on a player cannot confirm the target when the name wraps', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 2});
+  const rival = {...view.thisPlayer, color: 'red', name: 'OlympusMonsTerraform'};
+  const {get, action, press, moves} = await turn(t, {
+    type: 'player', title: 'Choose a player', buttonLabel: 'Save', players: [rival.color, view.color],
+  }, {...view, players: [view.thisPlayer, rival]});
+  await press(get('[data-role="radio"]'));
+  const label = 'Choose · ' + rival.name;
+  action(label);
+  await press('turn.submit', 45);
+  assert.deepEqual(moves, []);
+  await press();
+  assert.deepEqual(moves, [{action: {type: 'player', player: rival.color}, label}]);
 });
 
 test('a Director offer keeps an explicit outcome and never discards implicitly', async t => {

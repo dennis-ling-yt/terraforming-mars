@@ -24,7 +24,7 @@ const view = {
   cardsInHand: [], preludeCardsInHand: [], draftedCards: [], dealtProjectCards: [], requestId: 'one',
   game: {generation: 2, phase: 'action', passedPlayers: [], spaces: [], gameOptions: {}, temperature: -14, oxygenLevel: 4, oceans: 6},
 } as unknown as PlayerView;
-let time = Date.now();
+let time = 0;
 
 async function turn(t: TestContext, prompt: Prompt, preview?: (actions: Action[]) => Promise<Preview>) {
   const moves: Action[] = [];
@@ -38,7 +38,8 @@ async function turn(t: TestContext, prompt: Prompt, preview?: (actions: Action[]
   });
   const ui = await draw(t, page(prompt));
   const press = (name = 'turn.submit', delay = 500) => act(async () => {
-    Reflect.get(native(ui.id(name)), 'onPress')({nativeEvent: {timestamp: time += delay}});
+    time = Math.max(time, Date.now()) + delay;
+    Reflect.get(native(ui.id(name)), 'onPress')({nativeEvent: {timestamp: time}});
   });
   return {...ui, press, moves, refresh: (next: Prompt) => ui.render(page(next, 'renewed'))};
 }

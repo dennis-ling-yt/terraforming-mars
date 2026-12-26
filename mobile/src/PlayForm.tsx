@@ -2,7 +2,7 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {pressGuard, pressTime} from './turnDraft';
+import {guardNextPress, pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -304,7 +304,7 @@ export default function PlayForm(props: Props) {
                 testID={`option.${index}`}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
                 accessibilityHint={lossPreview(option, view)}
-                onPress={() => onChange({...draft, index})}
+                onPress={guardNextPress(() => onChange({...draft, index}))}
                 style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
                 surface={action === 'pass' ? c.passSurface : action === 'end' ? c.bg : c.panel}
               >
@@ -357,7 +357,7 @@ export default function PlayForm(props: Props) {
                   <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
                     accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, offer.balance, change].filter(Boolean).join(' ')}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
-                    onPress={() => onChange({cards: i ? [] : [card.name]})} style={s.choice}>
+                    onPress={guardNextPress(() => onChange({cards: i ? [] : [card.name]}))} style={s.choice}>
                     <View style={s.grow}>
                       <Text style={[s.name, !i && card.isDisabled && {color: c.muted}]}>{label}</Text>
                       {i === 0 && !!offer.outcome && <Text style={offer.discarded ? s.warning : type.small}>{offer.outcome}</Text>}
@@ -421,7 +421,7 @@ export default function PlayForm(props: Props) {
             key={value}
             accessibilityRole="radio"
             aria-checked={draft.value === value}
-            onPress={() => onChange({value})}
+            onPress={guardNextPress(() => onChange({value}))}
             style={s.choice}
           >
             <Text style={[s.name, s.grow]}>

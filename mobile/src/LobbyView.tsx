@@ -6,6 +6,7 @@ import {GlassControl} from './Glass';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
+import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
 export function CopyButton({label, value, context}: {label: string; value: string; context?: string}) {
@@ -112,6 +113,7 @@ export function Lobby({
             {waiting && seats && rosters.map(seats)}
             {(!collapsible || finished) && rows.map((g, index) => {
               const skipped = g.offline || !g.joined;
+              const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const labelForGame = gameLabel(g, home.name);
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
@@ -137,7 +139,7 @@ export function Lobby({
                       soft testID={g.offline ? 'lobby.retry' : 'lobby.join'}
                       label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from ' + g.host)}
                       icon={g.offline ? 'refresh' : 'arrow-forward'}
-                      onPress={g.offline ? retry : () => open(g)} disabled={busy}
+                      onPress={g.offline ? retry : openGame} disabled={busy}
                     />
                   </View>
                 );
@@ -147,7 +149,7 @@ export function Lobby({
                   <GlassControl
                     testID="lobby.open" accessibilityRole="button"
                     accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
-                    disabled={busy} onPress={() => open(g)}
+                    disabled={busy} onPress={openGame}
                     style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot}]}
                   >
                     {details}

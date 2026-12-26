@@ -176,10 +176,32 @@ async function app(t: TestContext) {
     assert.deepEqual(checked.map(card => card.name), names);
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), names.length < server.next.waitingFor!.min!);
   }
-  return {server, tap, id, text, press, open, back, notify, state, pull, selected, submit};
+  return {server, tap, get, id, text, press, open, back, notify, state, pull, selected, submit};
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test('a double tap reopening a game cannot submit the restored draft at ' + width + ', scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {server, tap, get, id, open, back, selected, submit} = await app(t);
+    await open();
+    await tap('select.Mine');
+    server.home.games.unshift(...Array.from({length: 12}, (_, i) => ({...server.home.games[0], id: String(i), title: 'Game ' + i})));
+    await back();
+    server.next = refreshed;
+    touch = Math.max(touch, Date.now());
+    const hit = (target: HTMLElement, delay: number) => act(async () => {
+      touch += delay;
+      Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: touch, pageX: width / 2, pageY: height - 120}});
+    });
+    await hit(get('[aria-label^="Open one,"]'), 500);
+    selected('Mine');
+    await hit(id('turn.submit'), 45);
+    assert.deepEqual(server.moves, []);
+    selected('Mine');
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Mine']}}]);
+  });
+
   test('returning waits for a fresh draft and never sends a move at ' + width + ', scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {server, tap, id, press, open, back, notify, state, pull, selected} = await app(t);

@@ -89,6 +89,14 @@ export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; time
 // decisions: an accepted move can show the next one under the same tap.
 export const pressGuard = new PressGuard();
 
+// Opening a game or choosing an action can put a confirmation under the same finger.
+export function guardNextPress(choose: () => void) {
+  return (event: GestureResponderEvent) => {
+    pressGuard.record(pressTime(event), event.nativeEvent);
+    choose();
+  };
+}
+
 // Private selections live only in this signed-in app session. Reopening a table
 // must load a fresh server view before it can match a saved selection.
 export class SessionDrafts {
