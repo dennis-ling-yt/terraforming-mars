@@ -5,7 +5,7 @@ import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
-import {GlassControl} from './Glass.tsx';
+import {GlassControl, GlassVisible} from './Glass.tsx';
 import {layout, type} from './design';
 import {groups, shortLine} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
@@ -17,9 +17,9 @@ type Targets = {
   names: Record<string, string>;
   spaces: Space[];
   locate: (target: PlacementLink) => void;
-  visible: boolean;
 };
 type Props = Targets & {
+  visible: boolean;
   clearance: number;
   id: string;
   token: string;
@@ -29,26 +29,30 @@ type Props = Targets & {
   expired: (error: RequestFailure) => void;
 };
 
-function Log({id, token, generation, revision, foreground, expired, ...targets}: Omit<Props, 'clearance'>) {
-  const [entries, setEntries] = useState<ActivityEntry[]>();
-  const [error, setError] = useState(false);
+function Log({id, token, generation, revision, foreground, visible, expired, ...targets}: Omit<Props, 'clearance'>) {
+  const [log, setLog] = useState<{
+    id: string; token: string; marker?: string; entries?: ActivityEntry[]; error?: boolean;
+  }>({id, token});
   const [attempt, setAttempt] = useState(0);
+  if (log.id !== id || log.token !== token) setLog({id, token});
+
+  // A view object triggers refresh on older servers but cannot certify an unchanged log.
+  const current = !!log.marker && log.marker === revision;
   useLayoutEffect(() => {
-    if (!foreground) return;
+    if (!foreground || current) return;
     const controller = new AbortController();
     const {signal} = controller;
     let timer: ReturnType<typeof setTimeout>;
     let failures = 0;
     async function load() {
       try {
-        const result = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
+        const entries = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
         if (signal.aborted) return;
-        setEntries(result);
-        setError(false);
+        setLog({id, token, entries, marker: typeof revision === 'string' ? revision : undefined});
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
-        setError(true);
+        setLog(previous => ({id, token, entries: previous.entries, error: true}));
         timer = setTimeout(load, retryDelay(failures++));
       }
     }
@@ -57,25 +61,27 @@ function Log({id, token, generation, revision, foreground, expired, ...targets}:
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, generation, revision, foreground, expired, attempt]);
+  }, [id, token, generation, revision, current, foreground, expired, attempt]);
 
-  const retry = error && (
+  const retry = log.error && (
     <View style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
-        setError(false);
+        setLog({...log, error: false});
         setAttempt(attempt + 1);
       }} />
     </View>
   );
-  if (!entries) return retry || <ActivityIndicator color={c.mint} />;
-  if (!entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
-  return <>{retry}<Entries {...targets} entries={entries} /></>;
+  if (!log.entries) return retry || <ActivityIndicator color={c.mint} />;
+  if (!log.entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
+  return <>{retry}<GlassVisible value={visible}>
+    <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
+  </GlassVisible></>;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEntry[]} & Targets) {
+const Entries = React.memo(function Entries({entries, spaces, locate, names, year}: {entries: ActivityEntry[]; year: number} & Targets) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const turns = groups(entries);
   const {width, fontScale} = useWindowDimensions();
@@ -88,7 +94,7 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
     if (!entry.parts && !space) return plain;
     return <React.Suspense fallback={space ? null : plain}>
-      <ActivityLine entry={entry} visible={visible}
+      <ActivityLine entry={entry} visible
         placement={space?.tileType !== undefined && target ? {
           tile: space.tileType, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
           open: () => locate(target),
@@ -97,14 +103,14 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
   }
   return <>
     {turns.map(({key, latest, actions}, i) => {
-      const day = localDate(latest.timestamp);
+      const day = localDate(latest.timestamp, false, year);
       const fold = actions.length > 1 || actions[0].length > 1;
       const open = fold && expanded.includes(key);
       const actor = fold && latest.history?.actor ? names[latest.history.actor] : undefined;
       const title = (actor ? actor + ' · ' : '') + (actions.length === 2 ? '2 actions' : 'Action');
       const toggle = () => setExpanded(open ? expanded.filter(k => k !== key) : [...expanded, key]);
       return <React.Fragment key={key}>
-        {(!i || day !== localDate(turns[i - 1].latest.timestamp)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
+        {(!i || day !== localDate(turns[i - 1].latest.timestamp, false, year)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
         <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
           {fold && <Pressable testID="history.expand" accessible={false} onPress={toggle} style={StyleSheet.absoluteFill} />}
           <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
@@ -138,7 +144,7 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
       </React.Fragment>;
     })}
   </>;
-}
+});
 
 export default function Activity({generation, revision, foreground, visible, clearance, ...props}: Props) {
   const [selected, setSelected] = useState<number>();
