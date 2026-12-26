@@ -8,7 +8,7 @@ function movedFrom(start: NativeTouchEvent, touch: NativeTouchEvent) {
   return Math.abs(touch.pageX - start.pageX) >= intent || Math.abs(touch.pageY - start.pageY) >= intent;
 }
 
-type Route = {index: number; count: number; select: (index: number) => void};
+type Route = {index: number; count: number; select: (index: number) => void; pair?: string};
 type GlassMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
 type Drag = {start: NativeTouchEvent; route: Route; width: number; glass?: GlassMotion; state: 'waiting' | 'requested' | 'claimed'};
 
@@ -31,17 +31,18 @@ export function useTap(press?: (event: GestureResponderEvent) => void) {
 // A local switch owns both directions even inside the map or at the end of its range.
 export function useSwipePair(second: boolean, select: (second: boolean) => void) {
   const swipes = React.useContext(GameSwipes);
+  const pair = React.useId();
   const width = React.useRef(0);
-  React.useLayoutEffect(() => swipes?.cancel, [swipes, second]);
+  React.useLayoutEffect(() => () => swipes?.cancelPair(pair), [swipes, pair, second]);
   if (!swipes) return;
   return {
     onLayout(event: LayoutChangeEvent) {
       width.current = event.nativeEvent.layout.width;
-      swipes.cancel();
+      swipes.cancelPair(pair);
     },
     onTouchStart(event: GestureResponderEvent) {
       keepTouch(event);
-      swipes.begin(event, {index: Number(second), count: 2, select: i => select(i === 1)}, width.current);
+      swipes.begin(event, {pair, index: Number(second), count: 2, select: i => select(i === 1)}, width.current);
     },
   };
 }
@@ -62,6 +63,10 @@ export class Swipes {
   private moved = false;
 
   cancel = () => this.finish(false);
+
+  cancelPair(pair: string) {
+    if (this.drag?.route.pair === pair) this.cancel();
+  }
 
   interrupt = () => {
     this.drag = undefined;

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 import type {Preview} from '../src/moveFlow.ts';
 import type {TurnDraft} from '../src/turnDraft.ts';
 
+const {AccessibilityInfo} = await import('react-native');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
+Object.assign(AccessibilityInfo, {isScreenReaderEnabled: async () => false, addEventListener: () => ({remove() {}})});
 let time = Date.now();
 
 async function pending(t: TestContext) {
@@ -62,5 +64,26 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       read.reject(new Error('expired'));
     });
     assert.equal(recover.mock.callCount(), 0);
+  });
+
+  test('a hidden placement switch cannot cancel a swipe from Cards to History at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {main, id, tap, read, text} = await pending(t);
+    await tap('tab.2');
+    const root = native(main.firstElementChild!);
+    function fire(name: string, pageX: number) {
+      const point = {pageX, pageY: 240, identifier: 0, timestamp: ++time};
+      return Reflect.get(root, name)({nativeEvent: {...point, touches: name === 'onResponderRelease' ? [] : [point]}});
+    }
+    fire('onTouchStartCapture', 200);
+    fire('onTouchStart', 200);
+    assert.ok(fire('onMoveShouldSetResponderCapture', 110));
+    fire('onResponderGrant', 110);
+    await act(async () => read.resolve({prompt: {type: 'space', spaces: ['36'], title: 'Place a city', buttonLabel: 'Place'}}));
+    await act(() => measure(id('map.show').parentElement!, width - 32, 44));
+    await act(() => fire('onResponderRelease', 100));
+    assert.match(text(), /Past turns/);
+    await tap('tab.0');
+    assert.match(text(id('stage.screen')), /Place a city/);
   });
 }
