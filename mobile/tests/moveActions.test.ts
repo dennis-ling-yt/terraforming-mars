@@ -64,8 +64,16 @@ async function turn(t: TestContext, prompt: Prompt, state = view, preview?: Prom
   return {...ui, moves, previews, action, press, refresh: (next = prompt, busy = false) => render(page(next, busy))};
 }
 
+function reachable(button: HTMLElement) {
+  assert.ok(!button.closest('[hidden], [aria-hidden="true"]'), button.dataset.id);
+  for (let node: HTMLElement | null = button; node && node.tagName !== 'MAIN'; node = node.parentElement) {
+    assert.notEqual(Reflect.get(native(node), 'pointerEvents'), 'none', button.dataset.id);
+  }
+  return button;
+}
+
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
-  test('a visible lens cannot share the submit area at any scroll offset at ' + width + ' pt, scale ' + fontScale, async t => {
+  test('visible draft lenses stay separate from submit at ' + width + ' pt, scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const pack = ['Birds', 'Mine', 'Designed Microorganisms', 'Windmills'].map(name => ({name}));
     const draft = {...pick, cards: pack};
@@ -74,19 +82,38 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     for (const optional of [false, true]) {
       if (optional) await refresh({...draft, optional, cards: [{...pack[0], isDisabled: true}, ...pack.slice(1)]});
       const name = optional ? 'Mine' : 'Birds';
-      await tap('select.' + name);
-      action('Draft');
       const list = id('turn.scroll');
+      const lenses = pack.map(card => id('details.' + card.name));
+      const cells = lenses.map(lens => lens.parentElement!.parentElement!.parentElement!);
+      const grid = cells[0].parentElement!;
+      const viewport = Math.floor(height / 2);
+      const face = Math.ceil(viewport * 0.62);
+      await act(() => {
+        measure(list, width, viewport);
+        cells.forEach(cell => measure(cell, native(cell).style.width, face));
+        grid.querySelectorAll('[data-art]').forEach(image => Reflect.get(native(image), 'onLoadEnd')?.());
+      });
+      await tap(reachable(id('select.' + name)));
+      action('Draft');
       const dock = id('turn.actions');
       const body = dock.previousElementSibling!;
       assert.ok(body.contains(list) && list.contains(id('details.Designed Microorganisms')));
       assert.equal(native(body).style.flex, 1);
       assert.notEqual(native(dock).style.position, 'absolute', 'a translucent Draft over a lens takes the tap');
       assert.ok(native(dock).style.marginBottom >= native(id('game.tabs')).style.bottom + 62);
-      for (const offset of [0, 40, 180]) {
+      const end = native(grid).style.height - viewport;
+      assert.ok(end > 0);
+      const reveal = native(cells[2]).style.top + face - viewport;
+      for (const offset of new Set([0, end / 2, reveal, end])) {
         Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: offset}}});
-        await tap('details.Designed Microorganisms');
-        assert.ok(get('aside [aria-label="Select card"]'));
+        const lens = lenses.find((node, i) => {
+          const bottom = native(cells[i]).style.top + face - offset;
+          return (offset !== reveal || i === 2) && bottom <= viewport && bottom >= native(node).style.height;
+        });
+        assert.ok(lens);
+        await tap(reachable(lens));
+        assert.ok(get('aside [data-id="reader.face"]'));
+        if (offset === reveal) assert.ok(get('aside [aria-label="Select card"]'));
         await press(get('[aria-label="Close details"]'));
         await press('turn.submit', 15);
         assert.ok(Reflect.get(native(id('select.' + name)), 'accessibilityState').checked);
@@ -110,11 +137,13 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     action('Choose card', true);
     await refresh({...pick, optional: true, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]});
     assert.equal(id('select.Mine').dataset.role, 'button');
+    assert.equal(id('card.picker').textContent, 'Locked');
     action('Choose card', true);
     await tap('select.Birds');
     action('Draft');
     const pair = {...pick, optional: true, min: 2, max: 2};
     await refresh(pair);
+    assert.doesNotMatch(id('cards.picker').textContent!, /Locked/);
     for (const {name} of cards) {
       assert.equal(id('select.' + name).dataset.role, 'checkbox');
       assert.equal(Reflect.get(native(id('select.' + name)), 'accessibilityState').checked, false);

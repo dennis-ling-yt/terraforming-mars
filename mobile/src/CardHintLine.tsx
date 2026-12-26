@@ -81,9 +81,9 @@ function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width:
   );
 }
 
-type Props = {width: number; picker: boolean; selected?: boolean; advice?: CardAdvice; conditions?: CardHint[]};
+type Props = {width: number; picker: boolean; selected?: boolean; locked?: boolean; advice?: CardAdvice; conditions?: CardHint[]};
 
-export function CardHintLine({width, picker, selected, advice, conditions}: Props) {
+export function CardHintLine({width, picker, selected, locked, advice, conditions}: Props) {
   const {fontScale} = useWindowDimensions();
   const result = advice?.consequence;
   const warning = result?.kind === 'warning';
@@ -114,6 +114,8 @@ export function CardHintLine({width, picker, selected, advice, conditions}: Prop
       <Text allowFontScaling={false} style={[s.text, {fontSize, color: warning ? c.caution : c.ink}]}>{result.text}</Text>
       <HintIcons hint={result} width={14 * scale} />
     </View>
+  ) : locked ? (
+    <Text allowFontScaling={false} style={[s.text, {fontSize, color: c.blocker, textAlign: 'center'}]}>Locked</Text>
   ) : null;
   return (
     <View testID={picker ? 'card.picker' : undefined} style={{height, marginHorizontal: margin}}>

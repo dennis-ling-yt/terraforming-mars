@@ -98,7 +98,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     ...notes.map(note => note.detail),
     quantity,
   ].filter(Boolean).join(', ');
-  return {name, info, price, effect, kind, unavailable, description, printed, reduced,
+  return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,
     condition, extra, label, quantity, notes, quote, priceLabel};
 }
 
@@ -199,7 +199,7 @@ export function CardRow(props: Props) {
   const window = useWindowDimensions();
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
-  const {name, info, price, effect, unavailable, label, reduced} = useDescription(props);
+  const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
@@ -236,7 +236,7 @@ export function CardRow(props: Props) {
           <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
-          <CardHintLine width={width} picker={!!onPress} selected={selected} advice={props.advice} conditions={props.conditions} />
+          <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
       </View>
       {warnings && <Pressable accessible={false} tabIndex={-1} onPress={show} style={s.warnings}>{warnings}</Pressable>}
