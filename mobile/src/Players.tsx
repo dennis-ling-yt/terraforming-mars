@@ -435,7 +435,8 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   );
 }
 
-export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch}: {
+export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch, children}: {
+  children?: React.ReactNode;
   onRematch: () => void;
   view: PlayerView; onCards: () => void; onMars: () => void; onActivity: () => void; onPlayers: (player?: PublicPlayer) => void;
 }) {
@@ -446,6 +447,7 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
         <Ionicons name="time-outline" color={c.mint} size={30} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
+      {children}
       <Button soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
       <Button soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
       <Button soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />

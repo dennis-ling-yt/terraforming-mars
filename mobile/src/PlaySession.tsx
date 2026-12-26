@@ -7,6 +7,7 @@ import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
+import {useRecap} from './TurnRecap';
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
@@ -42,6 +43,7 @@ function Session(props: Props) {
   const [clearance, setClearance] = useState(0);
   const [history, setHistory] = useState<boolean>();
   const [placement, setPlacement] = useState<PlacementLink>();
+  const recap = useRecap(props.view, setPlacement);
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);
@@ -59,7 +61,7 @@ function Session(props: Props) {
         </GlassVisible>
       </View>
     )}
-    <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} recap={recap} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);
