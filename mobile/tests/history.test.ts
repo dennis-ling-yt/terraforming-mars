@@ -498,6 +498,7 @@ test('Waiting and Recap target History once, before the first response, even for
   assert.deepEqual(offsets, [330]);
   await tap('tab.0');
   view.waitingFor = {type: 'option', title: 'Choose', buttonLabel: 'Pass'};
+  view.marker = 'recap';
   view.recap = {sinceMove: true, entries: [entry('A short recap')]};
   await render(play(view));
   await tap('recap.all');

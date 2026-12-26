@@ -5,7 +5,7 @@ import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
-import {GlassControl} from './Glass.tsx';
+import {GlassControl, GlassVisible} from './Glass.tsx';
 import {layout, type} from './design';
 import {PlayerComparison} from './PlayerComparison';
 import {groups} from './activityGroups';
@@ -18,9 +18,9 @@ type Targets = {
   names: Record<string, string>;
   spaces: Space[];
   locate: (target: PlacementLink) => void;
-  visible: boolean;
 };
 type Props = Targets & {
+  visible: boolean;
   clearance: number;
   view: PlayerView;
   direct?: boolean;
@@ -37,26 +37,30 @@ type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   firstBottom: (value: number) => void;
 };
 
-function Log({id, token, generation, live, revision, foreground, expired, ...targets}: LogProps) {
-  const [entries, setEntries] = useState<ActivityEntry[]>();
-  const [error, setError] = useState(false);
+function Log({id, token, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
+  const [log, setLog] = useState<{
+    id: string; token: string; marker?: string; entries?: ActivityEntry[]; error?: boolean;
+  }>({id, token});
   const [attempt, setAttempt] = useState(0);
+  if (log.id !== id || log.token !== token) setLog({id, token});
+
+  // A view object triggers refresh on older servers but cannot certify an unchanged log.
+  const current = !!log.marker && log.marker === revision;
   useLayoutEffect(() => {
-    if (!foreground) return;
+    if (!foreground || current) return;
     const controller = new AbortController();
     const {signal} = controller;
     let timer: ReturnType<typeof setTimeout>;
     let failures = 0;
     async function load() {
       try {
-        const result = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
+        const entries = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
         if (signal.aborted) return;
-        setEntries(result);
-        setError(false);
+        setLog({id, token, entries, marker: typeof revision === 'string' ? revision : undefined});
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
-        setError(true);
+        setLog(previous => ({id, token, entries: previous.entries, error: true}));
         timer = setTimeout(load, retryDelay(failures++));
       }
     }
@@ -65,26 +69,28 @@ function Log({id, token, generation, live, revision, foreground, expired, ...tar
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, generation, live, revision, foreground, expired, attempt]);
+  }, [id, token, generation, live, revision, current, foreground, expired, attempt]);
 
-  const retry = error && (
+  const retry = log.error && (
     <View style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
-        setError(false);
+        setLog({...log, error: false});
         setAttempt(attempt + 1);
       }} />
     </View>
   );
-  if (!entries) return retry || <ActivityIndicator color={c.mint} />;
-  if (!entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
-  return <>{retry}<Entries {...targets} entries={entries} /></>;
+  if (!log.entries) return retry || <ActivityIndicator color={c.mint} />;
+  if (!log.entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
+  return <>{retry}<GlassVisible value={visible}>
+    <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
+  </GlassVisible></>;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-function Entries({entries, spaces, locate, names, visible, firstBottom}: {
-  entries: ActivityEntry[]; firstBottom: LogProps['firstBottom'];
+const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
+  entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
 } & Targets) {
   const rows = groups(entries);
   const {width, fontScale} = useWindowDimensions();
@@ -97,7 +103,7 @@ function Entries({entries, spaces, locate, names, visible, firstBottom}: {
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
     if (!entry.parts && !space) return plain;
     return <React.Suspense fallback={space ? null : plain}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible={visible}
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible
         placement={space?.tileType !== undefined && target ? {
           tile: space.tileType, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
           open: () => locate(target),
@@ -106,12 +112,12 @@ function Entries({entries, spaces, locate, names, visible, firstBottom}: {
   }
   return <>
     {rows.map(({key, root, results}, i) => {
-      const day = localDate(root.timestamp);
+      const day = localDate(root.timestamp, false, year);
       const clock = time.format(root.timestamp);
       let previousDay = day;
       let previousTime = clock;
       return <React.Fragment key={key}>
-        {(!i || day !== localDate(rows[i - 1].root.timestamp)) && (
+        {(!i || day !== localDate(rows[i - 1].root.timestamp, false, year)) && (
           <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
             <Text accessibilityRole="header" style={s.head}>{day}</Text>
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
@@ -134,7 +140,7 @@ function Entries({entries, spaces, locate, names, visible, firstBottom}: {
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {line(root)}
             {results.map((result, index) => {
-              const date = localDate(result.timestamp);
+              const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);
               const changed = date !== previousDay || at !== previousTime;
               previousDay = date;
@@ -152,7 +158,7 @@ function Entries({entries, spaces, locate, names, visible, firstBottom}: {
       </React.Fragment>;
     })}
   </>;
-}
+});
 
 export default function Activity({view, direct, revision, foreground, visible, clearance, ...props}: Props) {
   const {generation} = view.game;
@@ -167,7 +173,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
   const menu = menuOffset !== undefined;
   const [anchor, setAnchor] = useState(false);
   const offset = useRef(0);
-  const first = useRef(Infinity);
+  const [first, setFirst] = useState(Infinity);
   const content = useRef(0);
   const pending = useRef(false);
 
@@ -189,7 +195,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
   useLayoutEffect(followLink, [viewport, heading]);
 
   useLayoutEffect(() => {
-    first.current = Infinity;
+    setFirst(Infinity);
     setAnchor(false);
     setMenuOffset(undefined);
     if (offset.current > heading.y) scroll(heading.y);
@@ -206,13 +212,12 @@ export default function Activity({view, direct, revision, foreground, visible, c
     if (offset.current < heading.y) scroll(heading.y);
   }
 
-  const updateAnchor = React.useCallback((bottom: number) => {
+  function updateAnchor() {
 
     // The inline menu temporarily pushes every row down.
-    if (menu) return;
-    first.current = bottom;
-    setAnchor(offset.current > heading.y && offset.current + heading.height >= bottom);
-  }, [heading, menu]);
+    if (!menu) setAnchor(offset.current > heading.y && offset.current + heading.height >= first);
+  }
+  useLayoutEffect(updateAnchor, [first, heading, menu]);
 
   // Skip the table, controls, date and either Retry or the newest event, which is already offscreen.
   const position = anchor ? {minIndexForVisible: 4} : undefined;
@@ -233,7 +238,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
       onScrollBeginDrag={() => {pending.current = false;}}
       onScroll={event => {
         offset.current = event.nativeEvent.contentOffset.y;
-        updateAnchor(first.current);
+        updateAnchor();
       }}>
       <PlayerComparison view={view} />
       <View testID="history.controls" onLayout={event => {
@@ -268,7 +273,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
       </View>
       <Log {...props} key={current} visible={visible && !menu} generation={current}
         live={current === generation} foreground={visible && foreground}
-        firstBottom={updateAnchor} revision={current === generation ? revision : undefined} />
+        firstBottom={setFirst} revision={current === generation ? revision : undefined} />
     </ScrollView>
   );
 }
