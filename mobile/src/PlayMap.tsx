@@ -10,6 +10,7 @@ import {boardArt} from './boardArt';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
 import {Button, Tool} from './UI';
+import {GlassControl} from './Glass';
 import {type} from './design';
 import {tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
@@ -162,7 +163,7 @@ function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) 
   const actor = space.color;
   const owner = view.players.find(p => p.color === actor);
   const title = terrain(space);
-  return <Modal transparent visible animationType="fade" onShow={() => focusOn(heading.current)} onRequestClose={close}>
+  return <Modal transparent visible onShow={() => focusOn(heading.current)} onRequestClose={close}>
     <View style={{flex:1,justifyContent:'flex-end',paddingTop:top+16,backgroundColor:c.shade}} accessibilityViewIsModal onAccessibilityEscape={close}>
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false}/>
       <View style={[s.sheet,{paddingBottom:Math.max(bottom,16)}]}>
@@ -223,12 +224,12 @@ export function MapMode({list, onChange}: MapModeProps) {
   return (
     <View style={[s.line, {gap: 8}]}>
       {['Map', 'List'].map((label, i) => (
-        <Pressable key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
+        <GlassControl key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
           accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
-          style={[s.space, s.mode, list === !!i && s.focus]}>
+          style={s.mode}>
           <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
           <Text style={[s.link, {color: list === !!i ? c.hot : c.muted}]}>{label}</Text>
-        </Pressable>
+        </GlassControl>
       ))}
     </View>
   );
@@ -398,7 +399,7 @@ const s = StyleSheet.create({
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},
-  mode: {flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
+  mode: {flex: 1, padding: 12, borderRadius: layout.radius, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 62},
   space: {

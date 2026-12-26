@@ -22,7 +22,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
 import {c, size, smallCard, type, layout} from './design';
 import {cardGrid, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {Glass} from './Glass';
+import {Glass, GlassControl} from './Glass';
 import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
@@ -141,12 +141,12 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
       <Seats view={view} player={player} select={select} />
       {own && <View style={s.sides}>
         {sides.map(([key, label, count]) => (
-          <Pressable key={key} testID={'cards.side.' + key} accessibilityRole="tab"
+          <GlassControl key={key} testID={'cards.side.' + key} accessibilityRole="tab"
             accessibilityState={{selected: key === side}} aria-selected={key === side}
-            style={[s.side, side === key && s.currentSide]}
+            style={s.side}
             onPress={() => {Keyboard.dismiss(); setSide(key);}}>
             <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
-          </Pressable>
+          </GlassControl>
         ))}
       </View>}
       <View style={s.grow}>
@@ -160,9 +160,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
             {!hand && (opening ? <>
               <Text style={s.heading}>No cards yet</Text>
               <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
-              <Pressable testID="cards.return" accessibilityRole="button" onPress={back} style={s.return}>
-                <Revision label="Return to Turn" />
-              </Pressable>
+              <Revision testID="cards.return" label="Return to Turn" onPress={back} />
             </> : <Text style={s.body}>No cards in hand.</Text>)}
           </ScrollView>
         </Layer>
@@ -246,11 +244,10 @@ function Opening({
             const cards = (option.cards ?? []).filter(card => selected.includes(card.name));
             return (
               <View key={i} style={s.stack} testID={'review.' + i}>
-                <Pressable accessibilityRole="button" accessibilityLabel={'Edit ' + stageName(i, count)}
-                  testID={'review.edit.' + i} style={[s.row, {minHeight: layout.tap}]} onPress={() => go(i)}>
+                <Revision label="Edit" accessibilityLabel={'Edit ' + stageName(i, count)}
+                  testID={'review.edit.' + i} onPress={() => go(i)}>
                   <Text style={[s.strong, s.grow]}>{stageName(i, count)} · {cards.length}</Text>
-                  <Revision label="Edit" />
-                </Pressable>
+                </Revision>
                 {i === 0 && cards.length === 1 && funds ? (
                   <View style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
                     <CardRow card={cards[0]} width={grid.width} measurements={smallCard} />
@@ -574,10 +571,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
           )}
         </ScrollView>
         {review && (
-          <Pressable testID="opening.back" accessibilityRole="button" onPress={() => setStep(0)}
-            disabled={busy} style={s.return}>
-            <Revision label="Edit opening" />
-          </Pressable>
+          <Revision testID="opening.back" label="Edit opening" onPress={() => setStep(0)} disabled={busy} />
         )}
         <Pressable
           accessibilityRole="button"
@@ -841,9 +835,7 @@ const s = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingBottom: 10},
-  side: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.bg, borderRadius: 16},
-  currentSide: {backgroundColor: c.raised},
+  side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
   tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:4, borderRadius:36},
   tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30},
   selectedTab: {backgroundColor:c.revisionSurface},

@@ -6,6 +6,7 @@ import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {endpoint, RequestFailure, type Home, type PendingGame} from './client';
 import {Button, c, Field, styles as s, Tool} from './UI';
+import {GlassControl} from './Glass.tsx';
 import {localDate} from './localDate.ts';
 import {friendFields} from './lobby';
 import {canRetryCreation, frequentFriends, savedFriends} from './friends';
@@ -263,25 +264,13 @@ export function FriendChoices({
             {Array.from(shown).map(n => {
               const picked = selected?.includes(n);
               return (
-                <Pressable
+                <GlassControl
                   key={n}
                   accessibilityRole="checkbox"
                   accessibilityState={{checked: picked}}
                   disabled={busy || (full && !picked)}
                   onPress={() => toggle(n)}
-                  style={[
-                    s.row,
-                    {
-                      minHeight: 44,
-                      maxWidth: '100%',
-                      paddingHorizontal: 10,
-                      gap: 5,
-                      borderRadius: 24,
-                      borderWidth: 1,
-                      backgroundColor: picked ? c.friend : c.raised,
-                      borderColor: picked ? c.mint : c.raised,
-                    },
-                  ]}
+                  style={[s.row, {maxWidth: '100%', paddingHorizontal: 10, gap: 5, borderRadius: 24}]}
                 >
                   <Ionicons
                     name={picked ? 'checkmark-circle' : 'add-circle-outline'}
@@ -289,7 +278,7 @@ export function FriendChoices({
                     color={picked ? c.mint : c.white}
                   />
                   <Text style={[s.text, {flexShrink: 1}]}>{n}</Text>
-                </Pressable>
+                </GlassControl>
               );
             })}
           </View>

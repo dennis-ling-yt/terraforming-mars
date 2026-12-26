@@ -5,6 +5,7 @@ import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
+import {GlassControl} from './Glass.tsx';
 import {layout, type} from './design';
 import {groups, shortLine} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
@@ -163,11 +164,11 @@ export default function Activity({generation, revision, foreground, visible, cle
     </View>
     {menu && <ScrollView scrollsToTop={visible} contentContainerStyle={[content, {flexDirection: 'row', flexWrap: 'wrap'}]}>
       {Array.from({length: generation}, (_, i) => i + 1).map(n => (
-        <Pressable accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
+        <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
           accessibilityState={{selected: n === current}} key={n}
-          style={[s.icon, n === current && {backgroundColor: c.line}]} onPress={() => jump(n)}>
+          style={s.icon} onPress={() => jump(n)}>
           <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
-        </Pressable>
+        </GlassControl>
       ))}
     </ScrollView>}
     <ScrollView testID="history.entries" key={current} scrollsToTop={visible && !menu}

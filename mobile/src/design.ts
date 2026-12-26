@@ -10,7 +10,7 @@ export const boardIcons = {volcanic: 'volcano', ocean: 'oceans', card: 'cards'} 
 
 export const c = {
   glassEdge: '#d8ecff45',
-  glassWeb: '#182638bc',
+  controlEdge: '#899ab0',
   glassTint: '#13233755',
   clearGlassTint: '#09182938',
   clearGlassShade: '#06112485',
@@ -19,8 +19,6 @@ export const c = {
   selectedCard: '#005849',
   caution: '#603306',
   multiplier: '#384657d9',
-  friend: '#244449',
-  glassShadow: 'inset 0 1px 1px #ffffff38, 0 4px 12px #0004',
   bg: '#070b12',
   panel: '#1a2230',
   raised: '#283242',

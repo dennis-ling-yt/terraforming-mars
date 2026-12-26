@@ -25,6 +25,7 @@ import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
+import {GlassControl} from './Glass.tsx';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
@@ -294,14 +295,13 @@ function Create({home, initial, busy, run, api, done, update, all}: {
             </View>
             <View style={[s.row, {flexWrap: 'wrap'}]}>
               {(Object.keys(difficulties) as Difficulty[]).map(key => (
-                <Pressable key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
+                <GlassControl key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
                   accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
                   accessibilityState={{checked: key === level, disabled: busy}}
                   onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}
-                  style={{flexGrow: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
-                    borderRadius: 12, paddingHorizontal: 10, backgroundColor: key === level ? c.primary : c.line}}>
-                  <Text style={[s.text, {color: c.white}]}>{difficulties[key]}</Text>
-                </Pressable>
+                  style={[s.icon, {flexGrow: 1, paddingHorizontal: 10}]}>
+                  <Text style={[s.text, {color: busy ? c.muted : c.white}]}>{difficulties[key]}</Text>
+                </GlassControl>
               ))}
             </View>
           </View>
@@ -930,19 +930,19 @@ function AppContent() {
         <Text style={s.text}>{home.pilot ? 'Simulate one reminder after' : 'Remind me once after'}</Text>
         <View style={s.row}>
           {[0, 12, 24, 48].map((n) => (
-            <Pressable
+            <GlassControl
               key={n}
               testID={`reminder.${n}`}
               accessibilityRole="radio"
               aria-checked={home.reminder === n}
               onPress={() => preferences(n, home.sleep)}
               disabled={busy}
-              style={[s.icon, {flex: 1, backgroundColor: home.reminder === n ? c.mint : c.line}]}
+              style={[s.icon, {flex: 1}]}
             >
-              <Text style={{fontWeight: '600', color: home.reminder === n ? c.bg : c.white}}>
+              <Text style={{fontWeight: '600', color: busy ? c.muted : home.reminder === n ? c.mint : c.white}}>
                 {n ? n + 'h' : 'Off'}
               </Text>
-            </Pressable>
+            </GlassControl>
           ))}
         </View>
         <Toggle

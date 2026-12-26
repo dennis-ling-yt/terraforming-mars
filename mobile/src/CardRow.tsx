@@ -94,7 +94,7 @@ export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
   else element.focus?.();
 }
 
-// Moves focus once a closing sheet has faded, since iOS would take it back before then.
+// Moves focus once a closing sheet has dismissed, since iOS would take it back before then.
 // The latest call wins: a pick made in a sheet can open the payment, which asks after the card does.
 let moving: ReturnType<typeof setTimeout> | undefined;
 export function moveFocus(move: () => void) {
@@ -296,7 +296,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   }
   const swipe = useSheetSwipe(close);
   return (
-    <Modal transparent visible animationType="fade" onShow={() => focusOn(header.current)} onRequestClose={() => close()}>
+    <Modal transparent visible onShow={() => focusOn(header.current)} onRequestClose={() => close()}>
       <View style={[s.scrim, {paddingTop}]} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[s.sheet, {paddingBottom}]}>
@@ -334,9 +334,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
             ) : !onPress || unavailable ? (
               <Button label="Done" soft onPress={close} />
             ) : selected ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Undo selection" onPress={choose}>
-                <Revision label="Undo selection" full />
-              </Pressable>
+              <Revision label="Undo selection" onPress={choose} />
             ) : (
               <Button label="Select card" icon="checkmark-circle-outline" onPress={choose} />
             )}

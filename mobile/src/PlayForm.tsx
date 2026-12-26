@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
+import {GlassControl} from './Glass';
 import {CardList} from './CardList';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
@@ -67,27 +68,29 @@ function Counter({
     <View style={s.row}>
       {item && <GameIcon name={item.icon} color={item.color} size={18} />}
       <Text style={[s.body, s.grow]}>{label}</Text>
-      <Pressable
+      <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
         accessibilityValue={{text: `${count} selected`}}
-        style={[s.counter, count <= min && s.locked]}
+        style={s.counter}
+        surface={c.line}
         disabled={count <= min}
         onPress={() => onChange(count - 1)}
       >
-        <Ionicons name="remove" color={c.white} size={20} />
-      </Pressable>
+        <Ionicons name="remove" color={count <= min ? c.muted : c.white} size={20} />
+      </GlassControl>
       <Text style={s.amount}>{count}</Text>
-      <Pressable
+      <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
         accessibilityValue={{text: `${count} selected`}}
-        style={[s.counter, count >= max && s.locked]}
+        style={s.counter}
+        surface={c.line}
         disabled={count >= max}
         onPress={() => onChange(count + 1)}
       >
-        <Ionicons name="add" color={c.white} size={20} />
-      </Pressable>
+        <Ionicons name="add" color={count >= max ? c.muted : c.white} size={20} />
+      </GlassControl>
     </View>
   );
 }
@@ -183,10 +186,8 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
           </Pressable>
-          {!hideBack && <Pressable accessibilityRole="button" accessibilityLabel={returnTo?.label ?? 'Back to projects'} testID="payment.change"
-            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}}>
-            <Revision label={returnTo?.label ?? 'Back to projects'} full />
-          </Pressable>}
+          {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
+            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}} />}
           {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
@@ -216,10 +217,9 @@ function optionLabel(option: Prompt, view: PlayerView) {
 
 export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
   return (
-    <Pressable accessibilityRole="button" testID="choice.change" style={s.choice} onPress={onChange}>
+    <Revision label={label} testID="choice.change" style={s.choice} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
-      <Revision label={label} />
-    </Pressable>
+    </Revision>
   );
 }
 
@@ -266,16 +266,14 @@ export default function PlayForm(props: Props) {
           return (
             <React.Fragment key={index}>
               {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
-              <Pressable
+              <GlassControl
                 accessibilityRole="button"
                 testID={`option.${index}`}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
                 accessibilityHint={lossPreview(option, view)}
                 onPress={() => onChange({...draft, index})}
-                style={({pressed}) => [
-                  s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end,
-                  pressed && s.pressed,
-                ]}
+                style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
+                surface={action === 'pass' ? c.passSurface : action === 'end' ? c.bg : c.panel}
               >
                 {symbol && (
                   <View accessible={false} style={[s.symbol, {backgroundColor: symbol.color + '1f'}]}>
@@ -291,7 +289,7 @@ export default function PlayForm(props: Props) {
                   {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={symbol?.color ?? c.mint} />
-              </Pressable>
+              </GlassControl>
             </React.Fragment>
           );
         });
@@ -323,19 +321,18 @@ export default function PlayForm(props: Props) {
               {[offer.paidLabel, 'Discard Prelude'].map((label, i) => {
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
-                  <Pressable key={label} accessibilityRole="radio" accessibilityState={{checked, disabled: !i && !!card.isDisabled}}
+                  <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
-                    onPress={() => onChange({cards: i ? [] : [card.name]})}
-                    style={[s.choice, checked && s.selected, !i && card.isDisabled && s.locked]}>
+                    onPress={() => onChange({cards: i ? [] : [card.name]})} style={s.choice}>
                     <View style={s.grow}>
-                      <Text style={s.name}>{label}</Text>
+                      <Text style={[s.name, !i && card.isDisabled && {color: c.muted}]}>{label}</Text>
                       {i === 0 && !!offer.outcome && <Text style={offer.discarded ? s.warning : type.small}>{offer.outcome}</Text>}
                       {i === 0 && !!offer.placement && <Text style={type.small}>{offer.placement}</Text>}
                       {i === 0 && !!offer.balance && <Text style={type.small}>{offer.balance}</Text>}
                       {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
                     </View>
                     <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
-                  </Pressable>
+                  </GlassControl>
                 );
               })}
             </>
@@ -384,12 +381,12 @@ export default function PlayForm(props: Props) {
         return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map((value) => (
           <React.Fragment key={value}>
           {value === view.color && <Text style={s.group}>Yourself</Text>}
-          <Pressable
+          <GlassControl
             key={value}
             accessibilityRole="radio"
             aria-checked={draft.value === value}
             onPress={() => onChange({value})}
-            style={[s.choice, draft.value === value && s.selected]}
+            style={s.choice}
           >
             <Text style={[s.name, s.grow]}>
               {prompt.type === 'player'
@@ -400,7 +397,7 @@ export default function PlayForm(props: Props) {
               Stock {view.thisPlayer[value as Unit]} → {view.thisPlayer[value as Unit] + delta}
             </Text>}
             {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}
-          </Pressable>
+          </GlassControl>
           </React.Fragment>
         ));
       }
@@ -475,21 +472,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: c.panel,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
     padding: 15,
     minHeight: 56,
   },
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
   symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius},
-  pass: {borderColor: c.passBorder, backgroundColor: c.passSurface},
-  end: {backgroundColor: c.bg, borderColor: c.endBorder},
+  pass: {borderColor: c.passBorder},
+  end: {borderColor: c.endBorder},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
-  selected: {backgroundColor: c.selected, borderColor: c.mint},
-  locked: {opacity: 0.5},
-  pressed: {opacity: 0.72},
   name: type.strong,
   warning: {fontSize: size.small, lineHeight: 20, color: c.warning},
   link: {fontSize: size.body, fontWeight: '600', color: c.mint},
@@ -497,7 +488,6 @@ const s = StyleSheet.create({
   counter: {
     width: layout.tap,
     height: layout.tap,
-    backgroundColor: c.line,
     borderRadius: layout.radius,
     alignItems: 'center',
     justifyContent: 'center',

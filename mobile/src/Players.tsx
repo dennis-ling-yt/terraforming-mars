@@ -3,6 +3,7 @@ import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
+import {GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
@@ -206,14 +207,14 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
   function option(key: Metric, resource?: keyof Units) {
     const selected = metric === key;
     return (
-      <Pressable key={key} testID={'compare.' + key} accessibilityRole="radio"
+      <GlassControl key={key} testID={'compare.' + key} accessibilityRole="radio"
         accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
-        aria-checked={selected} style={[s.grow, s.option, selected && s.chosen]}
+        aria-checked={selected} style={[s.grow, s.option]}
         onPress={() => {setMetric(key); setOpen(false);}}>
         {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
         <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
         {selected && <Ionicons name="checkmark" size={size.head} color={c.mint} />}
-      </Pressable>
+      </GlassControl>
     );
   }
 
@@ -233,7 +234,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
   return (
     <>
       <View style={s.row}>
-        <Pressable
+        <GlassControl
           testID="players.compare"
           accessibilityLabel={label}
           accessibilityRole="button"
@@ -243,11 +244,11 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
         >
           <Text style={[s.grow, s.mint]}>{label}</Text>
           <Ionicons color={c.mint} size={17} name={open ? 'chevron-up' : 'chevron-down'} />
-        </Pressable>
+        </GlassControl>
         {!!metric && (
-          <Pressable testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
+          <GlassControl testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
             <Text style={s.mint}>Turn order</Text>
-          </Pressable>
+          </GlassControl>
         )}
       </View>
       {open && (
@@ -352,14 +353,13 @@ const s = StyleSheet.create({
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
   value: {maxWidth: '42%', textAlign: 'right'},
-  menu: {backgroundColor: c.raised, borderRadius: layout.small, minHeight: layout.tap,
+  menu: {borderRadius: layout.small,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
   groups: {gap: layout.gutter},
   options: {flexDirection: 'row', gap: 6},
-  option: {minHeight: layout.tap, paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised, borderRadius: layout.small},
+  option: {paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
+    alignItems: 'center', justifyContent: 'center', borderRadius: layout.small},
   optionLabel: {...display, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
-  chosen: {backgroundColor: c.selected},
   expand: {minHeight: layout.tap, minWidth: layout.tap, justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},

@@ -115,9 +115,8 @@ export function StagedMove({plan, view, busy, clearance, notice, preview, recove
     <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}}
       contentContainerStyle={[s.body, {paddingBottom: clearance + footer + layout.gutter}]}>
       <View style={s.line}>
-        <Pressable accessibilityRole="button" testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy} style={s.back}>
-          <Revision label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
-        </Pressable>
+        <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
+          label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
         <Pressable accessibilityRole="button" testID="stage.cancel" onPress={cancel} disabled={busy} style={s.back}>
           <Text style={[type.strong, {color: c.revision}]}>Cancel move</Text>
         </Pressable>

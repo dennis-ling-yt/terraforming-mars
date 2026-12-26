@@ -1,8 +1,8 @@
 import React from 'react';
-import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {Image, View, Text, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
-import {Glass} from './Glass';
+import {GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 export {c};
@@ -20,16 +20,12 @@ export const styles = StyleSheet.create({
   muted: {fontSize: size.small, lineHeight: 21, color: c.muted},
   label: type.label,
   icon: {
-    minHeight: layout.tap,
-    minWidth: layout.tap,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: layout.radius,
-    backgroundColor: c.panel,
   },
   button: {
     minHeight: 51,
-    borderRadius: 22,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -110,18 +106,15 @@ export function Button({
 }) {
   const color = disabled ? c.muted : c.white;
   return (
-    <Pressable
+    <GlassControl
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityValue={feedback ? {text: feedback} : undefined}
-      accessibilityState={{disabled}}
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={({pressed}) => [
-        s.button,
-        {backgroundColor: disabled ? c.raised : soft ? c.line : c.primary, opacity: pressed ? 0.7 : 1},
-      ]}
+      style={s.button}
+      surface={soft ? c.line : c.primary}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
       <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback ? 0 : 1}}>
@@ -133,7 +126,7 @@ export function Button({
           <Text accessibilityLiveRegion="polite" style={[type.strong, {color, flexShrink: 1}]}>{feedback}</Text>
         </View>
       )}
-    </Pressable>
+    </GlassControl>
   );
 }
 export function Tool({
@@ -148,17 +141,15 @@ export function Tool({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <GlassControl
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => ({opacity: disabled ? 0.4 : pressed ? 0.6 : 1})}
+      style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}
     >
-      <Glass style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
-        <Ionicons size={21} name={icon} color={c.white} />
-      </Glass>
-    </Pressable>
+      <Ionicons size={21} name={icon} color={disabled ? c.muted : c.white} />
+    </GlassControl>
   );
 }
 export function Field({label, ...props}: TextInputProps & {label: string}) {
@@ -208,12 +199,14 @@ export function Toggle({
   );
 }
 
-export function Revision({label, full = false}: {label: string; full?: boolean}) {
+export function Revision({label, style, children, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
   return (
-    <View style={[s.row, {borderRadius: layout.radius, backgroundColor: c.revisionSurface, paddingVertical: 7,
-      minHeight: full ? layout.tap : 32, gap: 5, paddingHorizontal: 10, justifyContent: 'center', flexShrink: 1}]}>
-      <Ionicons name="arrow-undo-outline" size={17} color={c.revision} />
-      <Text style={{fontSize: size.small, fontWeight: '600', color: c.revision, flexShrink: 1}}>{label}</Text>
-    </View>
+    <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
+      style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,
+        justifyContent: 'center', flexShrink: 1}, style]}>
+      {children}
+      <Ionicons accessible={false} name="arrow-undo-outline" size={17} color={props.disabled ? c.muted : c.revision} />
+      <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
+    </GlassControl>
   );
 }
