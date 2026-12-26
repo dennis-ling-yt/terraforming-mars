@@ -114,6 +114,10 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 ## Card design system
 
+On Turn, tap the back arrow to revise the current step. When there are no earlier steps, the arrow returns to My games. Tap Games to leave mid-step and keep your choices for the same decision in this session.
+
+Tap a tab to open it. In the phone app, swipe left or right across the page or bottom bar to move one tab at a time. Swiping on the Hand and Board switch or the placement Map and List switch changes only that pair. With a screen reader on, use the tabs directly.
+
 The Cards tab keeps Hand and Board separate. Each remembers its search, filters, sort order and scroll position. Board groups the corporation and Preludes above played projects by default. Each visible group normally uses three columns, or two for groups of two or four cards. Narrow spaces and larger text can reduce the column count.
 
 When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. Tap the magnifier to read the rules without changing your choice. Locked cards still open for inspection. Confirm the move separately.
