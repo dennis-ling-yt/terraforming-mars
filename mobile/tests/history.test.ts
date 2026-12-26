@@ -539,6 +539,8 @@ test('a long generation menu stays below visible controls and clear of the tabs 
   const menu = id('history.menu');
   assert.ok(heading.contains(menu));
   assert.equal(Reflect.get(native(heading), 'accessibilityViewIsModal'), true);
+  assert.ok(get('[aria-label="Show city on Mars"]').closest('[aria-hidden="true"]'));
+  assert.ok(get('[aria-label="Research Outpost, 16 megacredits"]').closest('[aria-hidden="true"]'));
   assert.equal(native(menu).style.height, native(menu).style.maxHeight);
   await row(1432);
   assert.ok(anchor(), 'the expanded menu must not release the older row');

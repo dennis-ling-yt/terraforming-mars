@@ -72,19 +72,27 @@ function Log({id, token, generation, live, revision, foreground, visible, expire
   }, [id, token, generation, live, revision, current, foreground, expired, attempt]);
 
   const retry = log.error && (
-    <View style={s.panel}>
+    <LogPart style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
         setLog({...log, error: false});
         setAttempt(attempt + 1);
       }} />
-    </View>
+    </LogPart>
   );
-  if (!log.entries) return retry || <ActivityIndicator color={c.mint} />;
-  if (!log.entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
+  if (!log.entries) return retry || <LogPart><ActivityIndicator color={c.mint} /></LogPart>;
+  if (!log.entries.length) return retry || <LogPart><Text style={s.muted}>No activity yet.</Text></LogPart>;
   return <>{retry}<GlassVisible value={visible}>
     <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </GlassVisible></>;
+}
+
+// Keep the picker separate from tab visibility so a return does not rebuild the log.
+const Picking = React.createContext(false);
+
+function LogPart(props: React.ComponentProps<typeof View>) {
+  const hidden = React.useContext(Picking);
+  return <View {...props} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
@@ -121,10 +129,10 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
       let previousTime = clock;
       return <React.Fragment key={key}>
         {showDay && (
-          <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
+          <LogPart style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
             <Text accessibilityRole="header" style={s.head}>{day}</Text>
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
-          </View>
+          </LogPart>
         )}
         <View collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
           const {y, height} = event.nativeEvent.layout;
@@ -134,12 +142,12 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           flexDirection: stacked ? 'column' : 'row', gap: layout.small,
           alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
         }}>
-          <Text style={[type.small, !stacked && {
+          <LogPart style={!stacked && {
             minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
-          }]}>
-            {clock}
-          </Text>
-          <View style={{flex: stacked ? undefined : 1, gap: 2}}>
+          }}>
+            <Text style={type.small}>{clock}</Text>
+          </LogPart>
+          <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {line(root)}
             {results.map((result, index) => {
@@ -156,7 +164,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
                 </View>
               </View>;
             })}
-          </View>
+          </LogPart>
         </View>
       </React.Fragment>;
     })}
@@ -277,9 +285,11 @@ export default function Activity({view, direct, revision, foreground, visible, c
           ))}
         </ScrollView>}
       </View>
-      <Log {...props} key={current} visible={visible && !menu} generation={current}
-        live={current === generation} foreground={visible && foreground}
-        firstBottom={setFirst} revision={current === generation ? revision : undefined} />
+      <Picking value={menu}>
+        <Log {...props} key={current} visible={visible && !menu} generation={current}
+          live={current === generation} foreground={visible && foreground}
+          firstBottom={setFirst} revision={current === generation ? revision : undefined} />
+      </Picking>
     </ScrollView>
   );
 }
