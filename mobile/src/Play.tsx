@@ -848,11 +848,11 @@ export default function Play(props: Props) {
 }
 
 const s = StyleSheet.create({
-  screen: {flex: 1},
+  screen: {flex: 1, overflow: 'hidden'},
   grow: {flex: 1},
   hidden: {display: 'none'},
-  // A browser would still let the Tab key reach a transparent button.
-  offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0},
+  // Keep native scroll surfaces at full alpha so UIKit can composite their glass when revealed.
+  offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {transform: [{translateX: '100%'}]},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
   pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8, flexShrink: 1,
     borderBottomColor: c.line, borderBottomWidth: 1},

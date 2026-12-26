@@ -187,7 +187,9 @@ test('the premeasured Hand mounts native glass only when the controls become vis
   await allowGlass();
   const list = id('cards.scroll');
   for (let pass = 0; pass < 2; pass++) {
-    assert.ok(list.closest('[aria-hidden="true"]'));
+    const hidden = list.closest<HTMLElement>('[aria-hidden="true"]');
+    assert.ok(hidden);
+    assert.equal(native(hidden).style.opacity ?? 1, 1, 'the prepared scroll surface must not be composited with zero alpha');
     assert.ok(!list.querySelector('[data-glass]'));
     await tap('tab.2');
     assert.equal(id('cards.scroll'), list);
