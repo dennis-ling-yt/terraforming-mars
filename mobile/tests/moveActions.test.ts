@@ -73,6 +73,34 @@ function reachable(button: HTMLElement) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
+  for (const [kind, name, title] of [['Claim', 'Mayor', 'Claim a milestone'], ['Fund', 'Banker', 'Fund an award']] as const) {
+    test(`a double tap on Mars cannot confirm ${kind} ${name} at ${width} pt, scale ${fontScale}`, async t => {
+      Object.assign(screen, {width, height, fontScale});
+      const game = {...view.game, milestones: [{name: 'Mayor', scores: [{color: 'blue', score: 3, claimable: true}]}],
+        awards: [{name: 'Banker', scores: []}]};
+      const goal = {action: kind, cost: 8, description: name};
+      const {main, id, tap, action, press, moves} = await turn(t, {
+        type: 'or', title: 'Take your first action', buttonLabel: '', options: [
+          {type: 'or', title, buttonLabel: '', options: [{type: 'option', title: name, buttonLabel: kind, goal}]},
+        ],
+      }, {...view, game});
+      await tap('tab.1');
+      await tap('goal.' + name);
+      const review = reachable(id('goal.review.' + name));
+      const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 120}});
+      time += 500;
+      await act(() => Reflect.get(native(review), 'onPress')(touch()));
+      const label = kind + ' ' + name + ' · 8 M€';
+      action(label);
+      await press('turn.submit', 45);
+      assert.deepEqual(moves, []);
+      const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+      assert.equal(capture(touch()), true);
+      await press();
+      assert.deepEqual(moves, [{action: {type: 'or', index: 0, response: {type: 'or', index: 0, response: {type: 'option'}}}, label}]);
+    });
+  }
+
   test('visible draft lenses stay separate from submit at ' + width + ' pt, scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const pack = ['Birds', 'Mine', 'Designed Microorganisms', 'Windmills'].map(name => ({name}));

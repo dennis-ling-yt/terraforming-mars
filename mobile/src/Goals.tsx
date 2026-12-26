@@ -7,6 +7,7 @@ import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
+import {pressGuard, pressTime} from './turnDraft';
 
 type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
 
@@ -62,7 +63,10 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           ))}
           {onChoose && choice && (
             <Button label={(claim ? 'Review claim' : 'Review funding') + ' · ' + choice.cost + ' M€'}
-              testID={'goal.review.' + goal.name} onPress={() => onChoose(choice.draft)} />
+              testID={'goal.review.' + goal.name} onPress={event => {
+                pressGuard.record(pressTime(event), event.nativeEvent);
+                onChoose(choice.draft);
+              }} />
           )}
         </View>
       )}
