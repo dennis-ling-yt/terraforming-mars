@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
@@ -216,7 +216,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
         {keys.map(category => <ScoreRow key={category} points={points} category={category} />)}
       </View>}
       {comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
-        <Players view={view} select={next => {compare(false); select(next);}} />
+        {close => <Players view={view} select={(next, event) => close(event, () => select(next))} />}
       </FilterSheet>}
     </View>
   );
@@ -251,7 +251,8 @@ function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
   return metric === 'vp' ? visiblePoints(view, player)?.total : player[metric];
 }
 
-export function Players({view, select}: {view: PlayerView; select?: SelectPlayer}) {
+type SelectRow = (player: PublicPlayer, event: GestureResponderEvent) => void;
+export function Players({view, select}: {view: PlayerView; select?: SelectRow}) {
   const [selected, setMetric] = useState<Metric>();
   const showVP = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
   const metric = selected === 'vp' && !showVP ? undefined : selected;
@@ -327,7 +328,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
 type Row = {player: PublicPlayer; rank?: number; shared?: boolean};
 
 function PlayerRows({view, rows, metric, select}: {
-  view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectPlayer;
+  view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
 }) {
   return (
     <>
@@ -342,7 +343,7 @@ function PlayerRows({view, rows, metric, select}: {
           <GlassControl key={player.color} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
-            disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={() => select?.(player)}>
+            disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={event => select?.(player, event)}>
             <SeatMark color={player.color} />
             <Text style={[s.grow, s.strong]}>{place}{title}</Text>
             {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}

@@ -160,18 +160,28 @@ test('reader picks and undo run once and the tap beneath cannot submit', async t
   assert.doesNotMatch(text(get('aside')), /Select card|Undo selection/);
 });
 
-test('a second touch in the same spot cannot press an exposed card', async t => {
-  const {main, id, tap, get} = await draw(t, play(game()));
-  await tap('details.Fish');
-  const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
-  time += 500;
-  await act(() => Reflect.get(native(get('[aria-label="Close details"]')), 'onPress')(event(310, time)));
-  assert.ok(!get('aside') && id('select.Birds'));
-  const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
-  assert.equal(capture(event(306, time + 35)), true);
-  assert.equal(capture(event(120, time + 70)), false);
-  assert.equal(capture(event(310, time + 420)), false);
-});
+for (const [entry, target] of [
+  ['details.Fish', '[aria-label="Close details"]'],
+  ['filters.sort', '[data-id="filters.order.name"]'],
+  ['filters.tags', '[data-id="filters.apply"]'],
+  ['filters.actions', '[data-id="filters.action.actions"]'],
+  ['board.compare', '[data-id="player.red"]'],
+]) {
+  test('a second touch on ' + entry + ' cannot press the exposed control', async t => {
+    const {main, id, tap, get} = await draw(t, play(game()));
+    if (entry !== 'details.Fish') await tap('tab.2');
+    if (entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
+    await tap(entry);
+    const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
+    time += 500;
+    await act(() => Reflect.get(native(get('aside ' + target)), 'onPress')(event(310, time)));
+    assert.ok(!get('aside') && id('select.Birds'));
+    const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+    assert.equal(capture(event(306, time + 35)), true);
+    assert.equal(capture(event(120, time + 70)), false);
+    assert.equal(capture(event(310, time + 420)), false);
+  });
+}
 
 for (const closing of [false, true]) {
   test('filtered Hand returns focus after losing the card ' + (closing ? 'during dismissal' : 'while reading'), async t => {

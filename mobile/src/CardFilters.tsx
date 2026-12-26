@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {Glass, GlassControl} from './Glass';
-import {FilterSheet} from './FilterSheet';
+import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, size, tags, type} from './design';
@@ -125,10 +125,10 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
         size={20} color={disabled ? c.muted : c.revision} />
     </GlassControl>;
   }
-  function choice(id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
+  function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
     return <GlassControl key={id} testID={'filters.' + id} accessibilityRole="radio" disabled={disabled}
       accessibilityState={{checked: selected, disabled}} style={s.choice}
-      onPress={() => {close(); onPress();}}>
+      onPress={event => dismiss(event, onPress)}>
       <Text style={[type.strong, s.grow, disabled && {color: c.muted}]}>{text}</Text>
       {count !== undefined && <Text style={type.body}>{count}</Text>}
       {selected && <Ionicons name="checkmark" size={18} color={c.revision} />}
@@ -219,13 +219,13 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
           <Text style={s.text}>{paused ? 'Remove ' + ready : includeBlocked ? 'Include blocked cards' : 'Show all cards'}</Text>
         </GlassControl>
       </View>}
-      {panel === 'tags' && <FilterSheet title="Filter by printed tag" onClose={close} footer={
+      {panel === 'tags' && <FilterSheet title="Filter by printed tag" onClose={close} footer={dismiss =>
         <View style={s.row}>
           <GlassControl accessibilityRole="button" style={s.tool} onPress={() => setPending([])}>
             <Text style={s.text}>Clear tags</Text>
           </GlassControl>
           <GlassControl accessibilityRole="button" testID="filters.apply" surface={c.primary} style={[s.tool, s.grow]}
-            onPress={() => {change({...filters, tags: pending}); close();}}>
+            onPress={event => dismiss(event, () => change({...filters, tags: pending}))}>
             <Text style={type.strong}>Show {preview} {preview === 1 ? 'card' : 'cards'}</Text>
           </GlassControl>
         </View>}>
@@ -247,15 +247,17 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
         </View>
       </FilterSheet>}
       {panel === 'sort' && <FilterSheet title={'Sort ' + title} onClose={close}>
-        {(['type', 'original', 'ready', 'cost', 'name'] as const).map(key =>
+        {dismiss => (['type', 'original', 'ready', 'cost', 'name'] as const).map(key =>
           (board && (key === 'type' || key === 'cost')) || (!eligible && key === 'ready') ? null :
-            choice('order.' + key, ordering[key], order === key, () => change({...filters, order: key})))}
+            choice(dismiss, 'order.' + key, ordering[key], order === key, () => change({...filters, order: key})))}
       </FilterSheet>}
       {panel === 'actions' && <FilterSheet title="Filter board actions" onClose={close}>
-        <Text style={type.small}>Includes corporations and Preludes.</Text>
-        {(Object.keys(groups) as CardGroup[]).map(key =>
-          choice('action.' + key, key === 'ready' && !eligible ? 'Ready · Check on your turn' : groups[key], group === key,
-            () => change({...filters, group: key}), key === 'ready' && !eligible ? undefined : byGroup(key), key === 'ready' && !eligible))}
+        {dismiss => <>
+          <Text style={type.small}>Includes corporations and Preludes.</Text>
+          {(Object.keys(groups) as CardGroup[]).map(key =>
+            choice(dismiss, 'action.' + key, key === 'ready' && !eligible ? 'Ready · Check on your turn' : groups[key], group === key,
+              () => change({...filters, group: key}), key === 'ready' && !eligible ? undefined : byGroup(key), key === 'ready' && !eligible))}
+        </>}
       </FilterSheet>}
     </View>
   );

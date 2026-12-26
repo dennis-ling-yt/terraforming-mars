@@ -13,7 +13,8 @@ export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
 }
 
 const Nested = React.createContext<React.RefObject<boolean> | undefined>(undefined);
-type Close = (event?: GestureResponderEvent, action?: () => void) => void;
+export type Close = (event?: GestureResponderEvent, action?: () => void) => void;
+type Content = React.ReactNode | ((close: Close) => React.ReactNode);
 type SheetProps = {
   label: string;
   heading: React.RefObject<React.ComponentRef<typeof View> | null>;
@@ -21,7 +22,7 @@ type SheetProps = {
   closeID?: string;
   topGap?: number;
   header?: React.ReactNode;
-  children: React.ReactNode;
+  children: Content;
   footer?: (close: Close) => React.ReactNode;
 };
 
@@ -70,7 +71,7 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
             <Tool testID={closeID} label={'Close ' + label} icon="close" onPress={close} />
           </View>
           <Nested value={nested}>
-            {children}
+            {typeof children === 'function' ? children(close) : children}
             {footer?.(close)}
           </Nested>
         </Glass>
@@ -79,19 +80,18 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
   );
 }
 
-type Props = {title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode};
+type Props = {title: string; onClose: () => void; children: Content; footer?: SheetProps['footer']};
 
 export function FilterSheet({title, onClose, children, footer}: Props) {
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   return (
-    <BottomSheet label={title} closeID="filters.close" heading={heading} onClose={onClose}>
-      <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <BottomSheet label={title} closeID="filters.close" heading={heading} onClose={onClose} footer={footer}>
+      {close => <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <View ref={heading} accessible accessibilityRole="header">
           <Text style={type.heading}>{title}</Text>
         </View>
-        {children}
-      </ScrollView>
-      {footer}
+        {typeof children === 'function' ? children(close) : children}
+      </ScrollView>}
     </BottomSheet>
   );
 }
