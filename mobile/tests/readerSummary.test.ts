@@ -4,7 +4,7 @@ import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {Card, PlayerView, Prompt} from '../src/game.ts';
 import {emptyPayment} from '../src/game.ts';
-import {projectAdvice} from '../src/cardAdvice.ts';
+import {openingConditions, projectAdvice} from '../src/cardAdvice.ts';
 import {c} from '../src/design.ts';
 
 const {CardDetails, CardRow, ProjectAdvice} = await import('../src/CardRow.tsx');
@@ -90,6 +90,34 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.deepEqual(moves, []);
   });
 }
+
+test('opening Fish reports the absent target only with a matching loss and known eligibility', () => {
+  const targets = {unit: 'plants', count: 1, eligible: 0, onlySelf: false} as const;
+  const requirements = [{kind: 'temperature', current: -30, target: 2, max: false, satisfied: false}];
+  const card: Card = {name: 'Fish', facts: {opening: true, requirements, targets}};
+  assert.deepEqual(openingConditions(card).map(hint => hint.text), ['−30°', 'No target']);
+  for (const other of [undefined, {...targets, count: 2}, {...targets, eligible: 1}]) {
+    assert.deepEqual(openingConditions({...card, facts: {...card.facts, targets: other}}).map(hint => hint.text), ['−30°']);
+  }
+  assert.deepEqual(openingConditions({name: card.name, facts: {targets}}), []);
+});
+
+test('opening deficits retain the deal context, current values and their separate symbols', async t => {
+  const card: Card = {name: central.name, facts: {opening: true, requirements: [{...science, current: 0}], losses: [energy]}};
+  const {id, text, get, render} = await draw(t, null);
+  for (const fresh of [true, false]) {
+    await render(h(ProjectAdvice, {value: fresh ? new Map() : undefined},
+      h(CardDetails, {card, openingPrice: 3, conditions: fresh ? openingConditions(card) : undefined, onPress() {}, onClose() {}})));
+    assert.ok(get('aside [aria-label="Select card"]'));
+    const needs = id('reader.needed');
+    assert.equal(!!needs, fresh);
+    if (!fresh) continue;
+    assert.match(text(id('reader.summary')), /Opening purchase · 3 M€.*Before your opening choices.*Still needed/);
+    assert.match(text(needs), /0 \/ 3 science tags.*0 \/ 1 energy production/);
+    assert.ok(needs.querySelector('[data-art="tag-science"]'));
+    assert.ok(needs.querySelector('[data-art="energy"]'));
+  }
+});
 
 test('the printed rule stays available while current tracks are announced once and deficits are grouped', async t => {
   const {render, id, get, tap, text} = await draw(t, null);

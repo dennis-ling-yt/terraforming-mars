@@ -217,7 +217,7 @@ function requirement(req: Condition): CardHint | undefined {
   }
 }
 
-function deficiencies(facts?: CardFacts, check?: PlayCheck) {
+function deficiencies({facts, name}: Card, check?: PlayCheck) {
   const result: CardHint[] = [];
   for (const req of facts?.requirements ?? check?.requirements ?? []) {
     const verified = check?.requirements.find(r => r.kind === req.kind);
@@ -236,20 +236,20 @@ function deficiencies(facts?: CardFacts, check?: PlayCheck) {
         !Number.isSafeInteger(count) || count <= 0 || current < floor || current - count >= floor) continue;
     result.push(resourceHint(unit, current, count, !loss.stock));
   }
+  const target = facts?.targets;
+  if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(name, target)) {
+    result.push({text: 'No target', icons: [], detail: missingProduction(target)});
+  }
   return result;
 }
 
 // Opening choices can show current requirements without claiming a card can be played.
 export function openingConditions(card: Card) {
-  return card.facts?.opening ? deficiencies(card.facts) : [];
+  return card.facts?.opening ? deficiencies(card) : [];
 }
 
 function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check: PlayCheck) {
-  const result = deficiencies(hand.facts, check);
-  const target = hand.facts?.targets;
-  if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(hand.name, target)) {
-    result.push({text: 'No target', icons: [], detail: missingProduction(target)});
-  }
+  const result = deficiencies(hand, check);
   if (check.reserveMissing) {
     const before = result.length;
     for (const unit of Object.keys(resources) as Unit[]) {

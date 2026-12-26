@@ -3,7 +3,7 @@ import {Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
-import {visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
+import {openingConditions, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
 import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -272,13 +272,22 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const blocked = advice?.playable === false;
   const reasons: CardHint[] = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
   const remaining = [];
+  const requirements = props.conditions ?? openingConditions(card);
   for (const note of notes) {
     if (note.condition && note.tone === 'positive' && result?.kind === 'warning') continue;
-    if (!advice && !props.played && !card.facts?.owner && note.tone === 'warning' && note.track) {
-      reasons.push({...note, icons: [note.track]});
-    } else {
-      remaining.push(note);
+    if (!advice && !props.played && !card.facts?.owner && note.tone === 'warning') {
+      const loss = note.loss;
+      const hint = requirements.find(h => note.condition ? h.condition === note.condition :
+        loss && !h.condition && h.icons[0] === loss.unit && h.production === !loss.stock);
+      const icons = hint?.icons ?? (note.track && [note.track]);
+      if (icons) {
+        const detail = loss && !loss.stock && loss.unit !== 'megacredits'
+          ? loss.current + ' / ' + loss.count + ' ' + (loss.unit === 'plants' ? 'plant' : loss.unit) + ' production' : note.detail;
+        reasons.push({...note, detail, icons, production: hint?.production ?? note.production});
+        continue;
+      }
     }
+    remaining.push(note);
   }
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
   const savings = card.savings?.filter(knownAdjustment);
@@ -322,6 +331,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {result && <View style={s.group} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Consequence result={result} />
       </View>}
+      {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
       {(blocked || !!reasons.length) && <View style={{flexDirection: 'column-reverse', gap: 5}}>
         {(!!reasons.length || !funds) && <View testID="reader.needed" style={[s.group, s.price]}>
           <Text style={type.strong}>{reasons.length ? 'Still needed' : 'Blocked'}</Text>
@@ -340,7 +350,6 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         </View>}
       </View>}
       {!!extra && <Text style={s.stock}>{extra}</Text>}
-      {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
       {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
       {remaining.map(({detail, tone}, i) => (
         <Text key={i} style={[type.body, (tone === 'positive' || tone === 'result') && {color: c.mint},

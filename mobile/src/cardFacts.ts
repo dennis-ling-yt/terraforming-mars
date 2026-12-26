@@ -3,7 +3,7 @@ import type {Card, CardFacts, CardResult} from './game.ts';
 type Condition = NonNullable<CardFacts['requirements']>[number];
 type Note = {
   text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result';
-  condition?: string; track?: string; production?: boolean; speech?: string;
+  condition?: string; loss?: NonNullable<CardFacts['losses']>[number]; track?: string; production?: boolean; speech?: string;
 };
 
 function resource(unit: string, n: number) {
@@ -70,7 +70,7 @@ export function cardNotes(card: Card): Note[] {
       : 'Lose ' + loss.count + ' ' + name + ' · Have ' + loss.current;
     const detail = loss.met && loss.stock && loss.current < loss.count
       ? text + ' · Covered by an effect' : text;
-    notes.push({text, detail, tone: loss.met ? 'neutral' : 'warning'});
+    notes.push({text, detail, loss, tone: loss.met ? 'neutral' : 'warning'});
   }
   const target = facts?.targets;
   if (target?.unit && Number.isSafeInteger(target.count) && Number.isSafeInteger(target.eligible)) {
