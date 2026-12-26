@@ -1,4 +1,4 @@
-import {cardNotes} from './cardFacts.ts';
+import {cardNotes, missingProduction} from './cardFacts.ts';
 import {isProjectPicker, projectOffer, turnOptions} from './cardGuide.ts';
 import {resources, tags} from './design.ts';
 import type {Card, CardFacts, CardResult, Game, PlayCheck, PlayerView, Units} from './game.ts';
@@ -129,7 +129,9 @@ function gain(hand: Card, choice: Card): Consequence | undefined {
     detail: 'No events played. This card pays 0 M€.', speech: 'No events have been played. You gain zero megacredits.'};
   const events = amount === 1 ? 'One event has been played.' : amount + ' events have been played.';
   const gain = 'You gain ' + amount + (amount === 1 ? ' megacredit.' : ' megacredits.');
-  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: events + ' ' + gain, payout: [events, gain]};
+  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: events + ' ' + gain, payout: [
+    amount + (amount === 1 ? ' event' : ' events') + ' played', 'Gain ' + amount + ' M€ now',
+  ]};
 }
 
 // Older offers can still carry a matching full-track safeguard without a count.
@@ -246,9 +248,7 @@ function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check:
   const result = deficiencies(hand.facts, check);
   const target = hand.facts?.targets;
   if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(hand.name, target)) {
-    const unit = target.unit === 'plants' ? 'plant' : target.unit;
-    result.push({text: 'No target', icons: [],
-      detail: 'No player can lose ' + target.count + (target.count === 1 ? ' step' : ' steps') + ' of ' + unit + ' production.'});
+    result.push({text: 'No target', icons: [], detail: missingProduction(target)});
   }
   if (check.reserveMissing) {
     const before = result.length;

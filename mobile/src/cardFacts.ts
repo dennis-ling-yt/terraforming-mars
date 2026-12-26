@@ -1,13 +1,20 @@
 import type {Card, CardFacts, CardResult} from './game.ts';
 
 type Condition = NonNullable<CardFacts['requirements']>[number];
-type Note = {text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result'};
+type Note = {
+  text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result';
+  condition?: string; track?: string; production?: boolean;
+};
 
 function resource(unit: string, n: number) {
   if (unit === 'megacredits') return 'M€';
   if (unit === 'plants' && n === 1) return 'plant';
   if (unit === 'resources' && n === 1) return 'resource';
   return unit;
+}
+
+export function missingProduction({unit, count}: NonNullable<CardFacts['targets']>) {
+  return 'No player can lose ' + count + (count === 1 ? ' step' : ' steps') + ' of ' + resource(unit, 1) + ' production.';
 }
 
 function progress(req: Condition, played: boolean): Note {
@@ -21,7 +28,8 @@ function progress(req: Condition, played: boolean): Note {
   const text = (played ? 'Now · ' : '') + count + (waived && !played ? ' · Waived' : '');
   const detail = waived && !played ? count + ' · Waived by Ecology Experts'
     : text + (wild ? ' · Includes ' + wild + ' wild' : '') + (played ? '' : satisfied ? ' · Met' : ' · Not met');
-  return {text, detail, tone: played ? 'neutral' : satisfied ? 'positive' : 'warning'};
+  const condition = suffix ? (max ? 'Max ' : 'Min ') + target + suffix + ' ' + kind : undefined;
+  return {text, detail, condition, track: suffix ? kind : undefined, tone: played || waived ? 'neutral' : satisfied ? 'positive' : 'warning'};
 }
 
 function effect(result: CardResult, card: Card): Note {
@@ -60,7 +68,10 @@ export function cardNotes(card: Card): Note[] {
     const label = target.count + ' ' + resource(target.unit, target.count) + ' prod.';
     const text = target.gainFirst ? 'Only you · Energy prod. 0 → 1 → 0' : !target.eligible ? 'No player can lose ' + label : target.onlySelf ? 'Only you can lose ' + label
       : target.eligible + (target.eligible === 1 ? ' player can lose ' : ' players can lose ') + label;
-    notes.push({text, detail: text, tone: !target.eligible || target.onlySelf ? 'warning' : 'neutral'});
+    const missing = target.eligible === 0 && !target.gainFirst && !target.onlySelf && target.count > 0;
+    const detail = missing ? missingProduction(target) : text;
+    notes.push({text, detail, track: missing ? target.unit : undefined, production: missing,
+      tone: !target.eligible || target.onlySelf ? 'warning' : 'neutral'});
   }
   if (facts?.lowest) {
     const text = 'Lowest prod. · ' + (facts.lowest.length === 6 ? 'All tied' : facts.lowest.map(k => resource(k, 2)).join(', '));

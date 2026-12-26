@@ -78,12 +78,12 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
-  const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
+  const extra = production && production + ' production';
   const stale = !React.useContext(ProjectAdvice);
   const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
   const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
-    name, extra, kind,
+    name, owner, extra, kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : quote !== undefined ? priceLabel + ' ' : 'Printed price ') +
       credits(price),
     reduced && 'Reduced from ' + credits(printed),
@@ -94,9 +94,9 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     ...info.tags,
     effect,
     !effect?.includes('VP') && pointsLabel(info.face?.vp),
-    condition,
+    !notes.some(note => note.condition === condition) && condition,
     card.facts?.owner && 'Current board · ' + card.facts.owner,
-    ...notes.map(note => note.detail),
+    ...notes.map(note => note.condition ? note.track + ' ' + note.detail : note.detail),
     quantity,
   ].filter(Boolean).join(', ');
   return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,
@@ -269,7 +269,16 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const pin = overflow && space - summaryHeight >= 150 * fontScale;
   const result = advice?.consequence;
   const blocked = advice?.playable === false;
-  const reasons = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
+  const reasons: CardHint[] = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
+  const remaining = [];
+  for (const note of notes) {
+    if (note.condition && note.tone === 'positive' && result?.kind === 'warning') continue;
+    if (!advice && !props.played && !card.facts?.owner && note.tone === 'warning' && note.track) {
+      reasons.push({...note, icons: [note.track]});
+    } else {
+      remaining.push(note);
+    }
+  }
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
   const savings = card.savings?.filter(knownAdjustment);
   const rebates = quote !== undefined && !props.played && !props.reference ? card.rebates?.filter(knownAdjustment) : undefined;
@@ -280,7 +289,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {quote !== undefined && <View style={{flexDirection: 'column-reverse', gap: layout.gap}}>
         {reduced && printed !== undefined && <View testID="reader.prices" style={s.price}>
           {savings?.length ? <>
-            <Text style={type.small} accessibilityLabel={'Printed price ' + credits(printed)}>Printed {printed} M€</Text>
+            <Text style={type.small} accessibilityLabel={'Printed price ' + credits(printed)}>Printed {printed}</Text>
             <View style={s.terms}>
               {savings.map(({name, amount}) => (
                 <Text key={name} style={[type.small, {color:c.body}]}
@@ -312,7 +321,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {result && <View style={s.group} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Consequence result={result} />
       </View>}
-      {blocked && <View style={{flexDirection: 'column-reverse', gap: 5}}>
+      {(blocked || !!reasons.length) && <View style={{flexDirection: 'column-reverse', gap: 5}}>
         {(!!reasons.length || !funds) && <View testID="reader.needed" style={[s.group, s.price]}>
           <Text style={type.strong}>{reasons.length ? 'Still needed' : 'Blocked'}</Text>
           <View style={s.terms}>
@@ -332,7 +341,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {!!extra && <Text style={s.stock}>{extra}</Text>}
       {card.facts?.opening && <Text style={type.small}>Before your opening choices take effect</Text>}
       {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
-      {notes.map(({detail, tone}, i) => (
+      {remaining.map(({detail, tone}, i) => (
         <Text key={i} style={[type.body, (tone === 'positive' || tone === 'result') && {color: c.mint},
           tone === 'warning' && {color: c.blocked}]}>{detail}</Text>
       ))}

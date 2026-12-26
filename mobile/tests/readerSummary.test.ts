@@ -7,7 +7,7 @@ import {emptyPayment} from '../src/game.ts';
 import {projectAdvice} from '../src/cardAdvice.ts';
 import {c} from '../src/design.ts';
 
-const {CardDetails} = await import('../src/CardRow.tsx');
+const {CardDetails, CardRow, ProjectAdvice} = await import('../src/CardRow.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const spoken = (element: Element) => element.getAttribute('aria-label')!;
 const science = {kind: 'science tag', current: 1, target: 3, satisfied: false, max: false};
@@ -62,7 +62,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const prices = id('reader.prices');
     assert.equal(native(prices).style.flexDirection, 'row');
     assert.equal(native(prices).style.flexWrap, 'wrap');
-    assert.equal(text(prices), 'Printed 21 M€Earth Catapult −2Research Outpost −1');
+    assert.equal(text(prices), 'Printed 21Earth Catapult −2Research Outpost −1');
     assert.match(text(id('reader.summary')), /Play price18 M€/);
     const terms = prices.lastElementChild!;
     assert.equal(native(terms).style.flexWrap, 'wrap');
@@ -90,6 +90,61 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.deepEqual(moves, []);
   });
 }
+
+test('the printed rule stays available while current tracks are announced once and deficits are grouped', async t => {
+  const {render, id, get, tap, text} = await draw(t, null);
+  for (const [name, current, target, max] of [
+    ['Birds', 0, 13, false], ['Windmills', 0, 7, false], ['Designed Microorganisms', -14, -14, true],
+  ] as const) {
+    const kind = max ? 'temperature' : 'oxygen';
+    const card: Card = {name, facts: {
+      requirements: [{kind, current, target, satisfied: max, max}],
+      targets: name === 'Birds' ? {unit: 'plants', count: 2, eligible: 0, onlySelf: false} : undefined,
+    }};
+    for (const fresh of [true, false, true]) {
+      const selected = name === 'Birds';
+      await render(h(ProjectAdvice, {value: fresh ? new Map() : undefined},
+        h(CardRow, {card, selected, onPress() {}})));
+      const pick = id('select.' + name);
+      const label = spoken(pick);
+      assert.equal(Reflect.get(native(pick), 'accessibilityState').checked, selected);
+      assert.equal(pick.dataset.role, 'checkbox');
+      assert.equal(id('details.' + name).dataset.role, 'button');
+      assert.equal(label.match(max ? /max(?:imum)? /ig : /min(?:imum)? /ig)?.length, 1, label);
+      assert.ok(label.toLowerCase().includes(kind));
+      assert.equal(/\bmet\b/i.test(label), fresh);
+      assert.doesNotMatch(label, /prod\./);
+      await tap('details.' + name);
+      assert.equal(!!id('reader.needed'), fresh && !max);
+      if (fresh && selected) {
+        const needs = id('reader.needed');
+        assert.match(text(needs), /Still needed.*0%.*13%.*No player can lose 2 steps of plant production/);
+        assert.ok(needs.querySelector('[data-art="oxygen"]'));
+        assert.ok(needs.querySelector('[data-art="plants"]'));
+        assert.ok(get('aside [aria-label="Undo selection"]'));
+      }
+      await tap(get('aside [aria-label="Close details"]'));
+    }
+  }
+});
+
+test('a self-loss warning keeps the met temperature in the label without an extra row', async t => {
+  const requirements = [{kind: 'temperature', current: 6, target: 2, max: false, satisfied: true}];
+  const card: Card = {name: 'Fish', calculatedCost: 9, playCheck: {playable: true, requirements},
+    facts: {requirements, targets: {unit: 'plants', count: 1, onlySelf: true, eligible: 1}}};
+  const {id, get, text} = await draw(t, h(CardDetails, {card, advice: projectAdvice(offer(card), card, true), onClose() {}}));
+  assert.match(text(id('reader.summary')), /Only you can lose plant production/);
+  assert.doesNotMatch(text(id('reader.summary')), /Met/);
+  assert.match(spoken(get('[data-role="header"]')), /6.*2.*[Mm]et/);
+});
+
+test('an owned card prints the owner once and keeps its bonus production in the summary', async t => {
+  const card: Card = {name: 'Birds', bonusResource: ['steel']};
+  const {get, id, text} = await draw(t, h(CardDetails, {card, owner: 'Owned by Luna', onClose() {}}));
+  assert.equal(text(get('aside')).split('Owned by Luna').length, 2);
+  assert.match(text(id('reader.summary')), /Steel production/);
+  assert.match(spoken(get('[data-role="header"]')), /Owned by Luna/);
+});
 
 test('known zeroes give exact counts and a separate cash gap, missing facts stay unknown', async t => {
   const requirements = [{...science, current: 0}];
@@ -144,10 +199,10 @@ for (const count of [0, 1, 3]) {
     assert.equal(text(id('card.hint')), 'Gain ' + count);
     await tap('details.Media Archives');
     function check() {
-      assert.equal(text(id('reader.prices')), 'Printed 8 M€Teractor −3');
+      assert.equal(text(id('reader.prices')), 'Printed 8Teractor −3');
       assert.match(text(id('reader.summary')), /Play price5 M€/);
       assert.equal(!!get('aside [data-icon="warning"]'), count === 0);
-      assert.ok(text(get('aside')).includes(count ? 'You gain ' + count + ' megacredit' : 'This card pays 0 M€'));
+      assert.ok(text(get('aside')).includes(count ? count + (count === 1 ? ' event' : ' events') + ' played Gain ' + count + ' M€ now' : 'This card pays 0 M€'));
       assert.match(spoken(get('aside [data-role="header"]')), count ? /Playable.*You gain/ : /Warning.*zero megacredits/);
     }
     check();
@@ -199,7 +254,7 @@ for (const name of ['Media Archives', 'Giant Ice Asteroid']) {
     });
     assert.ok(id('stage.confirm'));
     await tap(get('[data-id="stage.screen"] [data-id="details.' + name + '"]'));
-    const detail = media ? /You gain 3 megacredits/ : /Place 1 ocean and raise temperature 1 step/;
+    const detail = media ? /Gain 3 M€ now/ : /Place 1 ocean and raise temperature 1 step/;
     assert.match(text(get('aside')), detail);
     assert.match(text(get('aside')), /too few cards/);
     assert.ok(get('aside [aria-label="Done"]') && !id('card.start'));
