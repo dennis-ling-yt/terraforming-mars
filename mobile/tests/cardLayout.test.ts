@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act, createElement as h} from 'react';
+import {act, createElement as h, Profiler} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
@@ -67,6 +67,63 @@ function waiting(list: HTMLElement) {
 }
 
 for (const width of [375, 440]) {
+  test('every enabled restored Draft commit exposes its marked pack at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Designed Microorganisms'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const {main, render, id, tap} = await draw(t, null);
+    const frames: string[][] = [];
+    const moves: unknown[] = [];
+    let tried = false;
+    const onRender = () => {
+      const submit = id('turn.submit');
+      if (!submit || submit.closest('[aria-hidden="true"]')) return;
+      if (!tried && id('select.Birds')?.closest('[hidden]')) {
+        tried = true;
+        Reflect.get(native(submit), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});
+      }
+      if (Reflect.get(native(submit), 'disabled')) return;
+      frames.push(pack.map(name => {
+        const card = id('select.' + name);
+        if (!card || card.closest('[hidden]') || card.closest('[aria-hidden="true"]')) return 'hidden';
+        return props(card).accessibilityState.checked ? 'picked' : 'visible';
+      }));
+    };
+    const page = play(view, action => moves.push(action));
+    const mount = () => render(h(Profiler, {id: 'draft', onRender},
+      h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Birds']}}})));
+    const blocked = (control: string) => {
+      const layer = id(control).closest<HTMLElement>('[aria-hidden="true"]');
+      assert.ok(layer && layer.hidden);
+      assert.equal(props(layer).pointerEvents, 'none');
+    };
+    await mount();
+    const {list, cells, layout, art} = grid(id('cards.picker'));
+    waiting(list);
+    await act(() => cells.forEach((_, i) => layout(i, 140)));
+    waiting(list);
+    assert.ok(tried);
+    assert.deepEqual(moves, []);
+    assert.deepEqual(frames, []);
+    await act(() => art.forEach(image => props(image).onLoadEnd?.()));
+    assert.ok(frames.length && main.contains(list));
+    blocked('cards.scroll');
+    await tap('tab.2');
+    blocked('turn.submit');
+    await tap('tab.0');
+    assert.ok(!id('turn.submit').closest('[hidden]'));
+    screen.fontScale = 1.5;
+    await mount();
+    await act(() => cells.forEach((_, i) => layout(i, 190)));
+    await act(() => measure(list, width - 56, 420));
+    await act(() => cells.forEach((_, i) => layout(i, 210)));
+    assert.ok(!list.hidden);
+    assert.deepEqual(moves, []);
+    for (const frame of frames) assert.deepEqual(frame, ['picked', 'visible', 'visible', 'visible']);
+  });
+
   test('the private Hand can finish layout before first display and scrolls its controls at ' + width, async t => {
     screen.width = width;
     const {id, get, tap} = await draw(t, play());

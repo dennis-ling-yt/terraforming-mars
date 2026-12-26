@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 import {attemptedMove, moveUpdate} from '../src/lobby.ts';
 import {decisionKey} from '../src/turnDraft.ts';
@@ -101,6 +102,7 @@ for (const [width, height, fontScale, changed] of [
   [375, 667, 1.6, destination], [440, 956, 1.6, repack],
 ] as const) {
   test('a mounted draft survives equivalent refreshes at ' + width + ' pt, scale ' + fontScale, async t => {
+    await bundledArt(t);
     Object.assign(screen, {width, height, fontScale});
     const {id, tap, render} = await draw(t, play(view));
     const selected = (checked: boolean) => {

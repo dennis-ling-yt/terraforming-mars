@@ -425,7 +425,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
       scroller.current?.scrollTo({y, animated: false});
     });
   };
-  const {height, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const choice = activeChoice({view, prompt, draft, onChange: setDraft});
   const project = choice.prompt.type === 'projectCard' ? selectedProject(choice.prompt, choice.draft) : undefined;
   const paying = !!project || choice.prompt.type === 'payment';
@@ -469,7 +469,13 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
   const drafting = !!draftPrompt(view);
+  // The restored pick is valid before its first layout, including after a type size change.
   const [preparing, setPreparing] = useState(false);
+  const display = width + ':' + fontScale;
+  const [measured, setMeasured] = useState<string>();
+  React.useLayoutEffect(() => {
+    if (drafting) setMeasured(display);
+  }, [drafting, display]);
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
@@ -555,7 +561,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      <MoveActions busy={busy} paused={paused || preparing} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions busy={busy} paused={paused || drafting && (measured !== display || preparing)} clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});
