@@ -874,7 +874,7 @@ export default function Play(props: Props) {
     if (!swipes) return;
     swipes.page = typing || replace ? undefined : {index: tab, count: tabs.length, select: setTab};
   });
-  React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rival, typing, replacement, turn, !!props.confirmMove]);
+  React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rival, typing, replacement, tab === 0 && turn, !!props.confirmMove]);
   const chooseCard = props.busy || !current ? undefined : (route: Route) => {
     if (route.conflict) return setReplace(route);
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
