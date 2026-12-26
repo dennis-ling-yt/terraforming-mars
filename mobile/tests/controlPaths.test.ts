@@ -271,19 +271,28 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
   });
 }
 
-test('History keeps its disclosure, card and tile links separate', async t => {
+test('History exposes separate glass links for an action and its result without a disclosure', async t => {
   const tile = {id: '36', event: 'city'};
+  const locations: unknown[] = [];
   t.mock.method(globalThis, 'fetch', async () => Response.json([
-    {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, tile}}, entry,
+    {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, role: 'result', tile}},
+    {...entry, history: {...entry.history, role: 'action'}},
   ]));
   const {get, tap} = await draw(t, h(Activity, {
     id: 'one', token: 'local', generation: 1, spaces: view.game.spaces, names: {blue: 'sol'},
-    foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate() {},
+    foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate: target => locations.push(target),
   }));
-  const group = get('[aria-label="sol · Action"]');
-  surface(group, get('[aria-label="Mine"]'), get('[aria-label="Show city on Mars"]'));
-  await tap(group);
-  assert.ok(state(group).expanded);
+  const card = get('[aria-label="Mine"]');
+  const city = get('[aria-label="Show city on Mars"]');
+  surface(card, city);
+  assert.ok(!get('[aria-label="sol · Action"]'));
+  await tap(card);
+  assert.ok(get('aside'));
+  assert.deepEqual(locations, []);
+  await tap(get('[aria-label="Close details"]'));
+  await tap(city);
+  assert.deepEqual(locations, [tile]);
+  assert.ok(!get('aside'));
 });
 
 test('payment info and the staged action retain separate glass targets', async t => {

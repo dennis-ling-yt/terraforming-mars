@@ -1,5 +1,5 @@
 import React, {useLayoutEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
@@ -7,7 +7,7 @@ import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl} from './Glass.tsx';
 import {layout, type} from './design';
-import {groups, shortLine} from './activityGroups';
+import {groups} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
@@ -76,8 +76,7 @@ function Log({id, token, generation, revision, foreground, expired, ...targets}:
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
 function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEntry[]} & Targets) {
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const turns = groups(entries);
+  const rows = groups(entries);
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
@@ -88,7 +87,7 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
     if (!entry.parts && !space) return plain;
     return <React.Suspense fallback={space ? null : plain}>
-      <ActivityLine entry={entry} visible={visible}
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible={visible}
         placement={space?.tileType !== undefined && target ? {
           tile: space.tileType, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
           open: () => locate(target),
@@ -96,43 +95,45 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
     </React.Suspense>;
   }
   return <>
-    {turns.map(({key, latest, actions}, i) => {
-      const day = localDate(latest.timestamp);
-      const fold = actions.length > 1 || actions[0].length > 1;
-      const open = fold && expanded.includes(key);
-      const actor = fold && latest.history?.actor ? names[latest.history.actor] : undefined;
-      const title = (actor ? actor + ' · ' : '') + (actions.length === 2 ? '2 actions' : 'Action');
-      const toggle = () => setExpanded(open ? expanded.filter(k => k !== key) : [...expanded, key]);
+    {rows.map(({key, root, results}, i) => {
+      const day = localDate(root.timestamp);
+      const clock = time.format(root.timestamp);
+      let previousDay = day;
+      let previousTime = clock;
       return <React.Fragment key={key}>
-        {(!i || day !== localDate(turns[i - 1].latest.timestamp)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
-        <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
-          {fold && <Pressable testID="history.expand" accessible={false} onPress={toggle} style={StyleSheet.absoluteFill} />}
-          <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
-            alignItems: !stacked && !fold && !latest.private ? 'center' : 'stretch'}}>
-            <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {minWidth: 52 * fontScale, maxWidth: 62 * fontScale}]}>
-              {time.format(latest.timestamp)}
-            </Text>
-            <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 2}}>
-              {fold ? <GlassControl accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
-                onPress={toggle} style={s.controlRow}>
-                <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
-              </GlassControl> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-              {actions.map((events, index) => (
-                <View key={index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
-                  marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
-                }]}>
-                  {open && <Text pointerEvents="none" style={type.label}>
-                    {actions.length > 1 ? 'Action ' + (index + 1) : 'In order'}
-                  </Text>}
-                  {events.map((event, j) => <View key={j} pointerEvents="box-none">
-                    {open && time.format(event.timestamp) !== time.format((events[j - 1] ?? latest).timestamp) &&
-                      <Text pointerEvents="none" style={type.small}>{time.format(event.timestamp)}</Text>}
-                    {line(open && j === 0 ? event : shortLine(event, actor))}
-                  </View>)}
+        {(!i || day !== localDate(rows[i - 1].root.timestamp)) && (
+          <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
+            <Text accessibilityRole="header" style={s.head}>{day}</Text>
+            {i === 0 && <Text style={type.small}>Newest actions first</Text>}
+          </View>
+        )}
+        <View collapsable={false} testID="history.entry" style={{
+          borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10,
+          flexDirection: stacked ? 'column' : 'row', gap: layout.small,
+          alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
+        }}>
+          <Text style={[type.small, !stacked && {
+            minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
+          }]}>
+            {clock}
+          </Text>
+          <View style={{flex: stacked ? undefined : 1, gap: 2}}>
+            {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+            {line(root)}
+            {results.map((result, index) => {
+              const date = localDate(result.timestamp);
+              const at = time.format(result.timestamp);
+              const changed = date !== previousDay || at !== previousTime;
+              previousDay = date;
+              previousTime = at;
+              return <View key={index} style={{gap: 2}}>
+                {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
+                <View style={[s.row, {gap: layout.small}]}>
+                  <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
+                  <View style={{flex: 1}}>{line(result)}</View>
                 </View>
-              ))}
-            </View>
+              </View>;
+            })}
           </View>
         </View>
       </React.Fragment>;
