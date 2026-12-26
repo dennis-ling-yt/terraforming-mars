@@ -690,7 +690,7 @@ export default function Play(props: Props) {
   const [pulling, setPulling] = useState<string>();
   const refresh: Refresh = list => Platform.OS === 'web' ? undefined : (
     <RefreshControl refreshing={pulling === list} accessibilityLabel={pulling === list ? 'Updating game' : undefined}
-      tintColor={c.hot} progressViewOffset={Platform.OS === 'ios' ? -18 : undefined} onRefresh={async () => {
+      tintColor={c.hot} progressViewOffset={Platform.OS === 'ios' ? -14 : undefined} onRefresh={async () => {
         if (props.busy || pulling) return;
         setPulling(list);
         try {

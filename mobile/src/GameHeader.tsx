@@ -113,7 +113,7 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
           </View>
           {!!retry && identity}
         </ScrollView>
-        {overflow && <View testID="game.overflow" accessible={false}>
+        {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
           <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
         </View>}
       </View>

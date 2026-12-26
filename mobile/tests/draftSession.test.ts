@@ -313,7 +313,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(!id('game.overflow'));
     server.hold = Promise.resolve(Response.json({}, {status: 503}));
     await pull('turn.scroll');
-    assert.ok(id('game.overflow'));
+    assert.equal(id('game.overflow').getAttribute('aria-hidden'), 'true', 'exclude the decorative arrow subtree');
     await act(() => {
       stats.forEach(key => measure(id('game.' + key), 28, 18));
       Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width + 100, 44);
@@ -335,6 +335,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await act(async () => { void control().onRefresh(); await settle(); });
     assert.ok(control().refreshing);
     assert.ok(control().progressViewOffset < 0, 'keep the fading indicator above the first line');
+    assert.ok(control().progressViewOffset > -15, 'keep the 30 pt spinner inside the scroll area');
     assert.equal(control().accessibilityLabel, 'Updating game');
     const action = native(id('turn.submit'));
     assert.equal(Reflect.get(action, 'accessibilityLabel'), 'Draft');
