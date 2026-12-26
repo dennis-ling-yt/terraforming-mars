@@ -113,7 +113,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 
   test('staged project payment opens at the top and returns to the same filtered offer at ' + profile, async t => {
     Object.assign(screen, {width, height, fontScale});
-    const {id, press, tap, moves, text} = await turn(t, {...pick, cards: [{name: 'Ecology Experts', stage: true}]},
+    const {id, get, press, tap, moves, text} = await turn(t, {...pick, cards: [{name: 'Ecology Experts', stage: true}]},
       async () => ({prompt: {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: cards(...projects)}}));
     await tap('select.Ecology Experts');
     await press();
@@ -127,7 +127,14 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       measure(id('stage.actions'), width, 106);
     });
     const padding = Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).paddingBottom;
-    assert.equal(padding, 20 + 87 + 12 + 106 + layout.gutter);
+    assert.equal(padding, layout.gutter);
+    const dock = id('stage.actions');
+    assert.equal(dock.previousElementSibling, list);
+    assert.notEqual(native(dock).style.position, 'absolute');
+    assert.equal(native(dock).style.marginBottom, 20 + 87 + 12);
+    await tap(lens);
+    await tap(get('[aria-label="Close details"]'));
+    assert.ok(!get('aside') && !moves.length && id('stage.scroll') === list);
     const offsets = scroll(list, 315);
     await tap('select.Asteroid');
     assert.match(text(), /Asteroid · Pay 14 M€/);
@@ -188,12 +195,15 @@ test('a Director offer keeps paid discard separate from free discard through rev
     director: {spendable: 27, shortfall: 3, discarded: true},
     cards: [{name, warnings: ['preludeFizzle'], stage: true}]};
   const {tap, id, get, press, text, refresh, moves} = await turn(t, offer, async () => ({}));
+  assert.match(text(), /Would you like to pay 12 M€ and one Director to play Industrial Complex/);
   const lens = id('details.' + name);
   assert.equal(native(lens.parentElement!.parentElement!).style.width, 331 / 3);
   await tap(lens);
   await tap(get('[aria-label="Done"]'));
   assert.equal(text(id('turn.submit')), 'Choose an outcome');
   assert.match(text(), /3 M€ short.*Spend 12 M€.*Receive 15 M€.*27 → 30 M€.*Directors · 4 → 3/);
+  assert.match(id('select.' + name).getAttribute('aria-label')!, /^Spend 12 M€.*Receive 15 M€.*27 → 30 M€.*Directors · 4 → 3$/);
+  assert.equal(id('director.discard').getAttribute('aria-label'), 'Discard Prelude');
   await tap('select.' + name);
   await press();
   assert.equal(text(id('stage.confirm')), 'Spend 1 Director and discard');
@@ -206,6 +216,8 @@ test('a Director offer keeps paid discard separate from free discard through rev
   await tap('select.' + name);
   assert.equal(checked(id('select.' + name)), false);
   await tap('director.discard');
+  assert.equal(checked(id('director.discard')), true);
+  assert.equal(text(id('turn.submit')), 'Discard Prelude');
   await press();
   assert.deepEqual(moves, [{type: 'card', cards: []}]);
 });
@@ -222,10 +234,11 @@ for (const stage of [false, true]) {
       for (const name of ['ThorGate', 'Donation', 'Supply Drop']) await tap('select.' + name);
     }
     const list = id(stage ? 'stage.scroll' : 'turn.scroll');
+    assert.notEqual(native(id(stage ? 'stage.actions' : 'turn.actions')).style.position, 'absolute');
     const offsets = scroll(list, 200);
     Object.assign(list, {getInnerViewRef: () => list});
     await act(() => {
-      measure(list, 375, stage ? 488 : 340);
+      measure(list, 375, 340);
       if (stage) measure(id('stage.actions'), 375, 54);
     });
     await tap('select.Fish');
@@ -235,7 +248,10 @@ for (const stage of [false, true]) {
     Object.assign(latest.firstElementChild!, {measureLayout: (_: Element, done: (...values: number[]) => void) => {
       finish = () => done(0, 350, 110, 160);
     }});
-    const resize = (by: number) => act(() => stage ? measure(id('stage.actions'), 375, 54 + by) : measure(list, 375, 340 - by));
+    const resize = (by: number) => act(() => {
+      if (stage) measure(id('stage.actions'), 375, 54 + by);
+      measure(list, 375, 340 - by);
+    });
     await resize(40);
     const late = finish!;
     await resize(60);

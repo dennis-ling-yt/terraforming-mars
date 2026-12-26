@@ -72,7 +72,6 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
   const [footer, setFooter] = useState(0);
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
-  const inset = clearance + footer;
   const covered = React.useContext(Covered);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
@@ -82,7 +81,7 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
-  const scroll = {ref: scroller, anchor, clearance: inset};
+  const scroll = {ref: scroller, anchor, clearance: 0};
   const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
@@ -147,7 +146,7 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
       onLayout={e => setViewport(e.nativeEvent.layout.height)}
       onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={[s.body, {paddingBottom: inset + layout.gutter}]}>
+      contentContainerStyle={[s.body, {paddingBottom: layout.gutter + (complete ? clearance + footer : 0)}]}>
       <View style={s.line}>
         <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
           label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />

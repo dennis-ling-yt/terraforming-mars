@@ -67,8 +67,8 @@ function ProductionBox({box, width}: {box: Production; width: number}) {
   return (
     <View style={s.pieces}>
       <ProductionPlate style={s.production}>
-        {box.m.map((row, i) => <Pieces key={'loss' + i} icons={i ? row : [{s: '-'}, ...row]} width={width} inBox />)}
-        {box.p.map((row, i) => <Pieces key={i} icons={i || !box.m.length ? row : [{s: '+'}, ...row]} width={width} inBox />)}
+        {box.m.map((row, i) => <Pieces key={'loss' + i} icons={row} sign={i ? undefined : '-'} width={width} inBox />)}
+        {box.p.map((row, i) => <Pieces key={i} icons={row} sign={i || !box.m.length ? undefined : '+'} width={width} inBox />)}
       </ProductionPlate>
       {box.star && <SymbolMark value="*" width={width} />}
     </View>
@@ -103,12 +103,18 @@ function Piece({icon, width, inBox}: {icon: Icon; width: number; inBox?: boolean
   return icon.any && inBox ? <View style={s.contrast}>{copies}</View> : copies;
 }
 
-function Pieces({icons, width, inBox, style}: {
-  icons: Array<Icon>; width: number; inBox?: boolean; style?: StyleProp<ViewStyle>;
+function Pieces({icons, width, inBox, sign, style}: {
+  icons: Array<Icon>; width: number; inBox?: boolean; sign?: string; style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View style={[s.pieces, inBox && s.output, style]}>
-      {icons.map((icon, i) => <Piece key={i} icon={icon} width={width} inBox={inBox} />)}
+      {icons.map((icon, i) => {
+        const piece = <Piece key={i} icon={icon} width={width} inBox={inBox} />;
+        return sign && i === 0 ? <View key={i} style={s.pieces}>
+          <SymbolMark value={sign} width={width} inBox />
+          {piece}
+        </View> : piece;
+      })}
     </View>
   );
 }

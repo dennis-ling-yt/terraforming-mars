@@ -197,6 +197,43 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
   });
 
   for (const fontScale of [1, 2]) {
+    test('overflow settles on whole groups without covering metal rates at ' + width + ', scale ' + fontScale, async t => {
+      Object.assign(screen, {width, height, fontScale});
+      const view = game();
+      Object.assign(view.thisPlayer, {plants: 1234, plantProduction: 112, heat: 10011});
+      const {id} = await draw(t, play(view));
+      const items = groups(id('game.stock'));
+      const {row, available} = line(items);
+      const gap = props(row).contentContainerStyle.gap;
+      const widths = [90, 74, 83, 103, 58, 112].map(w => w * fontScale);
+      await act(() => {
+        measure(row.parentElement!, available, 54);
+        items.forEach((item, i) => measure(item, widths[i], 50));
+      });
+      const cue = id('game.stock').querySelector('[data-icon="swap-horizontal"]');
+      assert.ok(cue && props(row).scrollEnabled);
+      assert.equal(Reflect.get(native(row), 'showsHorizontalScrollIndicator'), false);
+      assert.equal(Reflect.get(native(row), 'pagingEnabled'), true);
+      const page = available - 16;
+      const positions: number[] = [];
+      Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
+      let x = 0;
+      for (const [i, item] of items.entries()) {
+        const start = Math.floor(x / page) * page;
+        assert.ok(x + widths[i] <= start + page, label(item)!);
+        Object.assign(item, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, widths[i])});
+        props(item).onFocus({currentTarget: item});
+        assert.equal(positions.at(-1), start);
+        x += widths[i] + (native(item).style.marginRight ?? 0) + (i < items.length - 1 ? gap : 0);
+      }
+      assert.equal(x % page, 0);
+      await act(() => measure(items[0], available + 20, 50));
+      assert.ok(props(row).scrollEnabled && !Reflect.get(native(row), 'pagingEnabled'));
+      await act(() => items.forEach(item => measure(item, 42, 30)));
+      assert.equal(props(row).scrollEnabled, false);
+      assert.ok(!id('game.stock').querySelector('[data-icon="swap-horizontal"]'));
+    });
+
     test('overflow reveals focused resources at ' + width + ', scale ' + fontScale, async t => {
       Object.assign(screen, {width, height, fontScale});
       const view = game();

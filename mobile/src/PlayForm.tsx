@@ -128,15 +128,15 @@ export function activeChoice(props: Props): Props {
   });
 }
 
-export function MoveActions({busy, clearance, children, decision, inline, label, onHeight, onPress, staged = false}: {
+export function MoveActions({busy, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   busy: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  inline?: boolean; label?: string; onHeight: (height: number) => void; onPress: () => void; staged?: boolean;
+  label?: string; onHeight: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = !!decision && !decision.response;
   return (
     <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight(e.nativeEvent.layout.height)}
-      style={[s.actions, inline ? {marginBottom: clearance} : {position: 'absolute', left: 0, right: 0, bottom: clearance}]}
+      style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={s.controls}>
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
@@ -201,13 +201,15 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     });
   }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+  const cardLabel = card && card.name.replace(/:SP$/, '') + ' · Pay ' + cost + ' M€';
   return (
     <View style={s.card}>
       {card ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityHint="View card details" onPress={() => setOpen(true)} style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
-            <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
+            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={() => setOpen(true)}
+            style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
+            <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
           </GlassControl>
           {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
@@ -240,9 +242,10 @@ function optionLabel(option: Prompt, view: PlayerView) {
 }
 
 export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
+  const title = optionLabel(option, view);
   return (
-    <Revision label={label} testID="choice.change" style={s.choice} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
+    <Revision label={label} accessibilityLabel={title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
+      <Text style={[s.grow, s.name]}>{title}</Text>
     </Revision>
   );
 }
@@ -347,6 +350,7 @@ export default function PlayForm(props: Props) {
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
                   <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
+                    accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, offer.balance, change].filter(Boolean).join(' ')}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
                     onPress={() => onChange({cards: i ? [] : [card.name]})} style={s.choice}>
                     <View style={s.grow}>

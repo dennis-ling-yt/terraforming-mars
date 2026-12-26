@@ -81,6 +81,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       });
       assert.ok(id('reader.scroll').contains(id('reader.summary')));
       assert.ok(!id('reader.scroll').contains(get('aside [aria-label="Done"]')));
+      assert.match(text(get('aside')), /Scroll for details/);
+      const scroll = native(id('reader.scroll'));
+      assert.ok(scroll.style.marginRight < 0);
+      assert.equal(Reflect.get(scroll, 'contentContainerStyle').paddingRight, -scroll.style.marginRight);
     }
     await tap(get('aside [aria-label="Done"]'));
     assert.deepEqual(moves, []);
@@ -154,6 +158,7 @@ for (const count of [0, 1, 3]) {
     check();
     await tap(get('aside [aria-label="Select card"]'));
     assert.match(text(), /Pay 5 M€/);
+    assert.equal(spoken(id('payment.details')), 'Media Archives · Pay 5 M€');
     await tap('payment.details');
     check();
     assert.doesNotMatch(text(get('aside')), /Select card|Undo/);
@@ -195,6 +200,7 @@ test('the Standard project reader keeps Power Plant distinct and refunds only af
   const {get, tap, id, text, render} = await draw(t, play(view, moves));
   await tap('option.0');
   await tap('select.Power Plant:SP');
+  assert.equal(spoken(id('payment.details')), 'Power Plant · Pay 8 M€');
   await tap('payment.details');
   assert.match(text(id('reader.face')), /^11.*Increase energy production one step/);
   assert.match(text(id('reader.summary')), /ThorGate −3.*Play price8 M€/);

@@ -57,14 +57,48 @@ async function turn(t: TestContext, prompt: Prompt, state = view, preview?: Prom
       assert.equal(native(button).style.backgroundColor, c.raised);
     }
   }
-  const press = (name = 'turn.submit', delay = 500) => act(async () => {
+  const press = (target: string | HTMLElement = 'turn.submit', delay = 500) => act(async () => {
     time += delay;
-    Reflect.get(native(id(name)), 'onPress')({nativeEvent: {timestamp: time}});
+    Reflect.get(native(typeof target === 'string' ? id(target) : target), 'onPress')({nativeEvent: {timestamp: time}});
   });
   return {...ui, moves, previews, action, press, refresh: (next = prompt, busy = false) => render(page(next, busy))};
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
+  test('a visible lens cannot share the submit area at any scroll offset at ' + width + ' pt, scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const pack = ['Birds', 'Mine', 'Designed Microorganisms', 'Windmills'].map(name => ({name}));
+    const draft = {...pick, cards: pack};
+    const state = {...view, game: {...view.game, phase: 'drafting'}};
+    const {id, get, tap, action, press, moves, refresh} = await turn(t, draft, state);
+    for (const optional of [false, true]) {
+      if (optional) await refresh({...draft, optional, cards: [{...pack[0], isDisabled: true}, ...pack.slice(1)]});
+      const name = optional ? 'Mine' : 'Birds';
+      await tap('select.' + name);
+      action('Draft');
+      const list = id('turn.scroll');
+      const dock = id('turn.actions');
+      const body = dock.previousElementSibling!;
+      assert.ok(body.contains(list) && list.contains(id('details.Designed Microorganisms')));
+      assert.equal(native(body).style.flex, 1);
+      assert.notEqual(native(dock).style.position, 'absolute', 'a translucent Draft over a lens takes the tap');
+      assert.ok(native(dock).style.marginBottom >= native(id('game.tabs')).style.bottom + 62);
+      for (const offset of [0, 40, 180]) {
+        Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: offset}}});
+        await tap('details.Designed Microorganisms');
+        assert.ok(get('aside [aria-label="Select card"]'));
+        await press(get('[aria-label="Close details"]'));
+        await press('turn.submit', 15);
+        assert.ok(Reflect.get(native(id('select.' + name)), 'accessibilityState').checked);
+        assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+        assert.deepEqual(moves, []);
+      }
+    }
+    await press();
+    await press('turn.submit', 15);
+    assert.deepEqual(moves, [{action: {type: 'card', cards: ['Mine']}, label: 'Draft'}]);
+  });
+
   test('draft and repick at ' + width + ' pt, scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const state = {...view, game: {...view.game, phase: 'drafting'}, draftedCards: cards.slice(0, 2)};
@@ -108,10 +142,11 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const dock = id('turn.actions');
     const list = id('turn.scroll');
     const bar = id('game.tabs');
-    const check = (bottom: number, size: number) => {
+    const check = (bottom: number) => {
       const padding = Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).paddingBottom;
-      assert.equal(native(dock).style.bottom, bottom);
-      assert.equal(padding, bottom + size + layout.gutter);
+      assert.notEqual(native(dock).style.position, 'absolute');
+      assert.equal(native(dock).style.marginBottom, bottom);
+      assert.equal(padding, layout.gutter);
       assert.equal(native(dock).style.backgroundColor ?? 'transparent', 'transparent');
       assert.equal(native(dock).style.borderTopWidth ?? 0, 0);
       assert.ok(list.contains(id('details.Birds')));
@@ -122,16 +157,16 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       measure(bar, width - 32, 86);
       measure(dock, width, 68);
     });
-    check(20 + 86 + 12, 68);
+    check(20 + 86 + 12);
     await notify('keyboardWillShow');
     await act(() => {
       measure(list, width, 176);
       measure(dock, width, 95);
     });
     assert.equal(Reflect.get(native(bar), 'pointerEvents'), 'none');
-    check(layout.gap, 95);
+    check(layout.gap);
     await notify('keyboardWillHide');
-    check(20 + 86 + 12, 95);
+    check(20 + 86 + 12);
     assert.equal(moves.length, 0);
   });
 }
@@ -150,6 +185,7 @@ test('ordinary actions keep their meaning, selection limits and Cancel', async t
     action(['Copy', 'Discard'].includes(label) ? label : 'Select');
     assert.equal(id('select.Birds').dataset.role, 'button');
     assert.match(id('choice.change').textContent!, /Cancel/);
+    assert.equal(id('choice.change').getAttribute('aria-label'), 'Keep a card, Cancel');
     await tap('choice.change');
     assert.ok(id('option.0'));
   }
@@ -197,9 +233,17 @@ test('research and sales respect zero, changed limits, blocked offers and total 
   action('Buy 1 card for 3 M€');
   await tap('select.Mine');
   action('Buy 2 cards for 6 M€');
+  assert.notEqual(native(id('turn.actions')).style.position, 'absolute');
+  await tap('details.Birds');
+  await tap(get('[aria-label="Done"]'));
+  action('Buy 2 cards for 6 M€');
   await refresh({...buy, max: 0, title: 'You cannot afford any cards', buttonLabel: 'Ok'});
   action('Buy no cards');
   assert.equal(id('select.Mine').dataset.role, 'button');
+  assert.notEqual(native(id('turn.actions')).style.position, 'absolute');
+  await tap('details.Mine');
+  await tap(get('[aria-label="Done"]'));
+  assert.deepEqual(moves, []);
   await press();
   await refresh({...pick, title: 'Sell patents', min: 0, max: 3, buttonLabel: 'Sell'});
   action('Sell');
@@ -219,8 +263,10 @@ test('the opening requires a choice, then separate review, edit and confirmation
   assert.doesNotMatch(id('turn.actions').textContent!, /Choose a corporation/);
   await tap('select.ThorGate');
   action('Review opening');
+  assert.notEqual(native(id('turn.actions')).style.position, 'absolute');
   await press();
   action('Confirm opening');
+  assert.notEqual(native(id('turn.actions')).style.position, 'absolute');
   await press('turn.submit', 10);
   await press('opening.back');
   await press('turn.submit', 10);

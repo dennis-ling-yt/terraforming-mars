@@ -118,6 +118,27 @@ for (const width of [375, 440]) {
   }
 }
 
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('a production sign stays with its first resource on the grid and reader at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {render, tap, id, get} = await draw(t, null);
+    for (const [name, icon] of [['Birds', 'plants'], ['AI Central', 'energy'], ['Strip Mine', 'energy']]) {
+      const card = {name, facts: name === 'Birds' ? {targets: {unit: 'plants' as const, eligible: 0, count: 2, onlySelf: false}} : undefined};
+      await render(h(CardRow, {card, onPress() { assert.fail(); }}));
+      const check = (root: Element) => {
+        const loss = root.querySelector('[data-art="-"]')!.parentElement!;
+        assert.notEqual(native(loss).style.flexWrap, 'wrap');
+        assert.equal(art(loss)[1], icon);
+      };
+      check(id('details.' + name).parentElement!);
+      await tap('details.' + name);
+      check(id('reader.face'));
+      await tap(get('[aria-label="Close details"]'));
+      assert.doesNotMatch(id('select.' + name).getAttribute('aria-label')!, /\.\. Select/);
+    }
+  });
+}
+
 test('the longest production row can wrap inside a three-column face', async t => {
   const {get} = await draw(t, h(CardRow, {card: {name: 'Nitrogen-Rich Asteroid'}}));
   const plate = get('[data-art="production box"]').parentElement!.parentElement!;

@@ -204,7 +204,7 @@ export function CardRow(props: Props) {
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
-  const action = choose ? label + '. ' + hint : label;
+  const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
   const inspect = onPress && (
     <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
       accessibilityLabel={'Inspect ' + name} onPress={show}
@@ -269,7 +269,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
   const savings = card.savings?.filter(knownAdjustment);
   const rebates = quote !== undefined && !props.played && !props.reference ? card.rebates?.filter(knownAdjustment) : undefined;
-  const cue = pin || !result ? 'Scroll for full rules' :
+  const cue = pin ? 'Scroll for full rules' : !result ? 'Scroll for details' :
     result.kind === 'warning' ? 'Scroll for warning' : 'Scroll for result';
   const summary = (
     <View testID="reader.summary" style={s.detail} onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}>
@@ -357,7 +357,8 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
           )}
         </View>
       )}>
-      <ScrollView testID="reader.scroll" style={{flexGrow:0, flexShrink:1}} bounces={false} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="reader.scroll" style={{flexGrow:0, flexShrink:1, marginRight: -layout.gap}}
+        contentContainerStyle={{paddingRight: layout.gap}} bounces={false} keyboardShouldPersistTaps="handled">
         <LinearGradient colors={plate.body} testID="reader.face" onLayout={e => setFaceHeight(e.nativeEvent.layout.height)}
           style={[s.box, {width:cardWidth, minHeight:kind === 'Standard project' ? undefined : cardWidth * 1.4, alignSelf:'center'}]}>
           <View ref={header} accessible accessibilityRole="header" accessibilityLabel={label}>

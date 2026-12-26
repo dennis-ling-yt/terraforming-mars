@@ -91,10 +91,29 @@ function boardKey(player: PublicPlayer) {
   return player.color + ':' + player.name;
 }
 
-function Board({view, player, select, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
+function useCardScroll(visible: boolean, anchor: GridAnchor) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const shifted = useRef(false);
+
+  // Hiding the Hand and Board controls over another seat can clamp a list behind it.
+  const onScroll: React.ComponentProps<typeof ScrollView>['onScroll'] = e => {
+    const y = e.nativeEvent.contentOffset.y;
+    if (visible) anchor.offset = y;
+    else shifted.current = y !== anchor.offset;
+  };
+  React.useLayoutEffect(() => {
+    if (visible && shifted.current) {
+      shifted.current = false;
+      ref.current?.scrollTo({y: anchor.offset, animated: false});
+    }
+  }, [visible, anchor]);
+  return {ref, onScroll};
+}
+
+function Board({view, player, select, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
+  const {ref, onScroll} = useCardScroll(visible, state.anchor);
   const [visited, setVisited] = useState(visible);
   React.useLayoutEffect(() => {
     if (visited) boards?.set(key, state);
@@ -108,7 +127,7 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
       <ScrollView testID={'board.' + player.color} refreshControl={refresh('board.' + player.color)}
         scrollsToTop={active && visible} style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingBottom: clearance}]}
-        onScroll={e => {state.anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
+        onScroll={onScroll} scrollEventThrottle={16}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft} separateOpening
           scroll={{ref, anchor: state.anchor, clearance, noticeHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
@@ -125,13 +144,13 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   back: () => void;
 }) {
   const {view, player, select, active, draft, onChoose, refresh} = props;
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const local = useRef<GridAnchor>({offset: 0});
   const anchor = browsing?.anchor ?? local.current;
   const hand = view.cardsInHand.length + view.preludeCardsInHand.length + view.draftedCards.length;
   const sides = [['hand', 'Hand', hand], ['board', 'Board', view.thisPlayer.tableau.length]] as const;
   const own = player.color === view.color;
   const showHand = own && side === 'hand';
+  const {ref, onScroll} = useCardScroll(showHand, anchor);
   const opening = openingLocked(view);
   const compare = (seat: PublicPlayer) => {
     if (seat.color === view.color) setSide('board');
@@ -153,7 +172,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
       <View style={s.grow}>
         <Layer hidden={!showHand}>
           <ScrollView testID="cards.scroll" refreshControl={refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
-            ref={ref} onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
+            ref={ref} onScroll={onScroll} scrollEventThrottle={16}
             contentContainerStyle={[s.browse, {paddingBottom: props.clearance}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <Cards cards={view.preludeCardsInHand} title="Preludes" />
             <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight}} draft={draft} onChoose={onChoose} />
@@ -445,11 +464,9 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const swapped = expandedPayment;
   const warning = !candidate?.stage && candidate?.commitWarning;
 
-  // Keep plain summaries off the scrolling card faces. A lone button can float over the list.
-  const inline = !!(opening || notice || compound || warning || loss || paying || space || result.issue);
-  const inset = inline && !swapped ? 0 : footer + clearance;
-  const content = [s.content, {paddingBottom: inset + layout.gutter}];
-  const scroll = {ref: scroller, anchor, clearance: inset};
+  // Keep the last offer in reach when payment takes over the list.
+  const content = [s.content, {paddingBottom: layout.gutter + (swapped ? footer + clearance : 0)}];
+  const scroll = {ref: scroller, anchor, clearance: 0};
   const {chosen: chosenCard, setViewport} = useChosenCard(scroll, active && !swapped && !review);
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
@@ -517,7 +534,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      <MoveActions busy={busy} inline={inline} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions busy={busy} clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});

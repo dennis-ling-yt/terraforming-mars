@@ -222,7 +222,7 @@ export function MapMode({list, onChange}: MapModeProps) {
   return (
     <View style={[s.line, {gap: 8}]}>
       {['Map', 'List'].map((label, i) => (
-        <GlassControl key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab"
+        <GlassControl key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab" accessibilityLabel={label}
           accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
           style={s.mode}>
           <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
@@ -235,6 +235,7 @@ export function MapMode({list, onChange}: MapModeProps) {
 
 export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
   const [width, setWidth] = useState(0);
+  const [mapTop, setMapTop] = useState(0);
   const [ownList, setOwnList] = useState(false);
   const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
@@ -275,7 +276,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     if (!scroll || !content) return;
     let current = true;
     target.current?.measureLayout(content, (_, y, _width, h) => {
-      if (current) scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
+      if (current) scroll.scrollTo({y: Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
     });
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
@@ -283,7 +284,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
       if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
     });
     return () => { current = false; };
-  }, [highlight, size, width, zoom, list, viewport?.height, viewport?.ref]);
+  }, [highlight, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const seat = seatNumber(space.color);
@@ -322,7 +323,10 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     i += count;
   }
   return (
-    <View testID="map.board" style={s.block} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View testID="map.board" style={s.block} onLayout={({nativeEvent: {layout}}) => {
+      setWidth(layout.width);
+      setMapTop(layout.y ?? 0);
+    }}>
       {open && focus && <Tile space={focus} view={view} source={record?.source} close={() => {
         setOpen(false);
         if (focus.id === highlight) dismiss?.();
@@ -356,10 +360,10 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             {highlight && <GlassControl style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
             </GlassControl>}
-            {!onPick && <GlassControl accessibilityRole="button" onPress={() => setOwnList(true)} style={s.zoom}>
+            {!onPick && <GlassControl accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
               <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
             </GlassControl>}
-            <GlassControl accessibilityRole="button" onPress={() => setZoom(!zoom)} style={s.zoom}>
+            <GlassControl accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
               <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
             </GlassControl>

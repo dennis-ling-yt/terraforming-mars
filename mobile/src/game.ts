@@ -101,7 +101,10 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
   if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data[0]?.value) === '1') {
     return 'Gain 1 standard resource';
   }
-  return msg.message.replace(/\$\{(\d+)\}/g, (token, index) => {
+
+  // The Director preview relies on the original message key.
+  const title = msg.message.replace(/^Would you like pay /, 'Would you like to pay ');
+  return title.replace(/\$\{(\d+)\}/g, (token, index) => {
     const item = msg.data[Number(index)];
     const value = item?.value;
     // Only LogMessageDataType.PLAYER encodes a player as a color.

@@ -51,6 +51,26 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlayS
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('a resize behind a rival board cannot overwrite the last visible scroll at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {id, tap} = await draw(t, play(game()));
+    await tap('tab.2');
+    for (const name of ['cards.scroll', 'board.red']) {
+      if (name === 'board.red') await tap('cards.side.board');
+      const list = id(name);
+      const offsets: number[] = [];
+      Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+      const scroll = (y: number) => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});
+      scroll(152);
+      await tap('seat.green');
+      scroll(119);
+      assert.deepEqual(offsets, []);
+      await tap('seat.red');
+      assert.ok(list === id(name));
+      assert.deepEqual(offsets, [152]);
+    }
+  });
+
   test('private sections keep their own counts, readers and Hand filter at ' + width, async t => {
     Object.assign(screen, {width, height});
     const {tap, id, text, get} = await draw(t, play(game()));

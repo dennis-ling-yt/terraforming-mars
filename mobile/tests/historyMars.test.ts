@@ -92,7 +92,14 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       await tap(get('[aria-label="Done"]'));
     }
     await tap(get('[aria-label="Show city on Mars"]'));
-    await act(() => measure(id('map.board'), width - 2 * layout.gutter, 390));
+    const scroll = id('mars.scroll');
+    const offsets: number[] = [];
+    Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    const board = {width: width - 2 * layout.gutter, height: 390, y: 220};
+    await act(() => native(id('map.board')).onLayout({nativeEvent: {layout: board}}));
+    Object.assign(id('map.36'), {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 395, 38, 33)});
+    await act(() => measure(scroll, width, height - 140));
+    assert.equal(offsets.at(-1), 220, 'land on the map with the scales above the viewport');
     assert.ok(state(id('map.36')).selected && !state(id('map.35')).selected);
     assert.equal(native(id('map.36').firstElementChild!.children[1]).style.backgroundColor, c.minimum);
     await tap('map.36');
@@ -151,6 +158,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {id, tap, text, render} = await draw(t, play(view));
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 390));
     assert.ok(state(id('map.0')).disabled && state(id('turn.submit')).disabled);
+    assert.equal(label(id('map.show')), 'Map');
+    assert.equal(label(id('map.list')), 'List');
     await tap('map.1');
     assert.ok(state(id('map.1')).selected);
     await tap('map.list');
@@ -286,7 +295,10 @@ test('List exposes the linked tile and its Standard project, then returns to the
     Reflect.deleteProperty(panel, 'getInnerViewRef');
     Reflect.deleteProperty(panel, 'scrollTo');
   });
+  assert.equal(label(tool('Zoom')), 'Zoom');
   await tap(tool('Zoom'));
+  assert.equal(label(tool('Fit')), 'Fit');
+  assert.equal(label(tool('List')), 'List');
   assert.ok(state(id('map.36')).selected);
   assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 94 >= 549);
   assert.ok(horizontal.at(-1)! <= 392 && horizontal.at(-1)! + 343 >= 448);

@@ -67,7 +67,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
     const input = field.current;
     const node = ref?.current;
     const inner = node?.getInnerViewRef?.();
-    if (!inner || !node || !anchor || !clearance || !input?.isFocused()) return;
+    if (!inner || !node || !anchor || clearance === undefined || !input?.isFocused()) return;
 
     // Native avoidance reveals the field but can leave its matches behind the keyboard.
     input.measureLayout(inner, (_, y, _width, height) => {

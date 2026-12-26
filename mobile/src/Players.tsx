@@ -55,15 +55,15 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   );
 }
 
-export function useRowFocus(viewport: number) {
+export function useRowFocus(viewport: number, paged = false) {
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
     const node = row.current;
     const inner = node?.getInnerViewRef?.();
     if (!node || !inner || typeof event.currentTarget === 'number') return;
     event.currentTarget.measureLayout(inner, (x, _, w) => {
-      const inset = Math.max(0, (viewport - w) / 2);
-      node.scrollTo({x: Math.max(0, x - inset), animated: false});
+      const left = paged ? Math.floor((x + w / 2) / viewport) * viewport : x - Math.max(0, (viewport - w) / 2);
+      node.scrollTo({x: Math.max(0, left), animated: false});
     });
   };
   return {row, focus};
@@ -75,8 +75,27 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
   const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
-  const overflow = available > 0 && content > available;
-  const {row, focus} = useRowFocus(available - (overflow ? size.head : 0));
+  const items = balances(player);
+  const [widths, setWidths] = useState(() => items.map(() => 0));
+  const measured = widths.every(w => w > 0);
+  const gap = s.inventory.gap;
+  const natural = measured ? widths.reduce((sum, w) => sum + w) + (items.length - 1) * gap : content;
+  const overflow = available > 0 && natural > available;
+  const viewport = available - (overflow ? size.head : 0);
+  const paged = overflow && measured && widths.every(w => w <= viewport);
+  const {row, focus} = useRowFocus(viewport, paged);
+
+  // End each page between resources so a partially visible balance cannot read as a smaller number.
+  let remaining = viewport;
+  const margins = paged && widths.map((w, i) => {
+    remaining -= w;
+    if (i === widths.length - 1) return remaining;
+    remaining -= gap;
+    if (widths[i + 1] <= remaining) return 0;
+    const margin = remaining;
+    remaining = viewport;
+    return margin;
+  });
   return (
     <>
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
@@ -87,9 +106,10 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
         </View>
       </ScrollView>}
       <View style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow}
+        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+          showsHorizontalScrollIndicator={false}
           onContentSizeChange={setContent} contentContainerStyle={s.inventory}>
-          {balances(player).map(({key, amount, production}) => {
+          {items.map(({key, amount, production}, i) => {
             const {label, icon} = resources[key];
             const resource = key === 'megacredits' ? 'Megacredits' : label;
             const metal = key === 'steel' || key === 'titanium';
@@ -99,7 +119,12 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
             const color = production === undefined ? c.muted : production === '+0' ? c.white :
               production.startsWith('-') ? c.hot : c.mint;
-            return <View key={key} style={s.unit} accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
+            return <View key={key} style={[s.unit, margins && {marginRight: margins[i]}]}
+              onLayout={event => {
+                const w = event.nativeEvent.layout.width;
+                setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
+              }}
+              accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
               accessibilityLabel={description}>
               <View style={s.symbol}>
                 <BoardIcon name={icon} size={iconSize} />
@@ -110,7 +135,8 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             </View>;
           })}
         </ScrollView>
-        {overflow && <Ionicons accessible={false} name="swap-horizontal" color={c.muted} size={size.head} />}
+        {overflow && <Ionicons accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
+          size={size.head} style={{width: size.head}} />}
       </View>
     </>
   );
