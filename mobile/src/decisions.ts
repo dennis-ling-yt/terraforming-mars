@@ -52,6 +52,10 @@ export function selectedProject(prompt: Prompt, draft: Draft) {
   return offeredCards(prompt).find(card => card.name === draft.cards?.[0] && !card.isDisabled);
 }
 
+export function spentAction(view: PlayerView, prompt: Prompt, name: string) {
+  return prompt.selectBlueCardAction && view.thisPlayer.actionsThisGeneration?.includes(name);
+}
+
 // Apply optional resources first, then fill the remainder with M€. Preserve
 // every payment field, including zeroes, as required by the server.
 export function paymentFor(view: PlayerView, prompt: Prompt, draft: Draft, card?: Card) {
@@ -143,7 +147,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         return {pending: true};
       if (cards.length < min) return {needsCard: true};
       if (cards.length > max || new Set(cards).size !== cards.length ||
-          !cards.every(name => prompt.cards?.some(c => c.name === name && !c.isDisabled)))
+          !cards.every(name => !spentAction(view, prompt, name) && prompt.cards?.some(c => c.name === name && !c.isDisabled)))
         return {needsCard: true, issue: 'Choose an available card.'};
       return {response: {type, cards}};
     case 'projectCard':

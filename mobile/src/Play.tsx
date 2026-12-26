@@ -714,6 +714,10 @@ export default function Play(props: Props) {
     setTurn(props.initial ?? {step: 0, draft: {}});
     setReplace(undefined);
     setNewTurn(tab !== 0 && !!view.waitingFor);
+  } else if (turn.plan && view.waitingFor && !decide(view, view.waitingFor, turn.draft).response) {
+
+    // A refresh can mark an action spent while its preview is open.
+    setTurn({...turn, plan: undefined});
   }
   const chooseCard = props.busy || !current ? undefined : (route: Route) => {
     if (route.conflict) return setReplace(route);

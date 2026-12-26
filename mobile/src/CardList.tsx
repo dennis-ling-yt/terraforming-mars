@@ -3,7 +3,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
-import type {Draft} from './decisions';
+import {spentAction, type Draft} from './decisions';
 import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
@@ -99,7 +99,7 @@ function List(props: Props) {
       ...row, ...(prompt && choiceCard(view, prompt, card)), actionStatus: status, selected,
       shortcut: shortcut(card.name),
       limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
-      inspectOnly: !!picker && max === 0,
+      inspectOnly: !!picker && (max === 0 || !selected && spentAction(view, picker.prompt, card.name)),
       onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
     };
   }

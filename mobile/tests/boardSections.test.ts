@@ -247,6 +247,37 @@ test('an updated board overrides a lingering action offer in the reader and read
   assert.ok(id('reader.face') && !id('card.start'));
 });
 
+for (const staged of [false, true]) {
+  test('a spent action can only be undone or inspected in Turn, staged ' + staged, async t => {
+    const view = actions();
+    view.waitingFor!.options![2].cards![1].stage = staged;
+    const options = {onPreview: async () => ({})};
+    const {tap, id, get, render, text} = await draw(t, play(view, options));
+    await tap('option.2');
+    await tap('select.Fish');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    if (staged) {
+      await act(async () => {
+        Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});
+      });
+      assert.ok(id('stage.confirm'));
+    }
+    const spent = structuredClone(view);
+    spent.thisPlayer.actionsThisGeneration!.push('Fish');
+    await render(play(spent, options));
+    assert.ok(!id('stage.confirm'));
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    assert.match(text(), /Choose an available card/);
+    await tap('select.Fish');
+    assert.equal(id('select.Fish').dataset.role, 'button');
+    await tap('select.Fish');
+    assert.ok(id('reader.face') && !get('aside [aria-label="Select card"]'));
+    await tap(get('[aria-label="Done"]'));
+    await tap('select.Robinson Industries');
+    assert.equal(text(id('turn.submit')), 'Use Robinson Industries');
+  });
+}
+
 test('a corporation action, a spent action and replacing a project use the offered option index', async t => {
   const view = actions();
   const saved: unknown[] = [];
