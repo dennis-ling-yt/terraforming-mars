@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import type {PlayerView, Prompt} from '../src/game.ts';
+import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {CardList, CardRows} = await import('../src/CardList.tsx');
@@ -20,10 +20,10 @@ function game() {
   } as unknown as PlayerView;
 }
 
-function play(view = game()) {
+function play(view = game(), onSubmit: React.ComponentProps<typeof PlaySession>['onSubmit'] = () => assert.fail('Unexpected move')) {
   return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
     onBack() {}, onRematch() {}, save() {}, async onRefresh() {}, onPreview: () => assert.fail(),
-    onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail('Unexpected move')});
+    onPreviewFailure: () => assert.fail(), onSubmit});
 }
 
 function props(node: Element) {
@@ -117,6 +117,77 @@ for (const width of [375, 440]) {
     assert.ok(!list.hidden);
     assert.equal(id('details.Viral Enhancers'), lens);
     assert.equal(offsets.at(-1), 252);
+  });
+
+  test('Turn starts in Hand columns even when the offer puts playable cards first at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const hand = ['AI Central', 'Giant Ice Asteroid', 'Media Archives', 'Mine', 'Beam From A Thorium Asteroid', 'Research'];
+    view.cardsInHand = hand.map(name => ({name}));
+    const offer = [1, 2, 3, 5, 0, 4].map(i => ({name: hand[i], calculatedCost: i + 1, isDisabled: i === 0 || i === 4}));
+    view.waitingFor!.options = [{type: 'option', title: 'Pass', buttonLabel: 'Pass'}, {...prompt, cards: offer}];
+    const moves: unknown[] = [];
+    const {tap, id, get, text} = await draw(t, play(view, action => moves.push(action)));
+    await tap('option.1');
+    const picker = id('cards.picker');
+    const expected = ['Media Archives', 'Mine', 'Beam From A Thorium Asteroid', 'Research', 'AI Central', 'Giant Ice Asteroid'];
+    assert.deepEqual(order(picker), expected);
+    assert.equal(props(id('filters.sort')).accessibilityState.selected, false);
+    for (const [i, count] of [6, 4, 6].entries()) {
+      if (i) await tap('filters.ready');
+      const cells = grid(picker);
+      await cells.finish(Array(count).fill(125));
+      assert.deepEqual(order(picker), count === 4 ? [expected[0], expected[1], expected[3], expected[5]] : expected);
+      assert.deepEqual(cells.positions()[1], [0, count === 4 ? 133 : 131]);
+    }
+    await tap('details.Mine');
+    await tap(get('aside [aria-label="Select card"]'));
+    assert.match(text(), /Pay 4 M€/);
+    await tap('payment.change');
+    assert.deepEqual(order(picker), expected);
+    await tap('filters.sort');
+    await tap('filters.order.original');
+    assert.deepEqual(order(picker), offer.map(card => card.name));
+    assert.equal(props(id('filters.sort')).accessibilityState.selected, true);
+    await tap('tab.2');
+    assert.deepEqual(order(id('cards.hand')), expected);
+    await tap('tab.0');
+    assert.deepEqual(order(picker), offer.map(card => card.name));
+    await tap('filters.sort');
+    await tap('filters.order.type');
+    await grid(picker).finish(Array(6).fill(125));
+    await tap('select.Mine');
+    assert.deepEqual(moves, []);
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'projectCard', card: 'Mine',
+      payment: {...emptyPayment(), megacredits: 4}}}]);
+  });
+
+  test('a distinct Turn offer keeps its original order at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const offer = [cards[3], cards[1], cards[0]];
+    view.waitingFor!.options = [{...prompt, cards: offer}];
+    const {tap, id} = await draw(t, play(view));
+    await tap('option.0');
+    assert.deepEqual(order(id('cards.picker')), offer.map(card => card.name));
+    assert.match(id('filters.sort').getAttribute('aria-label')!, /Offer order/);
+  });
+
+  test('a manual Hand sort leaves new Turn pickers in offer order at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const offer = [...cards].reverse();
+    view.waitingFor!.options = [{...prompt, cards: offer}];
+    const {tap, id} = await draw(t, play(view));
+    await tap('tab.2');
+    await tap('filters.sort');
+    await tap('filters.order.cost');
+    await tap('tab.0');
+    await tap('option.0');
+    assert.deepEqual(order(id('cards.picker')), offer.map(card => card.name));
+    await tap('tab.2');
+    assert.deepEqual(order(id('cards.hand')), [names[3], names[0], names[1], names[2], names[4]]);
   });
 
   test('Turn project tools keep filter state and payment separate from Hand at ' + width, async t => {

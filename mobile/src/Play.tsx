@@ -370,8 +370,8 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
   );
 }
 
-function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}:
-  Pick<Props, 'view' | 'notice' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove'> & {
+function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActivity, busy, prompt, turn, update, confirmMove, returnToCards}:
+  Pick<Props, 'view' | 'hand' | 'notice' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove'> & {
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft} = turn;
@@ -519,7 +519,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
                     )}
                     <View ref={form} collapsable={false}>
                       <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                        scroll={scroll} choicePinned={!!chosen || !!project} returnTo={returnTo}
+                        scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={returnTo}
                         mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                     </View>
                   </>

@@ -16,6 +16,7 @@ const groups: Record<CardGroup, string> = {
 type Props = {
   mode: 'hand' | 'played' | 'picker';
   filters: Filters;
+  handOffer?: boolean;
   change: (next: Filters) => void;
   result: ReturnType<typeof filterCards>;
   total: number;
@@ -31,7 +32,7 @@ type Props = {
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
 const label = (id: string) => tags[id]?.label ?? id;
 
-export function CardFilters({mode, filters, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
+export function CardFilters({mode, filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
@@ -111,7 +112,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   }
   function menu(id: 'tags' | 'actions' | 'sort', name: string) {
     const selected = id === 'tags' ? !!filters.tags.length
-      : id === 'actions' ? group !== 'all' : order !== (hand ? 'type' : 'original');
+      : id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
     const disabled = id === 'tags' && !choices.length;
     return <GlassControl ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
       accessibilityLabel={name} disabled={disabled}

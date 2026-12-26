@@ -104,6 +104,7 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  handByType?: boolean;
   scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
@@ -266,6 +267,7 @@ export default function PlayForm(props: Props) {
         partRefs={props.partRefs}
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
+        handByType={props.handByType}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
@@ -388,7 +390,7 @@ export default function PlayForm(props: Props) {
               </Text>
             )}
             <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} scroll={props.scroll}
-              openingPrice={props.openingPrice} prompt={prompt} selected={selected}
+              openingPrice={props.openingPrice} prompt={prompt} selected={selected} handByType={props.handByType}
               onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
           </>

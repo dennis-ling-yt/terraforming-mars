@@ -19,7 +19,7 @@ type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
     player?: PublicPlayer; boardState?: BoardState; separateOpening?: boolean}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
-    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean}
+    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
 
 export function CardList(props: Props) {
@@ -42,6 +42,20 @@ export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
   };
 }
 
+// Turn offers playable cards first. Match the hand without replacing the offer's prices or restrictions.
+function handOrder(view: PlayerView, prompt: Prompt, cards: Card[]) {
+  if (!isProjectPicker(prompt) || !turnOptions(view)?.includes(prompt) || cards.length !== view.cardsInHand?.length) return;
+  const offers = new Map(cards.map(card => [card.name, card]));
+  const ordered: Card[] = [];
+  for (const {name} of view.cardsInHand) {
+    const card = offers.get(name);
+    if (!card) return;
+    ordered.push(card);
+    offers.delete(name);
+  }
+  return ordered;
+}
+
 function List(props: Props) {
   const {view, cards, mode} = props;
   const board = props.mode === 'played' ? props.player ?? view.thisPlayer : undefined;
@@ -52,12 +66,15 @@ function List(props: Props) {
   const projects = mode === 'hand' || isProjectPicker(prompt);
   const advice = React.useContext(ProjectAdvice);
   const boardState = props.mode === 'played' ? props.boardState : undefined;
-  const [local, setLocal] = useState(boardState?.filters ?? (mode === 'hand' ? handDefaults : defaults));
+  const hand = picker?.pinned ? handOrder(view, picker.prompt, cards) : undefined;
+  const [handOffer] = useState(!!hand && !!picker?.handByType);
+  const [local, setLocal] = useState(boardState?.filters ?? (mode === 'hand' || handOffer ? handDefaults : defaults));
   React.useLayoutEffect(() => {
     if (boardState) boardState.filters = local;
   }, [boardState, local]);
   const {filters, change} = props.mode === 'hand' && props.hand ? props.hand : {filters: local, change: setLocal};
-  const items = cards.map(card => {
+  const source = hand && filters.order === 'type' ? hand : cards;
+  const items = source.map(card => {
     const info = cardInfo(card.name);
     const check = projects ? projectCheck(view, card.name) : undefined;
     const action = !rival && info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
@@ -104,7 +121,7 @@ function List(props: Props) {
     };
   }
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    scroll={props.scroll}
+    scroll={props.scroll} handOffer={handOffer}
     {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
