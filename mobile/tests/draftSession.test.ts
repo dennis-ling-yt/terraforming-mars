@@ -273,7 +273,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const original = proto.getBoundingClientRect;
     t.after(() => {proto.getBoundingClientRect = original;});
     proto.getBoundingClientRect = function() {
-      return {width: this.dataset.id === 'game.globals' ? 139 : 33};
+      return {width: this.dataset.id === 'game.globals' ? 139 : 36};
     };
     const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
     const previous = buttons.getBoundingClientRect;
@@ -283,7 +283,15 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await pull('turn.scroll');
     const retry = get('[aria-label="Updates delayed. Retry"]');
     const margin = native(retry).style.marginRight;
-    assert.equal(margin, width === 375 ? native(id('game.globals').parentElement!).style.minWidth - 142 : 0);
+    const page = native(id('game.globals').parentElement!).style.minWidth;
+    assert.equal(margin, width === 375 ? page - 142 : 0);
+    const row = id('game.stats');
+    const end = width === 375 ? 243 : 157;
+    const report = Reflect.get(native(row), 'onContentSizeChange');
+    await act(() => report(page + end, 44));
+    assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, end]);
+    await act(() => report(page * 3, 44));
+    assert.equal(Reflect.get(native(row), 'snapToOffsets'), undefined);
   });
 
   test('the normal header never inherits the Retry overflow arrow or spacing at ' + width, async t => {

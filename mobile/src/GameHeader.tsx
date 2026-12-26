@@ -22,6 +22,7 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   const [widths, measure] = retry ? delayed : normal;
   const stats = React.useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const [content, setContent] = useState(0);
+  const [retryContent, setRetryContent] = useState(0);
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
   const {row, focus} = useRowFocus(viewport);
   const vp = visiblePoints(view, thisPlayer)?.total;
@@ -40,6 +41,8 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   const fits = measured && widths.retry + keys.length * gap <= room;
   const overflow = retry ? !fits : content > viewport + 1;
   const page = fits ? 0 : viewport - layout.gap - indicator;
+  const end = retryContent - page;
+  const twoPages = retry && page > 0 && end > 0 && end <= page && room >= viewport - page + (keys.length - 1) * gap;
 
   // If the two groups cannot fit together, reveal the whole pill on the next swipe.
   const separate = page > 0 && widths.retry + gap + widths.globals > page;
@@ -92,7 +95,8 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-          style={{flex: 1}} onContentSizeChange={w => {if (!retry) setContent(w);}} contentContainerStyle={[s.stats, {gap}]}>
+          style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
+          snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
           {!retry && identity}
           <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
             {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
