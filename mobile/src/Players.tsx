@@ -14,7 +14,7 @@ import {balances} from './inventory';
 
 type SelectPlayer = (player: PublicPlayer) => void;
 
-function SeatMark({color}: {color: string}) {
+export function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
 
