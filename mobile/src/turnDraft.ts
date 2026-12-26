@@ -76,12 +76,12 @@ export class PressGuard {
     return !!this.point && this.recent(pressTime(event)) && this.distance(event.nativeEvent) <= layout.tap / 2;
   };
 
-  private distance({pageX, pageY}: Point) {
-    return this.point ? Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) : 0;
+  recent(touch = performance.now()) {
+    return touch - this.last < 350;
   }
 
-  private recent(touch = performance.now()) {
-    return touch - this.last < 350;
+  private distance({pageX, pageY}: Point) {
+    return this.point ? Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) : 0;
   }
 }
 

@@ -3,6 +3,7 @@ import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Sty
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {Glass} from './Glass';
+import {SheetVisibility} from './navigation';
 import {Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 
@@ -29,6 +30,7 @@ type SheetProps = {
 export function BottomSheet({label, heading, onClose, closeID, topGap = layout.gap, header, children, footer}: SheetProps) {
   const {top, bottom} = useSafeAreaInsets();
   const parent = React.useContext(Nested);
+  const visibility = React.useContext(SheetVisibility);
   const nested = React.useRef(false);
   const closed = React.useRef(false);
   const start = React.useRef({x: 0, y: 0});
@@ -36,11 +38,13 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     Keyboard.dismiss();
     closed.current = false;
     if (parent) parent.current = true;
+    else visibility?.(true);
     return () => {
       closed.current = true;
       if (parent) parent.current = false;
+      else visibility?.(false);
     };
-  }, [parent]);
+  }, [parent, visibility]);
 
   function close(event?: GestureResponderEvent, action?: () => void) {
     if (nested.current || closed.current) return;

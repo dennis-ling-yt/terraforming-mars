@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {directorPreview} from './director';
 import {CardRows, choiceCard} from './CardList';
@@ -7,7 +7,8 @@ import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProje
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {MoveActions, offerDetails, Payment} from './PlayForm';
+import PlayForm, {activeChoice, MoveActions, offerDetails, Payment} from './PlayForm';
+import {type StepBack, useStepBack} from './navigation';
 import {describe} from './PlayMap';
 import {guardNextPress} from './turnDraft';
 import {Button, Revision} from './UI';
@@ -115,7 +116,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   failure.current = recover;
   read.current = preview;
   save.current = update;
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!pending) return;
     let abandoned = false;
     setError(undefined);
@@ -126,11 +127,24 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
     }).catch(reason => { if (!abandoned) setError(failure.current(reason)); });
     return () => { abandoned = true; };
   }, [pending, plan, retry]);
-  const back = () => {
-    setError(undefined);
-    if (pending) update(plan.steps.length ? {...plan, actions: plan.actions.slice(0, -1)} : undefined);
-    else update(previousStep(plan));
+  const stageBack: StepBack = {
+    label: project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back',
+    back: () => {
+      setError(undefined);
+      if (project) update(revisePlan(plan, {}));
+      else if (pending) update(plan.steps.length ? {...plan, actions: plan.actions.slice(0, -1)} : undefined);
+      else update(previousStep(plan));
+    },
   };
+  const form = prompt && {
+    view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => update(revisePlan(plan, draft)),
+    returnTo: prompt.type === 'or' ? {
+      label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+      back: () => update(revisePlan(plan, {})),
+    } : undefined,
+  };
+  const step = (form && !project ? activeChoice(form).stepBack : undefined) ?? stageBack;
+  useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
   const question = messageText(prompt?.title, projected).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
@@ -153,8 +167,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={s.body}>
       <View style={s.line}>
-        <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
-          label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
+        <Revision testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
         <Revision testID="stage.cancel" label="Cancel move" onPress={cancel} disabled={busy} />
       </View>
       <Text accessibilityRole="header" style={type.heading}>{title}</Text>
@@ -190,7 +203,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         {(error === 'refresh' || error === 'signin') &&
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={refresh} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
-      {prompt && <>
+      {form && <>
         <Text style={type.strong}>{question}</Text>
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
@@ -199,17 +212,11 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         <Covered value={covered || !!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
-              <PlayForm view={projected} prompt={prompt} draft={last.draft} pinned={prompt.type === 'projectCard'}
-                scroll={scroll} returnTo={prompt.type === 'or' ? {
-                  label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
-                  back: () => update(revisePlan(plan, {})),
-                } : undefined}
-                onChange={draft => update(revisePlan(plan, draft))} />
+              <PlayForm {...form} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
           </ChosenCard>
         </Covered>
-        {project && <Payment view={projected} prompt={prompt} draft={last.draft} card={project} issue={decision?.issue}
-          hideBack onChange={draft => update(revisePlan(plan, draft))} />}
+        {project && <Payment {...form} card={project} issue={decision?.issue} hideBack />}
         {!!space && <Text style={type.body}>{describe(space, projected)}</Text>}
         {!project && !!decision?.issue && <Text style={s.warning}>{decision.issue}</Text>}
       </>}

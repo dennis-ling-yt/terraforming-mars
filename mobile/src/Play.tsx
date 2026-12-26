@@ -5,7 +5,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
-import {draftPrompt, hasSeat, guardNextPress, type TurnDraft} from './turnDraft';
+import {PublishBack, type StepBack, useStepBack} from './navigation';
+import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
@@ -23,7 +24,7 @@ import {Backdrop, Button, Revision, styles} from './UI';
 import {c, size, type, layout} from './design';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
-import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
+import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, MapMode} from './PlayMap';
@@ -33,6 +34,7 @@ export type Browsing = {
   side?: 'hand' | 'board';
   rival?: string;
   boards: Map<string, BoardState>;
+  lastStep: PressGuard;
 };
 
 type Props = {
@@ -60,6 +62,7 @@ type Props = {
   busy: boolean;
 
   covered: boolean;
+  sheet?: boolean;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
@@ -458,21 +461,24 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
     });
   };
   const {width, height, fontScale} = useWindowDimensions();
-  const choice = activeChoice({view, prompt, draft, onChange: setDraft});
-  const project = choice.prompt.type === 'projectCard' ? selectedProject(choice.prompt, choice.draft) : undefined;
+  const endMove = () => {
+    update({step, draft: {}});
+    if (turn.from) returnToCards();
+  };
+  const cancel = {label: turn.from === 'hand' ? 'Back to hand' : turn.from ? 'Back to my board' : 'Cancel', back: endMove};
+  const choice = activeChoice({view, prompt, draft, onChange: setDraft, returnTo: cancel});
+  const {project} = choice;
   const paying = !!project || choice.prompt.type === 'payment';
   const tight = height / fontScale < 780;
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
   const expandedPayment = !!project || paying && height / fontScale < 900;
-  const endMove = () => {
-    update({step, draft: {}});
-    if (turn.from) returnToCards();
-  };
-  const returnTo = turn.from ? {label: turn.from === 'hand' ? 'Back to hand' : 'Back to my board', back: endMove}
-    : project ? {label: isStandardPicker(choice.prompt) ? 'Back to standard projects' : 'Back to projects',
-      back: () => choice.onChange({})}
-    : undefined;
+  const shortcut = turn.from && draft.index !== undefined && prompt.options?.[draft.index] === choice.prompt;
+  const returnTo = shortcut ? cancel : project ? {
+    path: choice.stepBack?.path,
+    label: isStandardPicker(choice.prompt) ? 'Back to standard projects' : 'Back to projects',
+    back: () => choice.onChange({}),
+  } : undefined;
   // Without a card to name, the payment needs the decision's own title.
   const titledPayment = expandedPayment && !project;
   // Very large text leaves no room for both, so the summary scrolls with the counters.
@@ -495,6 +501,8 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   const [footer, setFooter] = useState(0);
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
+  const editOpening = {label: 'Edit opening', back: () => setStep(0)};
+  useStepBack(!active ? undefined : review ? editOpening : project ? returnTo : choice.stepBack);
   const result = decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
@@ -563,7 +571,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   const body = (
     <>
       {(!!chosen || mapPinned) && <View style={s.pinned}>
-        {!!chosen && <ChosenAction option={chosen} view={view} label={returnTo?.label} onChange={endMove} />}
+        {!!chosen && <ChosenAction option={chosen} view={view} label={cancel.label} onChange={cancel.back} />}
         {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
       </View>}
       <View style={s.grow}>
@@ -597,7 +605,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
                     <Recap initial={view.recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
                       <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                        scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={returnTo}
+                        scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
                         mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                     </View>
                   </>
@@ -664,7 +672,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
           </Text>
         )}
         {review && (
-          <Revision testID="opening.back" label="Edit opening" onPress={() => setStep(0)} disabled={busy} />
+          <Revision testID="opening.back" label={editOpening.label} onPress={editOpening.back} disabled={busy} />
         )}
       </MoveActions>
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
@@ -840,6 +848,8 @@ export default function Play(props: Props) {
     setTab(0);
   };
   const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
+  const [stepBack, publishBack] = useState<StepBack>();
+  const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
@@ -875,7 +885,8 @@ export default function Play(props: Props) {
   return (
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
-        view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
+        lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
+        view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
@@ -884,7 +895,7 @@ export default function Play(props: Props) {
           update({step: 0, draft: replace.draft, from: replace.from});
           resumeTurn(event);
         }} />
-        <Button soft label="Keep browsing" onPress={() => setReplace(undefined)} />
+        <Button soft label={keepBrowsing.label} onPress={keepBrowsing.back} />
       </ScrollView>}
       <View pointerEvents={props.covered ? 'none' : 'auto'} aria-hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
@@ -892,7 +903,7 @@ export default function Play(props: Props) {
         <ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={tab !== i} under={props.covered}>
             {i === 0 && view.waitingFor ? (
-              <>
+              <PublishBack value={publishBack}>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
                   <Turn {...props} paused={paused} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
@@ -902,7 +913,7 @@ export default function Play(props: Props) {
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}
                 {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
-              </>
+              </PublishBack>
             ) : (
               <>
                 {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}

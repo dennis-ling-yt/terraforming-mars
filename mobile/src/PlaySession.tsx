@@ -1,8 +1,9 @@
 import React, {useState} from 'react';
 import {AccessibilityInfo, Platform, View} from 'react-native';
 import Play, {type Browsing} from './Play';
+import {SheetVisibility} from './navigation';
 import {GlassVisible} from './Glass.tsx';
-import {decisionKey, draftPrompt, hasSeat, pressGuard, tableKey} from './turnDraft';
+import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
@@ -10,7 +11,7 @@ import type {PlacementLink} from './presentation';
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> & {
+type Props = Omit<PlayProps, Navigation | 'sheet'> & Partial<Pick<PlayProps, Navigation>> & {
   history?: (route: {visible: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
@@ -26,7 +27,7 @@ export default function PlaySession({service, account, table, ...props}: Props &
 function Session(props: Props) {
   const [filters, change] = useState(handDefaults);
   const anchor = React.useRef<GridAnchor>({offset: 0});
-  const browsing = React.useRef<Browsing>({boards: new Map()});
+  const browsing = React.useRef<Browsing>({boards: new Map(), lastStep: new PressGuard()});
   const decision = decisionKey(props.view);
   const drafting = !!draftPrompt(props.view);
   const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting});
@@ -40,6 +41,7 @@ function Session(props: Props) {
   }
   const [top, setTop] = useState(0);
   const [clearance, setClearance] = useState(0);
+  const [sheet, setSheet] = useState(false);
   const [history, setHistory] = useState<boolean>();
   const [placement, setPlacement] = useState<PlacementLink>();
   const {game} = props.view;
@@ -49,7 +51,7 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
+  return <SheetVisibility value={setSheet}><View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
     {history !== undefined && props.history && (
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
@@ -59,7 +61,7 @@ function Session(props: Props) {
         </GlassVisible>
       </View>
     )}
-    <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} sheet={sheet} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);
@@ -69,5 +71,5 @@ function Session(props: Props) {
         if (visible) props.onActivity?.();
         setHistory(visible);
       }} />
-  </View>;
+  </View></SheetVisibility>;
 }

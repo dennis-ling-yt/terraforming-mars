@@ -142,12 +142,14 @@ export function Tool({
   testID,
   label,
   icon,
+  onPressIn,
   onPress,
   disabled,
 }: {
   testID?: string;
   label: string;
   icon: Icon;
+  onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
 }) {
@@ -157,6 +159,7 @@ export function Tool({
       accessibilityLabel={label}
       testID={testID}
       disabled={disabled}
+      onPressIn={onPressIn}
       onPress={onPress}
       style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}
     >

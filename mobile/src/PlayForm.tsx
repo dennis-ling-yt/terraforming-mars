@@ -3,6 +3,7 @@ import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-nat
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
 import {guardNextPress, pressGuard, pressTime} from './turnDraft';
+import type {StepBack} from './navigation';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -20,7 +21,7 @@ import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, selectedProject, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -108,7 +109,7 @@ type Props = {
   scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
-  returnTo?: {label: string; back: () => void};
+  returnTo?: StepBack;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   mapMode?: MapModeProps;
@@ -116,17 +117,43 @@ type Props = {
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
 
-// Follow the selected branch without flattening an AND with multiple payments.
-export function activeChoice(props: Props): Props {
-  const {prompt, draft, onChange} = props;
-  const index = draft.index;
-  if (prompt.type !== 'or' || index === undefined || !prompt.options?.[index]) return props;
-  return activeChoice({
-    ...props,
-    prompt: prompt.options[index],
+function branch({view, draft, onChange}: Props, prompt: Prompt, index: number): Props {
+  return {
+    view, prompt,
     draft: child(draft, index),
     onChange: (next) => onChange(withChild(draft, index, next)),
-  });
+  };
+}
+
+function cancelChoice({returnTo, onChange}: Props) {
+  return returnTo ?? {label: 'Cancel', back: () => onChange({})};
+}
+
+function changeProject(onChange: Props['onChange']) {
+  return {label: 'Back to projects', back: () => onChange({cards: []})};
+}
+
+// Keep an AND intact for rendering, even when its last selected branch owns Back.
+export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepBack; project?: Card} {
+  const {prompt, draft} = props;
+  const options = prompt.options ?? [];
+  const index = draft.index;
+  if (prompt.type === 'or' && index !== undefined && options[index]) {
+    const next = path + '/' + index;
+    const choice = activeChoice(branch(props, options[index], index), next);
+    return choice.stepBack ? choice : {...choice, stepBack: {...cancelChoice(props), path: next}};
+  }
+  if (prompt.type === 'and') {
+    for (let i = options.length - 1; i >= 0; i--) {
+      const {stepBack} = activeChoice(branch(props, options[i], i), path + '/' + i);
+      if (stepBack) return {...props, stepBack};
+    }
+  }
+  if (prompt.type === 'projectCard' && draft.cards?.length) {
+    const project = selectedProject(prompt, draft);
+    if (project) return {...props, project, stepBack: {...changeProject(props.onChange), path: path + '/' + project.name}};
+  }
+  return props;
 }
 
 export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
@@ -192,6 +219,7 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
 }
 
 export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
+  const change = returnTo ?? changeProject(onChange);
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
   const trigger = useDetailFocus(open);
@@ -216,8 +244,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
           </GlassControl>
-          {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
-            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}} />}
+          {!hideBack && <Revision label={change.label} testID="payment.change" onPress={change.back} style={{width: '100%'}} />}
           {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
@@ -261,16 +288,13 @@ export default function PlayForm(props: Props) {
   function subform(index: number) {
     return (
       <PlayForm
-        view={view}
-        prompt={options[index]}
+        {...branch(props, options[index], index)}
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
-        draft={child(draft, index)}
-        onChange={(next) => onChange(withChild(draft, index, next))}
       />
     );
   }
@@ -278,11 +302,12 @@ export default function PlayForm(props: Props) {
     switch (prompt.type) {
       case 'or': {
         const index = draft.index;
+        const cancel = cancelChoice(props);
         if (index !== undefined && options[index])
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction option={options[index]} view={view} onChange={props.returnTo?.back ?? (() => onChange({}))} label={props.returnTo?.label ?? 'Cancel'} />
+                <ChosenAction option={options[index]} view={view} onChange={cancel.back} label={cancel.label} />
               )}
               {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
