@@ -81,7 +81,7 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   return (
     <View style={s.hero}>
       <View style={[s.row, {paddingVertical: 12}]}>
-        {title === 'Terraformars' && <Ionicons name="planet" size={39} color={c.hot}/>}
+        {title === 'Terraformars' && <View aria-hidden><Ionicons name="planet" size={39} color={c.hot} /></View>}
         <View style={{flex:1}}>
           <Text style={[s.label, {color: c.gold}]}>{tag}</Text>
           <Text style={[s.title, {marginTop: 1}]}>{title}</Text>

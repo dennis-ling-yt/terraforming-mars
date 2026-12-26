@@ -1000,7 +1000,7 @@ function AppContent() {
         {home && screen !== 'game' && (
           <View style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
             {screen === 'home' ? (
-              <Ionicons name="planet" color={c.hot} size={27} />
+              <View aria-hidden><Ionicons name="planet" color={c.hot} size={27} /></View>
             ) : (
               <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={busy} />
             )}

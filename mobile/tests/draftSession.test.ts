@@ -334,6 +334,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const control = () => Reflect.get(native(id('turn.scroll')), 'refreshControl').props;
     await act(async () => { void control().onRefresh(); await settle(); });
     assert.ok(control().refreshing);
+    assert.ok(control().progressViewOffset < 0, 'keep the fading indicator above the first line');
     assert.equal(control().accessibilityLabel, 'Updating game');
     const action = native(id('turn.submit'));
     assert.equal(Reflect.get(action, 'accessibilityLabel'), 'Draft');
@@ -425,6 +426,11 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     });
   }
 }
+
+test('lobby banner hides the decorative planet from accessibility', async t => {
+  const {get} = await app(t);
+  assert.ok(get('[aria-hidden="true"] [data-icon="planet"]'));
+});
 
 test('draft picks stay private to each account and expire on sign out', async t => {
   const {server, tap, press, open, back, selected, text, id} = await app(t);
