@@ -2,7 +2,7 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {guardNextPress, pressGuard, pressTime} from './turnDraft';
+import {guardNextPress, pressGuard, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import {GlassControl} from './Glass';
@@ -171,7 +171,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
         onPress={event => {
-          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent)) onPress();
+          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, pressStart(event))) onPress();
         }} />}
     </ScrollView>
   );

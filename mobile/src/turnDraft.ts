@@ -57,9 +57,9 @@ export class PressGuard {
   private point?: Point;
   private scope: 'action' | 'target' = 'target';
 
-  accept(touch = performance.now(), point?: Point) {
+  accept(touch = performance.now(), point?: Point, start = touch) {
     const differentTarget = this.scope === 'target' && point && this.distance(point) > layout.tap / 2;
-    if (this.recent(touch) && !differentTarget) return false;
+    if (this.recent(start) && !differentTarget) return false;
     this.record(touch, point, 'action');
     return true;
   }
@@ -88,6 +88,11 @@ export class PressGuard {
 // Browsers spell the time of a press differently.
 export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; timeStamp?: number}}) {
   return nativeEvent.timestamp ?? nativeEvent.timeStamp;
+}
+
+// Pressability fires press-in again when the finger returns to the button.
+export function pressStart(event: GestureResponderEvent) {
+  return event.touchHistory?.touchBank[event.nativeEvent.identifier]?.startTimeStamp ?? pressTime(event);
 }
 
 // Shared by the submit button and the card details, whose buttons sit over it. Kept across
