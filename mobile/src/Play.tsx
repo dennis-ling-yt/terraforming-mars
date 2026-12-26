@@ -40,7 +40,7 @@ type Props = {
   browsing?: Browsing;
   decision?: string;
   hand?: HandFilters & {anchor: GridAnchor};
-  onActivity: (visible?: boolean) => void;
+  onActivity: (visible?: boolean, direct?: boolean) => void;
   onBodyLayout?: (top: number) => void;
   onClearance?: (height: number) => void;
   onBack: () => void;
@@ -68,7 +68,7 @@ const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
   ['Cards', 'albums-outline'],
-  ['History', 'time-outline'],
+  ['Overview', 'stats-chart-outline'],
 ] as const;
 function Cards({cards, title}: {cards: Card[]; title: string}) {
   if (!cards.length) return null;
@@ -802,13 +802,13 @@ export default function Play(props: Props) {
   const offset = useRef(0);
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
-  const setTab = (i: number) => {
+  const setTab = (i: number, direct = false) => {
     if (i === 3 && props.busy) return;
     if (i !== 2) setRival(undefined);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
     Keyboard.dismiss();
-    if (i === 3 || tab === 3) props.onActivity(i === 3);
+    if (i === 3 || tab === 3) props.onActivity(i === 3, direct);
     if (i !== 3) setMounted(current => current.includes(i) ? current : [...current, i]);
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
@@ -894,7 +894,7 @@ export default function Play(props: Props) {
             {i === 0 && view.waitingFor ? (
               <>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} paused={paused} onActivity={() => setTab(3)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
@@ -925,7 +925,7 @@ export default function Play(props: Props) {
                     contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                      onPlayers={showBoard} onActivity={() => setTab(3)} />
+                      onPlayers={showBoard} onActivity={() => setTab(3, true)} />
                       : <Mars offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>

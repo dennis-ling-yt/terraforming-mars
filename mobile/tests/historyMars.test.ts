@@ -62,7 +62,7 @@ function play(view: PlayerView, delayed = false) {
     view, service: 'local', table: 'one', account: 'luna', title: 'Test', busy: false, delayed,
     onSubmit: () => assert.fail('Unexpected move'), save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
     onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, generation: view.game.generation,
+    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view,
       expired, spaces: view.game.spaces, names: {red: 'Sol'}}),
   });
 }
@@ -204,7 +204,7 @@ test('History only offers adjacent generations and keeps the live header while b
   await tap(previous());
   assert.equal(text(id('game.phase')), 'G3');
   assert.match(text(), /History.*Generation 2/);
-  assert.deepEqual(reads, [1, 2, 3, 2]);
+  assert.deepEqual(reads, [1, 1, 2, 3, 2]);
 });
 
 test('a project and the Standard project with the same title have distinct spoken links and printed prices', async t => {

@@ -49,13 +49,14 @@ const pair: ActivityEntry[] = [
   played('Earth Catapult', 'one'),
 ];
 
+const expired = () => assert.fail('Unexpected sign-out');
 function play(view: PlayerView, scope = {}) {
   return h(PlaySession, {
     view, service: 'local', table: 'one', account: 'sol', title: 'A game', busy: false,
     onSubmit: () => assert.fail('History submitted a move'), save: () => assert.fail('History changed a draft'),
     onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, generation: view.game.generation,
-      revision: view.marker, expired: () => assert.fail(), spaces: view.game.spaces, names: {red: 'Luna'}}),
+    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view,
+      revision: view.marker, expired, spaces: view.game.spaces, names: {red: 'Luna'}}),
     ...scope,
   });
 }
@@ -110,7 +111,7 @@ test('a delayed result keeps the action under its own day and shows each change 
   const {tap, id, text} = await draw(t, play(game()));
   await tap('tab.3');
   const list = id('history.entries');
-  assert.deepEqual(Array.from(list.querySelectorAll<HTMLElement>('[data-role="header"]'), text), [localDate(start)]);
+  assert.deepEqual(Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.controls"] ~ * [data-role="header"]'), text), [localDate(start)]);
   const row = text(id('history.entry'));
   assert.ok(row.startsWith(time.format(start)));
   assert.equal(row.split('Results at').length, 3);
@@ -141,11 +142,11 @@ test('a result reader survives prepends but closes when only the linked event me
   assert.ok(!get('aside'));
 });
 
-test('History is the fourth game tab from Waiting and Recap. Results opens Cards at a board', async t => {
+test('Overview is the fourth game tab from Waiting and Recap. Results opens Cards at a board', async t => {
   const view = game();
   const reads = log(t);
   const {main, tap, text, get, id, render} = await draw(t, play(view));
-  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'History']);
+  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'Overview']);
   assert.ok(id('game.globals') && !id('game.activity'));
   await tap(get('[aria-label="Recent activity"]'));
   assert.ok(state(id('tab.3'))?.selected);
@@ -222,8 +223,7 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   await tap('tab.3');
   const list = id('history.entries');
   await act(() => measure(list, 375, 360));
-  const scroll = native(list) as ReturnType<typeof native> & {maintainVisibleContentPosition: {minIndexForVisible: number}};
-  assert.equal(scroll.maintainVisibleContentPosition.minIndexForVisible, 0);
+  assert.ok(!Reflect.get(native(list), 'maintainVisibleContentPosition'));
   const group = id('history.entry');
   await tap(get('[aria-label="Research Outpost, 16 megacredits"]'));
   const reader = get('aside');
@@ -419,4 +419,222 @@ test('single public History entries center the time against the full card link',
   await tap('tab.3');
   const row = get('[aria-label^="Helion"]').closest('[data-id="history.entry"]')!;
   assert.equal(native(row).style.alignItems, 'center');
+});
+
+function position(list: HTMLElement, heading: HTMLElement, y = 330, height = 52) {
+  const offsets: number[] = [];
+  const scroll = (value: number) => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: value}}});
+  Object.assign(list, {scrollTo({y}: {y: number}) { offsets.push(y); scroll(y); }});
+  const layout = {y, width: 343, height};
+  const ready = async () => {
+    await act(() => {
+      measure(list, 375, 460);
+      native(heading).onLayout({nativeEvent: {layout}});
+    });
+    const content = Reflect.get(native(list), 'contentContainerStyle');
+    assert.ok(content.minHeight >= y + 460);
+    assert.ok(content.paddingBottom >= 94);
+    await act(() => Reflect.get(native(list), 'onContentSizeChange')(375, content.minHeight));
+  };
+  return {offsets, ready, scroll: (value: number) => act(() => scroll(value)),
+    anchor: () => Reflect.get(native(list), 'maintainVisibleContentPosition')};
+}
+
+test('Overview opens at Players, retains the table and scroll through switches, placement and hidden rollover', async t => {
+  const view = game();
+  const reads = log(t);
+  const {tap, id, text, get, render} = await draw(t, play(view));
+  assert.equal(label(id('tab.3')), 'Overview');
+  assert.equal(text(id('tab.3')), 'Overview');
+  assert.ok(id('tab.3').querySelector('[data-icon="stats-chart-outline"]'));
+  await tap('tab.3');
+  const list = id('history.entries');
+  const table = id('comparison.blue');
+  const heading = id('history.controls');
+  assert.ok(list.contains(table) && list.contains(heading));
+  assert.match(text(list), /Players.*Gen 3.*Hidden.*History.*Generation 3/);
+  assert.deepEqual(Reflect.get(native(list), 'stickyHeaderIndices'), [1]);
+  const {ready, scroll, offsets, anchor} = position(list, heading);
+  await ready();
+  assert.deepEqual(offsets, []);
+  assert.ok(!anchor());
+  await scroll(120);
+  await tap(get('[aria-label="Previous generation"]'));
+  assert.equal(id('comparison.blue'), table);
+  assert.equal(id('history.entries'), list);
+  assert.deepEqual(offsets, []);
+  await scroll(515);
+  await tap(get('[aria-label="Show city on Mars"]'));
+  assert.ok(state(id('tab.1'))?.selected);
+  await render(play({...view, game: {...view.game, generation: 4}}));
+  assert.deepEqual(reads, [3, 2]);
+  await tap('tab.3');
+  assert.equal(id('history.entries'), list);
+  assert.deepEqual(offsets, []);
+  assert.deepEqual(reads, [3, 2, 2]);
+  assert.match(text(list), /Gen 4.*History.*Generation 2/);
+  await tap(get('[aria-label="Next generation"]'));
+  assert.deepEqual(offsets, [330]);
+  await render(play(view, {table: 'other'}));
+  assert.ok(!list.isConnected && !table.isConnected);
+  await tap('tab.3');
+  assert.ok(!get('[aria-label="Next generation"]'));
+});
+
+test('Waiting and Recap target History once, before the first response, even for empty and failed logs', async t => {
+  const view = game();
+  const pending: Array<(response: Response) => void> = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => pending.push(resolve)));
+  const {tap, id, get, text, render} = await draw(t, play(view));
+  await tap(get('[aria-label="Recent activity"]'));
+  const list = id('history.entries');
+  const {ready, offsets, scroll} = position(list, id('history.controls'));
+  await ready();
+  assert.deepEqual(offsets, [330]);
+  await scroll(145);
+  await act(() => pending.shift()!(Response.json([])));
+  assert.match(text(list), /No activity yet/);
+  await act(() => Reflect.get(native(list), 'onContentSizeChange')(375, 790));
+  assert.deepEqual(offsets, [330]);
+  await tap('tab.0');
+  view.waitingFor = {type: 'option', title: 'Choose', buttonLabel: 'Pass'};
+  view.recap = {sinceMove: true, entries: [entry('A short recap')]};
+  await render(play(view));
+  await tap('recap.all');
+  assert.deepEqual(offsets, [330, 330]);
+  await act(() => pending.shift()!(Response.json({}, {status: 503})));
+  assert.match(text(list), /Couldn’t load history/);
+  await tap(get('[aria-label="Retry"]'));
+  await act(() => pending.shift()!(Response.json([entry('Short log')])));
+  assert.match(text(list), /Short log/);
+  assert.deepEqual(offsets, [330, 330]);
+});
+
+test('a long generation menu stays below visible controls and clear of the tabs at large type', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
+  const view = game();
+  view.game.generation = 80;
+  log(t);
+  const {tap, id, get} = await draw(t, play(view));
+  await tap('tab.3');
+  const list = id('history.entries');
+  const heading = id('history.controls');
+  const table = id('comparison.blue');
+  const first = id('history.entry');
+  const {ready, offsets, scroll, anchor} = position(list, heading, 1020, 124);
+  await ready();
+  const row = (y: number) => {
+    const layout = {width: 343, height: 130, y};
+    return act(() => native(first).onLayout({nativeEvent: {layout}}));
+  };
+  await row(1190);
+  await scroll(1400);
+  assert.ok(anchor());
+  const toggle = () => tap(get('[aria-label="Generation 80"]'));
+  await toggle();
+  const menu = id('history.menu');
+  assert.ok(heading.contains(menu));
+  await row(1432);
+  assert.ok(anchor(), 'the expanded menu must not release the older row');
+  assert.ok(menu.contains(get('[aria-label="Go to generation 1"]')));
+  assert.ok(menu.contains(get('[aria-label="Go to generation 80"]')));
+  assert.ok(native(menu).style.maxHeight >= 44 && native(menu).style.maxHeight <= 460 - 94 - 124);
+  assert.equal(Reflect.get(native(list), 'scrollEnabled'), false);
+  assert.equal(id('history.controls'), heading);
+  assert.equal(id('comparison.blue'), table);
+  await toggle();
+  assert.equal(id('history.entry'), first);
+  assert.deepEqual(offsets, []);
+  await toggle();
+  await tap(get('[aria-label="Go to generation 7"]'));
+  assert.deepEqual(offsets, [1020]);
+  assert.ok(!id('history.menu') && !first.isConnected);
+  assert.equal(id('history.entries'), list);
+  assert.ok(get('[aria-label="Generation 7"]') && get('[aria-label="Next generation"]'));
+});
+
+test('only older events anchor on insertion, including after a direct link, retry and the final pinned read', async t => {
+  const view = game();
+  const reads: number[] = [];
+  const pending: Array<(response: Response) => void> = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => {
+    reads.push(JSON.parse(String(init.body)).generation);
+    return new Promise<Response>(resolve => pending.push(resolve));
+  });
+  const {tap, id, get, text, render} = await draw(t, play(view));
+  await tap(get('[aria-label="Recent activity"]'));
+  const list = id('history.entries');
+  const {ready, offsets, scroll, anchor} = position(list, id('history.controls'));
+  await ready();
+  const reply = (response: Response) => act(() => pending.shift()!(response));
+  await reply(Response.json(pair));
+  const first = (y: number) => {
+    const layout = {width: 343, height: 80, y};
+    return act(() => native(id('history.entry')).onLayout({nativeEvent: {layout}}));
+  };
+  await first(410);
+  assert.ok(!anchor());
+  await scroll(200);
+  await render(play({...view, marker: 'next'}));
+  await reply(Response.json([entry('New'), ...pair]));
+  assert.ok(!anchor());
+  await scroll(330);
+  const rollover = {...view, marker: 'changed', game: {...view.game, generation: 4}};
+  await render(play(rollover));
+  assert.deepEqual(reads, [3, 3, 3]);
+  assert.ok(get('[aria-label="Next generation"]'));
+  await reply(Response.json({}, {status: 500}));
+  await first(535);
+  await scroll(450);
+  assert.ok(!anchor());
+  await tap(get('[aria-label="Retry"]'));
+  await first(410);
+  await scroll(330);
+  await reply(Response.json([entry('Final'), ...pair]));
+  assert.match(text(list), /Gen 4.*Generation 3.*Final/);
+  assert.ok(!anchor());
+  await first(410);
+  await scroll(437);
+  assert.ok(!anchor());
+  await scroll(439);
+  assert.ok(anchor()?.minIndexForVisible >= 2);
+  const older = id('history.entry');
+  await tap('tab.0');
+  await tap('tab.3');
+  await reply(Response.json([entry('Replacement'), entry('Final'), ...pair]));
+  assert.ok(older.isConnected && anchor());
+  assert.deepEqual(offsets, [330]);
+  await tap(get('[aria-label="Next generation"]'));
+  await tap(get('[aria-label="Previous generation"]'));
+  await reply(Response.json([entry('Stale')]));
+  assert.doesNotMatch(text(list), /Stale/);
+  await reply(Response.json([entry('Earlier')]));
+  assert.match(text(list), /Earlier/);
+});
+
+test('dragging before the first direct link settles cancels it, and a hidden rollover keeps the pinned generation', async t => {
+  const view = game();
+  const entries = [...pair];
+  const reads = log(t, entries);
+  const {tap, id, get, render, text} = await draw(t, play(view));
+  await tap(get('[aria-label="Recent activity"]'));
+  const list = id('history.entries');
+  const {ready, offsets, scroll, anchor} = position(list, id('history.controls'));
+  await act(() => Reflect.get(native(list), 'onScrollBeginDrag')());
+  await scroll(90);
+  await ready();
+  assert.deepEqual(offsets, []);
+  await tap('tab.0');
+  await render(play({...view, game: {...view.game, generation: 4}}));
+  assert.deepEqual(reads, [3]);
+  entries.unshift(entry('Last move'));
+  await tap(get('[aria-label="Recent activity"]'));
+  assert.deepEqual(reads, [3, 3]);
+  assert.deepEqual(offsets, [330]);
+  assert.match(text(list), /Gen 4.*Generation 3.*Last move/);
+  assert.ok(get('[aria-label="Next generation"]') && !anchor());
+  await scroll(140);
+  await tap(get('[aria-label="Generation 3"]'));
+  await tap(get('[aria-label="Go to generation 2"]'));
+  assert.equal(offsets.at(-1), 140);
 });

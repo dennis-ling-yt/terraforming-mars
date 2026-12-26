@@ -279,7 +279,7 @@ test('History exposes separate glass links for an action and its result without 
     {...entry, history: {...entry.history, role: 'action'}},
   ]));
   const {get, tap} = await draw(t, h(Activity, {
-    id: 'one', token: 'local', generation: 1, spaces: view.game.spaces, names: {blue: 'sol'},
+    id: 'one', token: 'local', view, spaces: view.game.spaces, names: {blue: 'sol'},
     foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate: target => locations.push(target),
   }));
   const card = get('[aria-label="Mine"]');
