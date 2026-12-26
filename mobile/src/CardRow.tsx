@@ -40,6 +40,15 @@ type Props = {
   // Set when the parent draws the open card's details, so they survive the row moving.
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
+
+function credits(amount: number) {
+  return amount + (amount === 1 ? ' megacredit' : ' megacredits');
+}
+
+function knownAdjustment({name, amount}: {name: string; amount: number}) {
+  return !!name && Number.isSafeInteger(amount) && amount > 0;
+}
+
 function useDescription({card, owner, check, advice, openingPrice, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
   const info = cardInfo(card.name);
@@ -51,13 +60,17 @@ function useDescription({card, owner, check, advice, openingPrice, reference, ac
   const unavailable = locked || !!limit;
   const status = advice?.label ?? playLabels(check)?.label ?? actionStatus;
   const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
+  const cost = card.comparison ?? (played ? undefined : card.calculatedCost);
+  const quote = cost === undefined || !Number.isSafeInteger(cost) || cost < 0 || card.facts?.opening ||
+    openingPrice !== undefined || kind === 'corporation' || kind === 'prelude' ||
+    (reference && (printed === undefined || cost >= printed)) ? undefined : cost;
   const price =
     kind === 'corporation'
       ? info.startingMegaCredits
       : kind === 'prelude'
         ? undefined
-        : card.comparison ?? card.calculatedCost ?? printed;
-  const reduced = price !== undefined && printed !== undefined && price < printed;
+        : quote ?? printed;
+  const reduced = quote !== undefined && printed !== undefined && quote < printed;
   const description = info.description || standard;
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
@@ -65,15 +78,13 @@ function useDescription({card, owner, check, advice, openingPrice, reference, ac
   const extra = [owner, production && production + ' production'].filter(Boolean).join(' · ');
   const stale = !React.useContext(ProjectAdvice);
   const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
-  const quote = card.comparison ?? (played || card.facts?.opening || openingPrice !== undefined || (reference && !reduced) ||
-    kind === 'corporation' || kind === 'prelude' ? undefined : card.calculatedCost);
   const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
     name, extra, kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : quote !== undefined ? priceLabel + ' ' : 'Printed price ') +
-      price + (price === 1 ? ' megacredit' : ' megacredits'),
-    reduced && 'Reduced from ' + printed + ' megacredits',
-    openingPrice !== undefined && 'Opening purchase ' + openingPrice + ' megacredits',
+      credits(price),
+    reduced && 'Reduced from ' + credits(printed),
+    openingPrice !== undefined && 'Opening purchase ' + credits(openingPrice),
     status,
     locked ? 'Cannot select' : limit ? 'Selection full' : undefined,
     ...info.tags,
@@ -226,33 +237,41 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const blocked = advice?.playable === false;
   const reasons = blocked ? advice.blockers.filter(hint => !hint.funds) : [];
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
+  const savings = card.savings?.filter(knownAdjustment);
+  const rebates = quote !== undefined && !props.played && !props.reference ? card.rebates?.filter(knownAdjustment) : undefined;
   const cue = pin || !result ? 'Scroll for full rules' :
     result.kind === 'warning' ? 'Scroll for warning' : 'Scroll for result';
   const summary = (
     <View testID="reader.summary" style={s.detail} onLayout={e => setSummaryHeight(e.nativeEvent.layout.height)}>
-      {quote !== undefined && <View style={{flexDirection: 'column-reverse', gap: 4}}>
-        {reduced && <View testID="reader.prices" style={s.price}>
-          <View style={s.term}>
+      {quote !== undefined && <View style={{flexDirection: 'column-reverse', gap: layout.gap}}>
+        {reduced && printed !== undefined && <View testID="reader.prices" style={s.price}>
+          {savings?.length ? <>
+            <Text style={type.small} accessibilityLabel={'Printed price ' + credits(printed)}>Printed {printed} M€</Text>
+            <View style={s.terms}>
+              {savings.map(({name, amount}) => (
+                <Text key={name} style={[type.small, {color:c.body}]}
+                  accessibilityLabel={name + ' reduces the price by ' + credits(amount)}>{name} −{amount}</Text>
+              ))}
+            </View>
+          </> : <>
             <Text style={type.small}>Printed price</Text>
-            <Text style={type.small}>{printed} M€</Text>
-          </View>
-          <View style={s.terms}>
-            {card.savings?.map(({name, amount}) => (
-              <Text key={name} style={type.small}>{name} {amount} less</Text>
-            ))}
-          </View>
+            <Text style={[type.small, s.trailing]} accessibilityLabel={credits(printed)}>{printed} M€</Text>
+          </>}
         </View>}
-        <View style={s.price}>
+        <View style={s.price} accessible accessibilityLabel={priceLabel + ' ' + credits(quote)}>
           <Text style={type.strong}>{priceLabel}</Text>
           <Text style={[type.heading, s.trailing, {color:c.mint}]}>{quote} M€</Text>
         </View>
       </View>}
       {openingPrice !== undefined && <Text style={type.body}>Opening purchase · {openingPrice} M€</Text>}
-      {!props.played && !!card.rebates?.length && <View testID="reader.rebates" style={s.group}>
-        {card.rebates.map(({name, amount}) =>
-          <View key={name} style={s.price}>
-            <Text style={type.small}>{name} returns </Text>
-            <Text style={[type.strong, s.trailing, {color:c.gold}]}>{amount} M€ after payment</Text>
+      {!!rebates?.length && <View testID="reader.rebates" style={s.group}>
+        {rebates.map(({name, amount}) =>
+          <View key={name} style={s.price} accessible accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
+            <View style={s.reason}>
+              <Ionicons name="return-down-back" size={size.head} color={c.gold} allowFontScaling={false} />
+              <Text style={[type.body, {flexShrink:1}]}>{name} after payment</Text>
+            </View>
+            <Text style={[type.strong, s.trailing, {color:c.gold}]}>+{amount} M€</Text>
           </View>)}
       </View>}
       {result && <View style={s.group} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -265,14 +284,14 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
             {reasons.map((hint, i) => (
               <View key={i} accessible accessibilityLabel={hint.speech ?? hint.detail} style={s.reason}>
                 <HintIcons hint={hint} width={18} />
-                <Text style={[type.small, {flexShrink: 1, color:c.blocked}]}>{hint.missing ?? hint.detail}</Text>
+                <Text style={[type.body, {flexShrink: 1, color:c.blocked}]}>{hint.missing ?? hint.detail}</Text>
               </View>
             ))}
           </View>
         </View>}
         {funds && <View testID="reader.funds" style={s.price}>
-          <Text style={type.small}>{funds[0]} </Text>
-          <Text style={[type.small, s.trailing, {color: c.blocked}]}>{funds[1]}</Text>
+          <Text style={type.body}>{funds[0]} </Text>
+          <Text style={[type.strong, s.trailing, {color: c.blocked}]}>{funds[1]}</Text>
         </View>}
       </View>}
       {!!extra && <Text style={s.stock}>{extra}</Text>}
@@ -370,12 +389,11 @@ const s = StyleSheet.create({
     borderTopRightRadius: layout.radius,
   },
   close: {minHeight: layout.tap, flexDirection:'row', alignItems:'center', justifyContent:'flex-end', paddingHorizontal: layout.gutter},
-  detail: {paddingHorizontal: layout.gutter, paddingVertical: 9, gap: 5},
+  detail: {paddingHorizontal: layout.gutter, paddingVertical: 9, gap: 10},
   trailing: {marginLeft: 'auto', textAlign: 'right'},
-  terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2},
-  term: {flexDirection: 'row', gap: 4, flexWrap: 'wrap'},
+  terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.gap, rowGap: 2},
   price: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent:'space-between', columnGap:8},
-  group: {borderTopColor:c.line, borderTopWidth:1, paddingTop:6, gap:4},
+  group: {borderTopColor:c.line, borderTopWidth:1, paddingTop:10, gap:4},
   reason: {maxWidth: '100%', flexDirection: 'row', gap: 6, alignItems: 'center'},
   rules: {color: c.ink, fontSize: size.head, lineHeight: 21},
 });

@@ -43,8 +43,10 @@ function effect(result: CardResult, card: Card): Note {
 export function cardNotes(card: Card): Note[] {
   const facts = card.facts;
   const requirements = facts?.requirements ?? card.playCheck?.requirements ?? [];
-  const notes = requirements.map(req => progress(req, !!facts?.owner));
+  const notes = requirements.filter(req => req.kind && Number.isSafeInteger(req.current) && Number.isSafeInteger(req.target))
+    .map(req => progress(req, !!facts?.owner));
   for (const loss of facts?.losses ?? []) {
+    if (!loss.unit || !Number.isSafeInteger(loss.current) || !Number.isSafeInteger(loss.count)) continue;
     const name = resource(loss.unit, loss.count) + (loss.stock ? '' : ' prod.');
     const text = loss.met && !loss.stock
       ? name + ' · ' + loss.current + ' → ' + (loss.current - loss.count)
@@ -54,7 +56,7 @@ export function cardNotes(card: Card): Note[] {
     notes.push({text, detail, tone: loss.met ? 'neutral' : 'warning'});
   }
   const target = facts?.targets;
-  if (target) {
+  if (target?.unit && Number.isSafeInteger(target.count) && Number.isSafeInteger(target.eligible)) {
     const label = target.count + ' ' + resource(target.unit, target.count) + ' prod.';
     const text = target.gainFirst ? 'Only you · Energy prod. 0 → 1 → 0' : !target.eligible ? 'No player can lose ' + label : target.onlySelf ? 'Only you can lose ' + label
       : target.eligible + (target.eligible === 1 ? ' player can lose ' : ' players can lose ') + label;
@@ -75,6 +77,6 @@ export function cardNotes(card: Card): Note[] {
     const text = facts.dependsOn === 'placement' ? 'VP depend on placement' : 'Production depends on the card you copy';
     notes.push({text, detail: text, tone: 'neutral'});
   }
-  if (facts?.result) notes.push(effect(facts.result, card));
+  if (facts?.result?.unit && Number.isSafeInteger(facts.result.amount)) notes.push(effect(facts.result, card));
   return notes;
 }
