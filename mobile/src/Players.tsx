@@ -440,7 +440,7 @@ const s = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
-  seats: {marginHorizontal: layout.gutter, marginBottom: 10, flexDirection: 'row', alignItems: 'center'},
+  seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
   seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46,
     borderRadius: layout.small, borderBottomWidth: 2},
   selected: {borderBottomColor: c.warning},

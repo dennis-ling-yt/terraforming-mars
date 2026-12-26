@@ -50,6 +50,21 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlayS
     onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail('Browsing submitted a move'), ...props});
 }
 
+test('a short rival board fits the filters and the last public card at large type', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const {id, tap} = await draw(t, play(game()));
+  await tap('tab.2');
+  await tap('seat.green');
+  const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
+  const margin = native(id('cards.seats').parentElement!).style.marginBottom ?? 0;
+
+  // The measured public cards and tools use 391 pt below the 46 pt seats.
+  const available = 667 - 155 - 46 - margin - content.paddingBottom + (20 - 8);
+  assert.ok(available >= 391);
+  assert.ok(content.paddingBottom > 20 + 62);
+  assert.equal(margin + (content.paddingTop ?? 0), 10);
+});
+
 for (const [width, height] of [[375, 667], [440, 956]]) {
   test('a resize behind another tab or seat cannot overwrite the last visible scroll at ' + width, async t => {
     Object.assign(screen, {width, height});

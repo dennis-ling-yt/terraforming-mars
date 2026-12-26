@@ -123,15 +123,18 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
   if (!visited && !visible) return null;
   if (!visited) setVisited(true);
   const own = player.color === view.color;
+
+  // Let the space under the seats scroll away with the rival summary.
+  const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
   return (
     <Layer hidden={!visible}>
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + player.color)}
         scrollsToTop={active && visible} style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingBottom: clearance}]}
+        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingTop: own ? 0 : 10, paddingBottom: inset}]}
         onScroll={onScroll} scrollEventThrottle={16}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft} separateOpening
-          scroll={{ref, anchor: state.anchor, clearance, noticeHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
+          scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
       </ScrollView>
     </Layer>
@@ -882,7 +885,7 @@ const s = StyleSheet.create({
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
-  sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingBottom: 10},
+  sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
   tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},
   tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30,
