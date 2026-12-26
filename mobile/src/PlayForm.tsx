@@ -183,13 +183,16 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
   );
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
-  const [open, setOpen] = useSheet(card?.name);
-  const projects = React.useContext(ProjectAdvice);
+export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | undefined, projects: React.ContextType<typeof ProjectAdvice>) {
   const project = isProjectPicker(prompt);
   const advice = card && project ? projects?.get(card) : undefined;
   const codes = card && project ? offerWarnings(view, card, projects) : card?.warnings;
-  const safeguards = codes?.length ? <Warnings codes={codes} /> : undefined;
+  return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
+}
+
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
+  const [open, setOpen] = useSheet(card?.name);
+  const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);

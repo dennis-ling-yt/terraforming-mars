@@ -34,9 +34,9 @@ function offer(card: Card, standard = false) {
   } as unknown as PlayerView;
 }
 
-function play(view: PlayerView, moves: unknown[] = []) {
+function play(view: PlayerView, moves: unknown[] = [], onPreview: React.ComponentProps<typeof PlaySession>['onPreview'] = () => assert.fail()) {
   return h(PlaySession, {view, service: 'local', account: 'sol', table: 'mars', title: 'Test', busy: false,
-    save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreview,
     onPreviewFailure: () => assert.fail(), onSubmit: move => moves.push(move)});
 }
 
@@ -171,14 +171,52 @@ for (const count of [0, 1, 3]) {
   });
 }
 
+function setTracks(view: PlayerView) {
+  const track = (steps: number[]) => ({steps, bonuses: []});
+  view.game.globalTracks = {oceans: track(Array.from({length: 10}, (_, i) => i)),
+    temperature: track(Array.from({length: 20}, (_, i) => -30 + 2 * i)), oxygen: track(Array.from({length: 15}, (_, i) => i))};
+}
+
+let touch = Date.now();
+for (const name of ['Media Archives', 'Giant Ice Asteroid']) {
+  test('staged review keeps verified consequences for ' + name + ' until a refresh', async t => {
+    const media = name === 'Media Archives';
+    const card: Card = {name, calculatedCost: media ? 8 : 36, playCheck: {playable: true, requirements: []}};
+    if (media) card.facts = {result: {unit: 'megacredits', production: false, when: 'play',
+      count: 3, amount: 3, basis: 'events played'}};
+    else card.increases = [{track: 'oceans', requested: 2, guaranteed: 1}, {track: 'temperature', requested: 2, guaranteed: 1}];
+    const view = offer(card);
+    Object.assign(view.waitingFor!.options![0].cards![0], {stage: true, warnings: ['deckTooSmall']});
+    view.thisPlayer.megacredits = 48;
+    setTracks(view);
+    const moves: unknown[] = [];
+    const {get, id, tap, text, render} = await draw(t, play(view, moves, async () => ({})));
+    await tap('option.0');
+    await tap('select.' + name);
+    await act(async () => {
+      touch = Math.max(touch, Date.now()) + 500;
+      Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: touch}});
+    });
+    assert.ok(id('stage.confirm'));
+    await tap(get('[data-id="stage.screen"] [data-id="details.' + name + '"]'));
+    const detail = media ? /You gain 3 megacredits/ : /Place 1 ocean and raise temperature 1 step/;
+    assert.match(text(get('aside')), detail);
+    assert.match(text(get('aside')), /too few cards/);
+    assert.ok(get('aside [aria-label="Done"]') && !id('card.start'));
+    delete card.increases;
+    delete card.facts;
+    await render(play(structuredClone(view), moves));
+    assert.doesNotMatch(text(get('aside')), detail);
+    assert.deepEqual(moves, []);
+  });
+}
+
 test('the amber warning explains both limited effects only while verified', async t => {
   const card: Card = {name: 'Giant Ice Asteroid', calculatedCost: 36, playCheck: {playable: true, requirements: []},
     increases: [{track: 'oceans', requested: 2, guaranteed: 1}, {track: 'temperature', requested: 2, guaranteed: 1}]};
   const view = offer(card);
   view.thisPlayer.megacredits = 48;
-  const track = (steps: number[]) => ({steps, bonuses: []});
-  view.game.globalTracks = {oceans: track(Array.from({length: 10}, (_, i) => i)),
-    temperature: track(Array.from({length: 20}, (_, i) => -30 + 2 * i)), oxygen: track(Array.from({length: 15}, (_, i) => i))};
+  setTracks(view);
   const {id, get, render, tap, text} = await draw(t, play(view));
   await tap('tab.2');
   await tap('details.Giant Ice Asteroid');

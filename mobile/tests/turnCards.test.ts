@@ -275,7 +275,7 @@ test('cancelling a staged optional card guards the newly exposed empty answer', 
 });
 
 test('staged action and target stay inspectable on review and recover after a failed preview', async t => {
-  const action = {...pick, selectBlueCardAction: true, cards: [{name: 'Predators', stage: true}]};
+  const action = {...pick, selectBlueCardAction: true, cards: [{name: 'Predators', stage: true, warnings: ['selfTarget']}]};
   const target = {...pick, title: 'Remove an animal', showOwner: true, cards: [{name: 'Birds', resources: 2}]};
   let fail = true;
   const {tap, press, id, get, text, moves} = await turn(t, {type: 'or', title: 'Take your next action',
@@ -299,6 +299,9 @@ test('staged action and target stay inspectable on review and recover after a fa
   await press('stage.confirm', 20);
   assert.deepEqual(moves, []);
   assert.deepEqual(order(id('stage.screen')), ['Predators', 'Birds']);
+  await tap(get('[data-id="stage.screen"] [data-id="details.Predators"]'));
+  assert.match(text(get('aside')), /You will target yourself/);
+  await tap(get('[aria-label="Done"]'));
   await tap('details.Birds');
   assert.match(text(get('aside')), /Owned by Luna.*2 animals.*Done/);
   assert.doesNotMatch(text(get('aside')), /Play price|Undo selection|Select card/);

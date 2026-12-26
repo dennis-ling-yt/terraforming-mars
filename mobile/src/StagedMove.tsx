@@ -2,12 +2,12 @@ import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {directorPreview} from './director';
 import {CardRows, choiceCard} from './CardList';
-import {ChosenCard, Covered, useChosenCard} from './CardRow';
+import {ChosenCard, Covered, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {MoveActions, Payment} from './PlayForm';
+import PlayForm, {MoveActions, offerDetails, Payment} from './PlayForm';
 import {describe} from './PlayMap';
 import {pressGuard, pressTime} from './turnDraft';
 import {Button, Revision} from './UI';
@@ -52,17 +52,20 @@ function paymentSummary(action: Action): string[] {
     .map(([key, value]) => value + ' ' + (key === 'megacredits' ? 'M€' : key));
 }
 
-function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft): React.ReactNode {
+function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft, projects: React.ContextType<typeof ProjectAdvice>): React.ReactNode {
   if (!prompt) return;
   if (prompt.type === 'or' && draft.index !== undefined) {
-    return reviewCards(view, prompt.options?.[draft.index], child(draft, draft.index));
+    return reviewCards(view, prompt.options?.[draft.index], child(draft, draft.index), projects);
   }
   if (prompt.type === 'and') return prompt.options?.map((option, i) => (
-    <React.Fragment key={i}>{reviewCards(view, option, child(draft, i))}</React.Fragment>
+    <React.Fragment key={i}>{reviewCards(view, option, child(draft, i), projects)}</React.Fragment>
   ));
   if (!draft.cards?.length) return;
   const selected = offeredCards(prompt).filter(card => draft.cards?.includes(card.name));
-  if (selected.length) return <CardRows rows={selected.map(card => choiceCard(view, prompt, card))} />;
+  if (selected.length) return <CardRows rows={selected.map(card => ({
+    ...choiceCard(view, prompt, card),
+    ...(!isDirectorOffer(prompt) && offerDetails(view, prompt, card, projects)),
+  }))} />;
 }
 
 // A request here can only ask for a disposable preview. The real move is
@@ -73,6 +76,7 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
   const covered = React.useContext(Covered);
+  const projects = React.useContext(ProjectAdvice);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
   const pending = plan.steps.length < plan.actions.length;
@@ -164,10 +168,10 @@ export function StagedMove({plan, draft, view, busy, clearance, notice, preview,
         {boundary && <Text style={s.warning}>{boundary === 'draw'
           ? 'Confirming reveals a card. You can’t undo this move after the reveal.'
           : 'This confirms your choices. You can’t undo them once play continues.'}</Text>}
-        {reviewCards(view, view.waitingFor, draft)}
+        {reviewCards(view, view.waitingFor, draft, projects)}
       </>}
       {previous.map((step, i) => {
-        const cards = complete && reviewCards(view, step.prompt, step.draft);
+        const cards = complete && reviewCards(view, step.prompt, step.draft, projects);
         const label = cards && step.prompt?.type === 'card' ? messageText(step.prompt.title, view) : step.summary;
         return <React.Fragment key={i}>
           {!!label && <Text style={type.body}>{label}</Text>}
