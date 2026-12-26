@@ -100,16 +100,16 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const {id, tap} = await draw(t, play(game()));
     const cells = groups(id('game.stock'));
     const {row, available} = line(cells);
-    const gap = props(row).contentContainerStyle.gap;
     const viewport = available - 16;
     const widths = width === 375 ? [69, 59.5, 51.5, 57, 57, 63.5] : [83, 71, 62, 68, 68, 76];
     await act(() => {
       measure(row.parentElement!, available, 54);
       cells.forEach((item, i) => measure(item, widths[i], 30));
     });
+    const gap = props(row).contentContainerStyle.gap;
     let total = 0;
     const bounds = cells.map((item, i) => {
-      const start = total;
+      const start = total + (native(item).style.marginLeft ?? 0);
       const end = start + widths[i];
       total = end + (native(item).style.marginRight ?? 0) + (i === cells.length - 1 ? 0 : gap);
       return {start, end};
@@ -118,7 +118,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(last > 0 && last < viewport);
     for (const offset of [0, last]) {
       const visible = bounds.filter(({start, end}) => end > offset && start < offset + viewport);
-      assert.equal(visible.length, offset === 0 && width === 375 ? 4 : 5);
+      assert.equal(visible.length, 5);
+      visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end <= 4));
       assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + viewport));
     }
     await tap('tab.2');
@@ -244,7 +245,6 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       const {id} = await draw(t, play(view));
       const items = groups(id('game.stock'));
       const {row, available} = line(items);
-      const gap = props(row).contentContainerStyle.gap;
       const widths = [90, 74, 83, 103, 58, 112].map(w => w * fontScale);
       await act(() => {
         measure(row.parentElement!, available, 54);
@@ -254,12 +254,14 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.ok(cue && props(row).scrollEnabled);
       assert.equal(Reflect.get(native(row), 'showsHorizontalScrollIndicator'), false);
       assert.equal(Reflect.get(native(row), 'pagingEnabled'), true);
+      const gap = props(row).contentContainerStyle.gap;
       const page = available - 16;
       const positions: number[] = [];
       Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
       let x = 0;
       const left: number[] = [];
       for (const [i, item] of items.entries()) {
+        x += native(item).style.marginLeft ?? 0;
         left.push(x);
         const start = Math.floor(x / page) * page;
         assert.ok(x + widths[i] <= start + page, label(item)!);
@@ -272,6 +274,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       const first = left.findIndex(start => start >= end);
       assert.equal(end, left[first]);
       assert.ok(left.slice(first).every((start, i) => start + widths[first + i] <= x));
+      left.slice(first + 1).forEach((start, i) => assert.ok(start - left[first + i] - widths[first + i] <= 4));
       const suffix = widths.slice(first - 1);
       assert.ok(suffix.reduce((sum, w) => sum + w) + gap * (suffix.length - 1) > page);
       await act(() => measure(items[0], available + 20, 50));

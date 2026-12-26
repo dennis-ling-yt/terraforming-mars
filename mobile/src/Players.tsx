@@ -77,11 +77,13 @@ export function useRowFocus(viewport: number, paged = false) {
 function balanceMargins(widths: number[], viewport: number, gap: number) {
   let remaining = viewport;
   let split = -1;
+  let previous = -1;
   const margins = widths.map((width, i) => {
     remaining -= width;
     if (i === widths.length - 1) return remaining;
     remaining -= gap;
     if (widths[i + 1] <= remaining) return 0;
+    previous = split;
     split = i;
     const spare = remaining;
     remaining = viewport;
@@ -93,13 +95,16 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
   while (first > 1 && widths[first - 1] + gap <= remaining) {
     remaining -= widths[--first] + gap;
   }
+  let leading = 0;
   if (first <= split) {
-    const spare = margins[split];
-    margins[first - 1] += Math.max(0, spare - remaining);
-    margins[split] = Math.min(spare, remaining);
-    margins[widths.length - 1] = Math.max(0, remaining - spare);
+    // Put unused room at the outer edges, never between two visible balances.
+    const spare = Math.max(0, margins[split]);
+    if (previous < 0) leading = spare;
+    else margins[previous] += spare;
+    margins[split] -= spare;
+    margins[widths.length - 1] = remaining;
   }
-  return margins;
+  return {leading, margins};
 }
 
 export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean}) {
@@ -118,7 +123,8 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
   const paged = overflow && measured && widths.every(w => w <= viewport);
   const {row, focus} = useRowFocus(viewport, paged);
 
-  const margins = paged && balanceMargins(widths, viewport, gap);
+  const spacing = overflow && compact && fontScale > 1 ? 3 : gap;
+  const pages = paged && balanceMargins(widths, viewport, spacing);
   const strip = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
     const size = strip.current?.getBoundingClientRect?.().width;
@@ -140,7 +146,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
           showsHorizontalScrollIndicator={false}
-          onContentSizeChange={setContent} contentContainerStyle={s.inventory}>
+          onContentSizeChange={setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
           {items.map(({key, amount, production}, i) => {
             const {label, icon} = resources[key];
             const resource = key === 'megacredits' ? 'Megacredits' : label;
@@ -151,7 +157,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
             const color = production === undefined ? c.muted : production === '+0' ? c.white :
               production.startsWith('-') ? c.hot : c.mint;
-            return <View key={key} style={[s.unit, margins && {marginRight: margins[i]}]}
+            return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const w = event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
