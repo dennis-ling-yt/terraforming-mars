@@ -1,7 +1,7 @@
 import React, {useContext, useState} from 'react';
 import {Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Covered, useDetailFocus} from './CardRow';
+import {Covered, FilterFocus, useDetailFocus} from './CardRow';
 import {BoardIcon} from './GameIcon';
 import {GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
@@ -42,6 +42,7 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
   const available = pending.filter(tag => choices.includes(tag));
   if (available.length !== pending.length) setPending(available);
   const covered = useContext(Covered);
+  const fallback = useContext(FilterFocus);
   if (covered && panel && panel !== 'search') setPanel(undefined);
   const trigger = {
     tags: useDetailFocus(panel === 'tags'), actions: useDetailFocus(panel === 'actions'),
@@ -163,7 +164,10 @@ export function CardFilters({mode, filters, change, result, total, choices, elig
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
       </GlassControl>}
       {actions && menu('actions', 'Actions')}
-      <GlassControl ref={trigger.search} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
+      <GlassControl ref={node => {
+        trigger.search.current = node;
+        if (fallback) fallback.current = covered ? null : node;
+      }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
         accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
         style={s.icon} onPress={editing ? close : edit}>
         <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />

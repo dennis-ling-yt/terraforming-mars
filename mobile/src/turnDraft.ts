@@ -1,4 +1,6 @@
+import type {GestureResponderEvent} from 'react-native';
 import type {Plan} from './moveFlow.ts';
+import {layout} from './design.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
 import type {PlayerView, Prompt} from './game.ts';
@@ -46,21 +48,35 @@ export function decisionKey(view: PlayerView) {
   return JSON.stringify([requestId, color, thisPlayer.name, prompt]);
 }
 
+type Point = {pageX: number; pageY: number};
+
 // Rejects the second press of a double tap. A touch carries its own time, so a busy app
 // cannot stretch or shrink the gap. Presses without a touch use the same clock.
 export class PressGuard {
   private last = -Infinity;
+  private point?: Point;
 
-  accept(touch?: number) {
-    const now = touch ?? performance.now();
-    if (now - this.last < 350) return false;
-    this.last = now;
+  accept(touch = performance.now()) {
+    if (this.recent(touch)) return false;
+    this.record(touch);
     return true;
   }
 
   // Counts a press that needs no answer, so the next one can still be its second tap.
-  record(touch?: number) {
-    this.last = touch ?? performance.now();
+  record(touch = performance.now(), point?: Point) {
+    this.last = touch;
+    this.point = point && {pageX: point.pageX, pageY: point.pageY};
+  }
+
+  // Catch a second tap on the newly exposed surface without blocking a different target.
+  captureRepeat = (event: GestureResponderEvent) => {
+    const {pageX, pageY} = event.nativeEvent;
+    return !!this.point && this.recent(pressTime(event)) &&
+      Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) <= layout.tap / 2;
+  };
+
+  private recent(touch = performance.now()) {
+    return touch - this.last < 350;
   }
 }
 

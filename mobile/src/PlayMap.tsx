@@ -1,15 +1,15 @@
 import React, {useState} from 'react';
-import {Image, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {seatNumber, type PlayerView, type Space} from './game';
 
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {BottomSheet} from './FilterSheet';
 import {BoardIcon, GameIcon} from './GameIcon';
-import {CardDetails, focusOn, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {boardArt} from './boardArt';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
-import {Button, Tool} from './UI';
+import {Button} from './UI';
 import {GlassControl} from './Glass';
 import {type} from './design';
 import {tileNames} from './presentation';
@@ -153,56 +153,47 @@ function Hex({size, color}: {size: number; color: string}) {
 }
 
 function Tile({space,view,close}: {space:Space;view:PlayerView;close:()=>void}) {
-  const [reader, setReader] = useState(false);
+  const source = space.placement?.source;
+  const [reader, setReader] = useSheet(source);
   const sourceTrigger = useDetailFocus(reader);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
-  const {top,bottom} = useSafeAreaInsets();
-  const source = space.placement?.source;
   const standard = source && Object.hasOwn(standardDescriptions,source);
   const link = source && (standard || cardInfo(source).type);
   const actor = space.color;
   const owner = view.players.find(p => p.color === actor);
   const title = terrain(space);
-  return <Modal transparent visible onShow={() => focusOn(heading.current)} onRequestClose={close}>
-    <View style={{flex:1,justifyContent:'flex-end',paddingTop:top+16,backgroundColor:c.shade}} accessibilityViewIsModal onAccessibilityEscape={close}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false}/>
-      <View style={[s.sheet,{paddingBottom:Math.max(bottom,16)}]}>
-        <View style={s.line}>
-          <View ref={heading} accessible accessibilityRole="header" style={{flex:1}}>
-            <Text style={type.strong}>{view.game.gameOptions.boardName} · {location(space)}</Text>
-          </View>
-          <Tool label="Close tile" icon="close" onPress={close} />
+  return <BottomSheet label="tile" heading={heading} onClose={close}
+    header={<View ref={heading} accessible accessibilityRole="header" style={{flex:1}}>
+      <Text style={type.strong}>{view.game.gameOptions.boardName} · {location(space)}</Text>
+    </View>}
+    footer={dismiss => <Button label="Back to Mars" onPress={dismiss}/>}>
+    <ScrollView style={{flexShrink: 1}} contentContainerStyle={{gap:14,paddingBottom:16}} keyboardShouldPersistTaps="handled">
+      <View style={[s.line,{gap:12}]}>
+        <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
+        <View style={{flex:1}}>
+          <Text accessibilityRole="header" style={type.title}>{title}</Text>
+          {owner && <Text style={type.body}>{owner.name} · Seat {seatNumber(owner.color)}</Text>}
         </View>
-        <ScrollView contentContainerStyle={{gap:14,paddingBottom:16}}>
-          <View style={[s.line,{gap:12}]}>
-            <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
-            <View style={{flex:1}}>
-              <Text accessibilityRole="header" style={type.title}>{title}</Text>
-              {owner && <Text style={type.body}>{owner.name} · Seat {seatNumber(owner.color)}</Text>}
-            </View>
-          </View>
-          <View style={[s.space,{backgroundColor:c.raised,gap:8}]}>
-            <View style={s.line}>
-              <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
-              <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
-            </View>
-            {space.tileType !== undefined && <Pressable ref={sourceTrigger} accessibilityRole={link ? 'button' : undefined}
-              onPress={() => setReader(true)} disabled={!link} style={[s.line,{minHeight:44}]}>
-              <Text style={[type.body,{flex:1}]}>Placed by</Text>
-              <Text style={[type.strong,{flexShrink:1,color:link ? c.revision : c.muted}]}>
-                {source ? source.replace(/:SP$/, '') + (standard ? ' · Standard project' : '') : 'Source not recorded'}
-              </Text>
-              {!!link && <Ionicons name="chevron-forward" color={c.muted} size={16}/>}
-            </Pressable>}
-          </View>
-          {space.spaceType === 'colony' ? <Text style={type.body}>This city is off Mars. It has no adjacent spaces.</Text>
-            : space.tileType === 2 && <Text style={type.body}>Each adjacent greenery scores 1 VP for the city owner, regardless of who owns the greenery.</Text>}
-        </ScrollView>
-        <Button label="Back to Mars" onPress={close}/>
-        {reader && source && <CardDetails card={{name:source}} onClose={() => setReader(false)}/>}
       </View>
-    </View>
-  </Modal>;
+      <View style={[s.space,{backgroundColor:c.raised,gap:8}]}>
+        <View style={s.line}>
+          <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
+          <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
+        </View>
+        {space.tileType !== undefined && <Pressable ref={sourceTrigger} accessibilityRole={link ? 'button' : undefined}
+          onPress={() => setReader(true)} disabled={!link} style={[s.line,{minHeight:44}]}>
+          <Text style={[type.body,{flex:1}]}>Placed by</Text>
+          <Text style={[type.strong,{flexShrink:1,color:link ? c.revision : c.muted}]}>
+            {source ? source.replace(/:SP$/, '') + (standard ? ' · Standard project' : '') : 'Source not recorded'}
+          </Text>
+          {!!link && <Ionicons name="chevron-forward" color={c.muted} size={16}/>}
+        </Pressable>}
+      </View>
+      {space.spaceType === 'colony' ? <Text style={type.body}>This city is off Mars. It has no adjacent spaces.</Text>
+        : space.tileType === 2 && <Text style={type.body}>Each adjacent greenery scores 1 VP for the city owner, regardless of who owns the greenery.</Text>}
+    </ScrollView>
+    {reader && source && <CardDetails card={{name:source}} onClose={() => setReader(false)}/>}
+  </BottomSheet>;
 }
 
 type Props = {
@@ -379,7 +370,6 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
 
 const s = StyleSheet.create({
   block: {gap: 8},
-  sheet: {padding:16, backgroundColor:c.panel, borderTopLeftRadius:28,borderTopRightRadius:28,maxHeight:'100%'},
   planet: {position:'absolute', overflow:'hidden', alignItems:'center', justifyContent:'center',opacity:0.82},
   orbit: {position:'absolute', bottom:-5, alignItems:'center',gap:7},
   line: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},

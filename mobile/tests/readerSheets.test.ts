@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import {c, layout} from '../src/design.ts';
+import type {ActivityEntry, PlayerView, Prompt} from '../src/game.ts';
+
+const {AccessibilityInfo, Keyboard, Platform, StyleSheet} = await import('react-native');
+let contrast: (value: boolean) => void;
+Object.assign(Platform, {Version: 26});
+Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat())});
+Object.assign(AccessibilityInfo, {
+  isReduceTransparencyEnabled: async () => false,
+  isDarkerSystemColorsEnabled: async () => false,
+  addEventListener(key: string, listener: typeof contrast) {
+    if (key === 'darkerSystemColorsChanged') contrast = listener;
+    return {remove() {}};
+  },
+});
+const load = globalThis.require;
+Object.assign(globalThis, {require(name: string) {
+  if (name === 'expo') return {requireOptionalNativeModule: () => true};
+  if (name === 'expo-glass-effect') return {
+    isGlassEffectAPIAvailable: () => true, isLiquidGlassAvailable: () => true,
+    GlassView: () => h('i', {'data-glass': true}),
+  };
+  return load(name);
+}});
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
+const {CardRow} = await import('../src/CardRow.tsx');
+const {default: PlayMap} = await import('../src/PlayMap.tsx');
+
+const pick: Prompt = {type: 'card', title: 'Choose a card', buttonLabel: 'Select',
+  cards: [{name: 'Fish'}, {name: 'Birds', isDisabled: true}]};
+const project: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play',
+  cards: [{name: 'Mine', calculatedCost: 3, stage: true}]};
+function game(waitingFor: Prompt = pick) {
+  const player = {name: 'Sol', color: 'blue', isActive: true, tableau: [{name: 'Fish'}], tags: {},
+    megacredits: 30, cardCost: 3, terraformRating: 20};
+  return {
+    thisPlayer: player, players: [player, {...player, color: 'red', name: 'Luna', isActive: false}],
+    color: player.color, requestId: 'first', waitingFor,
+    cardsInHand: [{name: 'Mine', calculatedCost: 3}, {name: 'AI Central'}], draftedCards: [],
+    preludeCardsInHand: [], dealtProjectCards: [],
+    game: {generation: 2, phase: 'action', passedPlayers: [], gameOptions: {boardName: 'Tharsis'},
+      temperature: -14, oxygenLevel: 4, oceans: 6, spaces: [], milestones: [], awards: []},
+  } as unknown as PlayerView;
+}
+
+function play(view: PlayerView, options: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
+  return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail('Unexpected submission'), ...options});
+}
+
+function panel(modal: Element) {
+  assert.equal(Reflect.get(native(modal), 'animationType') ?? 'none', 'none');
+  const shade = modal.firstElementChild!;
+  assert.ok(Reflect.get(native(shade), 'accessibilityViewIsModal'));
+  assert.ok(native(shade).style.paddingTop >= 20);
+  const sheet = shade.lastElementChild!;
+  assert.equal(native(sheet).style.maxHeight, '100%');
+  assert.ok(native(sheet).style.paddingBottom >= 20);
+  assert.ok(sheet.querySelector(':scope > [data-glass]'));
+  assert.equal(native(sheet).style.backgroundColor, 'transparent');
+  return sheet;
+}
+
+let time = Date.now();
+const press = (element: Element, delay = 500) =>
+  Reflect.get(native(element), 'onPress')({nativeEvent: {timestamp: time += delay}});
+const escapeSheet = (modal: Element) => Reflect.get(native(modal.firstElementChild!), 'onAccessibilityEscape')();
+
+for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2.4], [440, 956, 2.4]]) {
+  test('opening reference and reader dismiss independently at ' + width + ' scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const view = game({type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
+      {...pick, title: 'Corporation', cards: [{name: 'ThorGate'}, {name: 'CrediCor'}]},
+      {...pick, title: 'Projects', min: 0, max: 2},
+    ]});
+    const {tap, get, id, text} = await draw(t, play(view));
+    await tap('select.ThorGate');
+    id('turn.scroll').scrollTop = 123;
+    await tap('opening.browse.2');
+    const reference = get('aside');
+    const close = id('filters.close');
+    assert.ok(close.querySelector('[data-icon="close"]'));
+    assert.equal(close.getAttribute('aria-label'), 'Close Standard projects');
+    assert.equal(native(close).style.borderRadius, layout.tap / 2);
+    assert.equal(native(close).style.width, layout.tap);
+    const base = panel(reference);
+    await tap('details.Power Plant:SP');
+    const reader = get('aside aside');
+    const sheet = panel(reader);
+    assert.match(text(reader), /ThorGate preview8 M€/);
+    assert.doesNotMatch(text(reader), /Select card|Undo|Pay 8/);
+    await act(() => contrast(true));
+    for (const node of [base, sheet]) {
+      assert.equal(native(node).style.backgroundColor, c.panel);
+      assert.ok(!node.querySelector('[data-glass]'));
+    }
+    await act(() => contrast(false));
+    panel(reader);
+    await act(() => {
+      escapeSheet(reference);
+      Reflect.get(native(reference), 'onRequestClose')();
+      close.click();
+    });
+    assert.ok(reader.isConnected);
+    await act(() => escapeSheet(reader));
+    assert.ok(!reader.isConnected && reference.isConnected);
+    await act(() => escapeSheet(reference));
+    assert.ok(!get('aside'));
+    assert.equal(id('turn.scroll').scrollTop, 123);
+    assert.match(text(), /48 M€ left/);
+  });
+}
+
+test('long rules scroll independently and only a downward header swipe dismisses', async t => {
+  screen.fontScale = 2.4;
+  const dismiss = t.mock.method(Keyboard, 'dismiss');
+  const {tap, id, get} = await draw(t, h(CardRow, {card: {name: 'AI Central'}}));
+  await tap('details.AI Central');
+  assert.equal(dismiss.mock.callCount(), 1);
+  const scroll = id('reader.scroll');
+  const header = get('[aria-label="Close details"]').parentElement!;
+  await act(() => {
+    measure(id('reader.face'), 206, 880);
+    measure(id('reader.summary'), 320, 450);
+  });
+  assert.ok(scroll.contains(id('reader.summary')) && !scroll.contains(header));
+  assert.ok(!scroll.contains(get('[aria-label="Done"]')));
+  assert.equal(Reflect.get(native(scroll), 'onResponderRelease'), undefined);
+  assert.equal(Reflect.get(native(scroll), 'keyboardShouldPersistTaps'), 'handled');
+  const drag = (pageX: number, pageY: number) => act(() => {
+    Reflect.get(native(header), 'onResponderGrant')({nativeEvent: {pageX: 20, pageY: 120}});
+    Reflect.get(native(header), 'onResponderRelease')({nativeEvent: {pageX, pageY}});
+  });
+  await drag(22, 40);
+  await drag(150, 180);
+  assert.ok(scroll.isConnected);
+  await drag(22, 180);
+  assert.ok(!get('aside'));
+});
+
+test('reader picks and undo run once and the tap beneath cannot submit', async t => {
+  const saved: Array<string[] | undefined> = [];
+  const {tap, id, get, text} = await draw(t, play(game(), {save: turn => saved.push(turn.draft.cards)}));
+  for (const label of ['Select card', 'Undo selection']) {
+    await tap('details.Fish');
+    const action = get('aside [aria-label="' + label + '"]');
+    await act(() => { press(action); press(action, 10); });
+    await act(() => press(id('turn.submit'), 10));
+    assert.ok(!get('aside'));
+  }
+  assert.deepEqual(saved, [['Fish'], []]);
+  await tap('details.Birds');
+  assert.ok(id('reader.face'));
+  assert.doesNotMatch(text(get('aside')), /Select card|Undo selection/);
+});
+
+test('a second touch in the same spot cannot press an exposed card', async t => {
+  const {main, id, tap, get} = await draw(t, play(game()));
+  await tap('details.Fish');
+  const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
+  time += 500;
+  await act(() => Reflect.get(native(get('[aria-label="Close details"]')), 'onPress')(event(310, time)));
+  assert.ok(!get('aside') && id('select.Birds'));
+  const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+  assert.equal(capture(event(306, time + 35)), true);
+  assert.equal(capture(event(120, time + 70)), false);
+  assert.equal(capture(event(310, time + 420)), false);
+});
+
+for (const closing of [false, true]) {
+  test('filtered Hand returns focus after losing the card ' + (closing ? 'during dismissal' : 'while reading'), async t => {
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    t.mock.timers.enable({apis: ['setTimeout']});
+    const view = game();
+    const {id, get, render, tap} = await draw(t, play(view));
+    await tap('tab.2');
+    await tap('filters.search');
+    await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('mine'));
+    await tap('filters.done');
+    await tap('details.Mine');
+    await tap(get('[aria-label="Close details"]'));
+    await act(() => t.mock.timers.tick(650));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('details.Mine'));
+    await tap('details.Mine');
+    if (closing) await tap(get('[aria-label="Close details"]'));
+    await render(play({...view, cardsInHand: view.cardsInHand.slice(1)}));
+    assert.ok(!get('aside'));
+    await act(() => t.mock.timers.tick(650));
+    assert.ok(Object.is(focus.mock.calls.at(-1)?.arguments[0], id('filters.search')));
+  });
+}
+
+test('a Hand shortcut only opens payment once and staged selection still needs Continue', async t => {
+  const view = game({type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [project]});
+  const save = t.mock.fn();
+  const preview = t.mock.fn(async () => ({prompt: pick}));
+  const {id, get, tap, text} = await draw(t, play(view, {save, onPreview: preview}));
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="details.Mine"]'));
+  const start = id('card.start');
+  await act(() => { press(start); press(start, 10); });
+  assert.equal(save.mock.callCount(), 1);
+  await tap('payment.details');
+  assert.equal(text(id('reader.summary')), 'Printed price4 M€Play price3 M€');
+  assert.ok(get('aside [aria-label="Done"]') && !id('card.start'));
+  await act(() => press(get('[aria-label="Done"]')));
+  await act(() => press(id('turn.submit'), 10));
+  assert.equal(preview.mock.callCount(), 0);
+  await act(async () => { press(id('turn.submit')); });
+  await tap(get('[data-id="stage.screen"] [data-id="details.Fish"]'));
+  await act(() => press(get('aside [aria-label="Select card"]')));
+  await act(() => press(id('stage.next'), 10));
+  assert.equal(preview.mock.callCount(), 1);
+  assert.equal(text(id('stage.next')), 'Continue');
+});
+
+test('own Board can start an action but a matching public card is read only', async t => {
+  const view = game({type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
+    options: [{...pick, title: 'Use action', selectBlueCardAction: true}]});
+  const {tap, id, get, text} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('cards.side.board');
+  await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
+  assert.equal(text(id('card.start')), 'Use action');
+  await tap(get('[aria-label="Close details"]'));
+  await tap('seat.red');
+  await tap(get('[data-id="board.red"] [data-id="details.Fish"]'));
+  assert.ok(id('reader.face') && !id('card.start'));
+  assert.doesNotMatch(text(get('aside')), /Mine|Play price|Use action/);
+});
+
+test('Recap and History inspect only verified public names without a live quote', async t => {
+  const entry: ActivityEntry = {text: 'Played Mine', timestamp: 1, private: false,
+    parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
+  const view = game();
+  view.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Drew a card'}]};
+  const {tap, get, id, text, render, main} = await draw(t, play(view));
+  assert.match(text(), /Only you.*Drew a card/);
+  for (const page of [play(view), h(ActivityLine, {entry, visible: true})]) {
+    await render(page);
+    assert.equal(main.querySelectorAll('[data-role="link"]').length, 1);
+    await tap(get('[data-role="link"]'));
+    assert.match(text(id('reader.face')), /MINE/);
+    assert.equal(text(id('reader.summary')), '');
+    assert.ok(!id('card.start'));
+    await act(() => escapeSheet(get('aside')));
+  }
+});
+
+test('a tile keeps its sheet when the inspected placement source changes', async t => {
+  const view = game();
+  const map = (source: string) => h(PlayMap, {view: {...view, game: {...view.game, spaces: [{
+    id: '1', spaceType: 'land', bonus: [], tileType: 2, placement: {event: 'one', source},
+  }]}}});
+  const {tap, get, id, text, render} = await draw(t, map('City'));
+  await act(() => measure(id('map.board'), 343, 400));
+  await tap('map.1');
+  const tile = get('aside');
+  const source = Array.from(tile.querySelectorAll('button')).find(node => text(node).includes('Placed by'))!;
+  await tap(source);
+  assert.match(text(id('reader.face')), /Place a city tile/);
+  assert.equal(text(id('reader.summary')), '');
+  await render(map('Mine'));
+  assert.ok(!get('aside aside') && tile.isConnected);
+  panel(tile);
+  await tap(source);
+  await tap(get('[aria-label="Done"]'));
+  assert.ok(tile.isConnected);
+  await tap(get('[aria-label="Back to Mars"]'));
+  assert.ok(!get('aside'));
+});

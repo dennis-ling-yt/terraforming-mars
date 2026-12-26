@@ -4,7 +4,7 @@ import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
 import type {Draft} from './decisions';
-import {CardRow, ProjectAdvice} from './CardRow';
+import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
@@ -24,8 +24,11 @@ type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
 
 export function CardList(props: Props) {
   const {cards, mode} = props;
+  const search = React.useRef<React.ComponentRef<typeof View>>(null);
   if (!cards.length && mode !== 'picker') return null;
-  return <List key={mode === 'picker' ? JSON.stringify(cards.map(c => c.name)) : mode} {...props} />;
+  return <FilterFocus value={search}>
+    <List key={mode === 'picker' ? JSON.stringify(cards.map(c => c.name)) : mode} {...props} />
+  </FilterFocus>;
 }
 
 function List(props: Props) {

@@ -5,11 +5,12 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
-import {draftPrompt, pressGuard, pressTime, type TurnDraft} from './turnDraft';
+import {draftPrompt, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
+import ActivityLine from './ActivityLine';
 import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -194,7 +195,7 @@ function stageName(index: number, count: number) {
   return 'Preludes';
 }
 
-function StandardProjects({name, close}: {name?: string; close: React.ComponentProps<typeof FilterSheet>['onClose']}) {
+function StandardProjects({name, close}: {name?: string; close: () => void}) {
   return (
     <FilterSheet title="Standard projects" onClose={close}>
       <Text style={s.body}>{name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
@@ -285,6 +286,7 @@ function Opening({
 
 function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; onActivity: () => void}) {
   const [expanded, setExpanded] = useState(true);
+  const covered = React.useContext(Covered);
   return (
     <View style={[s.panel, {paddingVertical: 4}]}>
       <Pressable
@@ -301,9 +303,10 @@ function Recap({recap, onActivity}: {recap: NonNullable<PlayerView['recap']>; on
       {expanded && (
         <>
           {recap.entries.map((entry, i) => (
-            <Text key={i} style={s.body}>
-              {entry.private && <Text style={s.mint}>Only you · </Text>}{entry.text}
-            </Text>
+            <View key={i}>
+              {entry.private && <Text style={s.mint}>Only you</Text>}
+              <ActivityLine entry={entry} visible={!covered} />
+            </View>
           ))}
           <Pressable testID="recap.all" accessibilityRole="button" onPress={onActivity}
             style={[s.row, {minHeight: layout.tap}]}>
@@ -575,10 +578,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
           <Revision testID="opening.back" label="Edit opening" onPress={() => setStep(0)} disabled={busy} />
         )}
       </MoveActions>
-      {reference && budget && <StandardProjects name={budget.name} close={event => {
-        pressGuard.record(event && pressTime(event));
-        showReference(false);
-      }} />}
+      {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
   if (!opening) return body;

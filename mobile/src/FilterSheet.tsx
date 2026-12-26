@@ -1,45 +1,105 @@
 import React from 'react';
-import {Modal, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
+import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
-import {GlassControl} from './Glass';
-import {focusOn, useSheetSwipe} from './CardRow';
+import {Glass} from './Glass';
+import {Tool} from './UI';
+import {pressGuard, pressTime} from './turnDraft';
 
-type Props = {title: string; onClose: (event?: GestureResponderEvent) => void; children: React.ReactNode; footer?: React.ReactNode};
+export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
+  if (!element) return;
+  if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
+  else element.focus?.();
+}
 
-export function FilterSheet({title, onClose, children, footer}: Props) {
+const Nested = React.createContext<React.RefObject<boolean> | undefined>(undefined);
+type Close = (event?: GestureResponderEvent, action?: () => void) => void;
+type SheetProps = {
+  label: string;
+  heading: React.RefObject<React.ComponentRef<typeof View> | null>;
+  onClose: () => void;
+  closeID?: string;
+  topGap?: number;
+  header?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: (close: Close) => React.ReactNode;
+};
+
+export function BottomSheet({label, heading, onClose, closeID, topGap = layout.gap, header, children, footer}: SheetProps) {
   const {top, bottom} = useSafeAreaInsets();
-  const heading = React.useRef<React.ComponentRef<typeof View>>(null);
-  const swipe = useSheetSwipe(onClose);
+  const parent = React.useContext(Nested);
+  const nested = React.useRef(false);
+  const closed = React.useRef(false);
+  const start = React.useRef({x: 0, y: 0});
+  React.useLayoutEffect(() => {
+    Keyboard.dismiss();
+    closed.current = false;
+    if (parent) parent.current = true;
+    return () => {
+      closed.current = true;
+      if (parent) parent.current = false;
+    };
+  }, [parent]);
+
+  function close(event?: GestureResponderEvent, action?: () => void) {
+    if (nested.current || closed.current) return;
+    closed.current = true;
+
+    // The next tap may land on the move button underneath.
+    pressGuard.record(event && pressTime(event), event?.nativeEvent);
+    onClose();
+    action?.();
+  }
+
   return (
-    <Modal visible transparent onShow={() => focusOn(heading.current)} onRequestClose={() => onClose()}>
-      <View accessibilityViewIsModal style={[s.shade, {paddingTop: top + layout.gap}]}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[s.sheet, {paddingBottom: bottom + layout.gap}]} onAccessibilityEscape={onClose}>
-          <View style={s.head} {...swipe}>
-            <View ref={heading} accessible accessibilityRole="header" style={{flex: 1}}>
-              <Text style={type.head}>{title}</Text>
-            </View>
-            <GlassControl testID="filters.close" accessibilityRole="button" accessibilityLabel={'Close ' + title}
-              style={s.close} onPress={onClose}>
-              <Text style={[type.strong, {color: c.revision}]}>Close</Text>
-            </GlassControl>
+    <Modal visible transparent onShow={() => {
+      if (!nested.current && !closed.current) focusOn(heading.current);
+    }} onRequestClose={() => close()}>
+      <View accessibilityViewIsModal style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
+        onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
+        <Glass style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
+          <View style={s.head} onStartShouldSetResponder={() => true}
+            onResponderGrant={({nativeEvent: {pageX = 0, pageY}}) => {start.current = {x: pageX, y: pageY};}}
+            onResponderRelease={event => {
+              const {pageX = 0, pageY} = event.nativeEvent;
+              const down = pageY - start.current.y;
+              if (down >= layout.tap && down >= Math.abs(pageX - start.current.x)) close(event);
+            }}>
+            {header}
+            <Tool testID={closeID} label={'Close ' + label} icon="close" onPress={close} />
           </View>
-          <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          <Nested value={nested}>
             {children}
-          </ScrollView>
-          {footer}
-        </View>
+            {footer?.(close)}
+          </Nested>
+        </Glass>
       </View>
     </Modal>
   );
 }
 
+type Props = {title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode};
+
+export function FilterSheet({title, onClose, children, footer}: Props) {
+  const heading = React.useRef<React.ComponentRef<typeof View>>(null);
+  return (
+    <BottomSheet label={title} closeID="filters.close" heading={heading} onClose={onClose}>
+      <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        <View ref={heading} accessible accessibilityRole="header">
+          <Text style={type.heading}>{title}</Text>
+        </View>
+        {children}
+      </ScrollView>
+      {footer}
+    </BottomSheet>
+  );
+}
+
 const s = StyleSheet.create({
   shade: {flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: c.shade},
-  sheet: {backgroundColor: c.panel, borderTopLeftRadius: 18, borderTopRightRadius: 18,
+  sheet: {borderWidth: 0, borderRadius: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24,
     width: '100%', maxWidth: layout.maxWidth, maxHeight: '100%', paddingHorizontal: layout.gutter},
-  head: {flexDirection: 'row', alignItems: 'center', gap: layout.gap, paddingTop: layout.gap},
-  close: {paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center'},
+  head: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: layout.gap},
   content: {gap: layout.gap, paddingBottom: layout.gap},
 });

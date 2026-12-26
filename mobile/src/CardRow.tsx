@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, useWindowDimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
+import {Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
@@ -10,11 +10,11 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
-import {pressGuard, pressTime} from './turnDraft';
+import {BottomSheet, focusOn} from './FilterSheet';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
-import {Button, Tool, Revision} from './UI';
+import {Button, Revision} from './UI';
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
 
 type Props = {
@@ -99,12 +99,6 @@ function useDescription({card, owner, check, advice, openingPrice, reference, ac
     condition, extra, label, quantity, notes, quote, priceLabel};
 }
 
-export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
-  if (!element) return;
-  if (Platform.OS === 'ios') AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
-  else element.focus?.();
-}
-
 // Moves focus once a closing sheet has dismissed, since iOS would take it back before then.
 // The latest call wins: a pick made in a sheet can open the payment, which asks after the card does.
 let moving: ReturnType<typeof setTimeout> | undefined;
@@ -116,18 +110,7 @@ export function moveFocus(move: () => void) {
 
 // True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
 export const Covered = React.createContext(false);
-
-// Only the header takes the gesture, so a scroll through long rules never dismisses a sheet.
-export function useSheetSwipe(close: (event: GestureResponderEvent) => void) {
-  const start = React.useRef(0);
-  return {
-    onStartShouldSetResponder: () => true,
-    onResponderGrant: (event: GestureResponderEvent) => { start.current = event.nativeEvent.pageY; },
-    onResponderRelease: (event: GestureResponderEvent) => {
-      if (event.nativeEvent.pageY - start.current >= layout.tap) close(event);
-    },
-  };
-}
+export const FilterFocus = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function useSheet(identity = '') {
   const covered = React.useContext(Covered);
@@ -143,16 +126,27 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
   const covered = React.useContext(Covered);
+  const fallback = React.useContext(FilterFocus);
   React.useEffect(() => {
     const closed = previous.current && !open;
     previous.current = open;
-    if (open) clearTimeout(moving);
+    if (open) {
+      clearTimeout(moving);
+
+      // A refresh can remove the inspected row while the list is still visible.
+      return () => {
+        if (!trigger.current && fallback?.current && !left?.current) moveFocus(() => focusOn(fallback.current));
+      };
+    }
     if (!closed) return;
     const moved = left?.current;
     if (left) left.current = false;
     if (covered || moved) return;
-    return moveFocus(() => focusOn(trigger.current));
-  }, [open, left, covered]);
+    const cancel = moveFocus(() => focusOn(trigger.current ?? fallback?.current ?? null));
+    return () => {
+      if (trigger.current || !fallback?.current) cancel();
+    };
+  }, [open, left, covered, fallback]);
   return trigger;
 }
 
@@ -228,9 +222,9 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const [faceHeight, setFaceHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(0);
   const [actionHeight, setActionHeight] = useState(51);
-  const paddingTop = insets.top + (height < 700 ? 18 : 54);
+  const topGap = height < 700 ? 18 : 54;
   const paddingBottom = Math.max(insets.bottom, layout.gutter);
-  const space = height - paddingTop - paddingBottom - layout.tap - actionHeight;
+  const space = height - insets.top - topGap - paddingBottom - layout.tap - actionHeight;
   const overflow = faceHeight + summaryHeight > space;
   const pin = overflow && space - summaryHeight >= 150 * fontScale;
   const result = advice?.consequence;
@@ -306,63 +300,46 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {limit && <Text style={type.small}>Undo a selection to choose another card.</Text>}
     </View>
   );
-  function close(event?: GestureResponderEvent) {
-    // The second tap of a double tap would land on the button under this sheet.
-    pressGuard.record(event && pressTime(event));
-    props.onClose();
-  }
-  function choose(event: GestureResponderEvent) {
-    close(event);
-    onPress?.();
-  }
-  const swipe = useSheetSwipe(close);
   return (
-    <Modal transparent visible onShow={() => focusOn(header.current)} onRequestClose={() => close()}>
-      <View style={[s.scrim, {paddingTop}]} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-        <View style={[s.sheet, {paddingBottom}]}>
-          <View style={s.close} {...swipe}>
-            {overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
-            <Tool label="Close details" icon="close" onPress={close} />
-          </View>
-          <ScrollView testID="reader.scroll" style={{flexGrow:0, flexShrink:1}} bounces={false}>
-            <LinearGradient colors={plate.body} testID="reader.face" onLayout={e => setFaceHeight(e.nativeEvent.layout.height)}
-              style={[s.box, {width:cardWidth, minHeight:kind === 'Standard project' ? undefined : cardWidth * 1.4, alignSelf:'center'}]}>
-              <View ref={header} accessible accessibilityRole="header" accessibilityLabel={label}>
-                <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name}
-                  cost={printed ?? price} measurements={readerSize(cardWidth)} form="full"
-                  width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
-              </View>
-              <View style={s.printed}>
-                <Text style={s.kind}>{kind}</Text>
-                {!!condition && !description?.toLowerCase().includes('requires') &&
-                  !description?.toLowerCase().includes(condition.toLowerCase()) &&
-                  <Text style={[s.rules, {fontWeight:'600'}]}>{condition}</Text>}
-                <Text selectable style={s.rules}>{description || 'No summary available for this card.'}</Text>
-              </View>
-            </LinearGradient>
-            {!pin && summary}
-          </ScrollView>
-          {pin && summary}
-          <View style={{paddingHorizontal: layout.gutter}} onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
-            {props.shortcut ? (
-              <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
-                onPress={event => {
-                  if (props.left) props.left.current = true;
-                  close(event);
-                  props.shortcut?.onPress();
-                }} />
-            ) : !onPress || unavailable ? (
-              <Button label="Done" soft onPress={close} />
-            ) : selected ? (
-              <Revision label="Undo selection" onPress={choose} />
-            ) : (
-              <Button label="Select card" icon="checkmark-circle-outline" onPress={choose} />
-            )}
-          </View>
+    <BottomSheet label="details" heading={header} onClose={props.onClose} topGap={topGap}
+      header={overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
+      footer={close => (
+        <View onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
+          {props.shortcut ? (
+            <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
+              onPress={event => close(event, () => {
+                if (props.left) props.left.current = true;
+                props.shortcut?.onPress();
+              })} />
+          ) : !onPress || unavailable ? (
+            <Button label="Done" soft onPress={close} />
+          ) : selected ? (
+            <Revision label="Undo selection" onPress={event => close(event, onPress)} />
+          ) : (
+            <Button label="Select card" icon="checkmark-circle-outline" onPress={event => close(event, onPress)} />
+          )}
         </View>
-      </View>
-    </Modal>
+      )}>
+      <ScrollView testID="reader.scroll" style={{flexGrow:0, flexShrink:1}} bounces={false} keyboardShouldPersistTaps="handled">
+        <LinearGradient colors={plate.body} testID="reader.face" onLayout={e => setFaceHeight(e.nativeEvent.layout.height)}
+          style={[s.box, {width:cardWidth, minHeight:kind === 'Standard project' ? undefined : cardWidth * 1.4, alignSelf:'center'}]}>
+          <View ref={header} accessible accessibilityRole="header" accessibilityLabel={label}>
+            <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name}
+              cost={printed ?? price} measurements={readerSize(cardWidth)} form="full"
+              width={cardWidth} owner={props.owner} actionStatus={props.played ? props.actionStatus : undefined} />
+          </View>
+          <View style={s.printed}>
+            <Text style={s.kind}>{kind}</Text>
+            {!!condition && !description?.toLowerCase().includes('requires') &&
+              !description?.toLowerCase().includes(condition.toLowerCase()) &&
+              <Text style={[s.rules, {fontWeight:'600'}]}>{condition}</Text>}
+            <Text selectable style={s.rules}>{description || 'No summary available for this card.'}</Text>
+          </View>
+        </LinearGradient>
+        {!pin && summary}
+      </ScrollView>
+      {pin && summary}
+    </BottomSheet>
   );
 }
 const s = StyleSheet.create({
@@ -378,18 +355,7 @@ const s = StyleSheet.create({
   kind: {...type.label, color:c.cardText},
   printed: {flexGrow:1,padding:10,gap:6,justifyContent:'center'},
   pressed: {opacity: 0.65},
-  scrim: {backgroundColor: c.shade, flex: 1, justifyContent: 'flex-end', alignItems: 'center'},
-  sheet: {
-    width: '100%',
-    maxHeight: '100%',
-    maxWidth: layout.maxWidth,
-    backgroundColor: c.panel,
-    overflow: 'hidden',
-    borderTopLeftRadius: layout.radius,
-    borderTopRightRadius: layout.radius,
-  },
-  close: {minHeight: layout.tap, flexDirection:'row', alignItems:'center', justifyContent:'flex-end', paddingHorizontal: layout.gutter},
-  detail: {paddingHorizontal: layout.gutter, paddingVertical: 9, gap: 10},
+  detail: {paddingVertical: 9, gap: 10},
   trailing: {marginLeft: 'auto', textAlign: 'right'},
   terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.gap, rowGap: 2},
   price: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent:'space-between', columnGap:8},

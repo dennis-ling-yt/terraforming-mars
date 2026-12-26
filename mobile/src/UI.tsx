@@ -135,11 +135,13 @@ export function Button({
   );
 }
 export function Tool({
+  testID,
   label,
   icon,
   onPress,
   disabled,
 }: {
+  testID?: string;
   label: string;
   icon: Icon;
   onPress: (event: GestureResponderEvent) => void;
@@ -149,6 +151,7 @@ export function Tool({
     <GlassControl
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={testID}
       disabled={disabled}
       onPress={onPress}
       style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}

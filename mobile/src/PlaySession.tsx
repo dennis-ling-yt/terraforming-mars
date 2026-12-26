@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {AccessibilityInfo, Platform, View} from 'react-native';
 import Play, {type Browsing} from './Play';
-import {decisionKey, hasSeat, tableKey} from './turnDraft';
+import {decisionKey, hasSeat, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
@@ -46,7 +46,7 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <View style={{flex: 1}}>
+  return <View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
     {history !== undefined && props.history && (
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
