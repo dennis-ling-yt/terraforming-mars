@@ -6,6 +6,7 @@ import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl} from './Glass.tsx';
+import {GameSwipes} from './gameSwipes';
 import {layout, type} from './design';
 import {groups, shortLine} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
@@ -76,6 +77,7 @@ function Log({id, token, generation, revision, foreground, expired, ...targets}:
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
 function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEntry[]} & Targets) {
+  const swipes = React.useContext(GameSwipes);
   const [expanded, setExpanded] = useState<string[]>([]);
   const turns = groups(entries);
   const {width, fontScale} = useWindowDimensions();
@@ -106,7 +108,8 @@ function Entries({entries, spaces, locate, names, visible}: {entries: ActivityEn
       return <React.Fragment key={key}>
         {(!i || day !== localDate(turns[i - 1].latest.timestamp)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
         <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
-          {fold && <Pressable testID="history.expand" accessible={false} onPress={toggle} style={StyleSheet.absoluteFill} />}
+          {fold && <Pressable testID="history.expand" accessible={false} style={StyleSheet.absoluteFill}
+            onPress={event => {if (!swipes?.dragged(event)) toggle();}} />}
           <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
             alignItems: !stacked && !fold && !latest.private ? 'center' : 'stretch'}}>
             <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {minWidth: 52 * fontScale, maxWidth: 62 * fontScale}]}>
