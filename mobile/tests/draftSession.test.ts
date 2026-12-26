@@ -4,6 +4,7 @@ import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
 import type {PlayerView} from '../src/game.ts';
 import {SessionDrafts, tableKey, type TurnDraft} from '../src/turnDraft.ts';
 
@@ -128,6 +129,7 @@ test.after(() => hooks.deregister());
 
 let touch = 0;
 async function app(t: TestContext) {
+  await bundledArt(t);
   t.mock.timers.enable({apis: ['setTimeout']});
   const home = {name: 'sol', marker: 'lobby', games: ['one', 'two'].map(id => (
     {id, title: id, joined: true, names: [], turn: true}

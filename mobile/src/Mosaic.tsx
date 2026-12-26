@@ -3,6 +3,7 @@ import {useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from
 import {cardGrid, gridSize, placements} from './presentation';
 import {CardArt} from './GameIcon';
 
+export const GridPending = React.createContext<((pending: boolean) => void) | undefined>(undefined);
 export type GridAnchor = {offset: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
 export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number; noticeHeight?: number};
 
@@ -74,6 +75,13 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
 
   const waiting = children.length > 1 && (layout.key !== key ||
     (!layout.expired && (layout.loading || (!position && multipleRows))));
+
+  const report = React.useContext(GridPending);
+  useLayoutEffect(() => {
+    if (!waiting || !report) return;
+    report(true);
+    return () => report(false);
+  }, [waiting, report]);
 
   // A lost native callback must never leave the cards inaccessible.
   React.useEffect(() => {

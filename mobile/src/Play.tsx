@@ -17,7 +17,7 @@ import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {BoardSummary, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
-import {useCardGrid, type GridAnchor} from './Mosaic';
+import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Revision, styles} from './UI';
 import {c, size, type, layout} from './design';
@@ -459,6 +459,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
   const drafting = !!draftPrompt(view);
+  const [preparing, setPreparing] = useState(false);
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
@@ -515,7 +516,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             onScroll={e => { anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
-            <ChosenCard value={chosenCard}>
+            <GridPending value={drafting ? setPreparing : undefined}><ChosenCard value={chosenCard}>
               <View ref={origin} collapsable={false} style={s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
@@ -535,7 +536,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
                   </>
                 )}
               </View>
-            </ChosenCard>
+            </ChosenCard></GridPending>
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
@@ -544,7 +545,7 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      <MoveActions busy={busy} paused={paused} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions busy={busy} paused={paused || preparing} clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});

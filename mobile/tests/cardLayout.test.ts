@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -392,6 +393,40 @@ test('cards added back by clearing filters wait for their own printed symbols', 
   waiting(list);
   await act(() => cells[2].querySelectorAll('[data-art]').forEach(image => props(image).onLoadEnd?.()));
   assert.ok(!list.hidden);
+});
+
+test('a restored pick cannot submit until the grid and its art are visible', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards};
+  const moves: unknown[] = [];
+  const page = play(view, input => moves.push(input));
+  const {id} = await draw(t, h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: [names[0]]}}}));
+  const {list, layout, art} = grid(id('cards.picker'));
+  const submit = () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});
+  waiting(list);
+  assert.ok(Reflect.get(native(id('turn.submit')), 'disabled'));
+  submit();
+  await act(() => names.forEach((_, i) => layout(i, 120)));
+  waiting(list);
+  submit();
+  await act(() => art.forEach(image => props(image).onLoadEnd?.()));
+  assert.ok(!list.hidden && props(id('select.' + names[0])).accessibilityState.checked);
+  assert.deepEqual(moves, []);
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+  submit();
+  assert.equal(moves.length, 1);
+});
+
+test('synchronously measured iOS bundle artwork has no blank first frame', async t => {
+  await bundledArt(t);
+  const {main, render} = await draw(t, null);
+  await render(h(CardList, {view: game(), cards, mode: 'hand', draft: {}}));
+  const {list, positions, cells} = grid(main);
+  assert.ok(!list.hidden);
+  assert.equal(cells[4].querySelectorAll('[data-art="tr"]').length, 2);
+  assert.equal(positions()[1][1], 126);
+  assert.equal(props(list).pointerEvents, 'auto');
 });
 
 test('a missing cell callback uses late native bounds before exposing a row', async t => {

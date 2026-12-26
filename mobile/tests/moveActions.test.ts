@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 import {c, layout} from '../src/design.ts';
 
@@ -30,6 +31,7 @@ function keyboard(t: TestContext) {
 }
 
 async function turn(t: TestContext, prompt: Prompt, state = view, preview?: Prompt) {
+  if (state.game.phase === 'drafting') await bundledArt(t);
   const moves: Array<{action: Action; label: string}> = [];
   const previews: Action[][] = [];
   const page = (waitingFor: Prompt, busy = false) => h(PlaySession, {
