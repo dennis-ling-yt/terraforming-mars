@@ -347,6 +347,40 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(server.moves, []);
   });
 
+  test('an older recovery response arriving after Retry cannot restore a previous pack at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, tap, id, server, selected, press, submit} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const failed = Promise.withResolvers<Response>();
+    server.hold = failed.promise;
+    const request = Reflect.get(native(id('turn.scroll')), 'refreshControl').props;
+    await act(async () => { void request.onRefresh(); });
+    const pending = Promise.withResolvers<Response>();
+    server.hold = pending.promise;
+    await act(async () => {
+      failed.resolve(Response.json({message: 'Refresh failed'}, {status: 503}));
+      await settle();
+    });
+    assert.equal(server.reads.length, 3);
+    await press('Refresh failed');
+    server.next = {...view, requestId: 'next', waitingFor: {...prompt, cards: cards.slice(1)}};
+    server.hold = undefined;
+    await press('Updates delayed. Retry');
+    assert.equal(server.reads.length, 4);
+    const newPack = () => {
+      assert.ok(!id('select.Birds'));
+      assert.ok(id('select.Mine'));
+      selected();
+      assert.deepEqual(server.moves, []);
+    };
+    newPack();
+    await act(async () => { pending.resolve(Response.json(refreshed)); await settle(); });
+    newPack();
+    await submit();
+    newPack();
+  });
+
   for (const timeout of [false, true]) {
     test('Draft waits for a current view after ' + (timeout ? 'timeout' : '503') + ' at ' + width, async t => {
       Object.assign(screen, {width, height, fontScale: 1});
