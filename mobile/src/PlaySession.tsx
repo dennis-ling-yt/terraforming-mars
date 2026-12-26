@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {AccessibilityInfo, Platform, View} from 'react-native';
 import Play, {type Browsing} from './Play';
-import {decisionKey} from './turnDraft';
+import {decisionKey, hasSeat, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
@@ -17,9 +17,8 @@ type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> 
 export default function PlaySession({service, account, table, ...props}: Props & {
   service: string; account: string; table: string;
 }) {
-  const {color, thisPlayer, players} = props.view;
-  const seated = players?.some(player => player.color === color && player.name === thisPlayer.name);
-  const identity = [service, account, table, color, thisPlayer.name, seated];
+  const {color, thisPlayer} = props.view;
+  const identity = [tableKey(service, account, table), color, thisPlayer.name, hasSeat(props.view)];
   return <Session key={JSON.stringify(identity)} {...props} />;
 }
 

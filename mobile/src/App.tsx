@@ -35,7 +35,7 @@ import {previewRecovery} from './moveFlow';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
-import {decisionKey, SessionDrafts, type TurnDraft} from './turnDraft';
+import {decisionKey, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {downloadUpdate} from './iosUpdates';
 
@@ -559,7 +559,7 @@ function AppContent() {
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
-  function showView(id: string, next: PlayerView, automatic = false) {
+  function showView(id: string, next: PlayerView, {automatic = false, account = home?.name} = {}) {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
     setUnconfirmed('');
@@ -572,7 +572,7 @@ function AppContent() {
     } else {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
-    setSavedTurn(drafts.restore(id, next));
+    setSavedTurn(account ? drafts.restore(tableKey(endpoint, account, id), next) : undefined);
     setView(next);
     setDelayed(false);
   }
@@ -628,11 +628,11 @@ function AppContent() {
     setHome(await api<Home>('/home'));
     setDelayed(false);
   };
-  const open = async (g: Table) => {
+  const open = async (g: Table, account: string) => {
     if (!g.joined) await api('/join', {id: g.id});
     const next = await api<PlayerView>('/view', {id: g.id});
     setGame({...g, joined: true});
-    showView(g.id, next);
+    showView(g.id, next, {account});
     setScreen('game');
   };
   function startSetup(id?:string) {
@@ -657,11 +657,14 @@ function AppContent() {
       setScreen('new');
     }, true);
   }
-  const back = () => {
-    if (active.current) return;
+  const leaveGame = () => {
     setScreen('home');
     setGame(undefined);
     setView(undefined);
+  };
+  const back = () => {
+    if (active.current) return;
+    leaveGame();
     setError('');
     run(reload, true);
   };
@@ -728,9 +731,10 @@ function AppContent() {
     setPending('');
     run(async () => {
       const latest = await api<Home>('/home');
+      if (latest.name !== home.name) leaveGame();
       setHome(latest);
       const table = latest.games.find((g) => g.id === pending && g.joined);
-      if (table) await open(table);
+      if (table) await open(table, latest.name);
       else throw new Error('This alert is no longer available for this account.');
     });
   }, [pending, home, busy, cycle]);
@@ -776,7 +780,7 @@ function AppContent() {
     const stop = followChanges(token, id, marker, needsView, async (signal, recovering) => {
       if (id) {
         const next = await request<PlayerView>(token, '/view', {id}, signal);
-        if (accept(signal)) showView(id, next, true);
+        if (accept(signal)) showView(id, next, {automatic: true});
         return next.game.phase === 'end' ? null : next.marker;
       }
       const next = await request<Home>(token, '/home', {}, signal);
@@ -983,7 +987,7 @@ function AppContent() {
     </>
   );
   const title = screen === 'friends' ? 'Friends' : screen === 'settings' ? 'Settings' : screen === 'new' ? 'New game' : 'Terraformars';
-  const playing = screen === 'game' && !!game && !!view;
+  const playing = screen === 'game' && !!home && !!game && !!view;
   // During a game, show this at the bottom of the list so no control moves when it appears.
   const messages = (
     <>
@@ -1058,7 +1062,7 @@ function AppContent() {
         {!playing && messages}
         {playing ? (
           <PlaySession
-            service={endpoint} account={home?.name ?? view.thisPlayer.name} table={game.id}
+            service={endpoint} account={home.name} table={game.id}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
@@ -1084,25 +1088,24 @@ function AppContent() {
             onPreview={actions => api('/preview', {id: game.id, requestId: view.requestId, actions})}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
-            title={gameLabel(game,home?.name ?? view.thisPlayer.name)}
+            title={gameLabel(game, home.name)}
             history={route => <Activity {...route} id={game.id} token={token} spaces={view.game.spaces}
               names={Object.fromEntries((view.players ?? []).map(p => [p.color, p.name]))}
               generation={view.game.generation} revision={view.marker ?? view}
               foreground={foreground && !busy} expired={expired} />}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
-            save={(value) => drafts.save(game.id, view, value)}
+            save={(value) => drafts.save(tableKey(endpoint, home.name, game.id), view, value)}
             view={view}
             busy={busy}
-            onSubmit={(action, title) =>
+            onSubmit={(action, title, accepted) =>
               run(async () => {
                 if (attempts.current.has(game.id)) return;
                 setNotice(undefined);
                 try {
-                  showView(
-                    game.id,
-                    await api<PlayerView>('/move', {id: game.id, requestId: view.requestId, action}),
-                  );
+                  const next = await api<PlayerView>('/move', {id: game.id, requestId: view.requestId, action});
+                  accepted?.();
+                  showView(game.id, next);
                 } catch (e) {
                   if (!moveNeedsRefresh(e)) throw e;
                   // Keep the guard even if the conflict refresh itself fails.
@@ -1173,7 +1176,7 @@ function AppContent() {
                 home={home}
                 busy={busy}
                 create={() => startSetup()}
-                open={(g) => run(() => open(g))}
+                open={(g) => run(() => open(g, home.name))}
               >
                 {delayed && <View style={s.row}>
                   <Text accessibilityRole="alert" style={[s.text,{color:c.warning,flex:1}]}>Updates delayed</Text>
@@ -1193,7 +1196,7 @@ function AppContent() {
                     const next = await api<Home>('/home');
                     setHome(next);
                     const joined = next.games.find(g => g.id === result.id && g.joined && !g.offline);
-                    if (joined) await open(joined);
+                    if (joined) await open(joined, next.name);
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}

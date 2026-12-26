@@ -6,6 +6,18 @@ import {turnKey} from './turnKey.ts';
 
 export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
 
+export function tableKey(service: string, account: string, table: string) {
+  return JSON.stringify([service, account, table]);
+}
+
+export function hasSeat({players, color, thisPlayer}: PlayerView) {
+  return thisPlayer.color === color && players?.some(player => player.color === color && player.name === thisPlayer.name);
+}
+
+export function draftPrompt({game, waitingFor}: PlayerView) {
+  return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
+}
+
 // Projected effects can refresh without changing the offer.
 function cardTerms(prompt: Prompt) {
   return {...prompt, cards: prompt.cards?.map(({facts, increases, ...terms}) => terms)};
@@ -17,9 +29,10 @@ export function decisionKey(view: PlayerView) {
   const {requestId, color, thisPlayer, game, waitingFor} = view;
   if (waitingFor?.type === 'initialCards') return turnKey(view);
 
-  if (game?.phase === 'drafting' && waitingFor?.type === 'card') {
+  const draft = draftPrompt(view);
+  if (draft) {
     const picks = view.draftedCards?.map(card => card.name);
-    const decision = [requestId, color, thisPlayer.name, game.phase, game.generation, picks, cardTerms(waitingFor)];
+    const decision = [requestId, color, thisPlayer.name, game.phase, game.generation, picks, cardTerms(draft)];
 
     // A rebuilt prompt can reorder fields. The order of the pack and picks identifies the round.
     return JSON.stringify(decision, (_, value) => {
@@ -65,24 +78,39 @@ export const pressGuard = new PressGuard();
 export class SessionDrafts {
   private entries = new Map<string, {key: string; value: TurnDraft}>();
 
-  private key(view: PlayerView) {
-    return JSON.stringify([view.thisPlayer.name, decisionKey(view)]);
-  }
-
   save(table: string, view: PlayerView, value: TurnDraft) {
-    if (view.waitingFor && view.requestId) {
-      this.entries.set(table, {key: this.key(view), value});
-    }
+    const key = this.key(view, value);
+    if (key) this.entries.set(table, {key, value});
+    else this.entries.delete(table);
   }
 
   restore(table: string, view: PlayerView) {
     const entry = this.entries.get(table);
-    if (entry && view.waitingFor && view.requestId && entry.key === this.key(view)) return entry.value;
+    if (entry && entry.key === this.key(view, entry.value)) return entry.value;
     this.entries.delete(table);
     return undefined;
   }
 
   clear() {
     this.entries.clear();
+  }
+
+  private key(view: PlayerView, value: TurnDraft) {
+    if (!view.waitingFor || !view.requestId) return;
+    const prompt = draftPrompt(view);
+    if (prompt) {
+      if (!hasSeat(view) || !Number.isSafeInteger(view.game.generation) || !view.draftedCards?.every(card => card.name)) return;
+      const {min = 1, max = 1} = prompt;
+      if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || min > max) return;
+      const names = value.draft.cards;
+
+      // A partial pair can be resumed before it meets the submission minimum.
+      if (!names?.length || names.length > max || new Set(names).size !== names.length) return;
+      for (const name of names) {
+        const offers = prompt.cards?.filter(card => card.name === name);
+        if (offers?.length !== 1 || offers[0].isDisabled) return;
+      }
+    }
+    return JSON.stringify([view.thisPlayer.name, decisionKey(view)]);
   }
 }

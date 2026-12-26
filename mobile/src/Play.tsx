@@ -5,7 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
-import {pressGuard, pressTime, type TurnDraft} from './turnDraft';
+import {draftPrompt, pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useDetailFocus, useSheet} from './CardRow';
@@ -53,7 +53,7 @@ type Props = {
   onPreview: (actions: InputResponse[]) => Promise<Preview>;
   onRefresh: () => Promise<void>;
   attemptedAction?: string;
-  onSubmit: (input: InputResponse, title: string) => void;
+  onSubmit: (input: InputResponse, title: string, accepted?: () => void) => void;
   confirmMove?: () => void;
   notice?: React.ReactNode;
   busy: boolean;
@@ -593,7 +593,9 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
               else update({step: count, draft});
             } else if (result.response && candidate?.stage) {
               update({...turn, plan: {name: candidate.name, actions: [result.response], steps: []}});
-            } else if (result.response) onSubmit(result.response, title);
+            } else if (result.response) {
+              onSubmit(result.response, title, draftPrompt(view) ? () => setDraft({}) : undefined);
+            }
           }}
           style={({pressed}) => [s.button, disabled && s.disabled, pressed && {opacity: 0.75}]}
         >
