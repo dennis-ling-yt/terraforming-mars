@@ -1,13 +1,13 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {directorPreview} from './director';
+import {Covered} from './CardRow';
 import {buttonTitle, decide, isDirectorOffer, selectedProject} from './decisions';
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {Payment} from './PlayForm';
+import PlayForm, {MoveActions, Payment} from './PlayForm';
 import {describe} from './PlayMap';
-import {pressGuard, pressTime} from './turnDraft';
 import {Button, Revision} from './UI';
 
 type Props = {
@@ -54,6 +54,10 @@ function paymentSummary(action: Action): string[] {
 export function StagedMove({plan, view, busy, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
   const [footer, setFooter] = useState(0);
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const anchor = React.useMemo(() => ({offset: 0}), [plan.actions.length]);
+  const inset = clearance + footer;
+  const covered = React.useContext(Covered);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
   const pending = plan.steps.length < plan.actions.length;
@@ -112,8 +116,10 @@ export function StagedMove({plan, view, busy, clearance, notice, preview, recove
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   const reviewLines = plan.steps.slice(0, pending ? plan.steps.length : -1).map(step => step.summary).filter(Boolean);
   return <View style={s.full} testID="stage.screen">
-    <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}}
-      contentContainerStyle={[s.body, {paddingBottom: clearance + footer + layout.gutter}]}>
+    <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}} ref={scroller}
+      onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={[s.body, {paddingBottom: inset + layout.gutter}]}>
       <View style={s.line}>
         <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
           label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
@@ -142,14 +148,17 @@ export function StagedMove({plan, view, busy, clearance, notice, preview, recove
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
             ' production · ' + current + ' → ' + (current - loss.amount) : 'You are the only eligible player.'}
         </Text>}
-        <View style={project && {display: 'none'}}>
-          <PlayForm view={projected} prompt={prompt} draft={last.draft} pinned={prompt.type === 'projectCard'}
-            returnTo={prompt.type === 'or' ? {
-              label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
-              back: () => update(revisePlan(plan, {})),
-            } : undefined}
-            onChange={draft => update(revisePlan(plan, draft))} />
-        </View>
+        <Covered value={covered || !!project}>
+          <View style={project && {display: 'none'}}>
+            <PlayForm view={projected} prompt={prompt} draft={last.draft} pinned={prompt.type === 'projectCard'}
+              scroll={{ref: scroller, anchor, clearance: inset}}
+              returnTo={prompt.type === 'or' ? {
+                label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+                back: () => update(revisePlan(plan, {})),
+              } : undefined}
+              onChange={draft => update(revisePlan(plan, draft))} />
+          </View>
+        </Covered>
         {project && <Payment view={projected} prompt={prompt} draft={last.draft} card={project} issue={decision?.issue}
           hideBack onChange={draft => update(revisePlan(plan, draft))} />}
         {!!space && <Text style={type.body}>{describe(space, projected)}</Text>}
@@ -170,16 +179,13 @@ export function StagedMove({plan, view, busy, clearance, notice, preview, recove
           : 'This confirms your choices. You can’t undo them once play continues.'}</Text>}
       </>}
     </ScrollView>
-    <View testID="stage.actions" style={[s.dock, {bottom: clearance}, !pending && s.footer]}
-      onLayout={event => setFooter(event.nativeEvent.layout.height)}>
+    <MoveActions staged busy={busy} clearance={clearance} onHeight={setFooter} decision={decision}
+      label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
+        if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
+        else if (decision?.response) update(queueStep(plan, decision.response, chosen));
+      }}>
       {notice}
-      {!pending && <Button testID={complete ? 'stage.confirm' : 'stage.next'} disabled={busy || !complete && !decision?.response}
-        label={complete ? confirm : 'Continue'} onPress={event => {
-          if (!pressGuard.accept(pressTime(event))) return;
-          if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
-          else if (decision?.response) update(queueStep(plan, decision.response, chosen));
-        }} />}
-    </View>
+    </MoveActions>
   </View>;
 }
 
@@ -191,6 +197,4 @@ const s = StyleSheet.create({
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
   warning: {...type.body, color: c.warning},
-  dock: {position: 'absolute', left: 0, right: 0, backgroundColor: c.bg},
-  footer: {padding: layout.gutter, borderTopWidth: 1, borderTopColor: c.line},
 });

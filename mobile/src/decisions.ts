@@ -107,9 +107,10 @@ export function amount(prompt: Prompt, draft: Draft) {
 }
 
 // A visible choice can still be pending without needing a second instruction.
-type Decision =
+export type Decision =
   | {response: InputResponse; issue?: never}
   | {response?: never; issue: string}
+  | {response?: never; issue?: string; needsCard: true}
   | {response?: never; issue?: never; pending: true};
 export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision {
   const {type, min = 1, max = 1, options = []} = prompt;
@@ -140,16 +141,15 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'card':
       if (isDirectorOffer(prompt) && draft.cards === undefined)
         return {pending: true};
-      if (cards.length < min || cards.length > max) {
-        return {issue: `Choose ${min === max ? min : `${min}–${max}`} card${max === 1 ? '' : 's'}.`};
-      }
-      if (!cards.every((name) => prompt.cards?.some((c) => c.name === name && !c.isDisabled)))
-        return {issue: 'Choose an available card.'};
+      if (cards.length < min) return {needsCard: true};
+      if (cards.length > max || new Set(cards).size !== cards.length ||
+          !cards.every(name => prompt.cards?.some(c => c.name === name && !c.isDisabled)))
+        return {needsCard: true, issue: 'Choose an available card.'};
       return {response: {type, cards}};
     case 'projectCard':
     case 'payment': {
       const card = selectedProject(prompt, draft);
-      if (type === 'projectCard' && !card) return {issue: 'Choose a project.'};
+      if (type === 'projectCard' && !card) return {needsCard: true, issue: cards.length ? 'Choose an available project.' : undefined};
       const {payment, short} = paymentFor(view, prompt, draft, card);
       if (short > 0) return {issue: `Add ${short} M€ to pay.`};
       return {response: card ? {type, card: card.name, payment} : {type, payment}};
@@ -252,7 +252,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
   }
   if (prompt.type === 'card') {
     const n = draft.cards?.length ?? 0;
-    if (prompt.purchaseCost !== undefined && (prompt.max ?? 1) > 0) {
+    if (prompt.purchaseCost !== undefined) {
       if (!n) return 'Buy no cards';
       return `Buy ${n} ${n === 1 ? 'card' : 'cards'} for ${n * prompt.purchaseCost} M€`;
     }
@@ -266,6 +266,8 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
       return view ? directorPreview(prompt, view).paidLabel : 'Play for 12 M€ + 1 Director';
     }
     if (n === 1 && prompt.selectBlueCardAction) return 'Use ' + draft.cards![0];
+    const label = prompt.buttonLabel?.trim().toLowerCase();
+    if (n && (!label || ['save', 'confirm', 'choose', 'choose card', 'select', 'select card', 'ok'].includes(label))) return 'Select';
   }
   return prompt.buttonLabel?.trim() || 'Confirm';
 }

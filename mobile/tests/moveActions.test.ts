@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import {test, type TestContext} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
+import {c, layout} from '../src/design.ts';
+
+const {decide} = await import('../src/decisions.ts');
+const {Keyboard} = await import('react-native');
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const cards = [{name: 'Mine'}, {name: 'Fish'}, {name: 'Birds'}];
+const pick: Prompt = {type: 'card', title: 'Keep a card', buttonLabel: 'Select', cards, min: 1, max: 1};
+const player = {name: 'Sol', color: 'blue', tableau: [], tags: {}, cardCost: 3, megacredits: 20, steel: 1, steelValue: 2};
+const view = {
+  thisPlayer: player, players: [player], color: player.color, requestId: 'first',
+  game: {generation: 2, phase: 'action', passedPlayers: [], spaces: [], gameOptions: {}, temperature: -14, oxygenLevel: 4, oceans: 6},
+  cardsInHand: [], preludeCardsInHand: [], draftedCards: [], dealtProjectCards: [],
+} as unknown as PlayerView;
+let time = Date.now();
+
+function keyboard(t: TestContext) {
+  const keys = new Map<string, () => void>();
+  const prior = Keyboard.addListener;
+  t.after(() => {Keyboard.addListener = prior;});
+  Object.assign(Keyboard, {addListener(event: string, fn: () => void) {
+    keys.set(event, fn);
+    return {remove: () => keys.delete(event)};
+  }});
+  return (event: string) => act(() => keys.get(event)?.());
+}
+
+async function turn(t: TestContext, prompt: Prompt, state = view, preview?: Prompt) {
+  const moves: Array<{action: Action; label: string}> = [];
+  const previews: Action[][] = [];
+  const page = (waitingFor: Prompt, busy = false) => h(PlaySession, {
+    view: {...state, waitingFor}, service: 'local', table: 'one', account: 'sol', title: 'Test', busy,
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
+    onPreview: async actions => {
+      previews.push(actions);
+      return actions.length === 1 ? {prompt: preview} : {};
+    },
+    onSubmit: (action, label) => moves.push({action, label}),
+  });
+  const ui = await draw(t, page(prompt));
+  const {id, text, render} = ui;
+  function action(label: string, disabled = false, name = 'turn.submit') {
+    const button = id(name);
+    assert.ok(button && !button.closest('[hidden]'), name);
+    assert.equal(button.dataset.role, 'button');
+    assert.equal(text(button), label);
+    assert.equal(button.getAttribute('aria-label'), label);
+    assert.equal(Reflect.get(native(button), 'disabled'), disabled);
+    assert.equal(Reflect.get(native(button), 'accessibilityState').disabled, disabled);
+    if (label === 'Choose card') {
+      assert.equal(text().split(label).length, 2);
+      assert.doesNotMatch(text(), /Choose \d.*cards?\.|Choose a project\./);
+      assert.equal(native(button).style.backgroundColor, c.raised);
+    }
+  }
+  const press = (name = 'turn.submit', delay = 500) => act(async () => {
+    time += delay;
+    Reflect.get(native(id(name)), 'onPress')({nativeEvent: {timestamp: time}});
+  });
+  return {...ui, moves, previews, action, press, refresh: (next = prompt, busy = false) => render(page(next, busy))};
+}
+
+for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
+  test('draft and repick at ' + width + ' pt, scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const state = {...view, game: {...view.game, phase: 'drafting'}, draftedCards: cards.slice(0, 2)};
+    const {action, tap, id, press, refresh, moves} = await turn(t, pick, state);
+    action('Choose card', true);
+    await tap('select.Fish');
+    action('Draft');
+    await tap('select.Fish');
+    action('Choose card', true);
+    await refresh({...pick, optional: true, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]});
+    assert.equal(id('select.Mine').dataset.role, 'button');
+    action('Choose card', true);
+    await tap('select.Birds');
+    action('Draft');
+    const pair = {...pick, optional: true, min: 2, max: 2};
+    await refresh(pair);
+    for (const {name} of cards) {
+      assert.equal(id('select.' + name).dataset.role, 'checkbox');
+      assert.equal(Reflect.get(native(id('select.' + name)), 'accessibilityState').checked, false);
+    }
+    action('Choose card', true);
+    await tap('select.Mine');
+    action('Choose card', true);
+    await press();
+    await tap('select.Birds');
+    action('Draft');
+    await refresh(pair, true);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'accessibilityState').busy, true);
+    await press();
+    assert.equal(moves.length, 0);
+    await refresh(pair);
+    await press();
+    await press('turn.submit', 20);
+    assert.deepEqual(moves, [{action: {type: 'card', cards: ['Mine', 'Birds']}, label: 'Draft'}]);
+  });
+
+  test('the last lens clears the measured action and visible tabs at ' + width + ' pt, scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const notify = keyboard(t);
+    const {id, moves} = await turn(t, {...pick, type: 'projectCard', title: 'Play project card'});
+    const dock = id('turn.actions');
+    const list = id('turn.scroll');
+    const bar = id('game.tabs');
+    const check = (bottom: number, size: number) => {
+      const padding = Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).paddingBottom;
+      assert.equal(native(dock).style.bottom, bottom);
+      assert.equal(padding, bottom + size + layout.gutter);
+      assert.equal(native(dock).style.backgroundColor ?? 'transparent', 'transparent');
+      assert.equal(native(dock).style.borderTopWidth ?? 0, 0);
+      assert.ok(list.contains(id('details.Birds')));
+      assert.equal(native(id('details.Birds')).style.width, layout.tap);
+    };
+    await act(() => {
+      measure(list, width, 410);
+      measure(bar, width - 32, 86);
+      measure(dock, width, 68);
+    });
+    check(20 + 86 + 12, 68);
+    await notify('keyboardWillShow');
+    await act(() => {
+      measure(list, width, 176);
+      measure(dock, width, 95);
+    });
+    assert.equal(Reflect.get(native(bar), 'pointerEvents'), 'none');
+    check(layout.gap, 95);
+    await notify('keyboardWillHide');
+    check(20 + 86 + 12, 95);
+    assert.equal(moves.length, 0);
+  });
+}
+
+test('ordinary actions keep their meaning, selection limits and Cancel', async t => {
+  const menu = (buttonLabel: string) => ({type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
+    options: [{...pick, buttonLabel, min: 2, max: 2}]});
+  const {id, tap, action, refresh, moves} = await turn(t, menu('Save'));
+  for (const label of ['Save', 'Choose', 'Choose card', 'Confirm', 'select', 'Copy', 'Discard']) {
+    await refresh(menu(label));
+    await tap('option.0');
+    action('Choose card', true);
+    await tap('select.Mine');
+    action('Choose card', true);
+    await tap('select.Fish');
+    action(['Copy', 'Discard'].includes(label) ? label : 'Select');
+    assert.equal(id('select.Birds').dataset.role, 'button');
+    assert.match(id('choice.change').textContent!, /Cancel/);
+    await tap('choice.change');
+    assert.ok(id('option.0'));
+  }
+  assert.equal(moves.length, 0);
+});
+
+test('a compound choice keeps its minimum, ordered answers and a single loss preview', async t => {
+  const menu: Prompt = {type: 'or', title: 'Choose an effect', buttonLabel: 'Save', options: [
+    {type: 'option', title: 'Spend steel', buttonLabel: 'Spend', loss: {target: 'blue', resource: 'steel', amount: 1}},
+  ]};
+  const {action, tap, press, refresh, moves, text} = await turn(t, menu);
+  await tap('option.0');
+  assert.equal(text().split('Your steel · 1 → 0').length, 2);
+  await refresh({type: 'and', title: 'Choose both', buttonLabel: 'Save', options: [
+    {type: 'amount', title: 'Amount', min: 1, max: 1, buttonLabel: 'Spend'},
+    {...pick, min: 2, max: 3, title: 'Select card to discard', buttonLabel: 'Discard'},
+  ]});
+  await tap('select.Mine');
+  action('Choose card', true);
+  assert.match(text(), /1 of 3 selected · Minimum 2/);
+  await tap('select.Birds');
+  action('Spend · Discard Mine, Birds');
+  await press();
+  assert.deepEqual(moves.map(move => move.action), [{type: 'and', responses: [
+    {type: 'amount', amount: 1}, {type: 'card', cards: ['Mine', 'Birds']},
+  ]}]);
+});
+
+test('a pair requires two different legal offers', () => {
+  const pair = {...pick, min: 2, max: 2, cards: [cards[0], {...cards[1], isDisabled: true}]};
+  for (const names of [['Mine', 'Mine'], ['Mine', 'Fish'], ['Mine', 'Missing']]) {
+    assert.equal(decide(view, pair, {cards: names}).response, undefined);
+  }
+});
+
+test('research and sales respect zero, changed limits, blocked offers and total price', async t => {
+  const buy = {...pick, title: 'Select card(s) to buy', min: 0, max: 2, buttonLabel: 'Buy', purchaseCost: 3,
+    cards: [...cards.slice(0, 2), {...cards[2], isDisabled: true}]};
+  const {action, press, tap, id, get, refresh, moves} = await turn(t, buy, {...view, game: {...view.game, phase: 'research'}});
+  action('Buy no cards');
+  await tap('select.Birds');
+  assert.ok(get('aside') && !get('aside [aria-label="Select card"]'));
+  await tap(get('[aria-label="Done"]'));
+  await tap('select.Fish');
+  action('Buy 1 card for 3 M€');
+  await tap('select.Mine');
+  action('Buy 2 cards for 6 M€');
+  await refresh({...buy, max: 0, title: 'You cannot afford any cards', buttonLabel: 'Ok'});
+  action('Buy no cards');
+  assert.equal(id('select.Mine').dataset.role, 'button');
+  await press();
+  await refresh({...pick, title: 'Sell patents', min: 0, max: 3, buttonLabel: 'Sell'});
+  action('Sell');
+  await tap('select.Mine');
+  await tap('select.Fish');
+  action('Sell 2 patents for 2 M€');
+  assert.deepEqual(moves, [{action: {type: 'card', cards: []}, label: 'Buy no cards'}]);
+});
+
+test('the opening requires a choice, then separate review, edit and confirmation', async t => {
+  const prompt = {type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
+    {...pick, cards: [{name: 'ThorGate'}]}, {...pick, min: 0, max: 3},
+  ]};
+  const {action, tap, press, id, moves} = await turn(t, prompt);
+  action('Choose card', true);
+  assert.equal(native(id('turn.actions')).style.backgroundColor ?? 'transparent', 'transparent');
+  assert.doesNotMatch(id('turn.actions').textContent!, /Choose a corporation/);
+  await tap('select.ThorGate');
+  action('Review opening');
+  await press();
+  action('Confirm opening');
+  await press('turn.submit', 10);
+  await press('opening.back');
+  await press('turn.submit', 10);
+  action('Review opening');
+  await tap('select.Fish');
+  await press();
+  assert.match(id('review.1').textContent!, /Fish/i);
+  assert.equal(moves.length, 0);
+  await press();
+  await press('turn.submit', 10);
+  assert.deepEqual(moves, [{label: 'Confirm opening', action: {type: 'initialCards',
+    responses: [{type: 'card', cards: ['ThorGate']}, {type: 'card', cards: ['Fish']}]}}]);
+});
+
+test('staged project search reveals matches above the keyboard and returning cannot press through', async t => {
+  const notify = keyboard(t);
+  const first = {...pick, cards: [{name: 'Fish', stage: true}]};
+  const {tap, id, press, previews, moves, action} = await turn(t, first, view,
+    {...pick, type: 'projectCard', title: 'Play project card'});
+  await tap('select.Fish');
+  await press();
+  action('Choose card', true, 'stage.next');
+  const list = id('stage.scroll');
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    measure: (done: (...values: number[]) => void) => done(0, 0, 343, 170)});
+  await act(() => measure(id('stage.actions'), 375, 84));
+  await tap('filters.search');
+  let focused = true;
+  Object.assign(id('filters.query'), {isFocused: () => focused, blur: () => {focused = false;},
+    measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 160, 240, 44)});
+  await notify('keyboardWillShow');
+  await notify('keyboardDidShow');
+  assert.equal(offsets.at(-1), 160);
+  await tap('select.Mine');
+  assert.equal(focused, false);
+  await notify('keyboardWillHide');
+  await press('stage.back');
+  action('Choose card', true, 'stage.next');
+  await press('stage.back');
+  await press('turn.submit', 20);
+  assert.equal(previews.length, 1);
+  action('Continue · Fish');
+  await press();
+  await tap('stage.cancel');
+  action('Choose card', true);
+  assert.equal(moves.length, 0);
+});
+
+test('a Director offer keeps an explicit outcome and never discards implicitly', async t => {
+  const {tap, action, moves} = await turn(t, {...pick, min: 0, buttonLabel: 'Buy', cards: [{name: 'Great Aquifer', stage: true}]});
+  action('Choose an outcome', true);
+  await tap('director.discard');
+  action('Discard Prelude');
+  await tap('select.Great Aquifer');
+  action('Continue · Great Aquifer');
+  assert.equal(moves.length, 0);
+});
+
+test('payment and staged target are previews until a single guarded confirmation', async t => {
+  const prompt = {...pick, type: 'projectCard', title: 'Play project card', cards: [{name: 'Mine', calculatedCost: 22, stage: true}]};
+  const {action, moves, previews, press, id, get, text, tap} = await turn(t, prompt, view, {...pick, buttonLabel: 'Discard'});
+  action('Choose card', true);
+  await tap('select.Mine');
+  action('Continue · Mine', true);
+  assert.match(text(), /Add 2 M€ to pay/);
+  await tap(get('[aria-label^="Increase Steel"]'));
+  action('Continue · Mine');
+  await press();
+  action('Choose card', true, 'stage.next');
+  assert.doesNotMatch(text(), /Choose 1 card\./);
+  await tap(id('stage.screen').querySelector<HTMLElement>('[data-id="select.Fish"]')!);
+  action('Continue', false, 'stage.next');
+  await press('stage.next');
+  action('Confirm Mine', false, 'stage.confirm');
+  assert.equal(native(id('stage.actions')).style.backgroundColor ?? 'transparent', 'transparent');
+  assert.equal(previews.length, 2);
+  await press('stage.confirm', 15);
+  assert.equal(moves.length, 0);
+  await press('stage.confirm');
+  await press('stage.confirm', 25);
+  assert.deepEqual(moves, [{label: 'Confirm Mine', action: {type: 'staged', actions: [
+    {type: 'projectCard', card: 'Mine', payment: {...emptyPayment(), megacredits: 20, steel: 1}},
+    {type: 'card', cards: ['Fish']},
+  ]}}]);
+});

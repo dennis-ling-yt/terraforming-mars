@@ -1,10 +1,10 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Keyboard, Platform, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, CashSummary, ChosenAction, Payment, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
 import {draftPrompt, pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
@@ -18,7 +18,7 @@ import {BoardSummary, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
-import {Button, Revision} from './UI';
+import {Backdrop, Button, Revision, styles} from './UI';
 import {c, size, type, layout} from './design';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass, GlassControl, TabSelector} from './Glass';
@@ -268,7 +268,7 @@ function Opening({
             else parts.delete(i);
           }}>
             <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
-              <Text accessibilityRole="header" style={type.heading}>{stageName(i,count)}</Text>
+              <Text accessibilityRole="header" style={type.heading}>{i === 0 && !name ? 'Choose a corporation' : stageName(i, count)}</Text>
               <Text style={type.strong} accessibilityLiveRegion="polite">
                 {child(draft,i).cards?.length ?? 0} of {option.max}
                 {i === count - 1 ? ' · ' + price + ' M€ each' : ''}
@@ -436,15 +436,13 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
   const [viewport, setViewport] = useState(0);
-  const inset = opening ? 0 : footer + clearance;
-  const content = opening ? s.content : [s.content, {paddingBottom: inset + layout.gutter}];
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
   const result = decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
-  const disabled = busy || ((!opening || review) && !result.response);
-  const title = review ? 'Confirm opening' : opening ? 'Review opening' : buttonTitle(prompt, draft, view);
+  const drafting = !!draftPrompt(view);
+  const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     focusPart(edit.current);
@@ -455,8 +453,13 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   const loss = lossPreview(choice.prompt, view);
   const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
   const quantity = pairedAmount(choice.prompt, choice.draft);
-  const short = height / fontScale < 600;
   const swapped = expandedPayment;
+  const warning = !candidate?.stage && candidate?.commitWarning;
+
+  // Keep plain summaries off the scrolling card faces. A lone button can float over the list.
+  const inline = !!(opening || notice || compound || warning || loss || paying || space || result.issue);
+  const inset = inline && !swapped ? 0 : footer + clearance;
+  const content = [s.content, {paddingBottom: inset + layout.gutter}];
   React.useLayoutEffect(() => resized(viewport - inset), [viewport, inset]);
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
@@ -478,7 +481,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
         accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
     </>
   );
-  return (
+  const body = (
     <>
       {(!!chosen || mapPinned) && <View style={s.pinned}>
         {!!chosen && <ChosenAction option={chosen} view={view} label={returnTo?.label} onChange={endMove} />}
@@ -516,96 +519,78 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {expandedPayment && !unconfirmed && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={content}>
+        {expandedPayment && !unconfirmed && <ScrollView refreshControl={refresh('payment')} scrollsToTop={active} style={StyleSheet.absoluteFill} contentContainerStyle={s.content}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
       </View>
-      <View testID={opening ? 'opening.panel' : 'turn.actions'}
-        onLayout={opening ? undefined : e => setFooter(e.nativeEvent.layout.height)}
-        style={[s.footer, short && {paddingVertical: 5, gap: 4},
-          opening ? [s.opening, {paddingBottom: clearance}] : [s.dock, {bottom: clearance}]]}>
+      <MoveActions busy={busy} inline={inline} clearance={opening ? 0 : clearance} onHeight={setFooter}
+        decision={result} label={candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
+          if (!result.response) return;
+          if (opening && !review) update({step: count, draft});
+          else if (candidate?.stage) update({...turn, plan: {name: candidate.name, actions: [result.response], steps: []}});
+          else onSubmit(result.response, title, drafting ? () => setDraft({}) : undefined);
+        }}>
         {notice}
-        {paying && !expandedPayment && (
-          <ScrollView key="payment" scrollsToTop={false} style={{maxHeight: 228 * fontScale}} nestedScrollEnabled>
-            <Payment {...choice} returnTo={returnTo} card={project} pinned />
-          </ScrollView>
-        )}
-        <ScrollView scrollsToTop={false} style={{flexGrow: 0, maxHeight: height * (short ? 0.2 : 0.35)}} contentContainerStyle={{gap: 5}} nestedScrollEnabled>
-          {!!compound && <View style={{gap: 2}}>
-            {compound.map((part, index) => {
-              const partDraft = child(choice.draft, index);
-              const valid = decide(view, part, partDraft).response;
-              const answer = !valid ? messageText(part.title, view)
-                : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
-                : part.type === 'amount' ? String(amount(part, partDraft))
-                : part.type === 'card' && partDraft.cards?.length
-                  ? (part.title === 'Select card to discard' ? 'Discard ' : '') + partDraft.cards.join(', ')
-                : buttonTitle(part, partDraft, view);
-              return <Pressable accessibilityRole="button" key={index} testID={'part.' + index}
-                style={{minHeight: layout.tap, justifyContent: 'center'}} onPress={() => focusPart(index)}>
-                <Text style={valid ? s.mint : s.body}>{index + 1} · {valid ? '✓ ' : ''}{answer}</Text>
-              </Pressable>;
-            })}
-          </View>}
-          {!!candidate?.commitWarning && !candidate.stage && <Text style={s.active}>{candidate.commitWarning}</Text>}
-          {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
-          {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
-          {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
-          {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
-            {budget.balance === undefined ? <Text style={s.small}>Choose a corporation</Text> : (
-              <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">
-                {over ? `Over budget by ${-budget.balance} M€`
-                  : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'left'}`}
-              </Text>
-            )}
-            <Pressable ref={book} testID="opening.browse.2" accessibilityRole="button" disabled={busy}
-              onPress={() => showReference(true)} style={({pressed}) => [s.return, s.row, (pressed || busy) && {opacity: 0.6}]}>
-              <Ionicons name="book-outline" size={18} color={c.revision}/>
-              <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
-            </Pressable>
-          </View>}
-          {!!result.issue && !paying && (
-            <Text accessibilityLiveRegion="polite" style={s.small}>
-              {result.issue}
+        {paying && !expandedPayment && <Payment {...choice} returnTo={returnTo} card={project} pinned />}
+        {!!compound && <View style={{gap: 2}}>
+          {compound.map((part, index) => {
+            const partDraft = child(choice.draft, index);
+            const valid = decide(view, part, partDraft).response;
+            const answer = !valid ? messageText(part.title, view)
+              : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
+              : part.type === 'amount' ? String(amount(part, partDraft))
+              : part.type === 'card' && partDraft.cards?.length
+                ? (part.title === 'Select card to discard' ? 'Discard ' : '') + partDraft.cards.join(', ')
+              : buttonTitle(part, partDraft, view);
+            return <Pressable accessibilityRole="button" key={index} testID={'part.' + index}
+              style={{minHeight: layout.tap, justifyContent: 'center'}} onPress={() => focusPart(index)}>
+              <Text style={valid ? s.mint : s.body}>{index + 1} · {valid ? '✓ ' : ''}{answer}</Text>
+            </Pressable>;
+          })}
+        </View>}
+        {!!warning && <Text style={s.active}>{warning}</Text>}
+        {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
+        {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
+        {space && <Text style={s.mint} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
+        {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
+          {budget.balance !== undefined && (
+            <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">
+              {over ? `Over budget by ${-budget.balance} M€`
+                : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'left'}`}
             </Text>
           )}
-        </ScrollView>
+          <GlassControl ref={book} testID="opening.browse.2" accessibilityRole="button" disabled={busy}
+            onPress={() => showReference(true)} style={[s.row, {paddingHorizontal: 10, marginLeft: 'auto'}]}>
+            <Ionicons name="book-outline" size={18} color={c.revision}/>
+            <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
+          </GlassControl>
+        </View>}
+        {!!result.issue && !paying && !over && (
+          <Text accessibilityLiveRegion="polite" style={s.small}>
+            {result.issue}
+          </Text>
+        )}
         {review && (
           <Revision testID="opening.back" label="Edit opening" onPress={() => setStep(0)} disabled={busy} />
         )}
-        <Pressable
-          accessibilityRole="button"
-          testID="turn.submit"
-          accessibilityState={{disabled}}
-          disabled={disabled}
-          onPress={e => {
-            // A double tap must not also answer the step or decision it opens.
-            if (!pressGuard.accept(pressTime(e))) return;
-            if (opening && !review) {
-              const first = prompt.options?.findIndex((option, i) => !decide(view, option, child(draft, i)).response);
-              if (!result.response) focusPart(first !== undefined && first >= 0 ? first : count - 1);
-              else update({step: count, draft});
-            } else if (result.response && candidate?.stage) {
-              update({...turn, plan: {name: candidate.name, actions: [result.response], steps: []}});
-            } else if (result.response) {
-              onSubmit(result.response, title, draftPrompt(view) ? () => setDraft({}) : undefined);
-            }
-          }}
-          style={({pressed}) => [s.button, disabled && s.disabled, pressed && {opacity: 0.75}]}
-        >
-          {busy ? (
-            <ActivityIndicator color={c.white} />
-          ) : (
-            <Text style={[s.buttonLabel, disabled && {color: c.muted}]}>{candidate?.stage ? 'Continue · ' + candidate.name : title}</Text>
-          )}
-        </Pressable>
-      </View>
+      </MoveActions>
       {reference && budget && <StandardProjects name={budget.name} close={event => {
         pressGuard.record(event && pressTime(event));
         showReference(false);
       }} />}
     </>
+  );
+  if (!opening) return body;
+
+  // Cover the safe area beneath the tabs, leaving the deal and its controls on one backdrop.
+  return (
+    <View testID="opening.panel" style={[s.opening, {paddingBottom: clearance}]}>
+      <View style={[styles.page, {marginHorizontal: -layout.gutter}]}>
+        <Backdrop />
+        {body}
+      </View>
+    </View>
   );
 }
 
@@ -852,25 +837,6 @@ const s = StyleSheet.create({
   body: type.body,
   mint: {fontSize: size.small, color: c.mint, fontWeight: '600'},
   active: {color: c.hot, fontWeight: '700'},
-  return: {minHeight: layout.tap, alignItems: 'center', justifyContent: 'center'},
   dock: {position: 'absolute', left: 0, right: 0, backgroundColor: c.bg},
-  opening: {backgroundColor: c.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    borderTopWidth: 0, paddingTop: 2, gap: 2},
-  footer: {
-    borderTopColor: c.line,
-    borderTopWidth: 1,
-    paddingHorizontal: layout.gutter,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  button: {
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    minHeight: 52,
-    backgroundColor: c.primary,
-  },
-  buttonLabel: {...type.strong, color: c.white, textAlign: 'center'},
-  disabled: {backgroundColor: c.raised},
+  opening: {flex: 1, backgroundColor: c.panel, paddingHorizontal: layout.gutter},
 });

@@ -1,10 +1,11 @@
 import React from 'react';
-import {Image, View, Text, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
 import {GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
+import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
   const {width, fontScale} = useWindowDimensions();
@@ -93,6 +94,7 @@ export function Button({
   icon,
   onPress,
   soft = false,
+  busy = false,
   disabled = false,
 }: {
   label: string;
@@ -102,6 +104,7 @@ export function Button({
   icon?: Icon;
   onPress: (event: GestureResponderEvent) => void;
   soft?: boolean;
+  busy?: boolean;
   disabled?: boolean;
 }) {
   const color = disabled ? c.muted : c.white;
@@ -110,16 +113,18 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityValue={feedback ? {text: feedback} : undefined}
-      disabled={disabled}
+      accessibilityState={busy ? {busy} : undefined}
+      disabled={disabled || busy}
       onPress={onPress}
       testID={testID}
       style={s.button}
       surface={soft ? c.line : c.primary}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
-      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback ? 0 : 1}}>
+      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}}>
         {label}
       </Text>
+      {busy && <ActivityIndicator style={StyleSheet.absoluteFill} color={c.white} />}
       {!!feedback && (
         <View style={[StyleSheet.absoluteFill, s.row, {justifyContent: 'center'}]}>
           <Ionicons name="checkmark" size={20} color={color} />
@@ -199,9 +204,13 @@ export function Toggle({
   );
 }
 
-export function Revision({label, style, children, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
+export function Revision({label, style, children, onPress, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
   return (
     <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
+      onPress={event => {
+        pressGuard.record(pressTime(event));
+        onPress?.(event);
+      }}
       style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,
         justifyContent: 'center', flexShrink: 1}, style]}>
       {children}

@@ -1,7 +1,8 @@
 import React from 'react';
-import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Revision} from './UI';
+import {Button, Revision} from './UI';
+import {pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -18,7 +19,7 @@ import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -124,6 +125,26 @@ export function activeChoice(props: Props): Props {
     draft: child(draft, index),
     onChange: (next) => onChange(withChild(draft, index, next)),
   });
+}
+
+export function MoveActions({busy, clearance, children, decision, inline, label, onHeight, onPress, staged = false}: {
+  busy: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
+  inline?: boolean; label?: string; onHeight: (height: number) => void; onPress: () => void; staged?: boolean;
+}) {
+  const disabled = !!decision && !decision.response;
+  return (
+    <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
+      keyboardShouldPersistTaps="handled" onLayout={e => onHeight(e.nativeEvent.layout.height)}
+      style={[s.actions, inline ? {marginBottom: clearance} : {position: 'absolute', left: 0, right: 0, bottom: clearance}]}
+      contentContainerStyle={s.controls}>
+      {children}
+      {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy} disabled={disabled}
+        onPress={event => {
+          if (!busy && !disabled && pressGuard.accept(pressTime(event))) onPress();
+        }} />}
+    </ScrollView>
+  );
 }
 
 type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
@@ -254,7 +275,7 @@ export default function PlayForm(props: Props) {
               {!props.choicePinned && (
                 <ChosenAction option={options[index]} view={view} onChange={props.returnTo?.back ?? (() => onChange({}))} label={props.returnTo?.label ?? 'Cancel'} />
               )}
-              {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
+              {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
               {subform(index)}
@@ -354,6 +375,7 @@ export default function PlayForm(props: Props) {
             {!props.opening && !project && max > 1 && (
               <Text style={s.link}>
                 {selected.length} of {max} selected
+                {prompt.min && prompt.min > 1 && prompt.min < max ? ' · Minimum ' + prompt.min : ''}
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
@@ -461,6 +483,8 @@ export default function PlayForm(props: Props) {
 }
 
 const s = StyleSheet.create({
+  actions: {flexGrow: 0, maxHeight: '50%'},
+  controls: {paddingHorizontal: layout.gutter, paddingTop: 4, gap: layout.gap},
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
   stack: {gap: 10},
