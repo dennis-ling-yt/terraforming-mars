@@ -6,7 +6,7 @@ import {randomBytes, randomUUID, createHash, timingSafeEqual, scrypt} from 'node
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {createGame, getPlayer, submit, GameError} from '../src/game.ts';
-import {activityEntry} from './log.mjs';
+import {activityEntry, recapAllowed, recapRow, turnWindow} from './log.mjs';
 import {needsAction, nextAlert, quiet, payload, phonePrompt, seatOrder} from './turns.mjs';
 import {configuredAPNs, validDevice} from './apns.mjs';
 
@@ -36,6 +36,35 @@ function sanitized(view) {
   const strip = ({id, discordId, ...player}) => player;
   return {...rest, game: publicGame, players: players.map(strip), thisPlayer: strip(thisPlayer)};
 }
+
+async function logs(engine, view, generation, signal = AbortSignal.timeout(10000)) {
+  const query = new URLSearchParams({id: view.id, generation: String(generation)});
+  const response = await fetch(engine + '/api/game/logs?' + query, {signal, redirect: 'error'});
+  check(response.ok, 'The game log is unavailable.', 502);
+  return (await response.json()).filter(item => item.playerId === undefined || item.playerId === view.id);
+}
+
+export async function phoneView(engine, view) {
+  const result = sanitized(view);
+  if (!recapAllowed(view)) return result;
+
+  // HTTP history is not atomic with a move. Share one deadline and keep the accepted view on failure.
+  const signal = AbortSignal.timeout(1500);
+  const pages = await Promise.allSettled(Array.from({length: view.game.generation},
+    (_, i) => logs(engine, view, i + 1, signal)));
+  try {
+    const rows = pages.flatMap(page => page.status === 'fulfilled' ? page.value : []).filter(recapRow);
+    result.turnWindow = turnWindow(view.players, rows, 'history');
+    if (pages.some(page => page.status === 'rejected')) result.turnWindow.incomplete = true;
+    if (view.waitingFor && rows.length) {
+      result.recap = {sinceMove: false, entries: rows.slice(-3).map(row => activityEntry(row, view.players, true))};
+    }
+  } catch {
+    result.turnWindow = {scope: 'history', incomplete: true, entries: [], actions: {}};
+  }
+  return result;
+}
+
 export function service({
   filename,
   engine,
@@ -83,31 +112,6 @@ export function service({
     else run('UPDATE seats SET since=NULL,stage=0 WHERE seat=?', seat.seat);
     return view;
   }
-  async function activity(view, generation) {
-    const query = new URLSearchParams({id: view.id});
-    if (generation !== undefined) query.set('generation', String(generation));
-    const response = await fetch(engine + '/api/game/logs?' + query, {
-      signal: AbortSignal.timeout(generation === undefined ? 1500 : 10000),
-      redirect: 'error',
-    });
-    check(response.ok, 'The game log is unavailable.', 502);
-    const log = await response.json();
-    return log
-      .filter((item) => item.playerId === undefined || item.playerId === view.id)
-      .map((item) => activityEntry(item, view.players, true));
-  }
-
-  async function phoneView(view) {
-    const result = sanitized(view);
-    if (view.waitingFor && view.waitingFor.type !== 'initialCards') {
-      // The local HTTP engine cannot atomically capture a cursor with a move.
-      // A missing history response must never block or invalidate an accepted move.
-      const entries = await activity(view).catch(() => []);
-      if (entries.length) result.recap = {sinceMove: false, entries: entries.slice(-3)};
-    }
-    return result;
-  }
-
   async function alertTick() {
     run('DELETE FROM sessions WHERE expires<=?', now());
     if (!deliver) return;
@@ -400,9 +404,9 @@ export function service({
         Number.isInteger(b.generation) && b.generation >= 1 && b.generation <= view.game.generation,
         'Unknown generation.',
       );
-      return (await activity(view, b.generation)).reverse();
+      return (await logs(engine, view, b.generation)).map(item => activityEntry(item, view.players, true)).reverse();
     }
-    if (path === '/view') return phoneView(await refresh(seat));
+    if (path === '/view') return phoneView(engine, await refresh(seat));
     if (path === '/move') {
       const latest = await refresh(seat);
       check(
@@ -419,7 +423,7 @@ export function service({
         needsAction(view) ? 1 : 0,
         seat.seat,
       );
-      return phoneView(view);
+      return phoneView(engine, view);
     }
     throw new Problem(404, 'Unknown route.');
   }

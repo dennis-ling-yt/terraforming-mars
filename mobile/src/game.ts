@@ -241,11 +241,26 @@ export type ActivityEntry = {
   parts?: ActivityPart[];
   history?: {turn?:string; action?:string; actor?:string; cost?:number; paid?: Partial<Payment>; tile?:{event:string; id:string}};
 };
+export type TurnEntry = ActivityEntry & {
+  generation: number;
+  ordinal: number;
+  actor?: string;
+  kind?: 'card' | 'standard' | 'action' | 'pass' | 'end' | 'change';
+  change?: {unit: keyof Units; amount: number; production?: boolean; from?: string};
+};
+export type TurnWindow = {
+  scope: 'start' | 'turn' | 'history';
+  boundary?: string;
+  incomplete?: boolean;
+  entries: TurnEntry[];
+  actions: Record<string, number>;
+};
 export type PlayerView = {
   computerStatus?: 'playing' | 'paused';
   marker?: string;
   invitedNames?: string[];
   recap?: {sinceMove: boolean; entries: ActivityEntry[]};
+  turnWindow?: TurnWindow;
   id: string;
   color: string;
   requestId?: string;

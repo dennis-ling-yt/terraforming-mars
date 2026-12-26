@@ -1,6 +1,6 @@
 import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, loadTurn, play, preview, inspect, recapFor} from './engine.mjs';
+import {create, loadTurn, play, preview, inspect, recapFor, turnWindowFor} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
@@ -15,10 +15,14 @@ function changeMarker(revision, {players, computerStatus, phase}) {
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, revision) {
+function publicView(view, log, table, state) {
+  const {id, game, players, thisPlayer, ...rest} = view;
+  const {revision, turnCuts} = state;
   const {players: seats, computerStatus} = table;
-  if (rest.waitingFor && rest.waitingFor.type !== 'initialCards') {
-    rest.recap = recapFor(id, players, log, seat.lastMoveLogLength);
+  const cut = turnCuts?.[view.color];
+  rest.turnWindow = turnWindowFor(view, log, state);
+  if (rest.waitingFor && rest.turnWindow) {
+    rest.recap = recapFor(id, players, log, rest.turnWindow.scope === 'turn' ? cut.length : undefined);
   }
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => {
@@ -121,7 +125,7 @@ export class Table extends DurableObject {
     const {views, log} = inspect(next.state,true);
     boardSummary(table, views);
     await this.persist(table, next.state, actor);
-    return {views, log, revision: next.state.revision};
+    return {views, log, state: next.state};
   }
 
   static seatOrder = seatOrder;
@@ -236,20 +240,18 @@ export class Table extends DurableObject {
           check(state.requestIds[index] && state.requestIds[index] === body.requestId,
             'This turn has changed. Refresh to continue.', 409);
           next = play(state, index, body.action);
-          // Keep computer actions in the existing recap, including after a lost response.
-          seat.lastMoveLogLength = next.saved.gameLog.length + next.tail.reduce((n, event) => n + event.times.length, 0);
         } else {
           check(table.computerStatus === 'paused' &&
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const {views, log, revision} = await this.progress(table, next, name);
-        return publicView(views[index], log, seat, table, revision);
+        const result = await this.progress(table, next, name);
+        return publicView(result.views[index], result.log, table, result.state);
       }
       const {views, log} = inspect(state,true);
       const view = views[index];
       if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view, log, seat, table, state.revision);
+      if (path === '/view') return publicView(view, log, table, state);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
