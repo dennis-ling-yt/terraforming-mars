@@ -422,3 +422,13 @@ test('public comparisons and historical payouts cannot inherit a private payment
   assert.equal(text(id('reader.summary')), '');
   assert.match(spoken(get('[data-role="header"]')), /Printed price 21 megacredits/);
 });
+
+test('Hired Raiders keeps both printed captions out of the spoken rules', async t => {
+  const {id, tap, text} = await draw(t, play(offer({name: 'Hired Raiders'})));
+  await tap('tab.2');
+  await tap('details.Hired Raiders');
+  const face = id('reader.face');
+  assert.equal(face.querySelectorAll('[data-art="tag-event"]').length, 1);
+  assert.match(text(face), /^1.*Steal up to 2 steel, or 3 M€ from any player\.$/);
+  assert.equal(face.textContent?.match(/steal/g)?.length, 2);
+});

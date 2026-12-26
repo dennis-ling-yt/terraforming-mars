@@ -6549,7 +6549,7 @@
   },
   "Hired Raiders": {
     "type": "event",
-    "description": "Steal up to 2 steel, or 3 M€ from any player. steal",
+    "description": "Steal up to 2 steel, or 3 M€ from any player.",
     "tags": [],
     "requirements": "",
     "cost": 1,
