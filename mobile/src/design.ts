@@ -23,6 +23,7 @@ export const c = {
   multiplier: '#384657d9',
   bg: '#070b12',
   panel: '#1a2230',
+  stripe: '#ffffff08',
   raised: '#283242',
   line: '#39465a',
   muted: '#b2bfd2',
@@ -78,7 +79,10 @@ export const playerColors: Record<string, string> = {
 };
 
 export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
-export const size = {title: 28, completion: 22, heading: 20, head: 16, body: 15, small: 13, caption: 11, compact: 10, fine: 9};
+export const size = {
+  title: 28, completion: 22, heading: 20, amount: 17, head: 16, body: 15, metric: 14,
+  small: 13, caption: 11, compact: 10, fine: 9,
+};
 export const display = {fontFamily: 'Prototype', color: c.white};
 export const type = {
   title: {...display, fontSize: size.title, lineHeight: 34},
