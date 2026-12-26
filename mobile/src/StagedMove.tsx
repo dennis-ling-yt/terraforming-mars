@@ -113,23 +113,26 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const read = React.useRef(preview);
   const save = React.useRef(update);
   const failure = React.useRef(recover);
+  const abandon = React.useRef<() => void>(undefined);
   failure.current = recover;
   read.current = preview;
   save.current = update;
   React.useLayoutEffect(() => {
     if (!pending) return;
     let abandoned = false;
+    abandon.current = () => { abandoned = true; };
     setError(undefined);
     read.current(plan.actions).then(result => {
       if (abandoned) return;
       if (!result || typeof result !== 'object') throw new Error('Invalid preview');
       save.current({...plan, steps: [...plan.steps, {...result, draft: {}}]});
     }).catch(reason => { if (!abandoned) setError(failure.current(reason)); });
-    return () => { abandoned = true; };
+    return abandon.current;
   }, [pending, plan, retry]);
   const stageBack: StepBack = {
     label: project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back',
     back: () => {
+      abandon.current?.();
       setError(undefined);
       if (project) update(revisePlan(plan, {}));
       else if (pending) update(plan.steps.length ? {...plan, actions: plan.actions.slice(0, -1)} : undefined);
@@ -168,7 +171,10 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
       contentContainerStyle={s.body}>
       <View style={s.line}>
         <Revision testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
-        <Revision testID="stage.cancel" label="Cancel move" onPress={cancel} disabled={busy} />
+        <Revision testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
+          abandon.current?.();
+          cancel();
+        }} />
       </View>
       <Text accessibilityRole="header" style={type.heading}>{title}</Text>
       <Text style={type.small}>Preview · No move submitted</Text>
