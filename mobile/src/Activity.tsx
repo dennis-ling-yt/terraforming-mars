@@ -232,12 +232,13 @@ export default function Activity({view, direct, revision, foreground, visible, c
   }
   useLayoutEffect(updateAnchor, [first, heading, menu]);
 
-  // Fabric orders the sticky header last, so the second event can be native child three.
-  const position = anchor ? {minIndexForVisible: 3} : undefined;
+  // Fabric can reuse a stale frame when anchoring is reenabled. Keep an immovable first child
+  // for top reads. With the sticky header ordered last, child four can be the second event.
+  const position = {minIndexForVisible: anchor ? 4 : 0};
   const menuHeight = Math.max(0, viewport - clearance - heading.height);
   return (
     <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
-      scrollEnabled={!menu} stickyHeaderIndices={[1]} scrollEventThrottle={16}
+      scrollEnabled={!menu} stickyHeaderIndices={[2]} scrollEventThrottle={16}
       maintainVisibleContentPosition={position}
       contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: layout.gap,
         minHeight: viewport + heading.y}}
@@ -254,7 +255,11 @@ export default function Activity({view, direct, revision, foreground, visible, c
         offset.current = event.nativeEvent.contentOffset.y;
         updateAnchor();
       }}>
-      <PlayerComparison view={view} />
+      <View testID="history.top" collapsable={false} pointerEvents="none" aria-hidden
+        style={{position: 'absolute', top: 0, bottom: 0, left: 0, width: 1}} />
+      <View aria-hidden={menu} pointerEvents={menu ? 'none' : 'auto'} collapsable={false}>
+        <PlayerComparison view={view} />
+      </View>
       <View testID="history.controls" accessibilityViewIsModal={menu} onLayout={event => {
         const {y, height} = event.nativeEvent.layout;
         if (!menu) setHeading({y, height});

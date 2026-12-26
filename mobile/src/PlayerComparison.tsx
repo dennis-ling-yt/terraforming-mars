@@ -89,7 +89,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
       })}
     </View>;
   });
-  return <View style={{gap: layout.gap}}>
+  return <View testID="comparison.table" onTouchStart={event => event.stopPropagation()} style={{gap: layout.gap}}>
     <View style={s.title}>
       <Text accessibilityRole="header" style={type.heading}>Players</Text>
       <Text style={type.small}>Stock and production</Text>
@@ -105,7 +105,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
           <View key={cell.key} style={[...rowStyle(cell, index), s.pinned]}>{metric(cell)}</View>)}
       </View>
       <ScrollView ref={row} testID="comparison.scroll" horizontal scrollsToTop={false} scrollEnabled={overflow}
-        onTouchStart={event => event.stopPropagation()} showsHorizontalScrollIndicator={false} style={{flexGrow: 0}}>
+        showsHorizontalScrollIndicator={false} style={{flexGrow: 0}}>
         {columns}
       </ScrollView>
     </View>}

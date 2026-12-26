@@ -107,11 +107,13 @@ for (const width of [375, 440]) {
     assert.ok(!scroll.contains(id('comparison.labels')));
     assert.ok(native(id('comparison.labels')).style.width >= 100);
     const props = native(scroll) as ReturnType<typeof native> & {
-      horizontal: boolean; scrollEnabled: boolean; onTouchStart(event: {stopPropagation(): void}): void;
+      horizontal: boolean; scrollEnabled: boolean;
     };
     assert.ok(props.horizontal && props.scrollEnabled);
     let stopped = false;
-    props.onTouchStart({stopPropagation() {stopped = true;}});
+    const table = id('comparison.table');
+    assert.ok(table.contains(scroll));
+    Reflect.get(native(table), 'onTouchStart')({stopPropagation() {stopped = true;}});
     assert.ok(stopped);
     const cell = id('comparison.black.heat');
     const column = native(cell.parentElement!).style.width;
@@ -174,4 +176,17 @@ test('a lost seat clears the comparison until the roster returns', async t => {
   assert.doesNotMatch(text(), /Sol|Luna/);
   await render(comparison(view));
   assert.ok(id('comparison.red'));
+});
+
+test('pinned labels and stacked player rows also keep drags inside Overview', async t => {
+  const {id, render} = await draw(t, comparison(game(5)));
+  for (const scale of [1, 1.8]) {
+    screen.fontScale = scale;
+    await render(comparison(game(5)));
+    const table = id('comparison.table');
+    assert.ok(table?.contains(id(scale === 1 ? 'comparison.labels' : 'comparison.black.heat')));
+    const stopPropagation = t.mock.fn();
+    Reflect.get(native(table), 'onTouchStart')({stopPropagation});
+    assert.equal(stopPropagation.mock.callCount(), 1);
+  }
 });

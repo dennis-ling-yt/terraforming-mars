@@ -223,7 +223,7 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   await tap('tab.3');
   const list = id('history.entries');
   await act(() => measure(list, 375, 360));
-  assert.ok(!Reflect.get(native(list), 'maintainVisibleContentPosition'));
+  assert.equal(Reflect.get(native(list), 'maintainVisibleContentPosition').minIndexForVisible, 0);
   const group = id('history.entry');
   await tap(get('[aria-label="Research Outpost, 16 megacredits"]'));
   const reader = get('aside');
@@ -437,7 +437,7 @@ function position(list: HTMLElement, heading: HTMLElement, y = 330, height = 52)
     await act(() => Reflect.get(native(list), 'onContentSizeChange')(375, content.minHeight));
   };
   return {offsets, ready, scroll: (value: number) => act(() => scroll(value)),
-    anchor: () => Reflect.get(native(list), 'maintainVisibleContentPosition')};
+    anchor: () => Reflect.get(native(list), 'maintainVisibleContentPosition').minIndexForVisible};
 }
 
 test('Overview opens at Players, retains the table and scroll through switches, placement and hidden rollover', async t => {
@@ -453,7 +453,11 @@ test('Overview opens at Players, retains the table and scroll through switches, 
   const heading = id('history.controls');
   assert.ok(list.contains(table) && list.contains(heading));
   assert.match(text(list), /Players.*Gen 3.*Hidden.*History.*Generation 3/);
-  assert.deepEqual(Reflect.get(native(list), 'stickyHeaderIndices'), [1]);
+  assert.deepEqual(Reflect.get(native(list), 'stickyHeaderIndices'), [2]);
+  const top = native(id('history.top'));
+  assert.equal(top.style.position, 'absolute');
+  assert.equal(top.style.top, 0);
+  assert.equal(top.style.bottom, 0);
   const {ready, scroll, offsets, anchor} = position(list, heading);
   await ready();
   assert.deepEqual(offsets, []);
@@ -538,6 +542,7 @@ test('a long generation menu stays below visible controls and clear of the tabs 
   await toggle();
   const menu = id('history.menu');
   assert.ok(heading.contains(menu));
+  assert.ok(table.closest('[aria-hidden="true"]'));
   assert.equal(Reflect.get(native(heading), 'accessibilityViewIsModal'), true);
   assert.ok(get('[aria-label="Show city on Mars"]').closest('[aria-hidden="true"]'));
   assert.ok(get('[aria-label="Research Outpost, 16 megacredits"]').closest('[aria-hidden="true"]'));
@@ -605,12 +610,20 @@ test('only older events anchor on insertion, including after a direct link, retr
   await scroll(437);
   assert.ok(!anchor());
   await scroll(439);
-  assert.equal(anchor()?.minIndexForVisible, 3);
+  assert.equal(anchor(), 4);
   const older = list.querySelectorAll('[data-id="history.entry"]')[1];
   await tap('tab.0');
   await tap('tab.3');
   await reply(Response.json([entry('Replacement'), entry('Final'), ...pair]));
   assert.ok(older.isConnected && anchor());
+  await scroll(330);
+  assert.equal(anchor(), 0);
+  await tap('tab.0');
+  await tap('tab.3');
+  await reply(Response.json([entry('Another'), entry('Replacement'), entry('Final'), ...pair]));
+  assert.equal(anchor(), 0);
+  await scroll(439);
+  assert.equal(anchor(), 4);
   assert.deepEqual(offsets, [330]);
   await tap(get('[aria-label="Next generation"]'));
   await tap(get('[aria-label="Previous generation"]'));
