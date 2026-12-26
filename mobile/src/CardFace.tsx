@@ -1,12 +1,12 @@
 import React from 'react';
-import {Image, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
 import {faceScale, fitName, headerSize, printedTags, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
 import {c, display, faceLayout as face, kinds, layout, plate, size, smallCard, type CardSize} from './design';
 import type {Card} from './game';
-import {BoardIcon} from './GameIcon';
+import {BoardIcon, BoardImage} from './GameIcon';
 
 export function Coin({amount, width, reduced}: {reduced?: boolean; amount: number | string; width: number}) {
   const digits = String(amount).length;
@@ -27,7 +27,7 @@ export function ProductionPlate({style, children}: {style: StyleProp<ViewStyle>;
     <View style={style}>
       {/* This layer covers the padding too. On iOS a percentage size on the image alone would not. */}
       <View style={StyleSheet.absoluteFill}>
-        <Image accessible={false} source={boardArt['production box']} resizeMode="cover" style={{width: '100%', height: '100%'}} />
+        <BoardImage accessible={false} source={boardArt['production box']} resizeMode="cover" style={{width: '100%', height: '100%'}} />
       </View>
       {children}
     </View>
@@ -58,7 +58,7 @@ function SymbolMark({value, width, inBox}: {value: string; width: number; inBox?
   if (!Object.hasOwn(boardArt, value)) {
     return <Text allowFontScaling={false} style={[display, {color, fontSize: size.small}]}>{value}</Text>;
   }
-  return <Image accessible={false} source={boardArt[value]} resizeMode="contain"
+  return <BoardImage accessible={false} source={boardArt[value]} resizeMode="contain"
     style={{width: width * (value === '->' ? 0.9 : 0.45), height: width * (value === ':' ? 0.5 : 1),
       tintColor: value === '->' ? undefined : color}} />;
 }

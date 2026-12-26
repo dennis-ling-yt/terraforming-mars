@@ -96,13 +96,17 @@ export function placementTarget(spaces: Space[], target: PlacementLink) {
 }
 
 // The children stay in deal order for focus, including when measurements change.
-export function placements(heights: number[], count: number, width: number, gap: number, downColumns = false) {
+export function placements(heights: number[], count: number, width: number, gap: number, downColumns = false, initial = heights) {
   const columns = Array<number>(count).fill(0);
+
+  // A later warning can push cards down, but must not move them to another column.
+  const balance = Array<number>(count).fill(0);
   let column = 0;
   let end = Math.ceil(heights.length / count);
   const positions = heights.map((height, i) => {
     if (!downColumns) {
-      column = columns.indexOf(Math.min(...columns));
+      column = balance.indexOf(Math.min(...balance));
+      balance[column] += initial[i] + gap;
     } else if (i === end) {
       column++;
       end += Math.ceil((heights.length - i) / (count - column));

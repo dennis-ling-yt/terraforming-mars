@@ -15,11 +15,11 @@ import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
-type Props = {view: PlayerView; cards: Card[]} & (
-  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters; scroll?: GridScroll;
+type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
+  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
     player?: PublicPlayer; boardState?: BoardState}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
-    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode}
+    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean}
 );
 
 export function CardList(props: Props) {
@@ -68,7 +68,10 @@ function List(props: Props) {
   // Keep the filtered rows mounted during recovery without advertising a stale playable count.
   const showReady = eligible && !!advice;
   const rows = result.visible;
-  const flow = mode === 'hand' ? (result.sort === 'type' ? 'columns' : 'shortest')
+
+  // Inline payments stay beside the original offer row.
+  const sortable = mode !== 'picker' || !!picker?.pinned;
+  const flow = projects && sortable ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
   const outside = picker ? items.filter(item => picker.selected.includes(item.card.name) && !rows.includes(item)) : [];
   function shortcut(name: string) {
@@ -77,14 +80,14 @@ function List(props: Props) {
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    scroll={props.mode === 'picker' ? undefined : props.scroll}
-    {...{mode, filters, change, result, actions, choices, rival, totals}} eligible={showReady} total={cards.length} />;
+    scroll={props.scroll}
+    {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
-      {(mode === 'hand' || projects && (eligible || !!choices.length || result.filtered)) && controls()}
+      {projects && cards.length > 0 && controls()}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
         <CardRows flow="rows" rows={outside.map(({card, row}) => ({

@@ -373,12 +373,12 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
   };
   // New choices open at their first line, even if the old ones were scrolled further.
   const form = useRef<React.ComponentRef<typeof View>>(null);
-  const offset = useRef(0);
+  const anchor = useRef<GridAnchor>({offset: 0}).current;
   const toForm = () => {
     if (!origin.current) return;
     form.current?.measureLayout(origin.current, (_, y) => {
-      if (offset.current <= y) return;
-      offset.current = y;
+      if (anchor.offset <= y) return;
+      anchor.offset = y;
       scroller.current?.scrollTo({y, animated: false});
     });
   };
@@ -392,8 +392,8 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
     chosenCard.current?.measureLayout(origin.current, (_, y, width, height) => {
       const top = y + layout.gutter;
       const bottom = top + height;
-      const seen = top < offset.current + before && bottom > offset.current;
-      if (!seen || bottom + layout.gap <= offset.current + next) return;
+      const seen = top < anchor.offset + before && bottom > anchor.offset;
+      if (!seen || bottom + layout.gap <= anchor.offset + next) return;
       scroller.current?.scrollTo({y: Math.min(top - layout.gap, bottom + layout.gap - next), animated: false});
     });
   };
@@ -489,7 +489,8 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
           <ScrollView testID="turn.scroll" key={step} ref={scroller} refreshControl={refresh('turn' + step)}
             scrollsToTop={active && !swapped && !reference} contentContainerStyle={content}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
-            onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
+            keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+            onScroll={e => { anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
             <View ref={origin} collapsable={false} style={s.section}>
               {opening ? (
                 <Opening view={view} prompt={prompt} draft={draft} onChange={setDraft}
@@ -505,6 +506,7 @@ function Turn({clearance, view, refresh, active, notice, onSubmit, onActivity, b
                   <View ref={form} collapsable={false}>
                     <ChosenCard value={chosenCard}>
                       <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                        scroll={{ref: scroller, anchor, clearance: inset}}
                         choicePinned={!!chosen || !!project} returnTo={returnTo} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                     </ChosenCard>
                   </View>
@@ -617,7 +619,7 @@ export default function Play(props: Props) {
   const [tab, setActive] = useState(browsing?.tab ?? 0);
   const [typing, setTyping] = useState(false);
   React.useEffect(() => {
-    if (tab !== 2) return;
+    if (tab !== 2 && tab !== 0) return;
     const show = Keyboard.addListener?.('keyboardWillShow', () => setTyping(true));
     const hide = Keyboard.addListener?.('keyboardWillHide', () => setTyping(false));
     return () => {
@@ -626,7 +628,7 @@ export default function Play(props: Props) {
       setTyping(false);
     };
   }, [tab]);
-  const searching = tab === 2 && typing;
+  const searching = (tab === 2 || tab === 0) && typing;
   const [newTurn, setNewTurn] = useState(tab !== 0 && !!view.waitingFor);
   React.useEffect(() => {
     if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');

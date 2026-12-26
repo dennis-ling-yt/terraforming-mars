@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
+import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
@@ -101,6 +102,7 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
   returnTo?: {label: string; back: () => void};
@@ -234,6 +236,7 @@ export default function PlayForm(props: Props) {
         prompt={options[index]}
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
+        scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
@@ -354,7 +357,8 @@ export default function PlayForm(props: Props) {
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            <CardList view={view} cards={cards} mode="picker" openingPrice={props.openingPrice} prompt={prompt} selected={selected}
+            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} scroll={props.scroll}
+              openingPrice={props.openingPrice} prompt={prompt} selected={selected}
               onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
           </>
