@@ -150,6 +150,10 @@ test('placements require an exact live link and an explicit tile card for multip
   assert.deepEqual(roles(project([aquifer, ocean])), ['action', undefined]);
   assert.deepEqual(read([aquifer, ocean, root]), ['action', undefined, 'action']);
   assert.deepEqual(read([aquifer, root, ocean], {...record, source: 'Mine'}), ['action', 'action', undefined]);
+  const malformed = {...ocean, history: {...group, tile: {...link, event: 8}}};
+  assert.deepEqual(read([aquifer, malformed], {...record, event: 8}), ['action', undefined]);
+  assert.deepEqual(read([aquifer, ocean], record, {...tile, card: 'Mine'}), ['action', undefined]);
+  assert.deepEqual(read([root, aquifer, ocean], record, {...tile, card: 'Mine'}), ['action', 'action', undefined]);
   assert.deepEqual(read([root, aquifer, ocean], record, {...tile, card: record.source}), ['action', 'action', 'result']);
 });
 

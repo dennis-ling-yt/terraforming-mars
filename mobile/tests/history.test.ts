@@ -482,6 +482,8 @@ test('Overview opens at Players, retains the table and scroll through switches, 
 });
 
 test('Waiting and Recap target History once, before the first response, even for empty and failed logs', async t => {
+  const focused: Element[] = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
   const view = game();
   const pending: Array<(response: Response) => void> = [];
   t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => pending.push(resolve)));
@@ -491,6 +493,7 @@ test('Waiting and Recap target History once, before the first response, even for
   const {ready, offsets, scroll} = position(list, id('history.controls'));
   await ready();
   assert.deepEqual(offsets, [330]);
+  assert.ok(focused.some(node => node?.textContent === 'History'));
   await scroll(145);
   await act(() => pending.shift()!(Response.json([])));
   assert.match(text(list), /No activity yet/);
@@ -535,6 +538,8 @@ test('a long generation menu stays below visible controls and clear of the tabs 
   await toggle();
   const menu = id('history.menu');
   assert.ok(heading.contains(menu));
+  assert.equal(Reflect.get(native(heading), 'accessibilityViewIsModal'), true);
+  assert.equal(native(menu).style.height, native(menu).style.maxHeight);
   await row(1432);
   assert.ok(anchor(), 'the expanded menu must not release the older row');
   assert.ok(menu.contains(get('[aria-label="Go to generation 1"]')));
@@ -598,8 +603,8 @@ test('only older events anchor on insertion, including after a direct link, retr
   await scroll(437);
   assert.ok(!anchor());
   await scroll(439);
-  assert.ok(anchor()?.minIndexForVisible >= 2);
-  const older = id('history.entry');
+  assert.equal(anchor()?.minIndexForVisible, 3);
+  const older = list.querySelectorAll('[data-id="history.entry"]')[1];
   await tap('tab.0');
   await tap('tab.3');
   await reply(Response.json([entry('Replacement'), entry('Final'), ...pair]));

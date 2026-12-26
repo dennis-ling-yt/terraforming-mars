@@ -48,8 +48,9 @@ export function PlayerComparison({view}: {view: PlayerView}) {
     12 * String(amount ?? '?').length + 10 * (production?.length ?? 0) + 12)));
   const stacked = fontScale >= 1.5 || viewport < minimum;
   const overflow = !stacked && minimum * seats.length > viewport;
-  const column = Math.max(minimum, viewport / seats.length);
   const {row, focus} = useRowFocus(viewport);
+  if (!seats.length) return <View />;
+  const column = Math.max(minimum, viewport / seats.length);
   const heading = [s.heading, {minHeight: (compact ? 34 : 39) * scale}];
   const generation = <Text style={type.small} accessibilityLabel={'Current generation ' + view.game.generation}>
     Gen {view.game.generation}

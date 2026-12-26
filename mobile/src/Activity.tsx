@@ -1,5 +1,5 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
-import {ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
@@ -167,6 +167,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
   if (selected !== undefined && selected > generation) setSelected(current);
 
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const title = useRef<React.ComponentRef<typeof Text>>(null);
   const [viewport, setViewport] = useState(0);
   const [heading, setHeading] = useState({y: 0, height: 0});
   const [menuOffset, setMenuOffset] = useState<number>();
@@ -186,6 +187,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
     if (!pending.current || !viewport || !heading.height || content.current + 1 < viewport + heading.y) return;
     pending.current = false;
     scroll(heading.y);
+    if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
   }
   useLayoutEffect(() => {
     pending.current = !!direct && visible;
@@ -219,8 +221,9 @@ export default function Activity({view, direct, revision, foreground, visible, c
   }
   useLayoutEffect(updateAnchor, [first, heading, menu]);
 
-  // Skip the table, controls, date and either Retry or the newest event, which is already offscreen.
-  const position = anchor ? {minIndexForVisible: 4} : undefined;
+  // Fabric orders the sticky header last, so the second event can be native child three.
+  const position = anchor ? {minIndexForVisible: 3} : undefined;
+  const menuHeight = Math.max(0, viewport - clearance - heading.height);
   return (
     <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
       scrollEnabled={!menu} stickyHeaderIndices={[1]} scrollEventThrottle={16}
@@ -241,12 +244,12 @@ export default function Activity({view, direct, revision, foreground, visible, c
         updateAnchor();
       }}>
       <PlayerComparison view={view} />
-      <View testID="history.controls" onLayout={event => {
+      <View testID="history.controls" accessibilityViewIsModal={menu} onLayout={event => {
         const {y, height} = event.nativeEvent.layout;
         if (!menu) setHeading({y, height});
       }}>
         <View style={[s.row, {backgroundColor: c.bg, flexWrap: 'wrap'}]}>
-          <Text accessibilityRole="header" style={[type.heading, {flexGrow: 1}]}>History</Text>
+          <Text ref={title} accessibilityRole="header" style={[type.heading, {flexGrow: 1}]}>History</Text>
           <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
             {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
             <GlassControl style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
@@ -260,7 +263,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
         </View>
         {menu && <ScrollView testID="history.menu" scrollsToTop={visible}
           style={{flexGrow: 0, backgroundColor: c.bg,
-            maxHeight: Math.max(0, viewport - clearance - heading.height)}}
+            height: menuHeight, maxHeight: menuHeight}}
           contentContainerStyle={{paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
           {Array.from({length: generation}, (_, i) => i + 1).map(n => (
             <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}

@@ -165,3 +165,13 @@ test('wide values grow the columns, then stack when even one column cannot fit o
   await render(comparison(game(2)));
   assert.equal(id('comparison.scroll'), null);
 });
+
+test('a lost seat clears the comparison until the roster returns', async t => {
+  const view = game();
+  const {render, id, text} = await draw(t, comparison(view));
+  await render(comparison({...view, players: []}));
+  assert.ok(!id('comparison.red'));
+  assert.doesNotMatch(text(), /Sol|Luna/);
+  await render(comparison(view));
+  assert.ok(id('comparison.red'));
+});

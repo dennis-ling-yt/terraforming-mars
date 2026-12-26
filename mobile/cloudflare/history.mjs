@@ -27,7 +27,7 @@ function directResult(line, row, card, multiple, spaces, placements) {
   const [, verb, , target] = line.data;
   if (line.message !== '${0} ${1} ${2} at ${3}' || verb?.value !== 'placed' ||
       target?.type !== LogMessageDataType.SPACE || !target.value || row.tile?.id !== target.value ||
-      !row.tile.event) return false;
+      typeof row.tile.event !== 'string' || !row.tile.event) return false;
   const placement = placements?.[target.value];
   if (placement?.event !== row.tile.event || placement.actor !== row.actor || placement.source !== card) return false;
   const tile = spaces.find(space => space.id === target.value)?.tile;
