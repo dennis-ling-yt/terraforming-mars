@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {ActivityIndicator, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, size} from './design';
@@ -7,7 +7,7 @@ import {BoardIcon} from './GameIcon';
 import {limits, marsComplete} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
-import {Inventory} from './Players';
+import {Inventory, useRowFocus} from './Players';
 import {Glass} from './Glass';
 
 type Props = {
@@ -16,11 +16,11 @@ type Props = {
 
 export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   const {game, thisPlayer} = view;
-  const {width, height, fontScale} = useWindowDimensions();
-  const row = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {width, fontScale} = useWindowDimensions();
   const [widths, measure] = useState<Record<string, number>>({});
   const [content, setContent] = useState(0);
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap - (busy ? 24 : 0);
+  const {row, focus} = useRowFocus(viewport);
   const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
   const tight = width / fontScale < 330 || (compact && game.generation >= 10) || !!retry;
@@ -43,14 +43,6 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   const remember = (key: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
     measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
-  };
-  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
-    const node = row.current;
-    const inner = node?.getInnerViewRef?.();
-    if (!node || !inner || typeof event.currentTarget === 'number') return;
-    event.currentTarget.measureLayout(inner, (x, _, w) => {
-      node.scrollTo({x: Math.max(0, x - (viewport - w) / 2), animated: false});
-    });
   };
   function stat(key: string, value: string, label: string, icon?: string, complete?: boolean) {
     return (
@@ -105,9 +97,7 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
         {busy && <ActivityIndicator color={c.hot} size="small" accessibilityLabel="Updating game" />}
       </View>
       <Glass testID="game.stock" style={s.stock}>
-        <ScrollView key={player.color} scrollsToTop={false} style={{maxHeight: height * 0.32}}>
-          <Inventory player={player} rival={player.color !== view.color} />
-        </ScrollView>
+        <Inventory key={player.color} player={player} rival={player.color !== view.color} />
       </Glass>
     </>
   );

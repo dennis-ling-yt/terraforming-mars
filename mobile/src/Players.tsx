@@ -55,31 +55,64 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   );
 }
 
+export function useRowFocus(viewport: number) {
+  const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
+    const node = row.current;
+    const inner = node?.getInnerViewRef?.();
+    if (!node || !inner || typeof event.currentTarget === 'number') return;
+    event.currentTarget.measureLayout(inner, (x, _, w) => {
+      const inset = Math.max(0, (viewport - w) / 2);
+      node.scrollTo({x: Math.max(0, x - inset), animated: false});
+    });
+  };
+  return {row, focus};
+}
+
 export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean}) {
-  const {width, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
+  const compact = width < 411;
+  const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
+  const [available, setAvailable] = useState(0);
+  const [content, setContent] = useState(0);
+  const overflow = available > 0 && content > available;
+  const {row, focus} = useRowFocus(available - (overflow ? size.head : 0));
   return (
-    <View style={s.inventory}>
-      {rival && <View accessible accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color) + ', Resources'}
-        style={[s.row, s.owner]}>
-        <SeatMark color={player.color} />
-        <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
-      </View>}
-      {balances(player).map(({key, amount, production}) => {
-        const {label, icon} = resources[key];
-        const value = key === 'steel' ? player.steelValue : key === 'titanium' ? player.titaniumValue : undefined;
-        const resource = key === 'megacredits' ? 'Megacredits' : label;
-        return <View key={key} style={[s.unit, width / fontScale < 290 && {width:'50%'}]} accessible
-          accessibilityLabel={resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable')}
-          accessibilityValue={value === undefined ? undefined : {text:'Worth ' + value + ' megacredits each'}}>
-          <View>
-            <BoardIcon name={icon} size={23}/>
-            {value !== undefined && <Text allowFontScaling={false} style={s.rate}>×{value}</Text>}
-          </View>
-          <Text style={[type.head,{fontVariant:['tabular-nums']}]}>{amount ?? '?'}</Text>
-          <Text style={[type.small,{color:c.mint,fontWeight:'600'}]}>{production ?? '?'}</Text>
-        </View>;
-      })}
-    </View>
+    <>
+      {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
+        <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
+          accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color) + ', Resources'}>
+          <SeatMark color={player.color} />
+          <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
+        </View>
+      </ScrollView>}
+      <View style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow}
+          onContentSizeChange={setContent} contentContainerStyle={s.inventory}>
+          {balances(player).map(({key, amount, production}) => {
+            const {label, icon} = resources[key];
+            const resource = key === 'megacredits' ? 'Megacredits' : label;
+            const metal = key === 'steel' || key === 'titanium';
+            const value = metal ? player[`${key}Value`] : undefined;
+            const worth = Number.isFinite(value) ? value : undefined;
+            let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
+            if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
+            const color = production === undefined ? c.muted : production === '+0' ? c.white :
+              production.startsWith('-') ? c.hot : c.mint;
+            return <View key={key} style={s.unit} accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
+              accessibilityLabel={description}>
+              <View style={s.symbol}>
+                <BoardIcon name={icon} size={iconSize} />
+                {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize / 3}]}>×{worth ?? '?'}</Text>}
+              </View>
+              <Text style={[display, {fontSize: compact ? size.small : size.head}]}>{amount ?? '?'}</Text>
+              <Text style={[display, {fontSize: compact ? size.caption : size.small, color}]}>{production ?? '?'}</Text>
+            </View>;
+          })}
+        </ScrollView>
+        {overflow && <Ionicons accessible={false} name="swap-horizontal" color={c.muted} size={size.head} />}
+      </View>
+    </>
   );
 }
 
@@ -346,7 +379,6 @@ const s = StyleSheet.create({
   selected: {borderColor: c.warning},
   name: {color: c.body, fontSize: size.small, flexShrink: 1},
   current: {color: c.warning, fontWeight: '700'},
-  owner: {width: '100%', paddingHorizontal: layout.gutter},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
   compare: {minHeight: layout.tap, flexShrink: 1},
   section: {gap: 12},
@@ -368,8 +400,10 @@ const s = StyleSheet.create({
   strong: type.strong,
   body: type.body,
   mint: {...display, fontSize: size.small, color: c.mint},
-  inventory: {flexDirection:'row', flexWrap:'wrap', rowGap:5},
-  unit: {width:'33.33%', flexDirection:'row', flexWrap:'wrap', gap:6, alignItems:'center', justifyContent:'center', minHeight:27},
-  rate: {position:'absolute', bottom:-2, left:-1, right:-1, backgroundColor:c.multiplier,
-    color:c.white, textAlign:'center', fontSize:size.fine, fontWeight:'700', borderRadius:3, overflow:'hidden'},
+  strip: {flexDirection: 'row', alignItems: 'center', marginHorizontal: layout.gap, minHeight: 27},
+  inventory: {flexDirection: 'row', flexGrow: 1, justifyContent: 'space-between', gap: 4},
+  unit: {flexDirection: 'row', gap: 2, alignItems: 'center'},
+  symbol: {alignSelf: 'stretch', alignItems: 'center'},
+  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,
+    fontWeight: '700', borderRadius: 3, overflow: 'hidden'},
 });
