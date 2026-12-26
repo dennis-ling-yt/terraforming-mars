@@ -354,7 +354,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       {(blocked || !!reasons.length) && <View style={{flexDirection: 'column-reverse', gap: 5}}>
         {(!!reasons.length || !funds) && <View testID="reader.needed" style={[s.group, s.price]}>
           <Text style={type.strong}>{reasons.length ? 'Still needed' : 'Blocked'}</Text>
-          <View style={s.terms}>
+          <View style={[s.terms, {justifyContent: 'flex-start'}]}>
             {reasons.map((hint, i) => (
               <View key={i} accessible accessibilityLabel={hint.speech ?? hint.detail} style={s.reason}>
                 <HintIcons hint={hint} width={18} />

@@ -491,3 +491,18 @@ test('the reader separates missing tag counts from available and needed credits'
   assert.match(id('reader.needed').textContent!, /1 tag/);
   assert.match(id('reader.funds').lastElementChild!.textContent!, /still needed 26 M€/);
 });
+
+test('wrapped Still needed reasons share their leading edge', async t => {
+  const {view} = offer(0, {name: 'Fish', calculatedCost: 9, savings: [],
+    facts: {targets: {unit: 'plants', count: 1, eligible: 0, onlySelf: false}},
+    playCheck: {playable: false, requirements: [
+      {kind: 'temperature', current: -30, max: false, target: 2, satisfied: false},
+    ]}});
+  const {tap, id} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('details.Fish');
+  const reasons = id('reader.needed').lastElementChild!;
+  assert.equal(reasons.children.length, 2);
+  assert.equal(native(reasons).style.justifyContent, 'flex-start');
+  assert.equal(native(reasons).style.flexWrap, 'wrap');
+});

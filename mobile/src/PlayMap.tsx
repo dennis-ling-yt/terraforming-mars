@@ -361,19 +361,19 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
         </>
       ) : (
         <>
-          <View style={[s.line,{columnGap:8,flexWrap:'wrap'}]}>
+          <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
             <Text style={[s.body, {flex: 1,minWidth:60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
                 ? describe(focus, view)
                 : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>
-            {highlight && <GlassControl style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
+            {highlight && <GlassControl glassInset={3} style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
             </GlassControl>}
-            {!onPick && <GlassControl accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
+            {!onPick && <GlassControl glassInset={highlight ? 3 : 0} accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
               <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
             </GlassControl>}
-            <GlassControl accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
+            <GlassControl glassInset={highlight ? 3 : 0} accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
               <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
             </GlassControl>

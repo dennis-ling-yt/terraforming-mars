@@ -94,11 +94,12 @@ export function useTransparency(available: boolean) {
 // A native effect created under a transparent parent can remain clear after the tab opens.
 export const GlassVisible = React.createContext(true);
 
-function useMaterial(style: ViewProps['style'], color: string, clear = false) {
+function useMaterial(style: ViewProps['style'], color: string, clear = false, vertical = 0) {
   const visible = React.useContext(GlassVisible);
   const enabled = useTransparency(!!Native && visible);
   if (!enabled || !Native) return;
-  const layer = {position: 'absolute' as const, inset: 0, borderRadius: StyleSheet.flatten(style)?.borderRadius ?? layout.tap / 2};
+  const layer = {position: 'absolute' as const, left: 0, right: 0, top: vertical, bottom: vertical,
+    borderRadius: StyleSheet.flatten(style)?.borderRadius ?? layout.tap / 2};
   return <>
     <Native
       accessible={false}
@@ -167,23 +168,39 @@ export function TabSelector({index, count, inset}: {index: number; count: number
 }
 
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'children' | 'style'> &
-  Pick<ViewProps, 'children' | 'style'> & {surface?: string};
+  Pick<ViewProps, 'children' | 'style'> & {surface?: string; glassInset?: number};
 
-export function GlassControl({style, children, surface = c.panel, disabled = false, accessibilityState, ...props}: ControlProps) {
+export function GlassControl({style, children, glassInset = 0, surface = c.panel, disabled = false, accessibilityState, ...props}: ControlProps) {
   const selected = accessibilityState?.selected || accessibilityState?.checked === true || props['aria-checked'] === true;
   const color = disabled ? c.raised : selected ? c.revisionSurface : accessibilityState?.expanded ? c.raised : surface;
-  const layer = useMaterial(style, color);
+  const [highlight, setHighlight] = React.useState(false);
+  const layer = useMaterial(style, color, false, glassInset);
+  const surfaceStyle = {backgroundColor: layer ? 'transparent' : color, borderColor: layer ? c.glassEdge : c.controlEdge};
   return (
     <Pressable {...props} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}
+      onPressIn={glassInset ? event => {
+        setHighlight(true);
+        props.onPressIn?.(event);
+      } : props.onPressIn}
+      onPressOut={event => {
+        setHighlight(false);
+        props.onPressOut?.(event);
+      }}
       style={({pressed}) => [
         {minWidth: layout.tap, minHeight: layout.tap, borderWidth: 1, borderRadius: layout.tap / 2,
-          borderColor: layer ? c.glassEdge : c.controlEdge},
+          borderColor: surfaceStyle.borderColor},
         style,
-        {backgroundColor: layer ? 'transparent' : color},
-        selected && {borderColor: c.revision},
-        pressed && !disabled && {borderColor: c.white},
+        glassInset ? {paddingVertical: glassInset, borderColor: 'transparent', backgroundColor: 'transparent'} :
+          {backgroundColor: surfaceStyle.backgroundColor},
+        selected && !glassInset && {borderColor: c.revision},
+        pressed && !disabled && !glassInset && {borderColor: c.white},
       ]}>
       {layer}
+      {!!glassInset && (
+        <View pointerEvents="none" style={[surfaceStyle, {position: 'absolute', left: 0, right: 0,
+          top: glassInset, bottom: glassInset, borderRadius: layout.tap / 2, borderWidth: 1},
+          selected && {borderColor: c.revision}, highlight && !disabled && {borderColor: c.white}]} />
+      )}
       {children}
     </Pressable>
   );

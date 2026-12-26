@@ -249,7 +249,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
     <View>
       <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
         <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
-        <GlassControl ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
+        <GlassControl ref={trigger} testID="board.compare" glassInset={3} accessibilityRole="button" accessibilityLabel="Compare players"
           onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
           <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
@@ -260,7 +260,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
         <Text style={type.strong}>{player.terraformRating} TR</Text>
         <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
         {points && !ended ? (
-          <GlassControl testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
+          <GlassControl testID="score.summary" glassInset={3} accessibilityRole="button" aria-expanded={expanded}
             accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
             accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
             <Text style={s.points}>{points.total} VP</Text>
@@ -459,10 +459,10 @@ const s = StyleSheet.create({
   panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
   seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
-  seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46,
+  seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46, paddingHorizontal: 5,
     borderRadius: layout.small, borderBottomWidth: 2},
   selected: {borderBottomColor: c.warning},
-  name: {color: c.body, fontSize: size.small, flexShrink: 1},
+  name: {color: c.body, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
   current: {color: c.warning, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
   compare: {paddingHorizontal: 10, flexShrink: 1},

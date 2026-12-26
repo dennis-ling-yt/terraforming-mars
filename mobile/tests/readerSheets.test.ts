@@ -457,3 +457,91 @@ for (const target of ['player.red', 'View players']) {
     touch.check(main.firstElementChild!);
   });
 }
+
+function checkInset(button: Element, gap: number) {
+  assert.ok(native(button).style.paddingVertical >= gap, "wrapped labels must stay inside the glass");
+  assert.ok(native(button).style.minHeight >= layout.tap);
+  const face = button.querySelector(':scope > div')!;
+  assert.ok(face);
+  assert.equal(native(face).style.top, gap);
+  assert.equal(native(face).style.bottom, gap);
+  assert.equal(Reflect.get(native(face), 'pointerEvents'), 'none');
+}
+
+test('History keeps a full target around compact inline glass, including reduced transparency', async t => {
+  const entry = {text: 'Played Mine', timestamp: 1, private: false, parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
+  const {main} = await draw(t, h(ActivityLine, {entry, visible: true, placement: {tile: 2, open() {}}}));
+  const buttons = main.querySelectorAll('[data-role="link"]');
+  assert.equal(buttons.length, 2);
+  for (const solid of [false, true]) {
+    await act(() => contrast(solid));
+    for (const button of buttons) {
+      checkInset(button, 6);
+      assert.equal(!!button.querySelector('[data-glass]'), !solid);
+    }
+  }
+  await act(() => contrast(false));
+});
+
+test('the seat mark has equal side padding and stacked Board controls have room between them', async t => {
+  const view = game();
+  view.players[1].name = 'lunar_cartographer';
+  view.game.gameOptions.showVP = 'yours';
+  Object.assign(view.thisPlayer, {victoryPointsBreakdown: {total: 22}});
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('cards.side.board');
+  assert.ok(native(id('seat.red')).style.paddingHorizontal >= 5);
+  assert.match(id('seat.red').getAttribute('aria-label')!, /lunar_cartographer/);
+  checkInset(id('board.compare'), 3);
+  checkInset(id('score.summary'), 3);
+});
+
+test('a wrapped Mars tool aligns with the right edge and keeps its full touch height', async t => {
+  const {get} = await draw(t, h(PlayMap, {view: game(), highlight: '36'}));
+  const zoom = get('[aria-label="Zoom"]');
+  assert.equal(native(zoom.parentElement!).style.justifyContent, 'flex-end');
+  for (const label of ['Clear highlight', 'List', 'Zoom']) checkInset(get('[aria-label="' + label + '"]'), 3);
+});
+
+test('inset glass highlights the compact face on press and restores it on release', async t => {
+  const {GlassControl} = await import('../src/Glass.tsx');
+  const calls: string[] = [];
+  const {id} = await draw(t, h(GlassControl, {testID: 'compact', glassInset: 6,
+    onPressIn: () => calls.push('in'), onPressOut: () => calls.push('out')}));
+  for (const solid of [false, true]) {
+    await act(() => contrast(solid));
+    const button = id('compact');
+    const edge = () => native(button.querySelector(':scope > div')!).style.borderColor;
+    const resting = edge();
+    assert.notEqual(resting, c.white);
+    await act(() => Reflect.get(native(button), 'onPressIn')({}));
+    assert.equal(edge(), c.white);
+    assert.equal(native(button).style.borderColor, 'transparent');
+    await act(() => Reflect.get(native(button), 'onPressOut')({}));
+    assert.equal(edge(), resting);
+  }
+  assert.deepEqual(calls, ['in', 'out', 'in', 'out']);
+  await act(() => contrast(false));
+});
+
+test('a release after the Mars highlight clears cannot carry over to the next tile', async t => {
+  const {GlassControl} = await import('../src/Glass.tsx');
+  const zoom = (glassInset: number) => h(GlassControl, {testID: 'zoom', glassInset});
+  const {id, render} = await draw(t, zoom(3));
+  const button = id('zoom');
+  await act(() => Reflect.get(native(button), 'onPressIn')({}));
+  await render(zoom(0));
+  await act(() => Reflect.get(native(button), 'onPressOut')?.({}));
+  await render(zoom(3));
+  assert.notEqual(native(button.querySelector(':scope > div')!).style.borderColor, c.white);
+});
+
+test('an underlined History card clears the rounded corners when its name wraps', async t => {
+  const card = 'Beam From A Thorium Asteroid';
+  const entry = {text: card, timestamp: 1, private: false, parts: [{text: card, card}]};
+  const {get} = await draw(t, h(ActivityLine, {entry, visible: true}));
+  const link = get('[data-role="link"]');
+  checkInset(link, 6);
+  assert.ok(native(link).style.paddingHorizontal >= 12);
+});
