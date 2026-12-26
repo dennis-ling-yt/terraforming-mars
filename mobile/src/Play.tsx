@@ -5,13 +5,13 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
-import {draftPrompt, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasSeat, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
-import {type Route, type Preview, type PreviewRecovery} from './moveFlow';
+import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
@@ -73,7 +73,7 @@ function Cards({cards, title}: {cards: Card[]; title: string}) {
   if (!cards.length) return null;
   return (
     <View style={s.stack}>
-      <Text style={s.heading}>
+      <Text accessibilityRole="header" style={s.heading}>
         {title} · {cards.length}
       </Text>
       <CardRows rows={cards.map(card => ({card}))} />
@@ -110,7 +110,7 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
         keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingBottom: clearance}]}
         onScroll={e => {state.anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}>
         <BoardSummary view={view} player={player} select={select} />
-        <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
+        <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft} separateOpening
           scroll={{ref, anchor: state.anchor, clearance, noticeHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
       </ScrollView>
@@ -649,7 +649,7 @@ export default function Play(props: Props) {
       }
     }} />
   );
-  const current = !props.delayed && !props.confirmMove;
+  const current = !props.delayed && !props.confirmMove && hasSeat(view);
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
   const setTab = (i: number) => {
@@ -687,7 +687,9 @@ export default function Play(props: Props) {
     update({...turn, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
     setTab(0);
   };
-  const [replace, setReplace] = useState<Route>();
+  const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
+  const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
+  if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
     setDecision(props.decision);
@@ -695,7 +697,7 @@ export default function Play(props: Props) {
     setReplace(undefined);
     setNewTurn(tab !== 0 && !!view.waitingFor);
   }
-  const chooseCard = props.busy || props.confirmMove ? undefined : (route: Route) => {
+  const chooseCard = props.busy || !current ? undefined : (route: Route) => {
     if (route.conflict) return setReplace(route);
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
     setTab(0);
@@ -717,11 +719,11 @@ export default function Play(props: Props) {
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={props.delayed && !props.confirmMove && !props.busy ? props.onRefresh : undefined}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
-      {replace && !props.confirmMove && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+      {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
         <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={() => setTab(0)} />
-        <Button testID="draft.replace" disabled={props.busy} label={'Replace with ' + replace.name} onPress={() => {
+        <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={() => {
           update({step: 0, draft: replace.draft, from: replace.from});
           setTab(0);
         }} />

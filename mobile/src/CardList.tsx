@@ -7,7 +7,7 @@ import type {Draft} from './decisions';
 import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
-import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
+import {actionStatus, isProjectPicker, nextCards, openingTypes, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
@@ -17,7 +17,7 @@ export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
-    player?: PublicPlayer; boardState?: BoardState}
+    player?: PublicPlayer; boardState?: BoardState; separateOpening?: boolean}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean}
 );
@@ -117,7 +117,8 @@ function List(props: Props) {
         <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
+        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} own={!rival}
+          grouped={rival && result.sort === 'original'} separateOpening={props.separateOpening && result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
@@ -137,7 +138,7 @@ export function CardRows({rows, payment, flow, scroll}: {
   const {paymentGroup, width, gap, measurements} = grid;
   const cards = rows.map(props => <CardRow key={props.card.name} {...props}
     measurements={measurements} width={width} />);
-  const opening = !flow && rows.every(({card}) => ['corporation', 'prelude'].includes(cardInfo(card.name).type));
+  const opening = !flow && rows.every(({card}) => openingTypes.includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {
     return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll}>{cards}</Mosaic>;
   }
