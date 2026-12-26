@@ -113,7 +113,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor) {
 function Board({view, player, select, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
-  const {ref, onScroll} = useCardScroll(visible, state.anchor);
+  const {ref, onScroll} = useCardScroll(active && visible, state.anchor);
   const [visited, setVisited] = useState(visible);
   React.useLayoutEffect(() => {
     if (visited) boards?.set(key, state);
@@ -150,7 +150,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   const sides = [['hand', 'Hand', hand], ['board', 'Board', view.thisPlayer.tableau.length]] as const;
   const own = player.color === view.color;
   const showHand = own && side === 'hand';
-  const {ref, onScroll} = useCardScroll(showHand, anchor);
+  const {ref, onScroll} = useCardScroll(active && showHand, anchor);
   const opening = openingLocked(view);
   const compare = (seat: PublicPlayer) => {
     if (seat.color === view.color) setSide('board');

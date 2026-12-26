@@ -51,7 +51,7 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlayS
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
-  test('a resize behind a rival board cannot overwrite the last visible scroll at ' + width, async t => {
+  test('a resize behind another tab or seat cannot overwrite the last visible scroll at ' + width, async t => {
     Object.assign(screen, {width, height});
     const {id, tap} = await draw(t, play(game()));
     await tap('tab.2');
@@ -68,6 +68,11 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await tap('seat.red');
       assert.ok(list === id(name));
       assert.deepEqual(offsets, [152]);
+      scroll(170);
+      await tap('tab.0');
+      scroll(119);
+      await tap('tab.2');
+      assert.deepEqual(offsets, [152, 170]);
     }
   });
 

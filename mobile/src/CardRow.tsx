@@ -156,10 +156,9 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
 // Marks where the chosen card is, so the turn screen can keep all of it in sight.
 export const ChosenCard = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
-export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean) {
+export function useChosenCard({ref, anchor}: GridScroll, active: boolean) {
   const chosen = React.useRef<React.ComponentRef<typeof View>>(null);
-  const [viewport, setViewport] = useState(0);
-  const room = viewport - clearance;
+  const [room, setViewport] = useState(0);
   const previous = React.useRef(room);
   React.useLayoutEffect(() => {
     const before = previous.current;
