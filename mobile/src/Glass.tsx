@@ -1,6 +1,9 @@
 import React, {useSyncExternalStore} from 'react';
-import {AccessibilityInfo, Platform, Pressable, StyleSheet, View, type ViewProps} from 'react-native';
+import * as RN from 'react-native';
+import type {ViewProps} from 'react-native';
 import {c, layout} from './design';
+
+const {AccessibilityInfo, Platform, Pressable, StyleSheet, View} = RN;
 
 // Old iOS builds can load the JS before the native glass module ships.
 function material() {
@@ -16,43 +19,55 @@ const listeners = new Set<() => void>();
 let allowed = false;
 let disconnect: (() => void) | undefined;
 
+function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged' | 'reduceMotionChanged',
+  read: () => Promise<boolean>, update: (value: boolean) => void) {
+  if (typeof read !== 'function') return;
+  let active = true;
+  let pending = true;
+  function apply(value: boolean) {
+    if (!active) return;
+    pending = false;
+    update(value);
+  }
+  let handle;
+  try {
+    handle = AccessibilityInfo?.addEventListener?.(event, apply);
+  } catch {
+    return;
+  }
+  if (!handle) return;
+
+  // A change received during the initial read is newer than the answer.
+  void Promise.resolve().then(read).catch(() => true).then(value => {
+    if (pending) apply(value);
+  });
+  return () => {
+    active = false;
+    handle.remove();
+  };
+}
+
 function observe() {
   let reduce = true;
   let contrast = true;
-  let active = true;
-  function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged',
-    read: () => Promise<boolean>, update: (value: boolean) => void) {
-    if (!read) return;
-    let pending = true;
-    function apply(value: boolean) {
-      if (!active) return;
-      pending = false;
-      update(value);
-      const next = reduce === false && contrast === false;
-      if (allowed === next) return;
-      allowed = next;
-      listeners.forEach(notify => notify());
-    }
-    let handle;
-    try {
-      handle = AccessibilityInfo.addEventListener?.(event, apply);
-    } catch {
-      return;
-    }
-
-    // A change received during the initial read is newer than the answer.
-    if (handle) void Promise.resolve().then(read).catch(() => true).then(value => {
-      if (pending) apply(value);
-    });
-    return handle;
+  function refresh() {
+    const next = reduce === false && contrast === false;
+    if (allowed === next) return;
+    allowed = next;
+    listeners.forEach(notify => notify());
   }
-  const transparency = preference('reduceTransparencyChanged', AccessibilityInfo.isReduceTransparencyEnabled, value => reduce = value);
-  const colors = preference('darkerSystemColorsChanged', AccessibilityInfo.isDarkerSystemColorsEnabled, value => contrast = value);
+  const transparency = preference('reduceTransparencyChanged', AccessibilityInfo?.isReduceTransparencyEnabled, value => {
+    reduce = value;
+    refresh();
+  });
+  const colors = preference('darkerSystemColorsChanged', AccessibilityInfo?.isDarkerSystemColorsEnabled, value => {
+    contrast = value;
+    refresh();
+  });
   return () => {
-    active = false;
     allowed = false;
-    transparency?.remove();
-    colors?.remove();
+    transparency?.();
+    colors?.();
   };
 }
 
@@ -105,6 +120,43 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
     }, style, {backgroundColor: layer ? 'transparent' : c.panel}]}>
       {layer}
       {children}
+    </View>
+  );
+}
+
+function SlidingTab({x, style, children}: Pick<ViewProps, 'style' | 'children'> & {x: number}) {
+  const [position] = React.useState(() => new RN.Animated.Value(x));
+  const target = React.useRef(x);
+  React.useLayoutEffect(() => {
+    if (target.current === x) return;
+    target.current = x;
+
+    // Reuse the native value so an interrupted slide starts at its last frame.
+    const slide = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
+    slide.start();
+    return () => slide.stop();
+  }, [position, x]);
+  return <RN.Animated.View style={[style, {transform: [{translateX: position}]}]}>{children}</RN.Animated.View>;
+}
+
+export function TabSelector({index, count, inset}: {index: number; count: number; inset: number}) {
+  const [width, setWidth] = React.useState(0);
+  const [motion, setMotion] = React.useState(false);
+  React.useEffect(() => {
+    const api = RN.Animated;
+    if (!Native || !api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function') return;
+    return preference('reduceMotionChanged', RN.AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
+  }, []);
+  const slot = {position: 'absolute', top: 0, bottom: 0, width: `${100 / count}%`, borderRadius: 30} as const;
+  const layer = useMaterial(slot, c.revisionSurface);
+  return (
+    <View pointerEvents="none" aria-hidden style={{position: 'absolute', inset}}
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      {layer && motion && width > 0 ?
+        <SlidingTab key={width} x={width * index / count} style={slot}>{layer}</SlidingTab> :
+        <View style={[slot, {left: `${100 * index / count}%`, backgroundColor: layer ? 'transparent' : c.revisionSurface}]}>
+          {layer}
+        </View>}
     </View>
   );
 }

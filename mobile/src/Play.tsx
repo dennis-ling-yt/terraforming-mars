@@ -17,12 +17,11 @@ import {Goals} from './Goals';
 import {BoardSummary, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import type {GridAnchor} from './Mosaic';
-import {GameIcon} from './GameIcon';
 import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
 import {c, size, smallCard, type, layout} from './design';
 import {cardGrid, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {Glass, GlassControl} from './Glass';
+import {Glass, GlassControl, TabSelector} from './Glass';
 import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
@@ -62,6 +61,7 @@ type Props = {
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
+const tabInset = 4;
 const tabs = [
   ['Turn', 'flash-outline'],
   ['Mars', 'planet-outline'],
@@ -802,17 +802,19 @@ export default function Play(props: Props) {
       </View>
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => setBarHeight(event.nativeEvent.layout.height)}>
+        {!searching && <TabSelector index={tab} count={tabs.length} inset={tabInset} />}
         {tabs.map(([name, icon], i) => {
-          const selected = tab === i;
-          const disabled = i === 3 && props.busy;
+          const selected = !searching && tab === i;
+          const disabled = searching || (i === 3 && props.busy);
+          const color = selected ? c.hot : disabled ? c.muted : c.white;
           const pending = i === 0 && newTurn;
           return <Pressable key={name} testID={`tab.${i}`} accessibilityRole="tab"
             accessibilityLabel={pending ? 'Your turn' : name}
             accessibilityState={{selected,disabled}} disabled={disabled}
             onPress={() => setTab(i)}
-            style={({pressed}) => [s.tab, selected && s.selectedTab, (disabled || pressed) && {opacity:0.45}]}>
-            <GameIcon name={icon} size={21} color={selected ? c.hot : c.white} />
-            <Text style={[s.tabText, selected && {color:c.hot}]}>{name}</Text>
+            style={({pressed}) => [s.tab, pressed && !disabled && {borderColor: c.white}]}>
+            <Ionicons name={icon} size={21} color={color} style={s.tabShadow} />
+            <Text style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
             {pending && <View style={s.pending} />}
           </Pressable>;
         })}
@@ -836,11 +838,12 @@ const s = StyleSheet.create({
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingBottom: 10},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
-  tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:4, borderRadius:36},
-  tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30},
-  selectedTab: {backgroundColor:c.revisionSurface},
+  tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},
+  tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30,
+    borderWidth: 1, borderColor: 'transparent'},
+  tabShadow: {textShadowColor: c.ink, textShadowOffset: {width: 0, height: 1}, textShadowRadius: 2},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
-  tabText: {color:c.white, fontSize:size.caption, textAlign:'center'},
+  tabText: {fontSize:size.caption, textAlign:'center'},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
   strong: type.strong,
