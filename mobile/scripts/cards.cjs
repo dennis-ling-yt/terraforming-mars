@@ -36,10 +36,7 @@ const index = {};
 for (const c of cards) {
   if (!['base', 'corpera', 'prelude', 'prelude2'].includes(c.module) || c.compatibility.length) continue;
   if (c.name === 'Beginner Corporation' || c.type.startsWith('standard_')) continue;
-  const parts = lines(c.metadata.description);
-
-  // Hired Raiders prints the opening verb above each option.
-  if (c.name !== 'Hired Raiders') parts.push(...lines(c.metadata.renderData));
+  const parts = [...lines(c.metadata.description), ...lines(c.metadata.renderData)];
   // Protected Habitats completes its sentence with icons instead of text.
   if (c.name === 'Protected Habitats') {
     const icons = c.metadata.renderData.rows[1].map((item) => item.resource ?? item.type);
