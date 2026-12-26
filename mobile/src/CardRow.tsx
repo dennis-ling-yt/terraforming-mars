@@ -20,7 +20,6 @@ export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> |
 type Props = {
   card: Card;
   width?: number;
-  form?: 'full' | 'column';
   measurements?: CardSize;
   played?: boolean;
   selected?: boolean;
@@ -156,7 +155,7 @@ export function CardRow(props: Props) {
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const chosen = React.useContext(ChosenCard);
-  const {card, onPress, selected, warnings, check, owner, played, form = 'full'} = props;
+  const {card, onPress, selected, warnings, check, owner, played} = props;
   const window = useWindowDimensions();
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
@@ -169,7 +168,7 @@ export function CardRow(props: Props) {
     <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
       accessibilityLabel={'Inspect ' + name} onPress={show}
       style={({pressed}) => [s.inspect,pressed && s.pressed]}>
-      <Ionicons name="search" size={16} color={c.ink} />
+      <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
     </Pressable>
   );
   return (
@@ -192,9 +191,10 @@ export function CardRow(props: Props) {
         </Pressable>
         {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={choose ? onPress : show}
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={onPress && s.picker}>
           <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
-            reduced={reduced} effect={effect} measurements={measurements} form={form}
+            reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
           <CardHintLine width={width} picker={!!onPress} selected={selected} advice={props.advice} conditions={props.conditions} />
         </View>
@@ -350,7 +350,8 @@ const s = StyleSheet.create({
   box: {alignSelf: 'flex-start', borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.metal,
     backgroundColor: c.metal, overflow: 'hidden'},
   inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
-    justifyContent:'flex-end', alignItems:'flex-end', padding:5},
+    justifyContent:'flex-end', alignItems:'flex-end', padding:6},
+  picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
   controlLabel: {position:'absolute', width:1, height:1, opacity:0},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},

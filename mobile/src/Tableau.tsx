@@ -47,9 +47,9 @@ export function Tableau({player, cards, grouped, own, controls, shortcut, scroll
       <Text style={type.strong}>{count}</Text>
     </View>
   ));
-  function draw({card, info, status}: BoardCard) {
+  function draw({card, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={grid.width}
-      measurements={grid.measurements} form={opening(info.type) ? 'full' : 'column'}
+      measurements={grid.measurements}
       detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
   }
   return (
