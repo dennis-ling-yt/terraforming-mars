@@ -212,8 +212,6 @@ export function CardRow(props: Props) {
   const trigger = useDetailFocus(open, left);
   const target = React.useContext(ChosenCard);
   const {card, onPress, onTag, selected, warnings, check, owner, played} = props;
-  const [strip, setStrip] = useState<LayoutRectangle>();
-  const measureTags = React.useCallback((event: LayoutChangeEvent) => setStrip(event.nativeEvent.layout), []);
   const chosen = target?.pick && target.pick !== card.name ? undefined : target?.ref;
   const marker = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
@@ -226,6 +224,12 @@ export function CardRow(props: Props) {
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
   const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
+  const tags = onTag && printedTags(info);
+  const [measured, setMeasured] = useState<{width: number; strip: LayoutRectangle}>();
+  const measureTags = React.useCallback((event: LayoutChangeEvent) => {
+    setMeasured({width, strip: event.nativeEvent.layout});
+  }, [width]);
+  const strip = measured?.width === width ? measured.strip : undefined;
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const read = guardNextPress(show);
@@ -242,7 +246,7 @@ export function CardRow(props: Props) {
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View>
+      <View pointerEvents={tags?.length && !strip ? 'none' : 'auto'}>
         {inspect}
         <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -261,17 +265,17 @@ export function CardRow(props: Props) {
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
-          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+          <CardFace key={tags?.length ? width : undefined} resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
             onTagsLayout={onTag && measureTags}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
-        {onTag && strip && (
+        {onTag && tags && strip && (
           <View testID="card.tagStrip" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
             onStartShouldSetResponder={() => true}
             style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
-            {printedTags(info).map((tag, i) => (
+            {tags.map((tag, i) => (
               <Pressable key={i} accessible={false} tabIndex={-1} pressRetentionOffset={0}
                 style={{width: strip.height, height: strip.height}} onPress={guardNextPress(() => onTag(tag))} />
             ))}

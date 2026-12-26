@@ -210,3 +210,17 @@ test('Board keeps its original tag sheet and a discard offer keeps plain cards',
   await tap('details.Asteroid');
   assert.ok(get('aside'));
 });
+
+test('a tag tap cannot reach the card during the first layout or after resizing', async t => {
+  const {tap, id, render} = await draw(t, play());
+  await tap('tab.2');
+  const row = () => id('details.Asteroid').parentElement!;
+  for (const width of [375, 440]) {
+    screen.width = width;
+    await render(play(structuredClone(view)));
+    assert.equal(Reflect.get(native(row()), 'pointerEvents'), 'none');
+    assert.ok(!row().querySelector('[data-id="card.tagStrip"]'));
+    await targets(id('cards.hand'), 'Asteroid');
+    assert.notEqual(Reflect.get(native(row()), 'pointerEvents'), 'none');
+  }
+});
