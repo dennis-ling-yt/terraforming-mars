@@ -45,24 +45,27 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   const separate = page > 0 && widths.retry + gap + widths.globals > page;
   // A new pack remounts the header. Read the natural sizes before its first frame.
   React.useLayoutEffect(() => {
-    if (measured || retry) return;
+    if (measured) return;
     const sizes: Record<string, number> = {};
-    for (const key of keys) {
+    for (const key of retry ? [...keys, 'retry', 'globals'] : keys) {
       const width = stats.current[key]?.getBoundingClientRect?.().width;
       if (!width) return;
       sizes[key] = width;
     }
     measure(sizes);
   });
-  const remember = (key: string) => (event: LayoutChangeEvent) => {
-    const width = event.nativeEvent.layout.width;
-    measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
-  };
+  const remember = (key: string) => ({
+    ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
+    onLayout: (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width;
+      measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
+    },
+  });
   function stat(key: string, value: string, label: string, icon?: string, complete?: boolean) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0} onFocus={focus}
         accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
-        ref={node => {stats.current[key] = node;}} onLayout={remember(key)}>
+        {...remember(key)}>
         {icon && <BoardIcon name={icon} size={tight ? 12 : 15} />}
         <Text style={[s.value, key === 'vp' && {color: c.gold}]}>{value}</Text>
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
@@ -93,12 +96,12 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
           {!retry && identity}
           <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
             {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-              onLayout={remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
+              {...remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
               <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
               <Ionicons name="refresh" size={17} color={c.warning}/>
             </GlassControl>}
             <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals"
-              onLayout={retry ? remember('globals') : undefined}>
+              {...retry && remember('globals')}>
               {track('temperature', '°', ' degrees Celsius')}
               {track('oxygenLevel', '%', ' percent oxygen')}
               {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}

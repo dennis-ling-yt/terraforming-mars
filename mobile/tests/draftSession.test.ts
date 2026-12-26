@@ -265,6 +265,27 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('the first delayed frame separates a partial ocean pill at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, server, pull, get, id} = await app(t);
+    await open();
+    const proto = Object.getPrototypeOf(id('game.globals'));
+    const original = proto.getBoundingClientRect;
+    t.after(() => {proto.getBoundingClientRect = original;});
+    proto.getBoundingClientRect = function() {
+      return {width: this.dataset.id === 'game.globals' ? 139 : 33};
+    };
+    const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
+    const previous = buttons.getBoundingClientRect;
+    t.after(() => {buttons.getBoundingClientRect = previous;});
+    buttons.getBoundingClientRect = () => ({width: 142});
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('turn.scroll');
+    const retry = get('[aria-label="Updates delayed. Retry"]');
+    const margin = native(retry).style.marginRight;
+    assert.equal(margin, width === 375 ? native(id('game.globals').parentElement!).style.minWidth - 142 : 0);
+  });
+
   test('the normal header never inherits the Retry overflow arrow or spacing at ' + width, async t => {
     Object.assign(screen, {width, height, fontScale: 1});
     const {id, open, server, pull, press} = await app(t);
