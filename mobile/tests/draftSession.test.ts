@@ -392,6 +392,43 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(ring(board).progressViewOffset, control.progressViewOffset);
   });
 
+  test('iOS releases a full pull once without changing the inset under the finger at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, tap, id, server, selected, submit} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const reads = server.reads.length;
+    const list = () => native(id('turn.scroll'));
+    const drag = async (y: number) => {
+      const indicator = () => Reflect.get(list(), 'refreshControl').props;
+      await act(() => Reflect.get(list(), 'onScrollBeginDrag')());
+      await act(() => Reflect.get(list(), 'onScroll')({nativeEvent: {contentOffset: {y: -105}}}));
+      assert.equal(indicator().ready, true);
+      await act(() => Reflect.get(list(), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+      assert.equal(indicator().ready, y < -80);
+      assert.equal(Reflect.get(list(), 'contentInset')?.top ?? 0, 0);
+      assert.equal(server.reads.length, reads);
+      await act(async () => {
+        Reflect.get(list(), 'onScrollEndDrag')({nativeEvent: {contentOffset: {y}}});
+        await settle();
+      });
+    };
+    await drag(-28);
+    assert.equal(server.reads.length, reads);
+    const held = Promise.withResolvers<Response>();
+    server.hold = held.promise;
+    await drag(-100);
+    assert.equal(Reflect.get(list(), 'refreshControl').props.ready, false);
+    assert.equal(server.reads.length, reads + 1);
+    assert.ok(Reflect.get(native(id('select.Birds')), 'accessibilityState')?.checked);
+    await submit();
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    await act(async () => { held.resolve(Response.json(refreshed)); await settle(); });
+    selected('Birds');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    assert.deepEqual(server.moves, []);
+  });
+
   test('an older recovery response arriving after Retry cannot restore a previous pack at ' + width, async t => {
     Object.assign(screen, {width, height, fontScale: 1});
     const {open, tap, id, server, selected, press, submit} = await app(t);

@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, type GestureResponderEvent, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, type GestureResponderEvent, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
@@ -128,10 +128,9 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
   const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
   return (
     <Layer hidden={!visible}>
-      <ScrollView testID={'board.' + player.color} {...refresh('board.' + player.color)}
+      <ScrollView testID={'board.' + player.color} {...refresh('board.' + player.color, {onScroll})}
         scrollsToTop={active && visible} style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingTop: own ? 0 : 10, paddingBottom: inset}]}
-        onScroll={onScroll} scrollEventThrottle={16}>
+        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {paddingTop: own ? 0 : 10, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft} separateOpening
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
@@ -186,8 +185,8 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
       {!showHand && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
-          <ScrollView testID="cards.scroll" {...refresh('cards.hand')} scrollsToTop={active && showHand} style={s.grow}
-            ref={ref} onScroll={onScroll} scrollEventThrottle={16}
+          <ScrollView testID="cards.scroll" {...refresh('cards.hand', {onScroll})} scrollsToTop={active && showHand} style={s.grow}
+            ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
             contentContainerStyle={{paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {showHand && controls}
@@ -371,8 +370,18 @@ function Layer({hidden, under = false, children}: {hidden: boolean; under?: bool
   );
 }
 
-type Refresh = (list: string, begin?: () => void) =>
-  Pick<React.ComponentProps<typeof ScrollView>, 'refreshControl' | 'onScrollBeginDrag'>;
+type Drag = Pick<React.ComponentProps<typeof ScrollView>, 'onScroll' | 'onScrollBeginDrag' | 'onScrollEndDrag'>;
+type Refresh = (list: string, drag?: Drag) => Drag &
+  Pick<React.ComponentProps<typeof ScrollView>, 'refreshControl' | 'scrollEventThrottle'>;
+
+// UIRefreshControl can insert its 60 pt inset while the finger is still moving.
+// Keep the system spinner in the exposed space and refresh on release instead.
+const pullDistance = 80;
+function GamePull({ready, ...control}: React.ComponentProps<typeof RefreshControl> & {ready: boolean}) {
+  if (Platform.OS !== 'ios') return <RefreshControl {...control} />;
+  return <ActivityIndicator size="large" color={control.tintColor} animating={ready} aria-hidden
+    style={{position: 'absolute', alignSelf: 'center', transform: [{translateY: (control.progressViewOffset ?? 0) - 40}]}} />;
+}
 
 function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Pick<Props, 'busy' | 'notice' | 'attemptedAction'> & {
   confirmMove: () => void;
@@ -533,11 +542,11 @@ function Turn({clearance, view, hand, refresh, active, notice, onSubmit, onActiv
           <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
         </ScrollView>}
         <Layer hidden={swapped || review}>
-          <ScrollView testID="turn.scroll" ref={scroller} {...refresh('turn0')}
+          <ScrollView testID="turn.scroll" ref={scroller} {...refresh('turn0', {onScroll: e => { anchor.offset = e.nativeEvent.contentOffset.y; }})}
             scrollsToTop={active && !swapped && !review && !reference} contentContainerStyle={content}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-            onScroll={e => { anchor.offset = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} style={s.grow}>
+            style={s.grow}>
             <GridPending value={drafting ? setPreparing : undefined}><ChosenCard value={chosenCard}>
               <View ref={origin} collapsable={false} style={s.section}>
                 {budget ? (
@@ -691,30 +700,51 @@ export default function Play(props: Props) {
     }
   }, [browsing, tab, side, rival, view.players]);
 
-  // Only the list that was pulled spins: iOS moves any other list by the height of its spinner.
-  // Every list keeps its control, because iOS rebuilds the content when one comes or goes.
   const [pulling, setPulling] = useState<string>();
   const [finished, setFinished] = useState<string>();
-  const refresh: Refresh = (list, begin) => ({
-    onScrollBeginDrag: finished === list ? () => {setFinished(undefined); begin?.();} : begin,
-    refreshControl: Platform.OS === 'web' ? undefined : (
-      <RefreshControl refreshing={pulling === list} accessibilityLabel={pulling === list ? 'Updating game' : undefined}
-        tintColor={finished === list ? 'transparent' : c.hot}
-        progressViewOffset={Platform.OS === 'ios' ? (finished === list ? -60 : -9) : undefined}
-        onRefresh={async () => {
-          if (props.busy || pulling) return;
-          setFinished(undefined);
-          setPulling(list);
-          try {
-            await props.onRefresh();
-          } finally {
-            // UIKit fades the ring over the first row after the content has sprung back.
-            if (Platform.OS === 'ios') setFinished(list);
-            setPulling(undefined);
-          }
-        }} />
-    ),
-  });
+  const [ready, setReady] = useState<string>();
+  const dragging = useRef<string | undefined>(undefined);
+  const refresh: Refresh = (list, drag = {}) => {
+    const read = async () => {
+      if (props.busy || pulling) return;
+      setFinished(undefined);
+      setPulling(list);
+      try {
+        await props.onRefresh();
+      } finally {
+        if (Platform.OS === 'ios') setFinished(list);
+        setPulling(undefined);
+      }
+    };
+    const done = finished === list;
+    return {
+      scrollEventThrottle: 16,
+      refreshControl: Platform.OS === 'web' ? undefined : (
+        <GamePull ready={ready === list} refreshing={pulling === list} onRefresh={read}
+          accessibilityLabel={pulling === list ? 'Updating game' : undefined}
+          tintColor={done ? 'transparent' : c.hot} progressViewOffset={Platform.OS === 'ios' ? (done ? -60 : -9) : undefined} />
+      ),
+      ...(Platform.OS !== 'ios' ? drag : {
+        onScrollBeginDrag: e => {
+          dragging.current = list;
+          if (done) setFinished(undefined);
+          drag.onScrollBeginDrag?.(e);
+        },
+        onScroll: e => {
+          drag.onScroll?.(e);
+          if (dragging.current !== list) return;
+          const past = e.nativeEvent.contentOffset.y <= -pullDistance;
+          if (past !== (ready === list)) setReady(past ? list : undefined);
+        },
+        onScrollEndDrag: e => {
+          dragging.current = undefined;
+          setReady(undefined);
+          drag.onScrollEndDrag?.(e);
+          if (e.nativeEvent.contentOffset.y <= -pullDistance) void read();
+        },
+      }),
+    };
+  };
   const paused = !!(props.delayed || props.refreshing || pulling);
   const current = !props.delayed && !props.confirmMove && hasSeat(view);
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
@@ -792,7 +822,7 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen} pointerEvents="box-none">
-      <GameHeader retry={props.delayed && !props.confirmMove ? props.onRefresh : undefined} updating={props.refreshing && !pulling}
+      <GameHeader retry={props.delayed && !props.confirmMove ? props.onRefresh : undefined} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
@@ -828,14 +858,16 @@ export default function Play(props: Props) {
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
-                    scrollEventThrottle={16}
-                    onScroll={i === 1 ? e => {offset.current = e.nativeEvent.contentOffset.y;} : undefined}
-                    onScrollEndDrag={i === 1 ? () => requestAnimationFrame(() => {
-                      if (!momentum.current) setReading(false);
-                    }) : undefined}
+                    {...refresh('tab' + i, i === 1 ? {
+                      onScroll: e => {offset.current = e.nativeEvent.contentOffset.y;},
+                      onScrollBeginDrag: () => setReading(true),
+                      onScrollEndDrag: () => requestAnimationFrame(() => {
+                        if (!momentum.current) setReading(false);
+                      }),
+                    } : undefined)}
                     onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
                     onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
-                    ref={i === 1 ? map : undefined} {...refresh('tab' + i, i === 1 ? () => setReading(true) : undefined)}
+                    ref={i === 1 ? map : undefined}
                     scrollsToTop={tab === i} style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
