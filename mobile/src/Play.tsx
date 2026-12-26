@@ -1,11 +1,11 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, type GestureResponderEvent, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
-import {draftPrompt, hasSeat, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasSeat, pressGuard, pressTime, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
@@ -724,6 +724,10 @@ export default function Play(props: Props) {
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
     setTab(0);
   };
+  const resumeTurn = (event: GestureResponderEvent) => {
+    pressGuard.record(pressTime(event), event.nativeEvent);
+    setTab(0);
+  };
   const showBoard = (player: PublicPlayer = view.thisPlayer) => {
     select(player);
     setSide('board');
@@ -744,10 +748,10 @@ export default function Play(props: Props) {
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
-        <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={() => setTab(0)} />
-        <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={() => {
+        <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
+        <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
           update({step: 0, draft: replace.draft, from: replace.from});
-          setTab(0);
+          resumeTurn(event);
         }} />
         <Button soft label="Keep browsing" onPress={() => setReplace(undefined)} />
       </ScrollView>}

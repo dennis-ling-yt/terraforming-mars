@@ -73,6 +73,37 @@ function reachable(button: HTMLElement) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 2], [440, 956, 2]]) {
+  for (const choice of ['resume', 'replace']) {
+    test(`a double tap on ${choice} cannot submit a move at ${width} pt, scale ${fontScale}`, async t => {
+      Object.assign(screen, {width, height, fontScale});
+      const card = {name: 'Advanced Alloys', calculatedCost: 9};
+      const pass = 'Pass for this generation';
+      const {main, id, tap, action, press, moves} = await turn(t, {
+        type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [
+          {type: 'option', title: pass, buttonLabel: 'Pass'},
+          {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [card]},
+        ],
+      }, {...view, cardsInHand: [card]});
+      await tap('option.0');
+      await tap('tab.2');
+      await tap('details.' + card.name);
+      await press('card.start');
+      const button = reachable(id('draft.' + choice));
+      const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 120}});
+      time += 500;
+      await act(() => Reflect.get(native(button), 'onPress')(touch()));
+      const label = choice === 'resume' ? pass : 'Play Advanced Alloys · 9 M€';
+      action(label);
+      await press('turn.submit', 45);
+      assert.deepEqual(moves, []);
+      assert.equal(Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(touch()), true);
+      await press();
+      const expected = choice === 'resume' ? {type: 'or', index: 0, response: {type: 'option'}}
+        : {type: 'or', index: 1, response: {type: 'projectCard', card: card.name, payment: {...emptyPayment(), megacredits: 9}}};
+      assert.deepEqual(moves, [{action: expected, label}]);
+    });
+  }
+
   for (const [kind, name, title] of [['Claim', 'Mayor', 'Claim a milestone'], ['Fund', 'Banker', 'Fund an award']] as const) {
     test(`a double tap on Mars cannot confirm ${kind} ${name} at ${width} pt, scale ${fontScale}`, async t => {
       Object.assign(screen, {width, height, fontScale});
