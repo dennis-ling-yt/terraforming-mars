@@ -3,7 +3,7 @@ import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 import {SessionDrafts, tableKey, type TurnDraft} from '../src/turnDraft.ts';
 
@@ -265,6 +265,34 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('the normal header never inherits the Retry overflow arrow or spacing at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {id, open, server, pull, press} = await app(t);
+    await open();
+    const stats = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+    await act(() => {
+      for (const [i, key] of stats.entries()) {
+        measure(id('game.' + key), [18, 38, 44, 36, 55][i], 18);
+      }
+      if (id('game.vp')) measure(id('game.vp'), 38, 18);
+      Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
+    });
+    const gap = native(id('game.globals')).style.gap;
+    assert.ok(gap > 4);
+    assert.ok(!id('game.overflow'));
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('turn.scroll');
+    assert.ok(id('game.overflow'));
+    await act(() => {
+      stats.forEach(key => measure(id('game.' + key), 28, 18));
+      Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width + 100, 44);
+    });
+    server.hold = undefined;
+    await press('Updates delayed. Retry');
+    assert.ok(!id('game.overflow'));
+    assert.equal(native(id('game.globals')).style.gap, gap);
+  });
+
   test('pulling keeps Draft visible without submitting or moving the game stats at ' + width, async t => {
     Object.assign(screen, {width, height, fontScale: 1});
     const {tap, open, server, id, submit, selected} = await app(t);
