@@ -242,8 +242,19 @@ export function play(state, seatIndex, action) {
     {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]}));
 }
 
-function visibleRows(id, log, marker) {
-  return new GameLogs().getVisibleLogs(id, marker ? log.slice(marker) : log).filter(recapRow);
+function visibleRows(id, log, marker, state) {
+  const rows = new GameLogs().getVisibleLogs(id, marker ? log.slice(marker) : log).filter(recapRow);
+
+  // A choice delegated to another seat can outlive the history grouper's pending prompt.
+  if (state?.tail.length && state.saved.phase === Phase.ACTION) {
+    const unresolved = new Set(log.slice(state.saved.gameLog.length));
+    for (const [i, row] of rows.entries()) {
+      if (!row.history?.action || !unresolved.has(row)) continue;
+      const {action, turn, ...history} = row.history;
+      rows[i] = {...row, history};
+    }
+  }
+  return rows;
 }
 
 export function turnWindowFor(view, log, state) {
@@ -252,24 +263,15 @@ export function turnWindowFor(view, log, state) {
   const exact = Number.isSafeInteger(cut?.length) && cut.length > 0 && cut.length <= log.length &&
     Number.isSafeInteger(cut.generation) && cut.generation > 0 && cut.generation <= view.game.generation &&
     typeof cut.boundary === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(cut.boundary);
-  const rows = visibleRows(view.id, log, exact ? cut.length : 0);
+  const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
 
-  // A choice delegated to another seat can outlive the history grouper's pending prompt.
-  if (state.tail.length && state.saved.phase === Phase.ACTION) {
-    const unresolved = new Set(log.slice(state.saved.gameLog.length));
-    for (const [i, row] of rows.entries()) {
-      if (!row.history?.action || !unresolved.has(row)) continue;
-      const {action, turn, ...history} = row.history;
-      rows[i] = {...row, history};
-    }
-  }
   const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
   return turnWindow(view.players, rows, scope, exact ? cut : undefined);
 }
 
-export function recapFor(id, players, log, marker) {
+export function recapFor(id, players, log, marker, state) {
   const sinceMove = Number.isSafeInteger(marker) && marker >= 0 && marker <= log.length;
-  const visible = visibleRows(id, log, sinceMove ? marker : 0);
+  const visible = visibleRows(id, log, sinceMove ? marker : 0, state);
   if (!visible.length) return undefined;
   return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players, true))};
 }

@@ -128,6 +128,13 @@ test('private draws and pending placement survive replay until the second action
   assert.ok(g.state.saved.gameLog.every(e => !e.history && !e.change));
 });
 
+function checkPendingPreview(g, seat) {
+  const {views, log} = g.read();
+  const {id, players} = views[seat];
+  const preview = engine.recapFor(id, players, log, undefined, g.state);
+  assert.deepEqual(preview.entries.map(row => row.history), g.window(seat).entries.slice(-3).map(row => row.history));
+}
+
 test('a different seat resolving an effect ends the original active turn only', t => {
   const g = game();
   g.play(0, g.project(0, 'Research', 11));
@@ -144,6 +151,7 @@ test('a different seat resolving an effect ends the original active turn only', 
   });
   g.play(0, g.project(0, 'Mine', 4));
   assert.equal(g.prompt(1).title, 'Select action for World Government Terraforming');
+  checkPendingPreview(g, 1);
   assert.equal(g.window(0).scope, 'start');
   assert.deepEqual(g.window(0).actions, actions);
   g.play(1, choose(0));
@@ -159,6 +167,7 @@ test('a second action using World Government Advisor finishes after the temporar
   const index = g.prompt(0).options.findIndex(o => o.selectBlueCardAction);
   g.play(0, choose(index, card('World Government Advisor')));
   assert.equal(g.read().views[0].game.phase, 'solar');
+  checkPendingPreview(g, 0);
   assert.deepEqual(g.window(1).actions, actions);
   g.play(0, choose(0));
   assert.equal(g.window(0).scope, 'turn');

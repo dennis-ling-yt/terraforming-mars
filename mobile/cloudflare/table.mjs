@@ -22,7 +22,7 @@ function publicView(view, log, table, state) {
   const cut = turnCuts?.[view.color];
   rest.turnWindow = turnWindowFor(view, log, state);
   if (rest.waitingFor && rest.turnWindow) {
-    rest.recap = recapFor(id, players, log, rest.turnWindow.scope === 'turn' ? cut.length : undefined);
+    rest.recap = recapFor(id, players, log, rest.turnWindow.scope === 'turn' ? cut.length : undefined, state);
   }
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => {
