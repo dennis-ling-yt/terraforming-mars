@@ -1,7 +1,7 @@
 import type {Card, PlayCheck, PlayerView, Space} from './game.ts';
-import {isCompact, playLabels} from './cardGuide.ts';
+import {playLabels} from './cardGuide.ts';
 import {standardProjects} from './effects.ts';
-import {layout} from './design.ts';
+import {largeCard, layout, smallCard} from './design.ts';
 
 export function openingLocked(view: PlayerView) {
   const opening =
@@ -19,20 +19,25 @@ export function openingLocked(view: PlayerView) {
   );
 }
 
-export function gridSize(width: number, fontScale: number, paired = false) {
-  const page = Math.min(width, layout.maxWidth);
-  const scaled = page / Math.max(1, fontScale);
-  const count = scaled < 345 ? 1 : scaled >= 430 && !paired ? 3 : 2;
-  return dimensions(page, count);
+function contentWidth(width: number) {
+  return Math.min(width, layout.maxWidth) - 2 * layout.gutter;
 }
 
-export function cardGrid(width: number, fontScale: number) {
-  return dimensions(Math.min(width, layout.maxWidth), isCompact(width, fontScale) ? 2 : 3);
+export function gridSize(width: number, fontScale: number, paired = false, available = contentWidth(width)) {
+  const scaled = available / Math.max(1, fontScale);
+  const count = scaled < contentWidth(345) ? 1 : scaled >= contentWidth(430) && !paired ? 3 : 2;
+  return dimensions(available, count);
 }
 
-function dimensions(page: number, count: number) {
+export function cardGrid(width: number, fontScale: number, visible = 1, available = contentWidth(width)) {
+  const scaled = available / Math.max(1, fontScale);
+  const count = scaled < 200 ? 1 : visible === 2 || visible === 4 || scaled < contentWidth(layout.compact) ? 2 : 3;
+  return dimensions(available, count);
+}
+
+function dimensions(available: number, count: number) {
   const gap = count === 3 ? 6 : 8;
-  return {count, gap, width: (page - 2 * layout.gutter - (count - 1) * gap) / count};
+  return {count, gap, width: (available - (count - 1) * gap) / count, measurements: count === 3 ? smallCard : largeCard};
 }
 
 export function readiness(card: Card, check?: PlayCheck) {

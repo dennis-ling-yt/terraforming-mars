@@ -1,12 +1,11 @@
 import React, {useContext, useRef, useState} from 'react';
-import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {CardDetails, CardRow, Covered} from './CardRow';
-import {Mosaic, type GridScroll} from './Mosaic';
-import {cardGrid} from './presentation';
+import {Mosaic, useCardGrid, type GridScroll} from './Mosaic';
 import {byType, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
 import {BoardIcon} from './GameIcon';
-import {size, smallCard, tags, type} from './design';
+import {size, tags, type} from './design';
 import type {PublicPlayer} from './game';
 
 function opening(kind: string) {
@@ -25,8 +24,7 @@ type Props = {
 };
 
 export function Tableau({player, cards, grouped, own, controls, shortcut, scroll, memory}: Props) {
-  const {width, fontScale} = useWindowDimensions();
-  const grid = cardGrid(width, fontScale);
+  const grid = useCardGrid(cards.length);
   const [open, setOpen] = useState<{name: string; color: string} | undefined>(() =>
     memory?.reader ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
@@ -51,7 +49,7 @@ export function Tableau({player, cards, grouped, own, controls, shortcut, scroll
   ));
   function draw({card, info, status}: BoardCard) {
     return <CardRow key={card.name} card={card} played actionStatus={status} width={grid.width}
-      measurements={smallCard} form={opening(info.type) ? 'full' : 'column'}
+      measurements={grid.measurements} form={opening(info.type) ? 'full' : 'column'}
       detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
   }
   return (

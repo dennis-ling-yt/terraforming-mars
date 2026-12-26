@@ -1,12 +1,23 @@
 import React, {useId, useLayoutEffect, useRef, useState} from 'react';
-import {View, type ScrollView} from 'react-native';
-import {placements, type cardGrid} from './presentation';
+import {useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
+import {cardGrid, gridSize, placements} from './presentation';
 
 export type GridAnchor = {offset: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
 export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number; noticeHeight?: number};
 
+export function useCardGrid(visible: number, pairedPayment = false) {
+  const {width, fontScale} = useWindowDimensions();
+  const [available, setAvailable] = useState<number>();
+  const grid = cardGrid(width, fontScale, visible, available);
+  const paymentGroup = pairedPayment ? gridSize(width, fontScale, true, available).count : grid.count;
+  function onLayout({nativeEvent}: LayoutChangeEvent) {
+    if (nativeEvent.layout.width > 0) setAvailable(nativeEvent.layout.width);
+  }
+  return {...grid, paymentGroup, onLayout};
+}
+
 type Props = {
-  grid: ReturnType<typeof cardGrid>;
+  grid: ReturnType<typeof useCardGrid>;
   children: React.ReactElement[];
   downColumns?: boolean;
   scroll?: GridScroll;
@@ -50,7 +61,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   });
 
   return (
-    <View ref={list} collapsable={false} experimental_accessibilityOrder={order}
+    <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={grid.onLayout}
       style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start'}}>
       {children.map((child, i) => (
         <View

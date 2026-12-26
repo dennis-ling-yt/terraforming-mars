@@ -3,11 +3,11 @@ import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-nati
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Revision} from './UI';
 import {GlassControl} from './Glass';
-import {CardList} from './CardList';
+import {CardList, CardRows} from './CardList';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {ProjectAdvice, CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
@@ -315,7 +315,7 @@ export default function PlayForm(props: Props) {
           const change = storedChange(prompt, view);
           return (
             <>
-              <CardRow card={card} />
+              <CardRows rows={[{card}]} />
               <Warnings codes={card.warnings?.filter(code => code !== 'preludeFizzle')} />
               {!!offer.warning && <Text accessibilityRole="alert" style={s.warning}>{offer.warning}</Text>}
               {[offer.paidLabel, 'Discard Prelude'].map((label, i) => {

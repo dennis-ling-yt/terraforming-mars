@@ -12,6 +12,7 @@ import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {pressGuard, pressTime} from './turnDraft';
 import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
+import {cardGrid} from './presentation';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
 import {Button, Tool, Revision} from './UI';
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
@@ -155,9 +156,10 @@ export function CardRow(props: Props) {
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const chosen = React.useContext(ChosenCard);
-  const {width: windowWidth} = useWindowDimensions();
-  const {card, onPress, selected, warnings, check, owner, played, form = 'full', measurements = largeCard,
-    width = Math.min(windowWidth, layout.maxWidth) - 2 * layout.gutter} = props;
+  const {card, onPress, selected, warnings, check, owner, played, form = 'full'} = props;
+  const window = useWindowDimensions();
+  const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
+    {width: props.width, measurements: props.measurements ?? largeCard};
   const {name, info, price, effect, unavailable, label, reduced} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;

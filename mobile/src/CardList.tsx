@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
@@ -9,9 +9,8 @@ import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {Mosaic, type GridAnchor, type GridScroll} from './Mosaic';
-import {cardGrid, gridSize} from './presentation';
-import {largeCard, smallCard, layout, type} from './design';
+import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
+import {layout, type} from './design';
 import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
@@ -124,11 +123,10 @@ export function CardRows({rows, payment, flow, scroll}: {
   flow?: 'columns' | 'shortest' | 'rows';
   scroll?: GridScroll;
 }) {
-  const {width, fontScale} = useWindowDimensions();
-  const grid = payment && !flow ? gridSize(width, fontScale, true) : cardGrid(width, fontScale);
-  const {count: across, width: hand, gap} = grid;
+  const grid = useCardGrid(rows.length, !!payment && !flow);
+  const {paymentGroup, width, gap, measurements} = grid;
   const cards = rows.map(props => <CardRow key={props.card.name} {...props}
-    measurements={across === 3 ? smallCard : largeCard} width={hand} />);
+    measurements={measurements} width={width} />);
   const opening = !flow && rows.every(({card}) => ['corporation', 'prelude'].includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {
     return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll}>{cards}</Mosaic>;
@@ -136,12 +134,12 @@ export function CardRows({rows, payment, flow, scroll}: {
   const pair = rows.length === 2 && rows.every(({card}) => cardInfo(card.name).type === 'corporation');
   const chosen = rows.findIndex(item => item.selected);
 
-  // Payment goes under the row holding the chosen card. One flat list keeps each card mounted when others leave.
+  // Insert payment after the chosen row or pair without changing the card widths or keys.
   if (chosen >= 0 && payment) {
-    cards.splice((Math.floor(chosen / across) + 1) * across, 0, <View key="payment" style={s.payment}>{payment}</View>);
+    cards.splice((Math.floor(chosen / paymentGroup) + 1) * paymentGroup, 0, <View key="payment" style={s.payment}>{payment}</View>);
   }
   return (
-    <View style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
+    <View onLayout={grid.onLayout} style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
       {cards}
     </View>
   );

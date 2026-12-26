@@ -16,11 +16,11 @@ import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {BoardSummary, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
-import type {GridAnchor} from './Mosaic';
+import {useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Button, Revision} from './UI';
-import {c, size, smallCard, type, layout} from './design';
-import {cardGrid, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {c, size, type, layout} from './design';
+import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass, GlassControl, TabSelector} from './Glass';
 import {buttonTitle, child, decide, selectedProject, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
@@ -223,8 +223,7 @@ function Opening({
   const options = prompt.options ?? [];
   const count = options.length;
   const {name, price, spend, projects, balance} = openingBudget(view, prompt, draft);
-  const {width, fontScale} = useWindowDimensions();
-  const grid = cardGrid(width, fontScale);
+  const grid = useCardGrid(1);
   const funds = name && balance !== undefined && (
     <View style={[s.panel, {padding: 10, gap: 5, flexShrink: 1}]}>
       <Text style={s.body}>Starts with {balance + spend - (name === 'Luna Trade Federation' ? 20 : 0)} M€</Text>
@@ -249,8 +248,8 @@ function Opening({
                   <Text style={[s.strong, s.grow]}>{stageName(i, count)} · {cards.length}</Text>
                 </Revision>
                 {i === 0 && cards.length === 1 && funds ? (
-                  <View style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
-                    <CardRow card={cards[0]} width={grid.width} measurements={smallCard} />
+                  <View onLayout={grid.onLayout} style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
+                    <CardRow card={cards[0]} width={grid.width} measurements={grid.measurements} />
                     {funds}
                   </View>
                 ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
