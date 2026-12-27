@@ -55,9 +55,8 @@ function Scores({data}: {data: Review}) {
         if (computer) return {value: 'N/A', spoken: 'Not tracked for computers'};
         return responseValues?.[i - scoreLabels.length] ?? unavailable;
       }
-      if (i === totalIndex) return {value: total, spoken: String(total)};
-      const value = scores?.[i];
-      return value === undefined ? unavailable : {value, spoken: value + ' VP'};
+      const value = i === totalIndex ? total : scores?.[i];
+      return value == null ? unavailable : {value, spoken: value + (i === totalIndex ? '' : ' VP')};
     }
     return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].join(', ')}

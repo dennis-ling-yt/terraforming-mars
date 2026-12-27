@@ -84,6 +84,9 @@ test('mixed Scores keep response rows distinct from VP and omit unsupported stac
     assert.notEqual(native(cell).style.backgroundColor, native(total).style.backgroundColor);
     assert.ok(native(cell.firstElementChild!).style.fontSize < native(total.firstElementChild!).style.fontSize);
   }
+  Object.assign(view.players[3].victoryPointsBreakdown, {total: undefined});
+  await render(h(ReviewSheet, {view: {...view}, close}));
+  assert.equal(text(get('[aria-label="Fern, Total VP, Unavailable"]')), '?');
   screen.fontScale = 2.4;
   await render(h(ReviewSheet, {view: {...view}, close}));
   assert.match(text(id('review.yellow')), /Breakdown unavailableTotal VP48Time to respond<1sResponses1/);
