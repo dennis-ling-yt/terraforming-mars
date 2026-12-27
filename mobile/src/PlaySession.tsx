@@ -14,14 +14,15 @@ import type {PlayerView} from './game';
 type Mode = 'summary' | 'all' | 'closed';
 
 function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
-  const {generation} = view.game;
+  const current = Number.isSafeInteger(view.game.generation) && view.game.generation > 0 ? view.game.generation : 0;
   const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
-  const [prior, remember] = useState({generation, boundary, reset: 0});
+  const [prior, remember] = useState({generation: current, boundary, reset: 0});
+  const generation = current || prior.generation;
   const [mode, setMode] = useState<Mode>('summary');
   if (boundary !== prior.boundary || generation < prior.generation) {
     remember({generation, boundary, reset: prior.reset + 1});
     setMode('summary');
-  } else if (!Object.is(generation, prior.generation)) {
+  } else if (generation !== prior.generation) {
     remember({...prior, generation});
   }
   return {reset: prior.reset, mode, setMode, locate};

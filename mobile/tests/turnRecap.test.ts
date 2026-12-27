@@ -353,3 +353,15 @@ test('History has its visible name and a prior generation stays identifiable', a
   assert.match(text(id('recap.panel')), /Generation 2/);
   assert.match(id('recap.all').getAttribute('aria-label')!, /^History/);
 });
+
+test('a missing generation does not mask the next Recap rollback', async t => {
+  const view = game(many);
+  view.game.generation = 3;
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('recap.expand');
+  const refresh = (generation: number) => render(play({...view, game: {...view.game, generation}}));
+  await refresh(NaN);
+  assert.ok(id('recap.entry'));
+  await refresh(2);
+  assert.ok(!id('recap.entry'));
+});

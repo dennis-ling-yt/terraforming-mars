@@ -395,7 +395,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await render(play({...fresh, requestId: 'next'}, options));
     assert.ok(!id('stage.confirm'));
     assert.ok(!id('turn.submit') && !id('choice.change'));
-    assert.ok(id('option.0') && id('option.1') && id('option.2'));
+    for (const index of [0, 1, 2]) {
+      const choice = id('option.' + index);
+      assert.ok(choice && !Reflect.get(native(choice), 'accessibilityState').disabled);
+    }
   });
 }
 
