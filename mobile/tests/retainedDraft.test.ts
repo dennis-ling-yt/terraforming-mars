@@ -175,3 +175,21 @@ test('a tap after a small pan clears the rating only when the pick needs more sp
   await tap('select.Mine');
   assert.deepEqual(offsets, [166]);
 });
+
+test('a restored second row clears clipped card titles even in a pack with no Drafted group', async t => {
+  const {id, tap} = await draw(t, page({}, ['Mine']));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const marker = id('select.Mine').parentElement!.previousElementSibling!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+  Object.assign(slot.nextElementSibling!, {getBoundingClientRect: () => ({top: 174, height: 408})});
+  Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 382, 167, 200)});
+  await act(() => measure(list, 375, 401));
+  assert.deepEqual(offsets, [374]);
+  const height = () => Reflect.get(native(list), 'contentContainerStyle').at(-1).minHeight;
+  assert.ok(height() >= 374 + 401);
+  await tap('select.Mine');
+  assert.equal(height(), 0);
+});

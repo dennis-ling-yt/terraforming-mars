@@ -743,7 +743,8 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
   const order = useRef<React.ComponentRef<typeof View>>(null);
-  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, active && !swapped && !review, drafting ? draft.cards : budget?.name, order);
+  const {chosen: chosenCard, setViewport, revealHeight} = useChosenCard(scroll, active && !swapped && !review,
+    drafting ? draft.cards : budget?.name, order, form);
   React.useLayoutEffect(() => {
     if (drafting && anchor.offset > 0) {
       anchor.offset = 0;
@@ -823,7 +824,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
             setListScrolled(y !== 0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, {minHeight}]}
+            contentContainerStyle={[...content, {minHeight: Math.max(minHeight, revealHeight)}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>

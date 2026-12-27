@@ -177,7 +177,7 @@ export const ChosenCard = React.createContext<{
 } | undefined>(undefined);
 
 export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[],
-  order?: React.RefObject<React.ComponentRef<typeof View> | null>) {
+  order?: React.RefObject<React.ComponentRef<typeof View> | null>, form?: React.RefObject<React.ComponentRef<typeof View> | null>) {
   // A restored draft can list picks in a different order from the grid.
   const latest = Array.isArray(selection) ? selection.at(-1) : undefined;
   const pick = typeof selection === 'string' ? selection : latest;
@@ -185,6 +185,8 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   const [viewport, setViewport] = useState(0);
   const room = Math.max(0, viewport - clearance);
   const previous = React.useRef({room, pick});
+  const [revealHeight, setRevealHeight] = useState(0);
+  React.useLayoutEffect(() => {setRevealHeight(0);}, [pick, room]);
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = {room, pick};
@@ -212,6 +214,13 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
         const start = seats.top - origin - layout.gap;
         const end = seats.bottom - origin + layout.gap;
         y = Math.min(top - layout.gap, y <= start ? start : Math.max(y, end));
+
+        // A short pack may need extra scroll space to clear the preceding card titles.
+        const offer = form?.current?.getBoundingClientRect?.();
+        if (offer?.height && y > offer.top - origin) {
+          y = top - layout.gap;
+          setRevealHeight(y + viewport);
+        }
       }
       const reveal = (reduced: boolean) => {
         if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
@@ -224,9 +233,9 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
       }
     });
     return () => { current = false; };
-  }, [active, anchor, ref, room, pick, clearance, order]);
+  }, [active, anchor, ref, room, pick, clearance, order, form, viewport]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport};
+  return {chosen: target, setViewport, revealHeight};
 }
 
 function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
