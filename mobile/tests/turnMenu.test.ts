@@ -715,13 +715,75 @@ test('only complete unambiguous card groups disappear from a current action menu
     assert.ok(id('option.0') && id('option.1'));
     await render(page(menu([root])));
     await tap('option.0');
-    assert.ok(id('option.0'));
+    assert.equal(id('option.0').getAttribute('aria-label'), group.title);
+    assert.equal(id('option.2').getAttribute('aria-label'), pass.title);
   }
   const blocked = {...projects, cards: [{name: 'Lichen', isDisabled: true}]};
   await render(page(menu([blocked, pass])));
   assert.ok(id('option.0'));
   await render(page(menu([{...blocked, title: 'Other project'}]), {...view, cardsInHand: [{name: 'Lichen'}]}));
   assert.ok(id('option.0'));
+});
+
+for (const group of [standard, projects, action]) {
+  test('unusable cards leave Pass and the disabled group on Turn for ' + group.title, async t => {
+    const state = {...view, game: {...view.game, milestones: [], awards: []}};
+    const {id, render, tap, get} = await draw(t, page(menu([pass]), state));
+    for (const cards of [{}, 'City', [{}], [{name: 42}]]) {
+      await render(page(menu([{...group, cards: cards as Prompt['cards']}, pass]), state));
+      assert.equal(Reflect.get(native(id('option.0')), 'disabled'), true);
+      assert.equal(Reflect.get(native(id('option.1')), 'disabled'), false);
+      await tap('tab.1');
+      await tap('mars.projects');
+      assert.match(id('details.Power Plant:SP').getAttribute('aria-label')!, /Printed price 11/);
+      await tap('filters.close');
+      await tap('tab.0');
+      assert.ok(!get('aside'));
+    }
+  });
+}
+
+test('malformed action history cannot hide an enabled action or select it automatically', async t => {
+  const offer = {...action, cards: [{name: 'Birds'}]};
+  const {id, render, tap} = await draw(t, page(menu([pass])));
+  for (const history of ['Birds of Mars', {}, [42]]) {
+    const owner = {...view.thisPlayer, tableau: offer.cards, actionsThisGeneration: history as string[]};
+    await render(page(menu([offer, pass]), {...view, thisPlayer: owner, players: [owner]}));
+    assert.ok(id('option.0'));
+    assert.equal(value(id('option.0')), undefined);
+    await tap('option.0');
+    assert.equal(checked(id('select.Birds')), false);
+    await tap('choice.change');
+  }
+});
+
+test('warnings identify the group and card without restoring an empty Turn action', async t => {
+  const city = {name: 'City', calculatedCost: 25, isDisabled: true};
+  const offer = {...standard, cards: [city]};
+  const moves: Action[] = [];
+  const {render, id, tap, text, get} = await draw(t, page(menu([pass])));
+  for (const warnings of [['pass'], [], {} as string[]]) {
+    await render(page(menu([{...offer, warnings}, pass])));
+    assert.ok(!id('option.0') && id('option.1') && !get('[data-role="alert"]'));
+  }
+  for (const warned of [
+    {...offer, warnings: ['noEffect']},
+    {...offer, cards: [{...city, warnings: ['noEffect']}]},
+    {...offer, warning: 'Check the reserve'},
+  ]) {
+    await render(page(menu([warned, pass]), view, {onSubmit: move => moves.push(move)}));
+    assert.ok(!id('option.0') && id('option.1'));
+    const source = 'warnings' in warned.cards[0] ? 'City' : 'Standard projects';
+    const message = source + ' · ' + (warned.warning ?? 'This action has no effect.');
+    const notice = get('[data-role="alert"]');
+    assert.equal(text(notice), message);
+    assert.equal(notice.getAttribute('aria-label'), message);
+    assert.ok(!notice.closest('button') && !id('turn.submit'));
+  }
+  await tap('option.1');
+  assert.deepEqual(moves, []);
+  await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+  assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'option'}}]);
 });
 
 test('alternate payments and free offers remain available with no cash', async t => {

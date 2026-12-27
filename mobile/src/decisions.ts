@@ -54,7 +54,8 @@ export function selectedProject(prompt: Prompt, draft: Draft) {
 }
 
 export function spentAction(view: PlayerView, prompt: Prompt, name: string) {
-  return prompt.selectBlueCardAction && view.thisPlayer.actionsThisGeneration?.includes(name);
+  const actions = view.thisPlayer.actionsThisGeneration;
+  return prompt.selectBlueCardAction && Array.isArray(actions) && actions.includes(name);
 }
 
 // Apply optional resources first, then fill the remainder with M€. Preserve

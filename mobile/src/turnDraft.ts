@@ -31,7 +31,8 @@ export function availablePick(prompt: Prompt, name: string) {
 
 // Projected effects can refresh without changing the offer.
 function cardTerms(prompt: Prompt) {
-  return {...prompt, cards: prompt.cards?.map(card => {
+  if (!Array.isArray(prompt.cards)) return prompt;
+  return {...prompt, cards: prompt.cards.map(card => {
     if (!card) return card;
     const {facts, increases, ...terms} = card;
     return terms;

@@ -13,7 +13,7 @@ import {draftPrompt, hasActiveTurn, hasSeat, guardNextPress, type PressGuard, ty
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap from './TurnRecap';
@@ -355,6 +355,13 @@ function useCompactOpening() {
   return height < 700 && fontScale > 1.2;
 }
 
+function validAdjustments(rows: Card['savings'], discount?: number) {
+  if (rows === undefined) return true;
+  const valid = knownAdjustments(rows);
+  return !!valid && valid.length === rows.length && new Set(valid.map(row => row.name)).size === rows.length &&
+    (discount === undefined || !valid.length || valid.reduce((sum, row) => sum + row.amount, 0) === discount);
+}
+
 function StandardProjects({name, view, close}: {name?: string; view?: PlayerView; close: () => void}) {
   const compact = useCompactOpening();
   const advice = React.useContext(ProjectAdvice);
@@ -364,10 +371,11 @@ function StandardProjects({name, view, close}: {name?: string; view?: PlayerView
   const quotes = completeOffer(offer?.cards) ? offer.cards : [];
   const rows = referenceProjects(name).map(card => {
     const quote = quotes.find(item => item.name === card.name);
-    if (!quote || card.calculatedCost === undefined || quote.comparison !== undefined || quote.facts?.owner !== undefined ||
-        cardPrice(quote, quote.calculatedCost).quote === undefined) return {card, reference: true};
-    const {calculatedCost, savings, rebates} = quote;
-    return {card: {name: card.name, calculatedCost, savings, rebates}, reference: false};
+    const price = quote && cardPrice(quote, quote.calculatedCost).quote;
+    if (!quote || price === undefined || card.calculatedCost === undefined || quote.comparison !== undefined ||
+        quote.facts?.owner !== undefined || !validAdjustments(quote.savings, card.calculatedCost - price) ||
+        !validAdjustments(quote.rebates)) return {card, reference: true};
+    return {card: {name: card.name, calculatedCost: price, savings: quote.savings, rebates: quote.rebates}, reference: false};
   });
   const quoted = rows.filter(row => !row.reference).map(row => row.card.name.replace(/:SP$/, ''));
   const mixed = quoted.length > 0 && rows.some(row => row.reference && row.card.calculatedCost !== undefined);

@@ -8,7 +8,7 @@ import {Covered, type StepBack} from './navigation';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
-import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
+import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions, usedActions} from './cardGuide';
 import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
 import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {Coin} from './CardFace';
@@ -45,14 +45,24 @@ const warnings: Record<string, string> = {
   selfTarget: 'You will target yourself.',
 };
 
+function warningText(codes?: string[]) {
+  if (!Array.isArray(codes)) return [];
+  return codes.filter(code => typeof code === 'string' && code.trim() && code !== 'pass')
+    .map(code => Object.hasOwn(warnings, code) ? warnings[code] : code);
+}
+
 function Warnings({codes}: {codes?: string[]}) {
-  return (
-    codes?.filter(code => code !== 'pass').map((code) => (
-      <Text key={code} style={s.warning}>
-        {warnings[code] ?? code}
-      </Text>
-    )) ?? null
-  );
+  return warningText(codes).map((message, i) => <Text key={i} style={s.warning}>{message}</Text>);
+}
+
+function unavailableWarnings(option: Prompt, view: PlayerView) {
+  const title = optionLabel(option, view);
+  const messages = warningText(option.warnings);
+  if (option.warning) messages.unshift(messageText(option.warning, view));
+  return [
+    ...messages.map(message => title + ' · ' + message),
+    ...(option.cards ?? []).flatMap(card => warningText(card.warnings).map(message => card.name.replace(/:SP$/, '') + ' · ' + message)),
+  ];
 }
 
 function Counter({
@@ -464,7 +474,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
       return {available: enabled, value: enabled + ' available'};
     }
     case 'activate': {
-      if (option.selectBlueCardAction !== true || !completeOffer(cards)) return;
+      if (option.selectBlueCardAction !== true || !completeOffer(cards) || !usedActions(view)) return;
       const ready = cards.filter(card => !card.isDisabled && !spentAction(view, option, card.name));
       const name = ready[0]?.name;
       const select = canSelect && !option.optional && option.min === 1 && option.max === 1 && ready.length === 1 &&
@@ -554,14 +564,15 @@ export default function PlayForm(props: Props) {
           );
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
-        const choices = orderedChoices(prompt, view.color).map(choice => {
+        const ordered = orderedChoices(prompt, view.color).map(choice => {
           const {option, index, action} = choice;
           const missingChoice = menu && (hasMissingCards(option) ||
             (option.type === 'or' && !option.options?.some(Boolean)));
           const detail = current && action && !missingChoice ?
             turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
           return {...choice, missingChoice, detail};
-        }).filter(({detail, option, index, action}, _, ordered) => detail?.available !== 0 || prompt.optional || option.optional ||
+        });
+        const choices = ordered.filter(({detail, option, index, action}) => detail?.available !== 0 || prompt.optional || option.optional ||
           !singleCardChoice(option) || draft.children?.[index] || ordered.length !== options.length ||
           ordered.some(other => other.action === action && other.index !== index));
         const rows = choices.map(({option, index, action, finish, ownLoss, missingChoice, detail}, position) => {
@@ -644,7 +655,11 @@ export default function PlayForm(props: Props) {
           </View>);
           if (paired) i++;
         }
-        return <View style={{gap: layout.gap}}>{lines}</View>;
+        const notices = ordered.flatMap(choice => choices.includes(choice) ? [] : unavailableWarnings(choice.option, view));
+        return <View style={{gap: layout.gap}}>
+          {lines}
+          {notices.map((notice, i) => <Text key={i} accessibilityRole="alert" accessibilityLabel={notice} style={s.warning}>{notice}</Text>)}
+        </View>;
       }
       case 'and':
         return options.map((option, index) => (

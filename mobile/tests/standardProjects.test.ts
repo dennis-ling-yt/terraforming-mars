@@ -329,6 +329,43 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
 const power = {name: 'Power Plant:SP', calculatedCost: 8, isDisabled: true,
   savings: [{name: 'ThorGate', amount: 3}], rebates: [{name: 'Standard Technology', amount: 3}]};
 
+test('conflicting price adjustments cannot advertise a discount or refund in the Mars reader', async t => {
+  const {id, tap, get, render, text} = await draw(t, play(turn([power])));
+  await tap('tab.1');
+  await tap('mars.projects');
+  await tap('details.Power Plant:SP');
+  const reader = get('aside aside');
+  for (const invalid of [
+    {...power, savings: [{name: 'ThorGate', amount: 7}]},
+    {...power, rebates: [...power.rebates, ...power.rebates]},
+    {...power, savings: [{name: 'ThorGate', amount: -1}]},
+    {...power, rebates: [null!]},
+  ]) {
+    await render(play(turn([invalid, {name: 'City', calculatedCost: 25}])));
+    assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
+    assert.doesNotMatch(text(reader), /Play price|ThorGate|after payment/);
+    assert.match(label(id('details.City')), /Play price 25 megacredits/);
+  }
+  await render(play(turn([{...power, savings: undefined}])));
+  assert.match(text(reader), /Play price8 M€.*Standard Technology after payment/);
+});
+
+test('a delayed Hand reader falls back to print until the quote is fresh again', async t => {
+  const view = turn([power]);
+  view.cardsInHand = [{name: 'Asteroid', calculatedCost: 12, savings: [{name: 'Earth Catapult', amount: 2}]}];
+  const {id, get, tap, render, text} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('details.Asteroid');
+  const reader = get('aside');
+  assert.match(text(reader), /Earth Catapult −2.*Play price12 M€/);
+  await render(play(view, {delayed: true}));
+  assert.ok(reader.isConnected);
+  assert.match(label(id('details.Asteroid')), /Printed price 14 megacredits/);
+  assert.doesNotMatch(text(reader), /Earth Catapult|Play price|after payment/);
+  await render(play(view));
+  assert.match(text(reader), /Earth Catapult −2.*Play price12 M€/);
+});
+
 for (const [width, fontScale] of [[440, 1], [375, 1.8]]) {
   test('Mars keeps a read-only reference beside the map during a pending choice at ' + width, async t => {
     Object.assign(screen, {width, fontScale});
