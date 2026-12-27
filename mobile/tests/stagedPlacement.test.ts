@@ -706,3 +706,61 @@ test('a failed refresh reveals a covered row only if the player was looking at i
   const {y} = scrollTo.mock.calls[0].arguments[0];
   assert.ok(y <= 400 && y + 148 >= 452);
 });
+
+const b6: Space = {id: '13', a9: 'B6', spaceType: 'ocean', bonus: [3, 3]};
+const advisor = 'World Government Advisor';
+const solarPick: Prompt = {type: 'space', title: 'Place an ocean', buttonLabel: 'Place', spaces: ['13']};
+const solarOffer: PlacementOffer = {path: [], spaces: ['13'], color: 'red', tileType: 1, bonuses: false, targets: {'13': {}}};
+
+for (const kind of ['solar', 'missing', 'draw']) {
+  test('B6 keeps the ' + kind + ' description through pending and confirmation', async t => {
+    const pending = Promise.withResolvers<Preview>();
+    const name = kind === 'draw' ? 'Great Aquifer' : advisor;
+    const offer = kind === 'draw' ? {...solarOffer, bonuses: true, rate: 2, targets: {'13': {bonus: [3, 3], oceans: []}}} : solarOffer;
+    const step = {prompt: solarPick, spaces: [b6], placements: kind === 'missing' ? undefined : [offer]};
+    const {start, view, id, tap, press, text, submit, read} = await game(t, [step, pending.promise], {
+      waitingFor: {type: 'card', title: 'Play', buttonLabel: 'Play', min: 1, max: 1, cards: [{name, stage: true}]},
+    });
+    view.game.spaces = [b6];
+    await start(name);
+    await tap('map.list');
+    await tap('list.13');
+    const expected = kind === 'solar' ? 'B6 · Ocean reserve · 2 cards printed' : 'B6 · Ocean reserve · Draw 2 cards';
+    assert.equal(text(id('list.13')), expected);
+    await press('stage.next');
+    const checking = text(id('stage.scroll'));
+    assert.ok(!id('stage.confirm'));
+    await act(async () => pending.resolve(kind === 'draw' ? {boundary: 'draw'} : {}));
+    const confirmation = text(id('stage.scroll'));
+    assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
+    assert.equal(text(id('stage.confirm')), kind === 'draw' ? 'Confirm and draw' : 'Confirm ' + name);
+    assert.equal(text(id('stage.scroll')).includes('reveals a card'), kind === 'draw');
+    assert.deepEqual(read.mock.calls[1].arguments[0], [{type: 'card', cards: [name]}, space('13')]);
+    assert.equal(submit.mock.callCount(), 0);
+    await tap('stage.back');
+    await tap('map.list');
+    assert.equal(text(id('list.13')), expected);
+  });
+}
+
+test('nested solar B6 stays printed during refresh in both picker modes', async t => {
+  const {view, start, tap, id, layout, label, page, render, speak} = await game(t, [{
+    prompt: {type: 'or', title: 'World Government', buttonLabel: 'Select',
+      options: [{type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'}, solarPick]},
+    placements: [{...solarOffer, path: [1]}],
+  }], {waitingFor: {type: 'card', title: 'Use action', buttonLabel: 'Select', min: 1, max: 1, cards: [{name: advisor, stage: true}]}});
+  view.game.spaces = [b6];
+  await start(advisor);
+  await tap('option.1');
+  await layout();
+  await tap('map.13');
+  for (const mode of ['map', 'list']) {
+    if (mode === 'list') await tap('map.list');
+    for (const refreshing of [false, true, false]) {
+      await render(page({refreshing}));
+      assert.equal(id(mode + '.13').getAttribute('aria-label'), 'B6 · Ocean reserve · 2 cards printed');
+      assert.equal(label().includes('No placement income'), !refreshing);
+    }
+  }
+  assert.equal(speak.mock.callCount(), 1);
+});
