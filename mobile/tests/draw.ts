@@ -38,10 +38,10 @@ const mocks: Record<string, string> = {
       StyleSheet = {create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
-  '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name}), {glyphMap:{}})",
+  '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",
   'expo-linear-gradient': element + "export const LinearGradient = element('div')",
   './boardArt': `export const boardArt = new Proxy({}, {
-    get: (_, name) => name, getOwnPropertyDescriptor: () => ({configurable:true, enumerable:true, value:''}),
+    get: (_, name) => name, getOwnPropertyDescriptor: (_, name) => name === 'flash' ? undefined : ({configurable:true, enumerable:true, value:''}),
   })`,
 };
 const hooks = registerHooks({

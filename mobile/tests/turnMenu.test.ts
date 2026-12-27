@@ -462,3 +462,11 @@ test('only an empty Turn menu drops the top inset while keeping tab clearance', 
   await render(h(MoveActions, {staged: true, busy: true, clearance, onPress: assert.fail}));
   assert.equal(Reflect.get(native(id('stage.actions')), 'contentContainerStyle').paddingTop, 4);
 });
+
+test('an incomplete card action keeps its muted bolt at full opacity', async t => {
+  const {id} = await draw(t, page(menu([{...action, cards: [null!]}, pass])));
+  const bolt = id('option.0').querySelector('[data-icon="flash"]');
+  assert.ok(bolt);
+  assert.equal(bolt.getAttribute('data-color'), c.muted);
+  assert.equal(native(bolt.parentElement!).style.opacity, undefined);
+});
