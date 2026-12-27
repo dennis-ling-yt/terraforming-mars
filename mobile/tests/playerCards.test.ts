@@ -724,7 +724,7 @@ test('private VP shares extra room only on a wide full toolbar at normal text si
   const view = game();
   const {id, render} = await draw(t, play(view));
   for (const [width, viewport, fontScale, expected] of [[440, 356, 1, 28], [440, 290, 1, 15], [375, 291, 1, 15],
-    [440, 356, 1.118, 16]]) {
+    [440, 356, 1.118, 16], [411.4286, 327.238, 1, 22], [411.4286, 326.99, 1, 21], [411.4286, 326, 1, 16]]) {
     Object.assign(screen, {width, fontScale});
     await render(play(view));
     await act(() => {
