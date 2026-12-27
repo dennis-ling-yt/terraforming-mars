@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {native} from './draw.ts';
+import {SessionDrafts} from '../src/turnDraft.ts';
 import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
 
 const {listeners, alerts} = globalThis as typeof globalThis & {
@@ -436,6 +437,26 @@ test('an immediate source refresh preserves the reorder instruction until a new 
   await reply('/home', replacement);
   assert.deepEqual(take('/view').body, {id: third.id});
 });
+
+for (const reason of ['empty', 'blocked']) {
+  test('a new offer drops the reorder instruction after the queue becomes ' + reason, async t => {
+    const {pending, run, watch, reply, button, press, id, get, announcements} = await checking(t, 0);
+    const replacement = {...home, games: [here, third]};
+    await run(() => pending.reply(replacement));
+    const current = watch();
+    assert.ok(get('[aria-label^="Order changed"]'));
+    if (reason === 'blocked') t.mock.method(SessionDrafts.prototype, 'canSwitch', () => false, {times: 1});
+    for (const data of [reason === 'blocked' ? replacement : {...home, games: [here]}, home]) {
+      await press(id('tab.2'));
+      await press(id('tab.0'));
+      await reply('/home', data);
+      assert.equal(!!id('next.row'), data === home);
+    }
+    assert.ok(button('Your move in 1 game'));
+    assert.equal(announcements.length, 1);
+    assert.ok(!current.signal.aborted);
+  });
+}
 
 test('a paused computer at the destination needs a deliberate retry', async t => {
   let now = 20;

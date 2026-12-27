@@ -928,6 +928,7 @@ function AppContent() {
     }
     function block(target: string, tapped: boolean) {
       blocked.add(target);
+      orderChanged.current = false;
       publish(tapped ? {message: 'Open the next game from My games.', announce: true} : undefined);
     }
     function retry() {
@@ -940,7 +941,10 @@ function AppContent() {
     }
     function ready(queue: {count: number; first?: string}, changed = false) {
       const {first, count: total} = queue;
-      if (!first) return publish();
+      if (!first) {
+        orderChanged.current = false;
+        return publish();
+      }
       if (!canSwitch(first)) return block(first, changed);
       if (changed) orderChanged.current = true;
       const label = 'Your move in ' + total + (total === 1 ? ' game' : ' games');
