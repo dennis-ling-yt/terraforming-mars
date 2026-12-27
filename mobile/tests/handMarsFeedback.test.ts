@@ -173,6 +173,13 @@ test('Mars marks stay behind seats and preserve zoom, List and offsets through e
   await tap(get('[aria-label="Zoom"]'));
   const tile = id('map.14');
   const bounds = native(tile).style;
+  const boardName = () => Array.from(id('map.board').querySelectorAll('span')).find(node => node.textContent === 'Tharsis');
+  const name = boardName();
+  assert.ok(name);
+  await render(play());
+  assert.ok(name === boardName());
+  await render(play(false));
+  assert.ok(name === boardName());
   await render(play());
   assert.match(label(tile), /Seat .*C1.*City.*Just placed/);
   assert.match(label(id('map.15')), /Greenery.*Just placed/);

@@ -378,11 +378,12 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       ) : (
         <>
           <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
-            {caption && feedback ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
+            {/* Keep the board name mounted when the Mars caption expires. */}
+            {viewport && !onPick ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
               <Text style={[s.body, {flexShrink: 1}]} accessibilityLiveRegion="polite">{view.game.gameOptions.boardName}</Text>
               <View style={{flex: 1}}>
-                <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
-                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />
+                {!!caption && feedback && <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
+                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />}
               </View>
             </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
