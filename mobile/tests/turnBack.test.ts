@@ -60,6 +60,20 @@ async function game(t: TestContext, waitingFor: Prompt, extra: Partial<Component
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('the iOS Back target cannot also scroll the project chooser to the top at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {id, tap, back} = await game(t, actions);
+    const scrollsToTop = (name: string) => Reflect.get(native(id(name)), 'scrollsToTop');
+    assert.equal(scrollsToTop('turn.scroll'), true);
+    await tap('option.2');
+    await tap('select.City');
+    assert.equal(scrollsToTop('payment.scroll'), false);
+    await back('Back to standard projects');
+    assert.equal(scrollsToTop('turn.scroll'), false);
+    await back('Back to actions');
+    assert.equal(scrollsToTop('turn.scroll'), true);
+  });
+
   test('payment survives browsing, a sheet and deliberate exit, then returns to its list at ' + width, async t => {
     Object.assign(screen, {width, height});
     const {id, get, tap, arrow, back, saved, exits, page, restore, render, text} = await game(t, actions);

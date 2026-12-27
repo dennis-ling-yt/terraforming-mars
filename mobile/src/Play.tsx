@@ -778,8 +778,8 @@ export default function Play(props: Props) {
     // A prior read can finish under the next pull.
     const done = finished === list && ready !== list;
     return {
-      // Tapping Retry in the iOS header can also scroll the active list to the top.
-      scrollsToTop: active && !retry,
+      // iOS can also treat a header tap as a request to scroll the restored list to the top.
+      scrollsToTop: active && !retry && !stepBack,
       scrollEventThrottle: 16,
       refreshControl: Platform.OS === 'web' ? undefined : (
         <GamePull ready={ready === list} refreshing={pulling === list} onRefresh={read}

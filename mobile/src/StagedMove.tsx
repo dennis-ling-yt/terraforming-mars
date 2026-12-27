@@ -166,7 +166,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   const previous = plan.steps.slice(0, pending ? plan.steps.length : -1);
   return <View style={s.full} testID="stage.screen">
-    <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}} ref={scroller}
+    <ScrollView key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
       onLayout={e => setViewport(e.nativeEvent.layout.height)}
       onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
