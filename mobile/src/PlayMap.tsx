@@ -288,7 +288,7 @@ function marker(space: Space, size: number, pickerSize?: number) {
   );
 }
 
-function tone(space: Space) {
+function tone(space: Space, alternative = false) {
   switch (space.tileType) {
     case 0:
       return c.greenery;
@@ -300,11 +300,12 @@ function tone(space: Space) {
     case 5: return c.ecologicalZone;
     case 7: return c.lava;
     case undefined:
-      return space.spaceType === 'ocean'
-        ? c.oceanReserve
-        : space.highlight === 'volcanic'
-          ? c.volcanicLand
-          : space.spaceType === 'colony' ? c.raised : c.land;
+      if (space.spaceType === 'ocean') return c.oceanReserve;
+      if (space.highlight === 'volcanic') return c.volcanicLand;
+      if (space.spaceType === 'colony') return c.raised;
+
+      // Keep empty choices distinct from the dim planet by using the solid land color.
+      return alternative ? c.land.slice(0, 7) : c.land;
     default:
       return c.specialTile;
   }
@@ -440,6 +441,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const pan = React.useRef(0);
   React.useLayoutEffect(() => { pan.current = 0; }, [zoom]);
   const reveal = onPick ? focus?.id : highlight;
+  const picking = !!onPick && !!focus;
   const previous = React.useRef({reveal, size, width, zoom, height: 0});
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
     if (reveal === space.id) target.current = node;
@@ -498,6 +500,8 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const contributes = onPick && !active && contributors?.includes(space.id);
     const seat = seatNumber(namedPlayerByColor(view, space.color)?.color);
     const disabled = !enabled(space);
+    const alternative = picking && !disabled && !active && !contributes;
+    const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
     const press = guardNextPress(() => inspect(space));
     return (
       <Pressable
@@ -512,13 +516,12 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
           s.hex,
-          {width: size, height: cellHeight, opacity: pressed ? 0.6 : disabled && !contributes ? 0.35 : 1},
+          {width: size, height: cellHeight, opacity: pressed ? opacity * 0.6 : opacity},
         ]}
       >
         {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
-        {contributes && <Hex size={size+2} color={space.tileType === 1 ? c.mint : c.revision} />}
-        <Hex size={active || contributes ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
-        {marker(space, active || contributes ? size-7 : size, onPick ? size : undefined)}
+        <Hex size={active ? size - 5 : fresh ? size - 3 : size} color={tone(space, alternative)} />
+        {marker(space, active ? size-7 : size, onPick ? size : undefined)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {/* The next row paints its upper tip over the lower left corner. */}
         {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
@@ -570,7 +573,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
           onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
           contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: Math.max(6, hexTip(size, cellHeight))}]}>
           <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
-            <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
+            <View pointerEvents="none" style={[s.planet, picking && {opacity: 0.62}, {width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
               <Image source={boardArt.mars} resizeMode="stretch" accessible={false}
                 style={{width:'139%',height:'135%',top:'-1%'}}/>
             </View>
