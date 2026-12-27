@@ -1,8 +1,10 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
+import {GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
@@ -22,63 +24,177 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const count = view.players.length;
   const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
-  const stride = Math.max((available + 2) / Math.max(count, 1), 64 * fontScale, layout.tap + 2);
-  const overflow = count * stride > available + 2;
+  const minimum = Math.max(64 * fontScale, layout.tap + 2);
+  const overflow = count * minimum > available + 2;
+  const room = available + 2 - (overflow ? 16 : 0);
+  const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
+  const stride = room / visible;
   const index = view.players.findIndex(p => p.color === player.color);
   const reveal = (i: number) => {
-    if (overflow) row.current?.scrollTo({x: Math.max(0, (i + 0.5) * stride - available / 2), animated: false});
+    const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
+    if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
   };
-  React.useLayoutEffect(() => reveal(index), [index, stride, available, overflow]);
+  React.useLayoutEffect(() => reveal(index), [index, stride, count, visible, overflow]);
   return (
     <View style={s.seats}>
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false}
+        snapToInterval={overflow ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
         {view.players.map((seat, i) => {
           const selected = index === i;
           const own = seat.color === view.color;
           const name = seat.name + (own ? ' (you)' : '');
           const status = playerState(view, seat);
-          return <Pressable testID={'seat.' + seat.color} key={seat.color} accessibilityRole="tab"
+          return <GlassControl testID={'seat.' + seat.color} key={seat.color} accessibilityRole="tab"
             accessibilityLabel={[name, 'Seat ' + seatNumber(seat.color), status].filter(Boolean).join(', ')}
             accessibilityState={{selected}} onFocus={() => reveal(i)} onPress={() => select(seat)}
-            style={({pressed}) => [s.seat, {width: stride - 2}, selected && s.selected, pressed && {backgroundColor: c.lens}]}>
+            style={[s.seat, {width: stride - 2}, selected && s.selected]}>
             <SeatMark color={seat.color} />
             <Text style={[s.name, selected && s.current]} numberOfLines={1}>{own ? 'You' : seat.name}</Text>
-          </Pressable>;
+          </GlassControl>;
         })}
       </ScrollView>
-      {overflow && <View testID="cards.overflow" accessible={false}>
+      {overflow && <View testID="cards.overflow" aria-hidden>
         <Ionicons name="swap-horizontal" color={c.muted} size={16} />
       </View>}
     </View>
   );
 }
 
+export function useRowFocus(viewport: number, paged = false, onReveal?: (x: number) => void) {
+  const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
+    const node = row.current;
+    const inner = node?.getInnerViewRef?.();
+    if (!node || !inner || typeof event.currentTarget === 'number') return;
+    event.currentTarget.measureLayout(inner, (x, _, w) => {
+      const left = paged ? Math.floor((x + w / 2) / viewport) * viewport : x - Math.max(0, (viewport - w) / 2);
+      const offset = Math.max(0, left);
+      onReveal?.(offset);
+      node.scrollTo({x: offset, animated: false});
+    });
+  };
+  return {row, focus};
+}
+
+function balanceMargins(widths: number[], viewport: number, gap: number) {
+  let remaining = viewport;
+  let split = -1;
+  let previous = -1;
+  const margins = widths.map((width, i) => {
+    remaining -= width;
+    if (i === widths.length - 1) return remaining;
+    remaining -= gap;
+    if (widths[i + 1] <= remaining) return 0;
+    previous = split;
+    split = i;
+    const spare = remaining;
+    remaining = viewport;
+    return spare;
+  });
+
+  // The last stop can overlap the preceding page. Align both edges between complete balances.
+  let first = split + 1;
+  while (first > 1 && widths[first - 1] + gap <= remaining) {
+    remaining -= widths[--first] + gap;
+  }
+  let leading = 0;
+  if (first <= split) {
+    // Put unused room at the outer edges, never between two visible balances.
+    const spare = Math.max(0, margins[split]);
+    if (previous < 0) leading = spare;
+    else margins[previous] += spare;
+    margins[split] -= spare;
+    margins[widths.length - 1] = remaining;
+  }
+  return {leading, margins};
+}
+
 export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean}) {
-  const {width, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
+  const compact = width < 411;
+  const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
+  const [available, setAvailable] = useState(0);
+  const [content, setContent] = useState(0);
+  const items = balances(player);
+  const [widths, setWidths] = useState(() => items.map(() => 0));
+  const measured = widths.every(w => w > 0);
+  const gap = s.inventory.gap;
+  const units = widths.reduce((sum, w) => sum + w);
+  const gaps = items.length - 1;
+  const spacing = compact && fontScale > 1 && units + gaps * gap > available ? 3 : gap;
+  const natural = measured ? units + gaps * spacing : content;
+  const overflow = available > 0 && natural > available;
+  const viewport = available - (overflow ? size.head : 0);
+  const paged = overflow && measured && widths.every(w => w <= viewport);
+
+  const pages = paged && balanceMargins(widths, viewport, spacing);
+  const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
+  const atEnd = React.useRef(false);
+  const rememberOffset = (x: number) => {atEnd.current = end > 0 && x >= end - 1;};
+  const {row, focus} = useRowFocus(viewport, paged, rememberOffset);
+  const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
+    rememberOffset(nativeEvent.contentOffset.x);
+  };
+
+  // An updated balance can change which neighbors fit beside Heat.
+  React.useLayoutEffect(() => {
+    if (!end) atEnd.current = false;
+    if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
+  }, [end, row]);
+  const strip = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useLayoutEffect(() => {
+    const size = strip.current?.getBoundingClientRect?.().width;
+    if (size) setAvailable(size);
+    const cells = row.current?.getInnerViewRef?.()?.children;
+    if (!cells?.length) return;
+    const sizes = Array.from(cells, cell => cell.getBoundingClientRect().width);
+    if (sizes.length === items.length && sizes.every(Boolean)) setWidths(sizes);
+  }, [width, fontScale, row, items.length]);
   return (
-    <View style={s.inventory}>
-      {rival && <View accessible accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color) + ', Resources'}
-        style={[s.row, s.owner]}>
-        <SeatMark color={player.color} />
-        <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
-      </View>}
-      {balances(player).map(({key, amount, production}) => {
-        const {label, icon} = resources[key];
-        const value = key === 'steel' ? player.steelValue : key === 'titanium' ? player.titaniumValue : undefined;
-        const resource = key === 'megacredits' ? 'Megacredits' : label;
-        return <View key={key} style={[s.unit, width / fontScale < 290 && {width:'50%'}]} accessible
-          accessibilityLabel={resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable')}
-          accessibilityValue={value === undefined ? undefined : {text:'Worth ' + value + ' megacredits each'}}>
-          <View>
-            <BoardIcon name={icon} size={23}/>
-            {value !== undefined && <Text allowFontScaling={false} style={s.rate}>×{value}</Text>}
-          </View>
-          <Text style={[type.head,{fontVariant:['tabular-nums']}]}>{amount ?? '?'}</Text>
-          <Text style={[type.small,{color:c.mint,fontWeight:'600'}]}>{production ?? '?'}</Text>
-        </View>;
-      })}
-    </View>
+    <>
+      {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
+        <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
+          accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color) + ', Resources'}>
+          <SeatMark color={player.color} />
+          <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
+        </View>
+      </ScrollView>}
+      <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+          onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
+          showsHorizontalScrollIndicator={false}
+          onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
+          {items.map(({key, amount, production}, i) => {
+            const {label, icon} = resources[key];
+            const resource = key === 'megacredits' ? 'Megacredits' : label;
+            const metal = key === 'steel' || key === 'titanium';
+            const value = metal ? player[`${key}Value`] : undefined;
+            const worth = Number.isFinite(value) ? value : undefined;
+            let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
+            if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
+            const color = production === undefined ? c.muted : production === '+0' ? c.white :
+              production.startsWith('-') ? c.hot : c.mint;
+            return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+              onLayout={event => {
+                const w = event.nativeEvent.layout.width;
+                setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
+              }}
+              accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
+              accessibilityLabel={description}>
+              <View style={s.symbol}>
+                <BoardIcon name={icon} size={iconSize} />
+                {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize / 3}]}>×{worth ?? '?'}</Text>}
+              </View>
+              <Text style={[display, {fontSize: compact ? size.small : size.head}]}>{amount ?? '?'}</Text>
+              <Text style={[display, {fontSize: compact ? size.caption : size.small, color}]}>{production ?? '?'}</Text>
+            </View>;
+          })}
+        </ScrollView>
+        {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
+          size={size.head} style={{width: size.head}} />}
+      </View>
+    </>
   );
 }
 
@@ -93,7 +209,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
       <View style={s.row}>
         <Text style={[s.body, s.grow]}>{label}</Text>
         {!!details.length && (
-          <Pressable
+          <GlassControl
             testID={'score.' + category}
             accessibilityRole="button"
             aria-expanded={expanded} accessibilityState={{expanded}}
@@ -102,7 +218,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
             style={s.expand}
           >
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-          </Pressable>
+          </GlassControl>
         )}
         <Text style={s.strong}>{points[category]} VP</Text>
       </View>
@@ -127,27 +243,29 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
   const title = player.color === view.color ? 'My board' : player.name;
+  const {fontScale} = useWindowDimensions();
+  const large = player.color !== view.color && fontScale > 1.2;
   return (
     <View>
-      <View style={s.row}>
-        <Text accessibilityRole="header" style={[type.heading, s.grow]}>{title}</Text>
-        <Pressable ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
-          onPress={() => compare(true)} style={[s.row, s.compare]}>
+      <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
+        <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
+        <GlassControl ref={trigger} testID="board.compare" glassInset={3} accessibilityRole="button" accessibilityLabel="Compare players"
+          onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
-          <Text style={[type.strong, {color: c.revision}]}>Compare</Text>
-        </Pressable>
+          <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
+        </GlassControl>
       </View>
       <View style={[s.row, {flexWrap: 'wrap'}]}>
         <BoardIcon name="tr" size={20} />
         <Text style={type.strong}>{player.terraformRating} TR</Text>
         <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
         {points && !ended ? (
-          <Pressable testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
+          <GlassControl testID="score.summary" glassInset={3} accessibilityRole="button" aria-expanded={expanded}
             accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
             accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
             <Text style={s.points}>{points.total} VP</Text>
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
-          </Pressable>
+          </GlassControl>
         ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : 'VP hidden'}</Text>}
       </View>
       {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
@@ -156,7 +274,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
         {keys.map(category => <ScoreRow key={category} points={points} category={category} />)}
       </View>}
       {comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
-        <Players view={view} select={next => {compare(false); select(next);}} />
+        {close => <Players view={view} select={(next, event) => close(event, () => select(next))} />}
       </FilterSheet>}
     </View>
   );
@@ -191,7 +309,8 @@ function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
   return metric === 'vp' ? visiblePoints(view, player)?.total : player[metric];
 }
 
-export function Players({view, select}: {view: PlayerView; select?: SelectPlayer}) {
+type SelectRow = (player: PublicPlayer, event: GestureResponderEvent) => void;
+export function Players({view, select}: {view: PlayerView; select?: SelectRow}) {
   const [selected, setMetric] = useState<Metric>();
   const showVP = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
   const metric = selected === 'vp' && !showVP ? undefined : selected;
@@ -206,14 +325,14 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
   function option(key: Metric, resource?: keyof Units) {
     const selected = metric === key;
     return (
-      <Pressable key={key} testID={'compare.' + key} accessibilityRole="radio"
+      <GlassControl key={key} testID={'compare.' + key} accessibilityRole="radio"
         accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
-        aria-checked={selected} style={[s.grow, s.option, selected && s.chosen]}
+        aria-checked={selected} style={[s.grow, s.option]}
         onPress={() => {setMetric(key); setOpen(false);}}>
         {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
         <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
         {selected && <Ionicons name="checkmark" size={size.head} color={c.mint} />}
-      </Pressable>
+      </GlassControl>
     );
   }
 
@@ -233,7 +352,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
   return (
     <>
       <View style={s.row}>
-        <Pressable
+        <GlassControl
           testID="players.compare"
           accessibilityLabel={label}
           accessibilityRole="button"
@@ -243,11 +362,11 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
         >
           <Text style={[s.grow, s.mint]}>{label}</Text>
           <Ionicons color={c.mint} size={17} name={open ? 'chevron-up' : 'chevron-down'} />
-        </Pressable>
+        </GlassControl>
         {!!metric && (
-          <Pressable testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
+          <GlassControl testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
             <Text style={s.mint}>Turn order</Text>
-          </Pressable>
+          </GlassControl>
         )}
       </View>
       {open && (
@@ -267,7 +386,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectPlayer
 type Row = {player: PublicPlayer; rank?: number; shared?: boolean};
 
 function PlayerRows({view, rows, metric, select}: {
-  view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectPlayer;
+  view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
 }) {
   return (
     <>
@@ -279,16 +398,16 @@ function PlayerRows({view, rows, metric, select}: {
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <Pressable key={player.color} testID={'player.' + player.color} accessibilityRole="button"
+          <GlassControl key={player.color} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
-            disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={() => select?.(player)}>
+            disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={event => select?.(player, event)}>
             <SeatMark color={player.color} />
             <Text style={[s.grow, s.strong]}>{place}{title}</Text>
             {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
             {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
             {!!value && <Text style={[s.mint, s.value]}>{value}</Text>}
-          </Pressable>
+          </GlassControl>
         );
       })}
     </>
@@ -309,9 +428,9 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
-      <PlayerRows view={view} rows={rows} select={onPlayers} />
+      <PlayerRows view={view} rows={rows} select={(player, event) => guardNextPress(() => onPlayers(player))(event)} />
       <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
-      <Button soft icon="people-outline" label="View players" onPress={() => onPlayers()} />
+      <Button soft icon="people-outline" label="View players" onPress={guardNextPress(() => onPlayers())} />
     </View>
   );
 }
@@ -327,9 +446,9 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
         <Ionicons name="time-outline" color={c.mint} size={30} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
-      <Button soft icon="albums-outline" label="Cards" onPress={onCards} />
-      <Button soft icon="planet-outline" label="Mars" onPress={onMars} />
-      <Button soft icon="time-outline" label="Recent activity" onPress={onActivity} />
+      <Button soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
+      <Button soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
+      <Button soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
     </View>
   );
 }
@@ -338,38 +457,38 @@ const s = StyleSheet.create({
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   panel: {padding: 14, borderWidth: 1, borderColor: c.panel, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
-  compact: {paddingVertical: 8, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line},
-  seats: {marginHorizontal: layout.gutter, marginBottom: 10, flexDirection: 'row', alignItems: 'center'},
-  seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46,
-    borderBottomWidth: 2, borderColor: c.line},
-  selected: {borderColor: c.warning},
-  name: {color: c.body, fontSize: size.small, flexShrink: 1},
+  compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
+  seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
+  seat: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 46, paddingHorizontal: 5,
+    borderRadius: layout.small, borderBottomWidth: 2},
+  selected: {borderBottomColor: c.warning},
+  name: {color: c.body, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
   current: {color: c.warning, fontWeight: '700'},
-  owner: {width: '100%', paddingHorizontal: layout.gutter},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
-  compare: {minHeight: layout.tap, flexShrink: 1},
+  compare: {paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
   value: {maxWidth: '42%', textAlign: 'right'},
-  menu: {backgroundColor: c.raised, borderRadius: layout.small, minHeight: layout.tap,
+  menu: {borderRadius: layout.small,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
   groups: {gap: layout.gutter},
   options: {flexDirection: 'row', gap: 6},
-  option: {minHeight: layout.tap, paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised, borderRadius: layout.small},
+  option: {paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
+    alignItems: 'center', justifyContent: 'center', borderRadius: layout.small},
   optionLabel: {...display, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
-  chosen: {backgroundColor: c.selected},
-  expand: {minHeight: layout.tap, minWidth: layout.tap, justifyContent: 'center', alignItems: 'center'},
+  expand: {justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},
-  summary: {minHeight: layout.tap, minWidth: layout.tap, marginLeft: 'auto'},
+  summary: {paddingHorizontal: 10, marginLeft: 'auto'},
   points: {...type.strong, color: c.gold},
   strong: type.strong,
   body: type.body,
   mint: {...display, fontSize: size.small, color: c.mint},
-  inventory: {flexDirection:'row', flexWrap:'wrap', rowGap:5},
-  unit: {width:'33.33%', flexDirection:'row', flexWrap:'wrap', gap:6, alignItems:'center', justifyContent:'center', minHeight:27},
-  rate: {position:'absolute', bottom:-2, left:-1, right:-1, backgroundColor:c.multiplier,
-    color:c.white, textAlign:'center', fontSize:size.fine, fontWeight:'700', borderRadius:3, overflow:'hidden'},
+  strip: {flexDirection: 'row', alignItems: 'center', marginHorizontal: layout.gap, minHeight: 27},
+  inventory: {flexDirection: 'row', flexGrow: 1, justifyContent: 'space-between', gap: 4},
+  unit: {flexDirection: 'row', gap: 2, alignItems: 'center'},
+  symbol: {alignSelf: 'stretch', alignItems: 'center'},
+  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,
+    fontWeight: '700', borderRadius: 3, overflow: 'hidden'},
 });

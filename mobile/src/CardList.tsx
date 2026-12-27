@@ -1,32 +1,62 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
-import type {Draft} from './decisions';
-import {CardRow, ProjectAdvice} from './CardRow';
+import {spentAction, type Draft} from './decisions';
+import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
-import {actionStatus, isProjectPicker, nextCards, projectCheck, turnOptions, type CardSection} from './cardGuide';
+import {actionStatus, isProjectPicker, nextCards, openingTypes, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {Mosaic, type GridAnchor, type GridScroll} from './Mosaic';
-import {cardGrid, gridSize} from './presentation';
-import {largeCard, smallCard, layout, type} from './design';
+import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
+import {layout, type} from './design';
 import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
-type Props = {view: PlayerView; cards: Card[]} & (
-  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters; scroll?: GridScroll;
+type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
+  | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
     player?: PublicPlayer; boardState?: BoardState}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
-    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode}
+    warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
 
 export function CardList(props: Props) {
   const {cards, mode} = props;
+  const search = React.useRef<React.ComponentRef<typeof View>>(null);
   if (!cards.length && mode !== 'picker') return null;
-  return <List key={mode === 'picker' ? JSON.stringify(cards.map(c => c.name)) : mode} {...props} />;
+  return <FilterFocus value={search}>
+    <List key={mode === 'picker' ? JSON.stringify(cards.map(c => c.name)) : mode} {...props} />
+  </FilterFocus>;
+}
+
+export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
+  const owner = prompt.type === 'card'
+    ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
+  // A staged target can be on the projected board before the public tableau updates.
+  const target = prompt.type === 'card' && !!(card.facts?.owner || prompt.showOwner || prompt.selectBlueCardAction ||
+    (card.resources !== undefined && cardInfo(card.name).resourceType && /^Add (microbes?|animals?|resources?|floaters?)$/.test(prompt.buttonLabel)));
+  return {
+    card, played: !!owner || target, useAction: prompt.selectBlueCardAction,
+    purchaseCost: prompt.max === 0 || card.isDisabled ? undefined : prompt.purchaseCost,
+    owner: !prompt.showOwner ? undefined : !owner ? 'Owner unknown'
+      : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
+  };
+}
+
+// Turn offers playable cards first. Match the hand without replacing the offer's prices or restrictions.
+function handOrder(view: PlayerView, prompt: Prompt, cards: Card[]) {
+  if (!isProjectPicker(prompt) || !turnOptions(view)?.includes(prompt) || cards.length !== view.cardsInHand?.length) return;
+  const offers = new Map(cards.map(card => [card.name, card]));
+  const ordered: Card[] = [];
+  for (const {name} of view.cardsInHand) {
+    const card = offers.get(name);
+    if (!card) return;
+    ordered.push(card);
+    offers.delete(name);
+  }
+  return ordered;
 }
 
 function List(props: Props) {
@@ -39,12 +69,15 @@ function List(props: Props) {
   const projects = mode === 'hand' || isProjectPicker(prompt);
   const advice = React.useContext(ProjectAdvice);
   const boardState = props.mode === 'played' ? props.boardState : undefined;
-  const [local, setLocal] = useState(boardState?.filters ?? (mode === 'hand' ? handDefaults : defaults));
+  const hand = picker?.pinned ? handOrder(view, picker.prompt, cards) : undefined;
+  const [handOffer] = useState(!!hand && !!picker?.handByType);
+  const [local, setLocal] = useState(boardState?.filters ?? (mode === 'hand' || handOffer ? handDefaults : defaults));
   React.useLayoutEffect(() => {
     if (boardState) boardState.filters = local;
   }, [boardState, local]);
   const {filters, change} = props.mode === 'hand' && props.hand ? props.hand : {filters: local, change: setLocal};
-  const items = cards.map(card => {
+  const source = hand && filters.order === 'type' ? hand : cards;
+  const items = source.map(card => {
     const info = cardInfo(card.name);
     const check = projects ? projectCheck(view, card.name) : undefined;
     const action = !rival && info.hasAction && (mode === 'played' || prompt?.selectBlueCardAction)
@@ -69,7 +102,10 @@ function List(props: Props) {
   // Keep the filtered rows mounted during recovery without advertising a stale playable count.
   const showReady = eligible && !!advice;
   const rows = result.visible;
-  const flow = mode === 'hand' ? (result.sort === 'type' ? 'columns' : 'shortest')
+
+  // Inline payments stay beside the original offer row.
+  const sortable = mode !== 'picker' || !!picker?.pinned;
+  const flow = projects && sortable ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
   const outside = picker ? items.filter(item => picker.selected.includes(item.card.name) && !rows.includes(item)) : [];
   function shortcut(name: string) {
@@ -77,42 +113,36 @@ function List(props: Props) {
     const choice = cardRoute(view, props.mode, name, props.draft);
     if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
   }
+  function cardRow({card, row, status}: typeof items[number]) {
+    const selected = !!picker?.selected.includes(card.name);
+    return {
+      ...row, ...(prompt && choiceCard(view, prompt, card)), actionStatus: status, selected,
+      shortcut: shortcut(card.name),
+      limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
+      inspectOnly: !!picker && (max === 0 || !selected && spentAction(view, picker.prompt, card.name)),
+      onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
+    };
+  }
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    scroll={props.mode === 'picker' ? undefined : props.scroll}
-    {...{mode, filters, change, result, actions, choices, rival, totals}} eligible={showReady} total={cards.length} />;
+    scroll={props.scroll} handOffer={handOffer}
+    {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (
         <Text style={type.body} accessibilityLiveRegion="polite">You can select 0 cards. Tap a card to inspect it.</Text>
       )}
-      {(mode === 'hand' || projects && (eligible || !!choices.length || result.filtered)) && controls()}
+      {projects && cards.length > 0 && controls()}
       {!!outside.length && <>
         <Text style={type.strong}>Selected outside these filters</Text>
-        <CardRows flow="rows" rows={outside.map(({card, row}) => ({
-          ...row, selected: true,
-          onPress: () => picker?.onChange(nextCards(picker.selected, card, max)),
-        }))} payment={picker?.payment} />
+        <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} grouped={rival && result.sort === 'original'} own={!rival}
+        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} own={!rival}
+          grouped={rival && result.sort === 'original'} separateOpening={result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
-          payment={outside.length ? undefined : picker?.payment} rows={rows.map(({card, row, status}) => {
-          const checked = !!picker?.selected.includes(card.name);
-          const owner = prompt?.type === 'card'
-            ? view.players.find(p => p.tableau.some(c => c.name === card.name)) : undefined;
-          return {
-            ...row, played: !!owner, actionStatus: status, selected: checked,
-            owner: !prompt?.showOwner ? undefined : !owner ? 'Owner unknown'
-              : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
-            shortcut: shortcut(card.name),
-            useAction: prompt?.selectBlueCardAction,
-            limit: !!picker && !checked && max > 1 && picker.selected.length >= max,
-            inspectOnly: !!picker && max === 0,
-            onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
-          };
-        })} />
+          payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
       )}
     </View>
   );
@@ -124,24 +154,23 @@ export function CardRows({rows, payment, flow, scroll}: {
   flow?: 'columns' | 'shortest' | 'rows';
   scroll?: GridScroll;
 }) {
-  const {width, fontScale} = useWindowDimensions();
-  const grid = payment && !flow ? gridSize(width, fontScale, true) : cardGrid(width, fontScale);
-  const {count: across, width: hand, gap} = grid;
+  const grid = useCardGrid(rows.length, !!payment && !flow);
+  const {paymentGroup, width, gap, measurements} = grid;
   const cards = rows.map(props => <CardRow key={props.card.name} {...props}
-    measurements={across === 3 ? smallCard : largeCard} width={hand} />);
-  const opening = !flow && rows.every(({card}) => ['corporation', 'prelude'].includes(cardInfo(card.name).type));
+    measurements={measurements} width={width} />);
+  const opening = !flow && rows.every(({card}) => openingTypes.includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {
     return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll}>{cards}</Mosaic>;
   }
   const pair = rows.length === 2 && rows.every(({card}) => cardInfo(card.name).type === 'corporation');
   const chosen = rows.findIndex(item => item.selected);
 
-  // Payment goes under the row holding the chosen card. One flat list keeps each card mounted when others leave.
+  // Insert payment after the chosen row or pair without changing the card widths or keys.
   if (chosen >= 0 && payment) {
-    cards.splice((Math.floor(chosen / across) + 1) * across, 0, <View key="payment" style={s.payment}>{payment}</View>);
+    cards.splice((Math.floor(chosen / paymentGroup) + 1) * paymentGroup, 0, <View key="payment" style={s.payment}>{payment}</View>);
   }
   return (
-    <View style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
+    <View onLayout={grid.onLayout} style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
       {cards}
     </View>
   );

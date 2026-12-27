@@ -1,14 +1,32 @@
 import React from 'react';
-import {Image, Text} from 'react-native';
+import {Image, Platform, Text} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {boardArt} from './boardArt';
 import {c, size as textSize, type GameGlyph} from './design';
+
+export const CardArt = React.createContext<((id: string, event: 'mount' | 'start' | 'end') => void) | undefined>(undefined);
+
+export function BoardImage(props: React.ComponentProps<typeof Image>) {
+  const observer = React.useContext(CardArt);
+
+  // iOS loads PNGs from the app bundle synchronously. Waiting for JS events costs a blank frame.
+  const bundled = observer && Platform.OS === 'ios' && props.source &&
+    /^file:.*\.app\/.*\.png$/.test(Image.resolveAssetSource?.(props.source)?.uri ?? '');
+  const track = bundled ? undefined : observer;
+  const id = React.useId();
+  React.useLayoutEffect(() => {
+    if (!track) return;
+    track(id, 'mount');
+    return () => track(id, 'end');
+  }, [track, id, props.source]);
+  return <Image {...props} onLoadStart={track && (() => track(id, 'start'))} onLoadEnd={track && (() => track(id, 'end'))} />;
+}
 
 export function BoardIcon({name, size}: {name: string; size: number}) {
   if (!Object.hasOwn(boardArt, name)) {
     return <Text allowFontScaling={false} style={{fontSize: textSize.fine, flexShrink: 1, color: c.white, backgroundColor: c.panel}}>{name}</Text>;
   }
-  return <Image accessible={false} source={boardArt[name]} resizeMode="contain" style={{width: size, height: size}} />;
+  return <BoardImage accessible={false} source={boardArt[name]} resizeMode="contain" style={{width: size, height: size}} />;
 }
 
 function isControl(name: GameGlyph): name is React.ComponentProps<typeof Ionicons>['name'] {

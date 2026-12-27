@@ -1,11 +1,13 @@
 import React, {useState} from 'react';
-import {Pressable, type ScrollView, StyleSheet, Text, View} from 'react-native';
+import {type ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button} from './UI';
+import {GlassControl} from './Glass';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
+import {guardNextPress} from './turnDraft';
 
 type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
 
@@ -29,15 +31,15 @@ function GoalRow({view, goal, onChoose, action}: Props & {
     : awardStanding(view, goal);
   const standings = claim ? goal.scores : [...goal.scores].sort((a, b) => b.score - a.score);
   return (
-    <View style={s.goal}>
-      <Pressable
+    <View>
+      <GlassControl
         accessibilityRole="button"
         aria-expanded={expanded} accessibilityState={{expanded}}
         accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && owner && 'Funded by ' + owner,
           closed && 'Closed'].filter(Boolean).join('. ')}
         testID={'goal.' + goal.name}
         onPress={() => setExpanded(!expanded)}
-        style={({pressed}) => [s.toggle, (expanded || pressed) && s.expanded]}
+        style={s.toggle}
       >
         <Text style={[s.name, s.grow]}>{goal.name}{estimate && '*'}</Text>
         <View style={s.status}>
@@ -46,7 +48,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           {closed && <Text style={type.small}>Closed</Text>}
         </View>
         <Ionicons name={expanded ? 'remove' : 'add'} size={17} color={c.mint} />
-      </Pressable>
+      </GlassControl>
       {expanded && (
         <View style={s.detail}>
           {rule && <Text style={type.body}>{rule}</Text>}
@@ -61,7 +63,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           ))}
           {onChoose && choice && (
             <Button label={(claim ? 'Review claim' : 'Review funding') + ' · ' + choice.cost + ' M€'}
-              testID={'goal.review.' + goal.name} onPress={() => onChoose(choice.draft)} />
+              testID={'goal.review.' + goal.name} onPress={guardNextPress(() => onChoose(choice.draft))} />
           )}
         </View>
       )}
@@ -122,8 +124,8 @@ export function Goals(props: Props & {
 const s = StyleSheet.create({
   section: {gap: 7},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
-  goal: {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line},
-  toggle: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 11, paddingVertical: 6},
+  toggle: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 11, paddingVertical: 6,
+    borderRadius: 0, borderWidth: 0, borderBottomWidth: 1},
   name: {...type.strong, fontSize: type.body.fontSize},
   score: {...type.body, textAlign: 'right', fontSize: type.small.fontSize, fontVariant: ['tabular-nums']},
   met: {color: c.mint, fontWeight: '600'},
@@ -131,6 +133,5 @@ const s = StyleSheet.create({
   status: {maxWidth: '58%', alignItems: 'flex-end'},
   row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   grow: {flex: 1},
-  expanded: {backgroundColor: c.raised},
-  detail: {padding: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line},
+  detail: {padding: 12, gap: 8},
 });

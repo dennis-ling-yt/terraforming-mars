@@ -1,0 +1,560 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h, Profiler} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
+import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const {CardList, CardRows} = await import('../src/CardList.tsx');
+const {pressGuard} = await import('../src/turnDraft.ts');
+const names = ['Titanium Mine', 'Viral Enhancers', 'Asteroid', 'Hired Raiders', 'Release of Inert Gases'];
+const cards = names.map((name, i) => ({name, calculatedCost: [7, 9, 14, 1, 14][i], isDisabled: i === 2}));
+const prompt: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards};
+function game() {
+  const player = {name: 'Sol', color: 'blue', isActive: true, megacredits: 38, tags: {}, tableau: []};
+  return {
+    color: player.color, thisPlayer: player, players: [player, {...player, color: 'red', name: 'Luna', tableau: [{name: 'Birds'}]}],
+    cardsInHand: cards, draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [], requestId: 'one',
+    game: {phase: 'action', generation: 2, gameOptions: {boardName: 'Tharsis'}, passedPlayers: [], spaces: [],
+      temperature: -14, oxygenLevel: 0, oceans: 9},
+    waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [prompt]},
+  } as unknown as PlayerView;
+}
+
+function play(view = game(), onSubmit: React.ComponentProps<typeof PlaySession>['onSubmit'] = () => assert.fail('Unexpected move')) {
+  return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    onBack() {}, onRematch() {}, save() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    onPreviewFailure: () => assert.fail(), onSubmit});
+}
+
+function props(node: Element) {
+  return native(node) as ReturnType<typeof native> & {
+    nativeID: string; experimental_accessibilityOrder: string[]; pointerEvents: string;
+    onLoadEnd?: () => void; onChangeText: (text: string) => void;
+    onScroll: (event: {nativeEvent: {contentOffset: {y: number}}}) => void;
+    accessibilityState: {selected: boolean; checked: boolean; disabled: boolean};
+  };
+}
+
+function lenses(root: Element) {
+  return Array.from(root.querySelectorAll<HTMLElement>('[data-id^="details."]'));
+}
+
+function order(root: Element) {
+  return lenses(root).map(lens => lens.dataset.id!.slice(8));
+}
+
+function grid(root: Element) {
+  const cells = lenses(root).map(lens => lens.parentElement!.parentElement!.parentElement!);
+  const list = cells[0].parentElement!;
+  const art = Array.from(list.querySelectorAll('[data-art]'));
+  const layout = (i: number, height: number) => measure(cells[i], native(cells[i]).style.width, height);
+  const positions = () => cells.map(cell => {
+    const {left, top} = native(cell).style;
+    return [left, top];
+  });
+  const finish = (heights: number[]) => act(() => {
+    heights.forEach((height, i) => layout(i, height));
+    art.forEach(image => props(image).onLoadEnd?.());
+  });
+  return {list, cells, art, layout, positions, finish};
+}
+
+function waiting(list: HTMLElement) {
+  assert.ok(list.hidden, 'do not show a temporary row layout or an incomplete face');
+  assert.equal(props(list).pointerEvents, 'none');
+  assert.equal(list.getAttribute('aria-hidden'), 'true');
+}
+
+for (const width of [375, 440]) {
+  for (const count of [2, 3]) {
+    test('a restored one-row Draft exposes the pick before submission at ' + width + ' for ' + count, async t => {
+      Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+      const view = game();
+      view.game.phase = 'drafting';
+      pressGuard.record(-Infinity);
+      t.after(() => pressGuard.record(-Infinity));
+      const pack = ['Birds', 'Mine', 'Windmills'].slice(0, count);
+      view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+      const {id, render, tap} = await draw(t, null);
+      const moves: unknown[] = [];
+      let enabled = 0;
+      const onRender = () => {
+        const button = id('turn.submit');
+        if (!button || button.closest('[aria-hidden="true"]') || Reflect.get(native(button), 'disabled')) return;
+        enabled++;
+        for (const name of pack) {
+          const card = id('select.' + name);
+          assert.ok(card && !card.closest('[hidden], [aria-hidden="true"]'));
+          assert.equal(props(card).accessibilityState.checked, name === 'Birds');
+        }
+      };
+      const page = play(view, action => moves.push(action));
+      await render(h(Profiler, {id: 'small', onRender},
+        h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Birds']}}})));
+      await grid(id('cards.picker')).finish(pack.map(() => 140));
+      assert.ok(enabled);
+      assert.deepEqual(moves, []);
+      await tap('turn.submit');
+      assert.equal(moves.length, 1);
+    });
+  }
+
+  test('every enabled restored Draft commit exposes its marked pack at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Designed Microorganisms'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const {main, render, id, tap} = await draw(t, null);
+    const frames: string[][] = [];
+    const moves: unknown[] = [];
+    let tried = false;
+    const onRender = () => {
+      const submit = id('turn.submit');
+      if (!submit || submit.closest('[aria-hidden="true"]')) return;
+      if (!tried && id('select.Birds')?.closest('[hidden]')) {
+        tried = true;
+        Reflect.get(native(submit), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});
+      }
+      if (Reflect.get(native(submit), 'disabled')) return;
+      frames.push(pack.map(name => {
+        const card = id('select.' + name);
+        if (!card || card.closest('[hidden]') || card.closest('[aria-hidden="true"]')) return 'hidden';
+        return props(card).accessibilityState.checked ? 'picked' : 'visible';
+      }));
+    };
+    const page = play(view, action => moves.push(action));
+    const mount = () => render(h(Profiler, {id: 'draft', onRender},
+      h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Birds']}}})));
+    const blocked = (control: string) => {
+      const layer = id(control).closest<HTMLElement>('[aria-hidden="true"]');
+      assert.ok(layer && layer.hidden);
+      assert.equal(props(layer).pointerEvents, 'none');
+    };
+    await mount();
+    const {list, cells, layout, art} = grid(id('cards.picker'));
+    waiting(list);
+    await act(() => cells.forEach((_, i) => layout(i, 140)));
+    waiting(list);
+    assert.ok(tried);
+    assert.deepEqual(moves, []);
+    assert.deepEqual(frames, []);
+    await act(() => art.forEach(image => props(image).onLoadEnd?.()));
+    assert.ok(frames.length && main.contains(list));
+    blocked('cards.scroll');
+    await tap('tab.2');
+    blocked('turn.submit');
+    await tap('tab.0');
+    assert.ok(!id('turn.submit').closest('[hidden]'));
+    screen.fontScale = 1.5;
+    await mount();
+    await act(() => cells.forEach((_, i) => layout(i, 190)));
+    await act(() => measure(list, width - 56, 420));
+    await act(() => cells.forEach((_, i) => layout(i, 210)));
+    await act(() => {
+      measure(list, width - 32, 420);
+      measure(list, width - 56, 420);
+    });
+    assert.ok(!list.hidden);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    assert.deepEqual(moves, []);
+    for (const frame of frames) assert.deepEqual(frame, ['picked', 'visible', 'visible', 'visible']);
+  });
+
+  test('the private Hand can finish layout before first display and scrolls its controls at ' + width, async t => {
+    screen.width = width;
+    const {id, get, tap} = await draw(t, play());
+    const list = id('cards.scroll');
+    assert.ok(list && list.closest('[aria-hidden="true"]'));
+    assert.equal(Reflect.get(native(list.closest('[aria-hidden="true"]')!), 'pointerEvents'), 'none');
+    assert.ok(list.contains(id('cards.side.board')) && list.contains(id('cards.seats')));
+    const {art, layout} = grid(id('cards.hand'));
+    await act(() => {
+      names.forEach((_, i) => layout(i, 140 + i));
+      for (const image of art) props(image).onLoadEnd?.();
+    });
+    await tap('tab.2');
+    assert.equal(list.closest('[aria-hidden="true"]'), null);
+    assert.ok(!get('[data-id="cards.hand"] [aria-hidden="true"] [data-id="details.Viral Enhancers"]'));
+    assert.equal(id('cards.scroll'), list);
+    await tap('cards.side.board');
+    assert.ok(!id('cards.seats').closest('[hidden]'));
+    assert.ok(list.closest('[hidden]'));
+    await tap('cards.side.hand');
+    assert.equal(id('cards.scroll'), list);
+    assert.ok(list.contains(id('cards.seats')));
+  });
+
+  test('a short overflowing Hand can scroll both control rows clear of the grid at ' + width, async t => {
+    screen.width = width;
+    const {id, tap} = await draw(t, play());
+    await tap('tab.2');
+    const list = id('cards.scroll');
+    const inset = () => Reflect.get(native(list), 'contentContainerStyle').paddingBottom;
+    const clearance = inset();
+    const height = width === 375 ? 542 : 789;
+    const layout = (body: number) => act(() => {
+      measure(list, width, height);
+      const layout = {y: 110, width, height: body};
+      native(id('cards.body')).onLayout({nativeEvent: {layout}});
+    });
+    await layout(410);
+    assert.equal(inset(), width === 375 ? height - 410 : clearance);
+    await layout(774);
+    assert.equal(inset(), clearance);
+    await layout(150);
+    assert.equal(inset(), clearance);
+  });
+
+  test('cold Hand reveals complete faces down columns and keeps the visible card at ' + width, async t => {
+    screen.width = width;
+    const {id, tap, render} = await draw(t, play());
+    await tap('tab.2');
+    const hand = id('cards.hand');
+    const {list, cells, art, layout, positions} = grid(hand);
+    const lens = id('details.Viral Enhancers');
+    const scroll = id('cards.scroll');
+    const offsets: number[] = [];
+    Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    Object.assign(list, {measureLayout: (_: Element, done: (x: number, y: number) => void) => done(0, 50)});
+    assert.deepEqual(order(hand), names);
+    waiting(list);
+    const symbols = cells[4].querySelectorAll('[data-art="tr"]');
+    assert.equal(symbols.length, 2);
+    assert.ok(cells[4].querySelector('[data-art="tag-event"]'));
+    await act(() => {
+      [100, 140, 170, 150].forEach((height, i) => layout(i, height));
+      layout(4, 0);
+      for (const image of art) if (image !== symbols[1]) props(image).onLoadEnd?.();
+    });
+    waiting(list);
+    await tap('tab.0');
+    await act(() => layout(4, 110));
+    await tap('tab.2');
+    waiting(list);
+    await act(() => props(symbols[1]).onLoadEnd?.());
+    assert.ok(!list.hidden && props(list).pointerEvents !== 'none');
+    const stride = (width - 44) / 3 + 6;
+    assert.deepEqual(positions(), [[0, 0], [0, 106], [stride, 0], [stride, 176], [2 * stride, 0]]);
+    assert.deepEqual(props(list).experimental_accessibilityOrder, cells.map(cell => props(cell).nativeID));
+    props(scroll).onScroll({nativeEvent: {contentOffset: {y: 180}}});
+    await act(() => layout(0, 137));
+    assert.deepEqual(offsets, [217]);
+    assert.deepEqual(positions()[1], [0, 143]);
+    await tap('seat.red');
+    await tap('seat.blue');
+    await tap('tab.0');
+    await tap('tab.2');
+    assert.equal(id('cards.scroll'), scroll);
+    assert.equal(id('details.Viral Enhancers'), lens);
+    assert.deepEqual(offsets, [217]);
+    screen.fontScale = 1.6;
+    await render(play());
+    waiting(list);
+    await act(() => [170, 160, 200, 180, 130].forEach((height, i) => layout(i, height)));
+    const half = (width - 40) / 2;
+    assert.deepEqual(positions(), [[0, 0], [0, 178], [0, 346], [half + 8, 0], [half + 8, 188]]);
+    assert.ok(!list.hidden);
+    assert.equal(id('details.Viral Enhancers'), lens);
+    assert.equal(offsets.at(-1), 252);
+  });
+
+  test('Turn starts in Hand columns even when the offer puts playable cards first at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const hand = ['AI Central', 'Giant Ice Asteroid', 'Media Archives', 'Mine', 'Beam From A Thorium Asteroid', 'Research'];
+    view.cardsInHand = hand.map(name => ({name}));
+    const offer = [1, 2, 3, 5, 0, 4].map(i => ({name: hand[i], calculatedCost: i + 1, isDisabled: i === 0 || i === 4}));
+    view.waitingFor!.options = [{type: 'option', title: 'Pass', buttonLabel: 'Pass'}, {...prompt, cards: offer}];
+    const moves: unknown[] = [];
+    const {tap, id, get, text} = await draw(t, play(view, action => moves.push(action)));
+    await tap('option.1');
+    const picker = id('cards.picker');
+    const expected = ['Media Archives', 'Mine', 'Beam From A Thorium Asteroid', 'Research', 'AI Central', 'Giant Ice Asteroid'];
+    assert.deepEqual(order(picker), expected);
+    assert.equal(props(id('filters.sort')).accessibilityState.selected, false);
+    for (const [i, count] of [6, 4, 6].entries()) {
+      if (i) await tap('filters.ready');
+      const cells = grid(picker);
+      await cells.finish(Array(count).fill(125));
+      assert.deepEqual(order(picker), count === 4 ? [expected[0], expected[1], expected[3], expected[5]] : expected);
+      assert.deepEqual(cells.positions()[1], [0, count === 4 ? 133 : 131]);
+    }
+    await tap('details.Mine');
+    await tap(get('aside [aria-label="Select card"]'));
+    assert.match(text(), /Pay 4 M€/);
+    await tap('payment.change');
+    assert.deepEqual(order(picker), expected);
+    await tap('filters.sort');
+    await tap('filters.order.original');
+    assert.deepEqual(order(picker), offer.map(card => card.name));
+    assert.equal(props(id('filters.sort')).accessibilityState.selected, true);
+    await tap('tab.2');
+    assert.deepEqual(order(id('cards.hand')), expected);
+    await tap('tab.0');
+    assert.deepEqual(order(picker), offer.map(card => card.name));
+    await tap('filters.sort');
+    await tap('filters.order.type');
+    await grid(picker).finish(Array(6).fill(125));
+    await tap('select.Mine');
+    assert.deepEqual(moves, []);
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'projectCard', card: 'Mine',
+      payment: {...emptyPayment(), megacredits: 4}}}]);
+  });
+
+  test('a distinct Turn offer keeps its original order at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const offer = [cards[3], cards[1], cards[0]];
+    view.waitingFor!.options = [{...prompt, cards: offer}];
+    const {tap, id} = await draw(t, play(view));
+    await tap('option.0');
+    assert.deepEqual(order(id('cards.picker')), offer.map(card => card.name));
+    assert.match(id('filters.sort').getAttribute('aria-label')!, /Offer order/);
+  });
+
+  test('a manual Hand sort leaves new Turn pickers in offer order at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const offer = [...cards].reverse();
+    view.waitingFor!.options = [{...prompt, cards: offer}];
+    const {tap, id} = await draw(t, play(view));
+    await tap('tab.2');
+    await tap('filters.sort');
+    await tap('filters.order.cost');
+    await tap('tab.0');
+    await tap('option.0');
+    assert.deepEqual(order(id('cards.picker')), offer.map(card => card.name));
+    await tap('tab.2');
+    assert.deepEqual(order(id('cards.hand')), [names[3], names[0], names[1], names[2], names[4]]);
+  });
+
+  test('Turn project tools keep filter state and payment separate from Hand at ' + width, async t => {
+    screen.width = width;
+    const {id, tap, get, text} = await draw(t, play());
+    await tap('option.0');
+    const picker = id('cards.picker');
+    const tool = (name: string) => get('[data-id="cards.picker"] [data-id="filters.' + name + '"]');
+    for (const name of ['tags', 'ready', 'search', 'sort']) {
+      const button = tool(name);
+      assert.ok(button.querySelector('[data-icon]'), name);
+      assert.doesNotMatch(text(button), /[a-z]/i);
+      assert.ok(button.getAttribute('aria-label'));
+      assert.ok(native(button).style.minWidth >= 44 && native(button).style.minHeight >= 44);
+    }
+    assert.match(tool('ready').getAttribute('aria-label')!, /Playable 4/);
+    assert.deepEqual(order(picker), names);
+    assert.equal(id('select.Asteroid').dataset.role, 'button');
+    await tap(tool('ready'));
+    assert.equal(props(tool('ready')).accessibilityState.selected, true);
+    assert.equal(text(tool('count')), '4 of 5 projects');
+    assert.ok(!id('select.Asteroid'));
+    await tap(tool('search'));
+    await act(() => props(tool('query')).onChangeText('mine'));
+    await tap(tool('done'));
+    assert.deepEqual(order(picker), ['Titanium Mine']);
+    await tap(tool('tags'));
+    await tap(tool('tag.building'));
+    await tap(tool('apply'));
+    await tap('tab.2');
+    assert.deepEqual(order(id('cards.hand')), names);
+    await tap('tab.0');
+    assert.equal(text(tool('count')), '1 of 5 projects');
+    await tap(tool('clear'));
+    await tap(tool('sort'));
+    await tap(tool('order.cost'));
+    assert.deepEqual(order(picker), [names[3], names[0], names[1], names[2], names[4]]);
+    const target = id('select.Titanium Mine');
+    await tap(target);
+    assert.match(text(), /Pay 7 M€/);
+    await tap(get('[aria-label="Back to projects"]'));
+    assert.equal(id('select.Titanium Mine'), target);
+    assert.ok(!props(target).accessibilityState.checked);
+    await tap(tool('sort'));
+    await tap(tool('order.type'));
+    const current = grid(picker);
+    await current.finish([120, 140, 160, 150, 110]);
+    assert.equal(current.positions()[1][1], 126);
+    assert.deepEqual(order(picker), names);
+    await tap(tool('tags'));
+    await tap('tab.2');
+    assert.ok(!get('aside'));
+    await tap('tab.0');
+    assert.equal(id('select.Titanium Mine'), target);
+  });
+}
+
+test('filtering and sorting a Hand keeps the same lens and never exposes a partial layout', async t => {
+  const {id, tap} = await draw(t, play());
+  await tap('tab.2');
+  const hand = id('cards.hand');
+  const lens = id('details.Hired Raiders');
+  await grid(hand).finish([100, 130, 170, 190, 100]);
+  await tap('filters.ready');
+  const filtered = grid(hand);
+  waiting(filtered.list);
+  await filtered.finish([120, 140, 150, 130]);
+  assert.deepEqual(filtered.positions(), [[0, 0], [0, 128], [175.5, 0], [175.5, 158]]);
+  await tap('filters.sort');
+  await tap('filters.order.cost');
+  assert.deepEqual(order(hand), [names[3], names[0], names[1], names[4]]);
+  await grid(hand).finish([170, 120, 140, 100]);
+  await tap('filters.sort');
+  await tap('filters.order.type');
+  const sorted = grid(hand);
+  await sorted.finish([120, 140, 150, 130]);
+  assert.deepEqual(sorted.positions(), [[0, 0], [0, 128], [175.5, 0], [175.5, 158]]);
+  assert.equal(id('details.Hired Raiders'), lens);
+  await tap('filters.ready');
+  await grid(hand).finish([100, 130, 170, 190, 100]);
+  assert.equal(id('details.Hired Raiders'), lens);
+  assert.deepEqual(order(hand), names);
+});
+
+test('late warning changes height without moving picks across columns or replacing controls', async t => {
+  const rows = (selected: boolean) => h(CardRows, {rows: cards.map((card, i) => ({
+    card, onPress() {}, selected: i === 1 && selected, warnings: i === 0 && selected ? h('em', {}, 'Warning') : undefined,
+  }))});
+  const {id, main, render} = await draw(t, rows(false));
+  const {finish, positions, list} = grid(main);
+  await finish([100, 120, 160, 120, 90]);
+  const initial = positions();
+  assert.deepEqual(initial.map(([x]) => x), [0, 331 / 3 + 6, 2 * (331 / 3 + 6), 0, 331 / 3 + 6]);
+  const lens = id('details.Viral Enhancers');
+  await render(rows(true));
+  await finish([150, 120, 160, 120, 90]);
+  assert.deepEqual(positions().map(([x]) => x), initial.map(([x]) => x));
+  assert.equal(positions()[3][1], 156);
+  assert.equal(native(list).style.height, 276);
+  await render(rows(false));
+  await finish([100, 120, 160, 120, 90]);
+  assert.deepEqual(positions(), initial);
+  assert.equal(id('details.Viral Enhancers'), lens);
+});
+
+test('native bounds supply missing layout events, and a lost image callback cannot blank the grid', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const view = game();
+  const hand = () => h(CardList, {view, cards, mode: 'hand', draft: {}});
+  const {main, render} = await draw(t, hand());
+  const {list, cells, positions} = grid(main);
+  waiting(list);
+  cells.forEach((cell, i) => Object.assign(cell, {getBoundingClientRect: () => ({height: 100 + i})}));
+  await act(() => measure(list, 280, 300));
+  await render(hand());
+  await act(() => t.mock.timers.tick(1000));
+  assert.ok(!list.hidden);
+  assert.deepEqual(positions(), [[0, 0], [0, 108], [0, 217], [144, 0], [144, 111]]);
+});
+
+test('Turn search reveals matches above the footer and releases the keyboard for payment', async t => {
+  const {Keyboard} = await import('react-native');
+  const prior = Keyboard.addListener;
+  const listeners = new Map<string, () => void>();
+  Object.assign(Keyboard, {addListener(name: string, handler: () => void) {
+    listeners.set(name, handler);
+    return {remove() {listeners.delete(name);}};
+  }});
+  t.after(() => {Keyboard.addListener = prior;});
+  const {tap, id} = await draw(t, play());
+  await tap('option.0');
+  const scroll = id('turn.scroll');
+  const offsets: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    measure: (done: (...values: number[]) => void) => done(0, 0, 343, 177)});
+  await tap('filters.search');
+  let focused = true;
+  Object.assign(id('filters.query'), {isFocused: () => focused, blur: () => {focused = false;},
+    measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 180, 240, 44)});
+  await act(() => listeners.get('keyboardWillShow')?.());
+  assert.ok(id('game.tabs').hidden);
+  await act(() => listeners.get('keyboardDidShow')?.());
+  assert.equal(offsets.at(-1), 180);
+  await tap('select.Titanium Mine');
+  assert.equal(focused, false);
+  await act(() => listeners.get('keyboardWillHide')?.());
+  assert.ok(!id('game.tabs').hidden);
+});
+
+test('an inline project payment stays with a selected card hidden by search', async t => {
+  const removed: string[][] = [];
+  const {id, tap, main, get, text} = await draw(t, h(CardList, {
+    mode: 'picker', view: game(), prompt, cards, selected: [names[0]], onChange: next => removed.push(next),
+    warnings: () => null, payment: h('p', {id: 'payment'}),
+  }));
+  assert.ok(!id('filters.sort'));
+  await tap('filters.search');
+  await act(() => props(id('filters.query')).onChangeText('raiders'));
+  await tap('filters.done');
+  assert.deepEqual(order(main), [names[0], names[3]]);
+  assert.match(text(), /Selected outside these filters/);
+  assert.equal(get('#payment').parentElement!.previousElementSibling, id('details.Titanium Mine').parentElement!.parentElement);
+  assert.equal(main.querySelectorAll('#payment').length, 1);
+  await tap('select.Titanium Mine');
+  assert.deepEqual(removed, [[]]);
+});
+
+test('cards added back by clearing filters wait for their own printed symbols', async t => {
+  const {id, tap} = await draw(t, play());
+  await tap('tab.2');
+  const hand = id('cards.hand');
+  await grid(hand).finish([100, 130, 170, 190, 100]);
+  await tap('filters.ready');
+  await grid(hand).finish([120, 140, 150, 130]);
+  await tap('filters.ready');
+  const {list, cells, layout} = grid(hand);
+  await act(() => [100, 130, 170, 190, 100].forEach((height, i) => layout(i, height)));
+  waiting(list);
+  await act(() => cells[2].querySelectorAll('[data-art]').forEach(image => props(image).onLoadEnd?.()));
+  assert.ok(!list.hidden);
+});
+
+test('a restored pick cannot submit until the grid and its art are visible', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards};
+  const moves: unknown[] = [];
+  const page = play(view, input => moves.push(input));
+  const {id} = await draw(t, h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: [names[0]]}}}));
+  const {list, layout, art} = grid(id('cards.picker'));
+  const submit = () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});
+  waiting(list);
+  assert.ok(Reflect.get(native(id('turn.submit')), 'disabled'));
+  submit();
+  await act(() => names.forEach((_, i) => layout(i, 120)));
+  waiting(list);
+  submit();
+  await act(() => art.forEach(image => props(image).onLoadEnd?.()));
+  assert.ok(!list.hidden && props(id('select.' + names[0])).accessibilityState.checked);
+  assert.deepEqual(moves, []);
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+  submit();
+  assert.equal(moves.length, 1);
+});
+
+test('synchronously measured iOS bundle artwork has no blank first frame', async t => {
+  await bundledArt(t);
+  const {main, render} = await draw(t, null);
+  await render(h(CardList, {view: game(), cards, mode: 'hand', draft: {}}));
+  const {list, positions, cells} = grid(main);
+  assert.ok(!list.hidden);
+  assert.equal(cells[4].querySelectorAll('[data-art="tr"]').length, 2);
+  assert.equal(positions()[1][1], 126);
+  assert.equal(props(list).pointerEvents, 'auto');
+});
+
+test('a missing cell callback uses late native bounds before exposing a row', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {main} = await draw(t, h(CardList, {view: game(), cards, mode: 'hand', draft: {}}));
+  const {list, cells, positions, finish} = grid(main);
+  await finish([100, 0, 150, 170, 130]);
+  waiting(list);
+  Object.assign(cells[1], {getBoundingClientRect: () => ({height: 180})});
+  await act(() => t.mock.timers.tick(1000));
+  assert.ok(!list.hidden);
+  assert.deepEqual(positions()[1], [0, 106]);
+  assert.equal(native(list).style.height, 326);
+});

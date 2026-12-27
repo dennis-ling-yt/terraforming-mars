@@ -1,13 +1,28 @@
 import type {Card, CardFacts, CardResult} from './game.ts';
 
 type Condition = NonNullable<CardFacts['requirements']>[number];
-type Note = {text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result'};
+type Note = {
+  text: string; detail: string; tone: 'neutral' | 'positive' | 'warning' | 'result';
+  condition?: string; loss?: NonNullable<CardFacts['losses']>[number]; track?: string; production?: boolean; speech?: string;
+};
 
 function resource(unit: string, n: number) {
   if (unit === 'megacredits') return 'M€';
   if (unit === 'plants' && n === 1) return 'plant';
   if (unit === 'resources' && n === 1) return 'resource';
   return unit;
+}
+
+export function missingProduction({unit, count}: NonNullable<CardFacts['targets']>) {
+  return 'No player can lose ' + count + (count === 1 ? ' step' : ' steps') + ' of ' + resource(unit, 1) + ' production.';
+}
+
+// Match one clause of the printed requirement. Preserve any clauses without a live reading.
+export function printedRequirement({kind, target, max}: Condition) {
+  if (kind.endsWith(' tag')) return target + ' ' + kind + (target === 1 ? '' : 's');
+  if (kind.endsWith(' production')) return target + ' ' + kind;
+  const suffix = kind === 'temperature' ? '°C' : kind === 'oxygen' ? '%' : '';
+  return (max ? 'Max ' : 'Min ') + target + suffix + ' ' + kind + (kind === 'cities' ? ' in play' : '');
 }
 
 function progress(req: Condition, played: boolean): Note {
@@ -21,7 +36,9 @@ function progress(req: Condition, played: boolean): Note {
   const text = (played ? 'Now · ' : '') + count + (waived && !played ? ' · Waived' : '');
   const detail = waived && !played ? count + ' · Waived by Ecology Experts'
     : text + (wild ? ' · Includes ' + wild + ' wild' : '') + (played ? '' : satisfied ? ' · Met' : ' · Not met');
-  return {text, detail, tone: played ? 'neutral' : satisfied ? 'positive' : 'warning'};
+  const speech = suffix ? kind + ' ' + detail : max ? detail : detail.replace(' / ', ' · Min ');
+  return {text, detail, speech, condition: printedRequirement(req), track: suffix ? kind : undefined,
+    tone: played || waived ? 'neutral' : satisfied ? 'positive' : 'warning'};
 }
 
 function effect(result: CardResult, card: Card): Note {
@@ -42,23 +59,29 @@ function effect(result: CardResult, card: Card): Note {
 // compact columns, picker rows, modal details and spoken descriptions.
 export function cardNotes(card: Card): Note[] {
   const facts = card.facts;
-  const requirements = facts?.requirements ?? card.playCheck?.requirements ?? [];
-  const notes = requirements.map(req => progress(req, !!facts?.owner));
+  const requirements: Condition[] = facts?.requirements ?? card.playCheck?.requirements ?? [];
+  const notes = requirements.filter(req => req.kind && typeof req.max === 'boolean' && Number.isSafeInteger(req.current) && Number.isSafeInteger(req.target) &&
+    (facts?.owner || req.waived || typeof req.satisfied === 'boolean'))
+    .map(req => progress(req, !!facts?.owner));
   for (const loss of facts?.losses ?? []) {
+    if (!loss.unit || typeof loss.met !== 'boolean' || !Number.isSafeInteger(loss.current) || !Number.isSafeInteger(loss.count)) continue;
     const name = resource(loss.unit, loss.count) + (loss.stock ? '' : ' prod.');
     const text = loss.met && !loss.stock
       ? name + ' · ' + loss.current + ' → ' + (loss.current - loss.count)
       : 'Lose ' + loss.count + ' ' + name + ' · Have ' + loss.current;
     const detail = loss.met && loss.stock && loss.current < loss.count
       ? text + ' · Covered by an effect' : text;
-    notes.push({text, detail, tone: loss.met ? 'neutral' : 'warning'});
+    notes.push({text, detail, loss, tone: loss.met ? 'neutral' : 'warning'});
   }
   const target = facts?.targets;
-  if (target) {
+  if (target?.unit && Number.isSafeInteger(target.count) && Number.isSafeInteger(target.eligible)) {
     const label = target.count + ' ' + resource(target.unit, target.count) + ' prod.';
     const text = target.gainFirst ? 'Only you · Energy prod. 0 → 1 → 0' : !target.eligible ? 'No player can lose ' + label : target.onlySelf ? 'Only you can lose ' + label
       : target.eligible + (target.eligible === 1 ? ' player can lose ' : ' players can lose ') + label;
-    notes.push({text, detail: text, tone: !target.eligible || target.onlySelf ? 'warning' : 'neutral'});
+    const missing = target.eligible === 0 && !target.gainFirst && !target.onlySelf && target.count > 0;
+    const detail = missing ? missingProduction(target) : text;
+    notes.push({text, detail, track: missing ? target.unit : undefined, production: missing,
+      tone: !target.eligible || target.onlySelf ? 'warning' : 'neutral'});
   }
   if (facts?.lowest) {
     const text = 'Lowest prod. · ' + (facts.lowest.length === 6 ? 'All tied' : facts.lowest.map(k => resource(k, 2)).join(', '));
@@ -75,6 +98,6 @@ export function cardNotes(card: Card): Note[] {
     const text = facts.dependsOn === 'placement' ? 'VP depend on placement' : 'Production depends on the card you copy';
     notes.push({text, detail: text, tone: 'neutral'});
   }
-  if (facts?.result) notes.push(effect(facts.result, card));
+  if (facts?.result?.unit && Number.isSafeInteger(facts.result.amount)) notes.push(effect(facts.result, card));
   return notes;
 }

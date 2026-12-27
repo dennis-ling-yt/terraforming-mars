@@ -41,8 +41,8 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof Play>
 
 for (const [count, speech, detail] of [
   [0, 'Warning. No events have been played. You gain zero megacredits.', zero],
-  [1, one, one],
-  [3, three, three],
+  [1, one, '1 event played Gain 1 M€ now'],
+  [3, three, '3 events played Gain 3 M€ now'],
 ] as const) {
   test('hand, picker and payment use the same gross payout for ' + count + ' events', async t => {
     const {view} = offer(count);
@@ -60,7 +60,7 @@ for (const [count, speech, detail] of [
     const header = () => get('aside [data-role="header"]');
     assert.ok(spoken(header()).includes(speech));
     assert.ok(text(get('aside')).includes(detail));
-    assert.match(text(get('aside')), /Teractor.*3 less/);
+    assert.equal(text(id('reader.prices')), 'Printed 8Teractor −3');
     await tap(get('[aria-label="Close details"]'));
     await tap('tab.0');
     await tap('option.0');
@@ -90,18 +90,20 @@ for (const stale of [{delayed: true}, {confirmMove() {}}]) {
     await tap('tab.2');
     await tap('details.' + media);
     const reader = get('aside');
-    assert.ok(text(reader).includes(three));
+    assert.match(text(reader), /3 events played Gain 3 M€ now/);
+    assert.ok(spoken(get('aside [data-role="header"]')).includes(three));
     await render(play(view, stale));
     assert.ok(get('aside') === reader);
-    assert.doesNotMatch(reader.outerHTML + spoken(id('details.' + media)), /Playable|gain 3|Gain 3|events have|If played now/);
+    assert.doesNotMatch(reader.outerHTML + spoken(id('details.' + media)), /Playable|gain 3|Gain 3|events have|3 events played|If played now/);
     const next = offer(1);
     await render(play(next.view));
     assert.ok(get('aside') === reader);
-    assert.ok(text(reader).includes(one));
+    assert.match(text(reader), /1 event played Gain 1 M€ now/);
+    assert.ok(spoken(get('aside [data-role="header"]')).includes(one));
     assert.ok(spoken(id('details.' + media)).includes(one));
     delete next.held.playCheck;
     await render(play(structuredClone(next.view)));
-    assert.doesNotMatch(reader.outerHTML, /Playable|You gain|event has|If played now/);
+    assert.doesNotMatch(reader.outerHTML, /Playable|You gain|event has|1 event played|Gain 1 M€ now|If played now/);
     await render(play({...next.view, cardsInHand: []}));
     assert.ok(!get('aside'));
   });
@@ -120,11 +122,12 @@ test('payment survives fresh evidence, loses stale advice, and closes on changed
   const next = offer(3);
   await render(play(next.view));
   assert.ok(get('aside') === reader);
-  assert.ok(text(reader).includes(three));
+  assert.match(text(reader), /3 events played Gain 3 M€ now/);
+  assert.ok(spoken(get('aside [data-role="header"]')).includes(three));
   assert.match(text(), /Pay 5 M€/);
   await render(play(next.view, {confirmMove() {}}));
   assert.match(text(), /Move unconfirmed/);
-  assert.doesNotMatch(text(), /You gain/);
+  assert.doesNotMatch(text(), /You gain|3 events played|Gain 3/);
   await render(play(next.view));
   assert.match(text(), /Pay 5 M€/);
   await tap('payment.details');
@@ -214,7 +217,7 @@ test('only the reader itemizes the printed cost, reduction and refund', async t 
   const {get, tap, text} = await draw(t, h(CardRow, {card}));
   assert.doesNotMatch(text(), /less|after payment/);
   await tap('details.AI Central');
-  assert.match(text(get('aside')), /21 M€.*Earth Catapult.*2 less.*Research Outpost.*1 less.*18 M€.*CrediCor.*4 M€ after payment/);
+  assert.match(text(get('aside')), /Printed 21Earth Catapult −2Research Outpost −1.*Play price18 M€.*CrediCor after payment\+4 M€/);
 });
 
 test('a read-only printed event has its event tag, full rules and no payment claim', async t => {
@@ -487,4 +490,19 @@ test('the reader separates missing tag counts from available and needed credits'
   await tap('details.Beam From A Thorium Asteroid');
   assert.match(id('reader.needed').textContent!, /1 tag/);
   assert.match(id('reader.funds').lastElementChild!.textContent!, /still needed 26 M€/);
+});
+
+test('wrapped Still needed reasons share their leading edge', async t => {
+  const {view} = offer(0, {name: 'Fish', calculatedCost: 9, savings: [],
+    facts: {targets: {unit: 'plants', count: 1, eligible: 0, onlySelf: false}},
+    playCheck: {playable: false, requirements: [
+      {kind: 'temperature', current: -30, max: false, target: 2, satisfied: false},
+    ]}});
+  const {tap, id} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('details.Fish');
+  const reasons = id('reader.needed').lastElementChild!;
+  assert.equal(reasons.children.length, 2);
+  assert.equal(native(reasons).style.justifyContent, 'flex-start');
+  assert.equal(native(reasons).style.flexWrap, 'wrap');
 });

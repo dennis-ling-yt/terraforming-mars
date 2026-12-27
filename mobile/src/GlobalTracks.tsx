@@ -83,7 +83,7 @@ function Completion() {
   const [Blur] = React.useState(() => {
     if (Platform.OS !== 'ios') return;
     const expo = require('expo') as typeof import('expo');
-    if (!expo.requireOptionalNativeModule('ExpoBlur')) return;
+    if (!expo.requireOptionalNativeModule?.('ExpoBlur')) return;
     return (require('expo-blur') as typeof import('expo-blur')).BlurView;
   });
   const visible = useTransparency(!!Blur);

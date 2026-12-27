@@ -147,7 +147,9 @@ export function splitColumns<T>(items: ReadonlyArray<T>, height: (item: T) => nu
   return cuts.slice(1).map((stop, i) => items.slice(cuts[i], stop));
 }
 
-export function byType<T extends BoardCard>(cards: ReadonlyArray<T>, types = ['active', 'automated', 'event']) {
+export const openingTypes = ['corporation', 'prelude'];
+
+export function byType<T extends BoardCard>(cards: ReadonlyArray<T>, types = [...openingTypes, 'active', 'automated', 'event']) {
   return [...types.flatMap(type => cards.filter(item => item.info.type === type)),
     ...cards.filter(item => !types.includes(item.info.type))];
 }
@@ -182,10 +184,8 @@ export function projectCheck(view: PlayerView, name: string): PlayCheck | undefi
 }
 
 export function actionStatus(view: PlayerView, name: string): ActionStatus | undefined {
-  const offered = turnOptions(view)?.some(o => o.selectBlueCardAction && o.cards?.some(c => c.name === name && !c.isDisabled));
-  if (offered) return 'Action ready';
   if (view.thisPlayer.actionsThisGeneration?.includes(name)) return 'Used this generation';
-  return undefined;
+  if (cardOption(view, 'played', name) >= 0) return 'Action ready';
 }
 
 export type CardSection = 'hand' | 'played';
@@ -200,19 +200,22 @@ export function orderCards<T extends {card: Card; ready: boolean; cost?: number}
   });
 }
 
+function cardOption(view: PlayerView, section: CardSection, name: string) {
+  return turnOptions(view)?.findIndex(option =>
+    (section === 'hand' ? isProjectPicker(option)
+      : option.type === 'card' && option.selectBlueCardAction) &&
+    (option.max ?? 1) === 1 && (option.min ?? 1) <= 1 &&
+    option.cards?.some(card => card.name === name && !card.isDisabled)) ?? -1;
+}
+
 // Use the original option index, regardless of the order displayed in either tab.
 // A shortcut only prepares a draft. Turn retains payment and final confirmation.
 export function cardShortcut(view: PlayerView, section: CardSection, name: string, draft: Draft) {
-  const options = turnOptions(view);
-  if (!options) return;
-  const project = section === 'hand';
-  if (!(project ? view.cardsInHand : view.thisPlayer.tableau).some(card => card.name === name)) return;
-  const index = options.findIndex(option =>
-    (project ? isProjectPicker(option)
-      : option.type === 'card' && option.selectBlueCardAction) &&
-    (option.max ?? 1) === 1 && (option.min ?? 1) <= 1 &&
-    option.cards?.some(card => card.name === name && !card.isDisabled));
+  const index = cardOption(view, section, name);
   if (index < 0) return;
+  const project = section === 'hand';
+  if (!project && view.thisPlayer.actionsThisGeneration?.includes(name)) return;
+  if (!(project ? view.cardsInHand : view.thisPlayer.tableau).some(card => card.name === name && !card.isDisabled)) return;
   if (draft.index !== undefined && (draft.index !== index || draft.children?.[index]?.cards?.length)) {
     return {label: 'Resume turn', draft};
   }

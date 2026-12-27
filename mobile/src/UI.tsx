@@ -1,10 +1,11 @@
 import React from 'react';
-import {Image, View, Text, Pressable, StyleSheet, TextInput, TextInputProps, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
-import {Glass} from './Glass';
+import {Glass, GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
+import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
   const {width, fontScale} = useWindowDimensions();
@@ -20,16 +21,12 @@ export const styles = StyleSheet.create({
   muted: {fontSize: size.small, lineHeight: 21, color: c.muted},
   label: type.label,
   icon: {
-    minHeight: layout.tap,
-    minWidth: layout.tap,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: layout.radius,
-    backgroundColor: c.panel,
   },
   button: {
     minHeight: 51,
-    borderRadius: 22,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -37,12 +34,17 @@ export const styles = StyleSheet.create({
     gap: 9,
   },
   row: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: layout.radius},
   field: {
-    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
-    backgroundColor: c.panel,
+    borderColor: c.controlEdge,
+    paddingRight: 4,
+  },
+  input: {
+    flex: 1,
+    minHeight: 50,
     paddingHorizontal: 15,
     color: c.white,
     fontSize: size.head,
@@ -56,12 +58,11 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   hero: {minHeight: 122, justifyContent: 'flex-end'},
-  error: {
+  notice: {
     marginBottom: 8,
     padding: 13,
     marginHorizontal: 16,
     borderRadius: layout.radius,
-    backgroundColor: c.error,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -80,7 +81,7 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   return (
     <View style={s.hero}>
       <View style={[s.row, {paddingVertical: 12}]}>
-        {title === 'Terraformars' && <Ionicons name="planet" size={39} color={c.hot}/>}
+        {title === 'Terraformars' && <View aria-hidden><Ionicons name="planet" size={39} color={c.hot} /></View>}
         <View style={{flex:1}}>
           <Text style={[s.label, {color: c.gold}]}>{tag}</Text>
           <Text style={[s.title, {marginTop: 1}]}>{title}</Text>
@@ -97,6 +98,7 @@ export function Button({
   icon,
   onPress,
   soft = false,
+  busy = false,
   disabled = false,
 }: {
   label: string;
@@ -106,75 +108,79 @@ export function Button({
   icon?: Icon;
   onPress: (event: GestureResponderEvent) => void;
   soft?: boolean;
+  busy?: boolean;
   disabled?: boolean;
 }) {
   const color = disabled ? c.muted : c.white;
   return (
-    <Pressable
+    <GlassControl
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityValue={feedback ? {text: feedback} : undefined}
-      accessibilityState={{disabled}}
-      disabled={disabled}
+      accessibilityState={busy ? {busy} : undefined}
+      disabled={disabled || busy}
       onPress={onPress}
       testID={testID}
-      style={({pressed}) => [
-        s.button,
-        {backgroundColor: disabled ? c.raised : soft ? c.line : c.primary, opacity: pressed ? 0.7 : 1},
-      ]}
+      style={s.button}
+      surface={soft ? c.line : c.primary}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
-      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback ? 0 : 1}}>
+      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}}>
         {label}
       </Text>
+      {busy && <ActivityIndicator style={StyleSheet.absoluteFill} color={c.white} />}
       {!!feedback && (
         <View style={[StyleSheet.absoluteFill, s.row, {justifyContent: 'center'}]}>
           <Ionicons name="checkmark" size={20} color={color} />
           <Text accessibilityLiveRegion="polite" style={[type.strong, {color, flexShrink: 1}]}>{feedback}</Text>
         </View>
       )}
-    </Pressable>
+    </GlassControl>
   );
 }
 export function Tool({
+  testID,
   label,
   icon,
   onPress,
   disabled,
 }: {
+  testID?: string;
   label: string;
   icon: Icon;
   onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <GlassControl
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={testID}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => ({opacity: disabled ? 0.4 : pressed ? 0.6 : 1})}
+      style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}
     >
-      <Glass style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
-        <Ionicons size={21} name={icon} color={c.white} />
-      </Glass>
-    </Pressable>
+      <Ionicons size={21} name={icon} color={disabled ? c.muted : c.white} />
+    </GlassControl>
   );
 }
-export function Field({label, ...props}: TextInputProps & {label: string}) {
+export function Field({label, trailing, ...props}: React.ComponentProps<typeof TextInput> & {label: string; trailing?: React.ReactNode}) {
   return (
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
-      <TextInput
-        testID={`field.${label}`}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholderTextColor={c.muted}
-        accessibilityLabel={label}
-        selectionColor={c.hot}
-        style={s.field}
-        {...props}
-      />
+      <Glass style={s.field}>
+        <TextInput
+          testID={`field.${label}`}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholderTextColor={c.muted}
+          accessibilityLabel={label}
+          selectionColor={c.hot}
+          style={s.input}
+          {...props}
+        />
+        {trailing}
+      </Glass>
     </View>
   );
 }
@@ -199,6 +205,7 @@ export function Toggle({
       </View>
       <Switch
         accessibilityLabel={title}
+        accessibilityState={{disabled}}
         value={value}
         disabled={disabled}
         trackColor={{true: c.switchOn, false: c.switchOff}}
@@ -208,12 +215,18 @@ export function Toggle({
   );
 }
 
-export function Revision({label, full = false}: {label: string; full?: boolean}) {
+export function Revision({label, style, children, onPress, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
   return (
-    <View style={[s.row, {borderRadius: layout.radius, backgroundColor: c.revisionSurface, paddingVertical: 7,
-      minHeight: full ? layout.tap : 32, gap: 5, paddingHorizontal: 10, justifyContent: 'center', flexShrink: 1}]}>
-      <Ionicons name="arrow-undo-outline" size={17} color={c.revision} />
-      <Text style={{fontSize: size.small, fontWeight: '600', color: c.revision, flexShrink: 1}}>{label}</Text>
-    </View>
+    <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
+      onPress={event => {
+        pressGuard.record(pressTime(event), event.nativeEvent, 'action');
+        onPress?.(event);
+      }}
+      style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,
+        justifyContent: 'center', flexShrink: 1}, style]}>
+      {children}
+      <Ionicons accessible={false} name="arrow-undo-outline" size={17} color={props.disabled ? c.muted : c.revision} />
+      <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
+    </GlassControl>
   );
 }

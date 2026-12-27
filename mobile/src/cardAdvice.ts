@@ -1,4 +1,4 @@
-import {cardNotes} from './cardFacts.ts';
+import {cardNotes, missingProduction, printedRequirement} from './cardFacts.ts';
 import {isProjectPicker, projectOffer, turnOptions} from './cardGuide.ts';
 import {resources, tags} from './design.ts';
 import type {Card, CardFacts, CardResult, Game, PlayCheck, PlayerView, Units} from './game.ts';
@@ -8,7 +8,7 @@ type Unit = keyof Units;
 type Target = NonNullable<CardFacts['targets']>;
 type Increase = NonNullable<Card['increases']>[number];
 type Condition = NonNullable<CardFacts['requirements']>[number];
-export type CardHint = {text: string; icons: string[]; production?: boolean; detail: string; speech?: string;
+export type CardHint = {text: string; icons: string[]; condition?: string; production?: boolean; detail: string; speech?: string;
   missing?: string; funds?: [string, string]};
 type Consequence = CardHint & {kind: 'warning' | 'gain' | 'neutral'; payout?: [string, string]};
 export type CardAdvice = {
@@ -47,6 +47,10 @@ function validTarget(name: string, target: Target) {
   return unit !== undefined && target.unit === unit && target.count === (loss?.[1] ?? 1) &&
     (target.gainFirst === undefined || target.gainFirst === false || (unit === 'energy' && target.gainFirst === true)) &&
     Object.keys(target).every(k => ['unit', 'count', 'eligible', 'onlySelf', 'gainFirst'].includes(k));
+}
+
+function prospectiveTarget(name: string, target: Target) {
+  return target.onlySelf === false && !target.gainFirst && target.eligible >= 0 && validTarget(name, target);
 }
 
 function ownLoss(hand: Card, choice: Card): Consequence | undefined {
@@ -129,7 +133,9 @@ function gain(hand: Card, choice: Card): Consequence | undefined {
     detail: 'No events played. This card pays 0 M€.', speech: 'No events have been played. You gain zero megacredits.'};
   const events = amount === 1 ? 'One event has been played.' : amount + ' events have been played.';
   const gain = 'You gain ' + amount + (amount === 1 ? ' megacredit.' : ' megacredits.');
-  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: events + ' ' + gain, payout: [events, gain]};
+  return {kind: 'gain', text: 'Gain ' + amount, icons, detail: events + ' ' + gain, payout: [
+    amount + (amount === 1 ? ' event' : ' events') + ' played', 'Gain ' + amount + ' M€ now',
+  ]};
 }
 
 // Older offers can still carry a matching full-track safeguard without a count.
@@ -215,14 +221,14 @@ function requirement(req: Condition): CardHint | undefined {
   }
 }
 
-function deficiencies(facts?: CardFacts, check?: PlayCheck) {
+export function deficiencies({facts, name}: Card, check?: PlayCheck) {
   const result: CardHint[] = [];
   for (const req of facts?.requirements ?? check?.requirements ?? []) {
     const verified = check?.requirements.find(r => r.kind === req.kind);
     if (verified && (verified.satisfied !== req.satisfied || verified.current !== req.current ||
         verified.target !== req.target || verified.max !== req.max)) continue;
     const hint = requirement(req);
-    if (hint) result.push(hint);
+    if (hint) result.push({...hint, condition: printedRequirement(req)});
   }
   if (check?.combinedTagsMissing && !facts?.requirements?.some(r => r.kind === 'tag types')) {
     result.push({text: 'Tags', icons: [], detail: 'The required tags must all be present together.'});
@@ -234,22 +240,20 @@ function deficiencies(facts?: CardFacts, check?: PlayCheck) {
         !Number.isSafeInteger(count) || count <= 0 || current < floor || current - count >= floor) continue;
     result.push(resourceHint(unit, current, count, !loss.stock));
   }
+  const target = facts?.targets;
+  if (target?.eligible === 0 && prospectiveTarget(name, target)) {
+    result.push({text: 'No target', icons: [], detail: missingProduction(target)});
+  }
   return result;
 }
 
 // Opening choices can show current requirements without claiming a card can be played.
 export function openingConditions(card: Card) {
-  return card.facts?.opening ? deficiencies(card.facts) : [];
+  return card.facts?.opening ? deficiencies(card) : [];
 }
 
 function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check: PlayCheck) {
-  const result = deficiencies(hand.facts, check);
-  const target = hand.facts?.targets;
-  if (target?.eligible === 0 && target.onlySelf === false && !target.gainFirst && validTarget(hand.name, target)) {
-    const unit = target.unit === 'plants' ? 'plant' : target.unit;
-    result.push({text: 'No target', icons: [],
-      detail: 'No player can lose ' + target.count + (target.count === 1 ? ' step' : ' steps') + ' of ' + unit + ' production.'});
-  }
+  const result = deficiencies(hand, check);
   if (check.reserveMissing) {
     const before = result.length;
     for (const unit of Object.keys(resources) as Unit[]) {
@@ -338,7 +342,8 @@ export function visibleCardNotes(card: Card, advice?: CardAdvice) {
   const {name, facts} = card;
   if (facts?.result?.when === 'played') return cardNotes(card);
   const blocked = advice?.playable === false;
-  const hideTarget = facts?.targets?.onlySelf || (blocked && facts?.targets?.eligible === 0);
+  const target = facts?.targets;
+  const hideTarget = target && (!prospectiveTarget(name, target) || (blocked && target.eligible === 0));
   const hideGain = name === 'Media Archives' || (name === 'Greenhouses' && !payout(name, facts?.result));
   if (!blocked && !hideTarget && !hideGain) return cardNotes(card);
   const requirements: Condition[] = facts?.requirements ?? card.playCheck?.requirements ?? [];

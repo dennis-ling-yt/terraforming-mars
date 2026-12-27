@@ -1,27 +1,110 @@
 import React, {useId, useLayoutEffect, useRef, useState} from 'react';
-import {View, type ScrollView} from 'react-native';
-import {placements, type cardGrid} from './presentation';
+import {useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
+import {cardGrid, gridSize, placements} from './presentation';
+import {CardArt} from './GameIcon';
 
+export const GridPending = React.createContext<((pending: boolean) => void) | undefined>(undefined);
 export type GridAnchor = {offset: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
-export type GridScroll = {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor; clearance?: number; noticeHeight?: number};
+export type GridScroll = {
+  ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor;
+  clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
+};
+
+export function useCardGrid(visible: number, pairedPayment = false) {
+  const {width, fontScale} = useWindowDimensions();
+  const [available, setAvailable] = useState<number>();
+  const grid = cardGrid(width, fontScale, visible, available);
+  const paymentGroup = pairedPayment ? gridSize(width, fontScale, true, available).count : grid.count;
+  function onLayout({nativeEvent}: LayoutChangeEvent) {
+    if (nativeEvent.layout.width > 0) setAvailable(nativeEvent.layout.width);
+  }
+  return {...grid, fontScale, paymentGroup, onLayout};
+}
 
 type Props = {
-  grid: ReturnType<typeof cardGrid>;
+  grid: ReturnType<typeof useCardGrid>;
   children: React.ReactElement[];
   downColumns?: boolean;
   scroll?: GridScroll;
 };
 
+type Measurements = {key: string; sizes: number[]; initial?: number[]; loading?: boolean; expired?: boolean};
+
 export function Mosaic({grid, children, downColumns, scroll}: Props) {
-  const [heights, setHeights] = useState<Record<string, number>>({});
   const list = useRef<React.ComponentRef<typeof View>>(null);
   const restored = useRef(false);
   const prefix = useId();
   const order = children.map(child => prefix + child.key);
   const {count, width, gap} = grid;
-  const keys = children.map(child => width + ':' + child.key);
-  const sizes = keys.map(key => heights[key]);
-  const position = sizes.every(Boolean) ? placements(sizes, count, width, gap, downColumns) : undefined;
+  const key = JSON.stringify([width, grid.fontScale, count, downColumns, order]);
+  const [layout, setLayout] = useState<Measurements>({key: '', sizes: []});
+  const [pending] = useState(() => new Set<string>());
+  const multipleRows = children.length > count;
+  const track = React.useCallback<NonNullable<React.ContextType<typeof CardArt>>>((id, event) => {
+    if (event === 'mount') {
+      pending.add(id);
+    } else if (event === 'start') {
+      setLayout(previous => previous.loading || previous.initial ? previous : {...previous, loading: true});
+    } else if (pending.delete(id) && !pending.size) {
+      setLayout(previous => previous.loading ? {...previous, loading: false} : previous);
+    }
+  }, [pending]);
+  const {sizes, initial} = layout;
+  const position = layout.key === key && initial ? placements(sizes, count, width, gap, downColumns, initial) : undefined;
+
+  function readHeights() {
+    const cells = list.current?.children;
+    return children.map((_, i) => Math.ceil(cells?.[i]?.getBoundingClientRect?.().height ?? 0));
+  }
+
+  // Retained cells with unchanged bounds need not send another layout event after sorting.
+  useLayoutEffect(() => {
+    const sizes = readHeights();
+
+    // A single row already has its final positions. Only an actual image load can delay it.
+    setLayout({key, sizes, initial: sizes.every(Boolean) ? sizes : undefined, loading: multipleRows && pending.size > 0});
+  }, [key, pending, multipleRows]);
+
+  function measure(i: number, height: number) {
+    if (!(height > 0)) return;
+    const value = Math.ceil(height);
+    setLayout(previous => {
+      if (previous.key !== key || previous.sizes[i] === value) return previous;
+      const sizes = previous.sizes.slice();
+      sizes[i] = value;
+      return {...previous, sizes, initial: previous.initial ?? (sizes.every(Boolean) ? sizes : undefined)};
+    });
+  }
+
+  const waiting = children.length > 1 && (layout.key !== key ||
+    (!layout.expired && (layout.loading || (!position && multipleRows))));
+
+  const report = React.useContext(GridPending);
+  function onLayout(event: LayoutChangeEvent) {
+    const available = event.nativeEvent.layout.width;
+    if (report && children.length > 1 && available > 0) {
+      // Two size events can cancel each other before the next layout effect.
+      const next = cardGrid(available, grid.fontScale, children.length, available);
+      report(waiting || next.width !== width || next.count !== count);
+    }
+    grid.onLayout(event);
+  }
+  useLayoutEffect(() => {
+    if (!waiting || !report) return;
+    report(true);
+    return () => report(false);
+  }, [waiting, report]);
+
+  // A lost native callback must never leave the cards inaccessible.
+  React.useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => {
+      readHeights().forEach((height, i) => measure(i, height));
+      pending.clear();
+      setLayout(previous => previous.key === key ? {...previous, expired: true} : previous);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [waiting, key, pending]);
 
   // The scroll view only sees the whole mosaic. Keep the same card at its top edge after reflow.
   useLayoutEffect(() => {
@@ -50,23 +133,17 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
   });
 
   return (
-    <View ref={list} collapsable={false} experimental_accessibilityOrder={order}
-      style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start'}}>
-      {children.map((child, i) => (
-        <View
-          key={child.key}
-          nativeID={order[i]}
-          style={[{width}, position && {position: 'absolute', ...position.positions[i]}]}
-          onLayout={e => {
-            const height = Math.ceil(e.nativeEvent.layout.height);
-            if (height) setHeights(previous =>
-              previous[keys[i]] === height ? previous : {...previous, [keys[i]]: height}
-            );
-          }}
-        >
-          {child}
-        </View>
-      ))}
-    </View>
+    <CardArt value={track}>
+      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={onLayout}
+        pointerEvents={waiting ? 'none' : 'auto'} aria-hidden={waiting}
+        style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', opacity: waiting ? 0 : 1}}>
+        {children.map((child, i) => (
+          <View key={child.key} nativeID={order[i]} onLayout={e => measure(i, e.nativeEvent.layout.height)}
+            style={[{width}, position && {position: 'absolute', ...position.positions[i]}]}>
+            {child}
+          </View>
+        ))}
+      </View>
+    </CardArt>
   );
 }

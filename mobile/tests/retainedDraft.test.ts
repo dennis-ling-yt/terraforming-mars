@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import {act, createElement as h} from 'react';
+import {test} from 'node:test';
+import {draw, measure, native, screen} from './draw.ts';
+import type {PlayerView} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const player = {name: 'Sol', color: 'red', tags: {}, tableau: [], cardCost: 3};
+const view = {
+  thisPlayer: player, players: [player], color: player.color, requestId: 'pick',
+  game: {generation: 2, phase: 'drafting', passedPlayers: [], spaces: [], gameOptions: {}, temperature: -14, oxygenLevel: 4, oceans: 6},
+  cardsInHand: [], preludeCardsInHand: [], draftedCards: [], dealtProjectCards: [],
+  waitingFor: {type: 'card', title: 'Keep two', buttonLabel: 'Select', min: 1, max: 2,
+    cards: ['Birds', 'Fish', 'Mine', 'Windmills'].map(name => ({name}))},
+} as unknown as PlayerView;
+const recap = {sinceMove: true, entries: [{text: 'First pack only', private: false, timestamp: 1}]};
+
+function page(changes: Partial<PlayerView>, cards?: string[]) {
+  return h(PlaySession, {
+    view: {...view, ...changes}, service: 'local', table: 'one', account: 'sol', title: 'Game', busy: false,
+    initial: cards ? {step: 0, draft: {cards}} : undefined,
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
+    onPreviewFailure: () => assert.fail(), onPreview: () => assert.fail(), onSubmit: () => assert.fail(),
+  });
+}
+
+test('a recap stays fixed only for the current decision', async t => {
+  const {id, render} = await draw(t, page({recap}));
+  assert.ok(id('recap.toggle'));
+  await render(page({}));
+  assert.ok(id('recap.toggle'));
+  await render(page({requestId: 'next'}));
+  assert.ok(!id('recap.toggle'));
+  await render(page({requestId: 'following', recap}));
+  assert.ok(id('recap.toggle'));
+});
+
+test('a scrolled previous round returns to the heading only on a different pack', async t => {
+  const {id, render} = await draw(t, page({}));
+  const list = id('turn.scroll');
+  const offsets: number[] = [];
+  Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 180}}}));
+  await render(page({}));
+  assert.deepEqual(offsets, []);
+  await render(page({requestId: 'next'}));
+  assert.deepEqual(offsets, [0]);
+});
+
+for (const restore of [true, false]) {
+  test(restore ? 'a restored lower pick clears the dock below a long recap' : 'the second draft pick reveals its own inspection button', async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+    const {id, tap} = await draw(t, page({recap}, restore ? ['Mine'] : undefined));
+    const list = id('turn.scroll');
+    const offsets: number[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    let top = restore ? 422 : 90;
+    const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200);
+    t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+    await act(() => measure(list, 375, 401));
+    if (!restore) {
+      await tap('select.Birds');
+      assert.deepEqual(offsets, []);
+      top = 305;
+      await tap('select.Mine');
+    }
+    assert.deepEqual(offsets, [top + 200 + 8 - 401]);
+  });
+}
+
+test('a restored two-card pick reveals the most recent pick even when it comes first on screen', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const {id} = await draw(t, page({waitingFor: {...view.waitingFor!, min: 2}}, ['Mine', 'Birds']));
+  const list = id('turn.scroll');
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  for (const [name, top] of [['Birds', 205], ['Mine', 420]] as const) {
+    const marker = id('select.' + name).parentElement!.previousElementSibling;
+    if (marker) Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200)});
+  }
+  await act(() => measure(list, 375, 401));
+  assert.deepEqual(offsets, [12]);
+});
+
+test('a failed motion preference read reveals the pick without animating', async t => {
+  const {AccessibilityInfo} = await import('react-native');
+  Object.assign(AccessibilityInfo, {isReduceMotionEnabled() {throw Error('Unavailable');}});
+  t.after(() => { Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled'); });
+  const {id} = await draw(t, page({}, ['Mine']));
+  const list = id('turn.scroll');
+  const moves: unknown[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: (move: unknown) => moves.push(move)});
+  const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, 250, 167, 200);
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+  await act(() => measure(list, 375, 401));
+  assert.deepEqual(moves, [{y: 57, animated: false}]);
+});

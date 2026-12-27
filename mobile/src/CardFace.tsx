@@ -1,12 +1,12 @@
 import React from 'react';
-import {Image, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {boardArt} from './boardArt';
 import {faceScale, fitName, headerSize, printedTags, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
 import {c, display, faceLayout as face, kinds, layout, plate, size, smallCard, type CardSize} from './design';
 import type {Card} from './game';
-import {BoardIcon} from './GameIcon';
+import {BoardIcon, BoardImage} from './GameIcon';
 
 export function Coin({amount, width, reduced}: {reduced?: boolean; amount: number | string; width: number}) {
   const digits = String(amount).length;
@@ -27,7 +27,7 @@ export function ProductionPlate({style, children}: {style: StyleProp<ViewStyle>;
     <View style={style}>
       {/* This layer covers the padding too. On iOS a percentage size on the image alone would not. */}
       <View style={StyleSheet.absoluteFill}>
-        <Image accessible={false} source={boardArt['production box']} resizeMode="cover" style={{width: '100%', height: '100%'}} />
+        <BoardImage accessible={false} source={boardArt['production box']} resizeMode="cover" style={{width: '100%', height: '100%'}} />
       </View>
       {children}
     </View>
@@ -58,7 +58,7 @@ function SymbolMark({value, width, inBox}: {value: string; width: number; inBox?
   if (!Object.hasOwn(boardArt, value)) {
     return <Text allowFontScaling={false} style={[display, {color, fontSize: size.small}]}>{value}</Text>;
   }
-  return <Image accessible={false} source={boardArt[value]} resizeMode="contain"
+  return <BoardImage accessible={false} source={boardArt[value]} resizeMode="contain"
     style={{width: width * (value === '->' ? 0.9 : 0.45), height: width * (value === ':' ? 0.5 : 1),
       tintColor: value === '->' ? undefined : color}} />;
 }
@@ -67,8 +67,8 @@ function ProductionBox({box, width}: {box: Production; width: number}) {
   return (
     <View style={s.pieces}>
       <ProductionPlate style={s.production}>
-        {box.m.map((row, i) => <Pieces key={'loss' + i} icons={i ? row : [{s: '-'}, ...row]} width={width} inBox />)}
-        {box.p.map((row, i) => <Pieces key={i} icons={i || !box.m.length ? row : [{s: '+'}, ...row]} width={width} inBox />)}
+        {box.m.map((row, i) => <Pieces key={'loss' + i} icons={row} sign={i ? undefined : '-'} width={width} inBox />)}
+        {box.p.map((row, i) => <Pieces key={i} icons={row} sign={i || !box.m.length ? undefined : '+'} width={width} inBox />)}
       </ProductionPlate>
       {box.star && <SymbolMark value="*" width={width} />}
     </View>
@@ -103,12 +103,18 @@ function Piece({icon, width, inBox}: {icon: Icon; width: number; inBox?: boolean
   return icon.any && inBox ? <View style={s.contrast}>{copies}</View> : copies;
 }
 
-function Pieces({icons, width, inBox, style}: {
-  icons: Array<Icon>; width: number; inBox?: boolean; style?: StyleProp<ViewStyle>;
+function Pieces({icons, width, inBox, sign, style}: {
+  icons: Array<Icon>; width: number; inBox?: boolean; sign?: string; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[s.pieces, style]}>
-      {icons.map((icon, i) => <Piece key={i} icon={icon} width={width} inBox={inBox} />)}
+    <View style={[s.pieces, inBox && s.output, style]}>
+      {icons.map((icon, i) => {
+        const piece = <Piece key={i} icon={icon} width={width} inBox={inBox} />;
+        return sign && i === 0 ? <View key={i} style={s.pieces}>
+          <SymbolMark value={sign} width={width} inBox />
+          {piece}
+        </View> : piece;
+      })}
     </View>
   );
 }
@@ -143,8 +149,10 @@ function Header({info, cost, measurements, inset, reduced}: {reduced?:boolean; i
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
   const tags = printedTags(info);
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
+  const paddingVertical = inset + face.rowGap / 2;
   return (
-    <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset, paddingVertical: inset + face.rowGap / 2}]}>
+    <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset, paddingVertical,
+      minHeight: coin + 2 * paddingVertical}]}>
       {label ? <Text allowFontScaling={false} style={s.kind}>{label}</Text>
         : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
       {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText} />}
@@ -189,33 +197,29 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
-  const inset = Math.max(3, pad - face.edge);
-  const full = form === 'full';
+  const inset = Math.max(5, pad - face.edge);
   const fit = fitName(info.w, (width - 2 * (inset + face.edge)) / scale, measurements.name, name);
   const fontSize = fit.size * scale;
   const {fx, prod, out, vp} = info.face ?? {};
-  const effects = full || info.type === 'active' ? fx : undefined;
-  const caption = full || (info.type === 'active' && !effects?.length);
-  const bottom = (full && (prod || out?.length)) || resources || bonus?.length ||
-    actionStatus || vp !== undefined;
+  const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Header reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
-        style={{paddingHorizontal: inset, paddingVertical: face.bandPad}}>
+        style={{paddingHorizontal: inset, paddingVertical: form === 'column' ? face.rowGap : face.bandPad}}>
         <Text allowFontScaling={false} style={[s.print, {fontSize, lineHeight: Math.ceil(face.lineRatio * fontSize)}]}>
           {fit.text}
         </Text>
       </LinearGradient>
       {!!owner && <Text allowFontScaling={false} style={[s.owner, {paddingHorizontal: inset}]}>{owner}</Text>}
-      {!!effects?.length && <View style={[s.effects, {paddingHorizontal: inset}]}>
-        {effects.map(({c, d, r, or}, i) => (
+      {!!fx?.length && <View style={[s.effects, {paddingHorizontal: inset}]}>
+        {fx.map(({c, d, r, or}, i) => (
           <Pieces key={i} width={icon} style={s.effect} icons={[...c, {s: d}, ...r, ...(or ? [{s: 'OR'}] : [])]} />
         ))}
       </View>}
       {!!bottom && <View style={[s.bottom, {paddingHorizontal: inset, paddingVertical: pad / 2}]}>
-        {full && prod && <ProductionBox box={prod} width={icon} />}
-        {full && out && <View style={s.outputs}>
+        {prod && <ProductionBox box={prod} width={icon} />}
+        {out && <View style={s.outputs}>
           {out.map((row, i) => <Pieces key={i} icons={row} width={icon} style={s.output} />)}
         </View>}
         {!!resources && <View style={s.stored}>
@@ -230,7 +234,7 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
         </Text>}
         {vp !== undefined && <Points vp={vp} measurements={measurements} />}
       </View>}
-      {caption && !!effect && <Text allowFontScaling={false} testID="card-effect" style={[s.caption, {
+      {!!effect && <Text allowFontScaling={false} testID="card-effect" style={[s.caption, {
         fontSize: size.caption * scale, lineHeight: Math.ceil(face.captionLine * scale), paddingHorizontal: inset,
       }]}>{effect}</Text>}
     </View>
@@ -256,8 +260,7 @@ const s = StyleSheet.create({
   effects: {backgroundColor: c.effect, gap: face.rowGap, paddingTop: face.rowGap / 2, paddingBottom: face.rowGap / 2 - 1,
     borderBottomColor: c.cardLine, borderBottomWidth: 1},
 
-  // Only rows as wide as the card may wrap. iOS rounds a row that hugs its icons a hair too narrow and wraps it.
-  pieces: {...row, gap: face.pieceGap},
+  pieces: {...row, gap: face.pieceGap, maxWidth: '100%'},
   effect: {flexWrap: 'wrap', justifyContent: 'center'},
   output: {flexWrap: 'wrap'},
   copies: {...row, gap: face.tagGap},
@@ -272,7 +275,7 @@ const s = StyleSheet.create({
     fontSize: size.fine, maxWidth: '100%', overflow: 'hidden'},
   bottom: {...row, flexWrap: 'wrap', gap: face.rowGap},
   production: {padding: 2, backgroundColor: c.production, borderColor: c.pointsEdge, borderRadius: face.radius,
-    borderWidth: 1, gap: face.pieceGap, alignItems: 'flex-start'},
+    borderWidth: 1, gap: face.pieceGap, flexShrink: 1},
   // Without a limit here iOS starts this at no width, never moves it to its own line, and cuts off the last icon.
   outputs: {flexGrow: 1, maxWidth: '100%', gap: face.pieceGap},
   points: {...row, marginLeft: 'auto', justifyContent: 'center', borderWidth: 1, paddingHorizontal: 3,

@@ -1,10 +1,12 @@
 import React, {useEffect, useState} from 'react';
-import {Clipboard, Platform, Pressable, Text, View} from 'react-native';
+import {Clipboard, Platform, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {styles as s, c, Banner, Button} from './UI';
+import {GlassControl} from './Glass';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
+import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
 export function CopyButton({label, value, context}: {label: string; value: string; context?: string}) {
@@ -62,17 +64,17 @@ export function Lobby({
       {!empty ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
-          <Pressable
+          <GlassControl
             accessibilityRole="button"
             accessibilityLabel="New game"
             testID="lobby.create"
             disabled={busy}
             onPress={create}
-            style={[s.row, {minHeight: 44, gap: 4, flexShrink: 1}]}
+            style={[s.controlRow, {gap: 4, flexShrink: 1}]}
           >
             <Ionicons name="add-circle-outline" size={21} color={c.mint} />
             <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
-          </Pressable>
+          </GlassControl>
         </View>
       ) : (
         <Banner title="My games" tag={home.name} />
@@ -82,7 +84,7 @@ export function Lobby({
         <>
           <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
           <View style={s.panel}>
-            <Ionicons name="planet-outline" size={28} color={c.mint} />
+            <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
             <Text style={s.head}>Your first game</Text>
             <Text style={s.muted}>
               Play against a computer, invite a friend, or share {home.name} to join their game.
@@ -98,19 +100,20 @@ export function Lobby({
         return (
           <View key={label} style={{gap: 9}}>
             {collapsible ? (
-              <Pressable
+              <GlassControl
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
-                style={[s.row, {minHeight: 44}]} onPress={() => setFinished(!finished)}
+                style={s.controlRow} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-              </Pressable>
+              </GlassControl>
             ) : (
               <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
             )}
             {waiting && seats && rosters.map(seats)}
             {(!collapsible || finished) && rows.map((g, index) => {
               const skipped = g.offline || !g.joined;
+              const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const labelForGame = gameLabel(g, home.name);
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
@@ -136,24 +139,24 @@ export function Lobby({
                       soft testID={g.offline ? 'lobby.retry' : 'lobby.join'}
                       label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from ' + g.host)}
                       icon={g.offline ? 'refresh' : 'arrow-forward'}
-                      onPress={g.offline ? retry : () => open(g)} disabled={busy}
+                      onPress={g.offline ? retry : openGame} disabled={busy}
                     />
                   </View>
                 );
               }
               return (
-                <View style={[s.panel, {padding: 0, gap: 0}, ready && {borderColor: c.hot}]} key={g.id}>
-                  <Pressable
+                <View key={g.id}>
+                  <GlassControl
                     testID="lobby.open" accessibilityRole="button"
                     accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
-                    disabled={busy} onPress={() => open(g)}
-                    style={({pressed}) => [s.row, {padding: 16, opacity: pressed ? 0.65 : 1}]}
+                    disabled={busy} onPress={openGame}
+                    style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot}]}
                   >
                     {details}
                     <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
-                  </Pressable>
+                  </GlassControl>
                   {pending.length > 0 && (
-                    <View style={{gap: 10, paddingHorizontal: 16, paddingBottom: 16}}>
+                    <View style={{gap: 10, padding: 16}}>
                       <Text style={[s.muted, {color: c.mint}]}>
                         Waiting for {pending.join(', ')} to accept.
                       </Text>

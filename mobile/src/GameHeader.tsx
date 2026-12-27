@@ -1,5 +1,5 @@
-import React, {useRef, useState} from 'react';
-import {ActivityIndicator, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import React, {useState} from 'react';
+import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
@@ -7,20 +7,24 @@ import {BoardIcon} from './GameIcon';
 import {limits, marsComplete} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
-import {Inventory} from './Players';
-import {Glass} from './Glass';
+import {Inventory, useRowFocus} from './Players';
+import {Glass, GlassControl} from './Glass';
 
 type Props = {
-  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean;
+  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
 };
 
-export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
+export function GameHeader({title, view, player, onBack, retry, busy, updating}: Props) {
   const {game, thisPlayer} = view;
-  const {width, height, fontScale} = useWindowDimensions();
-  const row = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [widths, measure] = useState<Record<string, number>>({});
+  const {width, fontScale} = useWindowDimensions();
+  const normal = useState<Record<string, number>>({});
+  const delayed = useState<Record<string, number>>({});
+  const [widths, measure] = retry ? delayed : normal;
+  const stats = React.useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const [content, setContent] = useState(0);
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap - (busy ? 24 : 0);
+  const [retryContent, setRetryContent] = useState(0);
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
+  const {row, focus} = useRowFocus(viewport);
   const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
   const tight = width / fontScale < 330 || (compact && game.generation >= 10) || !!retry;
@@ -33,30 +37,38 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   const measured = keys.every(key => widths[key]);
   const gap = retry || !measured ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
   const pill = [s.line, {paddingHorizontal, gap}];
-  const overflow = content > viewport + 1;
   const indicator = 14;
   const fits = measured && widths.retry + keys.length * gap <= room;
+  const overflow = retry ? !fits : content > viewport + 1;
   const page = fits ? 0 : viewport - layout.gap - indicator;
+  const end = retryContent - page;
+  const twoPages = retry && page > 0 && end > 0 && end <= page && room >= viewport - page + (keys.length - 1) * gap;
 
   // If the two groups cannot fit together, reveal the whole pill on the next swipe.
   const separate = page > 0 && widths.retry + gap + widths.globals > page;
-  const remember = (key: string) => (event: LayoutChangeEvent) => {
-    const width = event.nativeEvent.layout.width;
-    measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
-  };
-  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
-    const node = row.current;
-    const inner = node?.getInnerViewRef?.();
-    if (!node || !inner || typeof event.currentTarget === 'number') return;
-    event.currentTarget.measureLayout(inner, (x, _, w) => {
-      node.scrollTo({x: Math.max(0, x - (viewport - w) / 2), animated: false});
-    });
-  };
+  // A new pack remounts the header. Read the natural sizes before its first frame.
+  React.useLayoutEffect(() => {
+    if (measured) return;
+    const sizes: Record<string, number> = {};
+    for (const key of retry ? [...keys, 'retry', 'globals'] : keys) {
+      const width = stats.current[key]?.getBoundingClientRect?.().width;
+      if (!width) return;
+      sizes[key] = width;
+    }
+    measure(sizes);
+  });
+  const remember = (key: string) => ({
+    ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
+    onLayout: (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width;
+      measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
+    },
+  });
   function stat(key: string, value: string, label: string, icon?: string, complete?: boolean) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0} onFocus={focus}
         accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
-        onLayout={remember(key)}>
+        {...remember(key)}>
         {icon && <BoardIcon name={icon} size={tight ? 12 : 15} />}
         <Text style={[s.value, key === 'vp' && {color: c.gold}]}>{value}</Text>
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
@@ -80,18 +92,20 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
   return (
     <>
       <View style={s.toolbar}>
-        <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />
+        {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
+          : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-          style={{flex: 1}} onContentSizeChange={setContent} contentContainerStyle={[s.stats, {gap}]}>
+          style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
+          snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
           {!retry && identity}
           <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-            {retry && <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-              onLayout={remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
+            {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+              {...remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
               <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
               <Ionicons name="refresh" size={17} color={c.warning}/>
-            </Pressable>}
+            </GlassControl>}
             <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals"
-              onLayout={retry ? remember('globals') : undefined}>
+              {...retry && remember('globals')}>
               {track('temperature', '°', ' degrees Celsius')}
               {track('oxygenLevel', '%', ' percent oxygen')}
               {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}
@@ -99,15 +113,12 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
           </View>
           {!!retry && identity}
         </ScrollView>
-        {overflow && <View testID="game.overflow" accessible={false}>
+        {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
           <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
         </View>}
-        {busy && <ActivityIndicator color={c.hot} size="small" accessibilityLabel="Updating game" />}
       </View>
       <Glass testID="game.stock" style={s.stock}>
-        <ScrollView key={player.color} scrollsToTop={false} style={{maxHeight: height * 0.32}}>
-          <Inventory player={player} rival={player.color !== view.color} />
-        </ScrollView>
+        <Inventory key={player.color} player={player} rival={player.color !== view.color} />
       </Glass>
     </>
   );
@@ -116,7 +127,7 @@ export function GameHeader({title, view, player, onBack, retry, busy}: Props) {
 const s = StyleSheet.create({
   toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
-  retry: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', gap: 4},
+  retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   line: {flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, paddingVertical: 6, borderRadius: 18},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},

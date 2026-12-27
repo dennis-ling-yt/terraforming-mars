@@ -1,0 +1,664 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+import {test, type TestContext} from 'node:test';
+import {setImmediate as settle} from 'node:timers/promises';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
+import type {PlayerView} from '../src/game.ts';
+import {SessionDrafts, tableKey, type TurnDraft} from '../src/turnDraft.ts';
+
+const players = ['red', 'blue', 'green', 'black', 'yellow'].map((color, index) => ({
+  color, name: 'Player ' + index, tableau: [], tags: {}, terraformRating: 26, needsToDraft: true,
+  megacredits: 108, megacreditProduction: -3, steel: 12, steelValue: 3,
+}));
+const cards = ['Birds', 'Mine', 'Windmills', 'Fish'].map(name => ({name}));
+const prompt = {
+  type: 'card', buttonLabel: 'Select', optional: false, min: 1, max: 1, cards,
+  title: {message: 'Select a card to keep and pass the rest to ${0}', data: [{type: 2, value: 'blue'}]},
+};
+const view = {
+  marker: 'start', requestId: 'pick', players, color: 'red', thisPlayer: players[0], waitingFor: prompt,
+  draftedCards: [], dealtProjectCards: [], preludeCardsInHand: [], cardsInHand: [],
+  game: {phase: 'drafting', generation: 2, temperature: -14, oxygenLevel: 0, oceans: 9,
+    gameOptions: {boardName: 'Tharsis'}, passedPlayers: [], spaces: [], milestones: [], awards: []},
+} as unknown as PlayerView;
+const refreshed = {...view, marker: 'second', players: view.players.map((p, i) => i === 1 ? {...p, needsToDraft: false} : p),
+  waitingFor: {...prompt, title: {data: [{value: 'blue', type: 2}], message: prompt.title.message},
+    cards: cards.map(card => ({...card, facts: {owner: 'red'}})), type: 'card'}};
+const pair = {...view, waitingFor: {...prompt, min: 2, max: 2, title: 'Select two cards to keep'}};
+function repick(count: number) {
+  return {...view, marker: 'accepted', requestId: 'change', draftedCards: cards.slice(0, count),
+    waitingFor: {...prompt, title: 'You can change your selection', optional: true, min: count, max: count,
+      cards: [...cards.slice(count), ...cards.slice(0, count).map(card => ({...card, isDisabled: count === 1}))]}};
+}
+const pick = (...cards: string[]) => ({step: 0, draft: {cards}});
+
+test('the same table and seat on two services keep independent picks', () => {
+  const drafts = new SessionDrafts();
+  const first = tableKey('local', 'sol', 'one');
+  const second = tableKey('other', 'sol', 'one');
+  drafts.save(first, view, pick('Birds'));
+  assert.equal(drafts.restore(second, view), undefined);
+  drafts.save(second, view, pick('Mine'));
+  assert.deepEqual(drafts.restore(first, refreshed), pick('Birds'));
+  assert.deepEqual(drafts.restore(second, refreshed), pick('Mine'));
+});
+
+test('a matching draft still requires distinct, enabled offers within the limit', () => {
+  const drafts = new SessionDrafts();
+  for (const [offer, invalid] of [
+    [view, pick('Comet')], [repick(1), pick('Birds')], [view, pick('Mine', 'Fish')],
+    [pair, pick('Mine', 'Mine')], [pair, pick('Mine', 'Comet')], [view, pick()],
+    [{...view, waitingFor: {...prompt, cards: []}}, pick('Mine')],
+    [{...view, waitingFor: {...prompt, cards: [cards[1], cards[1]]}}, pick('Mine')],
+    [{...view, waitingFor: {...prompt, min: 2, max: 1}}, pick('Mine')],
+  ] satisfies Array<[PlayerView, TurnDraft]>) {
+    drafts.save('one', offer, pick('Mine'));
+    drafts.save('one', offer, invalid);
+    assert.equal(drafts.restore('one', offer), undefined);
+  }
+});
+
+test('an incomplete draft cannot establish the generation or committed picks', () => {
+  const drafts = new SessionDrafts();
+  const noRound = structuredClone(view);
+  Reflect.deleteProperty(noRound, 'draftedCards');
+  const noGeneration = structuredClone(view);
+  Reflect.deleteProperty(noGeneration.game, 'generation');
+  for (const incomplete of [noRound, noGeneration]) {
+    drafts.save('one', incomplete, pick('Birds'));
+    assert.equal(drafts.restore('one', incomplete), undefined);
+  }
+});
+
+test('a seat change, closed prompt or changed offer invalidates only that game, even on return', () => {
+  const drafts = new SessionDrafts();
+  drafts.save('two', pair, pick('Mine'));
+  for (const next of [
+    {...view, color: 'blue', thisPlayer: {...view.thisPlayer, color: 'blue'},
+      players: view.players.map(p => p.color === 'blue' ? {...p, name: view.thisPlayer.name} : p)},
+    {...view, players: view.players.slice(1)}, {...view, thisPlayer: {...view.thisPlayer, color: 'blue'}},
+    {...view, waitingFor: undefined}, {...view, requestId: undefined}, {...view, requestId: 'next'},
+    {...view, waitingFor: {...prompt, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]}},
+    {...view, waitingFor: {...prompt, cards: cards.slice(1)}}, repick(1), repick(2),
+  ]) {
+    drafts.save('one', view, pick('Birds'));
+    assert.equal(drafts.restore('one', next), undefined);
+    assert.equal(drafts.restore('one', view), undefined);
+    assert.deepEqual(drafts.restore('two', pair), pick('Mine'));
+  }
+  drafts.save('one', view, pick('Fish'));
+  drafts.clear();
+  assert.equal(drafts.restore('two', pair), undefined);
+  assert.equal(drafts.restore('one', refreshed), undefined);
+});
+
+// Extend draw's native controls to mount the real lobby, App, PlaySession and card reader together.
+const listeners = new Set<(state: string) => void>();
+const alerts = {open(_table: string) {}};
+Object.assign(globalThis, {listeners, alerts});
+window.HTMLElement.prototype.scrollTo = () => {};
+const modules: Record<string, string> = {
+  'react-native': `
+    export const Linking = {}, Clipboard = {}, KeyboardAvoidingView = p => p.children;
+    export const AppState = {currentState: 'active', addEventListener(_, fn) {
+      listeners.add(fn);
+      return {remove: () => listeners.delete(fn)};
+    }};
+  `,
+  'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
+  'expo': 'export const uuid = {}',
+  'expo-status-bar': 'export const StatusBar = () => null',
+  'expo-font': 'export const useFonts = () => [true]',
+  'expo-secure-store': 'export const getItemAsync = async () => "local", setItemAsync = async () => {}, deleteItemAsync = async () => {}',
+  './alerts': `
+    export const permissionDenied = async () => false, authorizedDevice = async () => null,
+      register = async () => {}, listen = fn => { alerts.open = fn; return () => {}; }, watchDevice = () => () => {};
+  `,
+};
+const hooks = registerHooks({
+  resolve(name, context, next) {
+    if (!Object.hasOwn(modules, name)) return next(name, context);
+    const base = name.startsWith('react-native') ? 'export * from ' + JSON.stringify(next(name, context).url) + ';' : '';
+    return {shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(base + modules[name])};
+  },
+});
+const {default: App} = await import('../src/App.tsx');
+test.after(() => hooks.deregister());
+
+let touch = 0;
+async function app(t: TestContext) {
+  await bundledArt(t);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const home = {name: 'sol', marker: 'lobby', games: ['one', 'two'].map(id => (
+    {id, title: id, joined: true, names: [], turn: true}
+  ))};
+  const moves: unknown[] = [];
+  const reads: string[] = [];
+  let change = Promise.withResolvers<Response>();
+  const server = {home, moves, reads, next: view, status: 200, hold: undefined as Promise<Response> | undefined};
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    switch (new URL(url).pathname) {
+    case '/home': return Response.json(home);
+    case '/changes':
+      change = Promise.withResolvers<Response>();
+      return change.promise;
+    case '/view':
+      reads.push(body.id);
+      return server.hold ? (await server.hold).clone() : Response.json(server.next);
+    case '/activity': return Response.json([]);
+    case '/login': return Response.json({token: 'local'});
+    case '/logout': return Response.json({});
+    case '/move':
+      moves.push(body);
+      return Response.json(server.next, {status: server.status});
+    default: throw new Error('Unexpected request');
+    }
+  });
+  const {tap, get, id, text} = await draw(t, h(App));
+  const press = (label: string) => tap(get('[aria-label="' + label + '"]'));
+  const open = (table = 'one') => tap(get('[aria-label^="Open ' + table + ',"]'));
+  const back = () => press('Back to games');
+  const notify = () => act(async () => { change.resolve(Response.json({changed: true})); await settle(); });
+  const state = (value: string) => act(() => listeners.forEach(fn => fn(value)));
+  const pull = (list: string) => act(async () => {
+    await Reflect.get(native(id(list)), 'refreshControl').props.onRefresh();
+  });
+  const submit = () => act(async () => {
+    touch = Math.max(touch, Date.now()) + 500;
+    Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: touch}});
+  });
+  function selected(...names: string[]) {
+    const checked = cards.filter(({name}) => {
+      const card = id('select.' + name);
+      return card && Reflect.get(native(card), 'accessibilityState')?.checked;
+    });
+    assert.deepEqual(checked.map(card => card.name), names);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), names.length < server.next.waitingFor!.min!);
+  }
+  return {server, tap, get, id, text, press, open, back, notify, state, pull, selected, submit};
+}
+
+for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test('a double tap reopening a game cannot submit the restored draft at ' + width + ', scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {server, tap, get, id, open, back, selected, submit} = await app(t);
+    await open();
+    await tap('select.Mine');
+    server.home.games.unshift(...Array.from({length: 12}, (_, i) => ({...server.home.games[0], id: String(i), title: 'Game ' + i})));
+    await back();
+    server.next = refreshed;
+    touch = Math.max(touch, Date.now());
+    const hit = (target: HTMLElement, delay: number) => act(async () => {
+      touch += delay;
+      Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: touch, pageX: width / 2, pageY: height - 120}});
+    });
+    await hit(get('[aria-label^="Open one,"]'), 500);
+    selected('Mine');
+    await hit(id('turn.submit'), 45);
+    assert.deepEqual(server.moves, []);
+    selected('Mine');
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Mine']}}]);
+  });
+
+  test('returning waits for a fresh draft and never sends a move at ' + width + ', scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {server, tap, id, press, open, back, notify, state, pull, selected} = await app(t);
+    await open();
+    await tap('select.Birds');
+    await tap('details.Mine');
+    await press('Close details');
+    selected('Birds');
+    await tap('details.Mine');
+    await press('Select card');
+    selected('Mine');
+    await tap('tab.1');
+    await tap('tab.2');
+    await pull('cards.scroll');
+    await tap('tab.3');
+    await tap('tab.0');
+    selected('Mine');
+    server.next = refreshed;
+    await notify();
+    selected('Mine');
+    await state('background');
+    await state('active');
+    await pull('turn.scroll');
+    selected('Mine');
+
+    const stale = Promise.withResolvers<Response>();
+    server.hold = stale.promise;
+    await notify();
+    await back();
+    server.hold = undefined;
+    await open('two');
+    selected();
+    await tap('select.Fish');
+    await act(async () => { stale.resolve(Response.json({...view, requestId: 'stale'})); await settle(); });
+    selected('Fish');
+    await back();
+    const fresh = Promise.withResolvers<Response>();
+    server.hold = fresh.promise;
+    await open();
+    assert.ok(!id('select.Mine'));
+    await act(async () => { fresh.resolve(Response.json(refreshed)); await settle(); });
+    selected('Mine');
+    assert.deepEqual(server.reads, ['one', 'one', 'one', 'one', 'one', 'one', 'two', 'one']);
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('turn.scroll');
+    server.hold = undefined;
+    await press('Updates delayed. Retry');
+    selected('Mine');
+    await tap('select.Mine');
+    await back();
+    await open();
+    selected();
+    await back();
+    await open('two');
+    selected('Fish');
+    server.next = {...view, requestId: 'rotated'};
+    await notify();
+    selected();
+    assert.deepEqual(server.moves, []);
+  });
+}
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('the first delayed frame separates a partial ocean pill at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, server, pull, get, id} = await app(t);
+    await open();
+    const proto = Object.getPrototypeOf(id('game.globals'));
+    const original = proto.getBoundingClientRect;
+    t.after(() => {proto.getBoundingClientRect = original;});
+    proto.getBoundingClientRect = function() {
+      return {width: this.dataset.id === 'game.globals' ? 139 : 36};
+    };
+    const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
+    const previous = buttons.getBoundingClientRect;
+    t.after(() => {buttons.getBoundingClientRect = previous;});
+    buttons.getBoundingClientRect = () => ({width: 142});
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('turn.scroll');
+    const retry = get('[aria-label="Updates delayed. Retry"]');
+    const margin = native(retry).style.marginRight;
+    const page = native(id('game.globals').parentElement!).style.minWidth;
+    assert.equal(margin, width === 375 ? page - 142 : 0);
+    const row = id('game.stats');
+    const end = width === 375 ? 243 : 157;
+    const report = Reflect.get(native(row), 'onContentSizeChange');
+    await act(() => report(page + end, 44));
+    assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, end]);
+    await act(() => report(page * 3, 44));
+    assert.equal(Reflect.get(native(row), 'snapToOffsets'), undefined);
+  });
+
+  test('the normal header never inherits the Retry overflow arrow or spacing at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {id, open, server, pull, press} = await app(t);
+    await open();
+    const stats = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+    await act(() => {
+      for (const [i, key] of stats.entries()) {
+        measure(id('game.' + key), [18, 38, 44, 36, 55][i], 18);
+      }
+      if (id('game.vp')) measure(id('game.vp'), 38, 18);
+      Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
+    });
+    const gap = native(id('game.globals')).style.gap;
+    assert.ok(gap > 4);
+    assert.ok(!id('game.overflow'));
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('turn.scroll');
+    assert.equal(id('game.overflow').getAttribute('aria-hidden'), 'true', 'exclude the decorative arrow subtree');
+    await act(() => {
+      stats.forEach(key => measure(id('game.' + key), 28, 18));
+      Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width + 100, 44);
+    });
+    server.hold = undefined;
+    await press('Updates delayed. Retry');
+    assert.ok(!id('game.overflow'));
+    assert.equal(native(id('game.globals')).style.gap, gap);
+  });
+
+  test('pulling keeps Draft visible without submitting or moving the game stats at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {tap, open, server, id, submit, selected} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const held = Promise.withResolvers<Response>();
+    server.hold = held.promise;
+    const control = () => Reflect.get(native(id('turn.scroll')), 'refreshControl').props;
+    await act(async () => { void control().onRefresh(); await settle(); });
+    assert.ok(control().refreshing);
+    assert.ok(control().progressViewOffset < 0, 'keep the fading indicator above the first line');
+    assert.ok(control().progressViewOffset > -15, 'keep the 30 pt spinner inside the scroll area');
+    assert.equal(control().accessibilityLabel, 'Updating game');
+    const action = native(id('turn.submit'));
+    assert.equal(Reflect.get(action, 'accessibilityLabel'), 'Draft');
+    assert.equal(Reflect.get(action, 'disabled'), true);
+    assert.ok(!Reflect.get(action, 'accessibilityState').busy);
+    assert.ok(!id('turn.submit').querySelector('span[hidden]'));
+    assert.ok(!id('game.overflow'));
+    await submit();
+    await act(async () => { held.resolve(Response.json(refreshed)); await settle(); });
+    selected('Birds');
+    assert.deepEqual(server.moves, []);
+  });
+
+  test('the pull indicator clears before content returns and resets on the next drag at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, id, pull, tap, server} = await app(t);
+    await open();
+    const list = (name: string) => native(id(name));
+    const ring = (name: string) => Reflect.get(list(name), 'refreshControl').props;
+    const begin = (name: string) => act(() => Reflect.get(list(name), 'onScrollBeginDrag')?.());
+    const color = ring('turn.scroll').tintColor;
+    assert.notEqual(color, 'transparent');
+    assert.ok(ring('turn.scroll').progressViewOffset >= -10, 'leave space for the expanded spokes');
+    await pull('turn.scroll');
+    assert.equal(ring('turn.scroll').tintColor, 'transparent');
+    await tap('tab.2');
+    await begin('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, color);
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, 'transparent');
+    await begin('cards.scroll');
+    assert.equal(ring('cards.scroll').tintColor, color);
+    assert.deepEqual(server.moves, []);
+  });
+
+  test('a completed iOS pull moves the native fade out of only its own viewport at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const {open, pull, tap, id} = await app(t);
+    const ring = (name: string) => Reflect.get(native(id(name)), 'refreshControl').props;
+    await open();
+    await tap('tab.2');
+    await pull('cards.scroll');
+    await tap('cards.side.board');
+    const board = 'board.red';
+    const control = ring(board);
+    assert.equal(control.tintColor, ring('turn.scroll').tintColor);
+    assert.notEqual(control.tintColor, 'transparent');
+    assert.ok(ring('cards.scroll').progressViewOffset <= -44);
+    assert.ok(control.progressViewOffset >= -10);
+    await pull(board);
+    assert.ok(ring(board).progressViewOffset <= -44);
+    await act(() => Reflect.get(native(id(board)), 'onScrollBeginDrag')());
+    assert.equal(ring(board).progressViewOffset, control.progressViewOffset);
+  });
+
+  test('iOS releases a full pull once without changing the inset under the finger at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, tap, id, server, selected, submit} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const reads = server.reads.length;
+    const list = () => native(id('turn.scroll'));
+    const drag = async (y: number) => {
+      const indicator = () => Reflect.get(list(), 'refreshControl').props;
+      await act(() => Reflect.get(list(), 'onScrollBeginDrag')());
+      await act(() => Reflect.get(list(), 'onScroll')({nativeEvent: {contentOffset: {y: -105}}}));
+      assert.equal(indicator().ready, true);
+      await act(() => Reflect.get(list(), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+      assert.equal(indicator().ready, y < -80);
+      assert.equal(Reflect.get(list(), 'contentInset')?.top ?? 0, 0);
+      assert.equal(server.reads.length, reads);
+      await act(async () => {
+        Reflect.get(list(), 'onScrollEndDrag')({nativeEvent: {contentOffset: {y}}});
+        await settle();
+      });
+    };
+    await drag(-28);
+    assert.equal(server.reads.length, reads);
+    const held = Promise.withResolvers<Response>();
+    server.hold = held.promise;
+    await drag(-100);
+    assert.equal(Reflect.get(list(), 'refreshControl').props.ready, false);
+    assert.equal(server.reads.length, reads + 1);
+    assert.ok(Reflect.get(native(id('select.Birds')), 'accessibilityState')?.checked);
+    await submit();
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    await act(async () => { held.resolve(Response.json(refreshed)); await settle(); });
+    selected('Birds');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    assert.deepEqual(server.moves, []);
+  });
+
+  test('an older recovery response arriving after Retry cannot restore a previous pack at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const {open, tap, id, server, selected, press, submit} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const failed = Promise.withResolvers<Response>();
+    server.hold = failed.promise;
+    const request = Reflect.get(native(id('turn.scroll')), 'refreshControl').props;
+    await act(async () => { void request.onRefresh(); });
+    const pending = Promise.withResolvers<Response>();
+    server.hold = pending.promise;
+    await act(async () => {
+      failed.resolve(Response.json({message: 'Refresh failed'}, {status: 503}));
+      await settle();
+    });
+    assert.equal(server.reads.length, 3);
+    await press('Refresh failed');
+    server.next = {...view, requestId: 'next', waitingFor: {...prompt, cards: cards.slice(1)}};
+    server.hold = undefined;
+    await press('Updates delayed. Retry');
+    assert.equal(server.reads.length, 4);
+    const newPack = () => {
+      assert.ok(!id('select.Birds'));
+      assert.ok(id('select.Mine'));
+      selected();
+      assert.deepEqual(server.moves, []);
+    };
+    newPack();
+    await act(async () => { pending.resolve(Response.json(refreshed)); await settle(); });
+    newPack();
+    await submit();
+    newPack();
+  });
+
+  for (const timeout of [false, true]) {
+    test('Draft waits for a current view after ' + (timeout ? 'timeout' : '503') + ' at ' + width, async t => {
+      Object.assign(screen, {width, height, fontScale: 1});
+      const {open, tap, server, id, press, selected, submit} = await app(t);
+      await open();
+      await tap('select.Birds');
+      const stale = Promise.withResolvers<Response>();
+      server.hold = stale.promise;
+      await act(async () => { void Reflect.get(native(id('turn.scroll')), 'refreshControl').props.onRefresh(); });
+      const retry = Promise.withResolvers<Response>();
+      server.hold = retry.promise;
+      await act(async () => {
+        if (timeout) t.mock.timers.tick(25000);
+        else stale.resolve(Response.json({message: 'Refresh failed'}, {status: 503}));
+        await settle();
+      });
+      assert.equal(server.reads.length, 3, 'automatic recovery started');
+      const blocked = async () => {
+        assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+        assert.equal(Reflect.get(native(id('select.Birds')), 'accessibilityState').checked, true);
+        await submit();
+        assert.deepEqual(server.moves, []);
+      };
+      await blocked();
+      await press(timeout ? 'Could not reach the table service. Refresh before repeating a move.' : 'Refresh failed');
+      await blocked();
+      await tap('details.Mine');
+      await press('Close details');
+      if (timeout) {
+        await act(async () => { stale.resolve(Response.json(pair)); await settle(); });
+        await blocked();
+      } else {
+        server.hold = undefined;
+        server.next = refreshed;
+        await press('Updates delayed. Retry');
+      }
+      await act(async () => { retry.resolve(Response.json(timeout ? refreshed : pair)); await settle(); });
+      selected('Birds');
+      assert.deepEqual(server.moves, []);
+      await submit();
+      assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
+    });
+  }
+}
+
+test('lobby banner hides the decorative planet from accessibility', async t => {
+  const {get} = await app(t);
+  assert.ok(get('[aria-hidden="true"] [data-icon="planet"]'));
+});
+
+test('draft picks stay private to each account and expire on sign out', async t => {
+  const {server, tap, press, open, back, selected, text, id} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.home.name = 'luna';
+  await back();
+  await open();
+  selected();
+  await tap('select.Fish');
+  server.home.name = 'sol';
+  await back();
+  await open();
+  selected('Mine');
+  await back();
+  await press('Settings');
+  await press('Sign out');
+  assert.match(text(), /Welcome back/);
+  await act(() => {
+    Reflect.get(native(id('field.Username')), 'onChangeText')(server.home.name);
+    Reflect.get(native(id('auth.password')), 'onChangeText')('x'.repeat(12));
+  });
+  await act(async () => { id('auth.submit').click(); });
+  await open();
+  selected();
+  assert.deepEqual(server.moves, []);
+});
+
+test('an alert opens the table for the account from the refreshed lobby', async t => {
+  const {server, tap, open, back, selected} = await app(t);
+  await open();
+  await tap('select.Mine');
+  await back();
+  server.home.name = 'luna';
+  await act(async () => alerts.open('one'));
+  selected();
+  assert.deepEqual(server.moves, []);
+});
+
+test('an alert switching accounts hides the previous seat while waiting for the new view', async t => {
+  const {server, tap, open, back, id, selected} = await app(t);
+  await open();
+  await tap('select.Mine');
+  await back();
+  await open();
+  selected('Mine');
+  server.home.name = 'luna';
+  const fresh = Promise.withResolvers<Response>();
+  server.hold = fresh.promise;
+  await act(async () => alerts.open('one'));
+  assert.ok(!id('select.Mine'));
+  await act(async () => { fresh.resolve(Response.json(view)); await settle(); });
+  selected();
+  assert.deepEqual(server.moves, []);
+});
+
+test('a rejected draft remains editable after reopening without a second submission', async t => {
+  const {server, tap, open, back, selected, submit} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.status = 400;
+  await submit();
+  selected('Mine');
+  await back();
+  await open();
+  selected('Mine');
+  assert.equal(server.moves.length, 1);
+});
+
+test('a successful resubmission of the same pair clears the pending pair even if the prompt repeats', async t => {
+  const {server, tap, open, back, selected, submit} = await app(t);
+  server.next = repick(2);
+  await open();
+  await tap('select.Birds');
+  await tap('select.Mine');
+  selected('Birds', 'Mine');
+  await submit();
+  assert.equal(server.moves.length, 1);
+  selected();
+  await back();
+  await open();
+  selected();
+  assert.equal(server.moves.length, 1);
+});
+
+for (const count of [1, 2]) {
+  test('a submitted pick starts a clean ' + count + '-card repick and only new choices survive', async t => {
+    const {server, tap, id, selected, open, back, submit} = await app(t);
+    server.next = count === 1 ? view : pair;
+    await open();
+    await tap('select.Birds');
+    if (count === 2) await tap('select.Mine');
+    server.next = repick(count);
+    await submit();
+    const submitted = {type: 'card', cards: ['Birds', 'Mine'].slice(0, count)};
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: submitted}]);
+    selected();
+    assert.equal(id('select.Birds').dataset.role, count === 1 ? 'button' : 'checkbox');
+    await tap('select.Fish');
+    await back();
+    await open();
+    selected('Fish');
+    if (count === 2) {
+      await tap('select.Birds');
+      await back();
+      await open();
+      selected('Birds', 'Fish');
+    }
+    assert.equal(server.moves.length, 1);
+  });
+}
+
+for (const release of [-100, -28]) {
+  test('Draft stays guarded between reads until the next pull ' + (release < -80 ? 'finishes' : 'reverses'), async t => {
+    const {server, tap, id, open, submit, selected} = await app(t);
+    await open();
+    await tap('select.Birds');
+    const reads = server.reads.length;
+    const list = () => native(id('turn.scroll'));
+    const drag = (name: string, y = -100) => act(() => {
+      Reflect.get(list(), name)({nativeEvent: {contentOffset: {y}}});
+    });
+    const first = Promise.withResolvers<Response>();
+    server.hold = first.promise;
+    await drag('onScrollBeginDrag');
+    await drag('onScroll');
+    await drag('onScrollEndDrag');
+    await drag('onScrollBeginDrag');
+    await drag('onScroll');
+    await act(async () => { first.resolve(Response.json(refreshed)); await settle(); });
+    assert.equal(server.reads.length, reads + 1);
+    assert.equal(Reflect.get(list(), 'refreshControl').props.ready, true);
+    await submit();
+    assert.deepEqual(server.moves, []);
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    const second = Promise.withResolvers<Response>();
+    server.hold = second.promise;
+    await drag('onScroll', release);
+    await drag('onScrollEndDrag', release);
+    if (release < -80) {
+      await submit();
+      assert.deepEqual(server.moves, []);
+      await act(async () => { second.resolve(Response.json(refreshed)); await settle(); });
+    }
+    assert.equal(server.reads.length, reads + (release < -80 ? 2 : 1));
+    selected('Birds');
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
+  });
+}

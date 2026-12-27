@@ -1,12 +1,16 @@
 import React from 'react';
-import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Revision} from './UI';
-import {CardList} from './CardList';
+import {Button, Revision, styles} from './UI';
+import {guardNextPress, pressGuard, pressTime} from './turnDraft';
+import {GlassControl} from './Glass';
+import {CardList, CardRows} from './CardList';
+import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, storedChange} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {ProjectAdvice, CardDetails, CardRow, focusOn, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
@@ -16,7 +20,7 @@ import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -67,27 +71,29 @@ function Counter({
     <View style={s.row}>
       {item && <GameIcon name={item.icon} color={item.color} size={18} />}
       <Text style={[s.body, s.grow]}>{label}</Text>
-      <Pressable
+      <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
         accessibilityValue={{text: `${count} selected`}}
-        style={[s.counter, count <= min && s.locked]}
+        style={s.counter}
+        surface={c.line}
         disabled={count <= min}
         onPress={() => onChange(count - 1)}
       >
-        <Ionicons name="remove" color={c.white} size={20} />
-      </Pressable>
+        <Ionicons name="remove" color={count <= min ? c.muted : c.white} size={20} />
+      </GlassControl>
       <Text style={s.amount}>{count}</Text>
-      <Pressable
+      <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
         accessibilityValue={{text: `${count} selected`}}
-        style={[s.counter, count >= max && s.locked]}
+        style={s.counter}
+        surface={c.line}
         disabled={count >= max}
         onPress={() => onChange(count + 1)}
       >
-        <Ionicons name="add" color={c.white} size={20} />
-      </Pressable>
+        <Ionicons name="add" color={count >= max ? c.muted : c.white} size={20} />
+      </GlassControl>
     </View>
   );
 }
@@ -98,6 +104,8 @@ type Props = {
   draft: Draft;
   onChange: (choice: Draft) => void;
   pinned?: boolean;
+  handByType?: boolean;
+  scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
   returnTo?: {label: string; back: () => void};
@@ -119,6 +127,26 @@ export function activeChoice(props: Props): Props {
     draft: child(draft, index),
     onChange: (next) => onChange(withChild(draft, index, next)),
   });
+}
+
+export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+  busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
+}) {
+  const disabled = paused || (!!decision && !decision.response);
+  return (
+    <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
+      keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
+      style={[s.actions, {marginBottom: clearance}]}
+      contentContainerStyle={s.controls}>
+      {children}
+      {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
+        onPress={event => {
+          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent)) onPress();
+        }} />}
+    </ScrollView>
+  );
 }
 
 type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
@@ -156,13 +184,16 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
   );
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
-  const [open, setOpen] = useSheet(card?.name);
-  const projects = React.useContext(ProjectAdvice);
+export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | undefined, projects: React.ContextType<typeof ProjectAdvice>) {
   const project = isProjectPicker(prompt);
   const advice = card && project ? projects?.get(card) : undefined;
   const codes = card && project ? offerWarnings(view, card, projects) : card?.warnings;
-  const safeguards = codes?.length ? <Warnings codes={codes} /> : undefined;
+  return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
+}
+
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
+  const [open, setOpen] = useSheet(card?.name);
+  const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);
@@ -174,19 +205,19 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     });
   }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+  const cardLabel = card && card.name.replace(/:SP$/, '') + ' · Pay ' + cost + ' M€';
   return (
     <View style={s.card}>
       {card ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
-          <Pressable ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityHint="View card details" onPress={() => setOpen(true)} style={[s.row, {minHeight: 44, flexGrow: 1, flexShrink: 1}]}>
-            <Text style={[s.name, {flexShrink: 1}]}>{card.name.replace(/:SP$/, '')} · Pay {cost} M€</Text>
+          <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
+            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
+            style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
+            <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
             <Ionicons name="information-circle-outline" size={20} color={c.mint} />
-          </Pressable>
-          {!hideBack && <Pressable accessibilityRole="button" accessibilityLabel={returnTo?.label ?? 'Back to projects'} testID="payment.change"
-            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}}>
-            <Revision label={returnTo?.label ?? 'Back to projects'} full />
-          </Pressable>}
+          </GlassControl>
+          {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
+            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}} />}
           {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
         </View>
       ) : <Text style={s.name}>Pay {cost} M€</Text>}
@@ -215,11 +246,11 @@ function optionLabel(option: Prompt, view: PlayerView) {
 }
 
 export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
+  const title = optionLabel(option, view);
   return (
-    <Pressable accessibilityRole="button" testID="choice.change" style={s.choice} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{optionLabel(option, view)}</Text>
-      <Revision label={label} />
-    </Pressable>
+    <Revision label={label} accessibilityLabel={title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
+      <Text style={[s.grow, s.name]}>{title}</Text>
+    </Revision>
   );
 }
 
@@ -234,7 +265,9 @@ export default function PlayForm(props: Props) {
         prompt={options[index]}
         paired={pairedAmount(prompt, draft)}
         partRefs={props.partRefs}
+        scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
+        handByType={props.handByType}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
@@ -251,7 +284,7 @@ export default function PlayForm(props: Props) {
               {!props.choicePinned && (
                 <ChosenAction option={options[index]} view={view} onChange={props.returnTo?.back ?? (() => onChange({}))} label={props.returnTo?.label ?? 'Cancel'} />
               )}
-              {!!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
+              {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
               {subform(index)}
@@ -266,16 +299,14 @@ export default function PlayForm(props: Props) {
           return (
             <React.Fragment key={index}>
               {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
-              <Pressable
+              <GlassControl
                 accessibilityRole="button"
                 testID={`option.${index}`}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
                 accessibilityHint={lossPreview(option, view)}
-                onPress={() => onChange({...draft, index})}
-                style={({pressed}) => [
-                  s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end,
-                  pressed && s.pressed,
-                ]}
+                onPress={guardNextPress(() => onChange({...draft, index}))}
+                style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
+                surface={action === 'pass' ? c.passSurface : action === 'end' ? c.bg : c.panel}
               >
                 {symbol && (
                   <View accessible={false} style={[s.symbol, {backgroundColor: symbol.color + '1f'}]}>
@@ -291,7 +322,7 @@ export default function PlayForm(props: Props) {
                   {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={symbol?.color ?? c.mint} />
-              </Pressable>
+              </GlassControl>
             </React.Fragment>
           );
         });
@@ -314,28 +345,29 @@ export default function PlayForm(props: Props) {
         if (isDirectorOffer(prompt)) {
           const card = cards[0];
           const offer = directorPreview(prompt, view);
-          const change = storedChange(prompt, view);
+          const summary = [offer.balance, storedChange(prompt, view)].filter(Boolean).join(' · ');
           return (
             <>
-              <CardRow card={card} />
+              <CardRows rows={[{card}]} />
               <Warnings codes={card.warnings?.filter(code => code !== 'preludeFizzle')} />
               {!!offer.warning && <Text accessibilityRole="alert" style={s.warning}>{offer.warning}</Text>}
-              {[offer.paidLabel, 'Discard Prelude'].map((label, i) => {
+              {(card.isDisabled ? [1, 0] : [0, 1]).map(i => {
+                const label = i ? 'Discard Prelude' : offer.paidLabel;
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
-                  <Pressable key={label} accessibilityRole="radio" accessibilityState={{checked, disabled: !i && !!card.isDisabled}}
+                  <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
+                    accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, summary].filter(Boolean).join(' ')}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
-                    onPress={() => onChange({cards: i ? [] : [card.name]})}
-                    style={[s.choice, checked && s.selected, !i && card.isDisabled && s.locked]}>
+                    onPress={guardNextPress(() => onChange({cards: i ? [] : [card.name]}))}
+                    style={[s.choice, {minHeight: layout.tap, paddingVertical: layout.small}]}>
                     <View style={s.grow}>
-                      <Text style={s.name}>{label}</Text>
+                      <Text style={[s.name, !i && card.isDisabled && {color: c.muted}]}>{label}</Text>
                       {i === 0 && !!offer.outcome && <Text style={offer.discarded ? s.warning : type.small}>{offer.outcome}</Text>}
                       {i === 0 && !!offer.placement && <Text style={type.small}>{offer.placement}</Text>}
-                      {i === 0 && !!offer.balance && <Text style={type.small}>{offer.balance}</Text>}
-                      {i === 0 && !!change && <Text style={type.small}>{change}</Text>}
+                      {i === 0 && !!summary && <Text style={type.small}>{summary}</Text>}
                     </View>
-                    <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
-                  </Pressable>
+                    <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
+                  </GlassControl>
                 );
               })}
             </>
@@ -354,10 +386,12 @@ export default function PlayForm(props: Props) {
             {!props.opening && !project && max > 1 && (
               <Text style={s.link}>
                 {selected.length} of {max} selected
+                {prompt.min && prompt.min > 1 && prompt.min < max ? ' · Minimum ' + prompt.min : ''}
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            <CardList view={view} cards={cards} mode="picker" openingPrice={props.openingPrice} prompt={prompt} selected={selected}
+            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} scroll={props.scroll}
+              openingPrice={props.openingPrice} prompt={prompt} selected={selected} handByType={props.handByType}
               onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
           </>
@@ -381,28 +415,30 @@ export default function PlayForm(props: Props) {
       case 'resource': {
         const delta = stockDelta(prompt, props.paired);
         const values = prompt.players ?? prompt.include ?? [];
-        return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map((value) => (
-          <React.Fragment key={value}>
-          {value === view.color && <Text style={s.group}>Yourself</Text>}
-          <Pressable
-            key={value}
-            accessibilityRole="radio"
-            aria-checked={draft.value === value}
-            onPress={() => onChange({value})}
-            style={[s.choice, draft.value === value && s.selected]}
-          >
-            <Text style={[s.name, s.grow]}>
-              {prompt.type === 'player'
-                ? (view.players.find((p) => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
-                : (resources[value as Unit]?.label ?? value)}
-            </Text>
-            {delta !== undefined && <Text style={s.link}>
-              Stock {view.thisPlayer[value as Unit]} → {view.thisPlayer[value as Unit] + delta}
-            </Text>}
-            {draft.value === value && <Ionicons name="checkmark" size={20} color={c.mint} />}
-          </Pressable>
-          </React.Fragment>
-        ));
+        return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map(value => {
+          const label = prompt.type === 'player'
+            ? (view.players.find(p => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
+            : resources[value as Unit]?.label ?? value;
+          const stock = view.thisPlayer?.[value as Unit];
+          const change = delta === undefined || stock === undefined ? undefined : 'Stock ' + stock + ' → ' + (stock + delta);
+          return (
+            <React.Fragment key={value}>
+              {value === view.color && <Text style={s.group}>Yourself</Text>}
+              <GlassControl
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={change ? label + ', ' + change : label}
+                aria-checked={draft.value === value}
+                onPress={guardNextPress(() => onChange({value}))}
+                style={s.choice}
+              >
+                <Text style={[s.name, s.grow]}>{label}</Text>
+                {change && <Text style={s.link}>{change}</Text>}
+                {draft.value === value && <Ionicons accessible={false} name="checkmark" size={20} color={c.mint} />}
+              </GlassControl>
+            </React.Fragment>
+          );
+        });
       }
       case 'resources':
       case 'productionToLose': {
@@ -460,6 +496,8 @@ export default function PlayForm(props: Props) {
 }
 
 const s = StyleSheet.create({
+  actions: {flexGrow: 0, maxHeight: '50%'},
+  controls: {paddingHorizontal: layout.gutter, paddingTop: 4, gap: layout.gap},
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
   stack: {gap: 10},
@@ -475,21 +513,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: c.panel,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: c.line,
     padding: 15,
     minHeight: 56,
   },
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
   symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius},
-  pass: {borderColor: c.passBorder, backgroundColor: c.passSurface},
-  end: {backgroundColor: c.bg, borderColor: c.endBorder},
+  pass: {borderColor: c.passBorder},
+  end: {borderColor: c.endBorder},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
-  selected: {backgroundColor: c.selected, borderColor: c.mint},
-  locked: {opacity: 0.5},
-  pressed: {opacity: 0.72},
   name: type.strong,
   warning: {fontSize: size.small, lineHeight: 20, color: c.warning},
   link: {fontSize: size.body, fontWeight: '600', color: c.mint},
@@ -497,7 +529,6 @@ const s = StyleSheet.create({
   counter: {
     width: layout.tap,
     height: layout.tap,
-    backgroundColor: c.line,
     borderRadius: layout.radius,
     alignItems: 'center',
     justifyContent: 'center',
