@@ -80,7 +80,7 @@ function Scores({data}: {data: Review}) {
       <View testID="review.labels" style={{width: labelWidth}}>
         <View style={[s.person, {flexDirection: 'row'}]}>
           <Text style={type.strong}>Final VP</Text>
-          {overflow && <Ionicons name="swap-horizontal" color={c.muted} size={18} />}
+          {overflow && <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={18} />}
         </View>
         {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
       </View>

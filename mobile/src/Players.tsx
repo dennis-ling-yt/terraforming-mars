@@ -426,20 +426,21 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
   const mine = rows.find(row => row.player.color === view.color);
-  if (!mine || !hasSeat(view)) return null;
+  if (!mine) return null;
+  const canReview = rows.length > 1 && hasSeat(view);
   const title = winners.map(row => row.player.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>
         <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
           <Text style={type.label} testID="scores.final">Final scores</Text>
-          {rows.length > 1 && <GlassControl ref={trigger} testID="review.open" accessibilityRole="button"
+          {canReview && <GlassControl ref={trigger} testID="review.open" accessibilityRole="button"
             accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.compare]}>
             <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
             <Text style={[type.strong, {color: c.revision}]}>Game review</Text>
           </GlassControl>}
         </View>
-        {reviewing && <React.Suspense fallback={null}>
+        {canReview && reviewing && <React.Suspense fallback={null}>
           <ReviewSheet view={view} close={() => showReview(false)} />
         </React.Suspense>}
         <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total} VP</Text>

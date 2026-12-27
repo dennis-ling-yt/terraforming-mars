@@ -121,6 +121,7 @@ test('the modal is scoped to the finished seat, table and account', async t => {
   }
   await render(play({...v, thisPlayer: {...v.thisPlayer, name: 'Other'}}));
   assert.ok(!id('review.open'));
+  assert.ok(id('scores.final') && get('[aria-label="Rematch"]') && get('[aria-label="View players"]'));
 });
 
 for (const width of [375, 440]) {
@@ -215,4 +216,21 @@ test('four measured plots keep aligned selection and announce the new generation
   await tap('review.previous');
   for (const key of axes) assert.equal(native(id('review.highlight.' + key)).style.left + 8, 126);
   assert.deepEqual(speech, ['Generation 2']);
+});
+
+test('a staged preview at the end of terraforming cannot open the finished game review', async t => {
+  const finished = game();
+  const view = structuredClone(finished);
+  view.game.phase = 'action';
+  view.thisPlayer.tableau = [{name: 'Predators'}];
+  view.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Select', min: 1, max: 1,
+    selectBlueCardAction: true, cards: [{name: 'Predators', stage: true}]};
+  const preview = t.mock.fn(async () => ({...finished, player: finished.thisPlayer, boundary: 'handoff' as const}));
+  const {id, tap, render} = await draw(t, play(view, {onPreview: preview}));
+  await tap('select.Predators');
+  await act(async () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+  assert.equal(preview.mock.callCount(), 1);
+  assert.ok(!id('review.open') && !id('scores.final'));
+  await render(play(finished));
+  assert.ok(id('review.open') && id('scores.final'));
 });
