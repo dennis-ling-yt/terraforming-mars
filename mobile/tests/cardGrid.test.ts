@@ -170,12 +170,12 @@ for (const [length, fontScale, counts] of [
   });
 }
 
-test('hand tools expose filters, availability and counts in four independent icon targets', async t => {
+test('hand tools expose filters, availability and counts in independent icon targets', async t => {
   const {id, tap, text} = await draw(t, h(Play, play(game())));
   await tap('tab.2');
-  for (const [tool, label] of [['tags', /Tags/i], ['ready', /Playable.*2/i], ['search', /Search Hand/], ['sort', /By type/]] as const) {
+  for (const [tool, label] of [['tag.animal', /Animal, 1 card/], ['ready', /Playable.*2/i], ['search', /Search Hand/], ['sort', /By type/]] as const) {
     const button = id('filters.' + tool);
-    assert.ok(button.querySelector('u'));
+    assert.ok(button.querySelector(tool === 'tag.animal' ? '[data-art="tag-animal"]' : 'u'));
     assert.match(button.getAttribute('aria-label')!, label);
     const style = native(button).style;
     assert.ok((style.minHeight ?? style.height) >= 44 && (style.minWidth ?? style.width) >= 44);
@@ -235,18 +235,16 @@ test('sort and remaining filters survive drawing, playing, a new decision, an em
   await tap('tab.2');
   await tap('filters.sort');
   await tap('filters.order.cost');
-  await tap('filters.tags');
   await tap('filters.tag.animal');
   await tap('filters.tag.building');
-  await tap('filters.apply');
   await tap('filters.search');
   await act(() => props(id('filters.query')).onChangeText('i'));
   await tap('filters.done');
   const next = ['AI Central', 'Flooding', 'Mine', 'Sponsors'];
   await render(await session(game(next, 'play')));
   await tap('tab.2');
-  assert.ok(!id('filters.remove.animal'));
-  assert.ok(id('filters.remove.building'));
+  assert.ok(!id('filters.tag.animal'));
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.ok(id('filters.remove.query'));
   assert.deepEqual(order(id('cards.hand')), ['Mine', 'AI Central']);
   await tap('filters.clear');
@@ -263,25 +261,20 @@ test('sort and remaining filters survive drawing, playing, a new decision, an em
   assert.match(text(), /By type/);
 });
 
-test('tags lost while away from Cards or applying an open sheet stay removed', async t => {
+test('tags lost while away from Cards or filtering the open Hand stay removed', async t => {
   const waiting = {...game(), waitingFor: undefined};
   const {render, tap, id} = await draw(t, await session(waiting));
   await tap('tab.2');
-  await tap('filters.tags');
   await tap('filters.tag.animal');
   await render(await session({...waiting, cardsInHand: cards(['Mine', 'Research'])}));
-  await tap('filters.apply');
-  assert.ok(!id('filters.remove.animal'));
+  assert.ok(!id('filters.tag.animal'));
   assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research']);
-  await tap('filters.tags');
   await tap('filters.tag.science');
-  await tap('filters.apply');
-  await tap('filters.tags');
   await render(await session(game(['Mine'], 'new')));
-  assert.ok(!id('filters.apply'));
+  assert.ok(!id('filters.tag.science'));
   await render(await session(game(['Research', 'Mine'], 'another')));
   await tap('tab.2');
-  assert.ok(!id('filters.remove.science'));
+  assert.equal(props(id('filters.tag.science')).accessibilityState.selected, false);
   assert.deepEqual(order(id('cards.hand')), ['Research', 'Mine']);
 });
 
@@ -382,9 +375,7 @@ test('a board refresh drops a lost tag without losing another tag or the survivi
 test('filtered hands rebalance by count when switching back to By type', async t => {
   const {id, tap} = await draw(t, h(Play, play(game(dozen))));
   await tap('tab.2');
-  await tap('filters.tags');
   await tap('filters.tag.space');
-  await tap('filters.apply');
   await tap('filters.sort');
   await tap('filters.order.cost');
   await tap('filters.sort');

@@ -170,7 +170,7 @@ for (const [entry, target] of [
   test('a second touch on ' + entry + ' cannot press the exposed control', async t => {
     const {main, id, tap, get} = await draw(t, play(game()));
     if (entry !== 'details.Fish') await tap('tab.2');
-    if (entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
+    if (entry === 'filters.tags' || entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
     await tap(entry);
     const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
     time += 500;
@@ -310,7 +310,7 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
       ]} : pick;
     const {id, tap, get} = await draw(t, play(game(prompt)));
     if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
-    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'filters.tags' || name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
     if (name === 'payment.details') await tap('select.Mine');
     const touch = contact(id(name));
     await touch.press();

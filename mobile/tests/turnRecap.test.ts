@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, native, screen} from './draw.ts';
+import type {PlayerView, TurnEntry, TurnWindow} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const cards = (...names: string[]) => names.map(name => ({name}));
+const tile = {id: '34', event: 'city'};
+const first = {actor: 'green', turn: 'one', action: 'first'};
+const second = {...first, action: 'second'};
+function row(text: string, extra: Partial<TurnEntry> = {}): TurnEntry {
+  return {text, timestamp: 1, generation: 2, ordinal: 0, private: false, ...extra};
+}
+const plays = [
+  row('Luna played Hired Raiders', {actor: 'green', kind: 'card', history: {...first, cost: 1},
+    parts: [{text: 'Luna played '}, {text: 'Hired Raiders', card: 'Hired Raiders'}]}),
+  row('Luna stole 2 steel from Sol', {actor: 'green', kind: 'change', change: {unit: 'steel', amount: 2, from: 'red'}}),
+  row('Luna used City standard project', {actor: 'green', kind: 'standard', history: second}),
+  row('Luna gained 4 M€ because of Terraforming Deal', {actor: 'green', kind: 'change', history: second,
+    change: {unit: 'megacredits', amount: 4}, parts: [{text: 'Luna gained 4 M€ because of '},
+      {text: 'Terraforming Deal', card: 'Terraforming Deal'}]}),
+];
+const many = [
+  ...plays,
+  row('Private draw', {private: true}),
+  row('Luna gained 2 M€ because of Terraforming Deal', {actor: 'green', kind: 'change',
+    history: {...second, turn: 'split'}, change: {unit: 'megacredits', amount: 2},
+    parts: [{text: 'Luna gained 2 M€ because of '}, {text: 'Terraforming Deal', card: 'Terraforming Deal'}]}),
+  row('Luna passed', {actor: 'green', kind: 'pass'}),
+  row('Generation 3', {generation: 3}),
+  ...Array.from({length: 52}, (_, i) => row('Event ' + i + '.', {generation: 3})),
+];
+
+function game(rows: TurnEntry[] = [], waiting = false) {
+  const player = {name: 'Sol', color: 'red', tableau: cards('Helion', 'Supply Drop', 'Mohole', 'Great Aquifer', 'Fish'),
+    tags: {}, steel: 2, steelValue: 2, megacredits: 25, terraformRating: 20, isActive: !waiting,
+    victoryPointsBreakdown: {total: 20, terraformRating: 20, milestones: 0, awards: 0, greenery: 0, city: 0, victoryPoints: 0}};
+  const other = {...player, color: 'green', name: 'Luna', tableau: cards('CrediCor'), isActive: waiting};
+  const turnWindow: TurnWindow = {scope: 'turn', boundary: 'cut', actions: rows.includes(plays[0]) ? {green: 2} : {},
+    entries: rows.map((entry, i) => ({...entry, ordinal: i + 1}))};
+  return {thisPlayer: player, players: [other, player], color: 'red', marker: 'one', requestId: waiting ? undefined : 'play',
+    game: {generation: rows.at(-1)?.generation ?? 2, phase: 'action', gameOptions: {boardName: 'Tharsis'},
+      temperature: -14, oxygenLevel: 4, oceans: 6, passedPlayers: [], milestones: [], awards: [],
+      spaces: [{id: '34', a9: 'E8', color: 'green', tileType: 2, spaceType: 'land', bonus: [], placement: tile},
+        {id: '35', color: 'red', spaceType: 'land', bonus: [], tileType: 0}, {id: '36', color: 'red', spaceType: 'land', bonus: []}]},
+    cardsInHand: cards('Mine'), preludeCardsInHand: cards('UNMI Contractor'), draftedCards: [], dealtProjectCards: [],
+    waitingFor: waiting ? undefined : {type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
+      options: [{type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: cards('Mine')}]},
+    turnWindow, recap: {sinceMove: true, entries: [row('Legacy preview')]},
+  } as unknown as PlayerView;
+}
+
+function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
+  return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    onBack() {}, onRematch() {}, save() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(), ...props});
+}
+const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
+
+test('Recap guards against a repeat on exposed controls after reflow or navigation', async t => {
+  const {id, main} = await draw(t, play(game(many)));
+  const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+  const touch = (timestamp: number) => ({nativeEvent: {pageX: 170, pageY: 300, timestamp}});
+  let clock = 0;
+  for (const name of ['recap.expand', 'recap.expand', 'recap.toggle', 'recap.toggle', 'recap.all']) {
+    clock += 600;
+    await act(() => Reflect.get(native(id(name)), 'onPress')(touch(clock)));
+    assert.equal(capture(touch(clock + 100)), true);
+    assert.equal(capture(touch(clock + 420)), false);
+  }
+});
+
+test('long links in Recap keep their inset, reader dismissal and pending project independent', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+  const card = 'Beam From A Thorium Asteroid';
+  const view = game([row(card, {parts: [{text: card, card}]})]);
+  const {get, tap, id} = await draw(t, play(view));
+  await tap('option.0');
+  const project = id('select.Mine');
+  assert.ok(project);
+  for (const name of ['Helion', 'Supply Drop', card]) {
+    const link = get('[aria-label="' + name + '"]');
+    if (name === card) {
+      assert.ok(native(link).style.paddingVertical >= 6);
+      assert.ok(native(link).style.paddingHorizontal >= 12);
+    } else {
+      assert.ok(native(link).style.minHeight >= 44);
+    }
+    await tap(link);
+    assert.ok(id('reader.face'));
+    await tap(get('[aria-label="Close details"]'));
+  }
+  await tap('recap.toggle');
+  assert.equal(id('select.Mine'), project);
+  assert.ok(id('details.Mine'));
+});
+
+for (const waiting of [false, true]) {
+  test((waiting ? 'Waiting' : 'Turn') + ' shows my played cards, counts and the complete short sequence', async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: waiting ? 2 : 1});
+    const view = game(plays, waiting);
+    const {id, text, tap, get, render} = await draw(t, play(view));
+    const panel = id('recap.panel');
+    assert.ok(panel);
+    assert.match(text(panel), /Your corporationHelion.*Supply Drop.*Mohole.*Great Aquifer.*2 in hand · 5 on board · 1 tile/);
+    assert.doesNotMatch(text(panel), /UNMI Contractor|CrediCor|Legacy preview|Show all/);
+    assert.match(text(panel), /Luna · 2 actions.*Hired Raiders.*stole 2 steel.*City standard project.*gained 4 M€.*Terraforming Deal/i);
+    for (const name of ['Helion', 'Supply Drop', 'Mohole', 'Great Aquifer', 'Hired Raiders, 1 megacredit', 'Terraforming Deal']) {
+      const link = panel.querySelector<HTMLElement>('[aria-label="' + name + '"]')!;
+      assert.ok(native(link).style.minHeight >= 44);
+      await tap(link);
+      assert.ok(id('reader.face') && !id('card.start'));
+      await render(play(structuredClone(view)));
+      assert.ok(get('aside'));
+      await tap(get('[aria-label="Close details"]'));
+    }
+    await tap('recap.toggle');
+    assert.match(text(panel), /Helion.*Great Aquifer.*5 on board/);
+    assert.doesNotMatch(text(panel), /Hired Raiders/);
+    await tap('recap.toggle');
+    await tap(waiting ? get('[aria-label="Recent activity"]') : 'recap.all');
+    assert.ok(state(id('tab.3')).selected);
+    await tap('tab.0');
+    assert.equal(id('recap.panel'), panel);
+  });
+}
+
+test('waiting refreshes, then a new prompt retains disclosure and freezes its snapshot through payment', async t => {
+  const {text, get, id, tap, render} = await draw(t, play(game([], true)));
+  assert.match(text(), /Helion.*No changes/);
+  const view = game(many, true);
+  await render(play(view));
+  assert.match(text().replace(/\s+/g, ' '), /Luna · 2 actions.*1 card · 1 standard project.*You lost 2 steel.*Luna gained 6 M€.*Terraforming Deal.*Luna passed.*Generation 3.*Show all 60 entries/);
+  assert.ok(!id('recap.entry'));
+  assert.doesNotMatch(text(), /Private draw|Event 51/);
+  await tap('recap.expand');
+  const lines = () => Array.from(id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]'), node => text(node));
+  const expected = many.map(entry => (entry.private ? 'Only you' : '') + entry.text);
+  expected[0] += ' (1 )';
+  expected[1] = 'Luna stole 2 steel from you';
+  assert.deepEqual(lines().map(line => line.replaceAll(' ', ' ')), expected);
+  const firstLine = native(id('recap.entry'));
+  await render(play(structuredClone(view)));
+  assert.equal(native(id('recap.entry')), firstLine);
+  await render(play(game([...many, row('Fresh choice', {generation: 3})])));
+  assert.match(text(), /Event 51.*Fresh choice/);
+  const list = id('turn.scroll');
+  const next = game([...many, row('Later', {generation: 3})]);
+  next.marker = 'new';
+  await render(play(next, {delayed: true}));
+  assert.match(text(), /Fresh choice/);
+  assert.doesNotMatch(text(), /Later/);
+  assert.equal(id('turn.scroll'), list);
+  await tap('option.0');
+  await tap('select.Mine');
+  await tap(get('[aria-label^="Increase Steel"]'));
+  const payment = id('payment.details');
+  assert.ok(payment);
+  await render(play(structuredClone(next)));
+  assert.equal(id('payment.details'), payment);
+  assert.match(text(), /2 M€ from resources/);
+  assert.doesNotMatch(text(), /Fresh choice|Later/);
+  await render(play({...next, requestId: 'second'}));
+  assert.match(text(), /Later/);
+  await render(play({...next, requestId: 'third', turnWindow: {...next.turnWindow!, boundary: 'new'}}));
+  assert.ok(!id('recap.entry'));
+});
+
+test('only current, public placements open Mars, even during a frozen decision', async t => {
+  const entry = row('Luna placed city tile at 34', {actor: 'green', history: {...first, tile}});
+  const view = game([entry, {...entry, private: true, text: 'Private note'}, row('Luna passed', {kind: 'pass', actor: 'green'})]);
+  const {id, get, tap, text, render, main} = await draw(t, play(view));
+  const link = '[aria-label="Show city on Mars"]';
+  assert.equal(main.querySelectorAll(link).length, 1);
+  assert.match(text(id('recap.entry')), /Luna placed a city/);
+  assert.match(text(), /Only youPrivate note.*Luna passed/);
+  await tap(get(link));
+  assert.ok(state(id('tab.1')).selected);
+  assert.ok(get('[aria-label="Clear highlight"]'));
+  await tap('tab.0');
+  const replaced = structuredClone(view);
+  replaced.game.spaces[0].placement = {event: 'other'};
+  await render(play(replaced));
+  assert.ok(!get(link));
+  assert.match(text(), /Luna placed city tile at 34/);
+});
+
+for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
+  test(change + ' change closes readers and resets expansion', async t => {
+    const {render, tap, get, id, text} = await draw(t, play(game(many)));
+    await tap('recap.expand');
+    await tap(get('[data-id="recap.panel"] [aria-label="Helion"]'));
+    assert.ok(get('aside'));
+    const next = game(many.filter(e => !e.private));
+    if (change === 'seat') {
+      next.thisPlayer = next.players[0];
+      next.color = next.thisPlayer.color;
+    }
+    if (change === 'boundary') next.turnWindow!.boundary = 'fresh';
+    if (change === 'rollback') next.game.generation = 1;
+    await render(play(next, {account: change === 'account' ? 'new' : 'sol', table: change === 'table' ? 'two' : 'one'}));
+    assert.ok(!get('aside') && !id('recap.entry'));
+    assert.doesNotMatch(text(), /Private draw/);
+    if (change === 'seat') assert.match(text(id('recap.panel')), /CrediCor/);
+    await tap('recap.expand');
+    assert.doesNotMatch(text(), /Private draw/);
+  });
+}
+
+test('Draft keeps its expanded three-line preview until Turn returns with the whole window', async t => {
+  const draft = game(many);
+  draft.game.phase = 'drafting';
+  draft.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Draft', cards: cards('Birds', 'Fish'), min: 1, max: 1};
+  draft.recap!.entries = many.slice(-3);
+  const {text, id, tap, render} = await draw(t, play(draft));
+  assert.match(text(), /Event 49.*Event 50.*Event 51/);
+  assert.doesNotMatch(text(), /Event 48|Helion|60 entries/);
+  assert.ok(id('select.Birds'));
+  await render(play(game(many)));
+  await tap('recap.expand');
+  assert.match(text(), /Hired Raiders.*Event 51/);
+});
+
+test('labels uncertain windows and recent previews, keeps ambiguous entries and skips setup and Results', async t => {
+  const view = game([row('Luna played something'), row('You chose a card', {private: true})], true);
+  view.turnWindow!.scope = 'start';
+  delete view.turnWindow!.boundary;
+  const {text, render, id} = await draw(t, play(view));
+  assert.match(text(), /From the start.*2 entries.*Luna played something.*Only youYou chose a card/);
+  assert.doesNotMatch(text(), /Luna · .*action/);
+  await render(play({...view, turnWindow: {...view.turnWindow!, scope: 'history', incomplete: true}}));
+  assert.match(text(), /Visible history.*incomplete/i);
+  const legacy = game();
+  delete legacy.turnWindow;
+  await render(play(legacy));
+  assert.match(text(), /Recent activity.*Legacy preview/);
+  assert.ok(id('recap.all'));
+  await render(play({...legacy, waitingFor: undefined}));
+  assert.match(text(), /Legacy preview/);
+  const setup = game([], true);
+  setup.game.phase = 'research';
+  setup.game.generation = 1;
+  setup.players[0].tableau = [];
+  await render(play(setup));
+  assert.ok(!id('recap.toggle'));
+  delete setup.turnWindow;
+  await render(play(setup));
+  assert.ok(!id('recap.toggle'));
+  const end = game([], true);
+  end.game.phase = 'end';
+  await render(play(end));
+  assert.ok(!id('recap.toggle'));
+});
+
+test('a summary keeps stock, production and directions separate and hides private and ambiguous rows until opened', async t => {
+  const rows = [
+    row('Sol lost 3 energy production', {actor: 'red', kind: 'change', change: {unit: 'energy', amount: -3, production: true}}),
+    row('Sol gained 2 energy', {actor: 'red', kind: 'change', change: {unit: 'energy', amount: 2}}),
+    row('Sol gained 99 energy'),
+    row('Luna played something'),
+    row('Secret', {private: true}),
+  ];
+  const view = game(rows, true);
+  const {id, text, tap, render} = await draw(t, play(view));
+  assert.match(text().replace(/\s+/g, ' '), /5 entries.*You lost 3 energy production.*You gained 2 energy/);
+  assert.doesNotMatch(text(), /99|Secret|Luna played|action/);
+  await tap('recap.expand');
+  assert.match(text(), /99 energy.*Luna played something.*Only youSecret/);
+  await render(play(game([...rows, row('Generation 3', {generation: 3})], true)));
+  assert.match(text(), /Only youSecret.*Generation 3/);
+  await tap('recap.expand');
+  assert.ok(!id('recap.entry'));
+});
+
+test('leaving an open summary card closes the reader, and returning to the game fetches a fresh decision snapshot', async t => {
+  const {get, tap, render, text, id} = await draw(t, play(game(many)));
+  await tap(get('[aria-label="Terraforming Deal"]'));
+  assert.ok(get('aside'));
+  await render(play(game(many), {covered: true}));
+  assert.ok(!get('aside'));
+  await render(null);
+  await render(play(game([row('Just returned')])));
+  assert.match(text(), /1 entry.*Just returned/);
+  assert.ok(!id('recap.expand'));
+  await render(play(game([], false), {table: 'empty'}));
+  assert.match(text(), /Helion.*No changes/);
+});
+
+test('summary links require matching visible parts and never infer an actor from a player name in plain text', async t => {
+  const rows = [
+    row('Sol gained 2 steel', {actor: 'red', kind: 'change', change: {amount: 2, unit: 'steel'},
+      parts: [{card: 'Birds', text: 'Birds'}]}),
+    row('Luna played Research'),
+    row('Hidden', {private: true}),
+    row('Luna passed', {actor: 'green', kind: 'pass'}),
+    row('New choice'),
+  ];
+  const {text, tap, get} = await draw(t, play(game(rows)));
+  assert.doesNotMatch(text(), /Birds|Hidden|Research|Luna ·/);
+  await tap('recap.expand');
+  assert.match(text(), /Sol gained 2 steel.*Luna played Research.*Only youHidden.*Luna passed.*New choice/);
+  assert.ok(!get('[aria-label="Birds"]'));
+});
+
+test('Recap reads the actor count, addresses the viewer and folds to the opening names', async t => {
+  const {id, text, tap} = await draw(t, play(game(plays)));
+  const toggle = id('recap.toggle');
+  assert.equal(toggle.getAttribute('aria-label'), 'Recap, Luna · 2 actions');
+  assert.match(text(id('recap.panel')), /stole 2 steel from you/);
+  assert.doesNotMatch(text(id('recap.panel')), /Played Hired Raiders/);
+  await tap(toggle);
+  assert.match(text(id('recap.panel')), /You · Helion · Supply Drop · Mohole · Great Aquifer/);
+  await tap(toggle);
+  assert.match(text(id('recap.panel')), /Your corporationHelion/);
+});
+
+test('a short linked gain keeps its visible amount, sign and source together', async t => {
+  const gain = {...plays[3], parts: [{text: 'Luna gained 4 '}, {text: 'M€', icon: 'megacredits'},
+    {text: ' because of '}, {text: 'Terraforming Deal', card: 'Terraforming Deal'}]};
+  const {id, text} = await draw(t, play(game([plays[0], gain])));
+  assert.match(text(id('recap.panel')).replace(/\s+/g, ' '), /\+4 M€ from Terraforming Deal/);
+});
+
+test('an Asteroid standard project stays distinct from the Asteroid card', async t => {
+  const project = row('Luna used Asteroid:SP standard project', {actor: 'green', kind: 'standard', history: second,
+    parts: [{text: 'Luna used '}, {text: 'Asteroid:SP', card: 'Asteroid:SP'}, {text: ' standard project'}]});
+  const {id, text} = await draw(t, play(game([plays[0], project])));
+  assert.match(text(id('recap.panel')), /standard project.*Asteroid/);
+});
+
+test('History is named and the summary adds generation context only beyond this generation', async t => {
+  const same = game([...plays, row('Afterwards')]);
+  const {id, text, render} = await draw(t, play(same));
+  assert.equal(text(id('recap.all')), 'History');
+  assert.doesNotMatch(text(id('recap.panel')), /Generation 2/);
+  await render(play(game(many, true)));
+  assert.match(text(id('recap.panel')), /Generation 2 to Generation 3/);
+});
+
+test('a card action starts a new group after the preceding result', async t => {
+  const action = row('Luna used Fish', {actor: 'green', kind: 'action', history: second});
+  const {id} = await draw(t, play(game([plays[0], plays[1], action])));
+  const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.ok(!native(lines[1]).style.marginTop);
+  assert.ok(native(lines[2]).style.marginTop > 0);
+});
+
+test('History has its visible name and a prior generation stays identifiable', async t => {
+  const past = game([...plays, row('Afterwards')]);
+  past.game.generation = 3;
+  const {id, text} = await draw(t, play(past));
+  assert.match(text(id('recap.panel')), /Generation 2/);
+  assert.match(id('recap.all').getAttribute('aria-label')!, /^History/);
+});

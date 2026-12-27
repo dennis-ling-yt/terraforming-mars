@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
 import {pathToFileURL} from 'node:url';
+import {recapPreview} from '../../server/log.mjs';
 import {bundle} from '../build.mjs';
 
 let engine, directory;
@@ -29,13 +30,18 @@ test('recap limits visible entries per seat and handles legacy or invalid cursor
     {text: 'Second', private: false, timestamp: 2},
     {text: 'Private draw', private: true, timestamp: 3},
   ];
-  for (const cursor of [undefined, -1, 10, null, 1.5]) {
-    assert.deepEqual(engine.recapFor('a', [], log, cursor), {sinceMove: false, entries});
+  function preview(id, length) {
+    const view = {id, color: 'red', players: [{tableau: [{}]}], game: {generation: 1}};
+    const cut = {length, generation: 1, boundary: crypto.randomUUID()};
+    return recapPreview(engine.turnWindowFor(view, log, {turnCuts: {red: cut}, tail: []}));
   }
-  assert.deepEqual(engine.recapFor('a', [], log, 0), {sinceMove: true, entries});
-  assert.deepEqual(engine.recapFor('a', [], log, 2), {sinceMove: true, entries: entries.slice(1)});
-  assert.equal(engine.recapFor('a', [], log, 4), undefined);
-  assert.deepEqual(engine.recapFor('b', [], log, 3), {sinceMove: true,
+  for (const cursor of [undefined, -1, 0, 10, null, 1.5]) {
+    assert.deepEqual(preview('a', cursor), {sinceMove: false, entries});
+  }
+  assert.deepEqual(preview('a', 1), {sinceMove: true, entries});
+  assert.deepEqual(preview('a', 2), {sinceMove: true, entries: entries.slice(1)});
+  assert.equal(preview('a', 4), undefined);
+  assert.deepEqual(preview('b', 3), {sinceMove: true,
     entries: [{text: 'Other draw', private: true, timestamp: 4}]});
 });
 

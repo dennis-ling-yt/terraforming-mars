@@ -7,7 +7,7 @@ import {explainHand} from './explain-hand.mjs';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
-import {activityEntry} from '../server/log.mjs';
+import {recapAllowed, recapRow, turnEnd, turnWindow} from '../server/log.mjs';
 import {phonePrompt} from '../server/turns.mjs';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {globalInitialize} from '../../src/server/globalInitialize.ts';
@@ -15,6 +15,7 @@ import {StrongRandom} from '../../src/common/utils/Random.ts';
 import {Timer} from '../../src/common/Timer.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {GameError} from '../src/game.ts';
+import {cardInfo} from '../src/cards.ts';
 import {checkEnvelope, checkResume, checkVitor, envelope, incompatible, preset} from './checkpoint.mjs';
 import {CardName} from '../../src/common/cards/CardName.ts';
 import {MAX_AWARDS} from '../../src/common/constants.ts';
@@ -170,7 +171,8 @@ export function create(names, draft = false, showVP = 'yours') {
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());
-  return envelope(game, 0, decisions(game), checkpoint(game));
+  const turnCuts = Object.fromEntries(seats.map(p => [p.color, null]));
+  return {...envelope(game, 0, decisions(game), checkpoint(game)), turnCuts};
 }
 
 export function preview(state, seatIndex, actions) {
@@ -197,13 +199,30 @@ export function play(state, seatIndex, action) {
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
   const before = {
-    phase: game.phase, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
+    phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
   };
   const cmd = copy(action);
   const outcome = recordPlay(game.players[seatIndex], cmd, state);
   const history = recordHistory(game.players[seatIndex], state, cmd);
-  const finish = next => history(outcome(next));
+  const finish = next => {
+    next.turnCuts = state.turnCuts;
+
+    // World Government Advisor temporarily suspends the action while choosing a parameter.
+    const resumed = before.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION && state.tail.length;
+    if (before.phase === Phase.ACTION || resumed) {
+      const owner = before.active.color;
+      const end = game.gameLog.slice(before.logLength).findIndex(row => turnEnd(row, owner));
+
+      // A pass may already have started production. A silent handoff waits for every effect.
+      if (end >= 0 || before.active !== game.activePlayer) {
+        const length = end >= 0 ? before.logLength + end + 1 : game.gameLog.length;
+        const cut = {length, generation: before.generation, boundary: crypto.randomUUID()};
+        next.turnCuts = {...state.turnCuts, [owner]: cut};
+      }
+    }
+    return history(outcome(next));
+  };
   try {
     game.players[seatIndex].process(copy(cmd));
   } catch {
@@ -224,13 +243,31 @@ export function play(state, seatIndex, action) {
     {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]}));
 }
 
-// Use the same visibility rules as Activity before limiting the result.
-export function recapFor(id, players, log, marker) {
-  const sinceMove = Number.isSafeInteger(marker) && marker >= 0 && marker <= log.length;
-  const gameLog = sinceMove ? log.slice(marker) : log;
-  const visible = new GameLogs().getLogsForGameView(id, {gameLog}, undefined);
-  if (!visible.length) return undefined;
-  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players, true))};
+function visibleRows(id, log, marker, state) {
+  const rows = new GameLogs().getVisibleLogs(id, marker ? log.slice(marker) : log).filter(recapRow);
+
+  // A choice delegated to another seat can outlive the history grouper's pending prompt.
+  if (state.tail.length && state.saved.phase === Phase.ACTION) {
+    const unresolved = new Set(log.slice(state.saved.gameLog.length));
+    for (const [i, row] of rows.entries()) {
+      if (!row.history?.action || !unresolved.has(row)) continue;
+      const {action, turn, ...history} = row.history;
+      rows[i] = {...row, history};
+    }
+  }
+  return rows;
+}
+
+export function turnWindowFor(view, log, state) {
+  if (!recapAllowed(view)) return;
+  const cut = state.turnCuts?.[view.color];
+  const exact = Number.isSafeInteger(cut?.length) && cut.length > 0 && cut.length <= log.length &&
+    Number.isSafeInteger(cut.generation) && cut.generation > 0 && cut.generation <= view.game.generation &&
+    typeof cut.boundary === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(cut.boundary);
+  const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
+
+  const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
+  return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
 }
 
 export function inspect(state, phone = false) {

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type LayoutRectangle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
@@ -13,7 +13,7 @@ import {actionRules} from './actionRules';
 import {useTap} from './gameSwipes';
 import {guardNextPress} from './turnDraft';
 import {BottomSheet, focusOn} from './FilterSheet';
-import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
+import {playLabels, pointsLabel, printedTags, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
@@ -28,6 +28,7 @@ type Props = {
   selected?: boolean;
   owner?: string;
   onPress?: () => void;
+  onTag?: (tag: string) => void;
   limit?: boolean;
   inspectOnly?: boolean;
   warnings?: React.ReactNode;
@@ -208,6 +209,12 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   return {chosen: target, setViewport};
 }
 
+function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
+  const press = useTap(guardNextPress(onPress));
+  return <Pressable accessible={false} tabIndex={-1} pressRetentionOffset={0}
+    style={{width: size, height: size}} onPress={press} />;
+}
+
 export function CardRow(props: Props) {
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
@@ -215,7 +222,7 @@ export function CardRow(props: Props) {
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const target = React.useContext(ChosenCard);
-  const {card, onPress, selected, warnings, check, owner, played} = props;
+  const {card, onPress, onTag, selected, warnings, check, owner, played} = props;
   const chosen = target?.pick && target.pick !== card.name ? undefined : target?.ref;
   const marker = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
@@ -228,6 +235,12 @@ export function CardRow(props: Props) {
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
   const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
+  const tags = onTag && printedTags(info);
+  const [measured, setMeasured] = useState<{width: number; strip: LayoutRectangle}>();
+  const measureTags = React.useCallback((event: LayoutChangeEvent) => {
+    setMeasured({width, strip: event.nativeEvent.layout});
+  }, [width]);
+  const strip = measured && Math.abs(measured.width - width) < 1 ? measured.strip : undefined;
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const inspectCard = useTap(guardNextPress(show));
@@ -244,7 +257,7 @@ export function CardRow(props: Props) {
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View>
+      <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {inspect}
         <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -264,10 +277,20 @@ export function CardRow(props: Props) {
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
           <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+            onTagsLayout={onTag && measureTags}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
+        {onTag && tags && strip && (
+          <View testID="card.tagStrip" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            onStartShouldSetResponder={() => true}
+            style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
+            {tags.map((tag, i) => (
+              <PrintedTag key={i} size={strip.height} onPress={() => onTag(tag)} />
+            ))}
+          </View>
+        )}
       </View>
       {warnings && <Pressable accessible={false} tabIndex={-1} onPress={inspectCard} style={s.warnings}>{warnings}</Pressable>}
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
@@ -433,6 +456,9 @@ const s = StyleSheet.create({
   inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
     justifyContent:'flex-end', alignItems:'flex-end', padding:6},
   picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
+
+  // The padding catches misses before they reach the card underneath.
+  tagStrip: {position: 'absolute', zIndex: 2, flexDirection: 'row', gap: faceLayout.tagGap, padding: layout.gap},
   controlLabel: {position:'absolute', width:1, height:1, opacity:0},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},

@@ -9,12 +9,31 @@ import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
+import type {PlayerView} from './game';
+
+type Mode = 'summary' | 'all' | 'closed';
+
+function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
+  const {generation} = view.game;
+  const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
+  const [prior, remember] = useState({generation, boundary, reset: 0});
+  const [mode, setMode] = useState<Mode>('summary');
+  if (boundary !== prior.boundary || generation < prior.generation) {
+    remember({generation, boundary, reset: prior.reset + 1});
+    setMode('summary');
+  } else if (generation !== prior.generation) {
+    remember({...prior, generation});
+  }
+  return {reset: prior.reset, mode, setMode, locate};
+}
+
+export type RecapState = ReturnType<typeof useRecap>;
 
 const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation | 'sheet'> & Partial<Pick<PlayProps, Navigation>> & {
+type Props = Omit<PlayProps, Navigation | 'sheet' | 'recap'> & Partial<Pick<PlayProps, Navigation>> & {
   history?: (route: {visible: boolean; direct: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
@@ -48,6 +67,7 @@ function Session(props: Props) {
   const [history, setHistory] = useState<boolean>();
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
+  const recap = useRecap(props.view, setPlacement);
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);
@@ -111,7 +131,7 @@ function Session(props: Props) {
         </GlassVisible>
       </View>
     )}
-    <Play key={prior.key} {...props} sheet={sheet} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);

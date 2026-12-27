@@ -263,8 +263,9 @@ test('toolbar selections stay distinct and return focus to the same control', as
   const rows = [{card, info: cardInfo(card.name), ready: true}];
   const updates: Filters[] = [];
   const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
-  const {id, tap, get} = await draw(t, h(CardFilters, {mode: 'hand', filters: handDefaults, eligible: true,
-    result: filterCards(rows, handDefaults, true), total: 1, choices: ['animal'], actions: false, change: next => updates.push(next)}));
+  const toolbar = (mode: 'hand' | 'played', filters = handDefaults) => h(CardFilters, {mode, filters, eligible: true,
+    result: filterCards(rows, filters, true), total: 1, choices: ['animal'], actions: false, change: next => updates.push(next)});
+  const {id, tap, get, render} = await draw(t, toolbar('played'));
   await allowGlass();
   t.mock.timers.enable({apis: ['setTimeout']});
   const trigger = id('filters.tags');
@@ -283,6 +284,14 @@ test('toolbar selections stay distinct and return focus to the same control', as
   t.mock.timers.tick(600);
   assert.deepEqual(updates, [{...handDefaults, tags: ['animal']}]);
   assert.equal(focus.mock.calls.at(-1)?.arguments[0], trigger);
+  await render(toolbar('hand'));
+  const direct = id('filters.tag.animal');
+  const off = checkMaterial(direct);
+  await tap(direct);
+  assert.deepEqual(updates[1], {...handDefaults, tags: ['animal']});
+  await render(toolbar('hand', updates[1]));
+  assert.ok(state(direct).selected);
+  assert.notEqual(checkMaterial(direct), off);
   await tap('filters.sort');
   checkMaterial(id('filters.order.type'));
   assert.equal(id('filters.order.type').dataset.role, 'radio');

@@ -72,7 +72,10 @@ test('project payments and target choices survive dropped replies and cold start
       assert.deepEqual(current.waitingFor.options[response.index].loss, {
         target: views[1 - seat].color, resource: revision === 7 ? 'plants' : 'steel', amount: 2,
       });
-      assert.equal(current.recap, undefined);
+      const activity = await api(seat, 'activity', {id, generation: 1});
+      assert.deepEqual(current.recap, {sinceMove: false, entries: activity.slice(0, 3).reverse()});
+      assert.equal(current.turnWindow.scope, 'start');
+      assert.deepEqual(current.turnWindow.entries.map(e => e.text), activity.reverse().map(e => e.text));
     }
     if (revision === 12) {
       const activity = await api(seat, 'activity', {id, generation: 1});
@@ -222,7 +225,10 @@ test('three players resume two tables through lost replies, draft changes and a 
   assert.deepEqual(draft[0].recap, {
     sinceMove: true, entries: [...generations[1], ...generations[0]].slice(0, 3).reverse(),
   });
-  assert.equal(draft[2].recap, undefined);
+  const rollover = await api(2, 'activity', {id, generation: 2});
+  assert.equal(rollover.at(-1).text, 'Generation 2');
+  assert.deepEqual(draft[2].recap, {sinceMove: true, entries: rollover.slice(0, 3).reverse()});
+  assert.deepEqual(draft[2].turnWindow.entries.map(e => e.text), rollover.reverse().map(e => e.text));
   const pick = v => card(v.waitingFor.cards[0].name);
   await move(0, draft[0], pick(draft[0]));
   const change = await view(0);

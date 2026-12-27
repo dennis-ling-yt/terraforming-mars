@@ -100,9 +100,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(), /Hand · 5Board · 5/);
     assert.deepEqual(Array.from(hand.querySelectorAll('[data-role="header"]'), node => node.textContent),
       ['Preludes · 1', 'Drafted · 2']);
-    await tap(tool(hand, 'tags'));
-    await tap('filters.tag.science');
-    await tap('filters.apply');
+    await tap(tool(hand, 'tag.science'));
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
     for (const card of ['Loan', 'Flooding']) {
       await tap('details.' + card);
@@ -115,7 +113,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(!get('aside') && !id('cards.side.hand') && hand.closest('[aria-hidden="true"]'));
     assert.doesNotMatch(text(), /Loan|Drafted|Preludes|AI CENTRAL|Play price|after payment/i);
     await tap('seat.red');
-    assert.ok(id('cards.scroll') === hand && tool(hand, 'remove.science'));
+    assert.equal(id('cards.scroll'), hand);
+    assert.ok(Reflect.get(native(tool(hand, 'tag.science')), 'accessibilityState').selected);
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
   });
 

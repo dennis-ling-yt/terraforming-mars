@@ -148,9 +148,7 @@ for (const width of [375, 440]) {
     const {id, tap} = await draw(t, play(view));
     await tap('tab.2');
     const lens = id('details.Io Mining Industries');
-    await tap('filters.tags');
     await tap('filters.tag.space');
-    await tap('filters.apply');
     await tap('filters.sort');
     await tap('filters.order.cost');
     await tap('filters.sort');
@@ -232,9 +230,7 @@ for (const width of [375, 440]) {
     await render(picker(['Mine']));
     assert.equal(get('#payment').parentElement!.previousElementSibling, face(lens));
     assert.deepEqual(faces(main), names.map(name => [name, half]));
-    await tap('filters.tags');
     await tap('filters.tag.animal');
-    await tap('filters.apply');
     assert.equal(id('details.Fish'), lens);
     assert.deepEqual(faces(main), [['Mine', third], ['Fish', half], ['Birds', half]]);
     assert.equal(get('#payment').parentElement!.previousElementSibling, face(id('details.Mine')));

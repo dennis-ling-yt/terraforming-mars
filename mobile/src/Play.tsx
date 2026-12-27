@@ -9,10 +9,13 @@ import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
+import {printedTags} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
+import TurnRecap from './TurnRecap';
+import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -41,6 +44,7 @@ export type Browsing = {
 type Props = {
   view: PlayerView;
   browsing?: Browsing;
+  recap?: RecapState;
   decision?: string;
   hand?: HandFilters & {anchor: GridAnchor};
   onActivity: (visible?: boolean, direct?: boolean) => void;
@@ -338,9 +342,23 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   );
 }
 
-function Recap({initial, hidden, onActivity}: {initial: PlayerView['recap']; hidden: boolean; onActivity: () => void}) {
+function Recap({view, recap, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {hidden?: boolean; onActivity?: () => void}) {
+  const {phase, generation} = view.game;
+  if (!hasSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
+  const drafting = !!draftPrompt(view);
+  if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
+  if (!drafting && view.turnWindow && recap) {
+    return <TurnRecap key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />;
+  }
+  return <PreviewRecap initial={view.recap} hidden={hidden} drafting={drafting} onActivity={onActivity} />;
+}
+
+function PreviewRecap({initial, hidden, onActivity, drafting}: {
+  initial: PlayerView['recap']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
+}) {
   // Later moves must not push the choices down during the same decision.
-  const [recap] = useState(initial);
+  const [snapshot] = useState(initial);
+  const recap = onActivity ? snapshot : initial;
   const [expanded, setExpanded] = useState(true);
   const covered = React.useContext(Covered);
   if (!recap) return null;
@@ -360,17 +378,18 @@ function Recap({initial, hidden, onActivity}: {initial: PlayerView['recap']; hid
       </GlassControl>
       {expanded && (
         <>
+          {!drafting && <Text style={type.small}>Recent activity</Text>}
           {recap.entries.map((entry, i) => (
             <View key={i}>
               {entry.private && <Text style={s.mint}>Only you</Text>}
               <ActivityLine entry={entry} visible={!covered} />
             </View>
           ))}
-          <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+          {onActivity && <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
-          </GlassControl>
+          </GlassControl>}
         </>
       )}
     </View>
@@ -471,8 +490,8 @@ function DraftOrder({view}: {view: PlayerView}) {
   );
 }
 
-function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision}:
-  Pick<Props, 'view' | 'hand' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision'> & {
+function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
+  Pick<Props, 'view' | 'hand' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
     paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
@@ -660,7 +679,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
                 ) : (
                   <>
                     {!titledPayment && question}
-                    <Recap initial={view.recap} hidden={payable} onActivity={onActivity} />
+                    <Recap view={view} recap={recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
@@ -761,7 +780,7 @@ export default function Play(props: Props) {
   const swipes = React.useContext(GameSwipes);
   React.useLayoutEffect(() => {
     if (!hand?.filters.tags.length) return;
-    const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => cardInfo(card.name).tags.includes(tag)));
+    const tags = hand.filters.tags.filter(tag => view.cardsInHand.some(card => printedTags(cardInfo(card.name)).includes(tag)));
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(browsing?.tab ?? 0);
@@ -1020,7 +1039,9 @@ export default function Play(props: Props) {
                     contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                      onPlayers={showBoard} onActivity={() => setTab(3, true)} />
+                      onPlayers={showBoard} onActivity={() => setTab(3, true)}>
+                      <Recap view={view} recap={props.recap} />
+                    </Waiting>
                       : <Mars offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>

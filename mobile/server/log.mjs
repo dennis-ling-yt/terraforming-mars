@@ -1,6 +1,8 @@
 import {messageText} from '../src/game.ts';
+import {ALL_RESOURCES} from '../../src/common/Resource.ts';
 
-const PLAYER = 2, CARD = 3, CARDS = 14, RESOURCE = 15, PRODUCTION = 16, CARD_RESOURCE = 17;
+const NEW_GENERATION = 1;
+const RAW_STRING = 1, PLAYER = 2, CARD = 3, CARDS = 14, RESOURCE = 15, PRODUCTION = 16, CARD_RESOURCE = 17;
 function resource(name) {
   return ['mc', 'megacredits'].includes(name) ? 'M€' : name.replaceAll('-', ' ');
 }
@@ -48,4 +50,83 @@ export function activityEntry(item, players, symbols = false) {
     result.parts = parts.filter(p => p.text);
   }
   return result;
+}
+
+export function recapAllowed(view) {
+  return view.game.phase !== 'end' && view.players.length > 0 && view.players.every(player => player.tableau?.length);
+}
+
+export function recapRow(row) {
+  return !['The id of this game is ${0}', 'This game id was ${0}', 'This game was a clone from game ${0}'].includes(row.message);
+}
+
+export function turnEnd(row, color) {
+  if (row.playerId !== undefined || row.data[0]?.type !== PLAYER || row.data[0].value !== color) return;
+  if (row.message === '${0} passed') return 'pass';
+  if (row.message === '${0} ended turn') return 'end';
+}
+
+const plays = new Map([
+  ['${0} played ${1}', 'card'],
+  ['${0} played ${1} [ ${2} ]', 'card'],
+  ['${0} used ${1} standard project', 'standard'],
+  ['${0} used ${1} action', 'action'],
+  ['${0} took the first action of ${1} corporation', 'action'],
+]);
+
+function describe(row, entry, players) {
+  const [subject, value, resource, source] = row.data;
+  const player = item => item?.type === PLAYER && players.some(p => p.color === item.value);
+  const theft = row.message === '${3} stole ${1} ${2} from ${0}';
+  if (entry.private || !player(subject) || (theft ? !player(source) : !row.message.startsWith('${0} '))) return;
+  entry.actor = theft ? source.value : subject.value;
+  const kind = turnEnd(row, entry.actor) ?? (value?.type === CARD && plays.get(row.message));
+  if (kind) entry.kind = kind;
+
+  // Only the stock log templates specify both the sign and the affected unit.
+  const delta = /^\$\{0\} (gained|lost) \$\{1\}\$\{2\}( because of \$\{3\})?$/.exec(row.message);
+  if (!theft && !delta) return;
+  const amount = Number(value?.value);
+  if (value?.type !== RAW_STRING || !Number.isSafeInteger(amount) || amount <= 0 ||
+      ![RESOURCE, PRODUCTION].includes(resource?.type) || !ALL_RESOURCES.includes(resource.value)) return;
+  entry.kind = 'change';
+  entry.change = {unit: resource.value, amount: delta?.[1] === 'lost' ? -amount : amount};
+  if (resource.type === PRODUCTION) entry.change.production = true;
+  if (theft) entry.change.from = subject.value;
+}
+
+// Only seat-visible rows reach this projection. History can split a single action across turns.
+export function turnWindow(players, rows, scope, cut, cardInfo) {
+  let generation = cut?.generation ?? 1;
+  let ordinal = 0;
+  const actions = {};
+  const seen = new Set();
+  const entries = rows.map(row => {
+    const entry = activityEntry(row, players, true);
+    const next = row.type === NEW_GENERATION && Number(row.data[0]?.value);
+    if (Number.isSafeInteger(next) && next > generation) {
+      generation = next;
+      ordinal = 0;
+    }
+    entry.generation = generation;
+    entry.ordinal = ++ordinal;
+    describe(row, entry, players);
+    const {actor, action} = entry.history ?? {};
+    const key = actor + ':' + action;
+    if (scope !== 'history' && actor && action && actor === entry.actor && !seen.has(key)) {
+      seen.add(key);
+
+      // History also groups opening Preludes and their effects under a single action ID.
+      const opening = entry.kind === 'card' && cardInfo(row.data[1].value).type === 'prelude';
+      if (!opening) actions[actor] = (actions[actor] ?? 0) + 1;
+    }
+    return entry;
+  });
+  return {scope, boundary: cut?.boundary, entries, actions};
+}
+
+// Draft and older clients read the short preview without the turn-specific fields.
+export function recapPreview({scope, entries}) {
+  if (!entries.length) return undefined;
+  return {sinceMove: scope === 'turn', entries: entries.slice(-3).map(({actor, kind, change, generation, ordinal, ...entry}) => entry)};
 }
