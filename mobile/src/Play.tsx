@@ -906,13 +906,17 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
   const extra = amounts ? amounts.width + layout.gap : 0;
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
+  // Center the ink above the waiting panel only when both groups have room to move.
+  const center = !view.waitingFor && gap && Math.max(amounts?.height ?? 0, caption?.height ?? 0) <= gap.height - 2 &&
+    {transform: [{translateY: -1}]};
+
   // The existing stock margin and Turn padding form one gap. Neither group participates in flow.
   return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false}
     style={[s.result, compact && {height: layout.small + 6}]} onLayout={measure(setGap)}>
     {!!changes.length && <View testID="move.resources" onLayout={measure(setAmounts)}
-      style={[s.group, naturalWidth, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
+      style={[s.group, naturalWidth, center, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
     {!!tiles?.length && <View testID="move.tiles" onLayout={measure(setCaption)}
-      style={[s.group, naturalWidth, {right: 0, opacity: show && fits(gap, caption, extra) ? 1 : 0}]}>{tiles}</View>}
+      style={[s.group, naturalWidth, center, {right: 0, opacity: show && fits(gap, caption, extra) ? 1 : 0}]}>{tiles}</View>}
   </View>;
 }
 

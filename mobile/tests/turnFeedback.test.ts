@@ -336,3 +336,45 @@ for (const width of [375, 440]) {
     assert.deepEqual(geometry(), restored);
   });
 }
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('waiting centers the result without moving controls or clipping larger text at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    t.mock.timers.enable({apis: ['Date'], now: 1000});
+    const waiting = {view: {...view, waitingFor: undefined}};
+    const feedback = {...city, expiresAt: 4000};
+    const {id, get, render, text} = await draw(t, play(undefined, waiting));
+    const controls = () => ['game.stock', 'game.tabs'].map(key => native(id(key)).style);
+    const before = controls();
+    await render(play(feedback, waiting));
+    const line = () => id('move.line');
+    const size = (height: number) => act(() => {
+      measure(line(), width - 48, 22);
+      measure(id('move.resources'), 144, height);
+      measure(id('move.tiles'), 80, height);
+    });
+    await size(18);
+    assert.match(text(line()), /City at C1/);
+    assert.equal(native(line()).style.top, -6);
+    assert.equal(native(line()).style.height, 22);
+    for (const key of ['move.resources', 'move.tiles']) {
+      assert.deepEqual(native(id(key)).style.transform, [{translateY: -1}]);
+    }
+    await size(22);
+    assert.match(text(line()), /City at C1/);
+    assert.ok(!native(id('move.tiles')).style.transform);
+    await size(23);
+    assert.equal(text(line()), '');
+    assert.deepEqual(controls(), before);
+    const list = get('[data-icon="time-outline"]').parentElement!.parentElement!.parentElement!;
+    const scroll = (y: number) => act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+    await scroll(12);
+    assert.ok(!line());
+    await scroll(0);
+    assert.ok(line());
+    t.mock.timers.tick(3000);
+    await render(play(feedback, waiting));
+    assert.ok(!line());
+    assert.deepEqual(controls(), before);
+  });
+}
