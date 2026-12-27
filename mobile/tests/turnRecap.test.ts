@@ -365,3 +365,24 @@ test('a missing generation does not mask the next Recap rollback', async t => {
   await refresh(2);
   assert.ok(!id('recap.entry'));
 });
+
+test('Recap honors a changed boundary during repeated invalid generations', async t => {
+  function update(generation: number, boundary = 'one') {
+    const view = game(many);
+    view.game.generation = generation;
+    view.turnWindow!.boundary = boundary;
+    return play(view);
+  }
+  const {id, tap, render} = await draw(t, update(NaN));
+  await tap('recap.expand');
+  await render(update(NaN));
+  await render(update(3));
+  await render(update(NaN));
+  await render(update(NaN));
+  assert.ok(id('recap.entry'));
+  await render(update(NaN, 'two'));
+  assert.ok(!id('recap.entry'));
+  await tap('recap.expand');
+  await render(update(2, 'two'));
+  assert.ok(!id('recap.entry'));
+});
