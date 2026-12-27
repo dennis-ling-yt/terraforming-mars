@@ -1011,6 +1011,13 @@ export default function Play(props: Props) {
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   const {width, fontScale} = useWindowDimensions();
+
+  // Overview takes up to 4.2 em at large sizes. Account for both glass and button borders.
+  const tabWidth = (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + tabInset + 1)) / tabs.length - 2;
+  const captionScale = Math.max(1, Math.floor(tabWidth / 4.2) / size.caption);
+
+  // Keep the target tall enough for the original caption line, icon, gap and borders.
+  const tabHeight = fontScale > captionScale && {minHeight: Math.max(52, 26 + 13.5 * fontScale)};
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const cardsActive = tab === 2 && !props.covered && !replace;
@@ -1149,9 +1156,10 @@ export default function Play(props: Props) {
             accessibilityLabel={pending ? 'Your turn' : name}
             accessibilityState={{selected,disabled}} disabled={disabled}
             onPress={event => {if (!swipes?.dragged(event)) setTab(i);}}
-            style={({pressed}) => [s.tab, pressed && !disabled && {borderColor: c.white}]}>
+            style={({pressed}) => [s.tab, tabHeight, pressed && !disabled && {borderColor: c.white}]}>
             <Ionicons name={icon} size={21} color={color} style={s.tabShadow} />
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={captionScale}
+              style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
             {pending && <View style={s.pending} />}
           </Pressable>;
         })}

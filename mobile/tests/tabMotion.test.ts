@@ -281,3 +281,25 @@ test('search hides the bar without letting a hidden tab take over', async t => {
   selected(2);
   assert.equal(slides.length, 1);
 });
+
+for (const [width, limit] of [[375, 19], [440, 23]]) {
+  test('game captions grow together up to the Overview width at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const {id, tap, render, selected} = await mount(t);
+    for (const fontScale of [1, 1.35, 2.643, 3.571]) {
+      screen.fontScale = fontScale;
+      await render(play());
+      for (const [i, name] of ['Turn', 'Mars', 'Cards', 'Overview'].entries()) {
+        await tap('tab.' + i);
+        selected(i);
+        const tab = id('tab.' + i);
+        assert.equal(tab.getAttribute('aria-label'), name);
+        const caption = tab.querySelector('span')!;
+        assert.equal(caption.textContent, name);
+        const cap = Reflect.get(native(caption), 'maxFontSizeMultiplier') ?? Infinity;
+        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(11 * fontScale, limit));
+        assert.ok(native(tab).style.minHeight >= (fontScale === 2.643 ? 61.5 : 52));
+      }
+    }
+  });
+}
