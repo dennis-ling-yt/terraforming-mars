@@ -236,8 +236,8 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
-  action?: object; payments?: Quote[]; sheet?: boolean;
+export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
+  inline?: boolean; action?: object; payments?: Quote[]; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
 }) {
@@ -254,16 +254,20 @@ export function MoveActions({action, payments = [], sheet, busy, paused, clearan
   const submit = useTurnPress((event, began) => {
     if (pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
   }, confirmation, inactive);
+  const content = <>
+    {children}
+    {payments.map((row, i) => <CashSummary key={i} {...row} number={payments.length > 1 ? i + 1 : undefined} />)}
+    {title && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+      label={short || title} accessibilityLabel={title} busy={busy && !paused} disabled={disabled}
+      {...submit} />}
+  </>;
+  if (inline) return <View testID="turn.actions" onTouchStart={keepTouch} style={s.controls}>{content}</View>;
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
-      {children}
-      {payments.map((row, i) => <CashSummary key={i} {...row} number={payments.length > 1 ? i + 1 : undefined} />)}
-      {title && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
-        label={short || title} accessibilityLabel={title} busy={busy && !paused} disabled={disabled}
-        {...submit} />}
+      {content}
     </ScrollView>
   );
 }

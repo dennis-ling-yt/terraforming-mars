@@ -809,7 +809,11 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
   const showPayment = paying && !unconfirmed;
-  const paymentOverflow = usePaymentOverflow(showPayment, s.content.paddingBottom, covered, choice.stepBack?.path ?? project?.name);
+
+  // At maximum text on a short screen, two scroll areas leave less than one control for payment.
+  const singlePage = showPayment && height / fontScale < 250;
+  const paymentOverflow = usePaymentOverflow(showPayment, singlePage ? clearance : s.content.paddingBottom, covered,
+    choice.stepBack?.path ?? project?.name);
   React.useEffect(() => {
     if (unconfirmed) announced.current = null;
     if (Platform.OS !== 'ios' || !active || swapped && !titledPayment || announced.current === decision) return;
@@ -851,6 +855,10 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}
     </>
   );
+  const paymentDetails = showPayment && <>
+    {titledPayment && question}
+    <Payment {...choice} disabled={busy} returnTo={returnTo} cancel={cancelMove} card={project} covers={active} />
+  </>;
   const body = (
     <>
       {chosen && <View style={s.pinned}>
@@ -913,23 +921,34 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {showPayment && <ScrollView testID="payment.scroll" {...refresh('payment', active, {
+        {showPayment && <ScrollView testID={singlePage ? 'payment.page' : 'payment.scroll'} {...refresh('payment', active, {
           onScroll: e => {
             const y = e.nativeEvent.contentOffset.y;
             if (paymentOverflow.scroll(y)) setPaymentScrolled(y !== 0);
           },
         })} style={StyleSheet.absoluteFill} onLayout={e => paymentOverflow.layout(e.nativeEvent.layout.height)}
           onContentSizeChange={paymentOverflow.content}
-          contentContainerStyle={[s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
-          {titledPayment && question}
-          <Payment {...choice} disabled={busy} returnTo={returnTo} cancel={cancelMove} card={project} covers={active} />
+          contentContainerStyle={singlePage ? {paddingBottom: clearance + covered} :
+            [s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
+          {singlePage ? <>
+            <View testID="payment.scroll" style={[s.content, {paddingTop: layout.small, paddingBottom: layout.small}]}>{paymentDetails}</View>
+            {moveActions()}
+          </> : paymentDetails}
         </ScrollView>}
         {showPayment && paymentOverflow.cue('payment.more')}
         {overlay && <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled" style={[s.dock, {bottom: 0, maxHeight: '75%'}]}
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
-      <MoveActions payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
+      {!singlePage && moveActions()}
+      {!(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
+      {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
+    </>
+  );
+
+  function moveActions() {
+    return (
+      <MoveActions inline={singlePage} payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
         flushTop={height < 700 && fontScale > 1.5 && !!compound && showIssue && !!placement.selection}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
@@ -982,10 +1001,9 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         )}
         {placement.selection && <PlacementResult active={placement.active} view={view} selection={placement.selection} />}
       </MoveActions>
-      {!(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
-      {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
-    </>
-  );
+    );
+  }
+
   if (!opening) return body;
 
   // Cover the safe area beneath the tabs, leaving the deal and its controls on one backdrop.

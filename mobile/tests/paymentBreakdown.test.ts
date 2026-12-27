@@ -937,3 +937,32 @@ test('maximum text keeps Custom in the scroll and both cash lines above the butt
   assert.match(text(id('turn.actions')), /Pay 1\sM€.*23\sM€ leftPlay$/);
   assert.equal(id('turn.submit').getAttribute('aria-label'), 'Play Space Elevator');
 });
+
+test('shortest payment viewport scrolls Custom, Cancel and the total through Play together', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 3.1});
+  const moves: unknown[] = [];
+  const {id, tap, text} = await draw(t, play({
+    type: 'or', title: 'Take your first action', buttonLabel: 'Choose', options: [elevator],
+  }, moves));
+  await tap('option.0');
+  await tap('select.Space Elevator');
+  await tap('payment.custom');
+  const page = id('payment.page');
+  assert.ok(page?.contains(id('payment.custom')));
+  assert.ok(page.contains(id('payment.cancel')));
+  assert.ok(page.contains(id('turn.submit')));
+  assert.match(text(page), /Cancel move.*Pay 1\sM€.*23\sM€ leftPlay$/);
+  assert.ok(!native(id('turn.actions')).style.maxHeight);
+  await tap('payment.cancel');
+  assert.ok(!id('payment.page'));
+  assert.deepEqual(moves, []);
+});
+
+test('a taller phone keeps the separate payment footer even at maximum text', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 3.1});
+  const {id, tap} = await draw(t, play(elevator, []));
+  await tap('select.Space Elevator');
+  assert.ok(!id('payment.page'));
+  assert.ok(!id('payment.scroll').contains(id('turn.submit')));
+  assert.equal(native(id('turn.actions')).style.maxHeight, '50%');
+});
