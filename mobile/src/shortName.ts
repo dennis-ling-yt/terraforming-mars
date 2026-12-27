@@ -6,7 +6,8 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const letters = (seat: PublicPlayer) => Array.from((seat.name?.trim() || 'Unknown player').normalize());
   const name = letters(player);
   const full = name.join('');
-  const numbered = () => seatNumber(player.color) + ' ' + name.slice(0, limit - 2).join('');
+  const seat = seatNumber(player.color);
+  const numbered = () => seat ? seat + ' ' + name.slice(0, limit - 2).join('') : full;
   const rivals = view.players.filter(p => !viewerSeat(view, p)).map(letters);
   if (full.toLowerCase() === 'you' && limit >= 12) return 'Player “' + full + '”';
   if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('') === full).length > 1) return numbered();

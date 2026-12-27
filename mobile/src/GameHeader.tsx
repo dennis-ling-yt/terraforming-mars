@@ -184,7 +184,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   </>;
   return (
     <>
-      <View style={[s.toolbar, {paddingLeft: leading}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
+      <View aria-hidden={table?.open} style={[s.toolbar, {paddingLeft: leading}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
             onPressIn={event => {contact.start = pressContact(event);}}

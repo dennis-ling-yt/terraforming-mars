@@ -74,6 +74,7 @@ function unavailableWarnings(option: Prompt, view: PlayerView, advice: React.Con
 function Counter({
   resource,
   method,
+  disabled,
   reserved = 0,
   label,
   count,
@@ -82,6 +83,7 @@ function Counter({
   onChange,
 }: {
   resource?: string;
+  disabled?: boolean;
   method?: ReturnType<typeof paymentFor>['methods'][number];
   reserved?: number;
   label: string;
@@ -100,7 +102,7 @@ function Counter({
         accessibilityLabel={`Decrease ${label}`}
         accessibilityValue={{text: `${count} selected`}}
         style={s.counter}
-        disabled={count <= min}
+        disabled={disabled || count <= min}
         onPress={event => onChange(count - 1, event)}
       >
         <Ionicons name="remove" allowFontScaling={method ? false : undefined} color={count <= min ? c.muted : c.white} size={20} />
@@ -111,7 +113,7 @@ function Counter({
         accessibilityLabel={`Increase ${label}`}
         accessibilityValue={{text: `${count} selected`}}
         style={s.counter}
-        disabled={count >= max}
+        disabled={disabled || count >= max}
         onPress={event => onChange(count + 1, event)}
       >
         <Ionicons name="add" allowFontScaling={method ? false : undefined} color={count >= max ? c.muted : c.white} size={20} />
@@ -360,10 +362,11 @@ export function CashSummary({view, prompt, draft, number}: Quote & {number?: num
   );
 }
 
-function Split({label, checked, testID, disabled, select}: {
+function Split({label, checked, testID, disabled, select, editing}: {
+  editing: ReturnType<typeof usePressVisit>;
   label: string; checked: boolean; testID: string; disabled?: boolean; select: () => void;
 }) {
-  const visit = React.useMemo(() => ({label}), [label]);
+  const visit = React.useMemo(() => ({label, editing}), [label, editing]);
   const press = useTurnPress(event => {
     pressGuard.record(pressTime(event));
     select();
@@ -415,7 +418,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = React.useContext(Covered);
-  const visit = usePressVisit(card?.name, covered || open || locked || hideBack);
+  const editing = usePressVisit(draft, covered || open || locked);
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {
@@ -440,6 +443,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
 
   // Block a quick confirmation without capturing the next tap on this counter.
   function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
+    if (!editing.live) return;
     pressGuard.record(pressTime(event));
     edited.current = key;
     onChange({...draft, split: undefined, counts: {...payment, [key]: count}});
@@ -450,7 +454,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
       <View style={s.card}>
         {card ? (
           <Control ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
+            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true), editing)}
             accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off`} : undefined}
             style={[styles.controlRow, {paddingVertical: 5}]}>
             <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
@@ -483,15 +487,15 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
             if (split.megacredits) parts.push(money(split.megacredits, fontScale));
             const extra = methods.reduce((sum, {key, rate}) => sum + split[key] * rate, 0) - cost;
             const label = parts.join(' + ') + (extra > 0 ? ' · Overpay ' + money(extra, fontScale) : '');
-            return <Split key={i} label={label} checked={split === selected} testID={'payment.split.' + i}
+            return <Split editing={editing} key={i} label={label} checked={split === selected} testID={'payment.split.' + i}
               disabled={locked || open} select={() => onChange({...draft, counts: undefined, split})} />;
           })}
-          <Split label="Custom" checked={custom} testID="payment.custom" disabled={locked || open}
+          <Split editing={editing} label="Custom" checked={custom} testID="payment.custom" disabled={locked || open}
             select={() => onChange({...draft, split: undefined, counts: payment})} />
         </View>}
         {custom && !!methods.length && <View style={{gap: layout.small}}>
           {methods.map(method => (
-            <Counter key={method.key} resource={method.key} method={method}
+            <Counter key={method.key} resource={method.key} method={method} disabled={locked || open}
               reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
               label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
               count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
@@ -509,8 +513,8 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
         ))}
       </View>
       {card && !hideBack && <View style={s.changes}>
-        <Revision label={change.label} testID="payment.change" disabled={locked} visit={visit} onPress={change.back} />
-        {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={visit} onPress={cancel} />}
+        <Revision label={change.label} testID="payment.change" disabled={locked} visit={editing} onPress={change.back} />
+        {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={editing} onPress={cancel} />}
       </View>}
       {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
         advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}

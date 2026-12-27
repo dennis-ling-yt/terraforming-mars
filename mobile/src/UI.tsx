@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
-import {useTap} from './gameSwipes';
+import {usePressVisit, useTap} from './gameSwipes';
+import {Covered} from './navigation';
 import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
@@ -100,7 +101,8 @@ export function Control({children, style, disabled = false, accessibilityState, 
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
   focusOffset?: number;
 }) {
-  const press = useTap(onPress);
+  const visit = usePressVisit(undefined, React.useContext(Covered) || disabled);
+  const press = useTap(onPress && (event => {if (visit.live) onPress(event);}));
   const [focused, setFocused] = React.useState(false);
   const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
   const link = Platform.OS === 'web' && props.accessibilityRole === 'link';

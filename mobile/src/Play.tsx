@@ -93,6 +93,7 @@ type Props = {
 
   covered: boolean;
   sheet?: boolean;
+  onStockOpen?: (open: boolean) => void;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
@@ -883,12 +884,12 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
                   <>
-                    {inlineRecap ? <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'}}>
-                      {question}
+                    <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
+                      stackedMenu ? {gap: 4} : {display: 'contents'}}>
+                      {!titledPayment && !pickerHeading && question}
+                      {drafting && <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />}
                       {recapPanel}
-                    </View> : !titledPayment && !pickerHeading && question}
-                    {drafting && <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />}
-                    {!inlineRecap && recapPanel}
+                    </View>
                     <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
@@ -1078,6 +1079,12 @@ export default function Play(props: Props) {
   const [expanded, setExpanded] = useState(false);
   const stockOpen = expanded && seated && !props.sheet;
   if (expanded && !stockOpen) setExpanded(false);
+  const {onStockOpen} = props;
+  React.useLayoutEffect(() => {
+    if (!stockOpen || !onStockOpen) return;
+    onStockOpen(true);
+    return () => onStockOpen(false);
+  }, [stockOpen, onStockOpen]);
   const disclosure = seated && !props.sheet ? {open: stockOpen, tab, onColumns: setStockColumns, toggle: () => setExpanded(!stockOpen)} : undefined;
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat);
   const roster = tab === 4;
@@ -1215,7 +1222,7 @@ export default function Play(props: Props) {
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
   const setTab = (i: number, direct = false) => {
-    setExpanded(false);
+    if (stockOpen) return setExpanded(false);
     const blocked = i === 3 && props.busy;
     swipes?.finish(!blocked && i !== tab);
     if (blocked) return;
@@ -1256,7 +1263,7 @@ export default function Play(props: Props) {
     const space = view.game.spaces.find(space => space.id === highlight);
     if (space) AccessibilityInfo.announceForAccessibility?.(describe(space,view));
   }, [props.placement, highlight, tab]);
-  const promptVisit = usePressVisit(props.decision, !seated);
+  const promptVisit = usePressVisit(props.decision, !seated || stockOpen);
   const update = (next: TurnDraft) => {
     if (!promptVisit.live) return;
     setTurn(next);
@@ -1306,7 +1313,7 @@ export default function Play(props: Props) {
   }
   React.useLayoutEffect(() => {
     if (!swipes) return;
-    swipes.page = typing || replace ? undefined : {index, count: tabs.length, select: i => setTab(tabs[i][0])};
+    swipes.page = stockOpen || typing || replace ? undefined : {index, count: tabs.length, select: i => setTab(tabs[i][0])};
   });
   React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rosterSeat, typing, replacement, tab === 0 && turn, !!props.confirmMove]);
   const chooseCard = props.busy || !current ? undefined : (route: Route) => {
@@ -1346,7 +1353,7 @@ export default function Play(props: Props) {
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} />
       {roster && seated && !replace && <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
-        <Covered value={!!props.covered}>
+        <Covered value={!!props.covered || stockOpen}>
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />
         </Covered>
       </View>}
@@ -1365,7 +1372,7 @@ export default function Play(props: Props) {
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
         <ProjectAdvice value={projects}>{mounted.map(i => (
-          <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace} under={props.covered}>
+          <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace} under={props.covered || stockOpen}>
             {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
               (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
               <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
@@ -1455,10 +1462,10 @@ export default function Play(props: Props) {
         ))}</ProjectAdvice>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
-      {offer && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
+      {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
       {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} />}
     </TabViewport>
-    <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
+    <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
       style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
         const {width, height} = event.nativeEvent.layout;
         if (swipes) {

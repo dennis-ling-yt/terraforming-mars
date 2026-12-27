@@ -257,7 +257,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       {!!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {previous.map((step, i) => {
         const summary = targetSummary(view, step.prompt, step.draft) ?? step.summary;
-        return !!summary && <Text key={i} style={type.body}>{summary}</Text>;
+        const paid = step.prompt?.type === 'projectCard' ? paymentSummary(plan.actions[i + 1]) : [];
+        return !!summary && <Text key={i} style={type.body}>{summary}{paid.length ? ' · ' + paid.join(' + ') : ''}</Text>;
       })}
       {complete && <>
         {offer && <View style={s.panel}>
@@ -299,7 +300,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
             </View>
           </ChosenCard>
         </Covered>
-        {project && <Payment {...form} card={project} hideBack />}
+        {project && <Payment {...form} card={project} hideBack disabled={busy} />}
         {!project && !!decision?.issue && !(payments.length && decision.issue.startsWith('Add ')) && <Text style={s.warning}>{decision.issue}</Text>}
       </>}
       {complete && changed && <View style={s.panel}>

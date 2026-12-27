@@ -229,7 +229,7 @@ export default function TurnRecap({view, hand, compact, mode = compact ? 'closed
         const line = !compact && identified && entry.actor === color ? actorLine(entry, actor, true) : entry;
         return <Line key={entry.generation + ':' + entry.ordinal} entry={line} actor={actor} compact={compact}
           viewer={entry.change?.from === color && identified ? thisPlayer.name : undefined} separate={separate}
-          placement={activityPlacement(entry, view.game.spaces, actor, locate)} />;
+          placement={activityPlacement(line, view.game.spaces, line === entry ? actor : 'You', locate)} />;
       })}
       {long && <Control disabled={covered} testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
         accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.row}>

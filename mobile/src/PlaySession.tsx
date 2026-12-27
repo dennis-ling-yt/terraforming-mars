@@ -98,6 +98,7 @@ function Session(props: Props) {
   const [noticeHeight, measureNotice] = useState(0);
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const recap = useRecap(props.view, setPlacement);
@@ -119,11 +120,11 @@ function Session(props: Props) {
   }, [swipes, width]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
-    swipes.blocked = !!props.covered || props.busy || sheet;
+    swipes.blocked = !!props.covered || props.busy || sheet || stockOpen;
 
     // Closing a sheet or changing the header can be part of a committed tab switch.
     return swipes.cancel;
-  }, [swipes, props.covered, props.busy, sheet, top, clearance]);
+  }, [swipes, props.covered, props.busy, sheet, stockOpen, top, clearance]);
   React.useLayoutEffect(() => swipes?.interrupt, [swipes, props.covered, props.busy, decision, width, height, fontScale]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
@@ -157,10 +158,10 @@ function Session(props: Props) {
   const historyInset = clearance + (props.notice ? noticeHeight : 0);
   return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
     {history !== undefined && props.history && (
-      <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
+      <View pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
-        <Covered value={!history || !!props.covered}>
+        <Covered value={!history || stockOpen || !!props.covered}>
           <TabViewport clearance={historyInset}>
             {props.history({visible: history, direct, locate: setPlacement, clearance: historyInset})}
           </TabViewport>
@@ -171,7 +172,7 @@ function Session(props: Props) {
         </Covered>
       </View>
     )}
-    <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
+    <Play key={prior.key} {...props} onStockOpen={setStockOpen} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
       notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}

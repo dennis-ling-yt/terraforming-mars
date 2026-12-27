@@ -51,8 +51,8 @@ export function StockTable({view, top, clearance, close, heading}: {
         <View style={{flexGrow: 1}}>
           {others.map((player, index) => (
             <View key={index} testID={'stock.row.' + player.color} accessible accessibilityRole="text"
-              accessibilityLabel={[opponentName(player), 'Seat ' + seatNumber(player.color),
-                ...balances(player).map(item => stockLabel(player, item))].join('. ')} style={s.row}>
+              accessibilityLabel={[opponentName(player), seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
+                ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
               <View style={s.identity}>
                 <SeatMark color={player.color} />
                 <Text style={s.name}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
