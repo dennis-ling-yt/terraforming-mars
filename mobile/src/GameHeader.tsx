@@ -55,7 +55,8 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
-  const wide = width >= 411 && viewport >= 276 && !compact;
+  const widePhone = width >= 411;
+  const wide = widePhone && viewport >= 276 && !compact;
   const sizing = React.useMemo(() => ({tight, crowded, wide, fontScale, delayed: !!retry}), [tight, crowded, wide, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
@@ -66,7 +67,8 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const measured = keys.every(key => widths[key]);
 
   // Leave half a gap after the last target when the whole toolbar is available.
-  const spacing = !compact && viewport >= fullWidth ?
+  const spread = !tight && (!crowded || (widePhone && fontScale <= 1));
+  const spacing = spread && viewport >= fullWidth ?
     Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
   const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
   const indicator = 14;
