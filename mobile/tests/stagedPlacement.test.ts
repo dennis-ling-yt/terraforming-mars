@@ -65,6 +65,47 @@ async function game(t: TestContext, replies: Array<Preview | Promise<Preview>>, 
   return {...ui, page, press, start, layout, label, result, read, submit, save, back, drafts, view, speak};
 }
 
+for (const staged of [false, true]) {
+  test((staged ? 'staged' : 'direct') + ' placement rejects a saved activation while hidden and after return', async t => {
+    const {prompt, placements} = ocean();
+    const {start, layout, tap, press, label, read, submit, id} = await game(t,
+      staged ? [ocean(), {}] : [], staged ? {} : {waitingFor: prompt, placements});
+    if (staged) await start();
+    await layout();
+    await tap('map.33');
+    assert.match(label(), /E5.*plants/);
+    const button = staged ? 'stage.next' : 'turn.submit';
+    const saved = Reflect.get(native(id(button)), 'onPress');
+    async function rejectSavedActivation() {
+      time += 600;
+      await act(async () => {
+        saved({nativeEvent: {timestamp: time, accessibilityActionName: 'activate'}});
+      });
+      assert.equal(read.mock.callCount(), Number(staged));
+      assert.equal(submit.mock.callCount(), 0);
+    }
+
+    await tap('tab.1');
+    assert.ok(state(id('tab.1')).selected);
+    await rejectSavedActivation();
+    await tap('tab.0');
+    assert.ok(state(id('tab.0')).selected);
+    assert.match(label(), /E5.*plants/);
+    await rejectSavedActivation();
+
+    await press(button);
+    if (staged) {
+      assert.equal(read.mock.callCount(), 2);
+      assert.deepEqual(read.mock.calls[1].arguments[0], [card, space('33')]);
+      assert.equal(submit.mock.callCount(), 0);
+      await press('stage.confirm');
+    }
+    assert.equal(read.mock.callCount(), staged ? 2 : 0);
+    assert.equal(submit.mock.callCount(), 1);
+    assert.deepEqual(submit.mock.calls[0].arguments[0], staged ? {type: 'staged', actions: [card, space('33')]} : space('33'));
+  });
+}
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});
