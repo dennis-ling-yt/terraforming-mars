@@ -217,3 +217,26 @@ test('opening a card reader preserves the scrolled rival seats without opening s
   assert.equal(id('seat.black'), last);
   assert.ok(!id('stock.table'));
 });
+
+test('the resource table retires all three pending payment replacement choices', async t => {
+  const view = game();
+  const other = {name: 'Acquired Company', calculatedCost: 10};
+  view.cardsInHand.push(other);
+  view.waitingFor!.options![0].cards!.push(other);
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('option.0');
+  await tap('select.Mine');
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="details.Acquired Company"]'));
+  await tap('card.start');
+  const dialog = id('draft.replace');
+  const pending = [dialog, id('draft.resume'), get('[aria-label="Keep browsing"]')].map(hold);
+  await tap('game.stock');
+  for (const press of pending) await press();
+  assert.equal(id('draft.replace'), dialog);
+  await tap('stock.dismiss');
+  for (const press of pending) await press();
+  assert.equal(id('draft.replace'), dialog);
+  await tap('draft.resume');
+  assert.ok(id('payment.scroll'));
+});
