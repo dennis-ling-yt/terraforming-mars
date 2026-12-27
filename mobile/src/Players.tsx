@@ -321,7 +321,11 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     offset.current = event.nativeEvent.contentOffset.x;
   };
   const blur = () => {focused.current = undefined;};
-  return {focus, blur, scroll: {
+  const reset = () => {
+    blur();
+    offset.current = 0;
+  };
+  return {focus, blur, reset, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
     onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
   }};

@@ -121,6 +121,49 @@ for (const retry of [false, true]) {
   });
 }
 
+test('large Retry text wraps within the payment page so tracks start at the next stop', async t => {
+  screen.fontScale = 2;
+  const {id, get} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
+    onBack() {}, stepBack: {label: 'Back to projects', back() {}}, retry() {}}));
+  const retry = get('[aria-label="Updates delayed. Retry"]');
+  const row = id('game.stats');
+  const page = 203;
+  const width = Math.min(245, native(retry).style.maxWidth ?? Infinity);
+  const cells = trackRow(id);
+  const widths = [42, 72, 116, 138, 80];
+  await act(() => {
+    measure(retry, width, 72);
+    cells.forEach((cell, i) => measure(cell, widths[i], 44));
+    measure(id('game.globals'), 342, 44);
+  });
+  assert.equal(width + native(retry).style.marginRight, page);
+  assert.equal(native(retry.firstElementChild!).style.flexShrink, 1);
+  checkStops(row, [retry, ...cells.slice(2), ...cells.slice(0, 2)], [width, ...widths.slice(2), ...widths.slice(0, 2)], page, 4);
+});
+
+test('a returning Retry starts at the first stop even after scrolling normal stats to the end', async t => {
+  screen.fontScale = 2;
+  const header = (delayed: boolean) => h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
+    onBack() {}, retry: delayed ? () => {} : undefined});
+  const {id, get, render} = await draw(t, header(true));
+  const stats = () => trackRow(id).forEach((cell, i) => measure(cell, [42, 72, 116, 138, 80][i], 44));
+  await act(() => {
+    stats();
+    measure(get('[aria-label="Updates delayed. Retry"]'), 185, 44);
+    measure(id('game.globals'), 342, 44);
+  });
+  await render(header(false));
+  await act(stats);
+  const normal = native(id('game.stats'));
+  const end = Reflect.get(normal, 'snapToOffsets').at(-1);
+  await act(() => Reflect.get(normal, 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x: end}}}));
+  await render(header(true));
+  const row = id('game.stats');
+  const positions = scrolls(row);
+  await act(() => measure(row.parentElement!, 285, 44));
+  assert.equal(positions.at(-1) ?? 0, 0);
+});
+
 for (const retryWidth of [110, 142]) {
   test('the last Retry stop starts at the first track at ' + retryWidth, async t => {
     const {id, get} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,

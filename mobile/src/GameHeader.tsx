@@ -108,8 +108,8 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
     styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
     targets: Object.fromEntries(keys.map(key => [key, separate || score.includes(key) ? end : 0])),
   } : rowPages(pagedKeys, widths, page, gap, start);
-  const {scroll, focus, blur} = useRowStops(page || viewport, pages, retry ? retryContent : content);
-  React.useLayoutEffect(blur, [!!retry]);
+  const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
+  React.useLayoutEffect(() => reset, [!!retry]);
 
   // A new pack remounts the header. Read the natural sizes before its first frame.
   React.useLayoutEffect(() => {
@@ -202,8 +202,8 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
             {!retry && identity}
             <View style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
               {retry && <Control onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-                {...remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
-                <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
+                {...remember('retry')} style={[s.retry, {maxWidth: page || undefined, marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
+                <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
                 <Ionicons name="refresh" size={17} color={c.warning}/>
               </Control>}
               <View style={[s.stats, {gap}]} testID="game.globals"
