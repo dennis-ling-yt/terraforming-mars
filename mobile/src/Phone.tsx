@@ -23,10 +23,13 @@ export function TextInput(props: React.ComponentProps<typeof Native.TextInput>) 
   return <Native.TextInput {...props} style={useType(props.style)} />;
 }
 
-export function View(props: React.ComponentProps<typeof Native.View>) {
+export function useGap(style: Native.StyleProp<Native.ViewStyle>) {
   const scale = React.useContext(PhoneScale);
-  const {style} = props;
-  if (scale === 1 || !style) return <Native.View {...props} />;
+  if (scale === 1 || !style) return style;
   const {gap} = Native.StyleSheet.flatten(style) ?? {};
-  return <Native.View {...props} style={typeof gap === 'number' ? [style, {gap: gap * scale}] : style} />;
+  return typeof gap === 'number' ? [style, {gap: gap * scale}] : style;
+}
+
+export function View(props: React.ComponentProps<typeof Native.View>) {
+  return <Native.View {...props} style={useGap(props.style)} />;
 }

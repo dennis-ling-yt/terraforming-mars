@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {PhoneScale, Text, View} from './Phone';
+import {Text, View, useGap} from './Phone';
 import * as Native from 'react-native';
 import {Platform} from 'react-native';
 import {uuid} from 'expo';
@@ -231,7 +231,7 @@ export function FriendChoices({
   toggle?: (name: string) => void;
   full?: boolean;
 }) {
-  const scale = React.useContext(PhoneScale);
+  const addRow = useGap(s.row);
   const [names, setNames] = useState<string[]>();
   const [error, setError] = useState(false);
   const [typed, setTyped] = useState('');
@@ -297,7 +297,7 @@ export function FriendChoices({
             <Text style={s.muted}>New usernames are checked when creating the game.</Text>
           )}
           {!full && (
-            <Control style={[s.row, {gap: s.row.gap * scale}]} accessibilityRole="button" accessibilityLabel="Add by username"
+            <Control style={addRow} accessibilityRole="button" accessibilityLabel="Add by username"
               accessibilityState={{expanded: editing}} onPress={() => setEditing(!editing)}>
               <Ionicons name={editing ? 'chevron-up' : 'person-add-outline'} size={20} color={c.mint} />
               <Text style={[s.text, {color: c.mint, flex: 1}]}>Add by username</Text>

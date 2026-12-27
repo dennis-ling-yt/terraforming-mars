@@ -1,5 +1,5 @@
 import * as Native from 'react-native';
-import {Text, TextInput, View, PhoneScale} from './Phone';
+import {Text, TextInput, View, PhoneScale, useGap} from './Phone';
 import {computerNames, difficulties, type Difficulty} from './computers';
 import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
 import {
@@ -257,7 +257,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
   home:Home; update:(next:Home)=>void; initial?: ReturnType<typeof rematch>; busy:boolean; run:Run;
   api:<T>(path:string, body?:object) => Promise<T>; done:() => Promise<void>;
 }) {
-  const scale = React.useContext(PhoneScale);
+  const addRow = useGap(s.row);
   const [friends, setFriends] = useState<string[]>(initial?.friends ?? []);
   const [computers, setComputers] = useState<Difficulty[]>(initial?.computers ?? []);
   const [open, setOpen] = useState(0);
@@ -300,7 +300,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
         ))}
         {count < 5 && home.supportsComputers && (
           <Control testID="table.computer" accessibilityRole="button" accessibilityLabel="Add computer"
-            disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={[s.row, {gap: s.row.gap * scale}]}>
+            disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={addRow}>
             <Ionicons name="hardware-chip-outline" size={20} color={c.mint} />
             <Text style={[s.text, {color: c.mint, flex: 1}]}>Add computer</Text>
           </Control>
