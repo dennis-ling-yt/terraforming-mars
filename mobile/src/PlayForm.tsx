@@ -358,7 +358,7 @@ export default function PlayForm(props: Props) {
         const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
           const missingChoice = menu && (option.cards?.some(card => !card) ||
-            (option.type === 'or' && option.options?.some(item => !item)));
+            (option.type === 'or' && !option.options?.some(Boolean)));
           if (menu && action) {
             const pass = action === 'pass';
             const end = action === 'end';
