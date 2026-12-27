@@ -207,7 +207,7 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
 
       // An automatic reveal can leave half a heading or rating above the offer.
       const seats = order?.current?.getBoundingClientRect?.();
-      if (!offset && y > 0 && seats?.height) {
+      if (y > 0 && seats?.height) {
         const origin = content.getBoundingClientRect().top;
         const start = seats.top - origin - layout.gap;
         const end = seats.bottom - origin + layout.gap;

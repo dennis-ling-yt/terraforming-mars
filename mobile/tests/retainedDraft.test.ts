@@ -155,3 +155,23 @@ for (const [top, expected] of [[230, 64], [343, 166]]) {
     assert.deepEqual(offsets, [expected]);
   });
 }
+
+test('a tap after a small pan clears the rating only when the pick needs more space', async t => {
+  const {id, tap} = await draw(t, page({}));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    getBoundingClientRect: () => ({top: -9})});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 63, bottom: 149, height: 86})});
+  let top = 195;
+  const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200);
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+  await act(() => measure(list, 375, 401));
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 9}}}));
+  await tap('select.Birds');
+  assert.deepEqual(offsets, []);
+  top = 343;
+  await tap('select.Mine');
+  assert.deepEqual(offsets, [166]);
+});
