@@ -457,3 +457,17 @@ test('the first game button describes the available ways to play', async t => {
   const {id} = await app(t, {...home, games: [], pending: []});
   assert.match(prop(id('lobby.first'), 'accessibilityHint'), /computer, invite a friend, or share sol/);
 });
+
+test('same-minute games in different sections have distinct mute switches', async t => {
+  const games = [true, false].map(turn => ({
+    ...game, id: String(turn), title: turn ? 'Mars 123456' : 'Mars 654321', turn, automatic: true,
+    createdAt: 1234567890000, names: [{name: 'sol', joined: 1}, {name: 'lea', joined: 1}],
+  }));
+  const {tap, label, main} = await app(t, {...home, games, pending: [], automaticTitles: true});
+  await tap(label('Settings'));
+  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute lea"]'), el => el.getAttribute('aria-label'));
+  assert.equal(switches.length, 2);
+  assert.equal(new Set(switches).size, 2);
+  assert.match(switches.join(' '), /Your move/);
+  assert.match(switches.join(' '), /Waiting for players/);
+});

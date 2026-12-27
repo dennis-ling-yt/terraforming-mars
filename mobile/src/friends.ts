@@ -60,7 +60,7 @@ export function gameSections(home: Home) {
       const duplicate = labels.some(other => other !== row && other.name === row.name && other.date === row.date);
       const position = duplicate ? 'game ' + (index + 1) + ' of ' + rows.length : '';
       const title = [row.name, row.date, position].filter(Boolean).join(', ');
-      return {...row, position, title};
+      return {...row, position, title, section: label};
     });
     return {label, rows: games};
   });

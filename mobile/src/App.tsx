@@ -1183,11 +1183,12 @@ function AppContent() {
         />
         {gameSections(home).flatMap(section => section.rows)
           .filter(({game}) => game.joined && !game.solo)
-          .map(({game: g, title, invite}) => {
+          .map(({game: g, title, invite, section}, _, rows) => {
+            const duplicate = rows.some(other => other.game !== g && other.title === title && other.invite === invite);
             return <Toggle
               key={g.id}
               value={g.muted}
-              title={'Mute ' + [title, invite].filter(Boolean).join(', ')}
+              title={'Mute ' + [title, invite, duplicate && section].filter(Boolean).join(', ')}
               disabled={busy}
               onChange={(muted) =>
                 run(async () => {
