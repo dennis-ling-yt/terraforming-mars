@@ -113,6 +113,28 @@ test('the waiting list keeps its measured viewport through Cards and a recount, 
   assert.equal(calls.length, 0);
 });
 
+test('a shorter check holds the measured waiting row until a real result arrives', async t => {
+  const {open, submit, run, take, reply, press, button, id} = await app(t);
+  await open();
+  const move = await submit();
+  await run(() => move.reply(waiting));
+  take('/changes');
+  await reply('/home', home);
+  const minimum = () => native(id('next.row')).style.minHeight;
+  const original = minimum();
+  await run(() => measure(id('next.row'), 343, 57));
+  await press(button('Next game'));
+  assert.equal(minimum(), 57);
+  await reply('/home', {...home, games: [here, {...next, id: 'third'}]});
+  take('/changes');
+  assert.equal(minimum(), original);
+  await run(() => measure(id('next.row'), 343, 114));
+  await press(button('Next game'));
+  assert.equal(minimum(), 114);
+  await reply('/home', {...home, games: [here]});
+  assert.ok(!id('next.row'));
+});
+
 test('a new Turn cannot count the previous view while its replacement is loading', async t => {
   const {calls, open, submit, run, take, reply, press, button, id} = await app(t);
   await open();

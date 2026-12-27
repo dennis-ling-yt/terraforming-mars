@@ -431,6 +431,27 @@ for (const index of [0, 3]) {
   });
 }
 
+test('Next game stays anchored above the tabs while checking and after the order changes', async t => {
+  const {reply, button, press, id, get, watch, usable} = await confirmed(t);
+  await reply('/home', home);
+  const bottom = native(id('next.row')).style.bottom;
+  assert.ok(bottom > 0);
+  const anchor = () => {
+    const row = native(id('next.row')).style;
+    const action = native(button('Next game')).style;
+    assert.equal(row.bottom, bottom);
+    return action.alignSelf ?? row.alignItems;
+  };
+  const ready = anchor();
+  await press(button('Next game'));
+  const checking = anchor();
+  await reply('/home', {...home, games: [here, third]});
+  watch();
+  assert.ok(get('[aria-label^="Order changed"]'));
+  assert.deepEqual([ready, checking, anchor()], ['flex-end', 'flex-end', 'flex-end']);
+  usable();
+});
+
 for (const [index, lobby, games, count] of [
   [0, home, [here, third], '1 game'],
   [3, several, [here, third, next], '2 games'],
