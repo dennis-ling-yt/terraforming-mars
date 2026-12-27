@@ -61,7 +61,7 @@ const symbols: GameGlyph[] = [
 ];
 const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
 
-export function location(space: Space) {
+function location(space: Space) {
   return colonies[space.id] ?? space.a9 ?? space.id;
 }
 function terrain(space: Space) {
@@ -78,6 +78,9 @@ function terrain(space: Space) {
             : space.spaceType === 'colony'
               ? 'Off Mars'
               : 'Land');
+}
+export function placementCaption(space: Space) {
+  return terrain(space) + ' at ' + location(space);
 }
 export function describe(space: Space, view: PlayerView) {
   const name = terrain(space);
@@ -256,7 +259,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const placed = !highlight && !onPick && !allowed && !selected && !open && feedback && feedback.expiresAt > Date.now()
     ? feedback.placements?.map(link => spaces.find(space => space.id === link.id && space.placement?.event === link.event))
       .filter((space): space is Space => space?.tileType !== undefined) : undefined;
-  const caption = placed?.map(space => terrain(space) + ' at ' + location(space)).join(' · ');
+  const caption = placed?.map(placementCaption).join(' · ');
   const enabled = (space: Space) => allowed?.includes(space.id) ?? !onPick;
   const legal = allowed || onPick ? spaces.filter(enabled) : spaces;
   const focus = legal.find(space => space.id === (onPick ? selected : inspecting?.id));
@@ -375,15 +378,17 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       ) : (
         <>
           <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
-            {onPick ? <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
-              {focus && !pinned ? describe(focus, view) : `${legal.length} available · Tap to select a space`}
-            </Text> : <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
+            {caption && feedback ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
               <Text style={[s.body, {flexShrink: 1}]} accessibilityLiveRegion="polite">{view.game.gameOptions.boardName}</Text>
               <View style={{flex: 1}}>
-                {!!caption && feedback && <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
-                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />}
+                <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
+                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />
               </View>
-            </View>}
+            </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
+              {onPick && focus && !pinned
+                ? describe(focus, view)
+                : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
+            </Text>}
             {highlight && <GlassControl glassInset={3} style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
             </GlassControl>}

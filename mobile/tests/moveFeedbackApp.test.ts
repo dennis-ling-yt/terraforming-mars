@@ -340,7 +340,7 @@ test('a saved Draft pick survives rejection and clears before restoring an ident
   assert.equal(ui.results.size, 0);
 });
 
-for (const status of [409, 408, 503, 'lost', 'timeout']) {
+for (const status of [409, 408, 503, 'lost', 'timeout'] as const) {
   test('failed recovery keeps the duplicate guard and the changed decision stays silent after ' + status, async t => {
     const {run, submit, tick, reply, calls, text} = await app(t);
     let accepted = 0;
@@ -418,4 +418,16 @@ test('an exception after acceptance never starts lost-move recovery', async t =>
   assert.equal(ui.play.view.marker, after.marker);
   assert.equal(ui.play.confirmMove, undefined);
   assert.deepEqual(calls.map(call => call.path), ['/changes']);
+});
+
+test('a failed poll blocks an old press even before the delayed banner renders', async t => {
+  const {calls, take} = await app(t);
+  const submit = ui.play.onSubmit;
+  await act(async () => {
+    take('/changes').lose();
+    await settle();
+    submit(action, 'Play');
+  });
+  assert.ok(ui.play.delayed);
+  assert.equal(calls.length, 0);
 });

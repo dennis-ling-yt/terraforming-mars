@@ -154,3 +154,44 @@ test('scroll, covered layers, rivals and expiry cannot expose a stale line', asy
   await render(play({...city, expiresAt: Date.now()}));
   assert.ok(!changed() && !id('move.line'));
 });
+
+test('a late timeout cannot keep changes on a remeasured total', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: 1000});
+  const {get} = await draw(t, play({...city, expiresAt: 4000}));
+  const money = get('[aria-label*="stock −25"]');
+  assert.ok(money);
+  t.mock.timers.tick(3000);
+  await act(() => measure(money, 64, 22));
+  assert.doesNotMatch(money.getAttribute('aria-label')!, /change in/);
+  assert.ok(!native(money).style.backgroundColor);
+});
+
+test('payment and the retained project list have independent scroll positions', async t => {
+  const mine = {name: 'Mine', calculatedCost: 4};
+  const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [mine, {name: 'Asteroid'}]};
+  const {id, tap, get} = await draw(t, play(city, {view: {...view, cardsInHand: [mine], waitingFor: project}}));
+  const scroll = (name: string, y: number) => act(() => {
+    Reflect.get(native(id(name)), 'onScroll')({nativeEvent: {contentOffset: {y}}});
+  });
+  let timestamp = Date.now();
+  const back = async () => {
+    timestamp += 500;
+    await act(() => Reflect.get(native(get('[aria-label="Back to projects"]')), 'onPress')({nativeEvent: {timestamp}}));
+    assert.ok(!id('payment.scroll'));
+  };
+  await scroll('turn.scroll', 70);
+  assert.ok(!id('move.line'));
+  await tap('select.Mine');
+  assert.ok(id('payment.scroll'));
+  assert.ok(id('move.line'));
+  await scroll('payment.scroll', 40);
+  assert.ok(!id('move.line'));
+  await scroll('payment.scroll', 0);
+  await back();
+  assert.ok(!id('move.line'));
+  await scroll('turn.scroll', 0);
+  await tap('select.Mine');
+  await scroll('payment.scroll', 40);
+  await back();
+  assert.ok(id('move.line'));
+});

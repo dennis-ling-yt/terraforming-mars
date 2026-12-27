@@ -13,7 +13,7 @@ import {playerColor} from './PlayMap';
 import {resources, c, display, type, layout, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
-import type {MoveFeedback} from './moveFeedback';
+import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
 
 type SelectPlayer = (player: PublicPlayer) => void;
@@ -192,13 +192,14 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
   return {leading, margins};
 }
 
-export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: MoveFeedback['resources']}) {
+export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
   const items = balances(player);
+  const deltas = !rival && changes && changes.expiresAt > Date.now() ? changes.resources : undefined;
   const [widths, setWidths] = useState(() => items.map(() => 0));
   const measured = widths.every(w => w > 0);
   const gap = s.inventory.gap;
@@ -255,7 +256,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
             const worth = Number.isFinite(value) ? value : undefined;
             let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
-            const change = rival ? undefined : changes?.[key];
+            const change = deltas?.[key];
             if (change) {
               const details = [];
               if (change.stock) details.push('stock ' + signed(change.stock));

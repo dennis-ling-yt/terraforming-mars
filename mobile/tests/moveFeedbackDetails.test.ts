@@ -125,7 +125,7 @@ test('placements need a unique empty space and an event absent from the previous
 });
 
 test('missing boards and malformed records cannot invent a placement or erase a valid payment', () => {
-  for (const spaces of [undefined, {}, [null]]) {
+  for (const spaces of [undefined, {}, [null], [null, city], [false, city]]) {
     const game = {...before.game, spaces} as PlayerView['game'];
     assert.deepEqual(compare({...before, game}, board(after, city)), {resources});
     assert.deepEqual(compare(before, {...after, game}), {resources});
@@ -141,7 +141,7 @@ test('stale, malformed or conflicting placements leave independent evidence inta
   const expected = {resources, hand: ['Algae'], placements: [{id: '15', event: '1:7:15'}]};
   const record = city.placement;
   for (const change of [
-    {color: 'blue'}, {placement: undefined}, {placement: {...record, actor: 'blue'}}, {placement: {...record, actor: undefined}},
+    {color: 'blue'}, {color: undefined}, {a9: {}}, {placement: undefined}, {placement: {...record, actor: 'blue'}}, {placement: {...record, actor: undefined}},
     {placement: {...record, tileType: 0}}, {placement: {...record, tileType: undefined}},
     ...[undefined, -1, 1.5, 99, '2'].map(tileType => ({tileType, placement: {...record, tileType}})),
     ...[undefined, 8, '', '1:6:14', '1:9:14', '2:8:14', '1:8:15', '1:8:14:1', '01:8:14', '1:08:14',

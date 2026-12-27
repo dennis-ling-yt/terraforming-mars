@@ -12,7 +12,7 @@ import {Glass, GlassControl} from './Glass';
 import {hasSeat, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
-import type {MoveFeedback} from './moveFeedback';
+import type {TimedFeedback} from './moveFeedback';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
@@ -20,7 +20,7 @@ type Props = {
   stepBack?: StepBack;
   navigationKey?: string;
   lastStep?: PressGuard;
-  changes?: MoveFeedback['resources'];
+  changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
 };
 
 const gamesWidth = 58;

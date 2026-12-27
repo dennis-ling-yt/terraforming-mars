@@ -214,10 +214,12 @@ export const CardFace = React.memo(function CardFace({newUntil, resources, bonus
   const fit = fitName(info.w, (width - 2 * (inset + face.edge)) / scale, measurements.name, name);
   const fontSize = fit.size * scale;
   const {fx, prod, out, vp} = info.face ?? {};
+  const labelKey = newUntil ? [newUntil, width, fontScale].join('/') : undefined;
+  const measureHeader = info.face?.req || info.type === 'prelude' || info.type === 'corporation';
   const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header newUntil={newUntil} labelKey={newUntil ? [newUntil, width, fontScale].join('/') : undefined}
+      <Header key={measureHeader ? labelKey : undefined} newUntil={newUntil} labelKey={labelKey}
         reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: form === 'column' ? face.rowGap : face.bandPad}}>

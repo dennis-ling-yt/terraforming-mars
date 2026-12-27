@@ -93,11 +93,11 @@ function newPlacements(before: PlayerView, after: PlayerView, start: number, end
   const previous = before.game.spaces;
   const {generation} = after.game;
   const links: PlacementLink[] = [];
-  if (!Array.isArray(previous) || !Array.isArray(after.game.spaces)) return links;
-  const spaces = after.game.spaces.filter(Boolean);
-  for (const {id, placement, tileType, color} of spaces) {
-    if (!nonempty(id) || /[:\s]/.test(id) || !placement || placement.actor !== after.color || placement.tileType !== tileType) continue;
-    if (color !== undefined && color !== after.color) continue;
+  const spaces = after.game.spaces;
+  if (![previous, spaces].every(board => Array.isArray(board) && board.every(space => nonempty(space?.id)))) return links;
+  for (const {id, placement, tileType, color, a9} of spaces) {
+    if (/[:\s]/.test(id) || !placement || placement.actor !== after.color || placement.tileType !== tileType) continue;
+    if (a9 !== undefined && !nonempty(a9)) continue;
     const {event} = placement;
     if (!nonempty(event)) continue;
     const revision = Number(event.split(':')[1]);
@@ -105,8 +105,8 @@ function newPlacements(before: PlayerView, after: PlayerView, start: number, end
         event !== `${generation}:${revision}:${id}`) continue;
 
     // The engine clears ocean ownership, so History can fall back to the submitter.
-    if (tileType === 1 && !answers.has(id)) continue;
-    const matches = previous.filter(space => space?.id === id || space?.placement?.event === event);
+    if (tileType === 1 ? color !== undefined || !answers.has(id) : color !== after.color) continue;
+    const matches = previous.filter(space => space.id === id || space.placement?.event === event);
     const [prior] = matches;
     if (matches.length !== 1 || prior.id !== id || prior.tileType !== undefined || prior.placement !== undefined) continue;
     if (prior.color !== undefined && prior.color !== after.color) continue;

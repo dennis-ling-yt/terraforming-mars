@@ -103,6 +103,7 @@ test('the gold label needs both dimensions, without changing the face, hint, pri
   assert.equal(Reflect.get(native(gap()), 'pointerEvents'), 'none');
   assert.equal(gap().getAttribute('aria-hidden'), 'true');
   assert.equal(badge.textContent, 'New in Hand');
+  assert.equal(Reflect.get(native(badge), 'numberOfLines'), undefined);
   assert.equal(card.textContent?.replace('New in Hand', ''), content);
   assert.equal(card.querySelector('[data-art="tag-power"]'), tag);
   for (const [w, height, show] of [[78, 20, true], [77, 20, false], [78, 19, false]] as const) {
@@ -133,10 +134,14 @@ test('the gold label needs both dimensions, without changing the face, hint, pri
 test('a three-column card leaves the requirement, coin and tag clear on a narrow face', async t => {
   t.mock.timers.enable({apis: ['Date'], now: 1000});
   const rows = ['Algae', 'Mine', 'Power Grid'].map(name => ({card: {name}}));
-  const {id} = await draw(t, h(CardRows, {rows, feedback: {...feedback, hand: ['Algae']}}));
+  const marked = () => h(CardRows, {rows, feedback: {...feedback, hand: ['Algae']}});
+  const {id, render} = await draw(t, h(CardRows, {rows}));
+  const original = box(id('details.Algae')).querySelector('[data-art="oceans"]')!.parentElement!.parentElement;
+  await render(marked());
   const button = id('details.Algae');
   const card = box(button);
   const req = card.querySelector('[data-art="oceans"]')!.parentElement!.parentElement!;
+  assert.ok(req !== original);
   assert.match(label(button), /New in Hand/);
   assert.ok(!id('move.hand'));
   await act(() => measure(req, 30, 18));
@@ -152,6 +157,9 @@ test('a three-column card leaves the requirement, coin and tag clear on a narrow
   assert.equal(native(gap.firstElementChild!).style.opacity, 0);
   assert.equal(native(card).style.borderColor, c.gold);
   assert.match(label(button), /New in Hand/);
+  screen.fontScale = 2;
+  await render(marked());
+  assert.ok(!id('move.hand'), 'wait for a fresh requirement width when text size changes');
 });
 
 test('Mars marks stay behind seats and preserve zoom, List and offsets through expiry', async t => {

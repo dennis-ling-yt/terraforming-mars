@@ -802,7 +802,10 @@ function AppContent() {
         });
       }
       return screen === 'settings' ? null : next.marker;
-    }, expired, setDelayed);
+    }, expired, late => {
+      if (late) live.current = undefined;
+      setDelayed(late);
+    });
     stopUpdates.current = stop;
     return () => {
       stop();
