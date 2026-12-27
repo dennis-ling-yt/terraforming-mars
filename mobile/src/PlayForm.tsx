@@ -18,7 +18,7 @@ import {GameIcon} from './GameIcon';
 import {boardArt} from './boardArt';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
-import {isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
+import {completeOffer, isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
@@ -441,35 +441,35 @@ function optionLabel(option: Prompt, view: PlayerView) {
 }
 
 function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSelect: boolean):
-  {title?: string; value: string; select?: string} | undefined {
+  {title?: string; value: string; select?: string; available?: number} | undefined {
   const {cards, options} = option;
   const player = view.thisPlayer;
   switch (action) {
     case 'project': {
-      if (!cards?.length || option !== turnOptions(view)?.find(isProjectPicker)) return;
+      if (!completeOffer(cards) || !completeOffer(view.cardsInHand) || option !== turnOptions(view)?.find(isProjectPicker)) return;
       let playable = 0;
       for (const card of cards) {
         const check = projectCheck(view, card.name);
         if (!check) return;
         if (check.playable) playable++;
       }
-      return {title: 'Play project', value: playable + ' playable'};
+      return {title: 'Play project', available: playable, value: playable + ' playable'};
     }
     case 'standard': {
-      if (!cards) return;
+      if (!completeOffer(cards)) return;
       const enabled = cards.filter(card => !card.isDisabled).length;
 
       // The picker disables enabled offers with missing or invalid quotes.
       if (offeredCards(option).filter(card => !card.isDisabled).length !== enabled) return;
-      return {value: enabled + ' available'};
+      return {available: enabled, value: enabled + ' available'};
     }
     case 'activate': {
-      if (!cards || cards.some(card => !card.name?.trim()) || new Set(cards.map(card => card.name)).size !== cards.length) return;
+      if (option.selectBlueCardAction !== true || !completeOffer(cards)) return;
       const ready = cards.filter(card => !card.isDisabled && !spentAction(view, option, card.name));
       const name = ready[0]?.name;
       const select = canSelect && !option.optional && option.min === 1 && option.max === 1 && ready.length === 1 &&
         player.tableau?.filter(card => card.name === name).length === 1 ? name : undefined;
-      return {title: select ? 'Use ' + select : 'Use card action', select,
+      return {title: select ? 'Use ' + select : 'Use card action', select, available: ready.length,
         value: ready.length + (ready.length === 1 ? ' action' : ' actions')};
     }
     case 'fund': {
@@ -552,20 +552,25 @@ export default function PlayForm(props: Props) {
               {subform(index)}
             </>
           );
-        const choices = orderedChoices(prompt, view.color);
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
-        const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
+        const choices = orderedChoices(prompt, view.color).map(choice => {
+          const {option, index, action} = choice;
           const missingChoice = menu && (hasMissingCards(option) ||
             (option.type === 'or' && !option.options?.some(Boolean)));
+          const detail = current && action && !missingChoice ?
+            turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
+          return {...choice, missingChoice, detail};
+        }).filter(({detail, option, index, action}, _, ordered) => detail?.available !== 0 || prompt.optional || option.optional ||
+          (option.min ?? 1) !== 1 || (option.max ?? 1) !== 1 || draft.children?.[index] ||
+          ordered.some(other => other.action === action && other.index !== index));
+        const rows = choices.map(({option, index, action, finish, ownLoss, missingChoice, detail}, position) => {
           const end = action === 'end';
           const endDetail = end ? 'Act again later' : undefined;
           const endScope = end ? 'Ends this turn only.' : undefined;
           if (menu && action) {
             const pass = action === 'pass';
             const {icon, color} = turnSymbols[action];
-            const detail = current && !missingChoice ?
-              turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
             const title = detail?.title ?? optionLabel(option, view);
             const value = endScope ?? detail?.value;
             const select = detail?.select;

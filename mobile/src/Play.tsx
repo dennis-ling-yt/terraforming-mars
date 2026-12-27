@@ -9,11 +9,11 @@ import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActio
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasActiveTurn, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, ChosenCard, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap from './TurnRecap';
@@ -33,7 +33,7 @@ import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
-import {isStandardPicker, signed} from './turnGuide';
+import {completeOffer, isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, MapMode} from './PlayMap';
 
@@ -317,17 +317,28 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   );
 }
 
-function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback}: {
+function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback, paused, sheet}: {
+  paused: boolean; sheet?: boolean;
   feedback?: TimedFeedback;
   offset: React.RefObject<number>;
   reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
   view: PlayerView; onChoose?: (draft: Draft) => void;
 }) {
+  const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end';
+  const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
+  const book = useDetailFocus(reference);
+  const covered = React.useContext(Covered);
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
       <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view} onChoose={onChoose} />
+      {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
+        disabled={covered || sheet || paused || reading} style={{alignSelf: 'flex-start', justifyContent: 'center'}}
+        onPress={guardNextPress(() => showReference(true))}>
+        <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
+      </Control>}
+      {playing && reference && <StandardProjects view={paused ? undefined : view} close={() => showReference(false)} />}
     </View>
   );
 }
@@ -344,12 +355,27 @@ function useCompactOpening() {
   return height < 700 && fontScale > 1.2;
 }
 
-function StandardProjects({name, close}: {name?: string; close: () => void}) {
+function StandardProjects({name, view, close}: {name?: string; view?: PlayerView; close: () => void}) {
   const compact = useCompactOpening();
+  const advice = React.useContext(ProjectAdvice);
+  const options = view && advice && hasActiveTurn(view) ? turnOptions(view) : undefined;
+  const offers = options?.every(Boolean) ? options.filter(isStandardPicker) : [];
+  const quotes = offers.length === 1 && completeOffer(offers[0].cards) ? offers[0].cards : [];
+  const rows = referenceProjects(name).map(card => {
+    const quote = quotes.find(item => item.name === card.name);
+    if (!quote || card.calculatedCost === undefined || quote.comparison !== undefined || quote.facts?.owner !== undefined ||
+        cardPrice(quote, quote.calculatedCost).quote === undefined) return {card, reference: true};
+    const {calculatedCost, savings, rebates} = quote;
+    return {card: {name: card.name, calculatedCost, savings, rebates}, reference: false};
+  });
+  const quoted = rows.filter(row => !row.reference).map(row => row.card.name.replace(/:SP$/, ''));
+  const mixed = quoted.length > 0 && rows.some(row => row.reference && row.card.calculatedCost !== undefined);
   return (
     <FilterSheet title="Standard projects" onClose={close} inlineTitle={compact}>
-      <Text style={s.body}>{name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
-      <CardRows flow="rows" rows={referenceProjects(name).map(card => ({card, reference: true}))} />
+      <Text style={s.body}>{mixed ? 'Play prices · ' + quoted.join(', ') : quoted.length ? 'Play prices for this turn.' :
+        name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
+      {mixed && <Text style={s.body}>Printed prices for all other projects.</Text>}
+      <CardRows flow="rows" rows={rows} />
     </FilterSheet>
   );
 }
@@ -1234,7 +1260,8 @@ export default function Play(props: Props) {
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
                       <Recap view={view} recap={props.recap} />
                     </Waiting>
-                      : <Mars feedback={tab === 1 ? feedback : undefined} offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                      : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
+                        offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>
                 )}

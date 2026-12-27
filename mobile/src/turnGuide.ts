@@ -1,8 +1,14 @@
-import type {Game, GlobalTrack, Prompt} from './game.ts';
+import type {Card, Game, GlobalTrack, Prompt} from './game.ts';
+
+export function completeOffer(cards?: Card[]): cards is Card[] {
+  return Array.isArray(cards) && cards.length > 0 && cards.every(card =>
+    typeof card?.name === 'string' && card.name.trim() && (card.isDisabled === undefined || typeof card.isDisabled === 'boolean')) &&
+    new Set(cards.map(card => card.name)).size === cards.length;
+}
 
 export function isStandardPicker(prompt: Prompt) {
   return prompt.type === 'projectCard' &&
-    (typeof prompt.title === 'string' ? prompt.title : prompt.title.message) === 'Standard projects';
+    (typeof prompt.title === 'string' ? prompt.title : prompt.title?.message) === 'Standard projects';
 }
 
 // Match the original server options, independent of order and interpolated cost.
@@ -11,7 +17,7 @@ export function turnAction(menu: Prompt, option: Prompt) {
   if (menu.type !== 'or' || (menu.title !== 'Take your first action' && menu.title !== 'Take your next action')) {
     return undefined;
   }
-  const title = typeof option.title === 'string' ? option.title : option.title.message;
+  const title = typeof option.title === 'string' ? option.title : option.title?.message;
   switch (option.type) {
     case 'projectCard': return isStandardPicker(option) ? 'standard' : 'project';
     case 'card':

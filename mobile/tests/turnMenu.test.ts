@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
-import type {Action, PlayerView, Prompt} from '../src/game.ts';
+import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const option = (title: string): Prompt => ({title, type: 'option', buttonLabel: 'Choose'});
@@ -160,10 +160,11 @@ test('a retained project picker hides unverified Playable totals without clearin
   assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
 });
 
-test('zero is browsable, an incomplete quote or claim group has no total', async t => {
+test('zero is hidden, an incomplete quote or claim group has no total', async t => {
   const zero = {...standard, cards: [{name: 'Greenery', isDisabled: true}]};
   const {id, render, tap, text} = await draw(t, page(menu([zero])));
-  assert.equal(value(id('option.0')), '0 available');
+  assert.ok(!id('option.0') && !id('turn.submit'));
+  await render(page(menu([standard])));
   assert.equal(native(id('option.0')).style.paddingHorizontal, native(id('option.0').nextElementSibling!).style.paddingHorizontal);
   await tap('option.0');
   assert.equal(id('select.Greenery').dataset.role, 'button');
@@ -283,7 +284,7 @@ test('only a deliberate tap prepares the sole available action, with inspection,
   assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'card', cards: ['Space Elevator']}}]);
 });
 
-test('optional, ambiguous, absent, spent, nested and restored actions keep the ordinary choice', async t => {
+test('spent actions stay inspectable in a mixed picker and uncertain actions keep the ordinary choice', async t => {
   const {id, render, tap, text} = await draw(t, page(menu([action])));
   await render(page(menu([{...action, cards: [...action.cards!, {name: 'Space Elevator', isDisabled: true}]}])));
   assert.doesNotMatch(text(id('option.0')), /Space Elevator/);
@@ -301,7 +302,8 @@ test('optional, ambiguous, absent, spent, nested and restored actions keep the o
     assert.equal(checked(id('select.Space Elevator')), false);
   }
   await render(page(menu([{...action, cards: [{name: 'Birds'}]}])));
-  assert.equal(value(id('option.0')), '0 actions');
+  assert.ok(!id('option.0'));
+  await render(page(menu([{...action, cards: [{name: 'Birds'}, {name: 'Space Elevator'}]}])));
   await tap('option.0');
   assert.equal(id('select.Birds').dataset.role, 'button');
   await render(page(menu([menu([action]), {...option('Spend steel'), loss: {target: 'blue', resource: 'steel', amount: 1}}])));
@@ -554,7 +556,8 @@ test('only incomplete choice labels use the disabled color', async t => {
     {...action, cards: [...action.cards!, null!]}, {...projects, cards: [null!, ...projects.cards!]},
     {...claim, options: [null!]}, {...standard, cards: [{name: 'Greenery', isDisabled: true}]}, pass,
   ])));
-  for (const i of [0, 1, 2, 3, 4]) {
+  assert.ok(!id('option.3'));
+  for (const i of [0, 1, 2, 4]) {
     const button = id('option.' + i);
     const label = Array.from(button.querySelectorAll('span')).find(node => node.textContent === button.getAttribute('aria-label'));
     assert.ok(label);
@@ -621,4 +624,126 @@ test('an incomplete card action keeps its muted bolt at full opacity', async t =
   assert.ok(bolt);
   assert.equal(bolt.getAttribute('data-color'), c.muted);
   assert.equal(native(bolt.parentElement!).style.opacity, undefined);
+});
+
+for (const width of [375, 440]) {
+  test('same-request refresh keeps server indexes across the 10 and 11 M€ boundary at ' + width, async t => {
+    Object.assign(screen, {width});
+    const moves: Action[] = [];
+    const cards = [{name: 'Asteroid', calculatedCost: 12}, {name: 'Hired Raiders', calculatedCost: 0},
+      {name: 'Titanium Mine', calculatedCost: 5}, {name: 'Lichen', calculatedCost: 5, isDisabled: true}];
+    function mixed(cash: number) {
+      const owner = {...view.thisPlayer, megacredits: cash, titanium: 1, titaniumValue: 3,
+        tableau: [{name: 'Earth Catapult'}, {name: 'Predators'}]};
+      const hand = cards.map(({name, calculatedCost}) => ({name, calculatedCost}));
+      const options = [claim, plants('8'), heat, {...action, cards: [owner.tableau[1]]}, {...projects, cards}, fund,
+        {...standard, cards: [{name: 'Power Plant:SP', calculatedCost: 11, isDisabled: cash === 10},
+          {name: 'Asteroid:SP', calculatedCost: 14, isDisabled: true}, {name: 'Aquifer', calculatedCost: 18, isDisabled: true},
+          {name: 'Greenery', calculatedCost: 23, isDisabled: true}, {name: 'City', calculatedCost: 25, isDisabled: true}]}, pass,
+        {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', min: 1, max: 4, cards: hand}];
+      return page(menu(options, 'Take your next action'), {...view, thisPlayer: owner, players: [owner], cardsInHand: hand},
+        {onSubmit: move => moves.push(move)});
+    }
+    const {id, tap, render, text, get} = await draw(t, mixed(10));
+    for (const cash of [10, 11, 10, 11]) {
+      await render(mixed(cash));
+      assert.equal(!!id('option.6'), cash === 11);
+      assert.equal(value(id('option.4')), '3 playable');
+      assert.equal(value(id('option.8')), '1 M€ each');
+      assert.equal(text(id('option.7')), pass.title);
+      assert.equal(id('option.8').parentElement!.nextElementSibling, id('option.7'));
+      assert.ok(!id('turn.submit'));
+      assert.doesNotMatch(text(), /1 more city/);
+    }
+    await render(mixed(10));
+    await tap('option.4');
+    assert.equal(id('select.Lichen').dataset.role, 'button');
+    assert.match(id('select.Hired Raiders').getAttribute('aria-label')!, /Play price 0 megacredits/);
+    await tap('select.Asteroid');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    await tap(get('[aria-label^="Increase Titanium"]'));
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    await render(mixed(11));
+    let time = Date.now();
+    const confirm = () => act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: time += 500}}));
+    await tap('option.6');
+    await tap('select.Asteroid:SP');
+    assert.equal(id('select.Asteroid:SP').dataset.role, 'button');
+    await tap(get('[aria-label="Done"]'));
+    await tap('select.Power Plant:SP');
+    assert.deepEqual(moves, []);
+    await confirm();
+    await render(mixed(10));
+    await tap('option.8');
+    await tap('select.Lichen');
+    await confirm();
+    await render(mixed(11));
+    await tap('option.7');
+    await confirm();
+    assert.deepEqual(moves, [
+      {type: 'or', index: 6, response: {type: 'projectCard', card: 'Power Plant:SP', payment: {...emptyPayment(), megacredits: 11}}},
+      {type: 'or', index: 8, response: {type: 'card', cards: ['Lichen']}},
+      {type: 'or', index: 7, response: {type: 'option'}},
+    ]);
+  });
+}
+
+test('only complete unambiguous card groups disappear from a current action menu', async t => {
+  const {id, render, tap} = await draw(t, page(menu([pass])));
+  for (const [group, name] of [[action, 'Predators'], [projects, 'Asteroid'], [standard, 'City']] as const) {
+    const blocked = {name, isDisabled: true};
+    const enabled = {name, calculatedCost: 0};
+    const zero = {...group, cards: [blocked]};
+    const root = menu([zero, option('End Turn'), pass], 'Take your next action');
+    await render(page(root));
+    assert.ok(!id('option.0'));
+    assert.equal(native(id('option.1').parentElement!).style.alignSelf, 'center');
+    assert.equal(id('option.1').parentElement!.nextElementSibling, id('option.2'));
+    for (const cards of [undefined, [], [{name: ' ', isDisabled: true}], [blocked, blocked], [blocked, enabled],
+      [enabled, blocked], [enabled, enabled], [null!, blocked], [blocked, null!], [{name, isDisabled: 'false' as unknown as boolean}]]) {
+      await render(page(menu([{...group, cards}, pass])));
+      assert.ok(id('option.0'));
+      assert.equal(value(id('option.0')), undefined);
+    }
+    for (const next of [page(menu([{...zero, optional: true}])), page(menu([{...zero, min: 0}])),
+      page({...root, optional: true}), page(root, view, {delayed: true}), page(root, {...view, requestId: undefined}),
+      page(menu([zero], 'Choose a reward')), page(menu([{...zero, type: 'unsupported'}]))]) {
+      await render(next);
+      assert.ok(id('option.0'));
+    }
+    await render(page(menu([zero, zero, pass])));
+    assert.ok(id('option.0') && id('option.1'));
+    await render(page(menu([root])));
+    await tap('option.0');
+    assert.ok(id('option.0'));
+  }
+  const blocked = {...projects, cards: [{name: 'Lichen', isDisabled: true}]};
+  await render(page(menu([blocked, pass])));
+  assert.ok(id('option.0'));
+  await render(page(menu([{...blocked, title: 'Other project'}]), {...view, cardsInHand: [{name: 'Lichen'}]}));
+  assert.ok(id('option.0'));
+});
+
+test('alternate payments and free offers remain available with no cash', async t => {
+  const state = {...view, thisPlayer: {...view.thisPlayer, megacredits: 0, titanium: 2, titaniumValue: 3}};
+  const {id, render, get, tap} = await draw(t, page(menu([pass]), state));
+  for (const [name, method, rate] of [
+    ['Titanium Mine', 'Steel', 2], ['Asteroid', 'Titanium', 3], ['Titanium Mine', 'Heat', 1],
+    ['Titanium Mine', 'Plants', 3], ['Lichen', 'Microbes', 2], ['City', 'Spire science', 2],
+    ['City', 'Titanium', 2], ['Hired Raiders', '', 0],
+  ] as const) {
+    const card = {name, calculatedCost: rate};
+    const offer = name === 'City' ? {...standard, cards: [{...card, standardProjectCanPayWith: {}}]} : {...projects, cards: [card]};
+    const prompt = {...offer, microbes: 1, spireScience: 1,
+      paymentOptions: {heat: true, plants: true, lunaTradeFederationTitanium: name === 'City' && method === 'Titanium'}};
+    await render(page(menu([prompt, pass]), {...state, cardsInHand: [card]}));
+    assert.equal(value(id('option.0')), name === 'City' ? '1 available' : '1 playable');
+    await tap('option.0');
+    await tap('select.' + name);
+    if (method) {
+      assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+      await tap(get('[aria-label^="Increase ' + method + '"]'));
+    }
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+  }
 });
