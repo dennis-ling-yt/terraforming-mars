@@ -27,6 +27,8 @@ export const c = {
   raised: '#283242',
   line: '#39465a',
   muted: '#b2bfd2',
+  cyan: '#69d6ff',
+  passArrow: '#a4b3c4',
   body: '#d6deea',
   white: '#ffffff',
   hot: '#ff9886',

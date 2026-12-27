@@ -22,7 +22,7 @@ import {fits, naturalWidth, type Bounds} from './MoveLabel';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {boardKey, BoardSummary, Waiting} from './Players';
+import {boardKey, BoardSummary, draftColor, opponentName, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -456,10 +456,6 @@ function distinctPlayer(players: ReadonlyArray<PublicPlayer>, player: PublicPlay
     other.color === player.color || other.name?.trim().toLowerCase() === name).length === 1;
 }
 
-function opponentName({name}: PublicPlayer) {
-  return name.toLowerCase() === 'you' ? `Player “${name}”` : name;
-}
-
 function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, optional}: Prompt) {
   if (!title || typeof title === 'string' || min !== max || (min !== 1 && min !== 2)) return;
   const deadline = 'You can change your selection until all players have selected a card.';
@@ -471,27 +467,23 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
   const target = title.data?.length === 1 ? title.data[0] : undefined;
   const recipient = target?.type === 2 && target.value !== color && target.value !== thisPlayer.color ?
     players?.find(player => player.color === target.value) : undefined;
-  const pass = recipient && distinctPlayer(players, recipient) ? opponentName(recipient) : undefined;
+  const pass = recipient && distinctPlayer(players, recipient) ? recipient : undefined;
   const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
   const note = optional ? deadline : undefined;
-  return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + pass, note].filter(Boolean).join('. ')};
+  return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + opponentName(pass), note].filter(Boolean).join('. ')};
 }
 
-function DraftOrder({view}: {view: PlayerView}) {
-  const {game, players, color} = view;
-  if (!Number.isSafeInteger(game.generation) || game.generation < 2 || !hasSeat(view) ||
-      players.length < 2 || players.length > 5 || !players.every(player => distinctPlayer(players, player))) return null;
-  const index = players.findIndex(player => player.color === color);
-  const starter = index === 0 ? 'You' : opponentName(players[0]);
-  const verb = index === 0 ? 'start' : 'starts';
-  const place = 'You’re ' + ['1st', '2nd', '3rd', '4th', '5th'][index] + ' of ' + players.length;
+function DraftOrder({view, active, recipient}: {view: PlayerView; active: boolean; recipient?: PublicPlayer}) {
+  // Keep the hidden Turn list tall enough that iOS won't clamp its scroll position.
+  const height = useRef(0);
+  if (!active) return <View style={{height: height.current}} />;
+  const {game, players} = view;
+  const seated = hasSeat(view);
+  const ordered = Number.isSafeInteger(game.generation) && game.generation >= 2 && seated &&
+    players.length >= 2 && players.length <= 5 && players.every(player => distinctPlayer(players, player));
   return (
-    <View accessible accessibilityLabel={`Play after Research. ${starter} ${verb}. ${place}`} style={{gap: 3}}>
-      <Text style={type.label}>Play after Research</Text>
-      <View style={s.draftRow}>
-        <Text style={s.strong}><Text style={{color: c.gold}}>{starter}</Text> {verb}</Text>
-        <Text style={[s.strong, {color: c.mint}]}>{place}</Text>
-      </View>
+    <View onLayout={event => {height.current = event.nativeEvent.layout.height;}}>
+      <Seats view={view} player={seated ? view.thisPlayer : undefined} crowded draft={{ordered, recipient}} />
     </View>
   );
 }
@@ -652,10 +644,9 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
       {offer ? <View style={{gap: 4}}>
         <View style={s.draftRow}>
           <Text ref={heading} accessible accessibilityRole="header" style={s.heading} accessibilityLabel={offer.label}>{offer.quantity}</Text>
-          {!!offer.pass && <View aria-hidden style={[s.row, {gap: 5, maxWidth: '100%'}]}>
-            <Ionicons name="arrow-forward" color={c.muted} size={16} />
-            <Text style={[s.strong, {color: c.body, flexShrink: 1}]}>Pass to <Text style={s.strong}>{offer.pass}</Text></Text>
-          </View>}
+          {offer.pass && <Text aria-hidden style={[s.strong, {color: c.body, maxWidth: '100%'}]}>
+            Pass to <Text style={{color: draftColor(offer.pass)}}>{opponentName(offer.pass)}</Text>
+          </Text>}
         </View>
         {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
@@ -699,6 +690,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                 ) : (
                   <>
                     {!titledPayment && !pickerHeading && question}
+                    {drafting && <DraftOrder view={view} active={active} recipient={offer?.pass} />}
                     <Recap view={view} recap={recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
                       <GridPending value={drafting ? setPreparing : undefined}>
@@ -707,7 +699,6 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                           mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                       </GridPending>
                     </View>
-                    {drafting && <DraftOrder view={view} />}
                     {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
                       <View testID="draft.reference">
                         <Cards cards={view.draftedCards} title="Drafted" />
@@ -1020,6 +1011,7 @@ export default function Play(props: Props) {
   const tabHeight = fontScale > captionScale && {minHeight: Math.max(52, 26 + 13.5 * fontScale)};
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
+  const turnActive = tab === 0 && !turn.plan && !props.confirmMove && !props.covered && !replace;
   const cardsActive = tab === 2 && !props.covered && !replace;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
@@ -1066,7 +1058,7 @@ export default function Play(props: Props) {
       <GameHeader changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
         view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
-        select={cardsActive && seated ? select : undefined} />
+        draftRoster={turnActive && !!draftPrompt(view)} select={cardsActive && seated ? select : undefined} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
@@ -1086,7 +1078,7 @@ export default function Play(props: Props) {
             {i === 0 && view.waitingFor ? (
               <PublishBack value={publishBack}>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={turnActive} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}

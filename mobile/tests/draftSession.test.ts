@@ -346,7 +346,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       for (const [i, key] of stats.entries()) {
         measure(id('game.' + key), [18, 44, 36, 55][i], 18);
       }
-      assert.equal(id('seat.red').textContent, 'You26 TR');
+      assert.equal(id('seat.red').textContent, '1You26 TR');
       Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
     });
     const gap = native(id('game.globals')).style.gap;
@@ -724,7 +724,7 @@ function readOnly(reader: HTMLElement) {
   return done;
 }
 
-test('only an identified seat with accepted cards sees Drafted under play order', async t => {
+test('only an identified seat with accepted cards sees Drafted directly under the offer', async t => {
   const {server, open, id, pull, tap, text} = await app(t);
   await open();
   assert.ok(!id('draft.reference'));
@@ -741,9 +741,9 @@ test('only an identified seat with accepted cards sees Drafted under play order'
   server.next = later;
   await pull('turn.scroll');
   const group = id('draft.reference');
-  const order = id('turn.scroll').querySelector('[aria-label^="Play after Research"]')!;
   assert.ok(id('turn.scroll').contains(group));
-  assert.ok(order.compareDocumentPosition(group) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(id('cards.seats').compareDocumentPosition(id('cards.picker')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(group.previousElementSibling?.contains(id('cards.picker')));
   checkReference(group, ['Mine', 'Acquired Company']);
   await tap('tab.2');
   assert.match(text(id('cards.scroll')), /Drafted · 2/);
@@ -875,3 +875,64 @@ for (const count of [1, 2]) {
     assert.deepEqual(server.moves, []);
   });
 }
+
+test('G2 passes to atlas above both pairs and submits Windmills only after confirmation', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 1});
+  const {server, id, open, tap, text, press, notify, selected, submit} = await app(t);
+  const colors = ['green', 'yellow', 'blue', 'black', 'red'];
+  const names = ['alexandramontgomery', 'terra', 'ares', 'sol', 'atlas'];
+  const players = colors.map((color, i) => ({...view.players[i], name: names[i], color,
+    terraformRating: [22, 22, 24, 26, 23][i], victoryPointsBreakdown: {...view.players[i].victoryPointsBreakdown, total: i === 3 ? 26 : 999}}));
+  server.next = {...later, players, color: 'black', thisPlayer: players[3],
+    game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'yours'}},
+    waitingFor: {...prompt, title: {...prompt.title, data: [{type: 2, value: 'red'}]},
+      cards: [{name: 'Windmills'}, {name: 'Designed Microorganisms'}]}};
+  await open();
+  const turn = id('turn.scroll');
+  assert.match(text(turn), /^Keep 1 cardPass to atlas/);
+  assert.equal(turn.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to atlas');
+  assert.equal(text(id('game.ownScore')), 'You26 VP');
+  assert.ok(!turn.querySelector('[data-icon="arrow-forward"]'));
+  assert.deepEqual(Array.from(id('cards.seats').children, n => n.textContent),
+    ['1alexandramontgomery22 TR', '2terra22 TR', '3ares24 TR', '4You26 TR', '5atlas23 TR']);
+  for (const [i, color] of colors.entries()) {
+    const seat = id('seat.' + color);
+    const label = seat.getAttribute('aria-label')!;
+    assert.ok(label.includes(names[i]) && label.includes('Position ' + (i + 1) + ' of 5'));
+    assert.doesNotMatch(label, /Seat |victory points|999/);
+    const ring = native(id('draft.ring.' + color)).style;
+    assert.deepEqual([ring.width, ring.height, ring.borderWidth], [27, 27, 2]);
+    assert.equal(ring.borderColor, ['#96e891', '#ffde70', '#6eafff', '#ffffff', '#ff7475'][i]);
+    assert.equal(native(id('draft.ring.' + color).firstElementChild!).style.fontSize, 15);
+    if (i === 4) continue;
+    const arrow = id('draft.arrow.' + i);
+    const shaft = native(arrow).style;
+    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [30, 1.5, 13.5]);
+    assert.equal(shaft.backgroundColor, i === 3 ? '#69d6ff' : '#a4b3c4');
+    assert.deepEqual(shaft.transform, [{scaleX: 1}]);
+    assert.equal(arrow.children.length, 2);
+    for (const [j, head] of Array.from(arrow.children).entries()) {
+      const stroke = native(head).style;
+      const side = j === 0 ? -1 : 1;
+      assert.equal(stroke.top, side * 2.5);
+      assert.equal(stroke.right + stroke.width / 2, 3);
+      assert.deepEqual(stroke.transform, [{rotate: -side * Math.atan2(5, 6) + 'rad'}]);
+      assert.equal(stroke.width, Math.hypot(6, 5));
+      assert.equal(stroke.height, shaft.height);
+      assert.equal(stroke.backgroundColor, shaft.backgroundColor);
+    }
+  }
+  await tap('select.Windmills');
+  selected('Windmills');
+  await tap('details.Windmills');
+  assert.ok(id('reader.face'));
+  await press('Close details');
+  await tap(checkReference(id('draft.reference'), ['Mine', 'Acquired Company'])[1]);
+  await tap(readOnly(id('draft.reference').querySelector<HTMLElement>('aside')!));
+  server.next = {...server.next, marker: 'updated'};
+  await notify();
+  selected('Windmills');
+  assert.deepEqual(server.moves, []);
+  await submit();
+  assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Windmills']}}]);
+});

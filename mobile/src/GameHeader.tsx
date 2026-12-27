@@ -18,6 +18,7 @@ type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
   onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
   stepBack?: StepBack;
+  draftRoster?: boolean;
   navigationKey?: string;
   lastStep?: PressGuard;
   changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
@@ -25,7 +26,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, select, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export function GameHeader({title, view, player, select, draftRoster, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
@@ -54,7 +55,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
   const vp = own && Number.isFinite(own.total) ? own.total : '?';
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
-  const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
+  const crowded = !!own && (draftRoster || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
   const widePhone = width >= 411;
@@ -206,7 +207,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </GlassControl>}
       </View>
-      <Seats view={view} player={stock} select={stock && select} crowded={crowded} />
+      {!draftRoster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
       {stock && <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
         <Inventory key={stock.color} player={stock} rival={stock.color !== view.color} changes={changes} />
       </Glass>}
