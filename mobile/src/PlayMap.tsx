@@ -444,6 +444,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     if (inspecting?.id === space.id) trigger.current = node;
   };
   React.useEffect(() => {
+    if (!reveal || !viewport) previous.current.height = 0;
     if (!reveal || !viewport || viewport.height <= 0) return;
     const scroll = viewport.ref.current;
     const content = scroll?.getInnerViewRef?.();

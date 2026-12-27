@@ -474,6 +474,38 @@ test('resizing a second map pans to the selected edge without scrolling the focu
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
 });
 
+test('refocusing a selected space in the first map reveals its clipped tip', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  const view = game();
+  const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+  const {id, tap, text} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const calls: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => calls.push(y)});
+  const [first, second] = scroll.querySelectorAll<HTMLElement>('[data-id="map.board"]');
+  await act(() => {
+    for (const board of [first, second]) measure(board, 343, 400);
+    measure(scroll, 375, 225);
+  });
+  const tile = first.querySelector<HTMLElement>('[data-id="map.60"]')!;
+  Object.assign(tile, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, 300, 38, 33)});
+  await tap(tile);
+  const other = second.querySelector<HTMLElement>('[data-id="map.37"]')!;
+  Object.assign(other, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, 600, 38, 33)});
+  await tap(other);
+  assert.match(text(id('turn.actions')), /37/);
+  calls.length = 0;
+  await act(() => Reflect.get(native(scroll), 'onScroll')({nativeEvent: {contentOffset: {y: 298}}}));
+  await tap(tile);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0] <= 295 && calls[0] + 225 >= 338);
+  await act(() => measure(second, 320, 400));
+  assert.equal(calls.length, 1);
+  assert.ok(state(other).selected);
+});
+
 test('a space choice without any recorded options cannot enable the whole map', async t => {
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean'};
