@@ -14,6 +14,8 @@ import {playerColor} from './PlayMap';
 import {resources, c, display, type, layout, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
+import type {TimedFeedback} from './moveFeedback';
+import {signed} from './turnGuide';
 
 const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
 
@@ -200,13 +202,14 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
   return {leading, margins};
 }
 
-export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean}) {
+export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
   const items = balances(player);
+  const deltas = !rival && changes && changes.expiresAt > Date.now() ? changes.resources : undefined;
   const [widths, setWidths] = useState(() => items.map(() => 0));
   const measured = widths.every(w => w > 0);
   const gap = s.inventory.gap;
@@ -263,8 +266,15 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             const worth = Number.isFinite(value) ? value : undefined;
             let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
+            const change = deltas?.[key];
+            if (change) {
+              const details = [];
+              if (change.stock) details.push('stock ' + signed(change.stock));
+              if (change.production) details.push('production ' + signed(change.production));
+              description += ', change in ' + details.join(', ');
+            }
             const color = productionColor(production);
-            return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+            return <View key={key} style={[s.unit, change && s.changed, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const w = event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
@@ -607,6 +617,7 @@ const s = StyleSheet.create({
   mint: {...display, fontSize: size.small, color: c.mint},
   strip: {flexDirection: 'row', alignItems: 'center', marginHorizontal: layout.gap, minHeight: 27},
   inventory: {flexDirection: 'row', flexGrow: 1, justifyContent: 'space-between', gap: 4},
+  changed: {backgroundColor: c.gold + '33', borderRadius: layout.small},
   unit: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   symbol: {alignSelf: 'stretch', alignItems: 'center'},
   rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,

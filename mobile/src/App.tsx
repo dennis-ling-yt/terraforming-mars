@@ -32,6 +32,7 @@ import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import {previewRecovery} from './moveFlow';
+import {moveFeedback, type TimedFeedback} from './moveFeedback';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
@@ -509,7 +510,29 @@ function AppContent() {
     [screen, setScreen] = useState<Screen>('home');
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
-    [view, setView] = useState<PlayerView>();
+    [view, replaceView] = useState<PlayerView>();
+  const [feedback, setFeedback] = useState<TimedFeedback>();
+  const activePeriod = useRef<symbol | undefined>(undefined);
+  const source = React.useMemo(() => Symbol(), [endpoint, token, home?.name, screen, game, view, delayed]);
+  const live = useRef<symbol | undefined>(undefined);
+  useLayoutEffect(() => {
+    live.current = source;
+    return () => {live.current = undefined;};
+  }, [source]);
+  useLayoutEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => {
+      setFeedback(current => current === feedback ? undefined : current);
+    }, Math.max(0, feedback.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  // Invalidate callbacks before React commits the replacement.
+  function setView(next: PlayerView | undefined) {
+    live.current = undefined;
+    setFeedback(undefined);
+    replaceView(next);
+  }
   const names = React.useMemo(() => Object.fromEntries((view?.players ?? []).map(p => [p.color, p.name])), [view?.players]);
   const [operation, setOperation] = useState<Operation | undefined>('read'),
     [error, setError] = useState(''),
@@ -719,13 +742,17 @@ function AppContent() {
   }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
     let visible = AppState.currentState === 'active';
+    activePeriod.current = visible ? Symbol() : undefined;
     setForeground(visible);
     const listener = AppState.addEventListener('change', (state) => {
       if (visible === (state === 'active')) return;
       visible = state === 'active';
+      activePeriod.current = visible ? Symbol() : undefined;
       setForeground(visible);
-      if (!visible) stopUpdates.current?.();
-      else if (startup === 'offline' || startup === 'storage') void reconnect();
+      if (!visible) {
+        setFeedback(undefined);
+        stopUpdates.current?.();
+      } else if (startup === 'offline' || startup === 'storage') void reconnect();
       else if (token) {
         catchUp.current = true;
         restart();
@@ -775,7 +802,10 @@ function AppContent() {
         });
       }
       return screen === 'settings' ? null : next.marker;
-    }, expired, setDelayed);
+    }, expired, late => {
+      if (late) live.current = undefined;
+      setDelayed(late);
+    });
     stopUpdates.current = stop;
     return () => {
       stop();
@@ -1074,24 +1104,43 @@ function AppContent() {
             confirmMove={unconfirmed ? refresh : undefined}
             save={(value) => drafts.save(tableKey(endpoint, home.name, game.id), view, value)}
             view={view}
+            feedback={feedback}
             busy={busy}
             refreshing={operation === 'read' || operation === 'alert'}
             onSubmit={(action, title, accepted) => {
-              if (delayed || failedRead.current || attempts.current.has(game.id)) return;
+              if (live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async () => {
+                const period = activePeriod.current;
+                const command: typeof action = JSON.parse(JSON.stringify(action));
+                const submitted = {id: game.id, requestId: view.requestId, action: command};
+                setFeedback(undefined);
                 setNotice(undefined);
+                let next: PlayerView;
                 try {
-                  const next = await api<PlayerView>('/move', {id: game.id, requestId: view.requestId, action});
-                  accepted?.();
-                  showView(game.id, next);
+                  next = await api<PlayerView>('/move', submitted);
                 } catch (e) {
+                  if (live.current !== source) return;
                   if (!moveNeedsRefresh(e)) throw e;
                   // Keep the guard even if the conflict refresh itself fails.
                   attempts.current.set(game.id, attemptedMove(view, title));
                   setUnconfirmed(title || 'Your move');
                   if (!(e instanceof RequestFailure) || e.status !== 409) return;
-                  const fresh = await api<PlayerView>('/view', {id: game.id});
-                  showView(game.id, fresh);
+                  const fresh = await api<PlayerView>('/view', {id: game.id}).catch(error => {
+                    if (live.current === source) throw error;
+                  });
+                  if (fresh && live.current === source) showView(game.id, fresh);
+                  return;
+                }
+                if (live.current !== source) return;
+                const expiresAt = Date.now() + 3000;
+                try {
+                  accepted?.();
+                } finally {
+                  showView(game.id, next);
+                }
+                if (hosted && period && period === activePeriod.current) {
+                  const result = moveFeedback(view, next, home.name, submitted);
+                  if (result) setFeedback({...result, expiresAt});
                 }
               });
             }}

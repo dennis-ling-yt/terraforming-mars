@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import React, {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import type {PlayerView} from '../src/game.ts';
+import type {TimedFeedback} from '../src/moveFeedback.ts';
+
+const {pressGuard} = await import('../src/turnDraft.ts');
+const {default: Play} = await import('../src/Play.tsx');
+const owner = {name: 'Sol', color: 'blue', terraformRating: 20, tableau: [], tags: {}, isActive: true,
+  megacredits: 8, megacreditProduction: 1, steel: 8, steelValue: 2, steelProduction: 0,
+  titanium: 3, titaniumProduction: 0, titaniumValue: 3, plants: 3, plantProduction: 0,
+  energy: 0, energyProduction: 0, heat: 3, heatProduction: 6};
+const placement = {id: '14', event: '1:8:14'};
+const view = {color: owner.color, thisPlayer: owner, players: [owner, {...owner, name: 'Luna', color: 'red'}],
+  cardsInHand: [], preludeCardsInHand: [], requestId: 'next', waitingFor: {type: 'option', title: 'Take your next action', buttonLabel: 'Continue'},
+  game: {phase: 'action', generation: 1, gameOptions: {boardName: 'Tharsis', showVP: 'none', expansions: {}},
+    passedPlayers: [], temperature: -30, oxygenLevel: 0, oceans: 1,
+    spaces: [{id: '14', a9: 'C1', tileType: 2, placement, bonus: []}]}} as unknown as PlayerView;
+const city = {resources: {megacredits: {stock: -25, production: 1}}, placements: [placement], expiresAt: Date.now() + 60000};
+function play(feedback?: TimedFeedback, props: Partial<React.ComponentProps<typeof Play>> = {}) {
+  return h(Play, {view, feedback, title: 'Test', busy: false, covered: false, save() {}, ...props} as React.ComponentProps<typeof Play>);
+}
+
+for (const width of [375, 440]) {
+  test('City fits both cutoffs without shifting the next action at ' + width, async t => {
+    screen.width = width;
+    const submit = t.mock.fn();
+    const {main, id, get, render, text} = await draw(t, play());
+    const money = get('[aria-label^="Megacredits, stock"]');
+    const layout = () => ['game.stock', 'game.stats', 'turn.scroll', 'turn.actions', 'turn.submit'].map(name => native(id(name)).style);
+    const before = layout();
+    const row = money.parentElement!;
+    const scroll = t.mock.fn();
+    Object.assign(row, {scrollTo: scroll});
+    await render(play(city, {onSubmit: submit}));
+    assert.match(money.getAttribute('aria-label')!, /stock 8, production \+1.*stock −25, production \+1/);
+    assert.ok(native(money).style.backgroundColor);
+    assert.equal(main.querySelectorAll('[aria-label*="change"]').length, 1);
+    const line = id('move.line');
+    const totals = id('move.resources');
+    const tile = id('move.tiles');
+    assert.equal(Reflect.get(native(line), 'pointerEvents'), 'none');
+    assert.equal(line.getAttribute('aria-hidden'), 'true');
+    assert.equal(native(line).style.position, 'absolute');
+    assert.equal(native(line).style.height, 22);
+    assert.equal(native(line).style.top, -6);
+    await act(() => {
+      measure(line, width - 48, 22);
+      measure(totals, 0, 0);
+      measure(tile, 80, 18);
+    });
+    assert.equal(text(line), '');
+    const resize = (w: number, h: number) => act(() => measure(line, w, h));
+    await act(() => {
+      measure(totals, 144, 16);
+      measure(tile, 80, 18);
+      measure(line, width - 48, 22);
+    });
+    assert.match(text(line), /−25 M€.*\+1 M€ prod\.City at C1/);
+    assert.equal(native(totals.querySelector('span')!).style.fontSize, 14);
+    assert.ok(tile.querySelector('[data-art="city"]'));
+    const full = 144 + 8 + 80;
+    await resize(full, 18);
+    assert.ok(!tile.hidden && !totals.hidden);
+    for (const [w, height] of [[full - 1, 18], [full, 17], [144, 16]]) {
+      await resize(w, height);
+      assert.ok(tile.hidden && !totals.hidden);
+    }
+    for (const [w, height] of [[143, 16], [144, 15]]) {
+      await resize(w, height);
+      assert.equal(text(line), '');
+    }
+    await resize(full, 18);
+    assert.deepEqual(layout(), before);
+    assert.equal(scroll.mock.callCount(), 0);
+    const prior = width === 375 ? 1000 : 2000;
+    pressGuard.record(prior, undefined, 'action');
+    const press = (timestamp: number) => act(() => {
+      Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp}});
+    });
+    await press(prior + 349);
+    assert.equal(submit.mock.callCount(), 0);
+    await press(prior + 350);
+    assert.equal(submit.mock.callCount(), 1);
+    const stale = native(totals).onLayout;
+    screen.fontScale = 2;
+    await render(play(city));
+    await act(() => {
+      measure(id('move.line'), width - 48, 22);
+      measure(id('move.resources'), 288, 32);
+      measure(id('move.tiles'), 160, 36);
+      stale({nativeEvent: {layout: {width: 144, height: 16}}});
+    });
+    assert.equal(text(id('move.line')), '');
+    assert.ok(native(money).style.backgroundColor);
+    assert.match(money.getAttribute('aria-label')!, /stock −25/);
+    await render(play());
+    assert.ok(!native(money).style.backgroundColor);
+    assert.ok(!id('move.line'));
+    assert.equal(money.parentElement, row);
+  });
+}
+
+test('dense losses keep every signed accessible detail and metal value even when nothing fits', async t => {
+  const resources = Object.fromEntries(['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat']
+    .map(key => [key, {stock: 3, production: -2}]));
+  const {main, id, text, render} = await draw(t, play({...city, resources}));
+  const cells = main.querySelectorAll('[aria-label*="stock +3, production −2"]');
+  assert.equal(cells.length, 6);
+  assert.match(cells[1].getAttribute('aria-label')!, /worth 2 megacredits each/);
+  await act(() => {
+    measure(id('move.line'), 327, 22);
+    measure(id('move.resources'), 1080, 17);
+    measure(id('move.tiles'), 80, 18);
+  });
+  assert.equal(text(id('move.line')), '');
+  assert.match(id('move.resources').textContent!, /−2 Heat prod\./);
+  await render(play({...city, resources: {}}));
+  assert.ok(!id('move.resources'));
+  await act(() => {
+    measure(id('move.line'), 327, 22);
+    measure(id('move.tiles'), 80, 18);
+  });
+  assert.equal(text(id('move.line')), 'City at C1');
+  await render(play({resources: {}, expiresAt: city.expiresAt}));
+  assert.ok(!id('move.line'));
+});
+
+test('scroll, covered layers, rivals and expiry cannot expose a stale line', async t => {
+  const {id, tap, render, get} = await draw(t, play(city));
+  const changed = () => get('[aria-label*="stock −25"]');
+  assert.ok(changed());
+  const scroll = (y: number) => act(() => {
+    Reflect.get(native(id('turn.scroll')), 'onScroll')({nativeEvent: {contentOffset: {y}}});
+  });
+  await scroll(30);
+  assert.ok(!id('move.line'));
+  await scroll(0);
+  assert.ok(id('move.line'));
+  for (const props of [{covered: true}, {sheet: true}]) {
+    await render(play(city, props));
+    assert.ok(!changed() && !id('move.line'));
+  }
+  await render(play(city));
+  await tap('tab.2');
+  assert.ok(changed() && !id('move.line'));
+  await tap('seat.red');
+  assert.ok(!changed());
+  await tap('seat.blue');
+  assert.ok(changed());
+  await tap('tab.0');
+  assert.ok(id('move.line'));
+  await render(play({...city, expiresAt: Date.now()}));
+  assert.ok(!changed() && !id('move.line'));
+});
+
+test('a late timeout cannot keep changes on a remeasured total', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: 1000});
+  const {get} = await draw(t, play({...city, expiresAt: 4000}));
+  const money = get('[aria-label*="stock −25"]');
+  assert.ok(money);
+  t.mock.timers.tick(3000);
+  await act(() => measure(money, 64, 22));
+  assert.doesNotMatch(money.getAttribute('aria-label')!, /change in/);
+  assert.ok(!native(money).style.backgroundColor);
+});
+
+test('payment and the retained project list have independent scroll positions', async t => {
+  const mine = {name: 'Mine', calculatedCost: 4};
+  const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [mine, {name: 'Asteroid'}]};
+  const {id, tap, get} = await draw(t, play(city, {view: {...view, cardsInHand: [mine], waitingFor: project}}));
+  const scroll = (name: string, y: number) => act(() => {
+    Reflect.get(native(id(name)), 'onScroll')({nativeEvent: {contentOffset: {y}}});
+  });
+  let timestamp = Date.now();
+  const back = async () => {
+    timestamp += 500;
+    await act(() => Reflect.get(native(get('[aria-label="Back to projects"]')), 'onPress')({nativeEvent: {timestamp}}));
+    assert.ok(!id('payment.scroll'));
+  };
+  await scroll('turn.scroll', 70);
+  assert.ok(!id('move.line'));
+  await tap('select.Mine');
+  assert.ok(id('payment.scroll'));
+  assert.ok(id('move.line'));
+  await scroll('payment.scroll', 40);
+  assert.ok(!id('move.line'));
+  await scroll('payment.scroll', 0);
+  await back();
+  assert.ok(!id('move.line'));
+  await scroll('turn.scroll', 0);
+  await tap('select.Mine');
+  await scroll('payment.scroll', 40);
+  await back();
+  assert.ok(id('move.line'));
+});

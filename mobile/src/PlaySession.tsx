@@ -133,6 +133,7 @@ function Session(props: Props) {
       </View>
     )}
     <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+      feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);

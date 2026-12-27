@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
+import {MoveLabel} from './MoveLabel';
 import {boardArt} from './boardArt';
 import {faceScale, fitName, headerSize, printedTags, type ActionStatus} from './cardGuide';
 import type {Icon, Info, Production, Req, Vp} from './cards';
@@ -119,9 +120,11 @@ function Pieces({icons, width, inBox, sign, style}: {
   );
 }
 
-function Requirements({items, width, fontSize}: {items: Array<Req>; width: number; fontSize: number}) {
+function Requirements({items, width, fontSize, onLayout}: {
+  items: Array<Req>; width: number; fontSize: number; onLayout?: (event: LayoutChangeEvent) => void;
+}) {
   return (
-    <View style={[s.requirement, items.some(item => item.max) && s.maximum, items.some(item => item.any) && s.any]}>
+    <View onLayout={onLayout} style={[s.requirement, items.some(item => item.max) && s.maximum, items.some(item => item.any) && s.any]}>
       {items.map(({i, n, max, prod}, index) => {
         const text = i === 'temperature' ? n + '°C' : i === 'oxygen' ? n + '%' : n === 1 ? '' : String(n);
         return (
@@ -144,22 +147,29 @@ function Requirements({items, width, fontSize}: {items: Array<Req>; width: numbe
   );
 }
 
-function Header({info, cost, measurements, inset, reduced, onTagsLayout}:
-  Pick<Props, 'info' | 'cost' | 'measurements' | 'reduced' | 'onTagsLayout'> & {inset: number}) {
+function Header({info, cost, measurements, inset, reduced, onTagsLayout, newUntil, labelKey}:
+  Pick<Props, 'info' | 'cost' | 'measurements' | 'reduced' | 'onTagsLayout' | 'newUntil'> & {inset: number; labelKey?: string}) {
+  const [kindWidth, setKindWidth] = React.useState(0);
+  const [reqWidth, setReqWidth] = React.useState(0);
   const req = info.face?.req;
   const {coin, tag, reqIcon, between} = headerSize(info, measurements);
   const tags = printedTags(info);
   const label = info.type === 'corporation' ? 'Corp' : info.type === 'prelude' ? 'Prelude' : undefined;
   const paddingVertical = inset + face.rowGap / 2;
+  const left = inset + (label ? kindWidth + between : cost !== undefined ? coin + between : 0) + (req ? reqWidth + between : 0);
+  const right = inset + (tags.length ? tags.length * tag + (tags.length - 1) * face.tagGap + between : 0);
   return (
     <LinearGradient colors={plate.header} style={[s.header, {gap: between, paddingHorizontal: inset, paddingVertical,
       minHeight: coin + 2 * paddingVertical}]}>
-      {label ? <Text allowFontScaling={false} style={s.kind}>{label}</Text>
+      {label ? <Text allowFontScaling={false} style={s.kind} onLayout={newUntil ? e => setKindWidth(e.nativeEvent.layout.width) : undefined}>{label}</Text>
         : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
-      {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText} />}
+      {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText}
+        onLayout={newUntil ? e => setReqWidth(e.nativeEvent.layout.width) : undefined} />}
       {!!tags.length && <View style={s.tags} onLayout={onTagsLayout}>
         {tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
       </View>}
+      {newUntil !== undefined && (!label || kindWidth > 0) && (!req || reqWidth > 0) &&
+        <MoveLabel key={labelKey} hand expiresAt={newUntil} text="New in Hand" left={left} right={right} />}
     </LinearGradient>
   );
 }
@@ -179,6 +189,7 @@ function Points({vp, measurements}: {vp: Vp; measurements: CardSize}) {
 }
 
 type Props = {
+  newUntil?: number;
   resources?: Card['resources'];
   bonus?: Card['bonusResource'];
   info: Info;
@@ -195,7 +206,7 @@ type Props = {
 };
 
 // A full board holds up to 60 of these, and any change on the Turn tab reaches them.
-export const CardFace = React.memo(function CardFace({resources, bonus, info, name, cost, reduced, width, measurements, form, owner, effect, actionStatus, onTagsLayout}: Props) {
+export const CardFace = React.memo(function CardFace({newUntil, resources, bonus, info, name, cost, reduced, width, measurements, form, owner, effect, actionStatus, onTagsLayout}: Props) {
   const {fontScale} = useWindowDimensions();
   const scale = faceScale(fontScale);
   const {pad, icon} = measurements;
@@ -203,10 +214,13 @@ export const CardFace = React.memo(function CardFace({resources, bonus, info, na
   const fit = fitName(info.w, (width - 2 * (inset + face.edge)) / scale, measurements.name, name);
   const fontSize = fit.size * scale;
   const {fx, prod, out, vp} = info.face ?? {};
+  const labelKey = newUntil ? [newUntil, width, fontScale].join('/') : undefined;
+  const measureHeader = info.face?.req || info.type === 'prelude' || info.type === 'corporation';
   const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} onTagsLayout={onTagsLayout} />
+      <Header key={measureHeader ? labelKey : undefined} newUntil={newUntil} labelKey={labelKey}
+        reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} onTagsLayout={onTagsLayout} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: form === 'column' ? face.rowGap : face.bandPad}}>
         <Text allowFontScaling={false} style={[s.print, {fontSize, lineHeight: Math.ceil(face.lineRatio * fontSize)}]}>

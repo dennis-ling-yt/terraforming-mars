@@ -27,6 +27,7 @@ type Props = {
   played?: boolean;
   dimFace?: boolean;
   selected?: boolean;
+  newUntil?: number;
   owner?: string;
   onPress?: () => void;
   onTag?: (tag: string) => void;
@@ -253,8 +254,9 @@ export function CardRow(props: Props) {
   const inspectCard = useTap(guardNextPress(show));
   const activate = useTap(guardNextPress(choose ? onPress : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
+  const fresh = props.newUntil !== undefined && props.newUntil > Date.now();
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
-  const face = <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+  const face = <CardFace newUntil={fresh ? props.newUntil : undefined} resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
     onTagsLayout={onTag && measureTags}
     reduced={reduced} effect={effect} measurements={measurements} form="column"
     width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />;
@@ -266,7 +268,7 @@ export function CardRow(props: Props) {
     </Pressable>
   );
   return (
-    <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
+    <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {inspect}
@@ -275,7 +277,7 @@ export function CardRow(props: Props) {
           ref={onPress ? undefined : trigger}
           testID={onPress ? `select.${card.name}` : `details.${card.name}`}
           accessibilityState={choose ? {checked: !!selected} : undefined}
-          accessibilityLabel={action}
+          accessibilityLabel={fresh ? action + ', New in Hand' : action}
           accessibilityLabelledBy={choose ? control : undefined}
           accessibilityHint={choose ? undefined : hint}
           onPress={activate}

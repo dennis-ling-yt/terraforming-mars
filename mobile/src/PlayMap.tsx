@@ -12,6 +12,8 @@ import {boardArt} from './boardArt';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
 import {Button} from './UI';
+import {MoveLabel} from './MoveLabel';
+import type {TimedFeedback} from './moveFeedback';
 import {GlassControl} from './Glass';
 import {type} from './design';
 import {placementTarget, tileNames} from './presentation';
@@ -76,6 +78,9 @@ function terrain(space: Space) {
             : space.spaceType === 'colony'
               ? 'Off Mars'
               : 'Land');
+}
+export function placementCaption(space: Space) {
+  return terrain(space) + ' at ' + location(space);
 }
 export function describe(space: Space, view: PlayerView) {
   const name = terrain(space);
@@ -206,6 +211,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
 }
 
 type Props = {
+  feedback?: TimedFeedback;
   highlight?: string;
   viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>};
   dismiss?: () => void;
@@ -236,7 +242,7 @@ export function MapMode({list, onChange}: MapModeProps) {
   );
 }
 
-export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
   const swipes = React.useContext(GameSwipes);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
@@ -250,6 +256,10 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   const trigger = useDetailFocus(open);
   const [inspecting, setInspecting] = useState<{id: string; tileType?: number; event?: string}>();
   const {spaces} = view.game;
+  const placed = !highlight && !onPick && !allowed && !selected && !open && feedback && feedback.expiresAt > Date.now()
+    ? feedback.placements?.map(link => spaces.find(space => space.id === link.id && space.placement?.event === link.event))
+      .filter((space): space is Space => space?.tileType !== undefined) : undefined;
+  const caption = placed?.map(placementCaption).join(' · ');
   const enabled = (space: Space) => allowed?.includes(space.id) ?? !onPick;
   const legal = allowed || onPick ? spaces.filter(enabled) : spaces;
   const focus = legal.find(space => space.id === (onPick ? selected : inspecting?.id));
@@ -298,6 +308,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   }, [highlight, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
+    const fresh = placed?.includes(space);
     const seat = seatNumber(space.color);
     const disabled = !enabled(space);
     const press = guardNextPress(() => inspect(space));
@@ -309,7 +320,7 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
-        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view)}
+        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view) + (fresh ? ', Just placed' : '')}
         accessibilityState={{selected: active, disabled}}
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
@@ -317,8 +328,8 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
           {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled ? 0.35 : 1},
         ]}
       >
-        {active && <Hex size={size+2} color={c.minimum} />}
-        <Hex size={active ? size - 5 : size} color={tone(space)} />
+        {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
+        <Hex size={active ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
         {marker(space, active ? size-7 : size)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
@@ -351,11 +362,12 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
           <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
             const active = onPick ? focus?.id === space.id : highlight === space.id;
+            const fresh = placed?.includes(space);
             const label = describe(space, view);
             return (
               <GlassControl key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
-                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={label} onPress={guardNextPress(() => inspect(space))}
-                style={[s.space, s.line, {gap: 10, minHeight: 52}]}>
+                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={fresh ? label + ', Just placed' : label} onPress={guardNextPress(() => inspect(space))}
+                style={[s.space, s.line, {gap: 10, minHeight: 52}, fresh && {borderColor: c.gold}]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
                 <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
@@ -366,11 +378,18 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
       ) : (
         <>
           <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
-            <Text style={[s.body, {flex: 1,minWidth:60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
+            {/* Keep the board name mounted when the Mars caption expires. */}
+            {viewport && !onPick ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
+              <Text style={[s.body, {flexShrink: 1}]} accessibilityLiveRegion="polite">{view.game.gameOptions.boardName}</Text>
+              <View style={{flex: 1}}>
+                {!!caption && feedback && <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
+                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />}
+              </View>
+            </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
                 ? describe(focus, view)
                 : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
-            </Text>
+            </Text>}
             {highlight && <GlassControl glassInset={3} style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
             </GlassControl>}

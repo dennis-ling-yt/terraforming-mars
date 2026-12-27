@@ -46,7 +46,7 @@ export function marsComplete(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'o
 
 const parameters = ['temperature', 'oxygen', 'oceans'] as const;
 const rewardNames = new Map([['heatproduction', 'Heat production'], ['ocean', 'Ocean'], ['temperature', '+2°C']]);
-const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
+export const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
 const stepCount = (count: number) => count + (count === 1 ? ' step' : ' steps');
 
 const validTrack = (track?: GlobalTrack) => Array.isArray(track?.steps) && track.steps.length > 0 &&
