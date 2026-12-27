@@ -51,6 +51,10 @@ for (const restore of [true, false]) {
   test(restore ? 'a restored lower pick clears the dock below a long recap' : 'the second draft pick reveals its own inspection button', async t => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
     const {id, tap} = await draw(t, page({recap}, restore ? ['Mine'] : undefined));
+    if (restore) {
+      await tap('recap.toggle');
+      assert.ok(id('recap.all'));
+    }
     const list = id('turn.scroll');
     const offsets: number[] = [];
     Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});

@@ -208,12 +208,21 @@ for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
   });
 }
 
-test('Draft keeps its expanded three-line preview until Turn returns with the whole window', async t => {
+test('Draft opens with Recap folded and keeps a deliberate expansion until Turn returns with the whole window', async t => {
   const draft = game(many);
   draft.game.phase = 'drafting';
   draft.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Draft', cards: cards('Birds', 'Fish'), min: 1, max: 1};
   draft.recap!.entries = many.slice(-3);
   const {text, id, tap, render} = await draw(t, play(draft));
+  assert.equal(state(id('recap.toggle')).expanded, false);
+  assert.doesNotMatch(text(), /Event 49|Event 50|Event 51/);
+  assert.ok(id('select.Birds'));
+  await tap('select.Birds');
+  await tap('recap.toggle');
+  await render(play({...draft, recap: undefined}));
+  assert.equal(state(id('recap.toggle')).expanded, true);
+  assert.equal(state(id('select.Birds')).checked, true);
+  assert.ok(id('recap.all'));
   assert.match(text(), /Event 49.*Event 50.*Event 51/);
   assert.doesNotMatch(text(), /Event 48|Helion|60 entries/);
   assert.ok(id('select.Birds'));

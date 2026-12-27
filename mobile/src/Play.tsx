@@ -359,7 +359,7 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
   // Later moves must not push the choices down during the same decision.
   const [snapshot] = useState(initial);
   const recap = onActivity ? snapshot : initial;
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(!drafting);
   const covered = React.useContext(Covered);
   if (!recap) return null;
   return (
