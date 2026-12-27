@@ -12,7 +12,7 @@ import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
 import {resources, c, display, type, layout, size} from './design';
-import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
+import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
@@ -340,8 +340,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
   const [expanded, setExpanded] = useState(false);
   const [comparing, compare] = useSheet();
   const trigger = useDetailFocus(comparing);
-  const keys = Object.keys(categories) as Array<keyof typeof categories>;
-  const summary = points && keys.filter(key => points[key]).map(key =>
+  const summary = !ended && points && scoreKeys.filter(key => points[key]).map(key =>
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
   const title = own ? 'My board' : player.name;
@@ -371,10 +370,11 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
         ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : ended ? 'VP unavailable' : 'VP hidden'}</Text>}
       </View>
       {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
-      {points && (ended || expanded) && <View style={s.panel}>
-        <Text style={type.strong}>Score breakdown</Text>
-        {keys.map(category => <ScoreRow key={category} points={points} category={category} />)}
-      </View>}
+      {points && ended && !scoreBreakdown(points) ? <Text style={s.body}>Breakdown unavailable</Text> :
+        points && (ended || expanded) && <View style={s.panel}>
+          <Text style={type.strong}>Score breakdown</Text>
+          {scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}
+        </View>}
       {comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
         {close => <Players view={view} select={(next, event) => close(event, () => select(next))} />}
       </FilterSheet>}

@@ -59,6 +59,13 @@ export const categories = {
   victoryPoints: 'Cards',
 };
 
+export const scoreKeys = Object.keys(categories) as Array<keyof typeof categories>;
+
+export function scoreBreakdown(points: Points) {
+  const scores = scoreKeys.map(key => points[key]);
+  if (scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === points.total) return scores;
+}
+
 export function sources(points: Points, category: keyof typeof categories) {
   let entries: {label: string; vp: number}[] = [];
   if (category === 'victoryPoints') {

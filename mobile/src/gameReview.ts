@@ -1,5 +1,5 @@
 import {seatNumber, type PlayerView} from './game.ts';
-import {categories, finalRanking, tiebreaks, visiblePoints} from './standings.ts';
+import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
 import {hasSeat} from './turnDraft.ts';
 import {limits} from './turnGuide.ts';
 
@@ -82,16 +82,13 @@ export function review(view: PlayerView) {
     if (!view.players.some(other => other !== player && other.name === player.name)) return {...row, header: player.name};
     return {...row, header: player.name, player: {...player, name: player.name + ' (Seat ' + seatNumber(player.color) + ')'}};
   });
-  const keys = Object.keys(categories) as Array<keyof typeof categories>;
   const rows = standings.map(({player, rank, shared, header}) => {
     const {name, color} = player;
     const points = visiblePoints(view, player);
     const total = points?.total;
-    const scores = points && keys.map(k => points[k]);
-    const complete = scores && scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === total;
     return {name, header, color, rank, shared, seat: seatNumber(color), total,
       computer: player.computer, responseValues: responseValues(player),
-      scores: complete ? scores : undefined, values: samples(player.victoryPointsByGeneration, n, total)};
+      scores: points && scoreBreakdown(points), values: samples(player.victoryPointsByGeneration, n, total)};
   });
   const snapshots = game.globalsPerGeneration;
   const globals = tracks.map(track => {
