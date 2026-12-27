@@ -113,7 +113,9 @@ function isMetal(key: keyof Payment) {
 }
 
 function preferred(a: Mix, b: Mix) {
-  return b.metal - a.metal || (a.metal ? a.value - b.value : b.value - a.value) || a.kinds - b.kinds;
+  // Heat can also raise the temperature, so spend cash first for the same metal value.
+  return b.metal - a.metal || a.payment.heat - b.payment.heat ||
+    (a.metal ? a.value - b.value : b.value - a.value) || a.kinds - b.kinds;
 }
 
 function offers({methods, cost, payment}: ReturnType<typeof paymentFor>, card?: Card) {
@@ -157,6 +159,10 @@ function offers({methods, cost, payment}: ReturnType<typeof paymentFor>, card?: 
   const other = single.sort(preferred).find(m => m.value + payment.megacredits >= cost &&
     methods.some(({key}) => m.payment[key] && (!best.payment[key] || best.kinds > 1)));
   if (other) choices.push(other);
+  if (choices.length < 3 && !other?.payment.heat) {
+    const moreHeat = exact.filter(m => m.metal === best.metal && m.payment.heat > best.payment.heat).at(-1);
+    if (moreHeat) choices.push(moreHeat);
+  }
   if (choices.length < 3 && best.value < cost && excess[0]) choices.push(excess[0]);
   return {initial: best.payment, splits: choices.map(m => m.payment)};
 }

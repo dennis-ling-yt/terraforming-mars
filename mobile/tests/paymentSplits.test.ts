@@ -31,12 +31,47 @@ test('both metals use the discounted quote and reserve stock before ranking alte
   assert.deepEqual(plan.splits, [pay(0, {steel: 1, titanium: 2}), pay(8), pay(2, {titanium: 2})]);
 });
 
+test('a milestone starts on cash and keeps the heat split second', () => {
+  const offer = {...fee, title: 'Select how to pay for milestone', amount: 8, paymentOptions: {heat: true}};
+  const plan = paymentPlan(view, offer, {});
+  assert.deepEqual(plan.splits, [pay(8), pay(3, {heat: 5})]);
+  assert.equal(plan.selected, plan.splits[0]);
+  assert.deepEqual(decide(view, offer, {}).response, {type: 'payment', payment: pay(8)});
+  assert.deepEqual(decide(view, offer, {split: plan.splits[1]}).response, {type: 'payment', payment: pay(3, {heat: 5})});
+});
+
+test('a standard project saves heat when cash covers its discounted cost', () => {
+  const card = {name: 'Power Plant:SP', calculatedCost: 8, standardProjectCanPayWith: {}};
+  const offer: Prompt = {...fee, type: 'projectCard', title: 'Standard projects', cards: [card], paymentOptions: {heat: true}};
+  const plan = paymentPlan(view, offer, {cards: [card.name]}, card);
+  assert.deepEqual(plan.payment, pay(8));
+  assert.deepEqual(plan.splits, [pay(8), pay(3, {heat: 5})]);
+});
+
+test('a card spends metal before cash and uses only the heat needed after both', () => {
+  const card = {name: 'Asteroid', calculatedCost: 14};
+  const offer: Prompt = {...fee, type: 'projectCard', cards: [card], paymentOptions: {heat: true}};
+  const draft = {cards: [card.name]};
+  assert.deepEqual(paymentPlan(view, offer, draft, card).payment, pay(2, {titanium: 4}));
+  const short = {...card, reserveUnits: {...units, megacredits: 9}};
+  const plan = paymentPlan(view, offer, draft, short);
+  assert.deepEqual(plan.payment, pay(1, {titanium: 4, heat: 1}));
+  assert.deepEqual(plan.splits, [plan.payment, pay(0, {titanium: 4, heat: 2})]);
+});
+
+test('a cash shortage uses the least heat and leaves the larger heat spend selectable', () => {
+  const offer = {...fee, amount: 12, paymentOptions: {heat: true}};
+  const plan = paymentPlan(view, offer, {});
+  assert.deepEqual(plan.splits, [pay(10, {heat: 2}), pay(7, {heat: 5})]);
+  assert.deepEqual(plan.payment, plan.splits[0]);
+});
+
 test('heat covers a cash shortage and reserved cash remains untouched', () => {
   const offer = {...fee, paymentOptions: {heat: true}, reserveUnits: {...units, megacredits: 9, heat: 1}};
   const plan = paymentPlan(view, offer, {});
   assert.deepEqual(plan.splits, []);
   assert.deepEqual(plan.payment, pay(1, {heat: 4}));
-  assert.deepEqual(paymentPlan(view, {...offer, reserveUnits: units}, {}).splits, [pay(0, {heat: 5}), pay(5)]);
+  assert.deepEqual(paymentPlan(view, {...offer, reserveUnits: units}, {}).splits, [pay(5), pay(0, {heat: 5})]);
 });
 
 test('a sole exact mix applies without a choice and insufficient stock shows the actual shortfall', () => {
