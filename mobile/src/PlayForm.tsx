@@ -853,7 +853,7 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned || !!props.placement}
-            printedOnly={props.placement?.active && Array.isArray(view.placements) && view.placements.some(o => o?.bonuses === false) ? id => {
+            printedOnly={props.placement && Array.isArray(view.placements) && view.placements.some(o => o?.bonuses === false) ? id => {
               const preview = placementSelection(view, prompt, {value: id})?.preview;
               return !!preview && !preview.income;
             } : undefined}

@@ -41,8 +41,8 @@ async function mount(t: TestContext, view: PlayerView) {
   Object.assign(AccessibilityInfo, {announceForAccessibility: speak});
   t.after(() => {Reflect.deleteProperty(AccessibilityInfo, 'announceForAccessibility');});
   const save = t.mock.fn();
-  const page = (next: PlayerView) => h(PlaySession, {
-    service: 'local', account: 'Sol', table: 'one', title: 'Test', view: next, busy: false, save,
+  const page = (next: PlayerView, refreshing = false) => h(PlaySession, {
+    service: 'local', account: 'Sol', table: 'one', title: 'Test', view: next, busy: false, refreshing, save,
     onPreview: () => assert.fail('preview'), onPreviewFailure: () => assert.fail(),
     onSubmit: () => assert.fail('submit'), onBack: () => assert.fail('back'), onRematch() {},
     onRefresh: () => assert.fail('refresh'),
@@ -51,7 +51,7 @@ async function mount(t: TestContext, view: PlayerView) {
   const layout = () => act(() => measure(ui.id('map.board'), screen.width - 32, 400));
   const result = () => ui.id('placement.result');
   const label = () => result()?.getAttribute('aria-label') ?? '';
-  return {...ui, layout, result, label, speak, save, refresh: (next: PlayerView) => ui.render(page(next))};
+  return {...ui, layout, result, label, speak, save, refresh: (next: PlayerView, refreshing = false) => ui.render(page(next, refreshing))};
 }
 
 const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
@@ -330,11 +330,13 @@ test('both seat rims clear the diagonal of the next highlighted hex at Fit and Z
       const cell = id('map.' + key);
       const {width, height} = native(cell).style;
       const seat = native(cell.lastElementChild!).style;
-      const radius = seat.width / 2;
+      const radius = seat.borderRadius;
       const tip = (width - 1) / Math.sqrt(3) - height / 2;
       const clearance = (seat.left + radius + Math.sqrt(3) * (seat.bottom + radius - tip)) / 2 - radius;
       assert.equal(width, size);
-      assert.equal(radius, 6.5);
+      assert.equal(seat.width, 13);
+      assert.equal(seat.height, 13);
+      assert.equal(radius, 6);
       assert.ok(clearance >= 0.5, 'full rim visible on ' + key + ' at ' + size);
     }
     if (size === 38) await tap(get('[aria-label="Zoom"]'));
@@ -570,3 +572,41 @@ test('owned special tiles clear the picker seat without moving ordinary or unown
     }
   }
 });
+
+for (const mode of ['map', 'list']) {
+  test('solar ' + mode + ' keeps verified print labels while the result is hidden during refresh', async t => {
+    const {view, offer, spaces} = game();
+    view.game.phase = 'solar';
+    spaces[0].tileType = 3;
+    spaces[1].spaceType = spaces[2].spaceType = 'ocean';
+    spaces[2].bonus = [3, 3];
+    Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {own: {Capital: ['18']}}, '26': {}}});
+    const {id, tap, refresh, label, text, speak, layout} = await mount(t, view);
+    await layout();
+    await tap('map.25');
+    assert.equal(speak.mock.callCount(), 1);
+    if (mode === 'list') await tap('map.list');
+    const name = (key: string) => id(mode + '.' + key).getAttribute('aria-label');
+    for (const refreshing of [false, true, false]) {
+      await refresh(view, refreshing);
+      assert.equal(name('26'), 'D6 · Ocean reserve · 2 cards printed');
+      assert.equal(name('25'), 'D5 · Ocean reserve · 2 plants printed');
+      if (refreshing) assert.equal(label(), '');
+      else assert.match(label(), /No placement income/);
+      if (mode === 'map') {
+        assert.equal(name('18')?.includes('Contributes'), !refreshing);
+        assert.ok(state(id('map.25')).selected);
+      } else {
+        assert.equal(text(id('list.25')), name('25'));
+        assert.equal(text(id('list.26')), name('26'));
+        assert.ok(state(id('list.25')).checked);
+      }
+    }
+    assert.equal(speak.mock.callCount(), 1);
+    for (const placements of [undefined, [{...offer, targets: {}}]]) {
+      await refresh({...view, placements}, true);
+      assert.equal(name('26'), 'D6 · Ocean reserve · Draw 2 cards');
+      assert.equal(name('25'), 'D5 · Ocean reserve · 2 plants');
+    }
+  });
+}
