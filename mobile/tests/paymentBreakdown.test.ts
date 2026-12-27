@@ -36,6 +36,44 @@ async function clearPayment(panel: HTMLElement) {
   }
 }
 
+test('the card, split checks and refund use the card edges without a second selection mark', async t => {
+  const card = {name: 'AI Central', calculatedCost: 18, rebates: [{name: 'CrediCor', amount: 4}]};
+  const {id, get, tap, text} = await draw(t, play({...elevator, cards: [card], paymentOptions: {}}, [], {...player, steel: 4}));
+  await tap('select.AI Central');
+  for (const row of ['payment.details', 'payment.split.0', 'payment.split.1', 'payment.custom']) {
+    const {style} = native(id(row));
+    assert.equal(style.paddingHorizontal ?? style.padding ?? 0, 0);
+    assert.ok(style.minHeight >= 44);
+  }
+  assert.match(text(id('turn.actions')), /8 M€ from steelPay 10 M€/);
+  const refund = get('[aria-label="CrediCor returns 4 megacredits after payment"]');
+  assert.notEqual(native(refund).style.justifyContent, 'center');
+  assert.notEqual(native(refund.querySelector('span')!).style.textAlign, 'center');
+  for (const row of ['payment.split.0', 'payment.custom']) {
+    if (row === 'payment.custom') await tap(row);
+    assert.ok(id(row).querySelector('[data-icon="checkmark-circle"]'));
+    assert.equal(native(id(row)).style.borderBottomWidth, 0);
+    assert.ok(Reflect.get(native(id(row)), 'accessibilityState').checked);
+  }
+});
+
+test('resource totals name only the current spend and allow large text to wrap', async t => {
+  Object.assign(screen, {width: 440, height: 956});
+  const page = play(elevator, [], {...player, steel: 5, megacredits: 33});
+  const {id, get, tap, text, render} = await draw(t, page);
+  await tap('select.Space Elevator');
+  assert.match(text(id('turn.actions')), /22 M€ from steel and titaniumPay 5 M€/);
+  await tap('payment.custom');
+  await tap(get('[aria-label^="Increase Heat"]'));
+  assert.match(text(id('turn.actions')), /23 M€ from steel, titanium and heatPay 4 M€/);
+  Object.assign(screen, {width: 375, height: 667, fontScale: 3.571});
+  await render(cloneElement(page));
+  const total = get('[aria-label="23\u00a0M€ from resources"]');
+  assert.equal(text(total), '23\u00a0M€ from steel, titanium and heat');
+  assert.ok(!Reflect.get(native(total), 'numberOfLines'));
+  assert.match(text(id('turn.actions')), /Pay 4\sM€.*29\sM€ left/);
+});
+
 test('a selected mix seeds Custom and leaves inspection and explicit confirmation available', async t => {
   const moves: unknown[] = [];
   const {id, get, text, tap} = await draw(t, play(elevator, moves));

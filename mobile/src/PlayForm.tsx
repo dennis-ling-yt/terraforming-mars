@@ -335,8 +335,16 @@ function money(value: number, scale: number) {
   return value + (scale > 1 ? '\u00a0' : ' ') + 'M€';
 }
 
+function resourceTotal({methods, payment, cost}: ReturnType<typeof paymentFor>, fontScale: number) {
+  const names = methods.filter(({key}) => payment[key] > 0).map(({label}) => label.toLowerCase());
+  const source = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] ?? 'resources';
+  const amount = money(cost - payment.megacredits, fontScale);
+  return <Text style={s.link} accessibilityLabel={amount + ' from resources'}>{amount} from {source}</Text>;
+}
+
 export function CashSummary({view, prompt, draft, number}: Quote & {number?: number}) {
-  const {methods, payment, short, cost} = paymentPlan(view, prompt, draft, selectedProject(prompt, draft));
+  const plan = paymentPlan(view, prompt, draft, selectedProject(prompt, draft));
+  const {methods, payment, short, cost} = plan;
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
   const {width, fontScale} = useWindowDimensions();
@@ -346,7 +354,7 @@ export function CashSummary({view, prompt, draft, number}: Quote & {number?: num
       {number && <Text style={type.strong}>{number} · {messageText(prompt.title, view)}</Text>}
       {!!short ? <Text style={s.warning}>
         {short > 0 ? `Add ${money(short, fontScale)} to pay.` : `You will overpay by ${money(-short, fontScale)}.`}
-      </Text> : !!methods.length && !tall && <Text style={s.link}>{money(cost - cash, fontScale)} from resources</Text>}
+      </Text> : !!methods.length && !tall && resourceTotal(plan, fontScale)}
       <View accessible style={tall ? undefined : s.balance}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
         accessibilityHint={amountOnly(prompt, view) ? 'Price ' + credits(cost) : undefined}
@@ -373,7 +381,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   }, visit, React.useContext(Covered) || disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
-      testID={testID} disabled={disabled} {...press} style={[s.choice, {minHeight: layout.tap, paddingVertical: layout.small}]}>
+      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small, borderBottomWidth: 0}]}>
       <Text style={[s.name, s.grow]}>{label}</Text>
       <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
     </Control>
@@ -401,7 +409,8 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
       focusOn(trigger.current);
     });
   }, [covers, trigger]);
-  const {methods, payment, short, cost, splits, selected} = paymentPlan(view, prompt, draft, card);
+  const plan = paymentPlan(view, prompt, draft, card);
+  const {methods, payment, short, cost, splits, selected} = plan;
   const name = card?.name.replace(/:SP$/, '');
   const cardLabel = name && name + ' · Pay ' + cost + ' M€';
   const price = card && cardPrice(card, card.calculatedCost);
@@ -458,7 +467,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
           <Control ref={trigger} accessibilityRole="button" testID="payment.details"
             accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true), editing)}
             accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off`} : undefined}
-            style={[styles.controlRow, {paddingVertical: 5}]}>
+            style={[s.paymentRow, {paddingVertical: 5}]}>
             <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
             <View style={s.grow}>
               <Text style={type.heading}>{name}</Text>
@@ -504,13 +513,12 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
               onChange={(n, event) => edit(method.key, n, event)} />
           ))}
         </View>}
-        {!!methods.length && !short && width - 2 * layout.gutter < 230 * fontScale &&
-          <Text style={s.link}>{money(cost - payment.megacredits, fontScale)} from resources</Text>}
+        {!!methods.length && !short && width - 2 * layout.gutter < 230 * fontScale && resourceTotal(plan, fontScale)}
         {rebates?.map(({name, amount}) => (
-          <View key={name} style={[s.row, {justifyContent: 'center', gap: 4}]} accessible
+          <View key={name} style={[s.row, {gap: 4}]} accessible
             accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
             <Ionicons name="return-down-back" size={size.head} color={c.gold} allowFontScaling={false} />
-            <Text style={[s.body, {flexShrink: 1, color: c.gold, textAlign: 'center'}]}>{name} +{amount} M€ after payment</Text>
+            <Text style={[s.body, {flexShrink: 1, color: c.gold}]}>{name} +{amount} M€ after payment</Text>
           </View>
         ))}
       </View>
@@ -939,6 +947,7 @@ const s = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
   changes: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
   stack: {gap: 10},
+  paymentRow: {...styles.controlRow, paddingHorizontal: 0},
   card: {
     gap: layout.small,
     backgroundColor: c.panel,
