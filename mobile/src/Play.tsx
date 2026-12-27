@@ -48,7 +48,7 @@ export type NextGameOffer = {
   message: string;
   action?: {
     label: 'Next game' | 'Retry';
-    press: (event: GestureResponderEvent, began?: number) => void;
+    press?: (event: GestureResponderEvent, began?: number) => void;
   };
 };
 
@@ -857,12 +857,12 @@ function NextGame({offer: {message, action}, bottom, measure}: {
     <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
       style={[type.head, {flex: 1}]}>{message}</Text>
     {action && <GlassControl accessibilityRole="button" accessibilityLabel={action.label} surface={c.primary}
-      style={[styles.button, {maxWidth: '52%'}]}
+      disabled={!action.press} style={[styles.button, {maxWidth: '52%'}]}
       onPressIn={event => {start.current = pressContact(event);}}
       onPress={event => {
         const began = pressStart(event, start.current);
         start.current = undefined;
-        action.press(event, began);
+        action.press?.(event, began);
       }}>
       <Text style={[type.strong, {flexShrink: 1, textAlign: 'center', paddingVertical: 8}]}>{action.label}</Text>
       <Ionicons accessible={false} name={action.label === 'Retry' ? 'refresh-outline' : 'arrow-forward'} size={20} color={c.white} />

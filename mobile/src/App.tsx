@@ -564,7 +564,7 @@ function AppContent() {
   const names = React.useMemo(() => Object.fromEntries((view?.players ?? []).map(p => [p.color, p.name])), [view?.players]);
   const [operation, setOperation] = useState<Operation | undefined>('read'),
     [error, setError] = useState(''),
-    [pending, setPending] = useState('');
+    [pending, setPending] = useState<{id: string; interruptedSwitch: boolean}>();
   const busy = operation !== undefined;
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
@@ -629,7 +629,7 @@ function AppContent() {
     setView(undefined);
     setGame(undefined);
     setScreen('home');
-    setPending('');
+    setPending(undefined);
     await remember(null);
   }
   const run: Run = async (job, kind = 'action') => {
@@ -761,23 +761,24 @@ function AppContent() {
   const alertOffer = useAlertOffer(home);
   const nativeAlerts = !!home && !home.pilot && (!home.beta || home.pushAvailable);
   const hosted = !!(home?.pilot || home?.beta);
+  function queueAlert(id: string) {
+    dismissWait();
+    setPending(id ? {id, interruptedSwitch: !!switching.current} : undefined);
+  }
   useEffect(() => {
-    if (nativeAlerts) return listen(id => {
-      dismissWait();
-      setPending(id);
-    });
+    if (nativeAlerts) return listen(queueAlert);
   }, [nativeAlerts]);
   useEffect(() => {
     if (!pending || !home || busy || active.current) return;
-    setPending('');
+    setPending(undefined);
     run(async () => {
       const latest = await api<Home>('/home');
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
-      const table = latest.games.find((g) => g.id === pending && g.joined);
+      const table = latest.games.find((g) => g.id === pending.id && g.joined);
       if (table) await open(table, latest.name);
       else throw new Error('This alert is no longer available for this account.');
-    }, pending === game?.id ? 'read' : 'alert');
+    }, pending.id === game?.id ? 'read' : 'alert');
   }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
     let visible = AppState.currentState === 'active';
@@ -801,8 +802,9 @@ function AppContent() {
     return () => listener.remove();
   }, [token, startup]);
   const finished = view?.game.phase === 'end';
+  const interruptedSwitch = !!pending?.interruptedSwitch;
   useLayoutEffect(() => {
-    if (!foreground || busy || active.current || !token || pending) return;
+    if (!foreground || busy || active.current || !token || interruptedSwitch) return;
     if (screen === 'new') {
       if (catchUp.current && home?.automaticTitles) void run(reload, 'read');
       catchUp.current = false;
@@ -856,7 +858,7 @@ function AppContent() {
       stop();
       stopUpdates.current = undefined;
     };
-  }, [token, screen, game?.id, foreground, busy, cycle, finished, pending]);
+  }, [token, screen, game?.id, foreground, busy, cycle, finished, interruptedSwitch]);
 
   const waiting = !!wait && wait === view && foreground && !pending && !unconfirmed;
   const eligible = waiting && delay !== true && (!busy || operation === 'switch');
@@ -892,7 +894,7 @@ function AppContent() {
     function checkingGames(tapped: boolean) {
       clearTimeout(timer);
       displayed = undefined;
-      setOffer(tapped ? {message: 'Checking games…'} : undefined);
+      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : undefined);
     }
     function block(target: string, tapped: boolean) {
       blocked.add(target);
@@ -908,11 +910,11 @@ function AppContent() {
     }
     function ready(queue: {count: number; first?: string}, changed = false) {
       const {first, count: total} = queue;
-      if (!first) return publish(changed ? {message: 'No other games need a move.'} : undefined);
+      if (!first) return publish();
       if (!canSwitch(first)) return block(first, changed);
       const label = 'Your move in ' + total + (total === 1 ? ' game' : ' games');
       const row: NextGameOffer = {
-        message: changed ? 'Order changed. Tap again.' : label,
+        message: changed ? 'Order changed. Tap again.\n' + label : label,
         action: {label: 'Next game', press(event, began) {
           if (!current() || active.current || displayed !== row) return;
           const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
@@ -1058,7 +1060,7 @@ function AppContent() {
         <PilotAlerts
           home={home}
           busy={busy}
-          onOpen={setPending}
+          onOpen={queueAlert}
           onChange={(enabled) =>
             run(async () => {
               await api('/simulation', {

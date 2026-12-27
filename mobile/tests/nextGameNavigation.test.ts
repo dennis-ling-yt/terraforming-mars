@@ -36,10 +36,16 @@ async function confirmed(t: TestContext, view: object = waiting) {
   return {...ui, watch, usable, initial: watch()};
 }
 
+function capturePress(button: HTMLElement) {
+  const press = Reflect.get(native(button), 'onPress');
+  return () => press({nativeEvent: {timestamp: Date.now() + 100000}});
+}
+
 async function checking(t: TestContext, index: number, view?: object, lobby = home) {
   const ui = await confirmed(t, view);
   await ui.reply('/home', lobby);
   const go = ui.button('Next game');
+  const repeat = capturePress(go);
   await ui.press(go);
   assert.ok(ui.initial.signal.aborted);
   for (const stage of stages.slice(0, index)) await ui.reply(stage.path, stage.data === home ? lobby : stage.data);
@@ -49,13 +55,13 @@ async function checking(t: TestContext, index: number, view?: object, lobby = ho
   assert.equal(ui.calls.length, 0);
   assert.ok(Reflect.get(native(ui.id('tab.3')), 'disabled'));
   assert.doesNotMatch(ui.main.innerHTML, /terra|Second|Gain plants|Take plants/);
-  return {...ui, go, pending};
+  return {...ui, repeat, pending};
 }
 
 for (const [index, stage] of stages.entries()) {
   for (const tab of ['Mars', 'Cards']) {
     test(tab + ' and return revoke the ' + stage.name + ' even if abort is ignored', async t => {
-      const {press, button, id, run, reply, pending, watch, usable, go} = await checking(t, index);
+      const {press, button, id, run, reply, pending, watch, usable, repeat} = await checking(t, index);
       await press(tab === 'Mars' ? button(tab) : id('tab.2'));
       assert.ok(pending.signal.aborted);
       assert.ok(!id('next.row'));
@@ -65,7 +71,7 @@ for (const [index, stage] of stages.entries()) {
       assert.ok(!button('Next game'));
       await reply('/home', several);
       await run(() => pending.reply(stage.data, tab === 'Mars' ? 200 : 401));
-      await press(go);
+      await run(repeat);
       assert.ok(!resumed.signal.aborted);
       assert.ok(button('Your move in 2 games'));
       usable();
@@ -125,17 +131,18 @@ test('an obsolete final reply and a repeated tap cannot disturb a newer check', 
   await press(id('tab.0'));
   await reply('/home', home);
   const go = button('Next game');
+  const repeat = capturePress(go);
   await press(go);
   const latest = take('/home');
   assert.ok(resumed.signal.aborted);
-  await press(go);
+  await run(repeat);
   await run(() => pending.reply(home));
   assert.ok(!latest.signal.aborted);
   assert.ok(button('Checking games…'));
   assert.equal(calls.length, 0);
   await run(() => latest.reply({...home, games: [here]}));
   watch();
-  assert.ok(button('No other games need a move.'));
+  assert.ok(!id('next.row'));
   usable();
 });
 
@@ -155,7 +162,7 @@ test('a Recap card sheet cancels the final check until the sheet closes', async 
 });
 
 test('Back during the last read and reopening the same table revoke the previous visit', async t => {
-  const {press, button, pending, run, reply, open, submit, watch, usable, go} = await checking(t, 3);
+  const {press, button, pending, run, reply, open, submit, watch, usable, repeat} = await checking(t, 3);
   await press(button('Back to games'));
   assert.ok(pending.signal.aborted);
   await reply('/home', home);
@@ -164,7 +171,7 @@ test('Back during the last read and reopening the same table revoke the previous
   await run(() => move.reply(waiting));
   watch();
   await reply('/home', home);
-  await press(go);
+  await run(repeat);
   await run(() => pending.reply(home));
   assert.ok(button('Next game'));
   usable();
@@ -181,6 +188,23 @@ test('focus loss cancels a tap and resume catches up without requalifying', asyn
   await run(() => pending.reply({}, 401));
   assert.ok(!id('next.row'));
   usable();
+});
+
+test('an alert queued during a move cancels the normal post-move watch without counting games', async t => {
+  const {open, submit, run, calls, take, reply, id} = await app(t);
+  await open();
+  const move = await submit();
+  await run(() => alerts.open(here.id));
+  assert.equal(calls.length, 0);
+  await run(() => move.reply(waiting));
+  const watch = take('/changes');
+  assert.deepEqual(watch.body, {id: here.id, marker: waiting.marker});
+  assert.ok(watch.signal.aborted);
+  await reply('/home', home);
+  await reply('/view', waiting);
+  assert.ok(!take('/changes').signal.aborted);
+  assert.ok(!id('next.row'));
+  assert.equal(calls.length, 0);
 });
 
 test('overlapping alerts supersede a tap and open only the latest requested table', async t => {
@@ -309,12 +333,30 @@ test('expiration during the current count stops the game watch', async t => {
 });
 
 for (const index of [0, 3]) {
-  test(stages[index].name + ' replacement at the same count requires another tap', async t => {
-    const {pending, watch, run, press, button, reply, take, usable, calls} = await checking(t, index, waiting, index ? several : home);
-    const replacement = {...home, games: index ? [here, third, next] : [here, third]};
+  test(stages[index].name + ' removes the row when the queue empties', async t => {
+    const {pending, run, watch, id, usable} = await checking(t, index);
+    await run(() => pending.reply({...home, games: [here]}));
+    watch();
+    assert.ok(!id('next.row'));
+    usable();
+  });
+}
+
+for (const [index, lobby, games, count] of [
+  [0, home, [here, third], '1 game'],
+  [3, several, [here, third, next], '2 games'],
+  [3, home, [here, third, next], '2 games'],
+] as const) {
+  test(stages[index].name + ' replacement from ' + (lobby.games.length - 1) + ' to ' + count + ' requires another tap', async t => {
+    const {pending, watch, run, press, button, reply, take, usable, calls, get, text} =
+      await checking(t, index, waiting, lobby);
+    const replacement = {...home, games};
     await run(() => pending.reply(replacement));
     const resumed = watch();
-    assert.ok(button('Order changed. Tap again.'));
+    const label = 'Order changed. Tap again.\nYour move in ' + count;
+    const message = get('[aria-label^="Order changed"]');
+    assert.equal(text(message), label);
+    assert.equal(message.getAttribute('aria-label'), label);
     usable();
     await press(button('Next game'));
     assert.ok(resumed.signal.aborted);

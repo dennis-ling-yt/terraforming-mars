@@ -41,6 +41,9 @@ for (const feedback of [false, true]) {
       assert.deepEqual(calls[0].body, body);
       assert.doesNotMatch(main.innerHTML, /terra|Second|Gain plants|Take plants/);
       assert.match(text(), /Checking/);
+      assert.ok(button('Next game') === go);
+      assert.ok(Reflect.get(native(go), 'disabled'));
+      assert.ok(Reflect.get(native(go), 'accessibilityState').disabled);
       await reply(path, data);
     }
     assert.deepEqual(take('/changes').body, {id: next.id, marker: destination.marker});
