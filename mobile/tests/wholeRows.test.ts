@@ -354,6 +354,17 @@ for (const mode of ['hand', 'picker'] as const) {
       await render(cards(10));
       await act(() => measure(cells[4], 52, 44));
       assert.deepEqual(positions, []);
+      if (os === 'ios') {
+        await scroll(0, 256, 'onScrollBeginDrag');
+        await scroll(35, 256, 'onScrollEndDrag');
+        await scroll(35, 256, 'onMomentumScrollBegin');
+        await render(cards(9));
+        await act(() => measure(cells[4], 44, 44));
+        assert.deepEqual(positions, []);
+        await scroll(48, 248);
+        await scroll(56, 256);
+        assert.deepEqual(positions, [56]);
+      }
     });
   }
 }

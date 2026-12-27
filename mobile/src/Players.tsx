@@ -320,7 +320,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     return stops.reduce((a, b) => Math.abs(a - x) <= Math.abs(b - x) ? a : b);
   }
   const previousEnd = React.useRef(end);
-  const coastingFrom = React.useRef<number | undefined>(undefined);
+  const coastingFrom = React.useRef<typeof pages>(undefined);
   const target = focused.current && pages?.targets[focused.current.key];
   React.useLayoutEffect(() => {
     // A new item is still being measured. Keep the old offset until the stops settle.
@@ -355,12 +355,13 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
 
     // Native snapping owns the row until the finger lifts or momentum finishes.
     onScrollBeginDrag: reset, onScrollEndDrag: remember,
-    onMomentumScrollBegin: () => {reset(); coastingFrom.current = end;},
+    onMomentumScrollBegin: () => {reset(); coastingFrom.current = pages;},
     onMomentumScrollEnd: (event: Parameters<typeof remember>[0]) => {
       remember(event);
-      const last = coastingFrom.current;
+      const previous = coastingFrom.current;
+      const last = previous?.stops.at(-1);
       coastingFrom.current = undefined;
-      if (!last || !end || !stops || last === end) return;
+      if (!last || !end || !stops || (last === end && previous?.widths === pages?.widths)) return;
       const x = offset.current;
       const next = x >= last - 1 ? end : nearest(stops, x);
       if (Math.abs(next - x) > 1) move(next);
