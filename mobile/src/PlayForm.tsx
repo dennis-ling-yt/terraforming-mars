@@ -22,7 +22,7 @@ import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoic
 import {orderStandardProjects} from './presentation';
 import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
-import PlayMap, {type MapModeProps} from './PlayMap';
+import PlayMap from './PlayMap';
 import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
 import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
@@ -167,7 +167,6 @@ type Props = {
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
-  mapMode?: MapModeProps;
   placement?: ReturnType<typeof usePlacement> & {room: number};
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
@@ -574,7 +573,6 @@ export default function PlayForm(props: Props) {
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
-        mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         placement={props.placement}
       />
     );
@@ -858,9 +856,8 @@ export default function PlayForm(props: Props) {
               return !!preview && !preview.income;
             } : undefined}
             contributors={placement?.active ? placement.selection?.preview?.contributors : undefined}
-            viewport={placement?.selection?.preview && props.scroll ?
+            viewport={placement?.selection && props.scroll ?
               {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
-            mode={props.mapMode}
             onPick={value => {
               const answer = draft.value === value ? draft : {value};
               props.placement?.focus(answer);

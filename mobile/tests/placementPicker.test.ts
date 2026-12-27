@@ -95,20 +95,21 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(main.querySelectorAll('[aria-label*="Contributes"]').length, 3);
     assert.equal(save.mock.callCount(), 1);
     assert.deepEqual(save.mock.calls[0].arguments, [{step: 0, draft: {value: '26'}}]);
-    await tap('map.list');
-    const radios = () => Array.from(main.querySelectorAll('[data-role="radio"]'));
-    assert.deepEqual(radios().map(node => node.getAttribute('aria-label')), ['D5 · Land · 2 plants', 'D6 · Land · Plant']);
-    assert.deepEqual(radios().map(node => state(node).checked), [false, true]);
+    assert.ok(!id('map.list') && !id('map.show'));
+    const legal = () => [id('map.25'), id('map.26')];
+
+    assert.deepEqual(legal().map(node => node.getAttribute('aria-label')), ['D5 · Land · 2 plants', 'D6 · Land · Plant']);
+    assert.deepEqual(legal().map(node => state(node).selected), [false, true]);
     assert.equal(label(), d6);
     assert.equal(speak.mock.callCount(), 1);
     assert.equal(speak.mock.calls[0].arguments[0], d6);
-    await tap('list.26');
+    await tap('map.26');
     assert.equal(save.mock.callCount(), 1);
-    await tap('list.25');
-    assert.deepEqual(radios().map(node => state(node).checked), [true, false]);
+    await tap('map.25');
+    assert.deepEqual(legal().map(node => state(node).selected), [true, false]);
     assert.match(label(), /D5 · Land.*2 plants/);
     assert.doesNotMatch(label(), /D6|Luna|E7/);
-    await tap('map.show');
+
     assert.equal(native(id('map.35')).style.opacity, 0.35);
     assert.ok(state(id('map.25')).selected);
     assert.equal(speak.mock.callCount(), 2);
@@ -117,7 +118,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
   });
 }
 
-test('a nested pick uses the exact branch and names public city owners in both modes', async t => {
+test('a nested pick uses the exact branch and names public city owners through zoom', async t => {
   const {view, prompt, offer, target} = game();
   view.game.gameOptions.showVP = 'all';
   target.rivals = {green: {city: ['35']}};
@@ -133,7 +134,7 @@ test('a nested pick uses the exact branch and names public city owners in both m
   assert.match(d6, /At scoring You \+1 VP greenery/);
   assert.doesNotMatch(d6, /borders/);
   assert.match(id('map.35').getAttribute('aria-label')!, /Contributes/);
-  await tap('map.list');
+  await tap(main.querySelector<HTMLElement>('[aria-label="Zoom"]')!);
   assert.equal(label(), d6);
   assert.equal(main.querySelectorAll('[data-id="placement.result"]').length, 1);
   assert.equal(speak.mock.callCount(), 1);
@@ -148,9 +149,9 @@ test('paired symbols, two oceans and mixed scoring sources stay distinct', async
   offer.rate = 3;
   target.oceans = ['34', '19'];
   target.own = {city: ['35'], Capital: ['34', '19'], 'Commercial District': ['18']};
-  const {tap, label, result, refresh, text} = await mount(t, view);
-  await tap('map.list');
-  await tap('list.26');
+  const {layout, tap, label, result, refresh, text} = await mount(t, view);
+  await layout();
+  await tap('map.26');
   assert.match(label(), /6 M€ from oceans E6, C6/);
   assert.match(text(result()), /\+1 VP city from Luna’s greenery E7.*\+2 VP Capital from oceans E6, C6.*\+1 VP Commercial District C5/);
   assert.doesNotMatch(label(), /Luna \+|borders/);
@@ -187,36 +188,40 @@ test('a compound form shows only the most recently picked result, even when revi
   const {view, prompt, offer} = game();
   view.waitingFor = {...prompt, type: 'and', options: [prompt, structuredClone(prompt)]};
   view.placements = [{...offer, path: [0]}, {...offer, path: [1], rate: 3}];
-  const {main, tap, label} = await mount(t, view);
+  const {main, tap, label, text, id, refresh} = await mount(t, view);
   const at = (name: string, index: number) => main.querySelectorAll<HTMLElement>('[data-id="' + name + '"]')[index];
   for (const i of [0, 1]) {
-    await tap(at('map.list', i));
-    await tap(at('list.26', i));
+    await act(() => measure(at('map.board', i), 343, 400));
+    await tap(at('map.26', i));
     assert.ok(label().includes('+' + (2 + i) + ' M€'));
     assert.equal(main.querySelectorAll('[data-id="placement.result"]').length, 1);
   }
-  await tap(at('list.25', 0));
+  await tap(at('map.25', 0));
   assert.match(label(), /D5.*2 M€/);
+  await refresh({...view, placements: undefined});
+  assert.match(text(id('turn.actions')), /D5 · Land · 2 plants/);
+  assert.ok(state(at('map.25', 0)).selected && state(at('map.26', 1)).selected);
 });
 
-test('List keeps the offered order and the summary separates credited income from Capital points', async t => {
+test('reversed offers keep board order and separate credited income from Capital points', async t => {
   const {view, prompt, offer, target, spaces} = game();
   prompt.spaces = offer.spaces = ['26', '25'];
   offer.tileType = 1;
   offer.color = 'green';
   spaces[0].tileType = 3;
   target.own = {Capital: ['18']};
-  const {id, tap, main, label, result, text} = await mount(t, view);
-  await tap('map.list');
-  assert.deepEqual(Array.from(main.querySelectorAll<HTMLElement>('[data-role="radio"]'), row => row.dataset.id),
-    ['list.26', 'list.25']);
-  await tap('list.26');
+  const {id, tap, layout, label, result, text} = await mount(t, view);
+  await layout();
+  const cells = Array.from(id('map.board').querySelectorAll('button[data-id^="map."]'));
+  assert.deepEqual(cells.filter(cell => !state(cell).disabled).map(cell => cell.getAttribute('data-id')), ['map.25', 'map.26']);
+
+  await tap('map.26');
   assert.match(label(), /Now for Luna.*1 plant.*2 M€.*At scoring.*\+1 VP Capital C5/);
   assert.match(label(), /before costs/);
   assert.match(text(result()), /before costs/);
   assert.match(text(result()), /You \+1 VP Capital C5/);
   assert.doesNotMatch(text(result()), /Luna \+1 VP/);
-  assert.ok(state(id('list.26')).checked);
+  assert.ok(state(id('map.26')).selected);
 });
 
 test('a verified zero rate names the ocean and a private district has only a neighbor relation', async t => {
@@ -226,9 +231,9 @@ test('a verified zero rate names the ocean and a private district has only a nei
   spaces[0].tileType = 0;
   spaces[4].tileType = 4;
   target.own = {city: ['18']};
-  const {tap, label, text, result} = await mount(t, view);
-  await tap('map.list');
-  await tap('list.26');
+  const {layout, tap, label, text, result} = await mount(t, view);
+  await layout();
+  await tap('map.26');
   assert.match(label(), /0 M€ from ocean E6.*\+1 VP city from your greenery C5/);
   for (const line of [text(result()), label()]) {
     assert.match(line, /Your city borders Luna’s Commercial District E7$/);
@@ -241,9 +246,9 @@ test('a public rival listed first cannot take credit for the active seat’s gre
   view.game.gameOptions.showVP = 'all';
   view.players.reverse();
   target.rivals = {green: {city: ['35']}};
-  const {tap, label} = await mount(t, view);
-  await tap('map.list');
-  await tap('list.26');
+  const {layout, tap, label} = await mount(t, view);
+  await layout();
+  await tap('map.26');
   assert.match(label(), /Luna \+1 VP city E7 · You \+1 VP greenery/);
 });
 
@@ -277,7 +282,7 @@ test('solar oceans explicitly give no placement income even without a scoring ne
   await tap('map.26');
   assert.equal(label(), 'D6 · Ocean reserve. No placement income');
   assert.equal(speak.mock.calls[0].arguments[0], label());
-  await tap('map.list');
+  await tap('map.26');
   assert.match(text(result()), /No placement income/);
   assert.equal(speak.mock.callCount(), 1);
 });
@@ -289,12 +294,13 @@ test('private cities share one line per owner in the result and speech', async t
   spaces[5] = {id: '19', a9: 'C6', spaceType: 'land', bonus: [], tileType: 2, color: 'blue'};
   view.players.push({...view.players[1], color: 'blue', name: 'Mai'});
   target.affected = ['35', '19', '25'];
-  const {layout, tap, text, result, label, id} = await mount(t, view);
+  const {layout, tap, text, result, label, id, get} = await mount(t, view);
   await layout();
   await tap('map.26');
   for (const key of target.affected) assert.match(id('map.' + key).getAttribute('aria-label')!, /Contributes/);
-  for (const mode of ['map', 'list']) {
-    if (mode === 'list') await tap('map.list');
+  for (const scale of ['Zoom', 'Fit']) {
+    await tap(get('[aria-label="' + scale + '"]'));
+
     for (const line of [text(result()), label()]) {
       assert.match(line, /Your greenery borders Luna’s cities E7 and D5/);
       assert.equal(line.match(/Luna/g)?.length, 1);
@@ -343,38 +349,7 @@ test('both seat rims clear the diagonal of the next highlighted hex at Fit and Z
   }
 });
 
-test('only verified solar rows describe printed symbols without promising a draw', async t => {
-  const {view, offer, spaces} = game();
-  view.game.phase = 'solar';
-  spaces[1].spaceType = spaces[2].spaceType = 'ocean';
-  spaces[2].bonus = [3];
-  Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {}, '26': {}}});
-  const {id, tap, text, refresh, label} = await mount(t, view);
-  await tap('map.list');
-  await tap('list.25');
-  for (const key of ['25', '26']) assert.equal(text(id('list.' + key)), id('list.' + key).getAttribute('aria-label'));
-  assert.equal(text(id('list.25')), 'D5 · Ocean reserve · 2 plants printed');
-  assert.equal(text(id('list.26')), 'D6 · Ocean reserve · 1 card printed');
-  assert.match(label(), /No placement income/);
-  delete offer.targets['26'];
-  await refresh({...view});
-  assert.equal(text(id('list.26')), 'D6 · Ocean reserve · Draw 1 card');
-  await refresh({...view, placements: undefined});
-  assert.equal(text(id('list.25')), 'D5 · Ocean reserve · 2 plants');
-});
-
-test('the selected List radio has a straight underline and a check', async t => {
-  const {view} = game();
-  const {tap, id} = await mount(t, view);
-  await tap('map.list');
-  await tap('list.25');
-  const row = id('list.25');
-  assert.ok(state(row).checked && row.querySelector('[data-icon="checkmark-circle"]'));
-  assert.equal(native(row).style.borderBottomWidth, 2);
-  assert.equal(native(row).style.borderRadius, 0);
-});
-
-test('Map and List name suppressed prints without changing seated contributors or legacy draws', async t => {
+test('the map names only verified suppressed prints and preserves seated contributors and legacy draws', async t => {
   const {view, offer, spaces} = game();
   spaces[0].tileType = 3;
   spaces[1].spaceType = spaces[2].spaceType = 'ocean';
@@ -391,12 +366,13 @@ test('Map and List name suppressed prints without changing seated contributors o
   assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants printed');
   assert.equal(name('map.18'), 'Seat 1, C5 · Capital · Sol, Contributes');
   assert.ok(state(id('map.26')).selected);
-  const labels = [name('map.25'), name('map.26')];
-  await tap('map.list');
-  assert.deepEqual([name('list.25'), name('list.26')], labels);
-  await tap('map.show');
-  await refresh({...view, placements: undefined});
+  delete offer.targets['26'];
+  await refresh({...view});
   assert.equal(name('map.26'), 'D6 · Ocean reserve · Draw 1 card');
+  assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants printed');
+  await refresh({...view, placements: undefined});
+  assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants');
+
 });
 
 test('claim badges stay clear of the centers of volcanic and single prints', async t => {
@@ -507,13 +483,13 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
   }
 });
 
-test('only an overflowing compact result clears the ocean tip at the end in Map and List', async t => {
+test('only an overflowing compact result clears the ocean tip through Zoom and Fit', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 23 / 17});
   const {view, spaces, target} = game();
   view.players[1].name = 'LongPlayerName99';
   spaces[1] = {id: '25', a9: 'D5', spaceType: 'land', bonus: [], tileType: 2, color: 'green'};
   target.affected = ['35', '25'];
-  const {tap, layout, id, result, label} = await mount(t, view);
+  const {tap, get, layout, id, result, label} = await mount(t, view);
   await layout();
   await tap('map.26');
   const padding = () => Reflect.get(native(result()), 'contentContainerStyle').paddingBottom ?? 0;
@@ -523,9 +499,10 @@ test('only an overflowing compact result clears the ocean tip at the end in Map 
   };
   const limit = native(result()).style.maxHeight;
   assert.equal(Math.round(limit), 130);
-  for (const mode of ['map', 'list']) {
-    if (mode === 'list') await tap('map.list');
-    assert.equal(padding(), mode === 'list' ? 3.5 : 0);
+  for (const scale of ['Zoom', 'Fit']) {
+    await tap(get('[aria-label="' + scale + '"]'));
+
+    assert.equal(padding(), scale === 'Fit' ? 3.5 : 0);
     await content(130 + padding());
     assert.equal(padding(), 0);
 
@@ -539,7 +516,7 @@ test('only an overflowing compact result clears the ocean tip at the end in Map 
     assert.equal(native(result()).style.maxHeight, limit);
     assert.match(label(), /E6.*C5.*cities E7 and D5/);
     assert.ok(!state(id('turn.submit')).disabled);
-    assert.ok(mode === 'map' ? state(id('map.26')).selected : state(id('list.26')).checked);
+    assert.ok(state(id('map.26')).selected);
   }
 });
 
@@ -577,34 +554,30 @@ test('owned special tiles clear the picker seat without moving ordinary or unown
   }
 });
 
-for (const mode of ['map', 'list']) {
-  test('solar ' + mode + ' keeps verified print labels while the result is hidden during refresh', async t => {
+for (const zoom of [false, true]) {
+  test('solar ' + (zoom ? 'Zoom' : 'Fit') + ' keeps verified print labels while the result is hidden during refresh', async t => {
     const {view, offer, spaces} = game();
     view.game.phase = 'solar';
     spaces[0].tileType = 3;
     spaces[1].spaceType = spaces[2].spaceType = 'ocean';
     spaces[2].bonus = [3, 3];
     Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {own: {Capital: ['18']}}, '26': {}}});
-    const {id, tap, refresh, label, text, speak, layout} = await mount(t, view);
+    const {id, tap, refresh, label, get, speak, layout} = await mount(t, view);
     await layout();
     await tap('map.25');
     assert.equal(speak.mock.callCount(), 1);
-    if (mode === 'list') await tap('map.list');
-    const name = (key: string) => id(mode + '.' + key).getAttribute('aria-label');
+    if (zoom) await tap(get('[aria-label="Zoom"]'));
+    const name = (key: string) => id('map.' + key).getAttribute('aria-label');
     for (const refreshing of [false, true, false]) {
       await refresh(view, refreshing);
       assert.equal(name('26'), 'D6 · Ocean reserve · 2 cards printed');
       assert.equal(name('25'), 'D5 · Ocean reserve · 2 plants printed');
       if (refreshing) assert.equal(label(), '');
       else assert.match(label(), /No placement income/);
-      if (mode === 'map') {
-        assert.equal(name('18')?.includes('Contributes'), !refreshing);
-        assert.ok(state(id('map.25')).selected);
-      } else {
-        assert.equal(text(id('list.25')), name('25'));
-        assert.equal(text(id('list.26')), name('26'));
-        assert.ok(state(id('list.25')).checked);
-      }
+      assert.equal(name('18')?.includes('Contributes'), !refreshing);
+      assert.ok(state(id('map.25')).selected);
+      assert.ok(id('map.25').querySelector('[data-icon="checkmark"]'));
+
     }
     assert.equal(speak.mock.callCount(), 1);
     for (const placements of [undefined, [{...offer, targets: {}}]]) {

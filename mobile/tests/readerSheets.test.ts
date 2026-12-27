@@ -299,15 +299,15 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
   });
 }
 
-for (const list of [false, true]) {
-  test('repeating the ' + (list ? 'list' : 'map') + ' touch cannot dismiss a tile or its source', async t => {
+for (const zoom of [false, true]) {
+  test('repeating the ' + (zoom ? 'zoomed map' : 'map') + ' touch cannot dismiss a tile or its source', async t => {
     const view = game();
     const {id, get, tap, text} = await draw(t, h(PlayMap, {view: {...view, game: {...view.game, spaces: [{
       id: '1', spaceType: 'land', bonus: [], tileType: 2, placement: {event: 'one', source: 'City'},
     }]}}}));
     await act(() => measure(id('map.board'), 343, 400));
-    if (list) await tap(get('[aria-label="List"]'));
-    const touch = contact(id(list ? 'list.1' : 'map.1'));
+    if (zoom) await tap(get('[aria-label="Zoom"]'));
+    const touch = contact(id('map.1'));
     await touch.press();
     touch.check(get('aside').firstElementChild!);
     const source = contact(Array.from(get('aside').querySelectorAll('button')).find(node => text(node).includes('Placed by'))!);
@@ -488,7 +488,7 @@ test('a wrapped Mars tool aligns with the right edge and keeps its full touch he
   const {get} = await draw(t, h(PlayMap, {view: game(), highlight: '36'}));
   const zoom = get('[aria-label="Zoom"]');
   assert.equal(native(zoom.parentElement!).style.justifyContent, 'flex-end');
-  for (const label of ['Clear highlight', 'List', 'Zoom']) checkTarget(get('[aria-label="' + label + '"]'), 3);
+  for (const label of ['Clear highlight', 'Zoom']) checkTarget(get('[aria-label="' + label + '"]'), 3);
 });
 
 test('clearing a Mars highlight keeps Zoom mounted with its full target', async t => {

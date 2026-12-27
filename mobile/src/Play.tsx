@@ -35,7 +35,7 @@ import {activityPlacement, openingLocked, referenceProjects, placementTarget, ty
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
-import PlayMap, {describe, placementCaption, PlacementResult, MapMode} from './PlayMap';
+import PlayMap, {describe, placementCaption, PlacementResult} from './PlayMap';
 
 const {AccessibilityInfo, ActivityIndicator, Keyboard, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} = RN;
 
@@ -673,7 +673,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const {step, draft} = turn;
   const [reference, showReference] = useSheet();
   const book = useDetailFocus(reference);
-  const [mapList, setMapList] = useState(false);
   const edit = useRef<number | undefined>(undefined);
   const setStep = (n: number) => {
     edit.current = n;
@@ -733,11 +732,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
   const chosen = !project && !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
   const choosingSpace = choice.prompt.type === 'space';
-  const mapPinned = choosingSpace && !tight;
-  const changeMapList = (list: boolean) => {
-    setMapList(list);
-    if (mapPinned) toForm();
-  };
   const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
@@ -784,7 +778,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const [returning, setReturning] = useState(false);
   const [keepSpace, setKeepSpace] = useState(false);
   const covered = overlay && !returning ? noticeHeight : 0;
-  const inset = choosingSpace && !mapList ? layout.gap : layout.gutter;
+  const inset = choosingSpace ? layout.gap : layout.gutter;
 
   // A shorter payment dock can expand the hidden list and clamp its saved position.
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
@@ -840,8 +834,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         </View>
         {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? s.menuHeading : s.heading}
-        accessibilityLabel={stackedMenu ? promptTitle : undefined}
-        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>
+        accessibilityLabel={stackedMenu ? promptTitle : undefined}>
         {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && <Text style={s.mint}>{fee.sourceCard}</Text>}
@@ -850,9 +843,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   );
   const body = (
     <>
-      {(!!chosen || mapPinned) && <View style={s.pinned}>
-        {!!chosen && <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} label={cancel.label} onChange={cancel.back} />}
-        {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
+      {chosen && <View style={s.pinned}>
+        <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} label={cancel.label} onChange={cancel.back} />
       </View>}
       <View style={s.grow}>
         {review && budget && <ScrollView testID="opening.review" {...refresh('turn' + step, active && !reference)}
@@ -889,7 +881,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
-                          placement={{...placement, room}} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                          placement={{...placement, room}} />
                       </GridPending>
                     </View>
                     {stackedMenu && recapPanel}
@@ -974,7 +966,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         )}
         {placement.selection && <PlacementResult active={placement.active} view={view} selection={placement.selection} />}
       </MoveActions>
-      {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen && !mapPinned)}
+      {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );

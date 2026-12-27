@@ -171,15 +171,15 @@ for (const width of [375, 440]) {
     assert.equal(messages.filter(message => message === 'Your turn').length, 2);
   });
 
-  for (const control of ['map', 'list', 'link']) {
+  for (const control of ['map', 'zoom', 'link']) {
     test('a ' + control + ' press spanning seat loss cannot open a sheet at ' + width, async t => {
       screen.width = width;
       const view = turn();
       view.game.spaces = [{id: '36', spaceType: 'land', a9: 'E8', bonus: [], tileType: 2, color: 'blue'}];
       const {get, id, tap, render} = await draw(t, play(view));
       await tap('tab.1');
-      if (control === 'list') await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
-      const target = control === 'link' ? 'mars.projects' : control + '.36';
+      if (control === 'zoom') await tap(get('[aria-label="Zoom"]'));
+      const target = control === 'link' ? 'mars.projects' : 'map.36';
       const handler = (name: string) => Reflect.get(native(id(target)), name);
       const event = {nativeEvent: {timestamp: 1200, pageX: 70, pageY: 30}};
       const retained = handler('onPress');
@@ -251,7 +251,7 @@ for (const width of [375, 440]) {
 }
 
 for (const width of [375, 440]) {
-  test('List, goals and a pending greenery follow the same named player at ' + width, async t => {
+  test('Map, goals and a pending greenery follow the same named player at ' + width, async t => {
     screen.width = width;
     const view = turn();
     view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['26']};
@@ -271,14 +271,12 @@ for (const width of [375, 440]) {
     await act(() => measure(id('map.board'), width - 32, 400));
     await tap('map.26');
     await tap('tab.1');
-    await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
     await tap('goal.Banker');
     for (const rival of [luna, unnamed, {...luna, name: '  '}, luna]) {
       const owner = rival === luna ? 'luna' : 'blue';
       await render(play({...view, players: [sol, rival]}));
-      const row = get('[data-id="mars.scroll"] [data-id="list.35"]');
-      assert.equal(text(row), 'E7 · City · ' + owner);
-      assert.equal(row.getAttribute('aria-label'), text(row));
+      const cell = get('[data-id="mars.scroll"] [data-id="map.35"]');
+      assert.equal(cell.getAttribute('aria-label'), (rival === luna ? 'Seat 4, ' : '') + 'E7 · City · ' + owner);
       assert.match(text(id('mars.scroll')), new RegExp(owner + '5.*You2'));
       assert.ok(id('goal.Banker').getAttribute('aria-label')!.includes(owner + ' · 5'));
       await tap('tab.0');

@@ -163,7 +163,7 @@ test('a three-column card leaves the requirement, coin and tag clear on a narrow
   assert.ok(!id('move.hand'), 'wait for a fresh requirement width when text size changes');
 });
 
-test('Mars marks stay behind seats and preserve zoom, List and offsets through expiry', async t => {
+test('Mars marks stay behind seats and preserve zoom and offsets through expiry', async t => {
   t.mock.timers.enable({apis: ['Date'], now: 1000});
   const {get, id, tap, render} = await draw(t, play(false));
   await tap('tab.1');
@@ -196,24 +196,18 @@ test('Mars marks stay behind seats and preserve zoom, List and offsets through e
   assert.equal(native(caption.firstElementChild!).style.opacity, 1);
   await act(() => measure(caption, 179, 20));
   assert.equal(native(caption.firstElementChild!).style.opacity, 0);
-  await tap(get('[aria-label="List"]'));
-  const row = id('list.14');
-  assert.match(label(row), /Just placed/);
-  assert.equal(native(row).style.borderColor, c.gold);
-  assert.equal(state(row).selected, false);
+  assert.ok(!get('[aria-label="List"]'));
   await tap('tab.2');
-  assert.doesNotMatch(label(row), /Just placed/);
+  assert.doesNotMatch(label(tile), /Just placed/);
   t.mock.timers.tick(2999);
   await tap('tab.1');
-  assert.match(label(row), /Just placed/);
+  assert.match(label(tile), /Just placed/);
   t.mock.timers.tick(1);
   await render(play());
-  assert.equal(id('list.14'), row);
-  assert.doesNotMatch(label(row), /Just placed/);
+  assert.equal(id('map.14'), tile);
+  assert.doesNotMatch(label(tile), /Just placed/);
   assert.equal(scroll.scrollTop, 98);
-  const back = Array.from(id('map.board').querySelectorAll('button')).find(b => b.textContent === 'Back to map');
-  assert.ok(back);
-  await tap(back);
+  assert.ok(!id('move.mars'));
   assert.ok(get('[aria-label="Fit"]'));
   assert.doesNotMatch(label(id('map.14')), /Just placed/);
 });

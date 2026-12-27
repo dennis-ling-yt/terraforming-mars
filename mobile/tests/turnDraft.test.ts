@@ -48,7 +48,7 @@ test('a pending payment survives lobby navigation and is cleared on sign-out', (
   assert.equal(store.restore('mars', paying), undefined);
 });
 
-test('a changed placement clears the shared map and list draft even within one request', () => {
+test('a changed placement clears the map draft even within one request', () => {
   const store = new SessionDrafts();
   const placement = (spaces: string[]) => ({
     ...view, waitingFor: {...view.waitingFor!, type: 'or', options: [{type: 'space', spaces, title: '', buttonLabel: 'Place'}]},

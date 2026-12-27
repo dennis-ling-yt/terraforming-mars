@@ -123,7 +123,7 @@ export function useTap(press?: (event: GestureResponderEvent) => void) {
   };
 }
 
-// A local switch owns both directions even inside the map or at the end of its range.
+// A local switch owns both directions even at the end of its range.
 export function useSwipePair(second: boolean, select: (second: boolean) => void) {
   const swipes = React.useContext(GameSwipes);
   const pair = React.useId();

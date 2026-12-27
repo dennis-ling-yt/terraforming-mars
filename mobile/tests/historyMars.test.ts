@@ -155,22 +155,22 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
   });
 
-  test(`Turn offers the same top and bottom oceans on the map and list at ${width} × ${fontScale}`, async t => {
+  test(`Turn offers top and bottom oceans directly on the board at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
     const {id, tap, text, render} = await draw(t, play(view));
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 390));
     assert.ok(state(id('map.0')).disabled && state(id('turn.submit')).disabled);
-    assert.equal(label(id('map.show')), 'Map');
-    assert.equal(label(id('map.list')), 'List');
+    assert.ok(!id('map.show') && !id('map.list'));
+    const scroll = id('turn.scroll');
+    const heading = scroll.querySelector('[data-role="header"]')!;
+    assert.equal(native(heading).accessibilityHint, undefined);
+    assert.ok(!scroll.parentElement!.parentElement!.previousElementSibling, 'no empty pinned row');
     await tap('map.1');
     assert.ok(state(id('map.1')).selected);
-    await tap('map.list');
-    assert.ok(state(id('list.1')).checked && !id('list.0'));
-    assert.ok(native(id('list.60')).style.minHeight >= layout.tap);
-    await tap('list.60');
-    await tap('map.show');
+    await act(() => measure(scroll, width, 210));
+    await tap('map.60');
     assert.ok(state(id('map.60')).selected && !state(id('map.1')).selected);
     assert.match(text(id('turn.actions')), /60 · Ocean reserve.*Place ocean/);
     assert.ok(native(id('turn.actions')).style.marginBottom > 80);
@@ -268,7 +268,7 @@ test('a missing source cannot open a reader, even when a matching project is in 
   assert.ok(!get('aside') && !state(id('map.36')).selected);
 });
 
-test('List exposes the linked tile and its Standard project, then returns to the map', async t => {
+test('the zoomed board opens the linked tile and returns from its Standard project', async t => {
   const view = game();
   view.game.spaces[36].placement = {event: tile.event, source: 'City'};
   log(t, [placed]);
@@ -284,7 +284,6 @@ test('List exposes the linked tile and its Standard project, then returns to the
   });
   const tool = (title: string) => Array.from(id('map.board').querySelectorAll('button')).find(node => text(node) === title)!;
   const measureTile = function(this: HTMLElement, _parent: Element, done: (x: number, y: number, w: number, h: number) => void) {
-    if (this.dataset.id === 'list.36') done(0, 2400, 343, 52);
     if (this.dataset.id === 'map.36') done(392, 500, 56, 49);
   };
   const prototype = window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureTile};
@@ -302,23 +301,20 @@ test('List exposes the linked tile and its Standard project, then returns to the
   assert.equal(label(tool('Zoom')), 'Zoom');
   await tap(tool('Zoom'));
   assert.equal(label(tool('Fit')), 'Fit');
-  assert.equal(label(tool('List')), 'List');
+  assert.ok(!tool('List') && !tool('Back to map') && !get('[aria-label="List"]'));
   assert.ok(state(id('map.36')).selected);
   assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 94 >= 549);
   assert.ok(horizontal.at(-1)! <= 392 && horizontal.at(-1)! + 343 >= 448);
-  await tap(tool('List'));
-  assert.ok(state(id('list.36'))?.selected);
-  assert.ok(offsets.at(-1)! <= 2400 && offsets.at(-1)! + 350 - 94 >= 2452);
-  await tap('list.36');
+  await tap('map.36');
   await tap(get('[aria-label="Placed by City, Standard project"]'));
   assert.match(label(id('reader.face').firstElementChild!), /City, Standard project, Printed price 25/);
   await tap(get('[aria-label="Done"]'));
   await tap(get('[aria-label="Close tile"]'));
-  await tap(tool('Back to map'));
+  assert.ok(tool('Fit'));
   assert.ok(!state(id('map.36')).selected);
 });
 
-test('the placement List reads only the space and keeps the same helper line when checked', async t => {
+test('the space retains its accessible name and helper height when selected', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1});
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
@@ -328,17 +324,105 @@ test('the placement List reads only the space and keeps the same helper line whe
   const height = helper();
   const padding = Reflect.get(native(id('turn.scroll')), 'contentContainerStyle');
   assert.ok(Object.assign({}, ...padding).paddingBottom <= layout.gap);
-  await tap('map.list');
-  const cell = id('list.60');
-  assert.equal(label(cell), cell.firstElementChild!.textContent);
-  assert.ok(!state(cell).checked);
-  await tap('list.60');
-  assert.ok(state(cell).checked);
-  assert.equal(label(cell), cell.firstElementChild!.textContent);
+  const cell = id('map.60');
+  assert.equal(label(cell), '60 · Ocean reserve');
+  assert.ok(!state(cell).selected);
+  await tap(cell);
+  assert.ok(state(cell).selected);
+  assert.equal(label(cell), '60 · Ocean reserve');
   assert.ok(height && helper() === height);
   await tap('tab.1');
-  await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
-  assert.equal(label(id('list.36')), id('list.36').firstElementChild!.textContent);
+  assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'Seat 1, E8 · City · Sol');
+});
+
+test('every Tharsis space has a named button in Fit and Zoom without placement facts', async t => {
+  const view = game();
+  const board = steps(61).map<Space>(i => ({id: String(i + 3).padStart(2, '0'), spaceType: 'land', bonus: []}));
+  board.push({id: 'c01', spaceType: 'colony', bonus: []}, {id: 'c02', spaceType: 'colony', bonus: []});
+  view.game.spaces = board;
+  const spaces = board.map(s => s.id);
+  view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place', spaces};
+  const {id, get, tap, text} = await draw(t, play(view));
+  await act(() => measure(id('map.board'), 343, 400));
+  for (const scale of ['Zoom', 'Fit']) {
+    const cells = Array.from(id('map.board').querySelectorAll('button[data-id^="map."]'));
+    assert.equal(cells.length, board.length);
+    assert.ok(!id('turn.scroll').querySelector('[data-id^="list."], [data-role="radio"]'));
+    assert.deepEqual(cells.filter(cell => !state(cell).disabled).map(cell => cell.getAttribute('data-id')), spaces.map(key => 'map.' + key));
+    for (const cell of cells) {
+      assert.equal(cell.getAttribute('data-role'), 'button');
+      assert.ok(label(cell));
+    }
+    await act(() => measure(id('turn.scroll'), 375, 190));
+    for (const key of ['03', '63', 'c01', 'c02']) {
+      await tap('map.' + key);
+      assert.ok(state(id('map.' + key)).selected);
+      assert.ok(text(id('turn.actions')).includes(label(id('map.' + key))));
+    }
+    await tap(get('[aria-label="' + scale + '"]'));
+    assert.ok(state(id('map.c02')).selected);
+  }
+});
+
+test('a pick without placement facts stays visible through zoom and lost height', async t => {
+  const view = game();
+  view.waitingFor = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  const {id, get, tap} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const vertical = t.mock.fn();
+  const horizontal = t.mock.fn();
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: vertical});
+  const panel = window.HTMLDivElement.prototype;
+  Object.assign(panel, {getInnerViewRef() {return this;}, scrollTo: horizontal});
+  t.after(() => {
+    Reflect.deleteProperty(panel, 'getInnerViewRef');
+    Reflect.deleteProperty(panel, 'scrollTo');
+  });
+  const bounds = function(this: HTMLElement, _parent: Element, done: (...values: number[]) => void) {
+    if (this.dataset.id === 'map.37') done(448, 160, 56, 49);
+    if (this.dataset.id === 'map.60') done(228, 300, 38, 33);
+  };
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof bounds}, 'measureLayout', bounds);
+  await act(() => {
+    measure(id('map.board'), 343, 400);
+    measure(scroll, 375, 350);
+  });
+  await tap('map.60');
+  vertical.mock.resetCalls();
+  await act(() => measure(scroll, 375, 225));
+  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 300 && y + 225 >= 333));
+  await tap('map.37');
+  horizontal.mock.resetCalls();
+  await tap(get('[aria-label="Zoom"]'));
+  assert.ok(horizontal.mock.calls.some(({arguments: [{x}]}) => x <= 448 && x + 343 >= 504));
+  assert.ok(state(id('map.37')).selected);
+});
+
+test('zoom reveals the selected edge on a second map without moving the focused result', async t => {
+  const view = game();
+  const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+  const {id, tap, text} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const [first, second] = scroll.querySelectorAll<HTMLElement>('[data-id="map.board"]');
+  await act(() => {
+    for (const board of [first, second]) measure(board, 343, 400);
+    measure(scroll, 375, 225);
+  });
+  await tap(second.querySelector<HTMLElement>('[aria-label="Zoom"]')!);
+  const edge = second.querySelector<HTMLElement>('[data-id="map.37"]')!;
+  const row = edge.parentElement!.parentElement!.parentElement!;
+  const pan = t.mock.fn();
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo: pan});
+  Object.assign(edge, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(448, 600, 56, 49)});
+  await tap(edge);
+  await tap(first.querySelector<HTMLElement>('[data-id="map.60"]')!);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
+  pan.mock.resetCalls();
+  await act(() => measure(second, 320, 400));
+  assert.ok(pan.mock.calls.some(({arguments: [{x}]}) => x <= 448 && x + 320 >= 504));
+  assert.ok(state(edge).selected);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
 });
 
 test('a space choice without any recorded options cannot enable the whole map', async t => {
@@ -347,8 +431,8 @@ test('a space choice without any recorded options cannot enable the whole map', 
   const {id, tap, text} = await draw(t, play(view));
   await act(() => measure(id('map.board'), 343, 400));
   assert.ok(state(id('map.1')).disabled);
-  await tap('map.list');
-  assert.ok(!id('list.1'));
+  await tap('map.1');
+  assert.ok(!state(id('map.1')).selected && state(id('turn.submit')).disabled);
   assert.match(text(id('map.board')), /0 available/);
 });
 

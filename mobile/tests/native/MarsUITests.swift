@@ -253,24 +253,22 @@ final class MarsUITests: XCTestCase {
                         capture("Board")
                         tap("tab.0")
                         let cell = try XCTUnwrap(choices.first { $0.hasPrefix("map.") })
-                        let row = "list." + cell.dropFirst(4)
+                        XCTAssertFalse(control("map.list").exists)
+                        XCTAssertFalse(control("map.show").exists)
+                        capture("Legal spaces")
                         tap(cell)
+                        XCTAssertTrue(find(cell).isSelected)
                         XCTAssertTrue(find("stage.next").isEnabled)
-                        tap("map.list")
-                        find(row)
                         if cell == "map.04" {
-                            tap("list.06")
-                            find("A4 · Ocean reserve · Draw 1 card")
-                            tap("map.show")
+                            tap("map.06")
+                            checkPlacement("A4 · Ocean reserve. Now, before costs. Draw 1 card")
+                            XCTAssertFalse(find(cell).isSelected)
                             XCTAssertTrue(find("map.06").isSelected)
-                            tap("map.list")
-                            tap(row)
-                            find("A2 · Ocean reserve · 2 steel")
+                            tap(cell)
+                            checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
+                            XCTAssertFalse(find("map.06").isSelected)
                         }
                         XCTAssertTrue(find("stage.next").isEnabled)
-                        capture("Legal spaces")
-                        tap(row)
-                        tap("map.show")
                         XCTAssertTrue(find(cell).isSelected)
                         capture("Selected space")
                         checkedMap = true
@@ -298,6 +296,12 @@ final class MarsUITests: XCTestCase {
         let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label + " ·")).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 4) && button.isEnabled, "Unavailable counter " + label)
         button.tap()
+    }
+
+    private func checkPlacement(_ label: String) {
+        let match = NSPredicate(format: "identifier == 'placement.result' AND label BEGINSWITH %@", label)
+        let result = app.descendants(matching: .any).matching(match).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8), "Missing placement result " + label)
     }
 
     private func checkPayment(_ label: String, remaining: String, button: String = "turn.submit") {
@@ -361,7 +365,7 @@ final class MarsUITests: XCTestCase {
         capture("Director payment")
         tap("stage.next")
         tap("map.04")
-        find("A2 · Ocean reserve · 2 steel")
+        checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
         tap("stage.next")
         XCTAssertTrue(find("map.04").wait(for: \.isEnabled, toEqual: false, timeout: 8))
         find("map.06")
@@ -756,14 +760,14 @@ final class MarsUITests: XCTestCase {
         tap("turn.submit")
         XCTAssertFalse(find("map.03").isEnabled)
         tap("map.04")
-        find("A2 · Ocean reserve · 2 steel")
-        tap("map.list")
-        tap("list.06")
-        find("A4 · Ocean reserve · Draw 1 card")
-        tap("map.show")
+        checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
+        XCTAssertTrue(find("map.04").isSelected)
+        tap("map.06")
+        checkPlacement("A4 · Ocean reserve. Now, before costs. Draw 1 card")
+        XCTAssertFalse(find("map.04").isSelected)
         XCTAssertTrue(find("map.06").isSelected)
         tap("map.07")
-        find("A5 · Ocean reserve")
+        checkPlacement("A5 · Ocean reserve")
         XCTAssertTrue(find("map.07").isSelected)
         XCTAssertFalse(find("map.06").isSelected)
         tap("map.04")

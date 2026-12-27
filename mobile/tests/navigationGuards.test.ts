@@ -37,7 +37,7 @@ function contact(main: Element, button: Element) {
   return {press, checkRepeat};
 }
 
-for (const target of ['details.Mine', 'details.Fish', 'warning', 'map.36', 'list.36']) {
+for (const target of ['details.Mine', 'details.Fish', 'warning', 'map.36', 'zoomed map.36']) {
   test(target + ' ignores a drag and protects the sheet opened by the next tap', async t => {
     const swipes = new Swipes();
     const {main, get, id, tap} = await draw(t, h(GameSwipes, {value: swipes}, h(View, swipes.handlers,
@@ -46,8 +46,8 @@ for (const target of ['details.Mine', 'details.Fish', 'warning', 'map.36', 'list
       h(PlayMap, {view}),
     )));
     await act(() => measure(id('map.board'), 343, 400));
-    if (target === 'list.36') await tap(get('[aria-label="List"]'));
-    const button = target === 'warning' ? get('em').closest('button')! : id(target);
+    if (target === 'zoomed map.36') await tap(get('[aria-label="Zoom"]'));
+    const button = target === 'warning' ? get('em').closest('button')! : id(target === 'zoomed map.36' ? 'map.36' : target);
     const {press, checkRepeat} = contact(main, button);
     await press(120);
     assert.ok(!get('aside'));

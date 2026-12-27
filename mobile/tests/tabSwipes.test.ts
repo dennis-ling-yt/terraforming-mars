@@ -185,23 +185,18 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(save.mock.callCount(), 0);
   });
 
-  test('placement switch overrides only its own part of the map at ' + width, async t => {
+  test('board and zoom gestures stay on Turn without changing the draft at ' + width, async t => {
     Object.assign(screen, {width, height});
-    const {id, tap, tab, save, swipe} = await game(t, placement);
-    assert.equal(id('map.board').contains(id('map.show')), height < 780);
+    const {id, get, tap, tab, save, swipe} = await game(t, placement);
     await act(() => measure(id('map.board'), width - 32, 400));
+    assert.ok(!id('map.show') && !id('map.list'));
     await swipe(id('map.36'), -100, false);
-    await swipe(id('map.list'), 100);
-    assert.ok(selected(id('map.show')));
-    await swipe(id('map.show'), -100);
-    assert.ok(selected(id('map.list')));
-    await swipe(id('map.show'), -100);
-    await swipe(id('list.36'), -100, false);
-    assert.ok(selected(id('map.list')));
-    await swipe(id('map.list'), 100);
-    assert.ok(selected(id('map.show')));
-    await tap('map.list');
-    await tap('map.show');
+    await swipe(get('[aria-label="Zoom"]'), 100, false);
+    await tap(get('[aria-label="Zoom"]'));
+    await swipe(id('map.36'), 100, false);
+    await swipe(get('[aria-label="Fit"]'), -100, false);
+    assert.equal(native(id('map.36')).style.width, 56);
+    assert.ok(!selected(id('map.36')));
     tab(0);
     assert.equal(save.mock.callCount(), 0);
   });
@@ -214,13 +209,11 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await act(() => Reflect.get(native(id('mars.scroll')), 'onMomentumScrollBegin')());
     await swipe(id('map.36'), -90, false);
     assert.ok(!get('aside'));
-    const list = get('[aria-label="List"]');
-    await swipe(list, -90, false);
-    await tap(list);
-    const back = Array.from(id('map.board').querySelectorAll('button')).find(b => b.textContent === 'Back to map')!;
-    await swipe(back, 90, false);
-    assert.ok(id('list.36'));
-    await tap(back);
+    await swipe(get('[aria-label="Zoom"]'), -90, false);
+    await tap(get('[aria-label="Zoom"]'));
+    await swipe(id('map.36'), 90, false);
+    assert.ok(get('[aria-label="Fit"]') && !get('aside'));
+    await tap(get('[aria-label="Fit"]'));
     tab(1);
     await tap('tab.0');
     await tap('option.0');
@@ -397,16 +390,15 @@ test('web leaves the browser in charge and keeps direct taps', async t => {
 });
 
 test('a direct switch tap cancels a drag even if it reselects the same side', async t => {
-  const {id, tap, tab, start} = await game(t, placement);
-  for (const [index, key] of [[0, 'map.show'], [2, 'cards.side.hand']] as const) {
-    await tap('tab.' + index);
-    const held = start(id(key));
-    assert.ok(held.move(-100));
-    await tap(key);
-    await held.end(-100);
-    tab(index);
-    assert.ok(selected(id(key)));
-  }
+  const {id, tap, tab, start} = await game(t);
+  await tap('tab.2');
+  const hand = id('cards.side.hand');
+  const held = start(hand);
+  assert.ok(held.move(-100));
+  await tap(hand);
+  await held.end(-100);
+  tab(2);
+  assert.ok(selected(hand));
 });
 
 test('measured bar and page thresholds are bounded and a reused touch id cannot finish an old drag', async t => {

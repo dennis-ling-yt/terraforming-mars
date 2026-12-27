@@ -66,7 +66,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(recover.mock.callCount(), 0);
   });
 
-  test('a hidden placement switch cannot cancel a swipe from Cards to History at ' + width, async t => {
+  test('a hidden board layout cannot cancel a swipe from Cards to History at ' + width, async t => {
     Object.assign(screen, {width, height});
     const {main, id, tap, read, text} = await pending(t);
     await tap('tab.2');
@@ -80,7 +80,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(fire('onMoveShouldSetResponderCapture', 110));
     fire('onResponderGrant', 110);
     await act(async () => read.resolve({prompt: {type: 'space', spaces: ['36'], title: 'Place a city', buttonLabel: 'Place'}}));
-    await act(() => measure(id('map.show').parentElement!, width - 32, 44));
+    await act(() => measure(id('map.board'), width - 32, 400));
     await act(() => fire('onResponderRelease', 100));
     assert.match(text(), /Past turns/);
     await tap('tab.0');

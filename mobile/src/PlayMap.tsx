@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {namedPlayerByColor, seatNumber, type PlayerView, type Space} from './game';
 
-import {GameSwipes, keepTouch, usePressVisit, useSwipePair} from './gameSwipes';
+import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -381,39 +381,17 @@ type Props = {
   contributors?: string[];
   printedOnly?: (id: string) => boolean;
   pinned?: boolean;
-  mode?: MapModeProps;
   onPick?: (id: string) => void;
 };
 
-// The turn screen owns the mode, and may show the switch above its scrolling area.
-export type MapModeProps = {list: boolean; onChange: (list: boolean) => void; fixed?: boolean};
-
-export function MapMode({list, onChange}: MapModeProps) {
-  const pair = useSwipePair(list, onChange);
-  return (
-    <View style={[s.line, {gap: 8}]} {...pair}>
-      {['Map', 'List'].map((label, i) => (
-        <Control key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab" accessibilityLabel={label}
-          accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
-          style={s.mode}>
-          <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.cyan : c.muted} />
-          <Text style={[s.link, {color: list === !!i ? c.cyan : c.muted}]}>{label}</Text>
-        </Control>
-      ))}
-    </View>
-  );
-}
-
-export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned}: Props) {
   const swipes = React.useContext(GameSwipes);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
   const [mapTop, setMapTop] = useState(0);
-  const [ownList, setOwnList] = useState(false);
-  const {list, onChange, fixed} = mode ?? {list: ownList, onChange: setOwnList};
   const [zoom, setZoom] = useState(false);
   // Leave room for a wrapped placement hint above the last row without shrinking the hexes.
-  const compact = onPick && !list && window.height < 700 && window.fontScale > 1.2;
+  const compact = onPick && window.height < 700 && window.fontScale > 1.2;
   const [open,setOpen] = useSheet();
   const trigger = useDetailFocus(open);
   const [inspecting, setInspecting] = useState<{id: string; tileType?: number; event?: string}>();
@@ -422,10 +400,9 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     ? feedback.placements?.map(link => spaces.find(space => space.id === link.id && space.placement?.event === link.event))
       .filter((space): space is Space => space?.tileType !== undefined) : undefined;
   const caption = placed?.map(placementCaption).join(' · ');
-  const order = new Map(allowed?.map((id, i) => [id, i]));
-  const enabled = (space: Space) => allowed ? order.has(space.id) : !onPick;
+  const offered = new Set(allowed);
+  const enabled = (space: Space) => allowed ? offered.has(space.id) : !onPick;
   const legal = allowed || onPick ? spaces.filter(enabled) : spaces;
-  if (allowed && list) legal.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const focus = legal.find(space => space.id === (onPick ? selected : inspecting?.id));
   function placement(space: Space) {
     const record = space.placement;
@@ -441,7 +418,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     setOpen(true);
   };
   React.useEffect(() => {
-    if (highlight) {setOwnList(false); setZoom(false);}
+    if (highlight) setZoom(false);
   },[highlight]);
   const land = spaces.filter((space) => space.spaceType !== 'colony');
   const orbit = spaces.filter((space) => space.spaceType === 'colony');
@@ -449,9 +426,9 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pan = React.useRef(0);
-  React.useLayoutEffect(() => { pan.current = 0; }, [zoom, list]);
+  React.useLayoutEffect(() => { pan.current = 0; }, [zoom]);
   const reveal = onPick ? focus?.id : highlight;
-  const previous = React.useRef({reveal, size, width, list, zoom, height: 0});
+  const previous = React.useRef({reveal, size, width, zoom, height: 0});
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
     if (reveal === space.id) target.current = node;
     if (inspecting?.id === space.id) trigger.current = node;
@@ -467,11 +444,11 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       if (!current || offset !== viewport.anchor?.offset) return;
       if (offset !== undefined) {
         const before = previous.current;
-        previous.current = {reveal, size, width, list, zoom, height: viewport.height};
+        previous.current = {reveal, size, width, zoom, height: viewport.height};
 
         // A refresh notice can change the room while the player is comparing other spaces.
         if (before.height && before.reveal === reveal && before.size === size && before.width === width &&
-            before.list === list && before.zoom === zoom &&
+            before.zoom === zoom &&
             (offset < 0 || before.height <= viewport.height || y >= offset + before.height || y + h <= offset)) return;
         if (y < offset || y + h > offset + viewport.height) {
           scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
@@ -480,13 +457,14 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       }
 
       // Keep the wrapped toolbar above the highlighted hex when both fit.
-      const fits = !zoom && !list && y + h <= mapTop + viewport.height;
+      const fits = !zoom && y + h <= mapTop + viewport.height;
       scroll.scrollTo({y: fits ? mapTop : Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
     });
     return () => { current = false; };
-  }, [reveal, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref, viewport?.anchor]);
+  }, [reveal, size, width, mapTop, zoom, viewport?.height, viewport?.ref, viewport?.anchor]);
   React.useEffect(() => {
-    if (!reveal || !viewport || !zoom || list) return;
+    // Each map owns its horizontal pan. Only the focused choice controls the page.
+    if (!reveal || !zoom) return;
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
     let current = true;
@@ -496,7 +474,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       }
     });
     return () => { current = false; };
-  }, [reveal, highlight, width, zoom, list, viewport?.ref]);
+  }, [reveal, highlight, width, zoom]);
   function spaceLabel(space: Space) {
     return describe(space, view, !!space.bonus.length && enabled(space) && printedOnly?.(space.id));
   }
@@ -552,73 +530,45 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         setOpen(false);
         if (focus.id === highlight) dismiss?.();
       }} />}
-      {onPick && !fixed && <MapMode list={list} onChange={onChange} />}
-      {list ? (
-        <>
-          {!onPick && <Control style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></Control>}
-          <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
-          {legal.map((space) => {
-            const active = reveal === space.id;
-            const fresh = placed?.includes(space);
-            const label = spaceLabel(space);
-            return (
-              <Control key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
-                ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={fresh ? label + ', Just placed' : label} onPress={guardNextPress(() => inspect(space))}
-                style={[s.space, s.line, {gap: 10, minHeight: 52, borderWidth: 1, borderColor: fresh ? c.gold : 'transparent'},
-                  onPick && {borderRadius: 0}, fresh && {borderBottomColor: c.gold}]}>
-                <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
-                <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
-                  color={active ? c.hot : c.muted} />
-              </Control>
-            );
-          })}
-        </>
-      ) : (
-        <>
-          <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
-            {/* Keep the board name mounted when the Mars caption expires. */}
-            {viewport && !onPick ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
-              <Text style={[s.body, {flexShrink: 1}]} accessibilityLiveRegion="polite">{view.game.gameOptions.boardName}</Text>
-              <View style={{flex: 1}}>
-                {!!caption && feedback && <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
-                  expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />}
-              </View>
-            </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
-              {onPick && focus && !pinned
-                ? spaceLabel(focus)
-                : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
-            </Text>}
-            {highlight && <Control style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
-              <Text style={s.link}>Clear highlight</Text>
-            </Control>}
-            {!onPick && <Control accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
-              <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
-            </Control>}
-            <Control accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
-              <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
-              <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
-            </Control>
+      <View style={[s.line, {columnGap: 8, flexWrap: 'wrap'}, highlight && {justifyContent: 'flex-end'}]}>
+        {/* Keep the board name mounted when the Mars caption expires. */}
+        {viewport && !onPick ? <View style={{flex: 1, minWidth: 60, flexDirection: 'row'}}>
+          <Text style={[s.body, {flexShrink: 1}]} accessibilityLiveRegion="polite">{view.game.gameOptions.boardName}</Text>
+          <View style={{flex: 1}}>
+            {!!caption && feedback && <MoveLabel key={[caption, window.width, window.fontScale, feedback.expiresAt].join('/')}
+              expiresAt={feedback.expiresAt} text={caption} left={layout.gap} right={0} />}
           </View>
-          {size > 3 && (
-            <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
-              onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
-              contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
-              <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
-                <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
-                  <Image source={boardArt.mars} resizeMode="stretch" accessible={false}
-                    style={{width:'139%',height:'135%',top:'-1%'}}/>
-                </View>
-                {rows.map((row,i) => <View key={i} style={s.line}>{row.map(cell)}</View>)}
-                {orbit.filter(space => colonies[space.id]).map(space => (
-                  <View key={space.id} style={[s.orbit, space.id === 'c01' ? {left:0} : {right:0}]}>
-                    {cell(space)}
-                    <Text allowFontScaling={false} style={s.code}>{space.id === 'c01' ? 'Ganymede' : 'Phobos'}</Text>
-                  </View>
-                ))}
+        </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
+          {onPick && focus && !pinned
+            ? spaceLabel(focus)
+            : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
+        </Text>}
+        {highlight && <Control style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
+          <Text style={s.link}>Clear highlight</Text>
+        </Control>}
+        <Control accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
+          <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
+          <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
+        </Control>
+      </View>
+      {size > 3 && (
+        <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
+          onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
+          contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
+          <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
+            <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
+              <Image source={boardArt.mars} resizeMode="stretch" accessible={false}
+                style={{width:'139%',height:'135%',top:'-1%'}}/>
+            </View>
+            {rows.map((row,i) => <View key={i} style={s.line}>{row.map(cell)}</View>)}
+            {orbit.filter(space => colonies[space.id]).map(space => (
+              <View key={space.id} style={[s.orbit, space.id === 'c01' ? {left:0} : {right:0}]}>
+                {cell(space)}
+                <Text allowFontScaling={false} style={s.code}>{space.id === 'c01' ? 'Ganymede' : 'Phobos'}</Text>
               </View>
-            </ScrollView>
-          )}
-        </>
+            ))}
+          </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -648,7 +598,6 @@ const s = StyleSheet.create({
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},
-  mode: {flex: 1, padding: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
   zoom: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3},
   space: {padding: 12, borderRadius: layout.radius},

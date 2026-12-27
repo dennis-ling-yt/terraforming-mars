@@ -274,19 +274,10 @@ test('turn choices and revision keep their actions separate from printed pieces'
   assert.deepEqual(updates, [{value: 'plants'}, 'undo']);
 });
 
-test('map tabs and the comparison menu expose separate selected and checked states', async t => {
-  const {MapMode} = await import('../src/PlayMap.tsx');
+test('the comparison menu exposes its checked state', async t => {
   const {Players} = await import('../src/Players.tsx');
   const view = {players: [], game: {gameOptions: {}}} as unknown as PlayerView;
-  const changes: boolean[] = [];
-  const {id, tap} = await draw(t, h(Fragment, {}, h(MapMode, {list: false, onChange: list => changes.push(list)}), h(Players, {view})));
-  assert.ok(state(id('map.show')).selected);
-  bare(id('map.show'));
-  bare(id('map.list'));
-  assert.equal(native(id('map.show').querySelector('span')!).style.color, c.cyan);
-  assert.equal(native(id('map.list').querySelector('span')!).style.color, c.muted);
-  await tap('map.list');
-  assert.deepEqual(changes, [true]);
+  const {id, tap} = await draw(t, h(Players, {view}));
   await tap('players.compare');
   bare(id('compare.steel'));
   await tap('compare.steel');

@@ -239,7 +239,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 
   test('turn links, scores, filters, comparison and goals, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
-    const {id, tap, get, text, main} = await draw(t, h(PlaySession, {
+    const {id, tap, get, text} = await draw(t, h(PlaySession, {
       view, service: 'local', account: 'sol', table: 'one', title: 'Test', busy: false, delayed: true,
       save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
       onPreview: () => assert.fail(), onSubmit: () => assert.fail(),
@@ -283,16 +283,16 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.1');
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 300));
     assert.ok(!id('map.36').querySelector('[data-tint]'));
-    const list = Array.from(main.querySelectorAll('button')).find(node => node.textContent === 'List')!;
-    controls(list, id('goal.Mayor'), id('goal.Banker'));
+    assert.ok(!get('[aria-label="List"]'));
+    controls(get('[aria-label="Zoom"]'), id('goal.Mayor'), id('goal.Banker'));
     await tap('goal.Mayor');
     assert.ok(state(id('goal.Mayor')).expanded);
     assert.match(text(), /Mayor/);
     assert.ok(id('goal.Mayor').querySelector('[data-icon="remove"]'));
     assert.ok(id('goal.Banker').querySelector('[data-icon="add"]'));
-    await tap(list);
-    controls(id('list.36'));
-    assert.equal(native(id('list.36')).style.backgroundColor, undefined);
+    await tap(get('[aria-label="Zoom"]'));
+    controls(get('[aria-label="Fit"]'));
+    assert.equal(native(id('map.36')).style.width, 56);
   });
 }
 
