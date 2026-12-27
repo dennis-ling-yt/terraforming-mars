@@ -35,7 +35,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
-  const wide = width >= 411 && !compact;
+  const wide = width >= 411 && viewport >= 276 && !compact;
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
 
