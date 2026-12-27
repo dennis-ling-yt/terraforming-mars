@@ -181,13 +181,18 @@ export function preview(state, seatIndex, actions) {
   return copy(previewSteps(restore(state), seatIndex, actions));
 }
 
-export function play(state, seatIndex, action) {
+// Optional draft repicks also have request IDs, but nobody is waiting for them.
+export function requiredRequests(state, prompts = restore(state).players.map(p => p.getWaitingFor())) {
+  return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
+}
+
+export function play(state, seatIndex, action, onRequests) {
   if (action?.type === 'staged') {
     const review = preview(state, seatIndex, action.actions);
     if (review.prompt) throw new GameError(400, 'Finish choosing before you confirm.');
     // Only Table persists the result and runs bots, once the entire chain
     // succeeds. Each native command retains its revision and replay event.
-    return action.actions.reduce((next, cmd) => play(next, seatIndex, cmd), state);
+    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined), state);
   }
   const game = restore(state);
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
@@ -196,6 +201,7 @@ export function play(state, seatIndex, action) {
   if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
+  onRequests?.(requiredRequests(state, previous));
   const before = {
     phase: game.phase, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,

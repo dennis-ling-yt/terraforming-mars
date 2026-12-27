@@ -1,6 +1,6 @@
 import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, loadTurn, play, preview, inspect, recapFor} from './engine.mjs';
+import {create, loadTurn, play, preview, inspect, recapFor, requiredRequests} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
@@ -73,7 +73,9 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
-function boardSummary(table, views, prior, answered) {
+function boardSummary(table, views, prior, move) {
+  // On creation the first waits have not started yet. Automatic batches have no human move.
+  const required = move?.required ?? (table.phase && table.responseRevision !== undefined ? requiredRequests(prior) : undefined);
   const now = Date.now();
   table.phase = views[0].game.phase;
   table.generation = views[0].game.generation;
@@ -82,14 +84,14 @@ function boardSummary(table, views, prior, answered) {
   table.waiting = table.phase === 'action' && waiting.length === 1 && waiting[0].color === active?.color &&
     !table.players.find(p => p.name === active.name)?.computer ? active.name : undefined;
   const tracked = trackedSeats(table, (p, i) => prior.saved.players[i]?.name === p.name &&
-    (p.pending === null || p.pending === prior.requestIds[i]) &&
+    p.pending === (required?.[i] ?? null) &&
     responseTimeFor(p, false, false, now));
   table.players.forEach((player, i) => {
     const pending = needsAction(views[i]) ? views[i].requestId : null;
     if (!tracked.has(player)) {
       delete player.responseTime;
     } else {
-      player.responseTime = responseTimeFor(player, player.joined && pending, player === answered, now);
+      player.responseTime = responseTimeFor(player, player.joined && pending, player === move?.seat, now);
     }
     player.pending = pending;
   });
@@ -174,7 +176,7 @@ export class Table extends DurableObject {
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
     const {views, log} = inspect(next.state,true);
-    boardSummary(table, views, prior, move?.seat);
+    boardSummary(table, views, prior, move);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
     await this.persist(table, next.state, actor);
     return {views, log, revision: next.state.revision};
@@ -297,7 +299,7 @@ export class Table extends DurableObject {
           check(state.requestIds[index] && state.requestIds[index] === body.requestId,
             'This turn has changed. Refresh to continue.', 409);
           move = {prior: state, seat};
-          next = play(state, index, body.action);
+          next = play(state, index, body.action, required => {move.required = required;});
           // Keep computer actions in the existing recap, including after a lost response.
           seat.lastMoveLogLength = next.saved.gameLog.length + next.tail.reduce((n, event) => n + event.times.length, 0);
         } else {
