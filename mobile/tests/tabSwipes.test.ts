@@ -471,3 +471,31 @@ test('an Android tablet keeps direct navigation', async t => {
   await tap('tab.2');
   tab(2);
 });
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  for (const section of ['Hand', 'Board', 'Play project']) {
+    test(section + ' search and Done ignore an immediate repeat and retain the query at ' + width, async t => {
+      Object.assign(screen, {width, height});
+      const {tap, id, start, root} = await game(t);
+      await tap(section === 'Play project' ? 'option.0' : 'tab.2');
+      if (section === 'Board') await tap('cards.side.board');
+      const list = id(section === 'Hand' ? 'cards.hand' : section === 'Board' ? 'cards.played' : 'cards.picker');
+      const control = (name: string) => list.querySelector<HTMLElement>('[data-id="filters.' + name + '"]')!;
+      const capture = Reflect.get(native(root), 'onStartShouldSetResponderCapture');
+      async function pressOnce(name: string) {
+        const press = start(control(name));
+        await press.end(0, true);
+        const release = press.event(0, 0, 0).nativeEvent;
+        const repeat = (pageX: number) => capture({nativeEvent: {...release, timestamp: release.timestamp + 80, pageX}});
+        assert.equal(repeat(release.pageX), true);
+        assert.equal(repeat(release.pageX - 50), false);
+      }
+      await pressOnce('search');
+      await act(() => Reflect.get(native(control('query')), 'onChangeText')('i'));
+      await pressOnce('done');
+      assert.ok(!control('query'));
+      await pressOnce('search');
+      assert.equal(Reflect.get(native(control('query')), 'value'), 'i');
+    });
+  }
+}

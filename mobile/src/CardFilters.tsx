@@ -188,7 +188,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
         accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
-        style={s.icon} onPress={editing ? close : edit}>
+        style={s.icon} onPress={guardNextPress(editing ? close : edit)}>
         <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
       </GlassControl>
       {sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order])}
