@@ -4,7 +4,7 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
-import {slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {levelTabs, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, Keyboard, Platform, StyleSheet, View} = await import('react-native');
@@ -161,7 +161,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(position(), 234);
     await render(play('renewed'));
     selected(3);
-    assert.ok(frame(3).lift < 0);
+    levelTabs(frame);
     await resize(312, 72);
     assert.equal(position(), 234);
     assert.equal(slides.length, 4);
@@ -171,6 +171,34 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(events.size, 0);
   });
 }
+
+test('resting captions match the 440 baseline on mount and return to Turn', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 1});
+  const {id, resize, tap, frame, selected} = await mount(t);
+  await resize(408, 56);
+  const check = () => {
+    levelTabs(frame);
+    const bottoms = [2734, 2740, 2741, 2741].map((row, i) => {
+      const tab = native(id('tab.' + i)).style;
+      assert.equal(tab.minHeight, 56);
+      assert.equal(tab.justifyContent, 'center');
+      const previousLift = i === 0 ? -2 : 0;
+      const shift = ((tab.paddingTop ?? 0) - (tab.paddingBottom ?? 0)) / 2;
+      return row + Math.round(3 * (shift + frame(i).lift - previousLift));
+    });
+    assert.deepEqual(bottoms, [2748, 2748, 2749, 2749]);
+  };
+  check();
+  for (const i of [2, 0]) {
+    await tap('tab.' + i);
+    selected(i);
+    const slide = slides.at(-1)!;
+    slide.frame(0.4);
+    assert.ok(frame(1).lift < 0);
+    slide.frame(1);
+    check();
+  }
+});
 
 test('flat tabs animate independently of transparency and contrast preferences', async t => {
   const pending = Promise.withResolvers<boolean>();
@@ -191,11 +219,11 @@ test('Reduce Motion interrupts a tap and resumes from the current tab', async t 
   slides[0].frame(0.5);
   await change(motion);
   assert.ok(slides[0].stopped);
-  assert.ok(frame(3).lift < 0);
+  levelTabs(frame);
   assert.equal(position(), undefined);
   await tap('tab.1');
   selected(1);
-  assert.ok(frame(1).lift < 0);
+  levelTabs(frame);
   await change(motion, false);
   assert.equal(position(), 85);
   assert.equal(slides.length, 1);
@@ -209,11 +237,11 @@ test('pending motion preference and a late read cannot override a live reduction
   const {resize, frame, tap, position} = await mount(t);
   await resize(340);
   await tap('tab.1');
-  assert.ok(frame(1).lift < 0);
+  levelTabs(frame);
   await change(motion);
   await act(() => pending.resolve(false));
   await tap('tab.2');
-  assert.ok(frame(2).lift < 0);
+  levelTabs(frame);
   assert.equal(slides.length, 0);
   await change(motion, false);
   assert.equal(position(), 170);
@@ -240,13 +268,13 @@ for (const missing of ['Animated', 'View', 'Value', 'timing', 'interpolate', 'mo
     await resize(350);
     await tap('tab.2');
     selected(2);
-    assert.ok(frame(2).lift < 0);
+    levelTabs(frame);
     assert.equal(slides.length, 0);
   });
 }
 
 test('search hides the bar without letting a hidden tab take over', async t => {
-  const {bar, resize, tap, id, selected, position, render} = await mount(t);
+  const {bar, resize, tap, id, selected, position, render, frame} = await mount(t);
   await resize(340);
   await tap('tab.2');
   await tap('filters.search');
@@ -260,6 +288,7 @@ test('search hides the bar without letting a hidden tab take over', async t => {
   await change('keyboardWillHide');
   await resize(340);
   selected(2);
+  levelTabs(frame);
   assert.equal(position(), 170);
   await render(play('first', true));
   assert.ok(Reflect.get(native(id('tab.3')), 'accessibilityState').disabled);
@@ -272,13 +301,14 @@ test('search hides the bar without letting a hidden tab take over', async t => {
 for (const [width, limit] of [[375, 19], [440, 23]]) {
   test('game captions grow together up to the Overview width at ' + width, async t => {
     Object.assign(screen, {width, fontScale: 1});
-    const {id, tap, render, selected} = await mount(t);
+    const {id, tap, render, selected, frame} = await mount(t);
     for (const fontScale of [1, 1.35, 2.643, 3.571]) {
       screen.fontScale = fontScale;
       await render(play());
       for (const [i, name] of ['Turn', 'Mars', 'Cards', 'Overview'].entries()) {
         await tap('tab.' + i);
         selected(i);
+        levelTabs(frame);
         const tab = id('tab.' + i);
         assert.equal(tab.getAttribute('aria-label'), name);
         const caption = tab.querySelector('span')!;

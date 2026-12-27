@@ -40,9 +40,14 @@ export function tabFrame(id: (name: string) => HTMLElement, index: number) {
   assert.ok(transform);
   const lift = transform[0].translateY;
   if (typeof lift === 'number') return {lift, position: undefined};
-  const {value, inputRange: [left, center, right], outputRange: [low, high, end]} = lift;
-  assert.equal(low, end);
+  const {value, inputRange, outputRange} = lift;
   const position = value.current;
-  const distance = (position - center) / (position < center ? center - left : right - center);
-  return {position, lift: high + (low - high) * Math.min(1, Math.abs(distance))};
+  const x = Math.max(inputRange[0], Math.min(position, inputRange.at(-1)!));
+  const i = inputRange.findIndex((stop, i) => i > 0 && x <= stop);
+  const progress = (x - inputRange[i - 1]) / (inputRange[i] - inputRange[i - 1]);
+  return {position, lift: outputRange[i - 1] + progress * (outputRange[i] - outputRange[i - 1])};
+}
+
+export function levelTabs(frame: (index: number) => ReturnType<typeof tabFrame>) {
+  assert.deepEqual([0, 1, 2, 3].map(i => frame(i).lift), [0, 0, 0, 0]);
 }

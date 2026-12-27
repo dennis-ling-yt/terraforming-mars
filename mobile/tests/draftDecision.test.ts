@@ -409,19 +409,25 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
     assert.equal(native(face.parentElement!.parentElement!).style.gap, 8);
   }
 
-  // Use the reference safe inset and measured Windmills height. The harness supplies no native layout.
+  // At 3x the native text boxes add a pixel per line, including the stock rate and both roster lines.
+  const line = (element: Element) => native(element).style.lineHeight + 1 / 3;
   const strip = native(stock).style;
   const steel = stock.querySelector('[aria-label^="Steel,"]')!.firstElementChild!;
   const stockHeight = strip.paddingTop + strip.paddingBottom + strip.borderTopWidth + strip.borderBottomWidth +
-    native(steel.firstElementChild!).style.height + native(steel.lastElementChild!).style.lineHeight;
+    native(steel.firstElementChild!).style.height + line(steel.lastElementChild!);
   const ring = id('draft.ring.red');
-  const name = native(ring.parentElement!.querySelectorAll('span')[1]).style;
-  const rating = native(ring.parentElement!.querySelectorAll('span')[2]).style;
+  const [, name, rating] = ring.parentElement!.querySelectorAll('span');
   const ringTop = 62 + button.height + 2 * native(arrow.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
-    stockHeight + content.padding + native(heading).style.lineHeight + gap;
-  const offerTop = ringTop + native(ring).style.height + name.marginTop + name.lineHeight + rating.lineHeight + gap;
-  assert.equal(offerTop, 345);
-  assert.ok(Math.abs(offerTop + 464 / 3 + gap + native(drafted).style.lineHeight + native(drafted.parentElement!).style.gap - 562) < 1);
+    stockHeight + content.padding + line(heading) + gap;
+  assert.equal(Math.round(ringTop * 3), 743);
+  const form = reference.previousElementSibling!;
+  assert.ok(form.contains(id('cards.picker')));
+  const offerTop = ringTop + native(ring).style.height + native(name).style.marginTop + line(name) + line(rating) +
+    gap + (native(form).style.marginTop ?? 0);
+
+  // The picker occupies 155 pt, including the space below the 464 pixel Windmills face.
+  const draftedTop = offerTop + 155 + gap + (native(reference).style.marginTop ?? 0) + line(drafted) + native(drafted.parentElement!).style.gap;
+  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [1035, 1686]);
   const action = id('turn.submit');
   const state = () => Reflect.get(native(action), 'accessibilityState');
   assert.equal(text(action), 'Choose card');
@@ -456,6 +462,50 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
   assert.deepEqual(submit.mock.calls[0].arguments[0], {type: 'card', cards: ['Windmills']});
   await tap(get('[aria-label="Back to games"]'));
   assert.equal(back.mock.callCount(), 1);
+});
+
+test('at 375 XXXL the Drafted heading and both cards fit together at the end of Turn after a tab return', async t => {
+  await bundledArt(t);
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const table = {...offer({cards: cards.slice(2)}), draftedCards: [{name: 'Mine'}, {name: 'Acquired Company'}]};
+  const {id, tap} = await draw(t, play(table));
+  const list = id('turn.scroll');
+  const moves: number[] = [];
+  Object.assign(list, {scrollTo: ({y}: {y: number}) => moves.push(y)});
+  const viewport = 409.5;
+  await act(() => measure(list, 375, viewport));
+  await tap('select.Windmills');
+  for (const name of ['Windmills', 'Designed Microorganisms']) {
+    const lens = native(id('details.' + name)).style;
+    assert.deepEqual([lens.width, lens.height, native(id('select.' + name)).style.bottom], [44, 44, 44]);
+  }
+  const group = id('draft.reference');
+  const heading = group.querySelector('[data-role="header"]')!;
+  assert.equal(heading.textContent, 'Drafted · 2');
+  assert.ok(list.contains(group) && !list.contains(id('turn.actions')));
+  assert.equal(Reflect.get(native(list), 'scrollEnabled') ?? true, true);
+  const content = Object.assign({}, ...Reflect.get(native(list), 'contentContainerStyle'));
+  const gap = native(group.parentElement!).style.gap;
+  const before = gap + (native(group).style.marginTop ?? 0);
+  const aboveOffer = gap + (native(group.previousElementSibling!).style.marginTop ?? 0);
+
+  // Measured from the list origin through the roster, then the picker and the tallest drafted face.
+  const offerTop = 162.5 + aboveOffer;
+  const draftedTop = offerTop + 186 + before;
+  const height = 32.5 + native(heading.parentElement!).style.gap + 158;
+  const end = draftedTop + height + content.paddingBottom - viewport;
+  assert.ok(end > 0 && draftedTop > end && content.paddingBottom > 0);
+  assert.ok(offerTop + 186 < viewport);
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: end}}}));
+  await tap('tab.2');
+  await tap('tab.0');
+  assert.equal(id('turn.scroll'), list);
+  assert.deepEqual(moves, []);
+  assert.ok(Reflect.get(native(id('select.Windmills')), 'accessibilityState').checked);
+  for (const name of ['Mine', 'Acquired Company']) {
+    assert.ok(group.contains(id('details.' + name)));
+    assert.equal(native(id('details.' + name).parentElement!.parentElement!).style.width, 167.5);
+  }
 });
 
 test('draft score policies and focused tracks survive a crowded header', async t => {

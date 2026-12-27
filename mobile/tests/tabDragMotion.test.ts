@@ -3,7 +3,7 @@ import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {frames, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {frames, levelTabs, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, View} = await import('react-native');
@@ -79,18 +79,16 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await tap('tab.2');
     slides[0].frame(1);
     const cards = native(id('cards.scroll'));
-    const peak = frame(2).lift;
-    assert.ok(peak < 0);
+    levelTabs(frame);
     const touch = drag(24, id('game.tabs'));
-    assert.ok(frame(2).lift > peak && frame(2).lift < frame(3).lift && frame(3).lift < 0);
+    assert.ok(frame(2).lift < frame(3).lift && frame(3).lift < 0);
     assert.equal(frame(1).lift, 0);
     assert.equal(position(), 2 * step + 24);
     touch.move(130);
     assert.equal(position(), 3 * step);
-    assert.equal(frame(3).lift, peak);
+    levelTabs(frame);
     touch.move(-120);
-    assert.equal(frame(1).lift, peak);
-    assert.equal(frame(3).lift, 0);
+    levelTabs(frame);
     assert.equal(position(), step);
     touch.move(32);
     assert.equal(position(), 2 * step + 32);
@@ -101,11 +99,12 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await touch.end(32);
     assert.equal(slides[1].from, 2 * step + 32);
     assert.equal(slides[1].to, 2 * step);
-    const returning = frame(2).lift;
+    const returning = frame(3).lift;
+    assert.ok(returning < 0);
     slides[1].frame(0.5);
-    assert.ok(frame(2).lift < returning && frame(2).lift > peak);
+    assert.ok(frame(3).lift > returning && frame(3).lift < 0);
     slides[1].frame(1);
-    assert.equal(frame(2).lift, peak);
+    levelTabs(frame);
     const commit = drag(81);
     selected(2);
     await commit.end(81);
@@ -129,7 +128,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
 }
 
 test('a drag interrupts a tap and a return slide at their live frames, ignoring late reads', async t => {
-  const {tap, drag, position, selected} = await mount(t, 375, 320);
+  const {tap, drag, position, selected, frame} = await mount(t, 375, 320);
   await tap('tab.2');
   slides[0].frame(0.8);
   const first = drag(18);
@@ -157,6 +156,7 @@ test('a drag interrupts a tap and a return slide at their live frames, ignoring 
   frames.shift()!();
   await third.end(-90);
   selected(0);
+  levelTabs(frame);
   assert.equal(position(), 0);
 });
 
@@ -207,12 +207,12 @@ for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged', 'darker
     selected(1);
     const reduced = event === 'reduceMotionChanged';
     assert.equal(position(), reduced ? undefined : 80);
-    assert.ok(frame(1).lift < 0);
+    levelTabs(frame);
     const next = drag(90);
     assert.equal(position(), reduced ? undefined : 160);
     await next.end(90);
     selected(2);
-    assert.ok(frame(2).lift < 0);
+    levelTabs(frame);
     await change(event, false);
     assert.equal(position(), 160);
   });

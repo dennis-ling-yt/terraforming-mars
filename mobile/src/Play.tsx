@@ -164,8 +164,8 @@ function useTabMotion(index: number, step: number) {
     };
   }, [position, x, step, swipes]);
   return React.useMemo(() => tabs.map((_, i) => position?.interpolate({
-    inputRange: [(i - 1) * step, i * step, (i + 1) * step],
-    outputRange: [0, -2, 0], extrapolate: 'clamp',
+    inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
+    outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
   })), [position, step]);
 }
 
@@ -728,6 +728,9 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   }, [active, swapped, titledPayment, unconfirmed, decision]);
   const scale = phoneScale(width);
   const offer = drafting ? draftOffer(view, prompt) : undefined;
+
+  // Allow for the extra leading in the native line boxes before each pair.
+  const draftSpacing = drafting ? {marginTop: -4 / 3 * scale} : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const promptTitle = offer?.label ?? (messageText(prompt.title, view).trim() || 'Your turn');
   const recapPanel = <Recap key="recap" view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
@@ -789,7 +792,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                     {!titledPayment && !pickerHeading && question}
                     {drafting && <DraftOrder view={view} active={active} recipient={offer?.pass} />}
                     {!stackedMenu && recapPanel}
-                    <View ref={form} collapsable={false}>
+                    <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
@@ -798,7 +801,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                     </View>
                     {stackedMenu && recapPanel}
                     {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
-                      <View testID="draft.reference">
+                      <View testID="draft.reference" style={draftSpacing}>
                         <Cards cards={view.draftedCards} title="Drafted" />
                       </View>}
                   </>
@@ -1258,13 +1261,13 @@ export default function Play(props: Props) {
         const disabled = searching || (i === 3 && props.busy);
         const color = selected ? c.cyan : c.muted;
         const pending = i === 0 && newTurn;
-        const translateY = lift[i] ?? (selected ? -2 : 0);
+        const translateY = lift[i] ?? 0;
         return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab"
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
           onFocus={() => setFocused(i)} onBlur={() => setFocused(undefined)}
           onPress={() => setTab(i)}
-          style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
+          style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
           <TabContent style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={captionScale}
