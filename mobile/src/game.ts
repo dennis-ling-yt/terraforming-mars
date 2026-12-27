@@ -188,7 +188,7 @@ export type PublicPlayer = Units & {
 type GoalPoints = {message: string; messageArgs?: string[]; victoryPoint: number};
 
 export type Space = {
-  placement?: {event:string; source?:string; actor?:string};
+  placement?: {event:string; source?:string; actor?:string; tileType?:number};
   id: string;
   a9?: string;
   spaceType: string;

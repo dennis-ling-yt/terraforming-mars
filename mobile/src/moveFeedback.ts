@@ -1,9 +1,12 @@
 import type {Action, PlayerView, Units} from './game.ts';
 import {productionRates} from './inventory.ts';
+import {placementTarget, type PlacementLink} from './presentation.ts';
 import {hasSeat} from './turnDraft.ts';
 
 export type MoveFeedback = {
   resources: Partial<Record<keyof Units, {stock?: number; production?: number}>>;
+  hand?: ReadonlyArray<string>;
+  placements?: ReadonlyArray<PlacementLink>;
 };
 
 const choices = new Set(['space', 'player', 'option', 'or', 'and', 'amount',
@@ -37,14 +40,18 @@ function ownerRevision(view: PlayerView, account: string) {
 }
 
 // Nested answers belong to one engine command. Only a staged submission can advance several revisions.
-function isCommand(action: Action): boolean {
+function isCommand(action: Action, spaces: Set<string>): boolean {
   if (!choices.has(action?.type) || Array.isArray(action)) return false;
   switch (action.type) {
     case 'or':
       return typeof action.index === 'number' && Number.isSafeInteger(action.index) && action.index >= 0 &&
-        isCommand(action.response as Action);
+        isCommand(action.response as Action, spaces);
     case 'and':
-      return Array.isArray(action.responses) && action.responses.every(isCommand);
+      return Array.isArray(action.responses) && action.responses.every(response => isCommand(response, spaces));
+    case 'space':
+      if (!nonempty(action.spaceId)) return false;
+      spaces.add(action.spaceId);
+      return true;
     case 'card':
       return Array.isArray(action.cards) && action.cards.every(nonempty);
     default:
@@ -59,6 +66,54 @@ function difference(before: number, after: number, minimum = 0) {
   if (Number.isSafeInteger(delta)) return delta;
 }
 
+function newInHand(before: PlayerView, after: PlayerView) {
+  const previous = [before.cardsInHand, before.preludeCardsInHand];
+  const current = [after.cardsInHand, after.preludeCardsInHand];
+  if (!previous.every(Array.isArray) || !current.every(Array.isArray)) return [];
+
+  const seen = new Set<string>();
+  for (const card of previous.flat()) {
+    if (!nonempty(card?.name)) return [];
+    seen.add(card.name);
+  }
+  const added = new Set<string>();
+  for (const card of current.flat()) {
+    const name = card?.name;
+    if (!nonempty(name)) continue;
+    if (seen.has(name)) added.delete(name);
+    else added.add(name);
+    seen.add(name);
+  }
+  return [...added];
+}
+
+function newPlacements(before: PlayerView, after: PlayerView, start: number, end: number, answers: ReadonlySet<string>) {
+  const previous = before.game.spaces;
+  const {generation} = after.game;
+  const links: PlacementLink[] = [];
+  if (!Array.isArray(previous) || !Array.isArray(after.game.spaces)) return links;
+  const spaces = after.game.spaces.filter(Boolean);
+  for (const {id, placement, tileType, color} of spaces) {
+    if (!nonempty(id) || /[:\s]/.test(id) || !placement || placement.actor !== after.color || placement.tileType !== tileType) continue;
+    if (color !== undefined && color !== after.color) continue;
+    const {event} = placement;
+    if (!nonempty(event)) continue;
+    const revision = Number(event.split(':')[1]);
+    if (!Number.isSafeInteger(revision) || revision <= start || revision > end ||
+        event !== `${generation}:${revision}:${id}`) continue;
+
+    // The engine clears ocean ownership, so History can fall back to the submitter.
+    if (tileType === 1 && !answers.has(id)) continue;
+    const matches = previous.filter(space => space?.id === id || space?.placement?.event === event);
+    const [prior] = matches;
+    if (matches.length !== 1 || prior.id !== id || prior.tileType !== undefined || prior.placement !== undefined) continue;
+    if (prior.color !== undefined && prior.color !== after.color) continue;
+    const link = {id, event};
+    if (placementTarget(spaces, link)) links.push(link);
+  }
+  return links;
+}
+
 export function moveFeedback(before: PlayerView, after: PlayerView, account: string,
   submitted: {requestId?: string; action: Action}): MoveFeedback | undefined {
   const start = ownerRevision(before, account);
@@ -71,7 +126,8 @@ export function moveFeedback(before: PlayerView, after: PlayerView, account: str
   const commands = action?.type === 'staged' ? action.actions : [action];
   if (!Array.isArray(commands) || commands.length < 1 || commands.length > 16 || end - start !== commands.length ||
       commands[0]?.type !== before.waitingFor?.type) return;
-  for (const step of commands) if (!isCommand(step)) return;
+  const answers = new Set<string>();
+  for (const step of commands) if (!isCommand(step, answers)) return;
 
   const a = productionRates(before.thisPlayer);
   const b = productionRates(after.thisPlayer);
@@ -81,5 +137,8 @@ export function moveFeedback(before: PlayerView, after: PlayerView, account: str
     const production = difference(a[key], b[key], key === 'megacredits' ? -5 : 0);
     if (stock || production) resources[key] = {...(stock && {stock}), ...(production && {production})};
   }
-  if (Object.keys(resources).length) return {resources};
+  const hand = newInHand(before, after);
+  const placements = newPlacements(before, after, start, end, answers);
+  if (!Object.keys(resources).length && !hand.length && !placements.length) return;
+  return {resources, ...(hand.length && {hand}), ...(placements.length && {placements})};
 }
