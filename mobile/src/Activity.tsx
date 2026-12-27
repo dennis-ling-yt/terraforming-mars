@@ -134,20 +134,20 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
           </LogPart>
         )}
-        <LogPart collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
+        <View collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
           const {y, height} = event.nativeEvent.layout;
           firstBottom(y + height);
         }} style={{
-          borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10,
+          paddingBottom: 11,
           flexDirection: stacked ? 'column' : 'row', gap: layout.small,
           alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
         }}>
-          <View style={!stacked && {
+          <LogPart style={!stacked && {
             minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
           }}>
             <Text style={type.small}>{clock}</Text>
-          </View>
-          <View style={{flex: stacked ? undefined : 1, gap: 2}}>
+          </LogPart>
+          <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {line(root)}
             {results.map((result, index) => {
@@ -164,8 +164,9 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
                 </View>
               </View>;
             })}
-          </View>
-        </LogPart>
+          </LogPart>
+          <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
+        </View>
       </React.Fragment>;
     })}
   </>;

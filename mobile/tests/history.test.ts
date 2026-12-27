@@ -681,11 +681,11 @@ test('the picker hides every underlying row through the dock and sizes its panel
   await tap('tab.3');
   const row = id('history.entry');
   await tap(get('[aria-label="Generation 3"]'));
-  assert.equal(native(row).style.opacity, 0);
+  assert.equal(native(row.firstElementChild!).style.opacity, 0);
   assert.equal(native(id('history.menu')).style.backgroundColor, undefined);
   await tap(get('[aria-label="Generation 3"]'));
   assert.equal(id('history.entry'), row);
-  assert.notEqual(native(row).style.opacity, 0);
+  assert.notEqual(native(row.firstElementChild!).style.opacity, 0);
 });
 
 test('the Overview tab fits its spoken name on one line at large type', async t => {
