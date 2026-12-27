@@ -182,6 +182,46 @@ async function app(t: TestContext) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test(`a rival board retry keeps the owner's draft at ${width}, scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const saved = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, tap, id, get, open, press, pull, selected, submit} = await app(t);
+    const round = (state: PlayerView) => ({...state, draftedCards: [{name: 'Mine'}, {name: 'Acquired Company'}],
+      waitingFor: {...state.waitingFor!, cards: state.waitingFor!.cards!.slice(2)}});
+    server.next = round(view);
+    await open();
+    await tap('select.Windmills');
+    const [key, actor, turn] = saved.mock.calls[0].arguments;
+    assert.deepEqual(JSON.parse(key).slice(1), ['sol', 'one']);
+    assert.deepEqual([actor.requestId, actor.color, actor.thisPlayer.name], ['pick', 'red', 'Player 0']);
+    assert.deepEqual(turn, pick('Windmills'));
+    await tap('tab.2');
+    for (const {name} of server.next.draftedCards!) {
+      await tap(get('[data-id="cards.scroll"] [data-id="details.' + name + '"]'));
+      assert.ok(id('reader.face') && !id('card.start'));
+      await press('Close details');
+    }
+    await tap('seat.blue');
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('board.blue');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    server.hold = undefined;
+    server.next = round(refreshed);
+    await press('Updates delayed. Retry');
+    assert.match(id('seat.blue').getAttribute('aria-label')!, /Showing resources/);
+    await tap('board.compare');
+    await tap('player.red');
+    assert.ok(Reflect.get(native(id('cards.side.board')), 'accessibilityState').selected);
+    await tap('tab.0');
+    await tap('details.Fish');
+    await press('Close details');
+    selected('Windmills');
+    assert.equal(saved.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Windmills']}}]);
+  });
+
   test('a double tap reopening a game cannot submit the restored draft at ' + width + ', scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {server, tap, get, id, open, back, selected, submit} = await app(t);

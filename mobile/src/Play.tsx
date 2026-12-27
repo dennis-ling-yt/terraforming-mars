@@ -850,6 +850,7 @@ export default function Play(props: Props) {
   };
   const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
+  const cardsActive = tab === 2 && !props.covered && !replace;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
@@ -885,7 +886,7 @@ export default function Play(props: Props) {
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         view={view} busy={props.busy} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
-        select={tab === 2 && !props.covered && !replace && seated ? select : undefined} />
+        select={cardsActive && seated ? select : undefined} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
@@ -917,7 +918,7 @@ export default function Play(props: Props) {
               <>
                 {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
-                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
