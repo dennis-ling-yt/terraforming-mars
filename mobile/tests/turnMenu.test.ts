@@ -209,6 +209,23 @@ test('duplicate goal names leave their original choices available without a coun
   for (const i of [0, 1]) assert.match(text(id('option.' + i)), /Mayor · 8 M€/);
 });
 
+test('a conflicting award price stays out of Turn and the selected action bar', async t => {
+  const title = {message: 'Fund an award (${0} M€)', data: [{type: 1, value: '8'}]};
+  const landlord = fund.options![0];
+  const banker = {...landlord, title: 'Banker', goal: {...landlord.goal!, cost: 14}};
+  const {id, tap, text, render} = await draw(t, page(menu([{...fund, title, options: [null!, landlord]}])));
+  assert.equal(text(id('option.0')), 'Fund an award (8 M€)');
+  for (const options of [[null!, landlord, banker], [landlord, banker]]) {
+    await render(page(menu([{...fund, title, options}])));
+    assert.equal(id('option.0').getAttribute('aria-label'), 'Fund an award');
+    assert.equal(text(id('option.0')), 'Fund an award');
+    await tap('option.0');
+    assert.doesNotMatch(id('choice.change').getAttribute('aria-label')!, /8 M€/);
+    await tap('option.' + (options.length - 1));
+    assert.equal(text(id('turn.submit')), 'Fund Banker · 14 M€');
+  }
+});
+
 for (const [group, name] of [[claim, 'Gardener'], [fund, 'Banker']] as const) {
   test('canceling a ' + name + ' shortcut skips missing choices and retains server indexes', async t => {
     const first = group.options![0];

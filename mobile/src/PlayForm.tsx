@@ -242,6 +242,12 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
 function optionLabel(option: Prompt, view: PlayerView) {
   if (option.title === 'Skip removing plants') return 'Skip removal';
   const title = messageText(option.title, view) || option.buttonLabel;
+  if (option.type === 'or' && turnOptions(view)?.includes(option)) {
+    const price = /^Fund an award \((\d+) M€\)$/.exec(title);
+    if (price && option.options?.some(item => item?.goal?.action === 'Fund' && item.goal.cost !== Number(price[1]))) {
+      return 'Fund an award';
+    }
+  }
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
 
