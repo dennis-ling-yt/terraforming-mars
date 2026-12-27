@@ -148,6 +148,9 @@ for (const width of [375, 440]) {
     assert.ok(Reflect.get(native(id('review.columns')), 'horizontal'));
     assert.ok(!id('review.columns').contains(id('review.labels')));
     assert.match(text(id('review.green')), /Lunar Expedition/);
+    assert.ok(id('review.scores').closest('aside')?.querySelector('[data-art="backdrop"]'));
+    assert.equal(native(id('review.green').firstElementChild!).style.justifyContent, 'flex-end');
+    assert.equal(native(id('review.labels').firstElementChild!).style.alignItems, 'flex-start');
     const scroller = id('review.columns');
     assert.equal(Reflect.get(native(scroller), 'showsHorizontalScrollIndicator'), true);
     assert.match(text(id('review.labels')), /5 players/);
@@ -294,3 +297,31 @@ test('Scores and Pace block game swipes only while the review is open', async t 
   assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
   assert.ok(claimsSwipe());
 });
+
+for (const width of [375, 440]) {
+  test('large text keeps the review title and generation control compact at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 2.4});
+    const view = game(5);
+    const {tap, get, id, text, render} = await draw(t, play(view));
+    assert.match(text(), /46\u00a0VP/);
+    await tap('review.open');
+    const title = get('aside [data-role="header"] span');
+    assert.equal(Reflect.get(native(title), 'numberOfLines'), 1);
+    assert.equal(Reflect.get(native(title), 'adjustsFontSizeToFit'), true);
+    await tap('review.tab.pace');
+    const picker = id('review.generation');
+    assert.equal(picker.getAttribute('aria-label'), 'Generation 3');
+    assert.equal(text(picker), 'Gen 3');
+    await tap('review.previous');
+    assert.equal(picker.getAttribute('aria-label'), 'Generation 2');
+    assert.equal(text(picker), 'Gen 2');
+    await render(null);
+    view.game.generation = 12;
+    view.players[0].victoryPointsByGeneration = Array(12).fill(42);
+    await render(play(view));
+    await tap('review.open');
+    await tap('review.tab.pace');
+    assert.equal(id('review.generation').getAttribute('aria-label'), 'Generation 12');
+    assert.equal(text(id('review.generation')), 'Gen 12');
+  });
+}
