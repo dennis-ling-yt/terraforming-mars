@@ -812,7 +812,9 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
 
   // At maximum text on a short screen, two scroll areas leave less than one control for payment.
   const singlePage = showPayment && height / fontScale < 250;
-  const paymentOverflow = usePaymentOverflow(showPayment, singlePage ? 0 : s.content.paddingBottom, covered,
+
+  // Fractional offsets can fall just short of the measured content height at the end.
+  const paymentOverflow = usePaymentOverflow(showPayment, singlePage ? 0.5 : s.content.paddingBottom, covered,
     choice.stepBack?.path ?? project?.name);
   React.useEffect(() => {
     if (unconfirmed) announced.current = null;

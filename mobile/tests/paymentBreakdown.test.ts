@@ -983,3 +983,17 @@ test('the short payment viewport keeps the scroll cue and overlays above the tab
   await act(() => Reflect.get(native(page), 'onScroll')({nativeEvent: {contentOffset: {y: 20}}}));
   assert.ok(!id('payment.more'));
 });
+
+test('a fractional point at the end of the short payment is not more content', async t => {
+  Object.assign(screen, {width: 375, height: 812, fontScale: 3.5});
+  const {id, tap} = await draw(t, play(elevator, []));
+  await tap('select.Space Elevator');
+  const page = id('payment.page');
+  await act(() => {
+    measure(page, 375, 100);
+    Reflect.get(native(page), 'onContentSizeChange')(375, Math.fround(117 + 1 / 3));
+  });
+  assert.ok(id('payment.more'));
+  await act(() => Reflect.get(native(page), 'onScroll')({nativeEvent: {contentOffset: {y: 17 + 1 / 3}}}));
+  assert.ok(!id('payment.more'));
+});
