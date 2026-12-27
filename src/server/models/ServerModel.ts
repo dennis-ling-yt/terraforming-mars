@@ -220,6 +220,19 @@ export class Server {
     return awardModels;
   }
 
+  /**
+   * True if `player` still has to choose or pay for cards in the research phase.
+   *
+   * Opening corporations are only played once everyone has picked one, so until then a player with
+   * an unplayed pick has nothing left to do.
+   */
+  private static needsToResearch(game: IGame, player: IPlayer): boolean {
+    if (player.pickedCorporationCard !== undefined && player.playedCards.corporations().length === 0) {
+      return false;
+    }
+    return !game.hasResearched(player);
+  }
+
   public static getWaitingFor(
     player: IPlayer,
     waitingFor: PlayerInput | undefined,
@@ -270,7 +283,7 @@ export class Server {
       megacreditProduction: player.production.megacredits,
       name: player.name,
       needsToDraft: player.needsToDraft,
-      needsToResearch: !game.hasResearched(player),
+      needsToResearch: this.needsToResearch(game, player),
       noTagsCount: player.tags.numberOfCardsWithNoTags(),
       plants: player.plants,
       plantProduction: player.production.plants,
