@@ -282,6 +282,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
       const kind = action === 'claim' ? 'Claim' : 'Fund';
       if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
         item.title.trim() && item.goal?.action === kind && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
+      if (new Set(options.map(item => item.title)).size !== options.length) return;
       if (action === 'claim') return {title: 'Claim milestone', value: options.length + ' available'};
       const cost = options[0].goal?.cost;
       if (options.every(item => item.goal?.cost === cost)) return {title: 'Fund an award', value: cost + ' M€'};

@@ -200,6 +200,15 @@ test('incomplete conversion targets and malformed claim groups fall back without
   assert.ok(!id('option.1'));
 });
 
+test('duplicate goal names leave their original choices available without a count or shared quote', async t => {
+  const duplicates = (group: Prompt) => ({...group, options: [group.options![0], group.options![0]]});
+  const {id, tap, text} = await draw(t, page(menu([duplicates(claim), duplicates(fund), pass])));
+  assert.equal(value(id('option.0')), undefined);
+  assert.equal(value(id('option.1')), undefined);
+  await tap('option.0');
+  for (const i of [0, 1]) assert.match(text(id('option.' + i)), /Mayor · 8 M€/);
+});
+
 for (const [group, name] of [[claim, 'Gardener'], [fund, 'Banker']] as const) {
   test('canceling a ' + name + ' shortcut skips missing choices and retains server indexes', async t => {
     const first = group.options![0];
