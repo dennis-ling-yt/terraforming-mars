@@ -85,3 +85,23 @@ for (const width of [375, 440]) {
     assert.equal(select.mock.callCount(), 1);
   });
 }
+
+test('a late generation measurement cannot shift compact stats after entering payment', async t => {
+  screen.width = 375;
+  const header = (nested: boolean) => h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
+    stepBack: nested ? {label: 'Back to standard projects', back() {}} : undefined,
+  });
+  const {id, render} = await draw(t, header(false));
+  const prior = native(id('game.phase')).onLayout;
+  for (const [index, stat] of ['phase', 'temperature', 'oxygen', 'oceans'].entries()) {
+    Object.assign(id('game.' + stat), {getBoundingClientRect: () => ({width: [17, 62, 65, 36][index]})});
+  }
+  await render(header(true));
+  const gap = () => native(id('game.globals')).style.gap;
+  assert.equal(gap(), 15);
+  await act(() => prior({nativeEvent: {layout: {width: 42, height: 20}}}));
+  assert.equal(gap(), 15);
+  await act(() => measure(id('game.phase'), 26, 20));
+  assert.equal(gap(), 12);
+});

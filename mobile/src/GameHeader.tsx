@@ -56,6 +56,8 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
   const wide = width >= 411 && !compact;
+  const sizing = React.useMemo(() => ({tight, crowded, wide, fontScale, delayed: !!retry}), [tight, crowded, wide, fontScale, !!retry]);
+  const currentSizing = React.useRef(sizing);
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
 
@@ -90,6 +92,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
     setAvailable(prev => prev.frame === frame && prev.width === width ? prev : {frame, width});
   }, [frame]);
   React.useLayoutEffect(() => {
+    currentSizing.current = sizing;
     const sizes: Record<string, number> = {};
     for (const key of retry ? [...keys, 'retry', 'globals'] : keys) {
       const width = stats.current[key]?.getBoundingClientRect?.().width;
@@ -97,7 +100,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
       sizes[key] = width;
     }
     measure(sizes);
-  }, [tight, crowded, wide, !!retry]);
+  }, [sizing]);
   const remember = (key: string) => ({
     ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
     ...key !== 'globals' && {
@@ -109,6 +112,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
       onBlur: () => {focused.current = undefined;},
     },
     onLayout: (event: LayoutChangeEvent) => {
+      if (currentSizing.current !== sizing) return;
       const width = event.nativeEvent.layout.width;
       measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
     },
