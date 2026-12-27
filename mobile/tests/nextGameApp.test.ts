@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {SessionDrafts} from '../src/turnDraft.ts';
 import {measure, native} from './draw.ts';
 import {app, destination, here, home, next, waiting} from './nextGameApp.ts';
 
@@ -113,27 +114,44 @@ test('the waiting list keeps its measured viewport through Cards and a recount, 
   assert.equal(calls.length, 0);
 });
 
-test('a shorter check holds the measured waiting row until a real result arrives', async t => {
-  const {open, submit, run, take, reply, press, button, id} = await app(t);
-  await open();
-  const move = await submit();
-  await run(() => move.reply(waiting));
-  take('/changes');
-  await reply('/home', home);
-  const minimum = () => native(id('next.row')).style.minHeight;
-  const original = minimum();
-  await run(() => measure(id('next.row'), 343, 57));
-  await press(button('Next game'));
-  assert.equal(minimum(), 57);
-  await reply('/home', {...home, games: [here, {...next, id: 'third'}]});
-  take('/changes');
-  assert.equal(minimum(), original);
-  await run(() => measure(id('next.row'), 343, 114));
-  await press(button('Next game'));
-  assert.equal(minimum(), 114);
-  await reply('/home', {...home, games: [here]});
-  assert.ok(!id('next.row'));
-});
+for (const result of ['empty', 'blocked']) {
+  test('a shorter check holds the measured waiting row until the queue is ' + result, async t => {
+    const {open, submit, run, take, reply, press, button, id, text, calls} = await app(t);
+    await open();
+    const move = await submit();
+    await run(() => move.reply(waiting));
+    take('/changes');
+    await reply('/home', home);
+    const minimum = () => native(id('next.row')).style.minHeight;
+    const original = minimum();
+    await run(() => measure(id('next.row'), 343, 57));
+    await press(button('Next game'));
+    assert.equal(minimum(), 57);
+    await reply('/home', {...home, games: [here, {...next, id: 'third'}]});
+    take('/changes');
+    assert.equal(minimum(), original);
+    await run(() => measure(id('next.row'), 343, 114));
+    await press(button('Next game'));
+    assert.equal(minimum(), 114);
+    if (result === 'blocked') {
+      t.mock.method(SessionDrafts.prototype, 'canSwitch', () => false, {times: 1});
+      await reply('/home', home);
+      take('/changes');
+      assert.equal(text(id('next.row')), 'Go back to My games to open the next game.');
+      assert.equal(minimum(), 51);
+      assert.ok(!button('Next game'));
+      const margin = () => native(button('Recent activity').parentElement!.parentElement!).style.marginBottom;
+      const held = margin();
+      await run(() => measure(id('next.row'), 343, 57));
+      assert.equal(margin(), held - (114 - 57));
+      assert.ok(!button('Next game'));
+      assert.equal(calls.length, 0);
+      return;
+    }
+    await reply('/home', {...home, games: [here]});
+    assert.ok(!id('next.row'));
+  });
+}
 
 test('a new Turn cannot count the previous view while its replacement is loading', async t => {
   const {calls, open, submit, run, take, reply, press, button, id} = await app(t);
