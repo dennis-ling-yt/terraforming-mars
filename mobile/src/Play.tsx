@@ -670,6 +670,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   }, [drafting, display]);
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   const choosingAction = draft.index === undefined && !!turnOptions(view)?.length;
+  const stackedMenu = choosingAction && fontScale > 1.5;
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -726,6 +727,8 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   const scale = phoneScale(width);
   const offer = drafting ? draftOffer(view, prompt) : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
+  const promptTitle = messageText(prompt.title, view).trim() || 'Your turn';
+  const recapPanel = <Recap key="recap" view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
@@ -738,8 +741,11 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
           </Text>}
         </View>
         {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
-      </View> : <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
-        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>}
+      </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? s.menuHeading : s.heading}
+        accessibilityLabel={stackedMenu ? promptTitle : undefined}
+        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>
+        {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
+      </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && <Text style={s.mint}>{fee.sourceCard}</Text>}
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{messageText(fee.title, view)}</Text>}
     </>
@@ -773,14 +779,14 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22 * scale} : s.section}>
+              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22 * scale} : stackedMenu ? {gap: 4} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
                   <>
                     {!titledPayment && !pickerHeading && question}
                     {drafting && <DraftOrder view={view} active={active} recipient={offer?.pass} />}
-                    <Recap view={view} recap={recap} hidden={payable} onActivity={onActivity} />
+                    {!stackedMenu && recapPanel}
                     <View ref={form} collapsable={false}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
@@ -788,6 +794,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                           mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                       </GridPending>
                     </View>
+                    {stackedMenu && recapPanel}
                     {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
                       <View testID="draft.reference">
                         <Cards cards={view.draftedCards} title="Drafted" />
@@ -1154,6 +1161,7 @@ export default function Play(props: Props) {
       <GameHeader changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
         view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
+        actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} select={cardsActive && seated ? select : undefined} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
@@ -1287,6 +1295,7 @@ const s = StyleSheet.create({
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
+  menuHeading: {...type.small, ...display},
   strong: type.strong,
   small: type.small,
   body: type.body,

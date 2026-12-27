@@ -18,6 +18,7 @@ type Props = {
   onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
   stepBack?: StepBack;
   draftRoster?: boolean;
+  actionMenu?: boolean;
   navigationKey?: string;
   lastStep?: PressGuard;
   changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
@@ -25,7 +26,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, select, draftRoster, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export function GameHeader({title, view, player, select, draftRoster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
@@ -38,7 +39,7 @@ export function GameHeader({title, view, player, select, draftRoster, onBack, st
   }, [contact, busy, updating]);
   const stock = hasSeat(view) ? player : undefined;
   const nested = stepBack && !updating;
-  const {width, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
   const delayed = useState<Record<string, number>>({});
   const [widths, measure] = retry ? delayed : normal;
@@ -47,24 +48,27 @@ export function GameHeader({title, view, player, select, draftRoster, onBack, st
   const [retryContent, setRetryContent] = useState(0);
   const container = React.useRef<React.ComponentRef<typeof View>>(null);
   const scale = phoneScale(width);
-  const leading = draftRoster ? 4 : layout.gutter;
+  const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
+  const vp = own && Number.isFinite(own.total) ? own.total : '?';
+  const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
+  const crowded = !!own && (draftRoster || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
+
+  // A second score line would push the first action below the fold on short phones.
+  const inlineScore = crowded && actionMenu && height / fontScale < 250;
+  const leading = draftRoster || inlineScore ? 4 : layout.gutter;
   const fullWidth = Math.min(width, layout.maxWidth) - leading - layout.gutter - layout.tap - layout.gap;
   const expected = fullWidth - (nested ? gamesWidth + layout.gap : 0);
   const frame = React.useMemo(() => ({expected}), [expected]);
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
-  const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
-  const vp = own && Number.isFinite(own.total) ? own.total : '?';
-  const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
-  const crowded = !!own && (draftRoster || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded || draftRoster;
   const widePhone = width >= 411;
   const wide = widePhone && viewport >= 276 && !compact;
   const draft = draftRoster && !tight;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head * scale}];
-  const sizing = React.useMemo(() => ({tight, crowded, wide, draft, scale, fontScale, delayed: !!retry}),
-    [tight, crowded, wide, draft, scale, fontScale, !!retry]);
+  const sizing = React.useMemo(() => ({tight, crowded, wide, draft, inlineScore, scale, fontScale, delayed: !!retry}),
+    [tight, crowded, wide, draft, inlineScore, scale, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
@@ -158,7 +162,7 @@ export function GameHeader({title, view, player, select, draftRoster, onBack, st
     {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
     {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
       accessibilityLabel={'Your score, ' + (vp === '?' ? 'victory points unavailable' : vp + ' victory points')}
-      style={{alignItems: 'center'}} {...remember('ownScore')}>
+      style={[{alignItems: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
       <Text style={valueStyle}>You</Text>
       <Text style={[valueStyle, {color: c.gold}]}>{vp} VP</Text>
     </View>}

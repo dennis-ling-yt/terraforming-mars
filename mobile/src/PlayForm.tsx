@@ -540,38 +540,40 @@ export default function PlayForm(props: Props) {
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
           const missingChoice = menu && (hasMissingCards(option) ||
             (option.type === 'or' && !option.options?.some(Boolean)));
+          const end = action === 'end';
+          const endDetail = end ? 'Act again later' : undefined;
+          const endScope = end ? 'Ends this turn only.' : undefined;
           if (menu && action) {
             const pass = action === 'pass';
-            const end = action === 'end';
             const {icon, color} = turnSymbols[action];
             const detail = current && !missingChoice ?
               turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
             const title = detail?.title ?? optionLabel(option, view);
-            const value = end ? 'Ends this turn only.' : detail?.value;
+            const value = endScope ?? detail?.value;
             const select = detail?.select;
             const symbol = <GameIcon name={icon} color={missingChoice ? c.muted : color} size={pass ? 19 : 21} />;
             return (
               <Control key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
                 disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
-                style={pass ? s.turnPass : [s.tile, {backgroundColor: end ? c.bg : c.panel}]}
+                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: end ? c.bg : c.panel}]}
                 onPress={guardNextPress(() => {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
                 })}>
-                {pass ? symbol : <View style={[s.tileTop, missingChoice && Object.hasOwn(boardArt, icon) && s.dimIcon]}>
+                {pass ? !singleColumn && symbol : <View style={[s.tileTop, missingChoice && Object.hasOwn(boardArt, icon) && s.dimIcon]}>
                   {symbol}
-                  {!!value && <Text style={[s.tileValue, {color}]}>{value}</Text>}
+                  {!!value && <Text style={[s.tileValue, {color}]}>{endDetail ?? value}</Text>}
                 </View>}
-                <Text style={[s.name, pass && s.passTitle, missingChoice && s.unavailable]}>{title}</Text>
-                {pass && <Ionicons name="chevron-forward" size={16} color={color} />}
+                <Text style={[s.name, singleColumn && {lineHeight: 18}, pass && s.passTitle, missingChoice && s.unavailable]}>{title}</Text>
+                {pass && !singleColumn && <Ionicons name="chevron-forward" size={16} color={color} />}
               </Control>
             );
           }
           const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
             : ownLoss && !choices[position - 1]?.ownLoss ? 'Your resources' : undefined;
           const symbol = action && turnSymbols[action];
-          const consequence = action === 'end' ? 'Ends this turn only.' : storedChange(option, view);
+          const consequence = endScope ?? storedChange(option, view);
           return (
             <React.Fragment key={index}>
               {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
@@ -591,7 +593,7 @@ export default function PlayForm(props: Props) {
                 )}
                 <View style={[s.grow, {gap: 4}]}>
                   <Text style={[s.name, action === 'pass' && {color: c.warning}, missingChoice && s.unavailable]}>{optionLabel(option, view)}</Text>
-                  {!!consequence && <Text style={type.small}>{consequence}</Text>}
+                  {!!consequence && <Text style={type.small}>{endDetail ?? consequence}</Text>}
                   {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
                     {lossPreview(option, view)}
                   </Text>}
@@ -612,9 +614,10 @@ export default function PlayForm(props: Props) {
           }
           const next = choices[i + 1]?.action;
           const paired = !singleColumn && next && next !== 'pass';
-          lines.push(<View key={'row.' + index} style={s.tileRow}>
+          const centered = !singleColumn && !paired && action === 'end';
+          lines.push(<View key={'row.' + index} style={[s.tileRow, centered && s.loneEnd]}>
             {rows[i]}
-            {paired ? rows[i + 1] : !singleColumn && <View style={s.tile} />}
+            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={s.tile} />}
           </View>);
           if (paired) i++;
         }
@@ -823,6 +826,8 @@ const s = StyleSheet.create({
   },
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
+  loneEnd: {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap / 4},
+  stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, borderWidth: 0, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
   dimIcon: {opacity: 0.68},

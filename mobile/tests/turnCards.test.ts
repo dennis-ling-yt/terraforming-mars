@@ -226,7 +226,8 @@ test('a Director offer keeps paid discard separate from free discard through rev
   const paidStyle = native(paid).style;
   const freeHeight = native(free).style.minHeight;
   assert.ok(freeHeight >= layout.tap);
-  assert.ok(60 + 2 * (paidStyle.paddingVertical + paidStyle.borderWidth) + 10 + freeHeight <= 131);
+  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + paidStyle.borderBottomWidth;
+  assert.ok(60 + 2 * paidStyle.paddingVertical + borders + native(paid.parentElement!).style.gap + freeHeight <= 131);
   await tap(free);
   assert.equal(text(id('turn.submit')), 'Discard Prelude');
   await tap('select.' + name);
