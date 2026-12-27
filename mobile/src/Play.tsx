@@ -425,6 +425,52 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
   );
 }
 
+function distinctPlayer(players: ReadonlyArray<PublicPlayer>, player: PublicPlayer) {
+  const name = player.name?.trim().toLowerCase();
+  return !!name && !!player.color?.trim() && players.filter(other =>
+    other.color === player.color || other.name?.trim().toLowerCase() === name).length === 1;
+}
+
+function opponentName({name}: PublicPlayer) {
+  return name.toLowerCase() === 'you' ? `Player “${name}”` : name;
+}
+
+function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, optional}: Prompt) {
+  if (!title || typeof title === 'string' || min !== max || (min !== 1 && min !== 2)) return;
+  const deadline = 'You can change your selection until all players have selected a card.';
+  const expected = optional ? deadline + ' Passing to ${0}' : min === 1 ?
+    'Select a card to keep and pass the rest to ${0}' : 'Select two cards to keep and pass the rest to ${0}';
+  if (title.message !== expected) return;
+
+  // The prompt names the recipient independently of the generation's play order.
+  const target = title.data?.length === 1 ? title.data[0] : undefined;
+  const recipient = target?.type === 2 && target.value !== color && target.value !== thisPlayer.color ?
+    players?.find(player => player.color === target.value) : undefined;
+  const pass = recipient && distinctPlayer(players, recipient) ? opponentName(recipient) : undefined;
+  const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
+  const note = optional ? deadline : undefined;
+  return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + pass, note].filter(Boolean).join('. ')};
+}
+
+function DraftOrder({view}: {view: PlayerView}) {
+  const {game, players, color} = view;
+  if (!Number.isSafeInteger(game.generation) || game.generation < 2 || !hasSeat(view) ||
+      players.length < 2 || players.length > 5 || !players.every(player => distinctPlayer(players, player))) return null;
+  const index = players.findIndex(player => player.color === color);
+  const starter = index === 0 ? 'You' : opponentName(players[0]);
+  const verb = index === 0 ? 'start' : 'starts';
+  const place = 'You’re ' + ['1st', '2nd', '3rd', '4th', '5th'][index] + ' of ' + players.length;
+  return (
+    <View accessible accessibilityLabel={`Play after Research. ${starter} ${verb}. ${place}`} style={{gap: 3}}>
+      <Text style={type.label}>Play after Research</Text>
+      <View style={s.draftRow}>
+        <Text style={s.strong}><Text style={{color: c.gold}}>{starter}</Text> {verb}</Text>
+        <Text style={[s.strong, {color: c.mint}]}>{place}</Text>
+      </View>
+    </View>
+  );
+}
+
 function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision}:
   Pick<Props, 'view' | 'hand' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision'> & {
     paused: boolean;
@@ -563,11 +609,21 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
     });
     return () => cancelAnimationFrame(frame);
   }, [active, swapped, titledPayment, unconfirmed, decision]);
+  const offer = drafting ? draftOffer(view, prompt) : undefined;
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-      <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
-        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>
+      {offer ? <View style={{gap: 4}}>
+        <View style={s.draftRow}>
+          <Text ref={heading} accessible accessibilityRole="header" style={s.heading} accessibilityLabel={offer.label}>{offer.quantity}</Text>
+          {!!offer.pass && <View aria-hidden style={[s.row, {gap: 5, maxWidth: '100%'}]}>
+            <Ionicons name="arrow-forward" color={c.muted} size={16} />
+            <Text style={[s.strong, {color: c.body, flexShrink: 1}]}>Pass to <Text style={s.strong}>{offer.pass}</Text></Text>
+          </View>}
+        </View>
+        {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
+      </View> : <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
+        accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>}
     </>
   );
   const body = (
@@ -597,8 +653,8 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>
-            <GridPending value={drafting ? setPreparing : undefined}><ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={s.section}>
+            <ChosenCard value={chosenCard}>
+              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 10} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
@@ -606,14 +662,21 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
                     {!titledPayment && question}
                     <Recap initial={view.recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
-                      <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                        scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
-                        mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                      <GridPending value={drafting ? setPreparing : undefined}>
+                        <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                          scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
+                          mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                      </GridPending>
                     </View>
+                    {drafting && <DraftOrder view={view} />}
+                    {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
+                      <View testID="draft.reference">
+                        <Cards cards={view.draftedCards} title="Drafted" />
+                      </View>}
                   </>
                 )}
               </View>
-            </ChosenCard></GridPending>
+            </ChosenCard>
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
@@ -1013,6 +1076,7 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
