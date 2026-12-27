@@ -244,9 +244,10 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle)}
         onLayout={({nativeEvent: {layout}}) => onStockLayout?.(layout.y + layout.height)}
         style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
-        <Inventory key={boardKey(stock)} player={stock} rival={false} changes={changes} />
-        {table && <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={14}
-          allowFontScaling={false} accessible={false} style={{position: 'absolute', right: -15, top: '50%', marginTop: -7}} />}
+        <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
+        {table && <View testID="game.disclosure" pointerEvents="none" aria-hidden style={s.disclosure}>
+          <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
+        </View>}
       </Control>}
     </>
   );
@@ -263,5 +264,9 @@ const s = StyleSheet.create({
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
   large: {fontSize: size.body},
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
-  stock: {marginHorizontal: layout.gutter, marginVertical: 6, borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
+  disclosure: {
+    position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 14, bottom: -7,
+    backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center',
+  },
+  stock: {zIndex: 1, marginHorizontal: layout.gutter, marginVertical: 6, borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
 });

@@ -156,3 +156,66 @@ test('the spoken stock button includes a recent change only on the owner row', a
   await render(header(0));
   assert.doesNotMatch(spoken(), /change in/);
 });
+
+test('the disclosure sits on the divider away from Heat and the horizontal overflow cue', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
+  const {id, tap} = await draw(t, play(fixture(5)));
+  for (const direction of ['down', 'up']) {
+    const indicator = id('game.disclosure');
+    assert.ok(indicator.querySelector('[data-icon="chevron-' + direction + '"]'));
+    const style = native(indicator).style;
+    assert.equal(style.position, 'absolute');
+    assert.equal(style.left, '50%');
+    assert.equal(style.marginLeft, -style.width / 2);
+    assert.equal(style.bottom, -style.height / 2);
+    assert.equal(Reflect.get(native(indicator), 'pointerEvents'), 'none');
+    await tap('game.stock');
+  }
+});
+
+for (const width of [375, 440]) {
+  test('rival amounts use the heading digits and production starts under its sign at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const view = fixture(width === 375 ? 5 : 2);
+    Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, steelProduction: 12});
+    const {id, tap, text} = await draw(t, play(view));
+    const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
+    await act(() => {
+      measure(cells[0].parentElement!.parentElement!, width - 32, 35);
+      cells.forEach((cell, i) => {
+        measure(cell, i ? 49 : 58, 35);
+        measure(cell.lastElementChild!, i ? 17 : 18, 20);
+      });
+    });
+    await tap('game.stock');
+    const row = id('stock.row.blue');
+    assert.equal(row.querySelectorAll('[data-icon]').length, 0);
+    const pairs = Array.from(row.lastElementChild!.querySelectorAll<HTMLElement>(':scope > *'));
+    assert.equal(pairs.length, 6);
+    assert.equal(text(pairs[0]), '128-3');
+    assert.equal(text(pairs[1]), '2+12');
+    for (const [i, pair] of pairs.entries()) {
+      const container = native(pair).style;
+      assert.equal(container.width, i ? 49 : 58);
+      assert.equal(native(pair.firstElementChild!).style.textAlign, 'right');
+      assert.equal(native(pair.firstElementChild!).style.width + container.gap, i ? 32 : 40);
+      assert.equal(native(pair.lastElementChild!).style.textAlign, 'left');
+    }
+    assert.ok(native(id('stock.dismiss')).style.backgroundColor);
+    assert.ok(Reflect.get(native(id('stock.table').lastElementChild!), 'contentContainerStyle').paddingBottom >= 8);
+    await act(() => measure(cells[0].parentElement!.parentElement!, 220, 35));
+    assert.ok(row.lastElementChild!.firstElementChild!.children.length > 1);
+    assert.equal(id('game.stock').querySelector('[data-id="stock.megacredits"]'), cells[0]);
+  });
+}
+
+test('short lowercase names fit the five-seat Mars header at enlarged text', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.353});
+  const view = fixture(5);
+  view.players[1].name = 'terra';
+  view.players[2].name = 'atlas';
+  const {id, tap, text} = await draw(t, play(view));
+  await tap('game.scales');
+  assert.match(text(id('seat.blue')), /terra/);
+  assert.match(text(id('seat.yellow')), /atlas/);
+});
