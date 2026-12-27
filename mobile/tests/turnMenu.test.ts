@@ -421,3 +421,11 @@ test('only incomplete choice labels use the disabled color', async t => {
     assert.equal(Reflect.get(native(label).style, 'color') === c.muted, i < 3);
   }
 });
+
+test('the unavailable project artwork dims with its label', async t => {
+  const {id, render} = await draw(t, page(menu([{...projects, cards: [null!]}, pass])));
+  const art = () => native(id('option.0').querySelector('[data-art]')!.parentElement!).style;
+  assert.equal(art().opacity, 0.68);
+  await render(page(menu([projects, pass])));
+  assert.equal(art().opacity, undefined);
+});

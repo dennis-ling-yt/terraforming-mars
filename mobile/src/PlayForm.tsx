@@ -382,7 +382,7 @@ export default function PlayForm(props: Props) {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
                 })}>
-                {pass ? symbol : <View style={s.tileTop}>
+                {pass ? symbol : <View style={[s.tileTop, missingChoice && action === 'project' && s.dimIcon]}>
                   {symbol}
                   {!!value && <Text style={[s.tileValue, {color}]}>{value}</Text>}
                 </View>}
@@ -638,6 +638,7 @@ const s = StyleSheet.create({
   tileRow: {flexDirection: 'row', gap: layout.gap},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
+  dimIcon: {opacity: 0.68},
   tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
   tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},
   turnPass: {flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, borderRadius: layout.radius,
