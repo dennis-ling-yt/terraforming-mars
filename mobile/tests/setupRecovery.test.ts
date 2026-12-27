@@ -39,18 +39,26 @@ const home: Home = {name: 'sol', games: [game], automaticTitles: true, pilot: tr
   enabled: false, pushAvailable: false, reminder: 0, sleep: false};
 const form = {friends: ['lea'], computers: [], draft: true, showVP: 'yours' as const, open: 1};
 
-test('same-minute generated games have distinct labels and retain their titles only in copied invites', async t => {
+test('same-minute invitations match the copied title for the host and recipient', async t => {
   const first = {...game, names: [game.names[0], {name: 'lea', joined: 0}]};
   const games = [first, {...first, title: 'Mars B', id: 'b'}];
   let copied = '';
   Object.assign(navigator, {clipboard: {writeText: async (text: string) => {copied = text;}}});
-  const {get, text} = await draw(t, h(Lobby, {home: {...home, games}, busy: false, open() {}, create() {}, retry() {}}));
-  assert.doesNotMatch(text(), /Mars A|Mars B/);
+  const lobby = (name: string, games: Table[]) => h(Lobby, {home: {...home, name, games}, busy: false, open() {}, create() {}, retry() {}});
+  const {get, text, render} = await draw(t, lobby('sol', games));
+  for (const table of games) assert.ok(text().includes(table.title));
   const second = get('[aria-label^="Copy invite message for lea"][aria-label*="game 2 of 2"]');
   assert.ok(second);
   assert.doesNotMatch(second.getAttribute('aria-label')!, /Mars B/);
   await act(async () => second.click());
   assert.match(copied, /Mars B/);
+  await render(lobby('lea', games.map(g => ({...g, joined: false}))));
+  for (const table of games) {
+    const join = get('[aria-label^="Accept invitation for "][aria-label*="' + table.title + '"]');
+    assert.ok(join && text(join.parentElement!).includes(table.title));
+  }
+  await render(lobby('sol', games.map(g => ({...g, names: game.names}))));
+  assert.doesNotMatch(text(), /Mars A|Mars B/);
 });
 
 test('My games uses title metadata and only infers exact generated names when metadata is missing', async t => {
@@ -76,12 +84,12 @@ test('My games uses title metadata and only infers exact generated names when me
   }
 });
 
-function setup() {
+function setup(recovered?: Table) {
   const sends: object[] = [];
   const failures: string[] = [];
   const status: object[] = [];
   let hook: ReturnType<typeof useCreation>;
-  let current = home;
+  let current = recovered ? {...home, games: [recovered]} : home;
   function Screen({selected, busy}: {selected: string[]; busy: boolean}) {
     hook = useCreation({
       home: current, selected, busy, update: next => {current = next;}, done: async () => assert.fail('Unexpected success'),
@@ -93,7 +101,7 @@ function setup() {
         if (path === '/home') return current as T;
         if (path === '/create-status') {
           status.push(body!);
-          return {} as T;
+          return (recovered ? {id: recovered.id} : {}) as T;
         }
         sends.push(body!);
         if (sends.length > 1) return {state: 'cancelled'} as T;
@@ -188,3 +196,30 @@ test('pending seats show the host one shared invitation and the confirmed draft 
   await ui.render(render({...pending, host: false}));
   assert.doesNotMatch(ui.text(), /Draft on|One link/);
 });
+
+test('a refresh cannot bypass recovery of a saved create request', async t => {
+  const flow = setup();
+  const {render} = await draw(t, flow.screen());
+  await flow.submit();
+  await render(null);
+  await render(flow.screen([], true));
+  assert.deepEqual(flow.status, []);
+  await render(flow.screen());
+  await flow.submit();
+  assert.deepEqual(flow.status, [{requestId: (flow.sends[0] as {requestId: string}).requestId}]);
+  assert.equal(flow.sends.length, 1);
+});
+
+for (const waiting of [true, false]) {
+  test('recovery names the game only while an invitation is pending, waiting ' + waiting, async t => {
+    const flow = setup();
+    const {render, text} = await draw(t, flow.screen());
+    await flow.submit();
+    const {title} = flow.sends[0] as {title: string};
+    await render(null);
+    const recovered = setup({...game, title, names: [game.names[0], {...game.names[1], joined: waiting ? 0 : 1}]});
+    await render(recovered.screen());
+    assert.match(text(), /is in My games/);
+    assert.equal(text().includes(title), waiting);
+  });
+}

@@ -6,7 +6,7 @@ import {Control, styles as s, c, Button} from './UI';
 import {layout} from './design';
 import {localDate} from './localDate.ts';
 import {opponentNames} from './friends';
-import {invitation, lobbySections, pendingPlayers} from './lobby';
+import {hasPendingInvitation, invitation, lobbySections, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
@@ -134,11 +134,13 @@ export function Lobby({
               const duplicate = labels.some(other => other !== labelForGame && other.name === name && other.date === date);
               const position = duplicate ? 'game ' + (index + 1) + ' of ' + rows.length : '';
               const title = [name, date, position].filter(Boolean).join(', ');
+              const invite = generated && hasPendingInvitation(g) ? g.title : '';
               const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>
                   <Text style={s.head}>{name}</Text>
                   {generated && (date || position) ? <Text style={s.muted}>{[date, position].filter(Boolean).join(' · ')}</Text> : null}
+                  {!!invite && <Text style={s.muted}>{invite}</Text>}
                   {!!info && <Text style={s.muted}>{info}</Text>}
                   {!!roster && !generated && <Text style={s.muted}>{roster}</Text>}
                 </View>
@@ -151,7 +153,7 @@ export function Lobby({
                     {details}
                     <Button
                       soft testID={g.offline ? 'lobby.retry' : 'lobby.join'}
-                      label={action} accessibilityLabel={action + ' for ' + title + (g.offline ? '' : ' from ' + g.host)}
+                      label={action} accessibilityLabel={action + ' for ' + (invite || title) + (g.offline ? '' : ' from ' + g.host)}
                       icon={g.offline ? 'refresh' : 'arrow-forward'}
                       onPress={g.offline ? retry : openGame} disabled={busy}
                     />
@@ -162,7 +164,7 @@ export function Lobby({
                 <View key={g.id}>
                   <Control
                     testID="lobby.open" accessibilityRole="button"
-                    accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
+                    accessibilityLabel={['Open ' + title, invite, label, info, roster].filter(Boolean).join(', ')}
                     disabled={busy} onPress={openGame}
                     style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot, borderWidth: 1, borderRadius: layout.radius}]}
                   >

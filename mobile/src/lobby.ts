@@ -44,6 +44,10 @@ export function lobbySections(games: Table[], waiting = 0) {
     .filter(section => section.rows.length || (section.label === 'Waiting for players' && waiting));
 }
 
+export function hasPendingInvitation(game: Table) {
+  return !game.offline && game.names.some(player => !player.joined);
+}
+
 export function pendingPlayers(game: Table, name: string) {
   return !game.offline && game.host === name
     ? game.names.filter(n => !n.joined).map(n => '@' + n.name) : [];

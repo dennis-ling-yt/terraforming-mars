@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {endpoint, RequestFailure, type Home, type PendingGame} from './client';
 import {Control, Button, c, Field, styles as s, Tool} from './UI';
 import {localDate} from './localDate.ts';
-import {friendFields} from './lobby';
+import {friendFields, hasPendingInvitation} from './lobby';
 import {canRetryCreation, frequentFriends, savedFriends} from './friends';
 import type {Difficulty} from './computers';
 
@@ -114,10 +114,12 @@ export function useCreation({
       if (result.state === 'unavailable') throw Error('Open seats are unavailable. Check again later.');
       if (result.id || result.state === 'cancelled') {
         const latest = await readHome();
-        if (result.id && ![...latest.games, ...(latest.pending ?? [])].some(g => g.id === result.id)) {
+        const game = latest.games.find(g => g.id === result.id);
+        if (result.id && !game && !latest.pending?.some(g => g.id === result.id)) {
           throw Error('Could not verify the previous game.');
         }
-        setResolved(saved.body.title + (result.id ? ' is in My games.' : ' was cancelled.'));
+        const name = game && hasPendingInvitation(game) ? game.title : 'The game';
+        setResolved(result.id ? name + ' is in My games.' : saved.body.title + ' was cancelled.');
         await store.write();
         setAttempt(null);
       }
