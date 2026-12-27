@@ -67,7 +67,7 @@ for (const block of ['pending preview', 'unresolved move', 'stale pick']) {
       await reply('/home', lobby);
       assert.deepEqual(calls[0].body, {id: next.id});
       await reply('/view', {...pack, requestId: 'new pack'});
-      assert.match(text(), /Open the next game from My games/);
+      assert.equal(text(id('next.row')), 'Go back to My games to open the next game.');
       watch = take('/changes');
     }
     assert.ok(!button('Next game'));

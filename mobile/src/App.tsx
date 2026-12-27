@@ -938,7 +938,7 @@ function AppContent() {
     function block(target: string, tapped: boolean) {
       blocked.add(target);
       orderChanged.current = false;
-      publish(tapped ? {message: 'Open the next game from My games.', announce: true} : undefined);
+      publish(tapped ? {message: 'Go back to My games to open the next game.', announce: true} : undefined);
     }
     function retry() {
       const row: NextGameOffer = {message: 'Couldn’t check games.', announce: true, action: {label: 'Retry', press(event, began) {
