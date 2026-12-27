@@ -966,3 +966,20 @@ test('a taller phone keeps the separate payment footer even at maximum text', as
   assert.ok(!id('payment.scroll').contains(id('turn.submit')));
   assert.equal(native(id('turn.actions')).style.maxHeight, '50%');
 });
+
+test('the short payment viewport keeps the scroll cue and overlays above the tabs', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 3.1});
+  const {id, tap} = await draw(t, play(elevator, []));
+  const clearance = native(id('turn.actions')).style.marginBottom;
+  await tap('select.Space Elevator');
+  const page = id('payment.page');
+  assert.ok(clearance > 0);
+  assert.equal(native(page.parentElement!).style.marginBottom, clearance);
+  await act(() => {
+    measure(page, 375, 200);
+    Reflect.get(native(page), 'onContentSizeChange')(375, 220);
+  });
+  assert.ok(id('payment.more'));
+  await act(() => Reflect.get(native(page), 'onScroll')({nativeEvent: {contentOffset: {y: 20}}}));
+  assert.ok(!id('payment.more'));
+});

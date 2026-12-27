@@ -812,7 +812,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
 
   // At maximum text on a short screen, two scroll areas leave less than one control for payment.
   const singlePage = showPayment && height / fontScale < 250;
-  const paymentOverflow = usePaymentOverflow(showPayment, singlePage ? clearance : s.content.paddingBottom, covered,
+  const paymentOverflow = usePaymentOverflow(showPayment, singlePage ? 0 : s.content.paddingBottom, covered,
     choice.stepBack?.path ?? project?.name);
   React.useEffect(() => {
     if (unconfirmed) announced.current = null;
@@ -864,7 +864,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
       {chosen && <View style={s.pinned}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
       </View>}
-      <View style={s.grow}>
+      <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
         {review && budget && <ScrollView testID="opening.review" {...refresh('turn' + step, active && !reference)}
           contentContainerStyle={content} style={s.grow}>
           <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
@@ -928,7 +928,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           },
         })} style={StyleSheet.absoluteFill} onLayout={e => paymentOverflow.layout(e.nativeEvent.layout.height)}
           onContentSizeChange={paymentOverflow.content}
-          contentContainerStyle={singlePage ? {paddingBottom: clearance + covered} :
+          contentContainerStyle={singlePage ? {paddingBottom: covered} :
             [s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
           {singlePage ? <>
             <View testID="payment.scroll" style={[s.content, {paddingTop: layout.small, paddingBottom: layout.small}]}>{paymentDetails}</View>
