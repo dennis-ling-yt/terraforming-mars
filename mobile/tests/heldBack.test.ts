@@ -13,7 +13,7 @@ function contact(startTimeStamp: number, timestamp: number, pageX: number) {
 }
 
 test('re-entering the arrow cannot turn a held repeat into an exit', async t => {
-  const view = {game: {generation: 2, gameOptions: {}}, thisPlayer: {color: 'blue'}} as PlayerView;
+  const view = {players: [] as PlayerView['players'], game: {generation: 2, gameOptions: {}}, thisPlayer: {color: 'blue'}} as PlayerView;
   const exit = t.mock.fn();
   const header = (stepBack?: {label: string; back: () => void}) =>
     h(GameHeader, {title: 'Game', view, player: view.thisPlayer, busy: false, onBack: exit, stepBack});
@@ -50,7 +50,7 @@ test('a held repeat cannot restart a preview and an accepted press guards from r
 });
 
 test('abandoning a second touch does not consume the next accessibility click', async t => {
-  const view = {game: {generation: 2, gameOptions: {}}, thisPlayer: {color: 'blue'}} as PlayerView;
+  const view = {players: [] as PlayerView['players'], game: {generation: 2, gameOptions: {}}, thisPlayer: {color: 'blue'}} as PlayerView;
   const exit = t.mock.fn();
   const {PressGuard} = await import('../src/turnDraft.ts');
   const lastStep = new PressGuard();

@@ -64,15 +64,19 @@ export function Seats({view, player, select, crowded}: {
   // Allow for the widest Prototype digits and the separator, even for unusually long totals.
   const digits = Math.max(0, ...seats.map(({tr, vp}) => tr.length + (paired ? vp?.length ?? 0 : 0)));
   const scoreWidth = paired ? 15 + digits * 8.5 : 23 + digits * 8.5;
-  const minimum = Math.max(layout.tap + 2, 12 + 40 * fontScale, scoreWidth * fontScale + 2);
+  const largeScore = scoreWidth * size.body / size.small;
+  const wide = width >= 411 && (largeScore * fontScale + 2) * count <= available + 2;
+  const rating = {...display, fontSize: wide ? size.body : size.small};
+  const minimum = Math.max(layout.tap + 2, 12 + 40 * fontScale, (wide ? largeScore : scoreWidth) * fontScale + 2);
   const overflow = count * minimum > available + 2;
   const room = available + 2 - (overflow ? 16 : 0);
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
   const stride = Math.max(minimum, room / visible);
+  const excess = Math.max(0, stride - room);
   const index = players.findIndex(p => p.color === player?.color && p.name === player.name);
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
-    if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
+    if (overflow) row.current?.scrollTo?.({x: start * stride + excess / 2, animated: false});
   };
   const Cell = select ? Pressable : View;
   const roster = JSON.stringify(players.map(boardKey));
@@ -83,7 +87,7 @@ export function Seats({view, player, select, crowded}: {
     const focus = players.findIndex(p => boardKey(p) === focused.current);
     if (focus < 0) focused.current = undefined;
     reveal(focus >= 0 ? focus : index);
-  }, [roster, index, stride, visible, overflow, Cell]);
+  }, [roster, index, stride, excess, visible, overflow, Cell]);
   if (!count) return null;
   return (
     <View style={s.seats} onTouchStart={keepTouch}>
@@ -91,7 +95,7 @@ export function Seats({view, player, select, crowded}: {
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} style={s.grow}
-        snapToInterval={overflow ? stride : undefined} decelerationRate="fast"
+        snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {
           const selected = index === i;
@@ -119,10 +123,10 @@ export function Seats({view, player, select, crowded}: {
                 {own ? 'You' : (similar ? number + ' ' : '') + seat.name}
               </Text>
             </View>
-            {paired ? <Text style={[s.rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
+            {paired ? <Text style={[rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
               <View style={[s.row, s.scores]}>
-                <Text style={s.rating}>{tr} TR</Text>
-                {vp && <Text style={[s.rating, s.gold]}>{vp} VP</Text>}
+                <Text style={rating}>{tr} TR</Text>
+                {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
               </View>}
           </Cell>;
         })}
@@ -546,7 +550,6 @@ const s = StyleSheet.create({
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
-  rating: {...display, fontSize: size.small},
   gold: {color: c.gold},
   underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.warning},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},

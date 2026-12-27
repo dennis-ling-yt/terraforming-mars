@@ -48,3 +48,40 @@ for (const [width, root, nested] of [[375, 291, 225], [440, 356, 290]]) {
     assert.equal(text(id('game.phase')), 'Gen 3');
   });
 }
+
+for (const width of [375, 440]) {
+  test('panning an oversized seat cannot change the player or game tab at ' + width, async t => {
+    const {GameSwipes, Swipes} = await import('../src/gameSwipes.ts');
+    const swipes = new Swipes();
+    const select = t.mock.fn();
+    swipes.windowWidth = width;
+    swipes.page = {index: 2, count: 4, select};
+    swipes.reader = false;
+    Object.assign(screen, {width, fontScale: 3.571});
+    const rival = {...player, color: 'red', name: 'Luna', terraformRating: 104, victoryPointsBreakdown: {total: 107}};
+    const table = {...view, players: [player, rival], game: {...view.game, gameOptions: {showVP: 'all'}}} as unknown as PlayerView;
+    const {id} = await draw(t, h(GameSwipes, {value: swipes}, h(GameHeader, {
+      title: 'Test', player: table.thisPlayer, view: table, busy: false, select, onBack: () => assert.fail(),
+    })));
+    const row = id('cards.seats');
+    const seat = id('seat.red');
+    assert.ok(native(seat).style.width > width - 32 - native(id('game.scoreKey')).style.width - 16);
+    assert.equal(Reflect.get(native(row), 'snapToInterval'), undefined);
+    const touch = {pageX: 140, pageY: 90, identifier: 1, timestamp: 1000};
+    const start = {nativeEvent: {...touch, touches: [touch]}};
+    const fire = (name: string, event: object) => Reflect.get(swipes.handlers, name)(event);
+    fire('onTouchStartCapture', start);
+    Reflect.get(native(row.parentElement!), 'onTouchStart')(start);
+    fire('onTouchStart', start);
+    const moved = {...touch, pageX: 250, timestamp: 1100};
+    const move = {nativeEvent: {...moved, touches: [moved]}};
+    assert.equal(fire('onMoveShouldSetResponderCapture', move), false);
+    fire('onTouchMoveCapture', move);
+    const up = {nativeEvent: {...moved, touches: []}};
+    fire('onTouchEndCapture', up);
+    Reflect.get(native(seat), 'onPress')(up);
+    assert.equal(select.mock.callCount(), 0);
+    await act(() => seat.click());
+    assert.equal(select.mock.callCount(), 1);
+  });
+}

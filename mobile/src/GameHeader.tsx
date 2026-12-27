@@ -55,6 +55,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
+  const wide = width >= 411 && !compact;
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
 
@@ -96,7 +97,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
       sizes[key] = width;
     }
     measure(sizes);
-  }, [tight, crowded, !!retry]);
+  }, [tight, crowded, wide, !!retry]);
   const remember = (key: string) => ({
     ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
     ...key !== 'globals' && {
@@ -118,8 +119,8 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
         accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
         {...remember(key)}>
         {target && <BoardIcon name={key} size={tight ? 12 : 15} />}
-        <Text style={s.value}>{value}</Text>
-        {target && <Text style={[s.target, complete && {color: c.mint}]}>/{target}</Text>}
+        <Text style={[s.value, wide && s.large]}>{value}</Text>
+        {target && <Text style={[s.target, wide && {fontSize: size.small}, complete && {color: c.mint}]}>/{target}</Text>}
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
       </View>
     );
@@ -209,6 +210,7 @@ const s = StyleSheet.create({
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
+  large: {fontSize: size.body},
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
   stock: {marginHorizontal: layout.gutter, marginVertical: 6, paddingVertical: 6},
 });

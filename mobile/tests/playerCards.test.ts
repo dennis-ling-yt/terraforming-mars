@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
-import {c, display} from '../src/design.ts';
+import {c, display, size} from '../src/design.ts';
 import {seatNumber} from '../src/game.ts';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
@@ -613,6 +613,48 @@ test('generation keeps its first label when the short phone reports its width', 
   await act(() => measure(id('game.stats').parentElement!, 291, 44));
   assert.equal(text(id('game.phase')), initial);
   assert.equal(initial, 'Gen 3');
+});
+
+test('wide phones use the extra room for scores and progress without hiding any of five seats', async t => {
+  screen.width = 440;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[2].victoryPointsBreakdown.total = 107;
+  const {id} = await draw(t, play(view));
+  await act(() => measure(id('game.stats').parentElement!, 290, 44));
+  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, size.body);
+  assert.equal(native(id('game.oceans').lastElementChild!).style.fontSize, size.small);
+  assert.equal(native(id('seat.yellow').lastElementChild!).style.fontSize, size.body);
+  assert.ok(!id('cards.overflow'));
+});
+
+test('larger scores yield to the five-seat fit one text step above default', async t => {
+  screen.width = 440;
+  screen.fontScale = 1.118;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[2].victoryPointsBreakdown.total = 107;
+  const {id} = await draw(t, play(view));
+  assert.ok(!id('cards.overflow'));
+});
+
+test('an oversized seat can be freely panned and its score is centered on focus', async t => {
+  screen.fontScale = 3.571;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[2].terraformRating = 104;
+  view.players[2].victoryPointsBreakdown.total = 107;
+  const {id} = await draw(t, play(view));
+  const row = id('cards.seats');
+  const seat = id('seat.yellow');
+  const stride = native(seat).style.width + 2;
+  const room = screen.width - 32 - native(id('game.scoreKey')).style.width - 16 + 2;
+  assert.ok(stride > room);
+  assert.equal(Reflect.get(native(row), 'snapToInterval'), undefined);
+  let x = 0;
+  Object.assign(row, {scrollTo: (position: {x: number}) => {x = position.x;}});
+  props(seat).onFocus({currentTarget: seat});
+  assert.equal(x, 2 * stride + (stride - room) / 2);
 });
 
 test('entering a narrower step measures compact values before spacing the first frame', async t => {
