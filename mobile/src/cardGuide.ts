@@ -164,12 +164,17 @@ export function isProjectPicker(prompt?: Prompt) {
   return prompt?.type === 'projectCard' && prompt.title === 'Play project card';
 }
 
+export function hasMissingCards(prompt?: Prompt) {
+  return prompt?.cards?.some(card => !card);
+}
+
 export function projectOffer(view: PlayerView, name: string) {
   const options = turnOptions(view);
   if (!options) return;
   const hand = view.cardsInHand.find(c => c.name === name);
   if (!hand) return;
   const picker = options.find(isProjectPicker);
+  if (hasMissingCards(picker)) return;
   return {hand, picker, choice: picker?.cards?.find(c => c.name === name)};
 }
 
@@ -203,9 +208,9 @@ export function orderCards<T extends {card: Card; ready: boolean; cost?: number}
 function cardOption(view: PlayerView, section: CardSection, name: string) {
   return turnOptions(view)?.findIndex(option =>
     (section === 'hand' ? isProjectPicker(option)
-      : option.type === 'card' && option.selectBlueCardAction) &&
+      : option?.type === 'card' && option.selectBlueCardAction) &&
     (option.max ?? 1) === 1 && (option.min ?? 1) <= 1 &&
-    option.cards?.some(card => card.name === name && !card.isDisabled)) ?? -1;
+    !hasMissingCards(option) && option.cards?.some(card => card.name === name && !card.isDisabled)) ?? -1;
 }
 
 // Use the original option index, regardless of the order displayed in either tab.

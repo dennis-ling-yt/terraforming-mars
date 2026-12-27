@@ -7,7 +7,7 @@ import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
-import {isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
+import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {focusOn} from './FilterSheet';
@@ -359,7 +359,7 @@ export default function PlayForm(props: Props) {
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
-          const missingChoice = menu && (option.cards?.some(card => !card) ||
+          const missingChoice = menu && (hasMissingCards(option) ||
             (option.type === 'or' && !option.options?.some(Boolean)));
           if (menu && action) {
             const pass = action === 'pass';
