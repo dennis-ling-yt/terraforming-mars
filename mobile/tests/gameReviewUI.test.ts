@@ -334,3 +334,15 @@ test('a touch starting on the review sheet stays off the game tabs', async t => 
   await tap('review.tab.pace');
   assertProtectedRow(get('aside').firstElementChild!);
 });
+
+test('large review text keeps the fitted heading and stacked scores vertically centered', async t => {
+  Object.assign(screen, {width: 375, fontScale: 2.4});
+  const {tap, get} = await draw(t, play(game(5)));
+  await tap('review.open');
+  const title = native(get('aside [data-role="header"] span'));
+  const row = native(get('[aria-label="Sol, Cards, -1 VP"]'));
+  assert.equal(row.style.alignContent, 'center');
+  assert.equal(row.style.alignItems, 'center');
+  assert.ok(row.style.paddingVertical > 0 && row.style.minHeight === 44);
+  assert.equal(title.style.lineHeight, undefined);
+});

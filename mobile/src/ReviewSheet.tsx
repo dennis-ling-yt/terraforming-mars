@@ -112,6 +112,7 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
   const [selected, set] = useState<number>();
   const title = useRef<React.ComponentRef<typeof View>>(null);
   const {top, bottom} = useSafeAreaInsets();
+  const {fontScale} = useWindowDimensions();
   if (!data) return null;
   const current = Math.min(selected ?? data.n, data.n);
   function jump(n: number) {
@@ -124,7 +125,7 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
       <Backdrop />
       <View style={[s.row, {justifyContent: 'space-between'}]}>
         <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={type.title}>Game review</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={fontScale >= 1.5 ? s.fittedTitle : type.title}>Game review</Text>
         </View>
         <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
       </View>
@@ -150,6 +151,7 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
 const s = StyleSheet.create({
   sheet: {flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.gutter, gap: 12, width: '100%',
     maxWidth: layout.maxWidth, alignSelf: 'center'},
+  fittedTitle: {...display, fontSize: size.title},
   tabs: {flexDirection: 'row', padding: 3, backgroundColor: c.panel, borderRadius: 28},
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
@@ -160,5 +162,6 @@ const s = StyleSheet.create({
   number: {...display, fontSize: size.amount, fontVariant: ['tabular-nums']},
   cell: {alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderColor: c.line},
   total: {backgroundColor: c.revisionSurface},
-  stacked: {flexDirection: 'row', flexWrap: 'wrap', paddingRight: 10, justifyContent: 'space-between'},
+  stacked: {flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'space-between',
+    minHeight: layout.tap, paddingVertical: layout.gap, paddingRight: 10},
 });
