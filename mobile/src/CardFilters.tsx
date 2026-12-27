@@ -7,6 +7,7 @@ import {Covered} from './navigation';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
+import {rowPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
@@ -34,6 +35,42 @@ type Props = {
 
 type Panel = 'tags' | 'sort' | 'actions' | 'search';
 const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
+
+function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'filters' | 'change'> & {counts: Map<string, number>}) {
+  const [available, setAvailable] = useState(0);
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const gap = s.tags.gap;
+  const sizes = choices.map(tag => widths[tag] ?? layout.tap);
+  const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
+  const viewport = available - (overflow ? size.head : 0);
+  const pages = rowPages(choices, widths, overflow ? viewport : 0, gap);
+  const {scroll, focus, blur} = useRowStops(viewport, pages);
+  return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
+    onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+    <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
+      keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
+      {choices.map(tag => {
+        const n = counts.get(tag) ?? 0;
+        return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button" style={[s.icon, pages?.styles[tag]]}
+          accessibilityLabel={label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
+          accessibilityState={{selected: filters.tags.includes(tag)}}
+          onLayout={event => {
+            const width = event.nativeEvent.layout.width;
+            setWidths(prev => prev[tag] === width ? prev : {...prev, [tag]: width});
+          }}
+          onFocus={event => focus(tag, typeof event.currentTarget === 'number' ? undefined : event.currentTarget)}
+          onBlur={blur}
+          onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
+          <BoardIcon name={'tag-' + tag} size={19} />
+          <Text style={type.strong}>{n}</Text>
+        </Control>;
+      })}
+    </ScrollView>
+    {overflow && <View aria-hidden pointerEvents="none" style={{width: size.head}}>
+      <Ionicons name="swap-horizontal" size={size.head} allowFontScaling={false} color={c.muted} />
+    </View>}
+  </View>;
+}
 
 export function CardFilters({mode, filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
   const board = mode === 'played';
@@ -198,19 +235,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
-        {board ? totals : <ScrollView horizontal testID="filters.tagRow" style={{flex: 1}} contentContainerStyle={s.tags}
-          keyboardShouldPersistTaps="handled" onTouchStart={keepTouch}>
-          {choices.map(tag => {
-            const n = counts.get(tag) ?? 0;
-            return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button" style={s.icon}
-              accessibilityLabel={label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
-              accessibilityState={{selected: filters.tags.includes(tag)}}
-              onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
-              <BoardIcon name={'tag-' + tag} size={19} />
-              <Text style={type.strong}>{n}</Text>
-            </Control>;
-          })}
-        </ScrollView>}
+        {board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />}
         {tools}
       </View>
       {editing && <View style={[s.row, s.search]} onTouchStart={keepTouch}>

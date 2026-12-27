@@ -4,8 +4,10 @@ import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {assertProtectedRow} from './protectedRow.ts';
 import {layout, size} from '../src/design.ts';
+import {defaults, filterCards} from '../src/filterCards.ts';
 import type {PlayerView} from '../src/game.ts';
 
+const {CardFilters} = await import('../src/CardFilters.tsx');
 const {GameHeader} = await import('../src/GameHeader.tsx');
 
 const player = {name: 'Sol', color: 'red', terraformRating: 26, victoryPointsBreakdown: {total: 26}};
@@ -143,5 +145,63 @@ for (const retryWidth of [110, 142]) {
     assert.equal(positions.at(-1), start);
     await act(() => Reflect.get(native(retry), 'onFocus')({currentTarget: retry}));
     assert.equal(positions.at(-1), 0);
+  });
+}
+
+for (const mode of ['hand', 'picker'] as const) {
+  test(mode + ' reveals whole tags and counts at both limits, after swipes, refresh and focus', async t => {
+    screen.fontScale = mode === 'hand' ? 1.35 : 1;
+    const choices = ['space', 'event', 'building', 'science', 'microbe'];
+    const change = t.mock.fn();
+    const filters = (count: number) => {
+      const result = filterCards([], defaults, false);
+      for (const tag of choices) result.counts.set(tag, tag === 'microbe' ? count : 1);
+      return h(CardFilters, {mode, filters: defaults, change, result, choices, total: count, actions: false, eligible: false});
+    };
+    const {id, render, tap} = await draw(t, filters(1));
+    const row = id('filters.tagRow');
+    const cells = choices.map(tag => id('filters.tag.' + tag));
+    const positions = scrolls(row);
+    const widths = choices.map(() => 44);
+    assertProtectedRow(row);
+    assert.equal(Reflect.get(native(row), 'keyboardShouldPersistTaps'), 'handled');
+    await act(() => {
+      measure(row.parentElement!, 206, 44);
+      cells.forEach((cell, i) => measure(cell, widths[i], 44));
+    });
+    assert.ok(row.nextElementSibling?.querySelector('[data-icon="swap-horizontal"]'));
+    assert.equal(native(row.nextElementSibling!).style.width, 16);
+    for (const cell of cells) {
+      assert.ok(native(cell).style.minWidth >= layout.tap && native(cell).style.minHeight >= layout.tap);
+    }
+    const {stops, visible} = checkStops(row, cells, widths, 190, 4);
+    assert.deepEqual(visible, [[true, true, true, true, false], [false, true, true, true, true]]);
+    await act(() => Reflect.get(native(row), 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x: stops.at(-1)}}}));
+    await render(filters(1));
+    assert.deepEqual(positions, []);
+    await act(() => Reflect.get(native(cells[0]), 'onFocus')({currentTarget: cells[0]}));
+    assert.equal(positions.at(-1), 0);
+    await act(() => Reflect.get(native(cells[4]), 'onFocus')({currentTarget: cells[4]}));
+    assert.equal(positions.at(-1), stops.at(-1));
+    await render(filters(12));
+    widths[4] = 52;
+    await act(() => measure(cells[4], 52, 44));
+    assert.equal(cells[4].getAttribute('aria-label'), 'Microbe, 12 cards');
+    const refreshed = checkStops(row, cells, widths, 190, 4);
+    assert.equal(positions.at(-1), refreshed.stops.at(-1));
+    assert.equal(change.mock.callCount(), 0);
+    await tap(cells[4]);
+    assert.deepEqual(change.mock.calls[0].arguments[0].tags, ['microbe']);
+    await act(() => measure(row.parentElement!, 128, 44));
+    const narrow = checkStops(row, cells, widths, 112, 4);
+    assert.equal(narrow.stops.length, 3);
+    assert.equal(positions.at(-1), narrow.stops.at(-1));
+    for (const [i, cell] of cells.entries()) {
+      await act(() => Reflect.get(native(cell), 'onFocus')({currentTarget: cell}));
+      assert.ok(narrow.visible[narrow.stops.indexOf(positions.at(-1)!)]?.[i]);
+    }
+    await act(() => measure(row.parentElement!, 271, 44));
+    assert.ok(!row.nextElementSibling && !Reflect.get(native(row), 'snapToOffsets'));
+    assert.ok(id('filters.search') && id('filters.sort'));
   });
 }
