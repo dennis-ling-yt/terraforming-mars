@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, usePlacement, useTallSummary} from './PlayForm';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -34,7 +34,7 @@ import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
 import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
-import PlayMap, {describe, placementCaption, MapMode} from './PlayMap';
+import PlayMap, {describe, placementCaption, PlacementResult, MapMode} from './PlayMap';
 
 export type Browsing = {
   tab?: number;
@@ -496,8 +496,8 @@ function DraftOrder({view}: {view: PlayerView}) {
   );
 }
 
-function Turn({resultLine, clearance, view, hand, refresh, active, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
-  Pick<Props, 'view' | 'hand' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
+function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
+  Pick<Props, 'view' | 'hand' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
     resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
@@ -569,9 +569,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
     setMapList(list);
     if (mapPinned) toForm();
   };
-  const space = choosingSpace && choice.prompt.spaces?.includes(choice.draft.value ?? '')
-    ? view.game.spaces.find((s) => s.id === choice.draft.value)
-    : undefined;
+  const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !paused && !busy);
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
   const count = prompt.options?.length ?? 0;
@@ -704,7 +702,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
-                          mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                          placement={placement} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                       </GridPending>
                     </View>
                     {drafting && <DraftOrder view={view} />}
@@ -758,7 +756,6 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
         {!!warning && <Text style={s.active}>{warning}</Text>}
         {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
         {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
-        {space && <Text style={[s.small, s.mint]} accessibilityLiveRegion="polite">{describe(space, view)}</Text>}
         {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
           {budget.balance !== undefined && (
             <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">
@@ -780,6 +777,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
         {review && (
           <Revision testID="opening.back" label={editOpening.label} onPress={editOpening.back} disabled={busy} />
         )}
+        {placement.selection && <PlacementResult view={view} selection={placement.selection} />}
       </MoveActions>
       {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen && !mapPinned)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}

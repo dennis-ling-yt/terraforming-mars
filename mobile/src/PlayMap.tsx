@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type Space} from './game';
@@ -15,9 +15,10 @@ import {Button} from './UI';
 import {MoveLabel} from './MoveLabel';
 import type {TimedFeedback} from './moveFeedback';
 import {GlassControl} from './Glass';
-import {type} from './design';
+import {signed} from './turnGuide';
+import type {placementSelection} from './placementPreview';
 import {placementTarget, tileNames} from './presentation';
-import {boardIcons, c, layout, playerColors, resources, size as textSize, type GameGlyph} from './design';
+import {boardIcons, c, layout, playerColors, resources, size as textSize, type, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
 }
@@ -96,15 +97,98 @@ export function describe(space: Space, view: PlayerView) {
   return [location(space), name, owner, bonus].filter(Boolean).join(' · ');
 }
 
+export function PlacementResult({view, selection}: {
+  view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
+}) {
+  const {space, preview} = selection;
+  const {fontScale} = useWindowDimensions();
+  const size = Math.round(16 * fontScale);
+  const name = (color: string) => view.players.find(player => player.color === color)?.name ?? color;
+  function sites(ids: string[]) {
+    return ids.map(id => view.game.spaces.find(item => item.id === id)).filter(item => !!item);
+  }
+  function neighbor(item: Space) {
+    const owner = item.color === view.color ? 'your ' : item.color ? name(item.color) + '’s ' : '';
+    const tile = item.tileType === 2 || item.tileType === 0 ? terrain(item).toLowerCase() : terrain(item);
+    return owner + tile + ' ' + location(item);
+  }
+  const oceans = (count: number) => count === 1 ? 'ocean ' : 'oceans ';
+  const where = preview ? location(space) + ' · ' + terrain(space) : describe(space, view);
+  const income = preview?.income;
+  const gains = income?.printed.map(({amount, unit}) => ({
+    icon: unit,
+    text: unit === 'cards' ? 'Draw ' + amount : '+' + amount,
+    speech: unit === 'cards' ? 'Draw ' + amount + (amount === 1 ? ' card' : ' cards') :
+      '+' + amount + ' ' + (unit === 'plants' && amount === 1 ? 'plant' : unit),
+  })) ?? [];
+  const oceanSites = income && sites(income.oceans).map(location).join(', ');
+  const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
+  const now = income && (gains.length || cash) ?
+    (income.color === view.color ? 'Now' : 'Now for ' + name(income.color)) : '';
+  const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
+  const scores = preview?.scores.map(({color, category, sources}, i) => {
+    const first = preview.scores[i - 1]?.color !== color;
+    const owner = color !== view.color ? name(color) + ' ' : showOwner && first ? 'You ' : '';
+    const points = owner + signed(sources.length) + ' VP ' + category;
+    if (category === 'greenery') return points;
+    const neighbors = sites(sources);
+    if (category === 'Capital' && preview.tileType === 3) {
+      return points + ' from ' + oceans(neighbors.length) + neighbors.map(location).join(', ');
+    }
+    if ((category === 'city' && preview.tileType !== 0) || (category === 'Commercial District' && preview.tileType === 4)) {
+      return points + ' from ' + neighbors.map(neighbor).join(', ');
+    }
+    return points + ' ' + neighbors.map(item => location(item) +
+      (category === 'city' && item.tileType === 3 ? ' (Capital)' : '')).join(', ');
+  }).join(' · ');
+  const placed = ['Your greenery', 'This ocean', 'Your city', 'Your Capital'];
+  const relations = preview ? sites(preview.affected).map(item => ({
+    item, text: placed[preview.tileType] + ' borders ' + neighbor(item),
+  })) : [];
+  const label = [where, now && now + ', before costs', ...gains.map(gain => gain.speech),
+    cash && income && cash + oceans(income.oceans.length) + oceanSites,
+    scores && 'At scoring ' + scores, ...relations.map(row => row.text)].filter(Boolean).join('. ');
+  React.useEffect(() => {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility?.(label);
+  }, [label]);
+  if (!preview) {
+    return <Text style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
+  }
+  return (
+    <View testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite" style={{gap: 3}}>
+      <View style={[s.wrap, {justifyContent: 'space-between'}]}>
+        <Text style={[s.result, {color: c.minimum}]}>{where}</Text>
+        {!!now && <View style={s.wrap}>
+          <Text style={[s.result, {color: c.mint}]}>{now}</Text>
+          {gains.map(gain => <View key={gain.icon} style={s.gain}>
+            <GameIcon name={gain.icon} size={size} color={c.white} />
+            <Text style={s.result}>{gain.text}</Text>
+          </View>)}
+          {!!cash && <View style={s.gain}>
+            <GameIcon name={boardIcons.ocean} size={size} color={c.white} />
+            <Text style={s.result}>{cash}{oceanSites}</Text>
+          </View>}
+        </View>}
+      </View>
+      {!!scores && <Text style={s.result}><Text style={{color: c.gold}}>At scoring  </Text>{scores}</Text>}
+      {relations.map(({item, text}) => <View key={item.id} style={s.gain}>
+        {item.tileType !== undefined && tileIcon(item.tileType, size)}
+        <Text style={[s.result, {color: c.revision}]}>{text}</Text>
+      </View>)}
+    </View>
+  );
+}
+
+function tileIcon(tile: number, size: number) {
+  const special = specialTiles[tile];
+  if (special) return <Image source={special} accessible={false} style={{width: size, height: size}} />;
+  const icon = ['greenery', 'oceans', 'city'][tile];
+  return icon ? <BoardIcon name={icon} size={size} /> : <Ionicons name="star" size={17} color="white" />;
+}
+
 function marker(space: Space, size: number) {
   if (space.tileType !== undefined) {
-    const special = specialTiles[space.tileType];
-    if (special) {
-      const width = Math.round(size * 0.47);
-      return <Image source={special} accessible={false} style={{width, height: width}} />;
-    }
-    const icon = ['greenery','oceans','city'][space.tileType];
-    return icon ? <BoardIcon name={icon} size={Math.round(size * 0.91)} /> : <Ionicons name="star" size={17} color="white" />;
+    return tileIcon(space.tileType, Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91)));
   }
   const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
   if (!terrain && !space.bonus.length) return null;
@@ -218,6 +302,7 @@ type Props = {
   view: PlayerView;
   allowed?: readonly string[];
   selected?: string;
+  contributors?: string[];
   pinned?: boolean;
   mode?: MapModeProps;
   onPick?: (id: string) => void;
@@ -242,7 +327,7 @@ export function MapMode({list, onChange}: MapModeProps) {
   );
 }
 
-export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, onPick, pinned, mode}: Props) {
   const swipes = React.useContext(GameSwipes);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
@@ -260,8 +345,10 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     ? feedback.placements?.map(link => spaces.find(space => space.id === link.id && space.placement?.event === link.event))
       .filter((space): space is Space => space?.tileType !== undefined) : undefined;
   const caption = placed?.map(placementCaption).join(' · ');
-  const enabled = (space: Space) => allowed?.includes(space.id) ?? !onPick;
+  const order = new Map(allowed?.map((id, i) => [id, i]));
+  const enabled = (space: Space) => allowed ? order.has(space.id) : !onPick;
   const legal = allowed || onPick ? spaces.filter(enabled) : spaces;
+  if (allowed && list) legal.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const focus = legal.find(space => space.id === (onPick ? selected : inspecting?.id));
   function placement(space: Space) {
     const record = space.placement;
@@ -309,6 +396,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const fresh = placed?.includes(space);
+    const contributes = onPick && !active && contributors?.includes(space.id);
     const seat = seatNumber(space.color);
     const disabled = !enabled(space);
     const press = guardNextPress(() => inspect(space));
@@ -320,17 +408,18 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
-        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view) + (fresh ? ', Just placed' : '')}
+        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
         accessibilityState={{selected: active, disabled}}
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
           s.hex,
-          {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled ? 0.35 : 1},
+          {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled && !contributes ? 0.35 : 1},
         ]}
       >
         {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
-        <Hex size={active ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
-        {marker(space, active ? size-7 : size)}
+        {contributes && <Hex size={size+2} color={space.tileType === 1 ? c.mint : c.revision} />}
+        <Hex size={active || contributes ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
+        {marker(space, active || contributes ? size-7 : size)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
           {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
@@ -427,6 +516,9 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
 
 const s = StyleSheet.create({
   block: {gap: 8},
+  wrap: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, maxWidth: '100%'},
+  gain: {flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%'},
+  result: {fontSize: textSize.metric, lineHeight: 20, fontWeight: '600', color: c.white, flexShrink: 1},
   planet: {position:'absolute', overflow:'hidden', alignItems:'center', justifyContent:'center',opacity:0.82},
   orbit: {position:'absolute', bottom:-5, alignItems:'center',gap:7},
   line: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},

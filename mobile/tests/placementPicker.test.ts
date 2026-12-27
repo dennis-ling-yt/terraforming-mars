@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import {test, type TestContext} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import type {PlacementOffer, PlayerView, Prompt, Space} from '../src/game.ts';
+
+const {AccessibilityInfo} = await import('react-native');
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+
+function game() {
+  const player = {name: 'Sol', color: 'red', tableau: [], tags: {}, isActive: true,
+    victoryPointsBreakdown: {total: 20, terraformRating: 20}};
+  const spaces: Space[] = [
+    {id: '18', a9: 'C5', spaceType: 'land', bonus: [], tileType: 2, color: 'red'},
+    {id: '25', a9: 'D5', spaceType: 'land', bonus: [2, 2]},
+    {id: '26', a9: 'D6', spaceType: 'land', bonus: [2]},
+    {id: '34', a9: 'E6', spaceType: 'ocean', bonus: [2, 2], tileType: 1},
+    {id: '35', a9: 'E7', spaceType: 'land', bonus: [], tileType: 2, color: 'green'},
+    {id: '36', a9: 'E8', spaceType: 'ocean', bonus: []},
+  ];
+  const prompt: Prompt = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['25', '26']};
+  const offer: PlacementOffer = {
+    path: [], spaces: ['25', '26'], color: 'red', tileType: 0, bonuses: true, rate: 2,
+    targets: {
+      '26': {bonus: [2], oceans: ['34'], own: {greenery: ['26'], city: ['18']}, affected: ['35']},
+      '25': {bonus: [2, 2], oceans: ['34'], own: {greenery: ['25'], city: ['18']}},
+    },
+  };
+  const view = {
+    thisPlayer: player, color: 'red', players: [player, {...player, name: 'Luna', color: 'green', isActive: false}],
+    requestId: 'one', waitingFor: prompt, placements: [offer],
+    cardsInHand: [], draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [],
+    game: {phase: 'action', generation: 2, gameOptions: {boardName: 'Tharsis', showVP: 'yours'}, passedPlayers: [],
+      temperature: -30, oxygenLevel: 0, oceans: 1, spaces, milestones: [], awards: []},
+  } as unknown as PlayerView;
+  return {view, prompt, offer, spaces, target: offer.targets['26']};
+}
+
+async function mount(t: TestContext, view: PlayerView) {
+  const speak = t.mock.fn((label: string) => label);
+  Object.assign(AccessibilityInfo, {announceForAccessibility: speak});
+  t.after(() => {Reflect.deleteProperty(AccessibilityInfo, 'announceForAccessibility');});
+  const save = t.mock.fn();
+  const page = (next: PlayerView) => h(PlaySession, {
+    service: 'local', account: 'Sol', table: 'one', title: 'Test', view: next, busy: false, save,
+    onPreview: () => assert.fail('preview'), onPreviewFailure: () => assert.fail(),
+    onSubmit: () => assert.fail('submit'), onBack: () => assert.fail('back'), onRematch() {},
+    onRefresh: () => assert.fail('refresh'),
+  });
+  const ui = await draw(t, page(view));
+  const layout = () => act(() => measure(ui.id('map.board'), screen.width - 32, 400));
+  const result = () => ui.id('placement.result');
+  const label = () => result()?.getAttribute('aria-label') ?? '';
+  return {...ui, layout, result, label, speak, save, refresh: (next: PlayerView) => ui.render(page(next))};
+}
+
+const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('D6 shares one private result and only saves the draft at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {view} = game();
+    const {main, id, text, tap, layout, result, label, speak, save} = await mount(t, view);
+    await layout();
+    assert.ok(!result());
+    assert.ok(state(id('turn.submit')).disabled);
+    assert.doesNotMatch(text(), /Now|At scoring|Ready/);
+    assert.equal(speak.mock.callCount(), 0);
+    await tap('map.26');
+    assert.ok(result() && id('turn.actions').contains(result()));
+    assert.equal(result().nextElementSibling, id('turn.submit'));
+    assert.ok(!state(id('turn.submit')).disabled);
+    assert.equal(Reflect.get(native(result()), 'accessible'), true);
+    const d6 = label();
+    assert.match(d6, /D6 · Land.*Now.*1 plant.*2 M€ from ocean E6.*At scoring.*1 VP greenery.*1 VP city C5/);
+    assert.match(d6, /Your greenery borders Luna’s city E7$/);
+    assert.equal(d6.match(/VP/g)?.length, 2);
+    assert.equal(text(result()).match(/VP/g)?.length, 2);
+    assert.match(text(result()), /D6 · Land.*Now.*\+1.*\+2 M€ from E6.*At scoring.*\+1 VP greenery · \+1 VP city C5.*Luna’s city E7/);
+    assert.deepEqual(Array.from(result().querySelectorAll('i'), icon => icon.dataset.art), ['plants', 'oceans', 'city']);
+    assert.ok(state(id('map.26')).selected && id('map.26').querySelector('[data-icon="checkmark"]'));
+    for (const key of ['18', '34', '35']) {
+      const cell = id('map.' + key);
+      assert.ok(state(cell).disabled && !state(cell).selected);
+      assert.ok(!cell.querySelector('[data-icon="checkmark"]'));
+      assert.equal(native(cell).style.opacity, 1);
+      assert.equal(Reflect.get(native(cell.firstElementChild!), 'pointerEvents'), 'none');
+      assert.match(cell.getAttribute('aria-label')!, /Contributes/);
+      assert.ok(cell.querySelector('i'));
+      await tap(cell);
+    }
+    assert.equal(text(id('map.18').lastElementChild as HTMLElement), '1');
+    assert.equal(text(id('map.35').lastElementChild as HTMLElement), '2');
+    assert.equal(native(id('map.36')).style.opacity, 0.35);
+    assert.equal(main.querySelectorAll('[aria-label*="Contributes"]').length, 3);
+    assert.equal(save.mock.callCount(), 1);
+    assert.deepEqual(save.mock.calls[0].arguments, [{step: 0, draft: {value: '26'}}]);
+    await tap('map.list');
+    const radios = () => Array.from(main.querySelectorAll('[data-role="radio"]'));
+    assert.deepEqual(radios().map(node => node.getAttribute('aria-label')), ['D5 · Land · 2 plants', 'D6 · Land · Plant']);
+    assert.deepEqual(radios().map(node => state(node).checked), [false, true]);
+    assert.equal(label(), d6);
+    assert.equal(speak.mock.callCount(), 1);
+    assert.equal(speak.mock.calls[0].arguments[0], d6);
+    await tap('list.25');
+    assert.deepEqual(radios().map(node => state(node).checked), [true, false]);
+    assert.match(label(), /D5 · Land.*2 plants/);
+    assert.doesNotMatch(label(), /D6|Luna|E7/);
+    await tap('map.show');
+    assert.equal(native(id('map.35')).style.opacity, 0.35);
+    assert.ok(state(id('map.25')).selected);
+    assert.equal(speak.mock.callCount(), 2);
+    assert.equal(save.mock.callCount(), 2);
+    assert.deepEqual(save.mock.calls[1].arguments, [{step: 0, draft: {value: '25'}}]);
+  });
+}
+
+test('a nested pick uses the exact branch and names public city owners in both modes', async t => {
+  const {view, prompt, offer, target} = game();
+  view.game.gameOptions.showVP = 'all';
+  target.rivals = {green: {city: ['35']}};
+  offer.path = [1, 0];
+  view.placements = [{...offer, path: [0], rate: 3}, offer];
+  view.waitingFor = {...prompt, type: 'or', options: [structuredClone(prompt), {...prompt, type: 'and', options: [prompt]}]};
+  const {id, tap, layout, label, main, speak} = await mount(t, view);
+  await tap('option.1');
+  await layout();
+  await tap('map.26');
+  const d6 = label();
+  assert.match(d6, /2 M€.*\+1 VP city C5.*Luna \+1 VP city E7/);
+  assert.match(d6, /At scoring You \+1 VP greenery/);
+  assert.doesNotMatch(d6, /borders/);
+  assert.match(id('map.35').getAttribute('aria-label')!, /Contributes/);
+  await tap('map.list');
+  assert.equal(label(), d6);
+  assert.equal(main.querySelectorAll('[data-id="placement.result"]').length, 1);
+  assert.equal(speak.mock.callCount(), 1);
+});
+
+test('paired symbols, two oceans and mixed scoring sources stay distinct', async t => {
+  const {view, spaces, offer, target} = game();
+  spaces[0].tileType = 4;
+  spaces[4].tileType = 0;
+  spaces[5] = {id: '19', a9: 'C6', spaceType: 'ocean', tileType: 1, bonus: []};
+  offer.tileType = 3;
+  offer.rate = 3;
+  target.oceans = ['34', '19'];
+  target.own = {city: ['35'], Capital: ['34', '19'], 'Commercial District': ['18']};
+  const {tap, label, result, refresh, text} = await mount(t, view);
+  await tap('map.list');
+  await tap('list.26');
+  assert.match(label(), /6 M€ from oceans E6, C6/);
+  assert.match(text(result()), /\+1 VP city from Luna’s greenery E7.*\+2 VP Capital from oceans E6, C6.*\+1 VP Commercial District C5/);
+  assert.doesNotMatch(label(), /Luna \+|borders/);
+  for (const [index, unit] of ['titanium', 'steel', 'plants', 'cards'].entries()) {
+    spaces[2].bonus = target.bonus = [index, index];
+    await refresh({...view});
+    assert.ok(result().querySelector('[data-art="' + unit + '"]'));
+    assert.ok(label().includes(unit === 'cards' ? 'Draw 2 cards' : '+2 ' + unit));
+    assert.equal(text(result()).match(/\+2 VP Capital/g)?.length, 1);
+  }
+});
+
+test('missing evidence restores the printed label and a verified empty placement omits empty sections', async t => {
+  const {view, offer, spaces, target} = game();
+  const {tap, result, id, layout, refresh, text, label} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  assert.ok(result());
+  await refresh({...view, placements: undefined});
+  assert.match(text(id('turn.actions')), /D6 · Land · Plant/);
+  assert.equal(native(id('turn.actions').firstElementChild!).style.lineHeight, 18);
+  assert.doesNotMatch(text(id('turn.actions')), /Now|At scoring|Luna/);
+  assert.equal(native(id('map.18')).style.opacity, 0.35);
+  offer.tileType = 10;
+  spaces[2].spaceType = 'ocean';
+  spaces[2].bonus = target.bonus = [];
+  target.oceans = [];
+  await refresh({...view});
+  assert.equal(label(), 'D6 · Ocean reserve');
+  assert.equal(text(result()), label());
+});
+
+test('a compound form shows only the most recently picked result, even when revisiting the first part', async t => {
+  const {view, prompt, offer} = game();
+  view.waitingFor = {...prompt, type: 'and', options: [prompt, structuredClone(prompt)]};
+  view.placements = [{...offer, path: [0]}, {...offer, path: [1], rate: 3}];
+  const {main, tap, label} = await mount(t, view);
+  const at = (name: string, index: number) => main.querySelectorAll<HTMLElement>('[data-id="' + name + '"]')[index];
+  for (const i of [0, 1]) {
+    await tap(at('map.list', i));
+    await tap(at('list.26', i));
+    assert.ok(label().includes('+' + (2 + i) + ' M€'));
+    assert.equal(main.querySelectorAll('[data-id="placement.result"]').length, 1);
+  }
+  await tap(at('list.25', 0));
+  assert.match(label(), /D5.*2 M€/);
+});
+
+test('List keeps the offered order and the summary separates credited income from Capital points', async t => {
+  const {view, prompt, offer, target, spaces} = game();
+  prompt.spaces = offer.spaces = ['26', '25'];
+  offer.tileType = 1;
+  offer.color = 'green';
+  spaces[0].tileType = 3;
+  target.own = {Capital: ['18']};
+  const {id, tap, main, label, result, text} = await mount(t, view);
+  await tap('map.list');
+  assert.deepEqual(Array.from(main.querySelectorAll<HTMLElement>('[data-role="radio"]'), row => row.dataset.id),
+    ['list.26', 'list.25']);
+  await tap('list.26');
+  assert.match(label(), /Now for Luna.*1 plant.*2 M€.*At scoring.*\+1 VP Capital C5/);
+  assert.match(label(), /before costs/);
+  assert.match(text(result()), /You \+1 VP Capital C5/);
+  assert.doesNotMatch(text(result()), /Luna \+1 VP/);
+  assert.ok(state(id('list.26')).checked);
+});
+
+test('a verified zero rate names the ocean and a private district has only a neighbor relation', async t => {
+  const {view, offer, spaces, target} = game();
+  offer.tileType = 2;
+  offer.rate = 0;
+  spaces[0].tileType = 0;
+  spaces[4].tileType = 4;
+  target.own = {city: ['18']};
+  const {tap, label, text, result} = await mount(t, view);
+  await tap('map.list');
+  await tap('list.26');
+  assert.match(label(), /0 M€ from ocean E6.*\+1 VP city from your greenery C5/);
+  for (const line of [text(result()), label()]) {
+    assert.match(line, /Your city borders Luna’s Commercial District E7$/);
+    assert.equal(line.match(/VP/g)?.length, 1);
+  }
+});
+
+test('a public rival listed first cannot take credit for the active seat’s greenery', async t => {
+  const {view, target} = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players.reverse();
+  target.rivals = {green: {city: ['35']}};
+  const {tap, label} = await mount(t, view);
+  await tap('map.list');
+  await tap('list.26');
+  assert.match(label(), /Luna \+1 VP city E7 · You \+1 VP greenery/);
+});
