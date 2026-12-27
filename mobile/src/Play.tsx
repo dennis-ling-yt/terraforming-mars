@@ -630,6 +630,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
     return () => cancelAnimationFrame(frame);
   }, [active, swapped, titledPayment, unconfirmed, decision]);
   const offer = drafting ? draftOffer(view, prompt) : undefined;
+  const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
@@ -644,6 +645,8 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
         {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={s.heading}
         accessibilityHint={mapPinned ? 'Map and List buttons are just above.' : undefined}>{messageText(prompt.title, view).trim() || 'Your turn'}</Text>}
+      {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && <Text style={s.mint}>{fee.sourceCard}</Text>}
+      {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{messageText(fee.title, view)}</Text>}
     </>
   );
   const body = (

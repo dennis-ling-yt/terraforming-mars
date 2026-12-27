@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act, createElement as h} from 'react';
+import {act, cloneElement, createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
-import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
+import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const button = (element: Element) => native(element) as ReturnType<typeof native> & {
@@ -67,6 +67,166 @@ test('a later refund stays separate from the discounted purchase and cash left',
 });
 
 const fee: Prompt = {type: 'payment', title: 'Pay the fee', buttonLabel: 'Pay', amount: 5, paymentOptions: {steel: true}};
+
+test('City spends only cash and Continue previews the placement once', async t => {
+  const moves: unknown[] = [];
+  const previews: Action[][] = [];
+  const city = {name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true};
+  const page = play({type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build', cards: [city]},
+    moves, {...player, megacredits: 72, steel: 2});
+  const {id, get, tap, text} = await draw(t, cloneElement(page, {onPreview: async actions => {
+    previews.push(actions);
+    return {prompt: {type: 'space', title: 'Place the city', buttonLabel: 'Place', spaces: []}};
+  }}));
+  await tap('select.City');
+  assert.match(text(id('payment.scroll')), /Place a city tile.*production.*Balance72 M€City−25 M€.*Back to standard projects/);
+  assert.ok(!get('[aria-label^="Use "]') && !get('[aria-label^="Increase "]'));
+  assert.match(text(id('turn.actions')), /Pay 25 M€.*47 M€ left.*Continue · City/);
+  assert.deepEqual(previews, []);
+  const submit = button(id('turn.submit')).onPress;
+  const timestamp = Date.now() + 500;
+  await act(async () => {
+    submit({nativeEvent: {timestamp}});
+    submit({nativeEvent: {timestamp: timestamp + 20}});
+  });
+  assert.match(text(id('stage.scroll')), /Place the city/);
+  assert.deepEqual(previews, [[{type: 'projectCard', card: 'City', payment: {...emptyPayment(), megacredits: 25}}]]);
+  assert.deepEqual(moves, []);
+});
+
+test('a staged fee and project use each preview balance and retry only the failed step', async t => {
+  Object.assign(screen, {width: 440, height: 956});
+  const moves: unknown[] = [];
+  const previews: Action[][] = [];
+  const page = play({...elevator, cards: [{name: 'Mine', calculatedCost: 4, stage: true}]}, moves);
+  const {id, tap, text} = await draw(t, cloneElement(page, {
+    onPreviewFailure: () => 'retry' as const,
+    onPreview: async actions => {
+      previews.push(actions);
+      if (actions.length === 1) return {player: {megacredits: 20, heat: 3},
+        prompt: {...fee, sourceCard: 'Mine', amount: 12, paymentOptions: {heat: true}}};
+      if (previews.length === 2) throw new Error('Preview interrupted');
+      if (actions.length === 2) return {player: {megacredits: 11, steel: 4, heat: 0},
+        prompt: {...elevator, cards: [{name: 'AI Central', calculatedCost: 18}]}};
+      return {player: {megacredits: 1, steel: 0, heat: 0}};
+    },
+  }));
+  let timestamp = Date.now();
+  const press = (name: string) => act(async () => {
+    timestamp += 500;
+    button(id(name)).onPress({nativeEvent: {timestamp}});
+  });
+  const stage = () => id('stage.scroll');
+  await tap('select.Mine');
+  await press('turn.submit');
+  assert.ok(id('turn.submit').closest('[aria-hidden="true"]'));
+  assert.ok(!stage().querySelector('[data-id^="payment."]'));
+  for (let i = 0; i < 3; i++) await tap(stage().querySelector<HTMLElement>('[aria-label^="Increase Heat"]')!);
+  assert.match(text(stage()), /Pay 4 M€.*Pay the fee.*Mine.*Pay 12 M€.*0 of 3 left.*Pay 9 M€.*11 M€ left/);
+  assert.equal(previews.length, 1);
+  await press('stage.next');
+  assert.match(text(stage()), /Couldn’t check this choice/);
+  await press('stage.retry');
+  assert.deepEqual(previews[2], previews[1]);
+  await tap('select.AI Central');
+  assert.ok(!stage().querySelector('[data-id="payment.change"]'));
+  assert.match(text(stage()), /AI Central · Pay 18 M€.*Add 7 M€ to pay/);
+  assert.ok(button(id('stage.next')).disabled);
+  await tap(stage().querySelector<HTMLElement>('[aria-label="Use 4 steel"]')!);
+  assert.match(text(stage()), /0 of 4 left.*Pay 10 M€.*1 M€ left/);
+  assert.equal(previews.length, 3);
+  await press('stage.next');
+  assert.equal(previews.length, 4);
+  assert.ok(!stage().querySelector('[aria-label^="Increase "]'));
+  assert.deepEqual(moves, []);
+  await press('stage.confirm');
+  assert.deepEqual(moves, [{type: 'staged', actions: [
+    {type: 'projectCard', card: 'Mine', payment: {...emptyPayment(), megacredits: 4}},
+    {type: 'payment', payment: {...emptyPayment(), heat: 3, megacredits: 9}},
+    {type: 'projectCard', card: 'AI Central', payment: {...emptyPayment(), steel: 4, megacredits: 10}},
+  ]}]);
+});
+
+const choice: Prompt = {type: 'or', title: 'Choose an effect', buttonLabel: 'Choose',
+  options: [{...fee, sourceCard: 'Mine'}, {type: 'option', title: 'Skip', buttonLabel: 'Skip'}]};
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('enlarging text moves a single mixed summary into the scroll at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const moves: unknown[] = [];
+    const {id, get, main, tap, text, render} = await draw(t, play(elevator, moves));
+    await tap('select.Space Elevator');
+    assert.match(text(id('turn.actions')), /Add 3 M€ to pay/);
+    assert.ok(id('cards.picker').closest('[aria-hidden="true"]'));
+    for (const name of ['Steel', 'Titanium', 'Heat']) await tap(get('[aria-label^="Increase ' + name + '"]'));
+    const cash = '[aria-label="From your balance · 21 of 24 M€"]';
+    assert.ok(id('turn.actions').contains(get(cash)));
+    screen.fontScale = 2.2;
+    await render(play(elevator, moves));
+    assert.equal(main.querySelectorAll(cash).length, 1);
+    assert.ok(id('payment.scroll').contains(get(cash)));
+    assert.deepEqual(Reflect.get(native(get(cash)), 'accessibilityValue'), {text: '3 M€ left'});
+    for (const value of ['2 megacredits', '3 megacredits', '1 megacredit']) {
+      assert.ok(get('[aria-label="1 selected, ' + value + ' at ' + value + ' each"]'));
+    }
+    await tap(get('[aria-label="Use 8 steel"]'));
+    assert.match(text(id('payment.scroll')), /Pay 7 M€.*17 M€ left/);
+    assert.ok(!button(id('turn.submit')).disabled);
+    assert.deepEqual(moves, []);
+  });
+
+  test('a chosen fee keeps its question, source and one editable breakdown at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {id, main, text, tap} = await draw(t, play(choice, []));
+    await tap('option.0');
+    assert.match(text(), /Pay the fee/);
+    assert.match(text(), /Mine/);
+    assert.equal(main.querySelectorAll('[aria-label="Use 2 steel"]').length, 1);
+    assert.match(text(id(width === 375 ? 'payment.scroll' : 'turn.actions')), /Pay 5 M€.*Use 2 steel/);
+  });
+
+  test('an inline fee preserves its sibling and reports a single shortage at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 2});
+    const moves: unknown[] = [];
+    const {id, get, tap, text} = await draw(t, play({type: 'and', title: 'Choose both', buttonLabel: 'Save', options: [
+      {type: 'amount', title: 'Quantity', buttonLabel: 'Set', min: 1, max: 3}, choice,
+    ]}, moves, {...player, megacredits: 1}));
+    await tap(get('[aria-label^="Increase "]'));
+    await tap('option.0');
+    assert.ok(!id('payment.scroll') && button(id('turn.submit')).disabled);
+    assert.equal(text().split('Add 4 M€ to pay.').length, 2);
+    assert.match(text(id('turn.scroll')), /Pay the fee.*Mine.*Pay 5 M€.*Use 2 steel/);
+    await tap(get('[aria-label="Use 2 steel"]'));
+    assert.match(text(id('turn.scroll')), /Pay 1 M€.*0 M€ left/);
+    assert.deepEqual(moves, []);
+    await act(() => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'and', responses: [{type: 'amount', amount: 2},
+      {type: 'or', index: 0, response: {type: 'payment', payment: {...emptyPayment(), steel: 2, megacredits: 1}}}]}]);
+  });
+}
+
+test('a refreshed draft clamps to current stock and a new request starts empty', async t => {
+  const moves: unknown[] = [];
+  const {id, get, tap, text, render} = await draw(t, play(fee, moves));
+  await tap(get('[aria-label="Use 2 steel"]'));
+  const page = play(fee, moves, {...player, steel: 1, steelValue: 3});
+  await render(page);
+  assert.match(text(id('payment.scroll')), /0 of 1 left.*3 M€ each/);
+  assert.ok(button(get('[aria-label="Use 1 steel"]')).disabled);
+  for (const status of [{busy: true}, {refreshing: true}]) {
+    await render(cloneElement(page, status));
+    assert.ok(button(id('turn.submit')).disabled);
+    await tap('turn.submit');
+  }
+  await render(cloneElement(page, {confirmMove: () => assert.fail()}));
+  assert.ok(id('turn.refresh') && !id('payment.scroll'));
+  await render(page);
+  assert.match(text(id('turn.actions')), /Pay 2 M€.*22 M€ left/);
+  await render(cloneElement(page, {view: {...page.props.view, requestId: 'next'}}));
+  assert.match(text(id('payment.scroll')), /1 of 1 left/);
+  assert.match(text(id('turn.actions')), /Pay 5 M€.*19 M€ left/);
+  assert.deepEqual(moves, []);
+});
 
 test('the shortcut stops short of excess and manual overpayment is reversible', async t => {
   const moves: unknown[] = [];
