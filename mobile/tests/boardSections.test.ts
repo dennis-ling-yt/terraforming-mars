@@ -394,7 +394,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.deepEqual(moves, [{type: 'staged', actions: actionsToConfirm}]);
     await render(play({...fresh, requestId: 'next'}, options));
     assert.ok(!id('stage.confirm'));
-    assert.ok(Reflect.get(native(id('turn.submit')), 'disabled'));
+    assert.ok(!id('turn.submit') && !id('choice.change'));
+    assert.ok(id('option.0') && id('option.1') && id('option.2'));
   });
 }
 

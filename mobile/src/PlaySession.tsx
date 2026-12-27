@@ -21,7 +21,7 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
   if (boundary !== prior.boundary || generation < prior.generation) {
     remember({generation, boundary, reset: prior.reset + 1});
     setMode('summary');
-  } else if (generation !== prior.generation) {
+  } else if (!Object.is(generation, prior.generation)) {
     remember({...prior, generation});
   }
   return {reset: prior.reset, mode, setMode, locate};
