@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {tsImport} from 'tsx/esm/api';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {emptyPayment} from '../../src/game.ts';
 import {moveFeedback} from '../../src/moveFeedback.ts';
 import {projectStep, projectTable} from '../../tests/native/projects.mjs';
@@ -67,20 +70,41 @@ test('a staged City links the new tile and the project added to Hand', async t =
 });
 
 test('a completed computer turn without a status still suppresses feedback', async t => {
-  const {choices} = await tsImport('../computer.mjs', import.meta.url);
-  const {api} = await group(t, ['sol'], 'worker.mjs');
-  const {id} = await api(0, 'create', {title: 'Solo', friends: [], computers: ['easy']});
-  let before = await api(0, 'view', {id});
-  for (let i = 0; i < 20; i++) {
-    const command = {id, requestId: before.requestId, action: choices(before, 'normal')[0]};
-    const after = await api(0, 'move', command);
-    if (before.game.phase === 'action' && after.game.phase === 'action' && !after.computerStatus &&
-        Number(after.marker.split(':')[0]) > Number(before.marker.split(':')[0]) + 1) {
-      assert.notEqual(command.action.type, 'staged');
-      assert.equal(moveFeedback(before, after, 'sol', command), undefined);
-      return;
-    }
-    before = after;
+  // Give the second seat to the computer at the scripted handoff after Space Elevator.
+  const dir = await mkdtemp(join(tmpdir(), 'mars-feedback-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const entry = join(dir, 'computer.mjs');
+  const fixture = JSON.stringify(fileURLToPath(new URL('./qa-recovery-worker.mjs', import.meta.url)));
+  await writeFile(entry, `
+    import {Table as Game} from ${fixture};
+    export {default, Directory} from ${fixture};
+    export class Table extends Game {
+      progress(table, state, actor) {
+        if (state.revision === 9) Object.assign(table.players[1], {computer: 'easy', strategyVersion: 1});
+        return super.progress(table, state, actor);
+      }
+    }`);
+  const {api} = await group(t, ['sol', 'luna'], entry);
+  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna']});
+  await api(1, 'join', {id});
+  const read = () => Promise.all([0, 1].map(i => api(i, 'view', {id})));
+  for (let i = 0; i < 8; i++) {
+    const views = await read();
+    const {seat, response} = projectStep(views, i);
+    await api(seat, 'move', {id, requestId: views[seat].requestId, action: response});
   }
-  assert.fail('Expected an action reply containing a completed computer turn');
+  const views = await read();
+  const before = views[0];
+  const command = {id, requestId: before.requestId, action: projectStep(views, 8).response};
+  const after = await api(0, 'move', command);
+  assert.equal(before.game.phase, 'action');
+  assert.equal(before.marker, '8:2:v2');
+  assert.notEqual(command.action.type, 'staged');
+  assert.equal(after.game.phase, 'action');
+  assert.equal(after.players[1].computer, 'easy');
+  assert.equal(after.computerStatus, undefined);
+  assert.ok(Number(after.marker.split(':')[0]) > 9);
+  assert.ok(after.waitingFor);
+  assert.equal(after.thisPlayer.titaniumProduction, before.thisPlayer.titaniumProduction + 1);
+  assert.equal(moveFeedback(before, after, 'sol', command), undefined);
 });
