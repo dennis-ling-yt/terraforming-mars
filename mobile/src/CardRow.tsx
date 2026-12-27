@@ -19,7 +19,7 @@ import {playLabels, pointsLabel, printedTags, storedAmount, type ActionStatus} f
 import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
-import {Button, Revision} from './UI';
+import {Button, Control, Revision} from './UI';
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
 
 type Props = {
@@ -27,6 +27,7 @@ type Props = {
   width?: number;
   measurements?: CardSize;
   played?: boolean;
+  recap?: boolean;
   dimFace?: boolean;
   selected?: boolean;
   newUntil?: number;
@@ -270,6 +271,7 @@ export function InspectCard({card, trigger, show}: {
 }
 
 export function CardRow(props: Props) {
+  const covered = React.useContext(Covered);
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
   const own = React.useRef(false);
@@ -311,7 +313,9 @@ export function CardRow(props: Props) {
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
-        <Pressable
+        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name} disabled={covered}
+          accessibilityRole="button" accessibilityLabel={name} accessibilityHint={hint}
+          style={[StyleSheet.absoluteFill, {zIndex: 1}]} onPress={guardNextPress(show)} /> : <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
           ref={onPress ? undefined : trigger}
           testID={onPress ? `select.${card.name}` : `details.${card.name}`}
@@ -324,7 +328,7 @@ export function CardRow(props: Props) {
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
           {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
             style={s.controlLabel} accessible={false}>{action}</Text>}
-        </Pressable>
+        </Pressable>}
         {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={activate}
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

@@ -18,16 +18,29 @@ type Mode = 'summary' | 'all' | 'closed';
 function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
   const current = Number.isSafeInteger(view.game.generation) && view.game.generation > 0 ? view.game.generation : 0;
   const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
-  const [prior, remember] = useState({generation: current, boundary, reset: 0});
+  const active = !!view.turnWindow && view.game.phase === 'action' && viewerSeat(view) && view.thisPlayer.isActive === true;
+  const [prior, remember] = useState({generation: current, boundary, reset: 0, active, watched: active, folded: false});
+  const [choice, setCardsOpen] = useState<boolean>();
+  React.useLayoutEffect(() => {
+    const listener = AppState?.addEventListener?.('change', state => {
+      if (state === 'background') remember(last => ({...last, watched: false, folded: false}));
+    });
+    return () => listener?.remove();
+  }, []);
   const generation = current || prior.generation;
   const [mode, setMode] = useState<Mode>();
-  if (boundary !== prior.boundary || generation < prior.generation) {
-    remember({generation, boundary, reset: prior.reset + 1});
-    setMode(undefined);
-  } else if (generation !== prior.generation) {
-    remember({...prior, generation});
+  const rollback = generation < prior.generation;
+  const reset = boundary !== prior.boundary || rollback;
+  const start = active && (!prior.active || reset);
+  if (reset || active !== prior.active || generation !== prior.generation) {
+    // A new boundary records the end of our turn. A new prompt alone can be another action on that turn.
+    const folded = reset ? !rollback && !!view.turnWindow?.boundary && prior.watched : prior.folded;
+    remember({generation, boundary, reset: prior.reset + Number(reset), active, folded,
+      watched: start ? true : prior.watched && !!view.turnWindow && !rollback});
+    if (reset) setMode(undefined);
+    if (start || rollback || !view.turnWindow) setCardsOpen(undefined);
   }
-  return {reset: prior.reset, mode, setMode, locate};
+  return {reset: prior.reset, mode, setMode, locate, cardsOpen: choice ?? !prior.folded, setCardsOpen};
 }
 
 export type RecapState = ReturnType<typeof useRecap>;

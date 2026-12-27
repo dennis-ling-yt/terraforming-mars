@@ -108,9 +108,10 @@ for (const waiting of [false, true]) {
     const {id, text, tap, get, render} = await draw(t, play(view));
     const panel = id('recap.panel');
     assert.ok(panel);
-    assert.match(text(panel), /Your corporationHelion.*Supply Drop.*Mohole.*Great Aquifer.*2 in hand · 5 on board · 1 tile/);
-    assert.doesNotMatch(text(panel), /UNMI Contractor|CrediCor|Legacy preview|Show all/);
-    assert.match(text(panel), /Luna · 2 actions.*Hired Raiders.*stole 2 steel.*City standard project.*gained 4 M€.*Terraforming Deal/i);
+    const contents = text(panel).replace(/\s+/g, ' ');
+    assert.match(contents, /CorpHELION.*PreludeSUPPLY DROP.*PreludeMOHOLE.*PreludeGREAT AQUIFER.*2 in hand · 5 on board · 1 tile/);
+    assert.doesNotMatch(contents, /UNMI Contractor|CrediCor|Legacy preview|Show all/i);
+    assert.match(contents, /Luna · 2 actions.*Hired Raiders.*stole 2 steel.*City standard project.*gained 4 M€.*Terraforming Deal/i);
     for (const name of ['Helion', 'Supply Drop', 'Mohole', 'Great Aquifer', 'Hired Raiders, 1 megacredit', 'Terraforming Deal']) {
       const link = panel.querySelector<HTMLElement>('[aria-label="' + name + '"]')!;
       assert.ok(native(link).style.minHeight >= 44);
@@ -133,7 +134,7 @@ for (const waiting of [false, true]) {
 
 test('waiting refreshes, then a new prompt retains disclosure and freezes its snapshot through payment', async t => {
   const {text, get, id, tap, render} = await draw(t, play(game([], true)));
-  assert.match(text(), /Helion.*No changes/);
+  assert.match(text(), /HELION.*No changes/s);
   const view = game(many, true);
   await render(play(view));
   assert.match(text().replace(/\s+/g, ' '), /Luna · 2 actions.*1 card · 1 standard project.*You lost 2 steel.*Luna gained 6 M€.*Terraforming Deal.*Luna passed.*Generation 3.*Show all 60 entries/);
@@ -209,7 +210,7 @@ for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
     await render(play(next, {account: change === 'account' ? 'new' : 'sol', table: change === 'table' ? 'two' : 'one'}));
     assert.ok(!get('aside') && !id('recap.entry'));
     assert.doesNotMatch(text(), /Private draw/);
-    if (change === 'seat') assert.match(text(id('recap.panel')), /CrediCor/);
+    if (change === 'seat') assert.match(text(id('recap.panel')), /CorpCREDICOR/);
     await tap('recap.expand');
     assert.doesNotMatch(text(), /Private draw/);
   });
@@ -231,7 +232,7 @@ test('Draft opens with Recap folded and keeps a deliberate expansion until Turn 
   assert.equal(state(id('select.Birds')).checked, true);
   assert.ok(id('recap.all'));
   assert.match(text(), /Event 49.*Event 50.*Event 51/);
-  assert.doesNotMatch(text(), /Event 48|Helion|60 entries/);
+  assert.doesNotMatch(text(), /Event 48|Helion|60 entries/i);
   assert.ok(id('select.Birds'));
   await render(play(game(many)));
   await tap('recap.expand');
@@ -300,7 +301,7 @@ test('leaving an open summary card closes the reader, and returning to the game 
   assert.match(text(), /1 entry.*Just returned/);
   assert.ok(!id('recap.expand'));
   await render(play(game([], false), {table: 'empty'}));
-  assert.match(text(), /Helion.*No changes/);
+  assert.match(text(), /HELION.*No changes/s);
 });
 
 test('summary links require matching visible parts and never infer an actor from a player name in plain text', async t => {
@@ -328,7 +329,7 @@ test('Recap reads the actor count, addresses the viewer and folds to the opening
   await tap(toggle);
   assert.match(text(id('recap.panel')), /You · Helion · Supply Drop · Mohole · Great Aquifer/);
   await tap(toggle);
-  assert.match(text(id('recap.panel')), /Your corporationHelion/);
+  assert.match(text(id('recap.panel')), /CorpHELION/);
 });
 
 test('a short linked gain keeps its visible amount, sign and source together', async t => {
@@ -440,13 +441,14 @@ test('Recap links keep focus, costs and the scroll anchor and stop responding wh
   list.scrollTop = 92;
   const links = ['Helion', 'Supply Drop', 'Hired Raiders, 1 megacredit', 'Show city on Mars']
     .map(label => get('[data-id="recap.panel"] [aria-label="' + label + '"]'));
-  for (const link of links) {
-    assert.equal(link.dataset.role, 'link');
+  for (const [i, link] of links.entries()) {
+    assert.equal(link.dataset.role, i < 2 ? 'button' : 'link');
     const style = native(link).style;
     assert.ok(style.minHeight >= 44 && style.minWidth >= 44);
     assert.equal(style.backgroundColor, undefined);
     assert.equal(style.borderWidth, undefined);
-    assert.ok(Array.from(link.querySelectorAll('span')).some(text => Object.is(native(text).style.textDecorationLine, 'underline')));
+    if (i < 2) assert.ok(link.parentElement!.querySelector('[data-id="card.face"]'));
+    else assert.ok(Array.from(link.querySelectorAll('span')).some(text => Object.is(native(text).style.textDecorationLine, 'underline')));
     await act(() => Reflect.get(native(link), 'onFocus')({}));
     assert.ok(native(link).style.outlineWidth > 0);
     await act(() => Reflect.get(native(link), 'onBlur')({}));
@@ -529,4 +531,99 @@ test('expanded Recap addresses the verified actor as You and keeps card links', 
   const panel = id('recap.panel');
   assert.match(text(panel), /You played Mine.*Sol played Fish/);
   assert.ok(panel.querySelector('[aria-label="Mine"]'));
+});
+
+test('Recap shows only played opening cards, with a disclosure independent of entries and the whole panel', async t => {
+  const {id, get, tap, text, render} = await draw(t, play(game(many)));
+  const opening = () => id('recap.panel').querySelectorAll('[data-id="card.face"]');
+  assert.equal(opening().length, 4);
+  assert.ok(!get('[aria-label="CrediCor"]') && !get('[aria-label="UNMI Contractor"]'));
+  await tap('recap.expand');
+  await tap('recap.cards');
+  assert.equal(opening().length, 0);
+  assert.match(text(id('recap.panel')), /You · Helion · Supply Drop · Mohole · Great Aquifer/);
+  assert.ok(id('recap.entry'));
+  await tap('recap.toggle');
+  await tap('recap.toggle');
+  assert.equal(state(id('recap.cards')).expanded, false);
+  await render(play({...game(many), requestId: 'second-action'}));
+  assert.equal(opening().length, 0);
+  await tap('recap.cards');
+  await tap('tab.1');
+  await tap('tab.0');
+  assert.equal(opening().length, 4);
+  await tap(get('[aria-label="Supply Drop"]'));
+  assert.ok(id('reader.face') && !id('card.start'));
+});
+
+test('watching a completed turn folds cards until a tap, and resets the choice on the next turn', async t => {
+  const {id, tap, render} = await draw(t, play(game(plays)));
+  const expanded = () => state(id('recap.cards')).expanded;
+  const update = (waiting: boolean, boundary: string, table = 'one') => {
+    const view = game(plays, waiting);
+    view.turnWindow!.boundary = boundary;
+    return render(play(view, {table}));
+  };
+  assert.ok(expanded());
+  await update(true, 'next');
+  assert.equal(expanded(), false);
+  assert.ok(id('recap.entry'));
+  await tap('recap.cards');
+  await update(true, 'next');
+  assert.ok(expanded());
+  await update(false, 'next');
+  assert.equal(expanded(), false);
+  await tap('recap.cards');
+  await update(false, 'next');
+  assert.ok(expanded());
+  await update(true, 'third');
+  assert.ok(expanded());
+  await update(false, 'third');
+  assert.equal(expanded(), false);
+  await update(false, 'third', 'two');
+  assert.ok(expanded());
+  await update(false, 'third');
+  assert.ok(expanded());
+  await update(false, 'fourth');
+  assert.equal(expanded(), false);
+  await render(null);
+  await update(true, 'fourth');
+  await update(false, 'fourth');
+  assert.ok(expanded());
+});
+
+test('a new phone or a table without a reliable cutoff keeps cards open', async t => {
+  const old = game([], true);
+  old.turnWindow!.scope = 'history';
+  delete old.turnWindow!.boundary;
+  const {id, render} = await draw(t, play(old));
+  assert.ok(state(id('recap.cards')).expanded);
+  const turn = game();
+  turn.turnWindow = old.turnWindow;
+  await render(play(turn));
+  assert.ok(state(id('recap.cards')).expanded);
+});
+
+test('on a short large-text screen Recap scales the printed row without shrinking reader targets below 44 points', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const view = game(plays);
+  view.thisPlayer.tableau = cards('Teractor', 'Donation', 'Power Generation');
+  const {id, tap} = await draw(t, play(view));
+  const row = id('recap.print');
+  const transform = native(row).style.transform;
+  assert.ok(Array.isArray(transform));
+  const scale = transform[0].scale;
+  assert.ok(scale < 1 && scale * 100 >= 44);
+  await act(() => native(row).onLayout({nativeEvent: {layout: {width: 480, height: 154}}}));
+  assert.ok(native(row.parentElement!).style.height <= 110);
+  await tap('recap.card.Teractor');
+  assert.ok(id('reader.face') && !id('card.start'));
+});
+
+test('a refresh gaining a turn boundary for the first time does not prove continuous presence', async t => {
+  const legacy = game();
+  delete legacy.turnWindow;
+  const {id, render} = await draw(t, play(legacy));
+  await render(play(game(plays)));
+  assert.equal(state(id('recap.cards')).expanded, true);
 });
