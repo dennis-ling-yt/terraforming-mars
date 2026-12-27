@@ -194,3 +194,26 @@ test('the disabled project action fits a short phone at maximum text and still n
   await tap('select.Mine');
   assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
 });
+
+test('opening a card reader preserves the scrolled rival seats without opening stock', async t => {
+  screen.fontScale = 1.8;
+  const view = game();
+  for (const color of ['blue', 'yellow', 'black']) {
+    view.players.push({...view.players[1], name: color, color});
+  }
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('tab.2');
+  const row = id('cards.seats');
+  assert.ok(Reflect.get(native(row), 'snapToInterval'));
+  const scrollTo = t.mock.fn();
+  Object.assign(row, {scrollTo, scrollLeft: 140});
+  const last = id('seat.black');
+  const open = hold(id('game.stock'));
+  await tap('details.Mine');
+  await tap(get('[aria-label="Close details"]'));
+  await open();
+  assert.equal(row.scrollLeft, 140);
+  assert.equal(scrollTo.mock.callCount(), 0);
+  assert.equal(id('seat.black'), last);
+  assert.ok(!id('stock.table'));
+});
