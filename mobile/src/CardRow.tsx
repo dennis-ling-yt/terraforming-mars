@@ -238,7 +238,7 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
     return () => { current = false; };
   }, [active, anchor, ref, room, pick, clearance, order, form, viewport]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport, revealHeight: aligned?.pick === pick && aligned ? aligned.y + viewport : 0};
+  return {chosen: target, setViewport, revealHeight: aligned && aligned.pick === pick ? aligned.y + viewport + layout.gap : 0};
 }
 
 function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
