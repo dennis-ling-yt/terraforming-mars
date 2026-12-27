@@ -420,3 +420,32 @@ test('zoom leaves a fully visible pick in place after horizontal pan', async t =
   await tap('map.33');
   assert.equal(scrollTo.mock.callCount(), 1);
 });
+
+test('a failed refresh reveals a covered row only if the player was looking at it', async t => {
+  const {prompt, placements} = ocean();
+  const {id, page, render, tap, get} = await game(t, [], {waitingFor: prompt, placements});
+  await tap('map.list');
+  await tap('list.34');
+  const list = id('turn.scroll');
+  const scrollTo = t.mock.fn();
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo});
+  Object.assign(id('list.34'), {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(0, 400, 343, 52)});
+  const scroll = (y: number) => act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {
+    contentOffset: {y}, layoutMeasurement: {height: 220}, contentSize: {height: 700},
+  }}));
+  const fail = () => render(page({delayed: true, notice: h('span', {role: 'alert'}, 'Refresh failed')}));
+  await act(() => measure(list, 375, 220));
+  scrollTo.mock.resetCalls();
+  await scroll(0);
+  await fail();
+  await act(() => measure(get('[role="alert"]').parentElement!, 375, 72));
+  await scroll(-95);
+  await scroll(0);
+  await render(page());
+  assert.equal(scrollTo.mock.callCount(), 0);
+  await scroll(240);
+  await fail();
+  assert.equal(scrollTo.mock.callCount(), 1);
+  const {y} = scrollTo.mock.calls[0].arguments[0];
+  assert.ok(y <= 400 && y + 148 >= 452);
+});

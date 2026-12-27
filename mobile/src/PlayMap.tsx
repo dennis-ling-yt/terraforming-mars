@@ -386,6 +386,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const pan = React.useRef(0);
   React.useLayoutEffect(() => { pan.current = 0; }, [zoom, list]);
   const reveal = onPick ? focus?.id : highlight;
+  const previous = React.useRef({reveal, size, width, list, zoom, height: 0});
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
     if (reveal === space.id) target.current = node;
     if (inspecting?.id === space.id) trigger.current = node;
@@ -400,6 +401,13 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     target.current?.measureLayout(content, (_, y, _width, h) => {
       if (!current || offset !== viewport.anchor?.offset) return;
       if (offset !== undefined) {
+        const before = previous.current;
+        previous.current = {reveal, size, width, list, zoom, height: viewport.height};
+
+        // A refresh notice can change the room while the player is comparing other spaces.
+        if (before.height && before.reveal === reveal && before.size === size && before.width === width &&
+            before.list === list && before.zoom === zoom &&
+            (offset < 0 || before.height <= viewport.height || y >= offset + before.height || y + h <= offset)) return;
         if (y < offset || y + h > offset + viewport.height) {
           scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
         }
