@@ -8,7 +8,7 @@ import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets
 import {c, layout, resources, type} from './design';
 import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {activeChoice, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
@@ -146,6 +146,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       back: reset,
     } : undefined,
   };
+  const payments = form ? paymentRows(form) : [];
   const choice = form && !project ? activeChoice(form) : undefined;
   const target = choice?.prompt.type === 'card' && choice.prompt.max === 1 ? choice.draft.cards?.[0] : undefined;
   const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
@@ -284,7 +285,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
-        <Text style={type.strong}>{question}</Text>
+        <Text style={type.strong}>{prompt && amountOnly(prompt, projected) ? questionTitle(prompt, projected) : question}</Text>
         {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
@@ -298,8 +299,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
             </View>
           </ChosenCard>
         </Covered>
-        {project && <Payment {...form} card={project} issue={decision?.issue} hideBack />}
-        {!project && !!decision?.issue && <Text style={s.warning}>{decision.issue}</Text>}
+        {project && <Payment {...form} card={project} hideBack />}
+        {!project && !!decision?.issue && !(payments.length && decision.issue.startsWith('Add ')) && <Text style={s.warning}>{decision.issue}</Text>}
       </>}
       {complete && changed && <View style={s.panel}>
         <Text style={type.strong}>Your changes</Text>
@@ -307,7 +308,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       </View>}
     </ScrollView>
     {(paying || choice?.prompt.type === 'projectCard' || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
-    <MoveActions staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
+    <MoveActions payments={payments} staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));

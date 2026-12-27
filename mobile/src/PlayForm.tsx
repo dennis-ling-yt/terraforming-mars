@@ -26,7 +26,7 @@ import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap from './PlayMap';
 import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, paymentPlan, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -234,31 +234,37 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({action, sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
-  action?: object; sheet?: boolean;
+export function MoveActions({action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
+  action?: object; payments?: Quote[]; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
   const inactive = React.useContext(Covered) || sheet || busy || disabled || !label;
+  const response = payments.length ? JSON.stringify(decision?.response) : undefined;
+  const compact = useWindowDimensions().fontScale > 2 && payments.length > 0;
+  const title = decision && 'needsCard' in decision ? 'Choose card' : label;
+  const short = compact && title?.match(/^(Continue|Build|Play) /)?.[1];
+  const confirmation = React.useMemo(() => ({action}), [action, response]);
   const submit = useTurnPress((event, began) => {
     if (pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
-  }, action, inactive);
+  }, confirmation, inactive);
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
       {children}
-      {label && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
-        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
+      {payments.map((row, i) => <CashSummary key={i} {...row} number={payments.length > 1 ? i + 1 : undefined} />)}
+      {title && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+        label={short || title} accessibilityLabel={title} busy={busy && !paused} disabled={disabled}
         {...submit} />}
     </ScrollView>
   );
 }
 
-type PaymentProps = Props & {hideBack?: boolean; cancel?: () => void; card?: Card; covers?: boolean; issue?: string};
+type PaymentProps = Props & {hideBack?: boolean; cancel?: () => void; card?: Card; covers?: boolean};
 
 export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string, picker?: Prompt, space?: number) {
   const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
@@ -301,45 +307,73 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
   };
 }
 
-/** True when the payment summary needs two lines for each part. */
-export function useTallSummary() {
-  const {width, fontScale} = useWindowDimensions();
-  return width - 2 * layout.gutter < 200 * fontScale;
+export function questionTitle(prompt: Prompt, view: PlayerView) {
+  return amountOnly(prompt, view) ? 'Cost ' + (prompt.amount ?? 0) + ' M€' : messageText(prompt.title, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
   return prompt.type === 'payment' && messageText(prompt.title, view).trim() === `Pay ${prompt.amount ?? 0} M€`;
 }
 
-// Every line keeps its height whatever the amounts, so the counters above never move. Large text always gets
-// the room that its longest line needs.
-export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'>) {
-  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+type Quote = Pick<Props, 'view' | 'prompt' | 'draft'>;
+
+export function paymentRows({view, prompt, draft}: Quote): Quote[] {
+  const {index} = draft;
+  if (prompt.type === 'or' && index !== undefined && prompt.options?.[index]) {
+    return paymentRows({view, prompt: prompt.options[index], draft: child(draft, index)});
+  }
+  if (prompt.type === 'and') {
+    return prompt.options?.flatMap((part, i) => paymentRows({view, prompt: part, draft: child(draft, i)})) ?? [];
+  }
+  return prompt.type === 'payment' || (prompt.type === 'projectCard' && selectedProject(prompt, draft))
+    ? [{view, prompt, draft}] : [];
+}
+
+function money(value: number, scale: number) {
+  return value + (scale > 1 ? '\u00a0' : ' ') + 'M€';
+}
+
+export function CashSummary({view, prompt, draft, number}: Quote & {number?: number}) {
+  const {methods, payment, short, cost} = paymentPlan(view, prompt, draft, selectedProject(prompt, draft));
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
-  const paid = cost - short - cash;
-  const titled = amountOnly(prompt, view);
-  const {fontScale} = useWindowDimensions();
-  const tall = useTallSummary();
+  const {width, fontScale} = useWindowDimensions();
+  const tall = width - 2 * layout.gutter < 230 * fontScale;
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {(!!issue || methods.length > 0) && (
-        <Text style={[issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}], tall && {minHeight: 40 * fontScale}]}>
-          {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
-        </Text>
-      )}
-      <View accessible style={tall ? undefined : s.row}
+      {number && <Text style={type.strong}>{number} · {messageText(prompt.title, view)}</Text>}
+      {!!short ? <Text style={s.warning}>
+        {short > 0 ? `Add ${money(short, fontScale)} to pay.` : `You will overpay by ${money(-short, fontScale)}.`}
+      </Text> : !!methods.length && !tall && <Text style={s.link}>{money(cost - cash, fontScale)} from resources</Text>}
+      <View accessible style={tall ? undefined : s.balance}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
-        accessibilityHint={titled ? 'Price ' + credits(cost) : undefined}
+        accessibilityHint={amountOnly(prompt, view) ? 'Price ' + credits(cost) : undefined}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
-        <View style={[s.row, !tall && s.grow]}>
+        <View style={s.row}>
           <GameIcon name="megacredits" size={20} color={c.gold} />
-          <Text style={[type.head, {flexShrink: 1}]}>{titled ? 'Cash' : 'Pay'} {cash} M€</Text>
+          <Text style={type.head}>Pay {money(cash, fontScale)}</Text>
         </View>
-        <Text style={[type.head, {color: c.mint}]}>{balance - cash} M€ left</Text>
+        <Text style={[type.head, {color: c.mint}]}>{money(balance - cash, fontScale)} left</Text>
       </View>
     </View>
+  );
+}
+
+function Split({label, checked, testID, disabled, select}: {
+  label: string; checked: boolean; testID: string; disabled?: boolean; select: () => void;
+}) {
+  const visit = React.useMemo(() => ({label}), [label]);
+  const press = useTurnPress(event => {
+    pressGuard.record(pressTime(event));
+    select();
+  }, visit, React.useContext(Covered) || disabled);
+  return (
+    <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
+      testID={testID} disabled={disabled} {...press} style={[s.choice, {minHeight: layout.tap, paddingVertical: layout.small}]}>
+      <Text style={[s.name, s.grow]}>{label}</Text>
+      <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
+    </Control>
   );
 }
 
@@ -350,7 +384,7 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
   return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack, cancel, disabled: locked}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, covers, returnTo, hideBack, cancel, disabled: locked}: PaymentProps) {
   const change = returnTo ?? changeProject(onChange);
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
@@ -364,7 +398,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
       focusOn(trigger.current);
     });
   }, [covers, trigger]);
-  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+  const {methods, payment, short, cost, splits, selected} = paymentPlan(view, prompt, draft, card);
   const name = card?.name.replace(/:SP$/, '');
   const cardLabel = name && name + ' · Pay ' + cost + ' M€';
   const price = card && cardPrice(card, card.calculatedCost);
@@ -377,10 +411,8 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const reserved = reserves?.megacredits ?? 0;
   const available = Math.max(0, balance - reserved);
   const openValue = short + payment.megacredits;
-  const metals = methods.filter(({key, rate}) => (key === 'steel' || key === 'titanium') && Number.isInteger(rate) && rate > 0);
   const {width, fontScale} = useWindowDimensions();
-  const sideBySide = width - 2 * layout.gutter >= 300 * fontScale;
-  const held = React.useRef<string>(undefined);
+  const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = React.useContext(Covered);
   const visit = usePressVisit(card?.name, covered || open || locked || hideBack);
@@ -410,11 +442,9 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
     pressGuard.record(pressTime(event));
     edited.current = key;
-    onChange({...draft, counts: {...draft.counts, [key]: count}});
+    onChange({...draft, split: undefined, counts: {...payment, [key]: count}});
   }
-  const titled = amountOnly(prompt, view);
-  const summary = pinned ? null : <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />;
-  if (titled && !methods.length && !reserved) return summary;
+  if (!card && !methods.length && !reserved) return null;
   return (
     <View style={{gap: layout.small}}>
       <View style={s.card}>
@@ -430,7 +460,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             </View>
             <Ionicons name="information-circle-outline" allowFontScaling={false} size={20} color={c.mint} />
           </Control>
-        ) : !titled && <Text style={s.name} accessibilityLabel={'Pay ' + credits(cost)}>Pay {cost} M€</Text>}
+        ) : !amountOnly(prompt, view) && <Text style={s.name}>Cost {money(cost, fontScale)}</Text>}
         {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
         {safeguards}
         {!!effect && <Text style={s.body}>{effect}</Text>}
@@ -447,7 +477,19 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
         {reserved > 0 && <Text style={type.small} accessibilityLabel={`${available} of ${credits(balance)} available`}>
           {available} of {balance} M€ available
         </Text>}
-        {!!methods.length && <View style={{gap: layout.small}}>
+        {!!splits.length && <View onTouchStart={keepTouch}>
+          {splits.map((split, i) => {
+            const parts = methods.filter(({key}) => split[key]).map(({key, label}) => split[key] + ' ' + label.toLowerCase());
+            if (split.megacredits) parts.push(money(split.megacredits, fontScale));
+            const extra = methods.reduce((sum, {key, rate}) => sum + split[key] * rate, 0) - cost;
+            const label = parts.join(' + ') + (extra > 0 ? ' · Overpay ' + money(extra, fontScale) : '');
+            return <Split key={i} label={label} checked={split === selected} testID={'payment.split.' + i}
+              disabled={locked || open} select={() => onChange({...draft, counts: undefined, split})} />;
+          })}
+          <Split label="Custom" checked={custom} testID="payment.custom" disabled={locked || open}
+            select={() => onChange({...draft, split: undefined, counts: payment})} />
+        </View>}
+        {custom && !!methods.length && <View style={{gap: layout.small}}>
           {methods.map(method => (
             <Counter key={method.key} resource={method.key} method={method}
               reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
@@ -456,29 +498,8 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
               onChange={(n, event) => edit(method.key, n, event)} />
           ))}
         </View>}
-        {!!metals.length && <View onTouchStart={keepTouch} style={{gap: layout.gap, flexDirection: sideBySide ? 'row' : 'column'}}>
-          {metals.map(({key, rate, max}) => {
-            const count = payment[key];
-            const total = Math.min(max, count + Math.floor(Math.max(0, openValue) / rate));
-            const label = short < 0 ? 'Use ' + key : `Use ${total} ${key}`;
-            const disabled = total <= count;
-            return (
-              <Control key={key} accessibilityRole="button" accessibilityLabel={label}
-                accessibilityHint={short < 0 ? 'Reduce the overpayment first' : 'Sets the total number of units'}
-                style={[s.fill, sideBySide && s.grow]} disabled={disabled}
-                onPressIn={() => {held.current = label;}}
-                onPress={event => {
-                  const start = held.current;
-                  held.current = undefined;
-                  const touch = event.nativeEvent;
-                  if (start && start !== label && touch.pageX !== undefined && !('detail' in touch && touch.detail === 0)) return;
-                  edit(key, total, event);
-                }}>
-                <Text style={[s.fillLabel, disabled && {color: c.muted}]}>{label}</Text>
-              </Control>
-            );
-          })}
-        </View>}
+        {!!methods.length && !short && width - 2 * layout.gutter < 230 * fontScale &&
+          <Text style={s.link}>{money(cost - payment.megacredits, fontScale)} from resources</Text>}
         {rebates?.map(({name, amount}) => (
           <View key={name} style={[s.row, {justifyContent: 'center', gap: 4}]} accessible
             accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
@@ -491,7 +512,6 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
         <Revision label={change.label} testID="payment.change" disabled={locked} visit={visit} onPress={change.back} />
         {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={visit} onPress={cancel} />}
       </View>}
-      {summary}
       {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
         advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
     </View>
@@ -570,7 +590,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
   const visit = usePressVisit(option, React.useContext(Covered) || disabled);
-  const title = optionLabel(option, view);
+  const title = amountOnly(option, view) ? questionTitle(option, view) : optionLabel(option, view);
   const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
   return (
     <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
@@ -727,7 +747,7 @@ export default function PlayForm(props: Props) {
         return options.map((option, index) => (
           <View key={index} style={s.stack} collapsable={false}
             ref={node => { if (node) props.partRefs?.set(index, node); else props.partRefs?.delete(index); }}>
-            <Text accessibilityRole="header" style={s.name}>{index + 1} · {messageText(option.title, view)}</Text>
+            <Text accessibilityRole="header" style={s.name}>{index + 1} · {questionTitle(option, view)}</Text>
             {subform(index)}
           </View>
         ));
@@ -925,8 +945,6 @@ const s = StyleSheet.create({
   method: {gap: 4},
   methodLine: {flexDirection: 'row', alignItems: 'center'},
   credit: {color: c.mint, textAlign: 'right', fontVariant: ['tabular-nums']},
-  fill: {borderRadius: layout.radius, justifyContent: 'center', padding: 5},
-  fillLabel: {fontSize: size.metric, fontWeight: '600', color: c.revision, textAlign: 'center'},
   choice: {
     flexDirection: 'row',
     alignItems: 'center',

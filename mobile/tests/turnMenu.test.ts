@@ -152,6 +152,7 @@ test('a retained project picker hides unverified Playable totals without clearin
   assert.ok(id('select.Asteroid'));
   await render(page(root));
   await tap('select.Titanium Mine');
+  for (let i = 0; i < 3; i++) await tap(get('[aria-label^="Decrease Steel"]'));
   for (let i = 0; i < 3; i++) await tap(get('[aria-label^="Increase Steel"]'));
   await render(inactive);
   assert.ok(checked(id('select.Titanium Mine')));
@@ -668,6 +669,8 @@ for (const width of [375, 440]) {
     assert.equal(id('select.Lichen').dataset.role, 'button');
     assert.match(id('select.Hired Raiders').getAttribute('aria-label')!, /Play price 0 megacredits/);
     await tap('select.Asteroid');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+    await tap(get('[aria-label^="Decrease Titanium"]'));
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
     await tap(get('[aria-label^="Increase Titanium"]'));
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
@@ -832,6 +835,11 @@ test('alternate payments and free offers remain available with no cash', async t
     await tap('option.0');
     await tap('select.' + name);
     if (method) {
+      assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+      if (id('payment.custom')) await tap('payment.custom');
+      for (const minus of Array.from(id('payment.scroll').querySelectorAll<HTMLElement>('[aria-label^="Decrease "]'))) {
+        if (!Reflect.get(native(minus), 'disabled')) await tap(minus);
+      }
       assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
       await tap(get('[aria-label^="Increase ' + method + '"]'));
     }

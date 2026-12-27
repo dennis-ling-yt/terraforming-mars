@@ -99,7 +99,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 175}});
       time += 500;
       await act(() => Reflect.get(native(button), 'onPress')(touch()));
-      const label = convert ? heat : 'Play Advanced Alloys · 9 M€';
+      const label = convert ? heat : 'Play Advanced Alloys';
       action(label);
       time += 45;
       await act(() => Reflect.get(native(id('turn.submit')), 'onPress')(touch()));
@@ -131,7 +131,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 120}});
       time += 500;
       await act(() => Reflect.get(native(button), 'onPress')(touch()));
-      const label = choice === 'resume' ? pass : 'Play Advanced Alloys · 9 M€';
+      const label = choice === 'resume' ? pass : 'Play Advanced Alloys';
       action(label);
       await press('turn.submit', 45);
       assert.deepEqual(moves, []);
@@ -559,6 +559,8 @@ test('payment and staged target are previews until a single guarded confirmation
   const {action, moves, previews, press, id, get, text, tap} = await turn(t, prompt, view, {...pick, buttonLabel: 'Discard'});
   action('Choose card', true);
   await tap('select.Mine');
+  action('Continue · Mine');
+  await tap(get('[aria-label^="Decrease Steel"]'));
   action('Continue · Mine', true);
   assert.match(text(), /Add 2 M€ to pay/);
   await tap(get('[aria-label^="Increase Steel"]'));

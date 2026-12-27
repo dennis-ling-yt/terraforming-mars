@@ -375,6 +375,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     });
     await tap('option.1');
     await tap('select.Asteroid');
+    await tap('payment.split.1');
+    await tap('payment.custom');
     await tap(get('[aria-label^="Increase Titanium"]'));
     await press('turn.submit');
     await tap(get('[data-role="radio"][aria-label="Northern_Observatory_2"]'));

@@ -84,6 +84,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(list, {scrollTo: scroll});
     Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 240}}});
     await tap(row);
+    await tap('payment.split.1');
+    await tap('payment.custom');
     await tap(get('[aria-label^="Increase Steel"]'));
     const payment = saved();
     await tap('payment.details');
@@ -100,6 +102,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(list === id('turn.scroll') && row === id('select.Mine'));
     assert.equal(scroll.mock.callCount(), 0);
     await tap(row);
+    await tap('payment.split.1');
+    await tap('payment.custom');
     await tap(get('[aria-label^="Increase Steel"]'));
     const exit = get('[aria-label="Back to games"]');
     assert.equal(native(exit).style.minWidth, 58);
@@ -130,6 +134,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     });
     await tap('option.0');
     await tap('select.Mine');
+    await tap('payment.split.1');
+    await tap('payment.custom');
     await tap(get('[aria-label^="Increase Steel"]'));
     const payment = saved()?.draft;
     await press('turn.submit');

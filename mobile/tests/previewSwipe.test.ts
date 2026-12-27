@@ -29,6 +29,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     }));
     const arrow = () => id('game.stats').parentElement!.previousElementSibling!.getAttribute('aria-label');
     await tap('select.Mine');
+    await tap('payment.split.1');
+    await tap('payment.custom');
     await tap(get('[aria-label^="Increase Steel"]'));
     let time = Date.now() + 500;
     await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: time}}));

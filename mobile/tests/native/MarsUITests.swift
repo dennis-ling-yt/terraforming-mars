@@ -400,6 +400,8 @@ final class MarsUITests: XCTestCase {
     }
 
     private func stageDirectorPurchase() {
+        tap("payment.split.1")
+        tap("payment.custom")
         for _ in 0..<3 { counter("Increase Heat") }
         checkPayment("From your balance · 9 of 20 M€", remaining: "11 M€ left", button: "stage.next")
         capture("Director payment")
@@ -422,6 +424,8 @@ final class MarsUITests: XCTestCase {
     }
 
     private func asteroidPayment() {
+        tap("payment.split.1")
+        tap("payment.custom")
         counter("Increase Titanium")
         counter("Increase Heat")
         counter("Increase Heat")
@@ -435,6 +439,10 @@ final class MarsUITests: XCTestCase {
     }
 
     private func elevatorPayment() {
+        checkPayment("From your balance · 1 of 24 M€", remaining: "23 M€ left")
+        tap("payment.custom")
+        for _ in 0..<7 { counter("Decrease Steel") }
+        for _ in 0..<4 { counter("Decrease Titanium") }
         find("Add 3 M€ to pay.")
         XCTAssertFalse(find("turn.submit").isEnabled)
         counter("Increase Steel")

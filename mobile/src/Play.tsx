@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
@@ -36,7 +36,7 @@ import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, playerTargets, resourceChoice, amount} from './decisions';
+import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, PlacementResult} from './PlayMap';
@@ -720,11 +720,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const {project} = choice;
   const paying = !!project || choice.prompt.type === 'payment';
   const tight = height / fontScale < 780;
-  // When the counters need more than the compact panel, give them the full
-  // turn scroll area. Keep the cash summary and submit button outside it.
-  const expandedPayment = !!project || paying && (height / fontScale < 900 ||
-    Object.values(choice.prompt.reserveUnits ?? {}).some(n => n > 0) ||
-    paymentFor(view, choice.prompt, choice.draft).methods.length > 2);
+  const payments = paymentRows(choice);
   const shortcut = turn.from && draft.index !== undefined && prompt.options?.[draft.index] === choice.prompt;
   const returnTo = shortcut ? cancel : project ? {
     path: choice.stepBack?.path,
@@ -733,10 +729,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   } : undefined;
   const cancelMove = project && !turn.from && prompt.type === 'or' ? endMove : undefined;
   // Without a card to name, the payment needs the decision's own title.
-  const titledPayment = expandedPayment && !project;
-  // Very large text leaves no room for both, so the summary scrolls with the counters.
-  const tallSummary = useTallSummary();
-  const summaryInside = expandedPayment && tallSummary;
+  const titledPayment = paying && !project;
   // Keep the controls that change this screen out of the scroll area, where they
   // would slide up to the tab bar. A small screen needs that height for the choices.
   const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
@@ -778,12 +771,12 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
     ? choice.prompt.cards?.find(card => card.name === choice.draft.cards?.[0]) : undefined);
   const loss = lossPreview(choice.prompt, view);
   const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
-  const showIssue = !!result.issue && !paying && !over;
+  const showIssue = !!result.issue && !paying && !over && !(payments.length && result.issue.startsWith('Add '));
   const quantity = pairedAmount(choice.prompt, choice.draft);
-  const swapped = expandedPayment;
+  const swapped = paying;
   const [listScrolled, setListScrolled] = useState(false);
   const [paymentScrolled, setPaymentScrolled] = useState(false);
-  if (!expandedPayment && paymentScrolled) setPaymentScrolled(false);
+  if (!paying && paymentScrolled) setPaymentScrolled(false);
   const warning = !candidate?.stage && candidate?.commitWarning;
 
   // Resizing the iOS scroll view during its bounce snaps the list to the top.
@@ -814,7 +807,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
     turnOptions(view)?.[draft.index] === choice.prompt ? projectTitle : undefined;
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
-  const showPayment = expandedPayment && !unconfirmed;
+  const showPayment = paying && !unconfirmed;
   const paymentOverflow = usePaymentOverflow(showPayment, s.content.paddingBottom, covered, choice.stepBack?.path ?? project?.name);
   React.useEffect(() => {
     if (unconfirmed) announced.current = null;
@@ -832,7 +825,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   // Allow for the extra leading in the native line boxes before each pair.
   const draftSpacing = drafting ? {marginTop: -4 / 3 * scale} : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
-  const serverTitle = offer?.label ?? messageText(prompt.title, view).trim();
+  const serverTitle = offer?.label ?? questionTitle(prompt, view).trim();
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
   const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
@@ -854,7 +847,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && <Text style={s.mint}>{fee.sourceCard}</Text>}
-      {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{messageText(fee.title, view)}</Text>}
+      {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}
     </>
   );
   const body = (
@@ -923,14 +916,14 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           onContentSizeChange={paymentOverflow.content}
           contentContainerStyle={[s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
           {titledPayment && question}
-          <Payment {...choice} disabled={busy} returnTo={returnTo} cancel={cancelMove} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
+          <Payment {...choice} disabled={busy} returnTo={returnTo} cancel={cancelMove} card={project} covers={active} />
         </ScrollView>}
         {showPayment && paymentOverflow.cue('payment.more')}
         {overlay && <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled" style={[s.dock, {bottom: 0, maxHeight: '75%'}]}
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
-      <MoveActions action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
+      <MoveActions payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
         flushTop={height < 700 && fontScale > 1.5 && !!compound && showIssue && !!placement.selection}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
@@ -942,7 +935,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         {(!hasRequest(view) || choice.prompt.type === 'player' && !playerTargets(choice.prompt).length) &&
           <Revision testID="turn.refresh" label="Refresh" onPress={onRefresh} disabled={busy} />}
         {!overlay && notice}
-        {paying && !expandedPayment && <Payment {...choice} disabled={busy} returnTo={returnTo} card={project} pinned />}
         {!!compound && <View style={{gap: 2}}>
           {compound.map((part, index) => {
             const partDraft = child(choice.draft, index);
@@ -961,7 +953,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         </View>}
         {!!warning && <Text style={s.active}>{warning}</Text>}
         {!!loss && <Text style={choice.prompt.loss?.target === view.color ? s.active : s.mint}>{loss}</Text>}
-        {paying && !summaryInside && <CashSummary {...choice} card={project} issue={result.issue} />}
         {budget && <View style={[s.row,{flexWrap:'wrap',justifyContent:'space-between'}]}>
           {budget.balance !== undefined && (
             <Text style={over ? s.active : s.strong} accessibilityLiveRegion="polite">
@@ -985,7 +976,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         )}
         {placement.selection && <PlacementResult active={placement.active} view={view} selection={placement.selection} />}
       </MoveActions>
-      {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen)}
+      {!(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
