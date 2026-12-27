@@ -1,6 +1,7 @@
 import {BoardName} from '../../src/common/boards/BoardName.ts';
 import {SpaceBonus} from '../../src/common/boards/SpaceBonus.ts';
 import {SpaceName} from '../../src/common/boards/SpaceName.ts';
+import {CardName} from '../../src/common/cards/CardName.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {TileType} from '../../src/common/TileType.ts';
 import {Board} from '../../src/server/boards/Board.ts';
@@ -15,11 +16,55 @@ const tiles = new Set([
   TileType.MINING_RIGHTS, TileType.MOHOLE_AREA, TileType.NATURAL_PRESERVE, TileType.NUCLEAR_ZONE, TileType.RESTRICTED_AREA,
 ]);
 
+function verifiedTile(game, {tile, player, coOwner}) {
+  if (!tiles.has(tile?.tileType) || coOwner) return false;
+  if (tile.tileType === TileType.OCEAN) return true;
+  if (!game.players.includes(player)) return false;
+  if (tile.tileType === TileType.CAPITAL) return tile.card === CardName.CAPITAL && player.tableau.has(tile.card);
+  if (tile.tileType === TileType.COMMERCIAL_DISTRICT) {
+    return tile.card === CardName.COMMERCIAL_DISTRICT && player.tableau.has(tile.card);
+  }
+  return true;
+}
+
+function adjacencyScore(scorer, neighbor) {
+  if (Board.isCitySpace(scorer) && Board.isGreenerySpace(neighbor)) return 'city';
+  if (scorer.tile.tileType === TileType.CAPITAL && Board.isOceanSpace(neighbor)) return CardName.CAPITAL;
+  if (scorer.tile.tileType === TileType.COMMERCIAL_DISTRICT && Board.isCitySpace(neighbor)) return CardName.COMMERCIAL_DISTRICT;
+}
+
+function addScoring(game, target, placed, adjacent) {
+  const {showVP} = game.gameOptions;
+  if ((showVP !== 'all' && showVP !== 'yours') || !verifiedTile(game, placed)) return;
+  function record(owner, category, id) {
+    if (!category) return;
+    let scores;
+    if (owner === game.activePlayer) {
+      scores = target.own ??= {};
+    } else if (showVP === 'all') {
+      target.rivals ??= {};
+      scores = target.rivals[owner.color] ??= {};
+    } else {
+      (target.affected ??= []).push(id);
+      return;
+    }
+    (scores[category] ??= []).push(id);
+  }
+
+  if (Board.isGreenerySpace(placed)) record(placed.player, 'greenery', placed.id);
+  for (const neighbor of adjacent) {
+    if (!verifiedTile(game, neighbor)) continue;
+    record(placed.player, adjacencyScore(placed, neighbor), neighbor.id);
+    record(neighbor.player, adjacencyScore(neighbor, placed), neighbor.id);
+  }
+}
+
 function placement(game, input, path, spaces) {
   const {tile, creditedPlayerId} = input.placement;
   const player = game.players.find(p => p.id === creditedPlayerId);
   if (!player || !tiles.has(tile?.tileType)) return;
   const bonuses = game.phase !== Phase.SOLAR;
+  if (tile.tileType !== TileType.OCEAN && (!bonuses || player !== game.activePlayer)) return;
   const targets = {};
   const offer = {path, spaces, tileType: tile.tileType, color: player.color, bonuses, targets};
   if (bonuses) {
@@ -34,12 +79,14 @@ function placement(game, input, path, spaces) {
     if (board.getSpaceOrThrow(id) !== space) return;
     if (space.tile || space.cube || (space.player && space.player !== player) || !space.bonus.every(b => printed.has(b))) continue;
     const target = {};
+    const adjacent = board.getAdjacentSpaces(space);
     if (bonuses) {
-      const oceans = board.getAdjacentSpaces(space).filter(Board.isOceanSpace);
+      const oceans = adjacent.filter(Board.isOceanSpace);
       if (oceans.some(s => s.tile.tileType !== TileType.OCEAN)) continue;
       target.bonus = space.bonus;
       target.oceans = oceans.map(s => s.id);
     }
+    addScoring(game, target, {id, tile, player}, adjacent);
     targets[id] = target;
   }
   if (Object.keys(targets).length) return offer;
