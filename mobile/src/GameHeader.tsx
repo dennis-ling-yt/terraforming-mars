@@ -47,7 +47,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
 
   // Leave half a gap after the last target when the whole toolbar is available.
   const spread = !tight && (!crowded || (widePhone && fontScale <= 1));
-  const spacing = spread && viewport >= fullWidth ?
+  const spacing = spread && viewport > fullWidth - 1 ?
     Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
   const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
   const indicator = 14;
