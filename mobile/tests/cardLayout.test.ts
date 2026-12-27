@@ -641,3 +641,50 @@ test('a missing cell callback uses late native bounds before exposing a row', as
   assert.deepEqual(positions()[1], [0, 106]);
   assert.equal(native(list).style.height, 326);
 });
+
+for (const width of [375, 440]) {
+  test('a late grid callback cannot block a restored pick after reflow and reentry at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const moves: unknown[] = [];
+    const page = play(view, input => moves.push(input));
+    const restored = () => h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Windmills']}}});
+    const {id, tap, render} = await draw(t, restored());
+    const enabled = () => !Reflect.get(native(id('turn.submit')), 'disabled');
+    const first = grid(id('cards.picker'));
+    const delayed = native(first.list).onLayout;
+    const layout = (width: number) => ({nativeEvent: {layout: {width: width - 32, height: 288}}});
+    waiting(first.list);
+    await first.finish(pack.map(() => 140));
+    assert.ok(enabled());
+    await act(() => delayed(layout(width)));
+    assert.ok(enabled(), 'late measurement after initial cleanup');
+    const rotated = width === 375 ? 440 : 375;
+    await act(() => delayed(layout(rotated)));
+    waiting(first.list);
+    assert.ok(!enabled());
+    const pending = native(first.list).onLayout;
+    await first.finish(pack.map(() => 160));
+    await act(() => pending(layout(rotated)));
+    assert.ok(enabled(), 'late measurement after reflow');
+    await render(null);
+    screen.width = rotated;
+    await render(restored());
+    const again = grid(id('cards.picker'));
+    await act(() => pending(layout(width)));
+    waiting(again.list);
+    assert.ok(!enabled());
+    const reopened = native(again.list).onLayout;
+    await again.finish(pack.map(() => 160));
+    await act(() => reopened(layout(rotated)));
+    assert.ok(enabled() && props(id('select.Windmills')).accessibilityState.checked);
+    assert.deepEqual(moves, []);
+    await tap('turn.submit');
+    assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
+  });
+}

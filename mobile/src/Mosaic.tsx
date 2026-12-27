@@ -80,6 +80,14 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
     (!layout.expired && (layout.loading || (!position && multipleRows))));
 
   const report = React.useContext(GridPending);
+  const measureGrid = useRef<typeof onLayout | undefined>(undefined);
+
+  // Web can deliver a queued measurement after the grid has finished loading.
+  useLayoutEffect(() => {
+    measureGrid.current = onLayout;
+    return () => {measureGrid.current = undefined;};
+  });
+
   function onLayout(event: LayoutChangeEvent) {
     const available = event.nativeEvent.layout.width;
     if (report && children.length > 1 && available > 0) {
@@ -134,7 +142,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
 
   return (
     <CardArt value={track}>
-      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={onLayout}
+      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={event => measureGrid.current?.(event)}
         pointerEvents={waiting ? 'none' : 'auto'} aria-hidden={waiting}
         style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', opacity: waiting ? 0 : 1}}>
         {children.map((child, i) => (
