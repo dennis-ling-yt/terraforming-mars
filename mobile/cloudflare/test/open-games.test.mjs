@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startPilot} from './stack.mjs';
 
-test('one expiring link fills only open seats and publishes the frozen game once', async t => {
+async function setup(t) {
   const pilot = await startPilot({entry: 'test/open-worker.mjs'});
   t.after(pilot.close);
   const send = async (token, route, body = {}, status = 200) => {
@@ -20,12 +20,17 @@ test('one expiring link fills only open seats and publishes the frozen game once
   for (const name of ['sol', 'lea', 'kai', 'zoe', 'ivy']) {
     tokens.push((await send('', 'signup', {name, password: randomUUID()})).token);
   }
-  const [host, reserved, first, second, third] = tokens;
   const home = token => send(token, 'home');
+  const claim = (token, link, status) => send(token, 'claim', {link}, status);
+  return {pilot, send, tokens, home, claim};
+}
+
+test('one expiring link fills only open seats and publishes the frozen game once', async t => {
+  const {pilot, send, tokens, home, claim} = await setup(t);
+  const [host, reserved, first, second, third] = tokens;
   const form = {friends: ['lea'], title: 'Mars 7W4KQ', automatic: true, draft: true, open: 2, requestId: randomUUID()};
   const newGame = patch => send(host, 'open', {...form, requestId: randomUUID(), ...patch});
   const issue = id => send(host, 'link', {id});
-  const claim = (token, link, status) => send(token, 'claim', {link}, status);
   assert.equal((await home(host)).supportsLinks, true);
   for (const patch of [{friends: ['unknown']}, {open: 4}, {open: 0}, {open: 0.5}, {computers: ['invalid']}]) {
     await send(host, 'open', {...form, ...patch}, 400);
@@ -45,8 +50,7 @@ test('one expiring link fills only open seats and publishes the frozen game once
     assert.doesNotMatch(await reply.text(), /sol|lea|7W4KQ/);
   }
   await claim('', link, 401);
-  await claim(host, link, 409);
-  await claim(reserved, link, 409);
+  assert.equal((await claim(host, link)).id, id);
   assert.equal((await home(host)).pending[0].open, 2);
   assert.deepEqual((await home(reserved)).pending, []);
   await send(first, 'view', {id}, 404);
@@ -117,4 +121,37 @@ test('one expiring link fills only open seats and publishes the frozen game once
   await send(host, 'cancel-open', another);
   await claim(second, invite.link, 404);
   assert.deepEqual((await home(host)).pending, []);
+});
+
+test('a link takes a player with a reserved seat to the game without using an open seat', async t => {
+  const {send, tokens, home, claim} = await setup(t);
+  const [host, reserved, late, first, stranger] = tokens;
+  const {id} = await send(host, 'open', {
+    friends: ['lea', 'kai'], title: 'Mars 7W4KQ', automatic: true, draft: true, open: 1, requestId: randomUUID(),
+  });
+  const {link} = await send(host, 'link', {id});
+  assert.equal((await claim(reserved, link)).id, id);
+  assert.equal((await claim(reserved, link)).id, id);
+  const waiting = await home(reserved);
+  assert.equal(waiting.pending[0].id, id);
+  assert.equal(waiting.pending[0].host, false);
+  assert.doesNotMatch(JSON.stringify(waiting), /kai|7W4KQ/);
+  assert.equal((await home(host)).pending[0].open, 1);
+  assert.deepEqual((await home(late)).pending, []);
+
+  await send(reserved, 'leave-open', {id});
+  assert.deepEqual((await home(reserved)).pending, []);
+  await send(host, 'leave-open', {id}, 404);
+  await claim(reserved, link);
+
+  await claim(first, link);
+  const joined = async token => (await home(token)).games[0].names.map(p => p.joined);
+  assert.deepEqual(await joined(host), [1, 1, 0, 1]);
+  await send(reserved, 'view', {id});
+
+  await claim(stranger, link, 404);
+  assert.equal((await claim(late, link)).id, id);
+  assert.deepEqual(await joined(late), [1, 1, 0, 1]);
+  await send(late, 'join', {id});
+  assert.deepEqual(await joined(host), [1, 1, 1, 1]);
 });

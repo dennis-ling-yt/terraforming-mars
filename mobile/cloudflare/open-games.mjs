@@ -15,6 +15,9 @@ export function setupOpenGames(sql) {
       game TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(name,digest),
       FOREIGN KEY(game,name) REFERENCES claims(game,name) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS reserved_links(
+      game TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(name,digest)
+    );
     CREATE INDEX IF NOT EXISTS claimant ON claims(name,digest);
   `);
 }
@@ -26,12 +29,22 @@ function participants(sql, id) {
     .map(r => r.name);
 }
 
+// Players the host named who also confirmed through a link. They do not use an open seat.
+function confirmed(sql, id) {
+  return sql
+    .exec('SELECT DISTINCT name FROM reserved_links WHERE game=?', id)
+    .toArray()
+    .map(r => r.name);
+}
+
 export function pendingGames(sql, name) {
   const rows = sql
     .exec(
       `SELECT o.*, c.payload FROM open_games o JOIN creations c USING(game)
     WHERE o.state IN ('open','frozen') AND (o.host=? OR EXISTS(
-      SELECT 1 FROM claims WHERE game=o.game AND name=?)) ORDER BY o.created DESC`,
+      SELECT 1 FROM claims WHERE game=o.game AND name=?) OR EXISTS(
+      SELECT 1 FROM reserved_links WHERE game=o.game AND name=?)) ORDER BY o.created DESC`,
+      name,
       name,
       name
     )
@@ -59,7 +72,11 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires, suppo
     claim &&
     sql
       .exec(
-        'SELECT game FROM claims WHERE name=? AND digest=? UNION SELECT game FROM confirmed_links WHERE name=? AND digest=?',
+        `SELECT game FROM claims WHERE name=? AND digest=?
+        UNION SELECT game FROM confirmed_links WHERE name=? AND digest=?
+        UNION SELECT game FROM reserved_links WHERE name=? AND digest=?`,
+        name,
+        digest,
         name,
         digest,
         name,
@@ -77,14 +94,25 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires, suppo
   check(row && row.state !== 'cancelled', unavailable, 404);
   const host = row.host === name;
   const claims = participants(sql, id);
-  const members = [row.host, ...claims];
+  const reserved = confirmed(sql, id);
+  const members = [row.host, ...claims, ...reserved];
   const setup = JSON.parse(row.payload);
+  const named = setup.names.includes(name);
   const result = {id};
   if (claim && !prior) {
-    check(row.state === 'open', unavailable, 404);
+    // A named player's seat outlasts the open ones, so the link still leads them to a started game.
+    check(row.state === 'open' || named, unavailable, 404);
     if (setup.draft === 'stack') requireRanking(supportsStackRanking);
-    check(!setup.names.includes(name), 'This account already has a reserved seat.', 409);
-    if (claims.includes(name)) {
+    if (named) {
+      if (!host) {
+        sql.exec('INSERT INTO reserved_links VALUES(?,?,?)', id, name, digest);
+        if (!reserved.includes(name)) {
+          reserved.push(name);
+          members.push(name);
+          result.members = members;
+        }
+      }
+    } else if (claims.includes(name)) {
       sql.exec('INSERT INTO confirmed_links VALUES(?,?,?)', id, name, digest);
     } else {
       check(claims.length < row.capacity, unavailable, 404);
@@ -93,7 +121,7 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires, suppo
       result.members = members;
       claims.push(name);
       if (claims.length === row.capacity) {
-        sql.exec("UPDATE open_games SET state='frozen',actor=?,digest=NULL WHERE game=?", name, id);
+        sql.exec("UPDATE open_games SET state='frozen',actor=? WHERE game=?", name, id);
         row.state = 'frozen';
         row.actor = name;
       }
@@ -102,10 +130,13 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires, suppo
     check(members.includes(name), unavailable, 404);
     if (!prior) check(row.state !== 'open', 'Still waiting for players.', 409);
   } else {
-    check(path === '/leave-open' ? claims.includes(name) : host, unavailable, 404);
+    check(path === '/leave-open' ? !host && members.includes(name) : host, unavailable, 404);
     check(row.state === 'open', 'The game has started.', 409);
     result.members = members;
-    if (path === '/leave-open') sql.exec('DELETE FROM claims WHERE game=? AND name=?', id, name);
+    if (path === '/leave-open') {
+      sql.exec('DELETE FROM claims WHERE game=? AND name=?', id, name);
+      sql.exec('DELETE FROM reserved_links WHERE game=? AND name=?', id, name);
+    }
     if (path === '/cancel-open') sql.exec("UPDATE open_games SET state='cancelled',digest=NULL WHERE game=?", id);
     if (path === '/revoke') sql.exec('UPDATE open_games SET digest=NULL,expires=NULL WHERE game=?', id);
     if (path === '/link') {
@@ -118,6 +149,8 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires, suppo
       sql.exec('UPDATE open_games SET digest=?,expires=? WHERE game=?', digest, result.expires, id);
     }
   }
-  if (row.state === 'frozen') result.deal = {...setup, names: [...setup.names, ...claims], claims, actor: row.actor};
+  if (row.state === 'frozen') {
+    result.deal = {...setup, names: [...setup.names, ...claims], claims: [...claims, ...reserved], actor: row.actor};
+  }
   return result;
 }
