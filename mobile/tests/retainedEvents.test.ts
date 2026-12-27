@@ -54,7 +54,7 @@ for (const staged of [false, true]) {
         onPreview: preview, onPreviewFailure: () => assert.fail()}));
       if (staged) {
         await tap('select.Ecology Experts');
-        await act(() => {Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});});
+        await act(async () => {Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}});});
       }
       const picker = id(staged ? 'stage.scroll' : 'turn.scroll');
       const restore = t.mock.fn();

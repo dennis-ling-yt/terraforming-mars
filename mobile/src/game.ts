@@ -97,6 +97,17 @@ export type Card = {
 
 export type Message = {message: string; data: {type: number; value: string | number | string[]}[]};
 type Roster = Pick<PlayerView, 'color'> & {players: Pick<PublicPlayer, 'color' | 'name'>[]};
+
+export function playerByColor<T extends {color: string}>(players: readonly T[], color: string) {
+  const matches = players.filter(player => player.color === color);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function playerLabel(roster: Roster, color: string) {
+  const player = playerByColor(roster.players, color);
+  return player ? player.name + (color === roster.color ? ' (you)' : '') : color;
+}
+
 export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
   if (typeof msg?.message !== 'string') return '';
@@ -110,10 +121,7 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
     const item = msg.data?.[Number(index)];
     const value = item?.value;
     // Only LogMessageDataType.PLAYER encodes a player as a color.
-    if (item?.type === 2 && roster) {
-      const player = roster.players.find((p) => p.color === value);
-      if (player) return player.name + (player.color === roster.color ? ' (you)' : '');
-    }
+    if (item?.type === 2 && roster && typeof value === 'string') return playerLabel(roster, value);
     return Array.isArray(value) ? value.join(', ') : String(value ?? token);
   });
 }

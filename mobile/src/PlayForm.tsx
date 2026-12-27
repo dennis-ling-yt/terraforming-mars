@@ -20,12 +20,12 @@ import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
-import {messageText} from './game';
+import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, selectedProject, target, type Decision, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -570,18 +570,20 @@ export default function PlayForm(props: Props) {
       case 'or': {
         const index = draft.index;
         const cancel = cancelChoice(props);
-        if (index !== undefined && options[index])
+        if (index !== undefined && options[index]) {
+          const loss = !props.pinned && lossPreview(options[index], view);
           return (
             <>
               {!props.choicePinned && (
                 <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view} onChange={cancel.back} label={cancel.label} />
               )}
-              {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
+              {!!loss && <Text style={s.link}>{loss}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
               {subform(index)}
             </>
           );
+        }
         const choices = orderedChoices(prompt, view.color);
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
@@ -619,9 +621,10 @@ export default function PlayForm(props: Props) {
             );
           }
           const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
-            : ownLoss && !choices[position - 1]?.ownLoss ? 'Your resources' : undefined;
+            : ownLoss && !choices[position - 1]?.ownLoss && playerByColor(view.players, view.color) ? 'Your resources' : undefined;
           const symbol = action && turnSymbols[action];
           const consequence = endScope ?? storedChange(option, view);
+          const loss = lossPreview(option, view);
           return (
             <React.Fragment key={index}>
               {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
@@ -630,7 +633,7 @@ export default function PlayForm(props: Props) {
                 testID={`option.${index}`}
                 disabled={missingChoice}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
-                accessibilityHint={lossPreview(option, view)}
+                accessibilityHint={loss}
                 onPress={guardNextPress(() => onChange({...draft, index}))}
                 style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
               >
@@ -642,8 +645,8 @@ export default function PlayForm(props: Props) {
                 <View style={[s.grow, {gap: 4}]}>
                   <Text style={[s.name, action === 'pass' && {color: c.warning}, missingChoice && s.unavailable]}>{optionLabel(option, view)}</Text>
                   {!!consequence && <Text style={type.small}>{endDetail ?? consequence}</Text>}
-                  {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
-                    {lossPreview(option, view)}
+                  {!!loss && <Text style={option.loss?.target === view.color ? s.warning : s.link}>
+                    {loss}
                   </Text>}
                   {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
                 </View>
@@ -761,16 +764,16 @@ export default function PlayForm(props: Props) {
       case 'player':
       case 'resource': {
         const delta = stockDelta(prompt, props.paired);
-        const values = prompt.players ?? prompt.include ?? [];
+        const values = prompt.type === 'player' ? playerTargets(prompt) : prompt.include ?? [];
         return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map(value => {
           const label = prompt.type === 'player'
-            ? (view.players.find(p => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
+            ? playerLabel(view, value)
             : resources[value as Unit]?.label ?? value;
           const stock = view.thisPlayer?.[value as Unit];
           const change = delta === undefined || stock === undefined ? undefined : 'Stock ' + stock + ' → ' + (stock + delta);
           return (
             <React.Fragment key={value}>
-              {value === view.color && <Text style={s.group}>Yourself</Text>}
+              {value === view.color && playerByColor(view.players, value) && <Text style={s.group}>Yourself</Text>}
               <Control
                 key={value}
                 accessibilityRole="radio"

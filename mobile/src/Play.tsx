@@ -32,7 +32,7 @@ import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
+import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, playerTargets, resourceChoice, amount} from './decisions';
 import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, PlacementResult, MapMode} from './PlayMap';
@@ -878,7 +878,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           else if (candidate?.stage) update({...turn, plan: {name: candidate.name, actions: [result.response], steps: []}});
           else onSubmit(result.response, title, drafting ? () => setDraft({}) : undefined);
         }}>
-        {!hasRequest(view) && <Revision testID="turn.refresh" label="Refresh" onPress={onRefresh} disabled={busy} />}
+        {(!hasRequest(view) || choice.prompt.type === 'player' && !playerTargets(choice.prompt).length) &&
+          <Revision testID="turn.refresh" label="Refresh" onPress={onRefresh} disabled={busy} />}
         {!overlay && notice}
         {paying && !expandedPayment && <Payment {...choice} returnTo={returnTo} card={project} pinned />}
         {!!compound && <View style={{gap: 2}}>

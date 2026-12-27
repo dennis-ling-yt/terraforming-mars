@@ -3,12 +3,13 @@ import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-nativ
 import {directorPreview} from './director';
 import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
-import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProject, type Draft} from './decisions';
+import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
-import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
+import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
+import {useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
 import {guardNextPress} from './turnDraft';
 import {Button, Revision} from './UI';
@@ -72,6 +73,19 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
   }))} />;
 }
 
+function targetSummary(view: PlayerView, prompt: Prompt | undefined, draft: Draft): string | undefined {
+  if (prompt?.type === 'or' && draft.index !== undefined) {
+    const option = prompt.options?.[draft.index];
+    return option?.type === 'option' ? messageText(option.title, view) : targetSummary(view, option, child(draft, draft.index));
+  }
+  if (prompt?.type !== 'player') return;
+  const loss = prompt.productionLoss;
+  if (!loss || !draft.value) return buttonTitle(prompt, draft, view);
+  const player = playerByColor(view.players, draft.value);
+  const name = !player ? draft.value : player.color === view.color ? 'You' : player.name;
+  return name + ' · −' + loss.amount + ' ' + resources[loss.resource].label.toLowerCase() + ' prod.';
+}
+
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
 export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, notice, preview, abandonPreview, recover, refresh, update, cancel, submit}: Props) {
@@ -95,7 +109,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const boundary = last?.boundary;
   const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && !paused && !busy && !boundary);
   const payment = paymentSummary(plan.actions[0]);
-  const selfOnly = prompt?.type === 'player' && prompt.players?.length === 1 && prompt.players[0] === view.color;
+  const selfOnly = prompt?.type === 'player' && prompt.players?.length === 1 && prompt.players[0] === view.color &&
+    !!playerByColor(view.players, view.color);
   const loss = prompt?.productionLoss;
   const current = loss && projected.thisPlayer[production[loss.resource]];
   const title = plan.name.replace(/:SP$/, '');
@@ -143,6 +158,11 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
     } : undefined,
   };
   const choice = form && !project ? activeChoice(form) : undefined;
+  const noTarget = choice?.prompt.type === 'player' && !playerTargets(choice.prompt).length;
+  const refreshTarget = useTurnPress(() => {
+    update(undefined);
+    void refresh();
+  }, plan, !noTarget || covered || !!sheet || busy);
   const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
@@ -157,16 +177,11 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
   const question = messageText(prompt?.title, projected).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
-  const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
-  const who = view.players.find(player => player.color === last?.draft.value);
-  const chosen = prompt && (prompt.type === 'payment' && decision?.response
+  const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
-    : selectedOption?.type === 'option' ? messageText(selectedOption.title, projected)
-    : who && loss ? (who.color === view.color ? 'You' : who.name) + ' · −' + loss.amount + ' ' +
-      resources[loss.resource].label.toLowerCase() + ' prod.'
     : space ? describe(space, projected)
     : prompt.type === 'card' ? last.draft.cards?.join(', ') || 'None'
-    : buttonTitle(prompt, last.draft, projected));
+    : buttonTitle(prompt, last.draft, projected)));
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   const previous = plan.steps.slice(0, pending ? plan.steps.length : -1);
@@ -206,7 +221,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       </>}
       {previous.map((step, i) => {
         const cards = complete && reviewCards({...view, waitingFor: step.prompt}, step.prompt, step.draft, projects);
-        const label = cards && step.prompt?.type === 'card' ? messageText(step.prompt.title, view) : step.summary;
+        const label = cards && step.prompt?.type === 'card' ? messageText(step.prompt.title, view)
+          : targetSummary(view, step.prompt, step.draft) ?? step.summary;
         return <React.Fragment key={i}>
           {!!label && <Text style={type.body}>{label}</Text>}
           {cards}
@@ -225,6 +241,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
         <Text style={type.strong}>{question}</Text>
+        {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
             ' production · ' + current + ' → ' + (current - loss.amount) : 'You are the only eligible player.'}

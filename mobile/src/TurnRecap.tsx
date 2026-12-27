@@ -9,7 +9,7 @@ import {Control, styles} from './UI';
 import {cardInfo} from './cards';
 import {openingTypes} from './cardGuide';
 import {c, layout, type} from './design';
-import type {ActivityEntry, Card, PlayerView, TurnEntry} from './game';
+import {playerByColor, type ActivityEntry, type Card, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
 
@@ -135,7 +135,13 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const [initial] = useState(view.waitingFor ? {view, hand} : undefined);
   const snapshot = initial ?? {view, hand};
   const {turnWindow, thisPlayer, color, players, game} = snapshot.view;
-  const names = React.useMemo(() => new Map(players.map(p => [p.color, p.color === color ? 'You' : p.name])), [players, color]);
+  // The events stay frozen for this choice, but the live roster can disprove an attribution.
+  const actorsByColor = React.useMemo(() => new Map(players.map(p => {
+    const actor = playerByColor(players, p.color);
+    return [p.color, actor && playerByColor(view.players, p.color)?.name === actor.name ? actor.name : undefined];
+  })), [players, view.players]);
+  const names = React.useMemo(() => new Map(Array.from(actorsByColor, ([seat, name]) =>
+    [seat, !name ? seat : seat === color && name === thisPlayer.name ? 'You' : name])), [actorsByColor, color, thisPlayer.name]);
   const open = mode !== 'closed';
   const covered = React.useContext(Covered);
   if (!turnWindow) return null;
@@ -145,7 +151,8 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const title = actors.map(actor => names.get(actor) + ' · ' + count(actions[actor], 'action')).join(' · ') ||
     (entries.length ? total : '');
   const label = scope === 'start' ? 'From the start' : scope === 'history' ? 'Visible history' : '';
-  const tiles = game.spaces.filter(space => space.color === color && space.tileType !== undefined).length;
+  const identified = actorsByColor.get(color) === thisPlayer.name;
+  const tiles = identified ? game.spaces.filter(space => space.color === color && space.tileType !== undefined).length : undefined;
   const played = openingTypes.flatMap(kind => thisPlayer.tableau.filter(card => cardInfo(card.name).type === kind));
   const long = entries.length > 4 || entries.length > 1 && entries.reduce((n, e) => n + e.text.length, 0) > 260;
   const all = mode === 'all';
@@ -170,17 +177,17 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
     {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
       {played.map(card => <PlayedCard key={card.name} card={card} />)}
     </View> : <Text style={type.strong}>You · {played.map(card => card.name).join(' · ')}</Text>}
-    <Text style={type.small}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board · {count(tiles, 'tile')}</Text>
+    <Text style={type.small}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board{tiles !== undefined && ' · ' + count(tiles, 'tile')}</Text>
     {open && <View style={{marginTop: long ? 6 : 2, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: long || !entries.length || incomplete ? 8 : 0, gap: long ? 6 : 0}}>
       {incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}
       {!entries.length && !incomplete && <Text style={type.body}>No changes</Text>}
       {long && !all ? <Summary entries={entries} names={names} color={color} generation={game.generation} /> : entries.map((entry, i) => {
-        const actor = entry.actor && entry.history?.actor === entry.actor ? players.find(p => p.color === entry.actor)?.name : undefined;
+        const actor = entry.actor && entry.history?.actor === entry.actor ? actorsByColor.get(entry.actor) : undefined;
         const compact = !long && actors.length === 1 && actors[0] === entry.actor && !!entry.kind && !!entry.history?.turn;
         const separate = !long && i > 0 && (entry.kind === 'card' || entry.kind === 'standard' || entry.kind === 'action');
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
-          viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate}
+          viewer={entry.change?.from === color && identified ? thisPlayer.name : undefined} separate={separate}
           placement={activityPlacement(entry, view.game.spaces, actor, locate)} />;
       })}
       {long && <Control disabled={covered} testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}

@@ -2,7 +2,7 @@ import {availablePick, draftPrompt} from './turnDraft.ts';
 import {directorPreview} from './director.ts';
 import {isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
-import {emptyPayment, messageText} from './game.ts';
+import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
 
 // A draft belongs to one server request. Each nested choice has its own draft
@@ -107,6 +107,11 @@ export function paymentFor(view: PlayerView, prompt: Prompt, draft: Draft, card?
 export function target(prompt: Prompt) {
   return prompt.payProduction?.cost ?? prompt.count ?? 0;
 }
+
+export function playerTargets(prompt: Prompt) {
+  return prompt.players?.filter((color, i, all) => color && all.indexOf(color) === i && all.lastIndexOf(color) === i) ?? [];
+}
+
 export function amount(prompt: Prompt, draft: Draft) {
   return draft.amount ?? (prompt.maxByDefault ? prompt.max : prompt.min) ?? 0;
 }
@@ -167,7 +172,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         ? {response: {type, spaceId: draft.value}}
         : {issue: 'Choose an available space.'};
     case 'player':
-      return draft.value && prompt.players?.includes(draft.value)
+      return draft.value && playerTargets(prompt).includes(draft.value)
         ? {response: {type, player: draft.value}}
         : {issue: 'Choose a player.'};
     case 'resource':
@@ -197,7 +202,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
 export function lossPreview(option: Prompt, view: PlayerView) {
   const loss = option.loss;
   if (!loss) return;
-  const player = view.players.find((p) => p.color === loss.target);
+  const player = playerByColor(view.players, loss.target);
   const before = player?.[loss.resource];
   if (before === undefined || loss.amount > before || loss.amount <= 0) return;
   const resource = loss.resource === 'megacredits' ? 'M€' : loss.resource;
@@ -246,12 +251,9 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     return prompt.options.map((part, i) => part.type === 'card' && part.title === 'Select card to discard'
       ? 'Discard ' + child(draft, i).cards?.join(', ') : buttonTitle(part, child(draft, i), view)).join(' · ');
   }
-  if (prompt.type === 'player' && view && draft.value) {
-    const target = view.players.find((p) => p.color === draft.value);
-    if (target) {
-      const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
-      return `${action} · ${target.name}${target.color === view.color ? ' (you)' : ''}`;
-    }
+  if (prompt.type === 'player' && view && draft.value && (!prompt.players || playerTargets(prompt).includes(draft.value))) {
+    const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
+    return `${action} · ${playerLabel(view, draft.value)}`;
   }
   if (prompt.goal && typeof prompt.title === 'string') {
     return `${prompt.goal.action} ${prompt.title} · ${prompt.goal.cost} M€`;
