@@ -395,6 +395,34 @@ test('returning from History keeps a single row readable without waiting for idl
   assert.match(text(hand), /Gain 0/);
 });
 
+test('Awards shows a shared price only when the available funding choices agree', async t => {
+  const view = game();
+  view.game.awards.unshift({name: 'Landlord', scores: []});
+  const fund = (title: string, cost: number) => ({type: 'option', title, buttonLabel: 'Fund',
+    goal: {action: 'Fund' as const, cost, description: title}});
+  const moves: unknown[] = [];
+  function page(price: number) {
+    const choices = [null!, fund('Landlord', 8), fund('Banker', price)];
+    const options = [{type: 'or', title: 'Fund an award', buttonLabel: '', options: choices}];
+    const waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: '', options};
+    return h(PlaySession, {...play(view).props, onSubmit: move => moves.push(move), view: {...view, waitingFor}});
+  }
+  const {id, tap, text, render} = await draw(t, page(8));
+  await tap('tab.1');
+  assert.match(text(id('mars.scroll')), /3 slots left · Fund 8\sM€/);
+  await render(page(14));
+  assert.doesNotMatch(text(id('mars.scroll')), /slots left · Fund/);
+  await tap('goal.Landlord');
+  await tap('goal.Banker');
+  assert.match(text(id('goal.review.Landlord')), /8 M€/);
+  assert.match(text(id('goal.review.Banker')), /14 M€/);
+  await tap('goal.review.Banker');
+  assert.equal(text(id('turn.submit')), 'Fund Banker · 14 M€');
+  assert.deepEqual(moves, []);
+  await act(async () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+  assert.deepEqual(moves, [{type: 'or', index: 0, response: {type: 'or', index: 2, response: {type: 'option'}}}]);
+});
+
 for (const [action, name, cost] of [['Claim', 'Mayor', 8], ['Fund', 'Banker', 20]] as const) {
   test('Mars and Turn keep the original ' + action + ' choice after a missing first entry', async t => {
     const view = game();
