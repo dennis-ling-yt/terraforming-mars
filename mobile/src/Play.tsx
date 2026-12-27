@@ -12,7 +12,8 @@ import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
-import TurnRecap, {type useRecap} from './TurnRecap';
+import TurnRecap from './TurnRecap';
+import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -40,7 +41,7 @@ export type Browsing = {
 type Props = {
   view: PlayerView;
   browsing?: Browsing;
-  recap?: ReturnType<typeof useRecap>;
+  recap?: RecapState;
   decision?: string;
   hand?: HandFilters & {anchor: GridAnchor};
   onActivity: (visible?: boolean) => void;

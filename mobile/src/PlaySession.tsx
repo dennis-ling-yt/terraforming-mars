@@ -7,7 +7,25 @@ import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
-import {useRecap} from './TurnRecap';
+import type {PlayerView} from './game';
+
+type Mode = 'summary' | 'all' | 'closed';
+
+function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
+  const {generation} = view.game;
+  const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
+  const [prior, remember] = useState({generation, boundary, reset: 0});
+  const [mode, setMode] = useState<Mode>('summary');
+  if (boundary !== prior.boundary || generation < prior.generation) {
+    remember({generation, boundary, reset: prior.reset + 1});
+    setMode('summary');
+  } else if (generation !== prior.generation) {
+    remember({...prior, generation});
+  }
+  return {reset: prior.reset, mode, setMode, locate};
+}
+
+export type RecapState = ReturnType<typeof useRecap>;
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';

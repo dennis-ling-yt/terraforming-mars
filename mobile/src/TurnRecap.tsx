@@ -12,22 +12,7 @@ import {openingTypes} from './cardGuide';
 import {c, layout, type} from './design';
 import type {Card, PlayerView, TurnEntry} from './game';
 import {placementTarget, type PlacementLink} from './presentation';
-
-type Mode = 'summary' | 'all' | 'closed';
-
-export function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
-  const {generation} = view.game;
-  const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
-  const [prior, remember] = useState({generation, boundary, reset: 0});
-  const [mode, setMode] = useState<Mode>('summary');
-  if (boundary !== prior.boundary || generation < prior.generation) {
-    remember({generation, boundary, reset: prior.reset + 1});
-    setMode('summary');
-  } else if (generation !== prior.generation) {
-    remember({...prior, generation});
-  }
-  return {reset: prior.reset, mode, setMode, locate};
-}
+import type {RecapState} from './PlaySession';
 
 function PlayedCard({card}: {card: Card}) {
   const corporation = cardInfo(card.name).type === 'corporation';
@@ -108,7 +93,7 @@ const Line = React.memo(function Line({entry, actor, compact, tile, locate}: Lin
 }, (a, b) => a.compact === b.compact && a.tile === b.tile && a.actor === b.actor && a.locate === b.locate &&
   (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)));
 
-type Props = ReturnType<typeof useRecap> & {
+type Props = RecapState & {
   view: PlayerView; hand: number; hidden?: boolean; onActivity?: () => void;
 };
 
