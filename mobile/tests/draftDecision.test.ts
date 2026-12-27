@@ -7,6 +7,7 @@ import type {PlayerView, Prompt} from '../src/game.ts';
 import {attemptedMove, moveUpdate} from '../src/lobby.ts';
 import {decisionKey} from '../src/turnDraft.ts';
 
+const {decide} = await import('../src/decisions.ts');
 const {styles} = await import('../src/UI.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const players = ['red', 'blue', 'green', 'yellow', 'black'].map((color, i) => ({
@@ -572,4 +573,86 @@ test('draft score policies and focused tracks survive a crowded header', async t
     assert.equal(!!get('[aria-label*="91 victory points"]'), showVP === 'all');
     assert.equal(!!get('[aria-label*="26 victory points"]'), showVP === 'all');
   }
+});
+
+test('incomplete draft prompts keep the cards without inventing a recipient', async t => {
+  await bundledArt(t);
+  const {id, render, text} = await draw(t, play(view));
+  for (const field of ['data', 'message']) {
+    const incomplete = {...title, message: 'Send a project to ${0}'};
+    Reflect.deleteProperty(incomplete, field);
+    await render(play(offer({title: incomplete})));
+    assert.doesNotMatch(text(id('turn.scroll')), /Pass to|\$\{0\}|undefined/);
+    assert.ok(id('select.Birds'));
+  }
+});
+
+test('an ambiguous offer cannot validate the same card name twice', () => {
+  const duplicate = offer({cards: [...cards, {...cards[0], isDisabled: true}]});
+  assert.ok(!decide(duplicate, duplicate.waitingFor, {cards: ['Birds']}).response);
+  assert.deepEqual(decide(duplicate, duplicate.waitingFor, {cards: ['Mine']}).response, {type: 'card', cards: ['Mine']});
+});
+
+test('a stale viewer can inspect the offer but cannot send a Draft', async t => {
+  await bundledArt(t);
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('select.Birds');
+  const disabled = () => Reflect.get(native(id('turn.submit')), 'disabled');
+  assert.equal(disabled(), false);
+  for (const changed of [
+    {...view, players: view.players.slice(1)},
+    {...view, thisPlayer: {...view.thisPlayer, color: 'green'}},
+  ]) {
+    await render(play(changed));
+    if (!Reflect.get(native(id('select.Birds')), 'accessibilityState').checked) await tap('select.Birds');
+    assert.equal(disabled(), true);
+    assert.ok(id('details.Birds'));
+    await tap('turn.submit');
+  }
+  await render(play(view));
+  if (!Reflect.get(native(id('select.Birds')), 'accessibilityState').checked) await tap('select.Birds');
+  assert.equal(disabled(), false);
+});
+
+test('a Cards reader keeps its place on refresh and closes when the next pack includes the same drafted card', async t => {
+  await bundledArt(t);
+  const table = {...offer({cards: cards.slice(2)}), draftedCards: [{name: 'Mine'}]};
+  const {id, get, tap, render} = await draw(t, play(table));
+  await tap('tab.2');
+  const scroll = id('cards.scroll');
+  await tap(scroll.querySelector<HTMLElement>('[data-id="details.Mine"]')!);
+  assert.ok(get('aside'));
+  await render(play(structuredClone(table)));
+  assert.ok(get('aside'));
+  await render(play({...table, requestId: 'new-pack', waitingFor: {...table.waitingFor, cards: [cards[0]]}}));
+  assert.equal(id('cards.scroll'), scroll);
+  assert.ok(!get('aside'));
+});
+
+test('Draft Recap links only current public placements and leaves the pick intact', async t => {
+  await bundledArt(t);
+  const tile = {id: '34', event: 'city'};
+  const entry = {text: 'Player 2 placed city tile at 34', timestamp: 1, private: false, history: {actor: 'blue', tile}};
+  const table = structuredClone(view);
+  Object.assign(table.game, {awards: [], milestones: []});
+  table.game.spaces = [{id: '34', a9: 'E8', color: 'blue', tileType: 2, spaceType: 'land', bonus: [], placement: tile}];
+  table.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Private note'}]};
+  const {id, main, tap, render, get, text} = await draw(t, play(table));
+  const city = '[aria-label="Show city on Mars"]';
+  await tap('select.Birds');
+  assert.ok(!get(city));
+  await tap('recap.toggle');
+  assert.equal(main.querySelectorAll(city).length, 1);
+  assert.equal(id('recap.all').getAttribute('data-role'), 'link');
+  assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, 'underline');
+  assert.match(text(id('turn.scroll')), /Player 2 placed a city.*Only youPrivate note/);
+  await tap(get(city));
+  assert.ok(get('[aria-label="Clear highlight"]'));
+  await tap('tab.0');
+  assert.equal(Reflect.get(native(id('select.Birds')), 'accessibilityState').checked, true);
+  const stale = structuredClone(table);
+  stale.game.spaces[0].placement = {event: 'old'};
+  await render(play(stale));
+  assert.ok(!get(city));
+  assert.match(text(id('turn.scroll')), /Player 2 placed city tile at 34/);
 });

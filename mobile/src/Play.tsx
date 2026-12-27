@@ -31,7 +31,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
 import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
@@ -241,7 +241,8 @@ function handSize(view: PlayerView) {
   return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
 }
 
-function PlayerCards({side, setSide, browsing, back, feedback, ...props}: Browse & {
+function PlayerCards({side, setSide, browsing, back, feedback, decision, ...props}: Browse & {
+  decision?: string;
   feedback?: TimedFeedback;
   browsing?: Props['hand'];
   side: 'board' | 'hand';
@@ -298,7 +299,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, ...props}: Browse
               <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}
                 scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight, setSearchHeight}} draft={draft} onChoose={onChoose} />
-              <Cards cards={view.draftedCards ?? []} title="Drafted" />
+              <Cards key={decision} cards={view.draftedCards ?? []} title="Drafted" />
               {!hand && (opening ? <>
                 <Text style={s.heading}>No cards yet</Text>
                 <Text style={s.body}>Your cards will appear here after your opening selection.</Text>
@@ -445,16 +446,16 @@ function Recap({view, recap, hidden, onActivity}: Pick<Props, 'view' | 'recap'> 
   return <Covered value={covered || !!hidden}>
     {!drafting && view.turnWindow && recap
       ? <TurnRecap key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />
-      : <PreviewRecap initial={view.recap} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
+      : <PreviewRecap view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }
 
-function PreviewRecap({initial, hidden, onActivity, drafting}: {
-  initial: PlayerView['recap']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
+function PreviewRecap({view, locate, hidden, onActivity, drafting}: {
+  view: PlayerView; locate?: RecapState['locate']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
 }) {
   // Later moves must not push the choices down during the same decision.
-  const [snapshot] = useState(initial);
-  const recap = onActivity ? snapshot : initial;
+  const [snapshot] = useState(view.recap);
+  const recap = onActivity ? snapshot : view.recap;
   const [expanded, setExpanded] = useState(!drafting);
   const covered = React.useContext(Covered);
   if (!recap) return null;
@@ -478,12 +479,13 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
           {recap.entries.map((entry, i) => (
             <View key={i}>
               {entry.private && <Text style={s.mint}>Only you</Text>}
-              <ActivityLine entry={entry} visible={!covered} />
+              <ActivityLine entry={entry} visible={!covered} placement={activityPlacement(entry, view.game.spaces,
+                view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />
             </View>
           ))}
-          {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+          {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
-            <Text style={[s.mint, s.grow]}>View all activity</Text>
+            <Text style={[s.mint, s.grow, {textDecorationLine: 'underline'}]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
           </Control>}
         </>
@@ -657,6 +659,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   const review = opening && step === count;
   const editOpening = {label: 'Edit opening', back: () => setStep(0)};
   useStepBack(!active ? undefined : review ? editOpening : project ? returnTo : choice.stepBack);
+  const identified = hasSeat(view) && distinctPlayer(view.players, view.thisPlayer);
   const result = decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
@@ -732,7 +735,8 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   // Allow for the extra leading in the native line boxes before each pair.
   const draftSpacing = drafting ? {marginTop: -4 / 3 * scale} : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
-  const promptTitle = offer?.label ?? (messageText(prompt.title, view).trim() || 'Your turn');
+  const serverTitle = offer?.label ?? messageText(prompt.title, view).trim();
+  const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
   const recapPanel = <Recap key="recap" view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
     <>
@@ -800,7 +804,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                       </GridPending>
                     </View>
                     {stackedMenu && recapPanel}
-                    {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
+                    {drafting && !!view.draftedCards?.length && identified &&
                       <View testID="draft.reference" style={draftSpacing}>
                         <Cards cards={view.draftedCards} title="Drafted" />
                       </View>}
@@ -828,7 +832,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
-      <MoveActions busy={busy} paused={paused || drafting && (measured !== display || preparing)} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions busy={busy} paused={paused || drafting && (!identified || measured !== display || preparing)} clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});
@@ -1204,7 +1208,7 @@ export default function Play(props: Props) {
               </PublishBack>
             ) : (
               <>
-                {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
+                {i === 2 ? <PlayerCards decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
                   feedback={cardsActive && side === 'hand' ? feedback : undefined}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (

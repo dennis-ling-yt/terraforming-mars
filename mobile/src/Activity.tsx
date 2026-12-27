@@ -9,7 +9,7 @@ import {layout, type} from './design';
 import {Covered} from './navigation';
 import {PlayerComparison} from './PlayerComparison';
 import {groups} from './activityGroups';
-import {type PlacementLink, placementTarget} from './presentation';
+import {activityPlacement, type PlacementLink} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
 const ActivityLine = React.lazy(() => import('./ActivityLine'));
@@ -106,18 +106,12 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
-    const target = !entry.private && entry.history?.tile;
-    const id = target && placementTarget(spaces, target);
-    const space = id ? spaces.find(s => s.id === id) : undefined;
     const actor = entry.history?.actor && names[entry.history.actor];
+    const placement = activityPlacement(entry, spaces, actor, locate);
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
-    if (!entry.parts && !space) return plain;
-    return <React.Suspense fallback={space ? null : plain}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible
-        placement={space?.tileType !== undefined && target ? {
-          tile: space.tileType, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
-          open: () => locate(target),
-        } : undefined} />
+    if (!entry.parts && !placement) return plain;
+    return <React.Suspense fallback={placement ? null : plain}>
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} />
     </React.Suspense>;
   }
   return <>

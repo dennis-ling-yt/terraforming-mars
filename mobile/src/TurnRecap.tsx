@@ -165,7 +165,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{heading}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </Control>
-      {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="button" accessibilityLabel="History, view all activity"
+      {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="link" accessibilityLabel="History, view all activity"
         onPress={guardNextPress(onActivity)} style={styles.icon}>
         <Text style={[type.strong, {color: c.mint, textDecorationLine: 'underline'}]}>History</Text>
       </Control>}
