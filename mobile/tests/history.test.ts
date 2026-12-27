@@ -730,3 +730,34 @@ for (const width of [375, 440]) {
     assert.deepEqual(reads, [3, 2]);
   });
 }
+
+test('only a generation change clears the sticky translation from the previous log', async t => {
+  log(t);
+  const focused: Element[] = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
+  const {id, get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const list = id('history.entries');
+  const controls = id('history.controls');
+  const {ready, scroll, offsets} = position(list, controls);
+  await ready();
+  await scroll(745);
+  await tap(get('[aria-label="Generation 3"]'));
+  await tap(get('[aria-label="Go to generation 3"]'));
+  assert.ok(id('history.controls') === controls);
+  await tap(get('[aria-label="Generation 3"]'));
+  await tap(get('[aria-label="Go to generation 2"]'));
+  assert.ok(!controls.isConnected);
+  assert.equal(focused.length, 0);
+  const next = id('history.controls');
+  for (const height of [52, 53]) {
+    const layout = {y: 330, width: 343, height};
+    await act(() => native(next).onLayout({nativeEvent: {layout}}));
+  }
+  assert.equal(focused.length, 1);
+  assert.ok(focused[0] === get('[aria-label="Generation 2"]'));
+  assert.deepEqual(offsets, [330]);
+  await tap(get('[aria-label="Next generation"]'));
+  assert.ok(id('history.entries') === list);
+  assert.ok(get('[aria-label="Generation 3"]'));
+});
