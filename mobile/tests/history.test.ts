@@ -942,3 +942,12 @@ for (const fontScale of [1, 1.6]) {
     assert.deepEqual(differences, []);
   });
 }
+
+test('a money production entry spells out the unit once', async t => {
+  const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
+  const line = {...entry('Luna gained 2 M€ production'),
+    parts: [{text: 'Luna gained 2 '}, {text: 'M€', icon: 'megacredits'}, {text: ' production'}]};
+  const {main, text} = await draw(t, h(ActivityLine, {entry: line, visible: true}));
+  assert.equal(text(main), line.text);
+  assert.ok(!main.querySelector('[data-art="megacredits"]'));
+});

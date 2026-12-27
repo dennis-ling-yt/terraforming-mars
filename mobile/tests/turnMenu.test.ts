@@ -468,7 +468,9 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const heading = get('[data-id="turn.scroll"] [data-role="header"]');
     assert.equal(text(heading), 'First action');
     assert.equal(heading.getAttribute('aria-label'), root.title);
-    assert.ok(last.compareDocumentPosition(id('recap.toggle')) & 4);
+    const recap = id('recap.toggle');
+    assert.ok(recap.compareDocumentPosition(first) & 4);
+    assert.equal(Reflect.get(native(recap), 'accessibilityState').expanded, false);
     assert.deepEqual(Array.from(list.querySelectorAll('[data-id^="option."]'), b => b.getAttribute('aria-label')),
       ['Claim milestone', 'Place greenery', 'Raise temperature', 'Use Power Infrastructure', 'Standard projects', pass.title]);
     assert.equal(value(id('option.4')), 'Use 8 of 11 plants');
@@ -488,7 +490,12 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const viewport = height - 20 - 8 - (Object.is(score.flexDirection, 'row') ? 55 : 110) - 116 -
       stockHeight - native(id('turn.actions')).style.marginBottom;
     await act(() => measure(list, width, viewport));
-    const start = padding.padding + line(heading) + native(heading.parentElement!).style.gap + native(first).style.paddingVertical;
+    const summary = Math.max(layout.tap, line(recap.querySelector('span')!));
+    const row = heading.parentElement!;
+    const inline = Object.is(native(row).style.flexDirection, 'row') && row.contains(recap);
+    const gap = native(inline ? row.parentElement! : row).style.gap;
+    const start = padding.padding + (inline ? Math.max(line(heading), summary) : line(heading) + gap + summary) +
+      gap + native(first).style.paddingVertical;
     assert.ok(viewport >= start + 2 * line(first.lastElementChild!), 'first action visible');
     for (const button of list.querySelectorAll('[data-id^="option."]')) {
       assert.ok(native(button).style.minHeight >= layout.tap);

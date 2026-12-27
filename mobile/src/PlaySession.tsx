@@ -20,10 +20,10 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
   const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
   const [prior, remember] = useState({generation: current, boundary, reset: 0});
   const generation = current || prior.generation;
-  const [mode, setMode] = useState<Mode>('summary');
+  const [mode, setMode] = useState<Mode>();
   if (boundary !== prior.boundary || generation < prior.generation) {
     remember({generation, boundary, reset: prior.reset + 1});
-    setMode('summary');
+    setMode(undefined);
   } else if (generation !== prior.generation) {
     remember({...prior, generation});
   }

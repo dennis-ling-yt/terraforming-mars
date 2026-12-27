@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
+import {useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
-import {} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -9,8 +9,8 @@ import {guardNextPress} from './turnDraft';
 import {Control, styles} from './UI';
 import {cardInfo} from './cards';
 import {openingTypes} from './cardGuide';
-import {c, layout, type} from './design';
-import {playerByColor, type ActivityEntry, type Card, type PlayerView, type TurnEntry} from './game';
+import {c, layout, size, type} from './design';
+import {playerByColor, type Card, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
 
@@ -80,17 +80,17 @@ const Summary = React.memo(function Summary({entries, names, color, generation}:
 });
 
 // The actor comes from the visible event, never from parsing a player's name.
-function shortLine(entry: ActivityEntry, actor?: string): ActivityEntry {
+function actorLine(entry: TurnEntry, actor?: string, own = false): TurnEntry {
   if (!actor || !entry.history?.action || entry.private || !entry.text.startsWith(actor + ' ')) return entry;
-  const strip = (text: string) => text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
+  const address = (text: string) => own ? 'You' + text.slice(actor.length) : text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
   const first = entry.parts?.[0];
   if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
-  return {...entry, text: strip(entry.text), parts: entry.parts?.map((p, i) => (i ? p : {...p, text: strip(p.text)}))};
+  return {...entry, text: address(entry.text), parts: entry.parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
 }
 
 function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string | undefined) {
   if (entry.private) return entry;
-  const line = actor ? shortLine(entry, actor) : entry;
+  const line = actor ? actorLine(entry, actor) : entry;
   const source = viewer && ' from ' + viewer;
   const address = (text: string) => source && text.endsWith(source) ? text.slice(0, -source.length) + ' from you' : text;
   if (!line.parts || line.parts.map(p => p.text).join('') !== line.text) {
@@ -127,11 +127,25 @@ const Line = React.memo(function Line({entry, actor, viewer, compact, separate, 
   a.placement?.tile === b.placement?.tile && a.placement?.locate === b.placement?.locate &&
   (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)));
 
+export function FoldedRecap({count, expand}: {count: number; expand: () => void}) {
+  const covered = React.useContext(Covered);
+  const inline = useWindowDimensions().fontScale > 2.5;
+  const total = count === 1 ? '1 entry' : count + ' entries';
+  return <Control testID="recap.toggle" disabled={covered} accessibilityRole="button" accessibilityState={{expanded: false}}
+    accessibilityLabel={'Recap, ' + total} onPress={guardNextPress(expand)}
+    style={[styles.controlRow, {borderRadius: layout.radius, backgroundColor: c.panel}]}>
+    <Text style={[type.small, {color: c.white}, inline ? {fontSize: size.caption} : {flex: 1}]}>Recap</Text>
+    {!inline && <Text style={[type.small, {color: c.mint}]}>{total}</Text>}
+    <Ionicons name="chevron-down" color={c.mint} size={18} />
+  </Control>;
+}
+
 type Props = RecapState & {
+  compact?: boolean;
   view: PlayerView; hand: number; hidden?: boolean; onActivity?: () => void;
 };
 
-export default function TurnRecap({view, hand, mode, setMode, locate, onActivity, hidden}: Props) {
+export default function TurnRecap({view, hand, compact, mode = compact ? 'closed' : 'summary', setMode, locate, onActivity, hidden}: Props) {
   // A refreshed board can invalidate a link even while the choices stay put.
   const [initial] = useState(view.waitingFor ? {view, hand} : undefined);
   const snapshot = initial ?? {view, hand};
@@ -147,6 +161,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const covered = React.useContext(Covered);
   if (!turnWindow) return null;
   const {entries, scope, incomplete, actions} = turnWindow;
+  if (compact && !open && !hidden) return <FoldedRecap count={entries.length} expand={() => setMode('summary')} />;
   const actors = Object.keys(actions).filter(actor => names.has(actor));
   const total = entries.length === 1 ? '1 entry' : entries.length + ' entries';
   const title = actors.map(actor => names.get(actor) + ' · ' + count(actions[actor], 'action')).join(' · ') ||
@@ -159,22 +174,23 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const all = mode === 'all';
   const heading = long && mode === 'summary' && label && title === total ? label : [label, title].filter(Boolean).join(' · ');
   const toggle = all ? 'Show summary' : 'Show all ' + total;
-  return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex',
+  return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex', width: '100%',
     backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: long || !entries.length ? 8 : 4}}>
     <View style={styles.row}>
       <Control disabled={covered} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
         accessibilityLabel={['Recap', label, title].filter(Boolean).join(', ')}
         onPress={guardNextPress(() => setMode(open ? 'closed' : 'summary'))}
         style={[styles.row, {flex: 1}]}>
-        <Text style={type.heading}>Recap</Text>
-        <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{heading}</Text>
+        <Text style={compact ? [type.small, {color: c.white}] : type.heading}>Recap</Text>
+        {!compact && <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{heading}</Text>}
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </Control>
       {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="link" accessibilityLabel="History, view all activity"
         onPress={guardNextPress(onActivity)} style={styles.icon}>
-        <Text style={[type.strong, {color: c.mint, textDecorationLine: 'underline'}]}>History</Text>
+        <Text style={[compact ? type.small : type.strong, {color: c.mint, textDecorationLine: 'underline'}]}>History</Text>
       </Control>}
     </View>
+    {compact && !!heading && <Text style={[type.small, {color: c.mint}]}>{heading}</Text>}
     {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
       {played.map(card => <PlayedCard key={card.name} card={card} />)}
     </View> : <Text style={type.strong}>You · {played.map(card => card.name).join(' · ')}</Text>}
@@ -187,7 +203,8 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         const actor = entry.actor && entry.history?.actor === entry.actor ? actorsByColor.get(entry.actor) : undefined;
         const compact = !long && actors.length === 1 && actors[0] === entry.actor && !!entry.kind && !!entry.history?.turn;
         const separate = !long && i > 0 && (entry.kind === 'card' || entry.kind === 'standard' || entry.kind === 'action');
-        return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
+        const line = !compact && identified && entry.actor === color ? actorLine(entry, actor, true) : entry;
+        return <Line key={entry.generation + ':' + entry.ordinal} entry={line} actor={actor} compact={compact}
           viewer={entry.change?.from === color && identified ? thisPlayer.name : undefined} separate={separate}
           placement={activityPlacement(entry, view.game.spaces, actor, locate)} />;
       })}

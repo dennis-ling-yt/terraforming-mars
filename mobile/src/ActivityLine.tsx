@@ -83,7 +83,7 @@ export default function ActivityLine({entry, placement, visible, recap}: {recap?
       return <CardLink leading={!!recap && i === 0} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
-    const showIcon = icon && Object.hasOwn(boardArt, icon) && !(recap && icon === 'megacredits' && text.includes('M€'));
+    const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
     return (
       <Text pointerEvents="none" key={i} style={s.text}>
         {showIcon && <BoardIcon name={icon} size={16} />}

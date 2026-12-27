@@ -489,3 +489,42 @@ test('Recap links keep focus, costs and the scroll anchor and stop responding wh
   for (const link of links) await tap(link);
   assert.ok(state(id('tab.0')).selected && !id('reader.face'));
 });
+
+for (const fontScale of [1, 1.5, 1.6, 3.571]) {
+  test('first action has Recap above the offers and preserves the chosen expansion at ' + fontScale, async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale});
+    const view = game(plays);
+    view.game.generation = 1;
+    view.waitingFor!.title = 'Take your first action';
+    view.turnWindow!.scope = 'start';
+    delete view.turnWindow!.boundary;
+    const {id, tap, text, render} = await draw(t, play(view));
+    const expanded = () => state(id('recap.toggle')).expanded;
+    assert.ok(id('recap.toggle').compareDocumentPosition(id('option.0')) & 4);
+    assert.equal(expanded(), fontScale <= 1.5);
+    if (fontScale > 1.5) {
+      assert.match(text(id('recap.toggle')), /Recap/);
+      assert.ok(!id('recap.entry'));
+    }
+    await tap('recap.toggle');
+    await tap('tab.1');
+    await tap('tab.0');
+    await render(play(structuredClone(view)));
+    assert.equal(expanded(), fontScale > 1.5);
+    if (fontScale > 1.5) assert.match(text(id('recap.panel')), /Hired Raiders/);
+    const next = game(plays);
+    await render(play(next));
+    assert.equal(expanded(), fontScale <= 1.5);
+    assert.ok(id('recap.toggle').compareDocumentPosition(id('option.0')) & 4);
+  });
+}
+
+test('expanded Recap addresses the verified actor as You and keeps card links', async t => {
+  const mine = row('Sol played Mine', {kind: 'card', actor: 'red', history: {...first, actor: 'red'},
+    parts: [{text: 'Sol played '}, {text: 'Mine', card: 'Mine'}]});
+  const {id, text, tap} = await draw(t, play(game([...plays, mine, row('Sol played Fish')])));
+  await tap('recap.expand');
+  const panel = id('recap.panel');
+  assert.match(text(panel), /You played Mine.*Sol played Fish/);
+  assert.ok(panel.querySelector('[aria-label="Mine"]'));
+});

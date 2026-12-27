@@ -17,7 +17,7 @@ import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
-import TurnRecap from './TurnRecap';
+import TurnRecap, {FoldedRecap} from './TurnRecap';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
@@ -527,7 +527,7 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   );
 }
 
-function Recap({view, recap, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {hidden?: boolean; onActivity?: () => void}) {
+function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
   const covered = React.useContext(Covered);
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
@@ -535,22 +535,24 @@ function Recap({view, recap, hidden, onActivity}: Pick<Props, 'view' | 'recap'> 
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
   return <Covered value={covered || !!hidden}>
     {!drafting && view.turnWindow && recap
-      ? <TurnRecap key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />
-      : <PreviewRecap view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
+      ? <TurnRecap compact={compact} key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />
+      : <PreviewRecap compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }
 
-function PreviewRecap({view, locate, hidden, onActivity, drafting}: {
+function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
+  compact?: boolean;
   view: PlayerView; locate?: RecapState['locate']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
 }) {
   // Later moves must not push the choices down during the same decision.
   const [snapshot] = useState(view.recap);
   const recap = onActivity ? snapshot : view.recap;
-  const [expanded, setExpanded] = useState(!drafting);
+  const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
   const covered = React.useContext(Covered);
   if (!recap) return null;
+  if (compact && !expanded && !hidden) return <FoldedRecap count={recap.entries.length} expand={() => setExpanded(true)} />;
   return (
-    <View style={[s.panel, {paddingVertical: 4}, hidden && s.hidden]}>
+    <View style={[s.panel, {paddingVertical: 4, width: '100%'}, hidden && s.hidden]}>
       <Control
         testID="recap.toggle" disabled={covered}
         accessibilityRole="button"
@@ -764,6 +766,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
   const choosingAction = draft.index === undefined && !!turnOptions(view)?.length;
   const stackedMenu = choosingAction && fontScale > 1.5;
+  const inlineRecap = stackedMenu && fontScale > 2.5;
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -830,7 +833,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const serverTitle = offer?.label ?? messageText(prompt.title, view).trim();
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
-  const recapPanel = <Recap key="recap" view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
+  const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
@@ -845,7 +848,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         {!!offer.note && <Text aria-hidden style={type.body}>
           {offer.note}
         </Text>}
-      </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? s.menuHeading : s.heading}
+      </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? [s.menuHeading, inlineRecap && {fontSize: size.caption}] : s.heading}
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
         {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
@@ -886,9 +889,12 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
                   <>
-                    {!titledPayment && !pickerHeading && question}
+                    {inlineRecap ? <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'}}>
+                      {question}
+                      {recapPanel}
+                    </View> : !titledPayment && !pickerHeading && question}
                     {drafting && <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />}
-                    {!stackedMenu && recapPanel}
+                    {!inlineRecap && recapPanel}
                     <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
@@ -896,7 +902,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                           placement={{...placement, room}} />
                       </GridPending>
                     </View>
-                    {stackedMenu && recapPanel}
                     {drafted &&
                       <View testID="draft.reference" style={draftSpacing}>
                         <Cards cards={drafted} title="Drafted" />
