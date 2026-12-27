@@ -310,7 +310,7 @@ test('Recap reads the actor count, addresses the viewer and folds to the opening
   assert.match(text(id('recap.panel')), /stole 2 steel from you/);
   assert.doesNotMatch(text(id('recap.panel')), /Played Hired Raiders/);
   await tap(toggle);
-  assert.match(text(id('recap.panel')), /Helion · Supply Drop · Mohole · Great Aquifer/);
+  assert.match(text(id('recap.panel')), /You · Helion · Supply Drop · Mohole · Great Aquifer/);
   await tap(toggle);
   assert.match(text(id('recap.panel')), /Your corporationHelion/);
 });
@@ -320,4 +320,11 @@ test('a short linked gain keeps its visible amount, sign and source together', a
     {text: ' because of '}, {text: 'Terraforming Deal', card: 'Terraforming Deal'}]};
   const {id, text} = await draw(t, play(game([plays[0], gain])));
   assert.match(text(id('recap.panel')).replace(/\s+/g, ' '), /\+4 M€ from Terraforming Deal/);
+});
+
+test('an Asteroid standard project stays distinct from the Asteroid card', async t => {
+  const project = row('Luna used Asteroid:SP standard project', {actor: 'green', kind: 'standard', history: second,
+    parts: [{text: 'Luna used '}, {text: 'Asteroid:SP', card: 'Asteroid:SP'}, {text: ' standard project'}]});
+  const {id, text} = await draw(t, play(game([plays[0], project])));
+  assert.match(text(id('recap.panel')), /standard project.*Asteroid/);
 });

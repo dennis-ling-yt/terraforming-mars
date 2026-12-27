@@ -83,6 +83,8 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   if (!line.parts || line.parts.map(p => p.text).join('') !== line.text) {
     return source ? {...line, text: address(line.text)} : line;
   }
+  const standard = entry.kind === 'standard' && line.parts.length === 3 && line.parts[1].card &&
+    line.parts[2].text === ' standard project';
   const parts = line.parts.map((part, i, all) => {
     if (part.card || part.icon) return part;
     if (source && i === all.length - 1) return {...part, text: address(part.text)};
@@ -91,7 +93,7 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
       return {...part, text: '+' + entry.change.amount + ' '};
     }
     if (entry.change && part.text === ' because of ' && all[i + 1]?.card) return {...part, text: ' from '};
-    if (entry.kind === 'standard' && part.text === ' standard project' && all[i - 1]?.card?.endsWith(':SP')) return {...part, text: ''};
+    if (standard) return {...part, text: i === 0 ? part.text + 'standard project ' : ''};
     return part;
   }).filter(p => p.text);
   return {...line, parts, text: parts.map(p => p.text).join('')};
@@ -156,7 +158,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
     </View>
     {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
       {played.map(card => <PlayedCard key={card.name} card={card} />)}
-    </View> : <Text style={type.strong}>{played.map(card => card.name).join(' · ')}</Text>}
+    </View> : <Text style={type.strong}>You · {played.map(card => card.name).join(' · ')}</Text>}
     <Text style={[type.small, {marginTop: 4}]}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board · {count(tiles, 'tile')}</Text>
     {open && <View style={{marginTop: 4, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 2, gap: long ? 6 : 0}}>
       {incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}
