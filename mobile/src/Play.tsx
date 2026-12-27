@@ -26,7 +26,7 @@ import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, draftColor, opponentName, Players, seatName, Seats, StockDisclosure, Waiting} from './Players';
+import {BoardSummary, draftColor, opponentName, Players, seatName, Seats, type StockColumn, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, PlayerSwitcher} from './PlayerComparison';
 import {StockTable} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
@@ -1073,11 +1073,12 @@ export default function Play(props: Props) {
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(browsing?.tab ?? 0);
+  const [stockColumns, setStockColumns] = useState<StockColumn[]>();
   const [stockBottom, setStockBottom] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const stockOpen = expanded && seated && !props.sheet;
   if (expanded && !stockOpen) setExpanded(false);
-  const disclosure = seated && !props.sheet ? {open: stockOpen, tab, toggle: () => setExpanded(!stockOpen)} : undefined;
+  const disclosure = seated && !props.sheet ? {open: stockOpen, tab, onColumns: setStockColumns, toggle: () => setExpanded(!stockOpen)} : undefined;
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat);
   const roster = tab === 4;
   const viewed = roster && seated && rosterSeat !== null ? (rosterSeat === undefined ?
@@ -1455,7 +1456,7 @@ export default function Play(props: Props) {
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
       {offer && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
-      {disclosure?.open && <StockTable view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} />}
+      {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} />}
     </TabViewport>
     <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
       style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {

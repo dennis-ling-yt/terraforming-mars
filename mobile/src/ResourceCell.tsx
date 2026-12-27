@@ -4,7 +4,7 @@ import {Text, View} from './Phone';
 import {c, phoneScale, size} from './design';
 import type {PublicPlayer, Units} from './game';
 import {balances, productionRates} from './inventory';
-import {productionColor} from './Players';
+import {productionColor, type StockColumn} from './Players';
 
 type Resource = keyof Units;
 
@@ -20,15 +20,18 @@ export function resourceCellWidth(players: PublicPlayer[], resource: Resource, s
   return amount + rate + 4;
 }
 
-export function ResourceCell({player, players, resource, testID}: {
-  player: PublicPlayer; players: PublicPlayer[]; resource: Resource; testID?: string;
+export function ResourceCell({player, players, resource, testID, heading}: {
+  player: PublicPlayer; players: PublicPlayer[]; resource: Resource; testID?: string; heading?: StockColumn;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const space = widths(players, resource, phoneScale(width) * fontScale);
+  const scale = phoneScale(width);
+  const space = heading ?
+    {amount: heading.width - heading.rate - s.pair.gap * scale, rate: heading.rate} :
+    widths(players, resource, scale * fontScale);
   const {amount, production} = balances(player).find(item => item.key === resource)!;
-  return <View testID={testID} style={s.pair}>
+  return <View testID={testID} style={[s.pair, heading && {width: heading.width, justifyContent: 'flex-start'}]}>
     <Text style={[s.amount, {width: space.amount}]}>{amount ?? '?'}</Text>
-    <Text style={[s.rate, {width: space.rate, color: productionColor(production)}]}>{production ?? '?'}</Text>
+    <Text style={[s.rate, {color: productionColor(production)}, heading ? {textAlign: 'left'} : {width: space.rate}]}>{production ?? '?'}</Text>
   </View>;
 }
 

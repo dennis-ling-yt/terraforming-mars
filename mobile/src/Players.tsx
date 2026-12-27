@@ -79,7 +79,10 @@ function Arrow({testID, scale = 1, direction, color, style}: {
   );
 }
 
-export const StockDisclosure = React.createContext<{open: boolean; tab: number; toggle: () => void} | undefined>(undefined);
+export type StockColumn = {width: number; rate: number};
+export const StockDisclosure = React.createContext<{
+  open: boolean; tab: number; toggle: () => void; onColumns: (columns?: StockColumn[]) => void;
+} | undefined>(undefined);
 
 export function Seats({view, player, select: onSelect, crowded, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer; crowded?: boolean;
@@ -167,7 +170,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
     const emphasis = ordered && own && {color: c.cyan};
 
-    const capacity = (stride - gap - (ordered ? 0 : 16)) / (scale * (ordered ? size.body : size.small) * 0.71);
+    const capacity = (stride - gap - (ordered ? 0 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.65));
     const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
     const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
@@ -373,7 +376,10 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   }};
 }
 
-export function Inventory({player, rival, owner, changes}: {player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
+export function Inventory({player, rival, owner, changes, onColumns}: {
+  player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
+  onColumns?: (columns?: StockColumn[]) => void;
+}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const scale = phoneScale(width);
@@ -404,6 +410,11 @@ export function Inventory({player, rival, owner, changes}: {player: PublicPlayer
   const spacing = spread ? even : base;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
+  const [rates, setRates] = useState(() => items.map(() => 0));
+  React.useLayoutEffect(() => {
+    const fits = measured && available > 0 && !overflow && rates.every(w => w > 0);
+    onColumns?.(fits ? widths.map((width, i) => ({width, rate: rates[i]})) : undefined);
+  }, [onColumns, measured, available, overflow, widths, rates]);
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
@@ -510,7 +521,10 @@ export function Inventory({player, rival, owner, changes}: {player: PublicPlayer
                 {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: size.metalRate, lineHeight: 13}]}>×{worth ?? '?'}</Text>}
               </View>
               <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
-              <Text style={[number, {fontSize: size.metric, color}]}>{production ?? '?'}</Text>
+              <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
+                const w = event.nativeEvent.layout.width;
+                setRates(previous => previous[i] === w ? previous : previous.map((rate, index) => index === i ? w : rate));
+              })}>{production ?? '?'}</Text>
             </View>;
           })}
         </ScrollView>
