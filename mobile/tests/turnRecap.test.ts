@@ -263,7 +263,7 @@ test('a summary keeps stock, production and directions separate and hides privat
   ];
   const view = game(rows, true);
   const {id, text, tap, render} = await draw(t, play(view));
-  assert.match(text().replace(/\s+/g, ' '), /5 entries.*You lost 3 energy production.*You gained 2 energy.*Generation 2/);
+  assert.match(text().replace(/\s+/g, ' '), /5 entries.*You lost 3 energy production.*You gained 2 energy/);
   assert.doesNotMatch(text(), /99|Secret|Luna played|action/);
   await tap('recap.expand');
   assert.match(text(), /99 energy.*Luna played something.*Only youSecret/);
@@ -327,4 +327,13 @@ test('an Asteroid standard project stays distinct from the Asteroid card', async
     parts: [{text: 'Luna used '}, {text: 'Asteroid:SP', card: 'Asteroid:SP'}, {text: ' standard project'}]});
   const {id, text} = await draw(t, play(game([plays[0], project])));
   assert.match(text(id('recap.panel')), /standard project.*Asteroid/);
+});
+
+test('History is named and the summary adds generation context only beyond this generation', async t => {
+  const same = game([...plays, row('Afterwards')]);
+  const {id, text, render} = await draw(t, play(same));
+  assert.equal(text(id('recap.all')), 'History');
+  assert.doesNotMatch(text(id('recap.panel')), /Generation 2/);
+  await render(play(game(many, true)));
+  assert.match(text(id('recap.panel')), /Generation 2 to Generation 3/);
 });
