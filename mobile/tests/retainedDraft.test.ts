@@ -218,3 +218,23 @@ for (const [room, expected] of [[480, 166], [540, 64]]) {
     assert.deepEqual(moves, [{y: expected, animated: true}]);
   });
 }
+
+test('a lower Draft pick leaves the bottom inset when the full player row would squeeze it out', async t => {
+  const {id, tap} = await draw(t, page({}));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    getBoundingClientRect: () => ({top: -32})});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 94, bottom: 177, height: 83})});
+  const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, 409, 164, 195);
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+  await act(() => measure(list, 375, 500));
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 32}}}));
+  await tap('select.Mine');
+  assert.deepEqual(offsets, [217]);
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 132}}}));
+  await tap('tab.2');
+  await tap('tab.0');
+  assert.deepEqual(offsets, [217]);
+});

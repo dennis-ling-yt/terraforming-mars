@@ -219,7 +219,8 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
         const origin = content.getBoundingClientRect().top;
         const start = seats.top - origin - layout.gap;
         const end = seats.bottom - origin + layout.gap;
-        y = Math.min(top - layout.gap, y <= start ? start : Math.max(y, end));
+        const fitsOrder = bottom + layout.gutter <= start + room;
+        y = Math.min(top - layout.gap, fitsOrder ? start : Math.max(y, end));
 
         const offer = form?.current?.getBoundingClientRect?.();
         if (offer?.height && y > offer.top - origin) y = top - layout.gap;
