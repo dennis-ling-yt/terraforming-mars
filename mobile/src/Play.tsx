@@ -52,10 +52,11 @@ export type NextGameOffer = {
     press?: (event: GestureResponderEvent, began?: number) => void;
   };
 };
+export type NextGameRow = NextGameOffer | 'recount';
 
 type Props = {
   view: PlayerView;
-  nextGame?: NextGameOffer;
+  nextGame?: NextGameRow;
   onWaiting?: (visible: boolean) => void;
   switching?: boolean;
   feedback?: TimedFeedback;
@@ -918,9 +919,11 @@ export default function Play(props: Props) {
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
-  const clearance = searching ? layout.gap : bottom + barHeight + 12;
+  const tabClearance = bottom + barHeight + 12;
+  const clearance = searching ? layout.gap : tabClearance;
   const [noticeHeight, setNoticeHeight] = useState(0);
-  const listInset = clearance + (props.notice ? noticeHeight : 0);
+  const noticeInset = props.notice ? noticeHeight : 0;
+  const listInset = clearance + noticeInset;
   React.useLayoutEffect(() => props.onClearance?.(clearance), [props.onClearance, clearance]);
 
   React.useLayoutEffect(() => {
@@ -1057,8 +1060,8 @@ export default function Play(props: Props) {
     onWaiting(true);
     return () => onWaiting(false);
   }, [waiting, onWaiting]);
-  const offer = waiting && props.nextGame;
-  const extra = offer ? nextHeight + layout.gap : 0;
+  const offer = waiting && props.nextGame !== 'recount' && props.nextGame;
+  const waitingInset = props.nextGame ? tabClearance + nextHeight + layout.gap : 0;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
@@ -1135,7 +1138,7 @@ export default function Play(props: Props) {
               </PublishBack>
             ) : (
               <>
-                {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
+                {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
                   feedback={cardsActive && side === 'hand' ? feedback : undefined}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
@@ -1154,8 +1157,8 @@ export default function Play(props: Props) {
                     onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
                     onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
                     ref={i === 1 ? map : undefined}
-                    style={[s.grow, i === 0 && offer && {marginBottom: listInset + extra}]}
-                    contentContainerStyle={[s.content, {paddingBottom: i === 0 && offer ? 0 : listInset}, i === 1 && {paddingTop: 8}]}
+                    style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
+                    contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
@@ -1165,7 +1168,7 @@ export default function Play(props: Props) {
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>
                 )}
-                {props.notice && <View style={[s.dock, {bottom: clearance + (i === 0 ? extra : 0)}]}
+                {props.notice && <View style={[s.dock, {bottom: i === 0 && waitingInset ? waitingInset : clearance}]}
                   onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
               </>
             )}

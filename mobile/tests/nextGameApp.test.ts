@@ -59,6 +59,60 @@ for (const feedback of [false, true]) {
   });
 }
 
+test('the waiting list keeps its measured viewport through Cards and a recount, then releases it for zero', async t => {
+  const {Keyboard} = await import('react-native');
+  const prior = Keyboard.addListener;
+  const keys = new Map<string, () => void>();
+  Object.assign(Keyboard, {addListener(key: string, listener: () => void) {
+    keys.set(key, listener);
+    return {remove: () => keys.delete(key)};
+  }});
+  t.after(() => {Keyboard.addListener = prior;});
+  const {calls, open, submit, run, take, reply, press, button, id} = await app(t);
+  await open();
+  const move = await submit();
+  await run(() => move.reply(waiting));
+  const watch = take('/changes');
+  const list = () => button('Recent activity').parentElement!.parentElement!;
+  const scroll = list();
+  const viewport = () => [native(scroll).style.marginBottom,
+    Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom];
+  const original = viewport();
+  await reply('/home', home);
+  await run(() => measure(id('next.row'), 343, 112));
+  const measured = viewport();
+  assert.ok(measured[0] >= native(id('next.row')).style.bottom + 112);
+  const stale = button('Next game');
+  for (const tab of ['tab.2', 'tab.0']) {
+    await press(id(tab));
+    assert.ok(!id('next.row'));
+    assert.ok(scroll === list());
+    assert.deepEqual(viewport(), measured);
+    if (tab === 'tab.2') {
+      await run(keys.get('keyboardWillShow')!);
+      assert.deepEqual(viewport(), measured);
+      await run(keys.get('keyboardWillHide')!);
+    }
+  }
+  await press(stale);
+  assert.deepEqual(calls.map(call => call.path), ['/home']);
+  await reply('/home', home);
+  assert.deepEqual(viewport(), measured);
+  await run(() => measure(id('next.row'), 343, 57));
+  assert.equal(viewport()[0], measured[0] - 55);
+  const resized = viewport();
+  await run(() => watch.reply({changed: true}));
+  assert.ok(!id('next.row'));
+  assert.deepEqual(viewport(), resized);
+  await reply('/view', {...waiting, marker: '8:2:v2'});
+  take('/changes');
+  assert.deepEqual(viewport(), resized);
+  await reply('/home', {...home, games: [here]});
+  assert.ok(!id('next.row'));
+  assert.deepEqual(viewport(), original);
+  assert.equal(calls.length, 0);
+});
+
 test('a new Turn cannot count the previous view while its replacement is loading', async t => {
   const {calls, open, submit, run, take, reply, press, button, id} = await app(t);
   await open();

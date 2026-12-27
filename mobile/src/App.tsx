@@ -31,7 +31,7 @@ import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remembe
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
-import type {NextGameOffer} from './Play';
+import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
@@ -484,19 +484,24 @@ function RetryComputer({busy, retry}: {busy: boolean; retry: () => void}) {
   return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
 }
 
+// Keep the waiting list at its measured size without retaining a stale count or tap.
+function recount(previous?: NextGameRow): NextGameRow | undefined {
+  return previous && 'recount';
+}
+
 function AppContent() {
   const [wait, setWait] = useState<PlayerView>();
   const orderChanged = useRef(false);
   const interruption = useRef(0);
   const [turn, setTurn] = useState<symbol>();
-  const [offer, setOffer] = useState<NextGameOffer>();
+  const [offer, setOffer] = useState<NextGameRow>();
   const checking = useRef<AbortController | undefined>(undefined);
   const readingSource = useRef<AbortSignal | undefined>(undefined);
   const switching = useRef<Promise<void> | undefined>(undefined);
   const revoke = React.useCallback(() => {
     checking.current?.abort();
     checking.current = undefined;
-    setOffer(undefined);
+    setOffer(recount);
   }, []);
   const onWaiting = React.useCallback((visible: boolean) => {
     if (!visible) revoke();
@@ -925,7 +930,7 @@ function AppContent() {
     function checkingGames(tapped: boolean) {
       clearTimeout(timer);
       displayed = undefined;
-      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : undefined);
+      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : recount);
     }
     function block(target: string, tapped: boolean) {
       blocked.add(target);
@@ -1354,6 +1359,7 @@ function AppContent() {
                 if (period && period === activePeriod.current && prior === interruption.current &&
                     confirmedWait(view, next, home.name, submitted.requestId)) {
                   orderChanged.current = false;
+                  setOffer(undefined);
                   setWait(next);
                 }
                 if (hosted && period && period === activePeriod.current) {
