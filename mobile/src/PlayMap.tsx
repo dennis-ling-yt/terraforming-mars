@@ -212,8 +212,8 @@ function ResultScroll({label, measure, compact, maxHeight, gap, children}: React
 }>) {
   const [content, setContent] = useState(0);
 
-  // Five pixels of the preceding ocean icon remain at the compact scroll end on a 2x display.
-  const paddingBottom = compact && content > Math.ceil(maxHeight) ? 2.5 : 0;
+  // Allow a point for scroll rounding beyond the five-pixel ocean tip at 2x.
+  const paddingBottom = compact && content > Math.ceil(maxHeight) ? 3.5 : 0;
   return (
     <ScrollView onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
       scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap, paddingBottom}}

@@ -525,13 +525,17 @@ test('only an overflowing compact result clears the ocean tip at the end in Map 
   assert.equal(Math.round(limit), 130);
   for (const mode of ['map', 'list']) {
     if (mode === 'list') await tap('map.list');
-    assert.equal(padding(), mode === 'list' ? 2.5 : 0);
+    assert.equal(padding(), mode === 'list' ? 3.5 : 0);
     await content(130 + padding());
     assert.equal(padding(), 0);
+
+    // At 2x the faint bottom row of the ocean needs a full 76 pt of scroll after rounding.
+    await content(202);
+    assert.ok(Math.round(202 + padding()) - 130 >= 76);
     await content(204);
-    assert.equal(padding(), 2.5);
+    assert.equal(padding(), 3.5);
     await content(204 + padding());
-    assert.equal(padding(), 2.5);
+    assert.equal(padding(), 3.5);
     assert.equal(native(result()).style.maxHeight, limit);
     assert.match(label(), /E6.*C5.*cities E7 and D5/);
     assert.ok(!state(id('turn.submit')).disabled);
