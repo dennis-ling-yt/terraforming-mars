@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import {before, waiting} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -248,4 +248,94 @@ for (const width of [375, 440]) {
       }
     });
   }
+}
+
+for (const width of [375, 440]) {
+  test('List, goals and a pending greenery follow the same named player at ' + width, async t => {
+    screen.width = width;
+    const view = turn();
+    view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['26']};
+    view.game.gameOptions.showVP = 'yours';
+    view.game.spaces = [
+      {id: '26', a9: 'D6', spaceType: 'land', bonus: []},
+      {id: '35', a9: 'E7', spaceType: 'land', bonus: [], tileType: 2, color: 'blue'},
+    ];
+    view.placements = [{path: [], spaces: ['26'], color: 'red', tileType: 0, bonuses: true, rate: 2,
+      targets: {'26': {bonus: [], oceans: [], own: {greenery: ['26']}, affected: ['35']}}}];
+    const scores = [{color: 'red', score: 2}, {color: 'blue', score: 5}];
+    view.game.awards = [{name: 'Banker', scores}];
+    const [sol, luna] = view.players;
+    const unnamed = {...luna};
+    Reflect.deleteProperty(unnamed, 'name');
+    const {get, id, render, tap, text} = await draw(t, play(view));
+    await act(() => measure(id('map.board'), width - 32, 400));
+    await tap('map.26');
+    await tap('tab.1');
+    await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
+    await tap('goal.Banker');
+    for (const rival of [luna, unnamed, {...luna, name: '  '}, luna]) {
+      const owner = rival === luna ? 'luna' : 'blue';
+      await render(play({...view, players: [sol, rival]}));
+      const row = get('[data-id="mars.scroll"] [data-id="list.35"]');
+      assert.equal(text(row), 'E7 · City · ' + owner);
+      assert.equal(row.getAttribute('aria-label'), text(row));
+      assert.match(text(id('mars.scroll')), new RegExp(owner + '5.*You2'));
+      assert.ok(id('goal.Banker').getAttribute('aria-label')!.includes(owner + ' · 5'));
+      await tap('tab.0');
+      const result = id('placement.result');
+      const nearby = owner + '’s city E7';
+      assert.ok(text(result).includes(nearby));
+      assert.ok(result.getAttribute('aria-label')!.includes(nearby));
+      await tap('tab.1');
+    }
+    const repeated = {...view.game, awards: [{name: 'Banker', scores: [...scores, scores[1]]}]};
+    await render(play({...view, game: repeated}));
+    assert.match(text(id('mars.scroll')), /blue5blue5You2/);
+  });
+
+  test('a blank goal owner retains the public result without reopening a shortcut at ' + width, async t => {
+    screen.width = width;
+    const view = turn();
+    view.waitingFor!.options = [
+      {type: 'or', title: 'Claim a milestone', buttonLabel: '', options: [
+        {type: 'option', title: 'Mayor', buttonLabel: 'Claim', goal: {action: 'Claim', cost: 8, description: 'Own 3 cities'}},
+      ]},
+      {type: 'or', title: 'Fund an award', buttonLabel: '', options: [
+        {type: 'option', title: 'Banker', buttonLabel: 'Fund', goal: {action: 'Fund', cost: 8, description: 'Highest production'}},
+      ]},
+    ];
+    const {id, render, tap, text} = await draw(t, play(view));
+    await tap('tab.1');
+    for (const [playerName, rival, expected] of [['', 'luna', 'luna'], ['  ', '  ', 'blue'], ['nova', 'luna', 'nova']]) {
+      const goal = {color: 'blue', playerName, scores: []};
+      const game = {...view.game, milestones: [{...goal, name: 'Mayor'}], awards: [{...goal, name: 'Banker'}]};
+      await render(play({...view, game, players: [view.players[0], {...view.players[1], name: rival}]}));
+      for (const [name, status] of [['Mayor', 'Claimed'], ['Banker', 'Funded']]) {
+        const row = id('goal.' + name);
+        assert.ok(text(row).includes(status + ' · ' + expected));
+        assert.ok(row.getAttribute('aria-label')!.includes(status + (status === 'Claimed' ? ' · ' : ' by ') + expected));
+        await tap(row);
+        assert.ok(text(id('mars.scroll')).includes(status + ' by ' + expected));
+        assert.ok(!id('goal.review.' + name));
+        await tap(row);
+      }
+    }
+    for (const playerName of ['  ', '']) {
+      const goal = {playerName, scores: []};
+      const game = {...view.game, milestones: [{...goal, name: 'Mayor'}], awards: [{...goal, name: 'Banker'}]};
+      await render(play({...view, game}));
+      const used = !!playerName;
+      assert.equal(text(id('mars.scroll')).split(used ? '2 slots left' : '3 slots left').length, 3);
+      for (const [name, status] of [['Mayor', 'Claimed'], ['Banker', 'Funded']]) {
+        const row = id('goal.' + name);
+        assert.equal(text(row), name + (used ? status : ''));
+        assert.equal(row.getAttribute('aria-label'), name + (used ? '. ' + status : ''));
+        await tap(row);
+        assert.equal(text(id('mars.scroll')).split(status).length - 1, used ? 2 : 0);
+        assert.doesNotMatch(text(id('mars.scroll')), /(?:Claimed|Funded) (?:by|·)/);
+        assert.equal(!!id('goal.review.' + name), !used);
+        await tap(row);
+      }
+    }
+  });
 }

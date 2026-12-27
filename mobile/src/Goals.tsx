@@ -17,16 +17,20 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const [expanded, setExpanded] = useState(false);
   const {game} = view;
   const claim = action === 'Claim';
-  const owner = goal.playerName ?? (goal.color && scoreName(view, goal.color, goal));
+  const taken = !!(goal.playerName || goal.color);
+  const owner = goal.playerName?.trim() ? goal.playerName : goal.color?.trim() && scoreName(view, goal.color, goal);
+  const status = claim ? 'Claimed' : 'Funded';
+  const summary = owner ? status + ' · ' + owner : status;
+  const detail = owner ? status + ' by ' + owner : status;
   const mine = claim ? viewerProgress(view, goal) : undefined;
-  const met = claim && !owner && mine?.claimable;
+  const met = claim && !taken && mine?.claimable;
   const target = milestoneTarget(game, goal.name);
   const estimate = !claim && goal.scores.length > 0 && isProjected(game, goal.name);
   const rule = goalRule(game, goal.name);
   const choice = onChoose && goalChoice(view, action, goal);
-  const closed = !owner && (!remaining(game, action) || game.phase === 'end');
+  const closed = !taken && (!remaining(game, action) || game.phase === 'end');
   const score = claim
-    ? owner ? 'Claimed · ' + owner : mine && !closed
+    ? taken ? summary : mine && !closed
       ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
     : awardStanding(view, goal);
   const standings = claim ? goal.scores : [...goal.scores].sort((a, b) => b.score - a.score);
@@ -35,7 +39,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
       <Control
         accessibilityRole="button"
         accessibilityState={{expanded}}
-        accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && owner && 'Funded by ' + owner,
+        accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && taken && detail,
           closed && 'Closed'].filter(Boolean).join('. ')}
         testID={'goal.' + goal.name}
         onPress={() => setExpanded(!expanded)}
@@ -43,8 +47,8 @@ function GoalRow({view, goal, onChoose, action}: Props & {
       >
         <Text style={[s.name, s.grow]}>{goal.name}{estimate && '*'}</Text>
         <View style={s.status}>
-          {!!score && <Text style={[s.score, (met || owner && claim) && s.met]}>{score}</Text>}
-          {!claim && !!owner && <Text style={s.funded}>Funded · {owner}</Text>}
+          {!!score && <Text style={[s.score, (met || taken && claim) && s.met]}>{score}</Text>}
+          {!claim && taken && <Text style={s.funded}>{summary}</Text>}
           {closed && <Text style={type.small}>Closed</Text>}
         </View>
         <Ionicons name={expanded ? 'remove' : 'add'} size={17} color={c.mint} />
@@ -52,7 +56,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
       {expanded && (
         <View style={s.detail}>
           {rule && <Text style={type.body}>{rule}</Text>}
-          {!!owner && <Text style={s.met}>{claim ? 'Claimed' : 'Funded'} by {owner}</Text>}
+          {taken && <Text style={s.met}>{detail}</Text>}
           {estimate && <Text style={type.small}>{goal.name === 'Thermalist'
             ? 'Includes stored energy and heat production.' : 'Includes production.'}</Text>}
           {standings.map((entry, i) => (

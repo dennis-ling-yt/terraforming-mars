@@ -103,6 +103,11 @@ export function playerByColor<T extends {color: string}>(players: readonly T[], 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+export function namedPlayerByColor(view: PlayerView, color?: string) {
+  const player = color ? playerByColor(view.players, color) : undefined;
+  return typeof player?.name === 'string' && player.name.trim() ? player : undefined;
+}
+
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   return player ? player.name + (color === roster.color ? ' (you)' : '') : color;
