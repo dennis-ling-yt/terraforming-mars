@@ -211,8 +211,11 @@ test('opening a card reader preserves the scrolled rival seats without opening s
   const last = id('seat.black');
   const open = Reflect.get(native(id('game.stock')), 'onPress');
   await tap('details.Mine');
-  await tap(get('[aria-label="Close details"]'));
   const touch = {timestamp: Date.now() + 2000, pageX: 50, pageY: 120};
+  await act(() => Reflect.get(native(last), 'onPress')({nativeEvent: touch}));
+  assert.ok(pressGuard.accept(touch.timestamp + 100, touch));
+  await tap(get('[aria-label="Close details"]'));
+  touch.timestamp += 1000;
   await act(() => open({nativeEvent: touch}));
   assert.ok(pressGuard.accept(touch.timestamp + 100, touch));
   assert.equal(row.scrollLeft, 140);

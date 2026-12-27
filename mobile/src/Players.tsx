@@ -180,7 +180,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       accessibilityHint={table && (table.open ? 'Close resource table' : 'Open resource table')}
       onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
-        if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
+        if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize]}>
       {ordered ? <>
