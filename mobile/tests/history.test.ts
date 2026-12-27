@@ -204,6 +204,33 @@ test('History is the fifth game tab from Waiting and Recap. Results opens All in
 });
 
 for (const width of [375, 440]) {
+  test('plain and linked History lines share one tap height with a single space before links at ' + width, async t => {
+    screen.width = width;
+    log(t, [played('Mine'), entry('Luna passed'), played('Asteroid')]);
+    const {tap, id} = await draw(t, play(game()));
+    await tap('tab.3');
+    const list = id('history.entries');
+    const rows = [...list.querySelectorAll('[data-id="history.entry"]')];
+    assert.equal(rows.length, 3);
+    assert.equal(Reflect.get(native(list), 'contentContainerStyle').gap ?? 0, 0);
+    for (const row of rows) {
+      assert.equal(native(row).style.paddingBottom ?? 0, 0);
+      const line = row.children[1].firstElementChild!;
+      assert.equal(native(line).style.minHeight, 44);
+      assert.equal(native(line).style.justifyContent, 'center');
+      const link = line.querySelector('[data-role="link"]');
+      if (!link) continue;
+      assert.equal(link.previousElementSibling!.textContent, 'Luna played ');
+      const style = native(link).style;
+      assert.equal(style.paddingHorizontal ?? 0, 0);
+      assert.equal(style.paddingVertical ?? 0, 0);
+      assert.equal(style.minHeight, 44);
+      assert.ok(style.minWidth >= 44);
+      assert.equal(Reflect.get(native(link), 'hitSlop'), undefined);
+    }
+    assert.equal(list.querySelectorAll('[data-role="link"]').length, 2);
+  });
+
   test('card and inline placement links stay distinct at ' + width, async t => {
     screen.width = width;
     const view = game();

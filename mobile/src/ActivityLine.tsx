@@ -14,9 +14,10 @@ import {cardInfo} from './cards';
 import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
-const target = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small, flexShrink: 1, justifyContent: 'center'} as const;
+const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
+const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading}: {name: string; cost?: number; leading: boolean}) {
+function CardLink({name, cost, leading, history}: {name: string; cost?: number; leading: boolean; history?: boolean}) {
   const covered = React.useContext(Covered);
   const [open, setOpen] = useSheet(name);
   const trigger = useDetailFocus(open);
@@ -29,7 +30,7 @@ function CardLink({name, cost, leading}: {name: string; cost?: number; leading: 
         onPress={guardNextPress(() => setOpen(true))}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
-        style={[target, leading && {paddingLeft: 0}]}
+        style={[target, !history && inset, leading && {paddingLeft: 0}]}
       >
         <Text style={s.text}>
           <Text style={link}>{label}</Text>
@@ -47,7 +48,7 @@ function CardLink({name, cost, leading}: {name: string; cost?: number; leading: 
 
 type Placement = {tile: number; actor?: string; open: () => void};
 
-function PlacementLink({tile, open, actor, disabled}: Placement & {disabled: boolean}) {
+function PlacementLink({tile, open, actor, disabled, history}: Placement & {disabled: boolean; history?: boolean}) {
   const name = tileNames[tile].toLowerCase();
   const city = name === 'city';
   const article = /^[aeiou]/.test(name) ? 'an' : 'a';
@@ -55,7 +56,7 @@ function PlacementLink({tile, open, actor, disabled}: Placement & {disabled: boo
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
       <Control disabled={disabled} accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={guardNextPress(open)}
-        style={[s.row, target, {gap: 4, paddingHorizontal: 8}]}>
+        style={[s.row, target, {gap: 4}, !history && {paddingVertical: layout.small, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
       </Control>
@@ -63,7 +64,9 @@ function PlacementLink({tile, open, actor, disabled}: Placement & {disabled: boo
   );
 }
 
-export default function ActivityLine({entry, placement, visible, recap}: {recap?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean}) {
+export default function ActivityLine({entry, placement, visible, recap, history}: {
+  recap?: boolean; history?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
+}) {
   const covered = React.useContext(Covered) || !visible;
   const parts = entry.parts?.map(p => p.text).join('') === entry.text ? entry.parts : undefined;
   const paid = entry.history?.paid;
@@ -73,14 +76,14 @@ export default function ActivityLine({entry, placement, visible, recap}: {recap?
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} disabled={covered} /> : <Text style={s.text}>{entry.text}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={covered} /> : <Text style={s.text}>{entry.text}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
-      return <CardLink leading={!!recap && i === 0} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
+      return <CardLink history={history} leading={!!recap && i === 0} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
     const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
@@ -102,7 +105,7 @@ export default function ActivityLine({entry, placement, visible, recap}: {recap?
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}
       {!!tender && <Text pointerEvents="none" style={s.muted}>Paid {tender}</Text>}
-      {placement && <PlacementLink {...placement} disabled={covered} />}
+      {placement && <PlacementLink {...placement} history={history} disabled={covered} />}
     </>
   );
 }

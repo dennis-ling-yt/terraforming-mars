@@ -123,7 +123,8 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     await act(() => Reflect.get(native(historyTab), 'onFocus')());
     assert.ok(native(id('game.stats')) === stats);
     const label = () => native(historyTab.querySelector('span')!).style;
-    assert.equal(label().textDecorationLine, 'underline');
+    assert.equal(label().textDecorationLine, undefined);
+    assert.equal(native(historyTab).style.outlineWidth, 2);
     assert.equal(native(historyTab).style.opacity ?? 1, 1);
     device.pressed = 'tab.3';
     await tap('tab.3');
@@ -319,6 +320,10 @@ for (const width of [375, 440]) {
         assert.equal(tab.getAttribute('aria-label'), name);
         const caption = tab.querySelector('span')!;
         assert.equal(caption.textContent, name);
+        await act(() => Reflect.get(native(tab), 'onFocus')());
+        assert.equal(native(caption).style.textDecorationLine, undefined);
+        assert.equal(native(tab).style.outlineWidth, 2);
+        await act(() => Reflect.get(native(tab), 'onBlur')());
         const cap = Reflect.get(native(caption), 'allowFontScaling') === false ? 1 : Reflect.get(native(caption), 'maxFontSizeMultiplier') ?? Infinity;
         assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(14 * fontScale, 15) * (width / 440));
         assert.ok(native(tab).style.minHeight >= (fontScale === 2.643 ? 61.5 : 52));

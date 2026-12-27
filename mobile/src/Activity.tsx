@@ -76,15 +76,15 @@ function Log({id, token, viewer, generation, live, revision, foreground, visible
   }, [id, token, viewer, generation, live, revision, current, foreground, expired, attempt]);
 
   const retry = log.error && (
-    <LogPart style={s.panel}>
+    <LogPart style={[s.panel, {marginTop: layout.gap}]}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
         setLog(current => current === log ? {...current, error: false, attempt: attempt + 1} : current);
       }} />
     </LogPart>
   );
-  if (!log.entries) return retry || <LogPart><ActivityIndicator color={c.mint} /></LogPart>;
-  if (!log.entries.length) return retry || <LogPart><Text style={s.muted}>No activity yet.</Text></LogPart>;
+  if (!log.entries) return retry || <LogPart style={{marginTop: layout.gap}}><ActivityIndicator color={c.mint} /></LogPart>;
+  if (!log.entries.length) return retry || <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
   return <>{retry}<Covered value={covered || !visible}>
     <Entries key={viewer} {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </Covered></>;
@@ -111,10 +111,11 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     const actor = entry.history?.actor && names[entry.history.actor];
     const placement = activityPlacement(entry, spaces, actor, locate);
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
-    if (!entry.parts && !placement) return plain;
-    return <React.Suspense fallback={placement ? null : plain}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} />
-    </React.Suspense>;
+    return <View style={{minHeight: layout.tap, justifyContent: 'center'}}>
+      {!entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
+        <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
+      </React.Suspense>}
+    </View>;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
@@ -126,7 +127,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
       let previousTime = clock;
       return <React.Fragment key={key}>
         {showDay && (
-          <LogPart style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
+          <LogPart style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap', marginTop: layout.gap}]}>
             <Text accessibilityRole="header" style={s.head}>{day}</Text>
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
           </LogPart>
@@ -135,8 +136,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           const {y, height} = event.nativeEvent.layout;
           firstBottom(y + height);
         }} style={{
-          paddingBottom: 11,
-          flexDirection: stacked ? 'column' : 'row', gap: layout.small,
+          flexDirection: stacked ? 'column' : 'row', gap: stacked ? 0 : layout.small,
+          paddingTop: stacked || root.private ? layout.small : 0,
           alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={!stacked && {
@@ -238,8 +239,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
     <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
       scrollEnabled={!menu} stickyHeaderIndices={[1]} scrollEventThrottle={16}
       maintainVisibleContentPosition={position}
-      contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: layout.gap,
-        minHeight: viewport}}
+      contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, minHeight: viewport}}
       onLayout={event => {
         setViewport(event.nativeEvent.layout.height);
         setSelected(current);
