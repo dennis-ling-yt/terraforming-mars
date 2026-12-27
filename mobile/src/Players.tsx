@@ -443,7 +443,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         {canReview && reviewing && <React.Suspense fallback={null}>
           <ReviewSheet view={view} close={() => showReview(false)} />
         </React.Suspense>}
-        <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total} VP</Text>
+        <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total}{'\u00a0VP'}</Text>
         <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}

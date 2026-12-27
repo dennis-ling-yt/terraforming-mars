@@ -70,6 +70,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
 }
 
 export function Pace({data, current, jump}: {data: Review; current: number; jump: (value: number) => void}) {
+  const {fontScale} = useWindowDimensions();
   const [picking, toggle] = useState(false);
   const trigger = React.useRef<React.ComponentRef<typeof View>>(null);
   const {n, globals, rows, hasHistory} = data;
@@ -97,7 +98,9 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
         onPress={() => pick(current - 1)} />
       <GlassControl ref={trigger} testID="review.generation" accessibilityLabel={'Generation ' + current} accessibilityRole="button"
         accessibilityState={{expanded: picking}} onPress={() => toggle(!picking)} style={[s.row, {flexShrink: 1, paddingHorizontal: 10}]}>
-        <Text style={[type.heading, {flexShrink: 1}]}>Generation {current}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[type.heading, {flexShrink: 1}]}>
+          {fontScale >= 1.5 ? 'Gen' : 'Generation'} {current}
+        </Text>
         <Ionicons name={picking ? 'chevron-up' : 'chevron-down'} color={c.mint} size={16} />
       </GlassControl>
       <Tool testID="review.next" label="Next generation" icon="chevron-forward" disabled={final}

@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, playerColors, size, type} from './design';
 import {GlassControl} from './Glass';
 import {BoardIcon} from './GameIcon';
-import {Tool} from './UI';
+import {Backdrop, Tool} from './UI';
 import {categories} from './standings';
 import {useRowFocus} from './Players';
 import {review, type Review} from './gameReview';
@@ -36,7 +36,7 @@ function Scores({data}: {data: Review}) {
   const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === labels.length - 1 && s.total];
   function label(i: number) {
     const icon = art[i];
-    return <View style={[s.row, {paddingHorizontal: 8}]} aria-hidden={!stacked}>
+    return <View style={[s.row, {paddingLeft: 8, gap: 4}]} aria-hidden={!stacked}>
       {icon === 'flag' || icon === 'trophy' ? <Ionicons name={icon} size={16} color={c.gold} /> :
         icon && <BoardIcon name={icon} size={17} />}
       <Text style={[i === labels.length - 1 ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
@@ -81,7 +81,7 @@ function Scores({data}: {data: Review}) {
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>
       <View testID="review.labels" style={{width: labelWidth}}>
-        <View style={s.person}>
+        <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8, justifyContent: 'center'}]}>
           <Text style={type.strong}>Final VP</Text>
           {overflow && <View style={s.row}>
             <Text style={type.small}>{rows.length} players</Text>
@@ -120,9 +120,10 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
   return <Modal visible animationType="none" onRequestClose={close} onShow={() => focusOn(title.current)}>
     <View accessibilityViewIsModal onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
       style={[s.sheet, {paddingTop: top}]}>
+      <Backdrop />
       <View style={[s.row, {justifyContent: 'space-between'}]}>
         <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>
-          <Text style={type.title}>Game review</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={type.title}>Game review</Text>
         </View>
         <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
       </View>
@@ -152,7 +153,7 @@ const s = StyleSheet.create({
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   row: {flexDirection: 'row', gap: 6, alignItems: 'center'},
-  person: {flexGrow: 1, gap: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised, padding: 5},
+  person: {flexGrow: 1, gap: 3, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: c.raised, padding: 5},
   mark: {width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: c.body},
   metric: {fontSize: size.metric, color: c.body},
   number: {...display, fontSize: size.amount, fontVariant: ['tabular-nums']},
