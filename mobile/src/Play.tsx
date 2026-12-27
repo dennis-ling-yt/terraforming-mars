@@ -864,7 +864,7 @@ function NextGame({offer: {message, action, announce}, bottom, measure}: {
     <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
       style={[type.head, {flex: 1}]}>{message}</Text>
     {action && <GlassControl accessibilityRole="button" accessibilityLabel={action.label} surface={c.primary}
-      disabled={!action.press} style={[styles.button, {maxWidth: '52%'}]}
+      disabled={!action.press} style={[styles.button, {maxWidth: '52%', alignSelf: 'flex-end'}]}
       {...activate}>
       <Text style={[type.strong, {flexShrink: 1, textAlign: 'center', paddingVertical: 8}]}>{action.label}</Text>
       <Ionicons accessible={false} name={action.label === 'Retry' ? 'refresh-outline' : 'arrow-forward'} size={20} color={c.white} />
