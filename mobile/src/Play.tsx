@@ -951,7 +951,7 @@ export default function Play(props: Props) {
             onPress={() => setTab(i)}
             style={({pressed}) => [s.tab, pressed && !disabled && {borderColor: c.white}]}>
             <Ionicons name={icon} size={21} color={color} style={s.tabShadow} />
-            <Text style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
             {pending && <View style={s.pending} />}
           </Pressable>;
         })}

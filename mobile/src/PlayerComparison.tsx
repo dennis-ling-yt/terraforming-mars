@@ -43,8 +43,10 @@ export function PlayerComparison({view}: {view: PlayerView}) {
   const labels = 10 + 100 * scale;
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labels;
 
-  // Reserve each column for the widest stock and signed rate shown side by side.
-  const minimum = scale * Math.max(72, ...seats.flatMap(({cells}) => cells.map(({amount, production}) =>
+  // Leave room for a name beside the seat mark and for the widest stock and signed rate.
+  const words = seats.flatMap(({player}) => player.name.split(/\s+/));
+  const nameWidth = 24 + 9 * Math.min(12, Math.max(...words.map(word => word.length)));
+  const minimum = scale * Math.max(72, nameWidth, ...seats.flatMap(({cells}) => cells.map(({amount, production}) =>
     12 * String(amount ?? '?').length + 10 * (production?.length ?? 0) + 12)));
   const stacked = fontScale >= 1.5 || viewport < minimum;
   const overflow = !stacked && minimum * seats.length > viewport;

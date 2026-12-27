@@ -674,3 +674,26 @@ test('a direct History link scrolls when native accessibility events are not ava
     AccessibilityInfo.sendAccessibilityEvent = send;
   }
 });
+
+test('the picker hides every underlying row through the dock and sizes its panel to the numbers', async t => {
+  log(t);
+  const {id, tap, get} = await draw(t, play(game()));
+  await tap('tab.3');
+  const row = id('history.entry');
+  await tap(get('[aria-label="Generation 3"]'));
+  assert.equal(native(row).style.opacity, 0);
+  assert.equal(native(id('history.menu')).style.backgroundColor, undefined);
+  await tap(get('[aria-label="Generation 3"]'));
+  assert.equal(id('history.entry'), row);
+  assert.notEqual(native(row).style.opacity, 0);
+});
+
+test('the Overview tab fits its spoken name on one line at large type', async t => {
+  screen.fontScale = 2.4;
+  const {id} = await draw(t, play(game()));
+  const tab = id('tab.3');
+  assert.equal(label(tab), 'Overview');
+  const caption = native(tab.querySelector('span')!);
+  assert.equal(Reflect.get(caption, 'numberOfLines'), 1);
+  assert.equal(Reflect.get(caption, 'adjustsFontSizeToFit'), true);
+});

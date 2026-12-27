@@ -92,7 +92,7 @@ const Picking = React.createContext(false);
 
 function LogPart(props: React.ComponentProps<typeof View>) {
   const hidden = React.useContext(Picking);
-  return <View {...props} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
+  return <View {...props} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
@@ -134,7 +134,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             {i === 0 && <Text style={type.small}>Newest actions first</Text>}
           </LogPart>
         )}
-        <View collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
+        <LogPart collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
           const {y, height} = event.nativeEvent.layout;
           firstBottom(y + height);
         }} style={{
@@ -142,12 +142,12 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           flexDirection: stacked ? 'column' : 'row', gap: layout.small,
           alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
         }}>
-          <LogPart style={!stacked && {
+          <View style={!stacked && {
             minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
           }}>
             <Text style={type.small}>{clock}</Text>
-          </LogPart>
-          <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
+          </View>
+          <View style={{flex: stacked ? undefined : 1, gap: 2}}>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {line(root)}
             {results.map((result, index) => {
@@ -164,8 +164,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
                 </View>
               </View>;
             })}
-          </LogPart>
-        </View>
+          </View>
+        </LogPart>
       </React.Fragment>;
     })}
   </>;
@@ -278,9 +278,8 @@ export default function Activity({view, direct, revision, foreground, visible, c
           </View>
         </View>
         {menu && <ScrollView testID="history.menu" scrollsToTop={visible}
-          style={{flexGrow: 0, backgroundColor: c.bg,
-            height: menuHeight, maxHeight: menuHeight}}
-          contentContainerStyle={{paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
+          style={{flexGrow: 0, height: menuHeight, maxHeight: menuHeight}}
+          contentContainerStyle={{backgroundColor: c.bg, paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
           {Array.from({length: generation}, (_, i) => i + 1).map(n => (
             <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
               accessibilityState={{selected: n === current}} key={n}

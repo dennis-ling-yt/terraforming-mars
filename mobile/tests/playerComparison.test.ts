@@ -190,3 +190,11 @@ test('pinned labels and stacked player rows also keep drags inside Overview', as
     assert.equal(stopPropagation.mock.callCount(), 1);
   }
 });
+
+test('the widest player name has room for a whole word beside the seat mark', async t => {
+  const view = game(5);
+  view.players[3].name = 'Moonlit Expedition';
+  const {id, text} = await draw(t, comparison(view));
+  assert.ok(native(id('comparison.blue')).style.width >= 100);
+  assert.equal(text(id('comparison.blue.name')), 'Moonlit Expedition');
+});
