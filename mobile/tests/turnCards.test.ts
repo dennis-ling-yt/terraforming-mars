@@ -148,7 +148,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(!get('aside') && !moves.length && id('stage.scroll') === list);
     const offsets = scroll(list, 315);
     await tap('select.Asteroid');
-    assert.match(text(), /Asteroid · Pay 14 M€/);
+    const details = id('payment.details');
+    assert.equal(text(details), '14Asteroid');
+    assert.equal(text(details.querySelector<HTMLElement>('[data-art="megacredits"]')!.parentElement!), '14');
+    assert.equal(details.getAttribute('aria-label'), 'Asteroid · Pay 14 M€');
     assert.equal(offsets.at(-1), 0);
     await press('stage.back');
     assert.equal(offsets.at(-1), 315);

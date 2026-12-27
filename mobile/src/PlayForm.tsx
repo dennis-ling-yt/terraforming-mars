@@ -231,6 +231,10 @@ export function useTallSummary() {
   return width - 2 * layout.gutter < 200 * fontScale;
 }
 
+export function amountOnly(prompt: Prompt, view: PlayerView) {
+  return prompt.type === 'payment' && messageText(prompt.title, view).trim() === `Pay ${prompt.amount ?? 0} M€`;
+}
+
 // Every line keeps its height whatever the amounts, so the counters above never move. Large text always gets
 // the room that its longest line needs.
 export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'>) {
@@ -238,6 +242,7 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
   const paid = cost - short - cash;
+  const titled = amountOnly(prompt, view);
   const {fontScale} = useWindowDimensions();
   const tall = useTallSummary();
   return (
@@ -249,11 +254,12 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
       )}
       <View accessible style={tall ? undefined : s.row}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
+        accessibilityHint={titled ? 'Price ' + credits(cost) : undefined}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
         <View style={[s.row, !tall && s.grow]}>
           <GameIcon name="megacredits" size={20} color={c.gold} />
-          <Text style={[type.head, {flexShrink: 1}]}>Pay {cash} M€</Text>
+          <Text style={[type.head, {flexShrink: 1}]}>{titled ? 'Cash' : 'Pay'} {cash} M€</Text>
         </View>
         <Text style={[type.head, {color: c.mint}]}>{balance - cash} M€ left</Text>
       </View>
@@ -329,6 +335,9 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     edited.current = key;
     onChange({...draft, counts: {...draft.counts, [key]: count}});
   }
+  const titled = amountOnly(prompt, view);
+  const summary = pinned ? null : <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />;
+  if (titled && !methods.length && !reserved) return summary;
   return (
     <View style={{gap: layout.small}}>
       <View style={s.card}>
@@ -339,12 +348,12 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             surface={c.raised} style={[styles.controlRow, {paddingVertical: 5}]}>
             <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
             <View style={s.grow}>
-              <Text style={type.heading}>{hideBack ? cardLabel : name}</Text>
+              <Text style={type.heading}>{name}</Text>
               {reduced && <Text style={type.small}>Was {printed} M€ · {printed - cost} M€ off</Text>}
             </View>
             <Ionicons name="information-circle-outline" allowFontScaling={false} size={20} color={c.mint} />
           </GlassControl>
-        ) : <Text style={s.name} accessibilityLabel={'Pay ' + credits(cost)}>Pay {cost} M€</Text>}
+        ) : !titled && <Text style={s.name} accessibilityLabel={'Pay ' + credits(cost)}>Pay {cost} M€</Text>}
         {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
         {safeguards}
         {!!effect && <Text style={s.body}>{effect}</Text>}
@@ -394,14 +403,15 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
           })}
         </View>}
         {rebates?.map(({name, amount}) => (
-          <Text key={name} style={[s.body, {color: c.gold, textAlign: 'center'}]}
+          <View key={name} style={[s.row, {justifyContent: 'center', gap: 4}]} accessible
             accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
-            {name} +{amount} M€ after payment
-          </Text>
+            <Ionicons name="return-down-back" size={size.head} color={c.gold} allowFontScaling={false} />
+            <Text style={[s.body, {flexShrink: 1, color: c.gold, textAlign: 'center'}]}>{name} +{amount} M€ after payment</Text>
+          </View>
         ))}
       </View>
       {card && !hideBack && <Revision label={change.label} testID="payment.change" onPress={change.back} />}
-      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
+      {summary}
       {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
         advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
     </View>

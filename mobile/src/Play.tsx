@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -731,7 +731,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
           {compound.map((part, index) => {
             const partDraft = child(choice.draft, index);
             const valid = decide(view, part, partDraft).response;
-            const answer = !valid ? messageText(part.title, view)
+            const answer = !valid && !amountOnly(part, view) ? messageText(part.title, view)
               : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
               : part.type === 'amount' ? String(amount(part, partDraft))
               : part.type === 'card' && partDraft.cards?.length
