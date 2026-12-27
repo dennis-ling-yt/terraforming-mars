@@ -212,6 +212,25 @@ test('a canceled Space press leaves the next assistive click available after ret
   assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
 });
 
+test('releasing Space on the page background leaves the next assistive press available', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const button = native(id('turn.submit'));
+  Reflect.get(button, 'onPressIn')({nativeEvent: {timeStamp: time, key: ' '}});
+  document.body.dispatchEvent(new window.KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await tap('tab.1');
+  await tap('tab.0');
+  time += 600;
+  await act(async () => {
+    Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
+});
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});

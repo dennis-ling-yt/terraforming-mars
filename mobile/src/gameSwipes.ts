@@ -28,20 +28,31 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
     visit.live = !covered;
     return () => {visit.live = false;};
   }, [visit, covered]);
+  const release = React.useCallback(() => {
+    const contact = start.current;
+    if (!contact?.keyboard) return;
+
+    // Enter can click repeatedly before keyup. Space clicks once after release.
+    if (contact.enter) start.current = undefined;
+    else setTimeout(() => {
+      if (start.current === contact) start.current = undefined;
+    }, 0);
+  }, []);
+  React.useEffect(() => {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+
+    // React Native Web skips press-out when Space is released outside a button.
+    function keyUp(event: KeyboardEvent) {
+      if ((event.key === ' ' || event.key === 'Spacebar') && !start.current?.enter) release();
+    }
+    document.addEventListener('keyup', keyUp, true);
+    return () => document.removeEventListener('keyup', keyUp, true);
+  }, [release]);
   return {
     onPressIn(event: GestureResponderEvent) {
       if (visit.live) start.current = {...pressContact(event), visit};
     },
-    onPressOut() {
-      const contact = start.current;
-      if (!contact?.keyboard) return;
-
-      // Enter can click repeatedly before keyup. Space clicks once after release.
-      if (contact.enter) start.current = undefined;
-      else setTimeout(() => {
-        if (start.current === contact) start.current = undefined;
-      }, 0);
-    },
+    onPressOut: release,
     onPress(event: GestureResponderEvent) {
       if (!visit.live) return;
       const contact = start.current;
