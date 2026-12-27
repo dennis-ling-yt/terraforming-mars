@@ -464,3 +464,26 @@ test('VoiceOver hears the latest payment after a series of rapid edits', async t
   assert.match(message, /2 steel.*4 megacredits.*1 megacredit.*23 megacredits left/i);
   assert.deepEqual(options, {queue: true});
 });
+
+test('only the active staged project payment uses tighter spacing through edits and Back', async t => {
+  const moves: unknown[] = [];
+  const page = play({type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+    cards: [{name: 'Ecology Experts', stage: true}]}, moves);
+  const prompt = {...elevator, cards: [{name: 'Mine', calculatedCost: 4}], paymentOptions: {}};
+  const {id, get, tap, text} = await draw(t, cloneElement(page, {
+    onPreview: async () => ({prompt, player: {megacredits: 20, steel: 4}}),
+  }));
+  const gap = () => Object.assign({}, ...[Reflect.get(native(id('stage.scroll')), 'contentContainerStyle')].flat()).gap;
+  await tap('select.Ecology Experts');
+  await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+  assert.equal(gap(), 12);
+  await tap('select.Mine');
+  assert.equal(gap(), 8);
+  assert.match(text(id('stage.scroll')), /Pay 4 M€.*16 M€ left/);
+  await tap(get('[aria-label="Use 2 steel"]'));
+  assert.equal(gap(), 8);
+  assert.match(text(id('stage.scroll')), /Pay 0 M€.*20 M€ left/);
+  await tap('stage.back');
+  assert.equal(gap(), 12);
+  assert.deepEqual(moves, []);
+});
