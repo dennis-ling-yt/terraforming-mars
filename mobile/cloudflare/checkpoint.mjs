@@ -1,4 +1,5 @@
 import {DEFAULT_GAME_OPTIONS} from '../../src/server/game/GameOptions.ts';
+import {beginRanking, nextPack, rankPack} from './stack-ranking.mjs';
 import {GameCards} from '../../src/server/GameCards.ts';
 import {GameError, gameConfig} from '../src/game.ts';
 import {choiceTitle} from '../server/turns.mjs';
@@ -144,7 +145,19 @@ export function checkVitor(game, state, seat, card) {
 }
 
 export function checkResume(game, state) {
-  if (game.players.some((p, i) => Boolean(p.getWaitingFor()) !== Boolean(state.requestIds[i]))) {
+  if (state.stackRanking && !game.gameOptions.draftVariant) throw incompatible();
+  if (state.stackRanking && game.phase === 'drafting') {
+    if (game.draftRound !== 1 || !state.ballot || !state.requestIds.some(Boolean)) throw incompatible();
+    let expected = beginRanking(game.generation, game.players.map(p => p.draftHand.map(c => c.name)));
+    for (const [i, player] of game.players.entries()) {
+      if (!player.needsToDraft || !player.getWaitingFor()) throw incompatible();
+      for (const cards of state.ballot.orders[i]) {
+        expected = rankPack(expected, i, {...nextPack(expected, i), cards});
+      }
+      if (!!nextPack(expected, i) !== !!state.requestIds[i]) throw incompatible();
+    }
+    if (canonical(expected) !== canonical(state.ballot)) throw incompatible();
+  } else if (state.ballot || game.players.some((p, i) => Boolean(p.getWaitingFor()) !== Boolean(state.requestIds[i]))) {
     throw incompatible();
   }
   if (state.version !== version) return;

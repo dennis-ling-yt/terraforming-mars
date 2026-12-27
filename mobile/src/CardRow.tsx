@@ -3,7 +3,7 @@ import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView,
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
-import {deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
+import {boardResult, deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
 import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -84,7 +84,10 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = production && production + ' production';
   const stale = !React.useContext(ProjectAdvice);
-  const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
+  const preview = boardResult(card, !stale, advice);
+  const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
+    .filter(note => note.tone !== 'result' || preview);
+  if (preview?.detail) notes.push({text:preview.compact, detail:preview.detail, tone:'result'});
   const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
     name, owner, extra, kind,
@@ -105,7 +108,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     quantity,
   ].filter(Boolean).join(', ').replace(/\., /g, '. ');
   return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,
-    condition, extra, label, quantity, notes, quote, priceLabel};
+    condition, extra, label, quantity, notes, quote, priceLabel, preview};
 }
 
 // Moves focus once a closing sheet has dismissed, since iOS would take it back before then.
@@ -207,6 +210,22 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   return {chosen: target, setViewport};
 }
 
+// The divider belongs to the inspection target. The card face never
+// receives taps from the strip, including when a selection is at its limit.
+export function InspectCard({card, trigger, show}: {
+  card: Card; trigger: React.RefObject<React.ComponentRef<typeof Pressable> | null>; show: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" ref={trigger} testID={'details.' + card.name}
+      accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={guardNextPress(show)}
+      style={({pressed}) => [s.inspect, pressed && {backgroundColor: c.inspectPressed}]}>
+      <View testID="card.picker" style={s.divider}>
+        <Ionicons allowFontScaling={false} name="information-circle-outline" size={17} color={c.inspectIcon} />
+      </View>
+    </Pressable>
+  );
+}
+
 export function CardRow(props: Props) {
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
@@ -226,51 +245,64 @@ export function CardRow(props: Props) {
   const window = useWindowDimensions();
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
-  const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
+  const {name, info, price, effect, locked, unavailable, label, reduced, preview} = useDescription(props);
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const read = guardNextPress(show);
   const activate = choose ? guardNextPress(onPress) : read;
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
-  const inspect = onPress && (
-    <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-      accessibilityLabel={'Inspect ' + name} onPress={read}
-      style={({pressed}) => [s.inspect,pressed && s.pressed]}>
-      <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
+  const face = (
+    <Pressable
+      accessibilityRole={choose ? 'checkbox' : 'button'}
+      ref={onPress ? undefined : trigger}
+      testID={onPress ? `select.${card.name}` : `details.${card.name}`}
+      accessibilityState={choose ? {checked: !!selected} : undefined}
+      aria-checked={choose ? !!selected : undefined}
+      accessibilityLabel={action}
+      accessibilityLabelledBy={choose ? control : undefined}
+      accessibilityHint={choose ? undefined : hint}
+      onPress={activate}
+      style={({pressed}) => [onPress && s.choice, pressed && {opacity: 0.75}]}>
+      {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
+        style={s.controlLabel} accessible={false}>{action}</Text>}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={onPress && s.printArea}>
+        <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+          reduced={reduced} effect={effect} measurements={measurements} form="column"
+          width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
+        <CardHintLine width={width} picker={!!onPress} locked={locked} advice={props.advice}
+          conditions={props.conditions} result={card.facts?.result} preview={preview} />
+      </View>
+      {selected && <View testID="card.checked" pointerEvents="none" accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants" style={s.check}>
+        <Ionicons allowFontScaling={false} name="checkmark" size={17} color={c.white} />
+      </View>}
     </Pressable>
   );
-  return (
-    <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
-      {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View>
-        {inspect}
-        <Pressable
-          accessibilityRole={choose ? 'checkbox' : 'button'}
-          ref={onPress ? undefined : trigger}
-          testID={onPress ? `select.${card.name}` : `details.${card.name}`}
-          accessibilityState={choose ? {checked: !!selected} : undefined}
-          accessibilityLabel={action}
-          accessibilityLabelledBy={choose ? control : undefined}
-          accessibilityHint={choose ? undefined : hint}
-          onPress={activate}
-          style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
-          {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
-            style={s.controlLabel} accessible={false}>{action}</Text>}
-        </Pressable>
-        {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={activate}
-          style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={onPress && s.picker}>
-          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
-            reduced={reduced} effect={effect} measurements={measurements} form="column"
-            width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
-          <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
-        </View>
-      </View>
-      {warnings && <Pressable accessible={false} tabIndex={-1} onPress={read} style={s.warnings}>{warnings}</Pressable>}
-      {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
+  const details = shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />;
+  const notice = warnings && <Pressable accessible={false} tabIndex={-1} onPress={read} style={s.warnings}>{warnings}</Pressable>;
+  if (!onPress) return (
+    <LinearGradient colors={plate.body} style={[s.box, {width}]}>
+      <View>{face}</View>
+      {notice}
+      {details}
     </LinearGradient>
+  );
+  return (
+    <View style={[s.frame, {width}]}>
+      {/* The check extends above the border. Only the background is inset, so the
+          entire check is inside the face tap target, with one accessibility stop. */}
+      <LinearGradient colors={plate.body} pointerEvents="none" testID="card.outline"
+        style={[s.box, s.background, {width}, selected && s.selected]} />
+      {selected && chosen && <View ref={marker} testID="card.chosenMarker" collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
+      <View style={s.picker}>
+        <InspectCard card={card} trigger={trigger} show={show} />
+        {notice}
+        {face}
+      </View>
+      {details}
+    </View>
   );
 }
 
@@ -426,19 +458,26 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     </BottomSheet>
   );
 }
+const tabHeight = 15;
 const s = StyleSheet.create({
   box: {alignSelf: 'flex-start', borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.metal,
     backgroundColor: c.metal, overflow: 'hidden'},
-  inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
-    justifyContent:'flex-end', alignItems:'flex-end', padding:6},
-  picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
-  controlLabel: {position:'absolute', width:1, height:1, opacity:0},
+  frame: {alignSelf: 'flex-start'},
+  background: {position: 'absolute', alignSelf: 'stretch', top: tabHeight, bottom: 0, left: 0},
+  picker: {flexDirection: 'column-reverse', paddingHorizontal: faceLayout.edge, paddingBottom: faceLayout.edge},
+  choice: {paddingTop: tabHeight + faceLayout.edge},
+  printArea: {overflow: 'hidden', borderTopLeftRadius: layout.small - faceLayout.edge,
+    borderTopRightRadius: layout.small - faceLayout.edge},
+  check: {position:'absolute', alignSelf:'center', top:0, width:26, height:21, borderRadius:7,
+    alignItems:'center', justifyContent:'center', borderWidth:1, borderColor:c.mint, backgroundColor:c.selectedTab},
+  inspect: {width:'100%', height:28},
+  divider: {height:28, alignItems:'center', justifyContent:'center', borderTopWidth:1, borderColor:c.inspectDivider},
+  controlLabel: {position: 'absolute', top: 0, width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none'},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
-  selected: {borderColor:c.selectedCard},
+  selected: {borderColor: c.selectedCard, outlineWidth: 2, outlineColor: c.selectedTab},
   kind: {...type.label, color:c.cardText},
   printed: {flexGrow:1,padding:10,gap:6,justifyContent:'center'},
-  pressed: {opacity: 0.65},
   detail: {paddingVertical: 9, gap: 10},
   trailing: {marginLeft: 'auto', textAlign: 'right'},
   terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.gap, rowGap: 2},

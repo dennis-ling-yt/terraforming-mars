@@ -106,11 +106,11 @@ export class Table extends Fixture {
   async initialize(...args) {
     const result = await super.initialize(...args);
     if (result.status !== 200) return result;
-    if (args[1] === 'Director shortfall') {
+    if (this.nativeDeal() === 'shortfall') {
       await this.progress(this.metadata(), shortfallOffer(this.snapshot()));
       return result;
     }
-    if (args[1] !== 'Last generation') return result;
+    if (this.nativeDeal() !== 'scoring') return result;
     const table = this.metadata();
     const state = lastTurn(this.snapshot());
     const {views, log} = inspect(state);
@@ -127,7 +127,7 @@ export class Table extends Fixture {
 
   qaProgress(state = this.snapshot()) {
     const table = this.metadata();
-    if (table.title === 'Director shortfall') return shortfallStep(state);
+    if (this.nativeDeal() === 'shortfall') return shortfallStep(state);
     if (!table.scoring || !table.players.every(p => p.joined)) return super.qaProgress(state);
     return scoreStep(inspect(state).views, state, table.scoring);
   }

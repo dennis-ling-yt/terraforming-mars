@@ -89,7 +89,8 @@ for (const [width, fontScale] of [[440, 1], [375, 1], [375, 1.6]]) {
     await tap('opening.browse.2');
     const sheet = get('aside');
     assert.ok(sheet && props(id('tab.0')).accessibilityState.selected);
-    assert.equal(main.querySelectorAll('[data-id^="tab."]').length, 4);
+    assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), node => node.getAttribute('aria-label')),
+      ['Turn', 'Mars', 'Cards', 'Players', 'History']);
     assert.doesNotMatch(text(sheet), /Back|Select card|Review opening/);
     assert.match(text(sheet), /ThorGate preview/);
     assert.deepEqual(order(sheet), names);

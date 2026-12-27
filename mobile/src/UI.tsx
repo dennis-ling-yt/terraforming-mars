@@ -215,6 +215,53 @@ export function Toggle({
   );
 }
 
+// Going back edits one decision. Cancel abandons the unsubmitted move.
+export function MoveControls({label, back, cancel, disabled, stage, backID, cancelID, accessibilityLabel}: {
+  label: string; back: () => void; cancel?: () => void; disabled?: boolean; stage?: boolean;
+  backID?: string; cancelID?: string; accessibilityLabel?: string;
+}) {
+  function guard(action: () => void) {
+    return (event: GestureResponderEvent) => {
+      pressGuard.record(pressTime(event), event.nativeEvent, 'action');
+      action();
+    };
+  }
+  const destination = label.replace(/^Back to /, '');
+  return (
+    <View style={move.row}>
+      <GlassControl glassInset={4} surface={c.revisionSurface} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} testID={backID ?? (stage ? 'stage.back' : 'payment.change')}
+        onPress={guard(back)} disabled={disabled} style={[move.button, disabled && move.dim]}>
+        <View style={move.previous}>
+          <Ionicons name="chevron-back" size={19} color={c.revision} />
+          <Text style={move.backLabel}>{destination.charAt(0).toUpperCase() + destination.slice(1)}</Text>
+        </View>
+      </GlassControl>
+      {cancel && <GlassControl glassInset={4} surface={c.cancelSurface} testID={cancelID ?? (stage ? 'stage.cancel' : 'payment.cancel')} accessibilityRole="button"
+        accessibilityLabel="Cancel move" disabled={disabled} onPress={guard(cancel)}
+        style={[move.button, disabled && move.dim]}>
+        <CancelLabel />
+      </GlassControl>}
+    </View>
+  );
+}
+
+export function CancelLabel() {
+  return <View style={move.cancel}><Text style={move.cancelLabel}>Cancel move</Text></View>;
+}
+
+const move = StyleSheet.create({
+  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6},
+  button: {minHeight: layout.tap, minWidth: layout.tap, maxWidth: '100%', justifyContent: 'center', borderRadius: 11},
+  previous: {flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36,
+    paddingVertical: 6, paddingLeft: 8, paddingRight: 13, borderWidth: 1, borderRadius: 11,
+    borderColor: c.backBorder},
+  backLabel: {...type.strong, fontWeight: '700', color: c.backText, flexShrink: 1},
+  cancelLabel: {...type.strong, color: c.cancelText, flexShrink: 1},
+  cancel: {paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderRadius: 12,
+    borderColor: c.cancelBorder, backgroundColor: c.cancelSurface},
+  dim: {opacity: 0.55},
+});
+
 export function Revision({label, style, children, onPress, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
   return (
     <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}

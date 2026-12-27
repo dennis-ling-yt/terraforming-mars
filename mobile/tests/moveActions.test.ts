@@ -5,6 +5,7 @@ import {draw, measure, native, screen} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 import {c, layout} from '../src/design.ts';
+import {SessionDrafts} from '../src/turnDraft.ts';
 
 const {decide} = await import('../src/decisions.ts');
 const {Keyboard} = await import('react-native');
@@ -89,12 +90,26 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       }, {...view, thisPlayer: player, players: [player], cardsInHand: [card]});
       const convert = target === 'heat option';
       if (!convert) await tap('option.1');
-      action(convert ? 'Take action' : 'Choose card', true);
+      if (convert) action('Take action', true);
+      else {
+        assert.ok(!id('turn.submit'), 'project selection has no disabled confirmation dock');
+        reachable(id('choice.change'));
+      }
       const choice = reachable(id(convert ? 'option.0' : 'select.' + card.name));
-      const button = target === 'card strip' ? choice.nextElementSibling! : choice;
+      const button = target === 'card strip' ? reachable(id('details.' + card.name)) : choice;
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 175}});
       time += 500;
       await act(() => Reflect.get(native(button), 'onPress')(touch()));
+      if (target === 'card strip') {
+        time += 45;
+        assert.ok(id('reader.face') && !id('turn.submit') && !id('payment.details'));
+        assert.equal(Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(touch()), true);
+        assert.deepEqual(moves, []);
+        await press(main.querySelector<HTMLElement>('[aria-label="Close details"]')!);
+        assert.ok(!id('reader.face') && !id('payment.details'));
+        time += 500;
+        await act(() => Reflect.get(native(choice), 'onPress')(touch()));
+      }
       const label = convert ? heat : 'Play Advanced Alloys · 9 M€';
       action(label);
       time += 45;
@@ -272,7 +287,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     action('Choose card', true);
     await refresh({...pick, optional: true, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]});
     assert.equal(id('select.Mine').dataset.role, 'button');
-    assert.equal(id('card.picker').textContent, 'Locked');
+    assert.match(id('select.Mine').textContent!, /Locked/);
+    assert.match(id('select.Mine').getAttribute('aria-label')!, /Cannot select/);
     action('Choose card', true);
     await tap('select.Birds');
     action('Draft');
@@ -314,7 +330,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       assert.equal(native(dock).style.backgroundColor ?? 'transparent', 'transparent');
       assert.equal(native(dock).style.borderTopWidth ?? 0, 0);
       assert.ok(list.contains(id('details.Birds')));
-      assert.equal(native(id('details.Birds')).style.width, layout.tap);
+      assert.equal(native(id('details.Birds')).style.width, '100%');
+      assert.equal(native(id('details.Birds')).style.height, 28);
     };
     await act(() => {
       measure(list, width, 410);
@@ -334,6 +351,37 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(moves.length, 0);
   });
 }
+
+test('a goal launched on Mars returns there after restoring the same turn', async t => {
+  const memory = new SessionDrafts();
+  const goal = {action: 'Claim', cost: 8, description: 'Mayor'};
+  const state = {...view, game: {...view.game,
+    milestones: [{name: 'Mayor', scores: [{color: 'blue', score: 3, claimable: true}]}], awards: []},
+    waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: '', options: [
+      {type: 'or', title: 'Claim a milestone', buttonLabel: '', options: [
+        {type: 'option', title: 'Mayor', buttonLabel: 'Claim', goal},
+      ]},
+    ]},
+  } as PlayerView;
+  const page = (key: number) => h(PlaySession, {
+    key, view: state, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    initial: memory.restore('one', state), save: value => memory.save('one', state, value),
+    onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
+    onPreview: async () => assert.fail(), onSubmit: () => assert.fail(),
+  });
+  const {id, tap, text, render} = await draw(t, page(1));
+  await tap('tab.1');
+  await tap('goal.Mayor');
+  await tap('goal.review.Mayor');
+  assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
+  await tap('tab.2');
+  await render(page(2));
+  assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
+  assert.match(id('choice.change').getAttribute('aria-label')!, /Back to milestones/);
+  await tap('choice.cancel');
+  assert.equal(Reflect.get(native(id('tab.1')), 'accessibilityState').selected, true);
+  assert.deepEqual(memory.restore('one', state), {step: 0, draft: {}});
+});
 
 test('ordinary actions keep their meaning, selection limits and Cancel', async t => {
   const menu = (buttonLabel: string) => ({type: 'or', title: 'Take your first action', buttonLabel: 'Choose',

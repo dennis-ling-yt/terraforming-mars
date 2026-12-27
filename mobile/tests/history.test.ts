@@ -71,11 +71,11 @@ function log(t: TestContext, entries = pair) {
 const state = (node: Element) => (native(node) as {accessibilityState?: {selected?: boolean; expanded?: boolean}}).accessibilityState;
 const label = (node: Element) => node.getAttribute('aria-label');
 
-test('History is the fourth game tab from Waiting and Recap. Results opens Cards at a board', async t => {
+test('History is the fifth game tab from Waiting and Recap. Results opens All in Players', async t => {
   const view = game();
   const reads = log(t);
   const {main, tap, text, get, id, render} = await draw(t, play(view));
-  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'History']);
+  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'Players', 'History']);
   assert.ok(id('game.globals') && !id('game.activity'));
   await tap(get('[aria-label="Recent activity"]'));
   assert.ok(state(id('tab.3'))?.selected);
@@ -96,7 +96,8 @@ test('History is the fourth game tab from Waiting and Recap. Results opens Cards
   view.game.phase = 'end';
   await render(play(view));
   await tap(get('[aria-label="View players"]'));
-  assert.ok(state(id('tab.2'))?.selected && state(id('cards.side.board'))?.selected);
+  assert.ok(state(id('tab.4'))?.selected && state(id('players.all'))?.selected);
+  assert.ok(id('comparison.row.red') && !state(id('tab.2'))?.selected);
   await tap('tab.3');
   assert.ok(state(id('tab.3'))?.selected);
   await render(play(view, {busy: true}));
@@ -113,7 +114,7 @@ for (const width of [375, 440]) {
     const {get, id, text, tap, render} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Luna · 2 actions.*Earth Catapult.*Gained 4.*Research Outpost.*Placed a\s*city/);
+    assert.match(text(list), /Luna · 2 actions.*Placed a\s*city.*Research Outpost.*Gained 4.*Earth Catapult/);
     assert.doesNotMatch(text(list), /34|Show .* on Mars|Action 1/);
     assert.ok(list.querySelector('[data-art="megacredits"]'));
     const link = () => get('[aria-label="Research Outpost, 16 megacredits"]');
@@ -130,7 +131,7 @@ for (const width of [375, 440]) {
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
     await tap(id('history.expand'));
-    assert.match(text(list), /Action 1.*Luna played Earth Catapult.*Gained 4.*Action 2.*Luna played Research Outpost.*Placed a\s*city/);
+    assert.match(text(list), /Action 2.*Luna placed a\s*city.*Luna played Research Outpost.*Action 1.*Luna gained 4.*Luna played Earth Catapult/);
     assert.doesNotMatch(text(list), /34|Show .* on Mars/);
     const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
     assert.ok(text(list).includes(time.format(1000)) && text(list).includes(time.format(62000)));
@@ -350,4 +351,61 @@ test('single public History entries center the time against the full card link',
   await tap('tab.3');
   const row = get('[aria-label^="Helion"]').closest('[data-id="history.entry"]')!;
   assert.equal(native(row).style.alignItems, 'center');
+});
+
+test('a new effect or action in the same turn does not dismiss the reader of the previous card', async t => {
+  const view = game();
+  const entries = pair.slice(2);
+  log(t, entries);
+  const {get, tap, render, id, text} = await draw(t, play(view));
+  await tap('tab.3');
+  await tap(id('history.expand'));
+  assert.match(text(), /Latest first.*Luna gained 4.*Luna played Earth Catapult/);
+  const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
+  const trigger = link();
+  await tap(trigger);
+  const reader = get('aside');
+  assert.ok(reader);
+  entries.unshift(entry('Luna gained 1 plant', 'one'));
+  await render(play({...view, marker: 'more-effects'}));
+  assert.match(text(id('history.entries')), /Latest first.*Luna gained 1 plant.*Luna gained 4.*Luna played Earth Catapult/);
+  assert.ok(link() === trigger && get('aside') === reader, 'a newer effect must keep the original reader');
+  entries.unshift(...pair.slice(0, 2));
+  await render(play({...view, marker: 'second-action'}));
+  assert.match(text(id('history.entries')), /Action 2.*Research Outpost.*Action 1.*Earth Catapult/);
+  assert.ok(link() === trigger && get('aside') === reader, 'a second action must keep the original reader');
+});
+
+test('History returns to a searched rival board or All without moving the hand into view', async t => {
+  const view = game();
+  view.cardsInHand = [{name: 'AI Central'}];
+  view.players[1].tableau = [{name: 'Fish'}, {name: 'Mine'}];
+  log(t);
+  const {tap, id, text, render} = await draw(t, play(view));
+  await tap('tab.2');
+  assert.ok(id('details.AI Central'));
+  await tap('seat.red');
+  const rival = (name: string) => id('board.red').querySelector<HTMLElement>('[data-id="' + name + '"]')!;
+  const scrolls = (name: string) => Reflect.get(native(id(name)), 'scrollsToTop');
+  assert.ok(state(id('tab.4'))?.selected && !state(id('tab.2'))?.selected);
+  assert.ok(scrolls('board.red') && !scrolls('cards.scroll'));
+  await tap(rival('filters.search'));
+  await act(() => Reflect.get(native(rival('filters.query')), 'onChangeText')('fish'));
+  await tap(rival('filters.done'));
+  await tap('tab.3');
+  assert.ok(state(id('tab.3'))?.selected && !id('players.switcher'));
+  assert.ok(scrolls('history.entries') && !scrolls('board.red') && !scrolls('cards.scroll'));
+  await render(play({...view, requestId: 'renewed', players: view.players.toReversed()}));
+  await tap('tab.4');
+  assert.ok(state(id('players.switch.red'))?.selected);
+  assert.ok(rival('filters.remove.query') && rival('details.Fish') && !rival('details.Mine'));
+  assert.ok(scrolls('board.red') && !scrolls('history.entries'));
+  assert.doesNotMatch(text(), /AI CENTRAL/i);
+  await tap('players.all');
+  await tap('tab.3');
+  await tap('tab.4');
+  assert.ok(state(id('players.all'))?.selected && id('comparison.row.red'));
+  assert.ok(!scrolls('board.red') && !scrolls('history.entries'));
+  await tap('tab.2');
+  assert.ok(scrolls('cards.scroll') && id('details.AI Central'));
 });

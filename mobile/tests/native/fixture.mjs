@@ -19,9 +19,9 @@ function strategy(view, prompt, taps) {
       const children = options.map((o, i) => {
         const names = o.cards.slice(0, o.min).map(c => c.name);
         names.forEach(choose);
-        taps.push('turn.submit');
         return {cards: names};
       });
+      taps.push('turn.submit');
       return {children};
     }
     case 'card': {
@@ -82,6 +82,15 @@ export class Directory extends Accounts {
 }
 
 export class Table extends Match {
+  // Current clients generate titles. Use the local runner's scenario instead.
+  // Direct engine fixtures also exercise existing games with named tables.
+  nativeDeal() {
+    if (this.env.QA_NATIVE_DEAL) return this.env.QA_NATIVE_DEAL;
+    const title = this.metadata().title;
+    return title === projectTable ? 'projects' : title === directorsTable ? 'directors' :
+      title === 'Director shortfall' ? 'shortfall' : title === 'Last generation' ? 'scoring' : 'opening';
+  }
+
   // Native scripts deal specific cards to each test account.
   static seatOrder = players => players;
 
@@ -89,9 +98,9 @@ export class Table extends Match {
     const result = await super.initialize(...args);
     if (result.status !== 200) return result;
     const state = this.snapshot();
-    if (this.metadata().title === projectTable) {
+    if (this.nativeDeal() === 'projects') {
       dealProjects(state.saved);
-    } else if (this.metadata().title === directorsTable) {
+    } else if (this.nativeDeal() === 'directors') {
       dealDirectors(state.saved);
     } else {
       deal(state.saved, 'Corporation', [['CrediCor'], ['Helion']]);
@@ -112,8 +121,8 @@ export class Table extends Match {
     const {views} = inspect(state);
     const {phase, generation, oceans, temperature, oxygenLevel} = views[0].game;
     const info = {revision:state.revision, generation, phase, oceans, temperature, oxygenLevel, viewReads:this.viewReads};
-    if (this.metadata().title === projectTable) return {...info, ...projectStep(views, state.revision)};
-    if (this.metadata().title === directorsTable) return {...info, ...directorStep(views, state.revision)};
+    if (this.nativeDeal() === 'projects') return {...info, ...projectStep(views, state.revision)};
+    if (this.nativeDeal() === 'directors') return {...info, ...directorStep(views, state.revision)};
     if (phase === 'end') {
       const scores = views.map(v => v.thisPlayer.victoryPointsBreakdown.total);
       check(oceans === 9 && temperature === 8 && oxygenLevel === 14 && scores.every(s => s > 0),

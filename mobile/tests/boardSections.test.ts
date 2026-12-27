@@ -56,13 +56,15 @@ test('a short rival board fits the filters and the last public card at large typ
   await tap('tab.2');
   await tap('seat.green');
   const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
-  const margin = native(id('cards.seats').parentElement!).style.marginBottom ?? 0;
+  const margin = native(id('players.switcher')).style.marginBottom ?? 0;
 
-  // The measured public cards and tools use 391 pt below the 46 pt seats.
-  const available = 667 - 155 - 46 - margin - content.paddingBottom + (20 - 8);
+  // The 44 pt selector and its outer margin together replace the old 46 pt seat bar.
+  const height = native(id('players.all')).style.minHeight;
+  assert.ok(height >= 44);
+  const available = 667 - 155 - height - margin - content.paddingBottom + (20 - 8);
   assert.ok(available >= 391);
   assert.ok(content.paddingBottom > 20 + 62);
-  assert.equal(margin + (content.paddingTop ?? 0), 10);
+  assert.equal(margin + (content.paddingTop ?? 0), 8);
 });
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
@@ -80,7 +82,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await tap('seat.green');
       scroll(119);
       assert.deepEqual(offsets, []);
-      await tap('seat.red');
+      await tap('tab.2');
       assert.ok(list === id(name));
       assert.deepEqual(offsets, [152]);
       scroll(170);
@@ -112,8 +114,10 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(get('aside')), /Play price18 M€.*CrediCor after payment/);
     await tap('seat.green');
     assert.ok(!get('aside') && !id('cards.side.hand') && hand.closest('[aria-hidden="true"]'));
-    assert.doesNotMatch(text(), /Loan|Drafted|Preludes|AI CENTRAL|Play price|after payment/i);
-    await tap('seat.red');
+    assert.doesNotMatch(text(), /Loan|Drafted|AI CENTRAL|Play price|after payment/i);
+    assert.match(text(id('board.opening')), /PhoboLog · 2 Preludes/);
+    assert.ok(!text().includes('Preludes · 1'));
+    await tap('tab.2');
     assert.ok(id('cards.scroll') === hand && tool(hand, 'remove.science'));
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
   });
@@ -171,10 +175,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('compare.energyProduction');
     assert.match(label(get('aside [data-id^="player."]')), /Northern_Observatory_2.*Energy production 4/);
     await tap('player.green');
-    const stock = () => label(get('[aria-label^="Titanium, stock"]'));
+    const stock = () => label(id('game.stock').querySelector('[aria-label^="Titanium, stock"]')!);
+    assert.equal(label(id('board.stock.green').querySelector('[aria-label*="Titanium, stock"]')!),
+      'Northern_Observatory_2, Titanium, stock 10, production +0, worth 4 megacredits each');
     assert.equal(main.querySelectorAll('[data-id="game.stock"]').length, 1);
-    assert.equal(stock(), 'Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.match(text(), /Northern_Observatory_2.*Resources.*1 in hand.*VP hidden/);
+    assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
+    assert.match(text(), /Northern_Observatory_2.*1 in hand/);
+    assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.doesNotMatch(text(), /39 VP|AI CENTRAL|Earth Catapult|Play price|Drafted|My board/);
     const board = id('board.green');
     assert.deepEqual(names(cell(id('details.PhoboLog')).parentElement!), ['PhoboLog', 'Biofuels', 'Power Generation']);
@@ -198,7 +205,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await act(() => measure(fish, native(fish).style.width, 220));
     assert.deepEqual(offsets, [135]);
     await tap(get('[aria-label="Close details"]'));
-    await tap('seat.red');
+    await tap('tab.2');
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     assert.match(text(), /My board.*Played · 2/);
     await tap('seat.green');
@@ -208,12 +215,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(!get('aside') && !id('board.green'));
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await render(play(fresh));
+    await tap('tab.2');
     await tap('seat.green');
     assert.ok(!get('aside') && !tool(id('board.green'), 'remove.query'));
   });
 }
 
-for (const [section, name, action] of [['hand', 'AI Central', 'Play card'], ['board', 'Fish', 'Use action']]) {
+for (const [section, name, action] of [['hand', 'AI Central', 'Review payment'], ['board', 'Fish', 'Review action']]) {
   test(section + ' permits entry only while the offered decision is current', async t => {
     const view = actions();
     const {tap, id, get, text, render} = await draw(t, play(view));

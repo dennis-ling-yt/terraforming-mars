@@ -117,6 +117,10 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
 }
 
 export type Prompt = {
+  // Only rankPack carries these fields. Indices start at zero.
+  index?: number;
+  total?: number;
+  generation?: number;
   director?: {spendable: number; shortfall: number; discarded: boolean};
   productionLoss?: {resource: keyof Units; amount: number};
   sourceCard?: string;

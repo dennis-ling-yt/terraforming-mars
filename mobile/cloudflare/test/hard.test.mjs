@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
 import {pathToFileURL} from 'node:url';
+import {beginRanking, nextPack, rankPack, resolveRanking} from '../stack-ranking.mjs';
 import {bundle} from '../build.mjs';
 import {deal} from '../../tests/native/projects.mjs';
 
@@ -124,7 +125,7 @@ test('the chosen opening is replayable, uses both Preludes, and plays minimums b
 });
 
 test('new Hard plays Donation to cover Industrial Complex before raising production', () => {
-  assert.deepEqual(['easy','normal','hard'].map(engine.newStrategyVersion), [1,1,2]);
+  assert.deepEqual(['easy','normal','hard'].map(engine.newStrategyVersion), [1,1,3]);
   let state = engine.create(['A','B']);
   deal(state.saved, 'Corporation', [['PhoboLog','Mining Guild'], ['CrediCor']]);
   deal(state.saved, 'Prelude', [['Industrial Complex','Donation','Ecology Experts','Soil Bacteria'],
@@ -203,4 +204,184 @@ test('selling one patent is enough for the claim, so the higher-value card stays
   v.cardsInHand = cards;
   v.game.milestones = [{name:'Mayor',scores:[{color:'red',score:3,claimable:true},{color:'blue',score:1,claimable:false}]}];
   assert.deepEqual(pick(v).response.cards,['Acquired Company']);
+});
+
+const nextHard = v => engine.choices(v, 'hard', 3)[0];
+test('a city reply makes grouped greenery less attractive while a rival can build', () => {
+  const v = position({type:'space', title:'Select space for greenery tile', spaces:['E4','A1']});
+  v.game.spaces = [space('E4'), space('E5'), space('E6',0,'red'), space('D5',0,'red'), space('A1')];
+  v.game.spaces[0].bonus = [0];
+  assert.equal(pick(v).spaceId, 'E4');
+  assert.equal(nextHard(v).spaceId, 'A1');
+  v.game.passedPlayers = ['blue'];
+  assert.equal(nextHard(v).spaceId, 'E4');
+  v.game.passedPlayers = [];
+  v.game.spaces[1].spaceType = 'ocean';
+  assert.equal(nextHard(v).spaceId, 'E4');
+  v.game.spaces[1].spaceType = 'land';
+  v.game.spaces.push(space('F5',2,'red'));
+  assert.equal(nextHard(v).spaceId,'E4');
+});
+
+test('science tags unlock AI Central and passing Research to an active science engine matters', () => {
+  const v = position({type:'card',title:{message:'Select a card to keep and pass the rest to ${0}',data:[{type:2,value:'blue'}]},
+    cards:[card('Research',11),card('Acquired Company',10)], min:1,max:1});
+  Object.assign(v.game,{generation:2,phase:'drafting',temperature:-26,oxygenLevel:2,oceans:1});
+  v.thisPlayer.tags.science = 1;
+  v.cardsInHand = [card('AI Central',21)];
+  assert.equal(nextHard(v).cards[0],'Research');
+  v.cardsInHand=[];
+  v.players[1].tags.science = 3;
+  v.players[1].tableau = [card('Mars University',8),card('Olympus Conference',10)];
+  assert.equal(nextHard(v).cards[0],'Research');
+});
+
+test('new Hard reserves cash for a project instead of buying three more cards into a full hand', () => {
+  const v=position({type:'card',title:'Buy cards',cards:[card('Mine',4),card('Acquired Company',10),card('Sponsors',6)],
+    min:0,max:3,purchaseCost:3});
+  Object.assign(v.game,{generation:3,phase:'research',temperature:-24,oxygenLevel:2,oceans:1});
+  v.cardsInHand=['Earth Catapult','Research','AI Central','Trees'].map(name=>({name}));
+  assert.equal(pick(v).cards.length,3);
+  assert.equal(nextHard(v).cards.length,1);
+});
+
+for (const count of [2,3,4,5]) {
+  test('ranked packs give exactly the engine research offers at ' + count + ' seats', () => {
+    const state = engine.create(['A','B','C','D','E'].slice(0,count),true);
+    let game = engine.Game.deserialize(structuredClone(state.saved));
+    for (let i = 0; i < 500 && game.phase !== 'drafting'; i++) {
+      const p = game.players.find(p => p.getWaitingFor() && !p.getWaitingFor().optional);
+      const [choice] = engine.choices(engine.Server.getPlayerModel(p),'hard',3);
+      p.process(choice);
+    }
+    for (const generation of [2,3]) {
+      assert.equal(game.phase,'drafting');
+      assert.equal(game.generation,generation);
+      const names = p => engine.Server.getPlayerModel(p).waitingFor.cards.map(c => c.name);
+      let draft = beginRanking(generation, game.players.map(names));
+      for (let seat=count-1;seat>=0;seat--) {
+        let pack;
+        while ((pack=nextPack(draft,seat))) {
+          const cards = seat%2 ? pack.cards.slice().reverse() : pack.cards;
+          draft = structuredClone(rankPack(draft,seat,{...pack,cards}));
+        }
+      }
+      const picks = resolveRanking(draft);
+      for (const row of picks.slice(0,-1)) {
+        for (const [i, player] of game.players.entries()) {
+          assert.ok(names(player).includes(row[i]));
+          player.process({type:'card',cards:[row[i]]});
+        }
+      }
+      assert.equal(game.phase,'research');
+      for (const [i,p] of game.players.entries()) {
+        assert.deepEqual(names(p).sort(),picks.map(row=>row[i]).sort());
+      }
+      if (generation===2) for(let i=0;i<500 && game.phase!=='drafting';i++){
+        const p=game.players.find(p=>p.getWaitingFor()&&!p.getWaitingFor().optional);
+        p.process(engine.choices(engine.Server.getPlayerModel(p),'normal')[0]);
+      }
+    }
+  });
+}
+
+test('same draft favors an income engine in a duel, immediate points at five, and points in a fast duel', () => {
+  const v = position({type:'card',title:'Select a card',cards:[card('Acquired Company',10),card('Colonizer Training Camp',8)],min:1,max:1});
+  Object.assign(v.game,{generation:2,phase:'drafting',temperature:-22,oxygenLevel:2,oceans:2});
+  assert.equal(nextHard(v).cards[0],'Acquired Company');
+  const duel = v.players.slice();
+  for (const color of ['yellow','green','black']) v.players.push({...v.players[1],color});
+  assert.equal(nextHard(v).cards[0],'Colonizer Training Camp');
+  v.players = duel;
+  // Colonizer Training Camp needs oxygen at or below 5%, even near the end.
+  Object.assign(v.game,{temperature:8,oxygenLevel:5,oceans:9});
+  assert.equal(nextHard(v).cards[0],'Colonizer Training Camp');
+});
+
+test('Hard secures a contested city with two forests before converting, without boosting other projects', () => {
+  const convert = {type:'space', title:{message:'Convert ${0} plants into greenery', data:[{type:1,value:'8'}]},
+    spaces:['E5','A1']};
+  const v = position(move(convert, standard(card('Greenery',23),card('City',25))));
+  v.thisPlayer.plants = 8;
+  v.game.spaces = [space('E5'),space('E4',0,'blue'),space('E6',0,'blue'),space('A1')];
+  v.game.oxygenLevel = 12;
+  assert.equal(nextHard(v).response.card,'City');
+  assert.equal(pick(v).index,0);
+  v.game.passedPlayers = ['blue'];
+  assert.equal(nextHard(v).index,0);
+  v.game.passedPlayers = [];
+  v.game.spaces[0].color = 'red';
+  assert.equal(nextHard(v).index,0);
+  v.game.spaces[0].color = undefined;
+  v.game.oxygenLevel = 7;
+  assert.equal(nextHard(v).index,0);
+  v.game.oxygenLevel = 12;
+  v.waitingFor.title = 'Take your next action';
+  v.thisPlayer.actionsTakenThisRound = 1;
+  assert.equal(nextHard(v).index,0);
+  v.waitingFor.title = 'Take your first action';
+  v.thisPlayer.actionsTakenThisRound = 0;
+  convert.spaces = ['E5'];
+  v.game.spaces.pop();
+  assert.equal(nextHard(v).index,0);
+});
+
+test('Hard prioritizes an open two-point city over equally scoring reserved land only with a funded rival', () => {
+  const v = position({type:'space',title:'Select space for city tile',spaces:['A2','E5']});
+  v.game.spaces = [space('A2',undefined,'red'),space('A1',0,'red'),space('A3',0,'red'),
+    space('E5'),space('E4',0,'blue'),space('E6',0,'blue')];
+  assert.equal(nextHard(v).spaceId,'E5');
+  v.players[1].megacredits = 24;
+  assert.equal(nextHard(v).spaceId,'A2');
+  assert.equal(pick(v).spaceId,'A2');
+});
+
+test('Hard can draft to block a Jovian payoff without paying for it, including Stack Ranking', () => {
+  const cards = [card('Mine',4),card('Ganymede Colony',20)];
+  const title = {message:'Select a card to keep and pass the rest to ${0}',data:[{type:2,value:'blue'}]};
+  const v = position({type:'card',title,cards,min:1,max:1});
+  Object.assign(v.game,{generation:5,phase:'drafting',temperature:2,oxygenLevel:6,oceans:5});
+  v.players.push({...v.players[1],color:'green',tags:{}});
+  assert.deepEqual(nextHard(v).cards,['Mine']);
+  v.players[1].tags.jovian = 3;
+  assert.deepEqual(nextHard(v).cards,['Ganymede Colony']);
+  v.waitingFor = {type:'rankPack',title,cards,generation:5,index:0,total:1};
+  assert.deepEqual(nextHard(v).cards,['Ganymede Colony','Mine']);
+  v.waitingFor = {type:'card',title:'Buy cards',cards,min:0,max:2,purchaseCost:3};
+  v.game.phase = 'research';
+  assert.ok(!nextHard(v).cards.includes('Ganymede Colony'));
+  v.thisPlayer.tags.jovian = 3;
+  assert.ok(nextHard(v).cards.includes('Ganymede Colony'));
+});
+
+test('Hard plays the Jovian tag before counting it if both projects fit in cash', () => {
+  const cards = [card('Terraforming Ganymede',33),card('Vesta Shipyard',15)];
+  const v = position(move(projects(...cards)));
+  v.cardsInHand = cards;
+  v.thisPlayer.megacredits = 65;
+  v.thisPlayer.tags.jovian = 3;
+  v.players.push({...v.players[1],color:'green',tags:{}});
+  Object.assign(v.game,{generation:5,temperature:2,oxygenLevel:6,oceans:5});
+  assert.equal(nextHard(v).response.card,'Vesta Shipyard');
+  v.thisPlayer.megacredits = 33;
+  assert.equal(nextHard(v).response.card,'Terraforming Ganymede');
+  v.thisPlayer.megacredits = 65;
+  cards[1].isDisabled = true;
+  assert.equal(nextHard(v).response.card,'Terraforming Ganymede');
+});
+
+test('Hard prefers the 1 VP animal destination, with both single and multiple target prompts', () => {
+  const v = position({type:'or',title:'Choose',options:[
+    {type:'option',title:'Gain 5 plants'},
+    {type:'card',title:'Select card to add 4 animals',cards:[card('Ecological Zone',12),card('Fish',9)],min:1,max:1},
+  ]});
+  v.thisPlayer.tableau = v.waitingFor.options[1].cards;
+  assert.deepEqual(nextHard(v).response.cards,['Fish']);
+  v.waitingFor.options[1] = {type:'option',title:{message:'Add ${0} animals to ${1}',data:[{value:4},{value:'Fish'}]}};
+  assert.equal(nextHard(v).index,1);
+  v.waitingFor.options[0].title = 'Gain 3 plants';
+  v.waitingFor.options[1].title.data[0].value = 2;
+  v.thisPlayer.plants = 5;
+  v.game.oxygenLevel = 7;
+  assert.equal(nextHard(v).index,0);
 });

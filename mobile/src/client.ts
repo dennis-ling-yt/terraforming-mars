@@ -49,7 +49,7 @@ export type PendingGame = {
   open: number;
   count: number;
   names?: string[];
-  draft?: boolean;
+  draft?: boolean | 'stack';
   expires?: number;
 };
 export type Home = {
@@ -60,6 +60,7 @@ export type Home = {
   name: string;
   games: Table[];
   supportsComputers?: boolean;
+  supportsStackRanking?: boolean;
   pilot?: boolean;
   beta?: boolean;
   simulatedAlerts?: SimulatedAlert[];
@@ -119,7 +120,8 @@ export async function request<T>(token: string, path: string, body: object = {},
         'Content-Type': 'application/json',
         ...(token ? {Authorization: 'Bearer ' + token} : {}),
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(path === '/join' || path === '/claim' || path === '/view'
+        ? {...body, supportsStackRanking: true} : body),
       signal: controller.signal,
     })]);
     const value = await Promise.race([deadline, response.json()]);

@@ -273,7 +273,8 @@ for (const count of [0, 1, 3]) {
     const moves: unknown[] = [];
     const {get, id, tap, text, render} = await draw(t, play(view, moves));
     await tap('tab.2');
-    assert.equal(text(id('card.hint')), 'Gain ' + count);
+    assert.equal(text(id('card.hint')), '+' + count);
+    assert.ok(id('card.result').querySelector('[data-art="megacredits"]'));
     await tap('details.Media Archives');
     function check() {
       assert.equal(text(id('reader.prices')), 'Printed 8Teractor −3');
@@ -355,7 +356,7 @@ test('the amber warning explains both limited effects only while verified', asyn
   assert.equal(id('reader.face').querySelectorAll('[data-art="tag-event"]').length, 1);
   assert.ok(id('reader.summary').querySelector('[data-icon="warning"]'));
   assert.match(text(id('reader.summary')), /Place 1 ocean and raise temperature 1 step.*Plant removal stays optional/);
-  assert.ok(get('aside [aria-label="Play card"]'));
+  assert.ok(get('aside [aria-label="Review payment"]'));
   delete card.increases;
   await render(play(structuredClone(view)));
   assert.ok(!id('reader.summary').querySelector('[data-icon="warning"]'));

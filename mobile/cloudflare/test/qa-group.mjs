@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {startPilot} from './stack.mjs';
 
-export async function group(t, names = ['west', 'east', 'south'], entry = 'test/qa-recovery-worker.mjs', {pilot = false} = {}) {
+export async function group(t, names = ['west', 'east', 'south'], entry = 'test/qa-recovery-worker.mjs', {pilot = false, nativeDeal} = {}) {
   const invite = 'north';
-  const stack = await startPilot({entry,
+  const stack = await startPilot({entry, nativeDeal,
     inviteHash: pilot ? undefined : createHash('sha256').update(invite).digest('hex')});
   t.after(stack.close);
   const users = names.map(name => ({name, password: randomUUID()}));

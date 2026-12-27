@@ -145,7 +145,7 @@ export class Directory extends DurableObject {
       'Add 1–4 friends or computers.');
     check(computers.every(level => typeof level === 'string' && Object.hasOwn(difficulties, level)),
       'Choose a difficulty for each computer.');
-    check(body.draft === undefined || typeof body.draft === 'boolean', 'Choose whether to draft.');
+    check(body.draft === undefined || typeof body.draft === 'boolean' || body.draft === 'stack', 'Choose whether to draft.');
     const names = [name, ...body.friends.map(handle)];
     check(new Set(names).size === names.length, 'Each seat needs a different account.');
     const title = body.title.trim();
@@ -328,7 +328,7 @@ export class Directory extends DurableObject {
       const hash = link || path === '/claim' ? await digest(link ?? body.link) : undefined;
       check(activeSession(this.sql, key), 'Sign in again to continue.', 401);
       const {id, members, expires, deal} = this.ctx.storage.transactionSync(() =>
-        updateRoster(this.sql, name, path, body.id, hash, body.expectedExpires));
+        updateRoster(this.sql, name, path, body.id, hash, body.expectedExpires, body.supportsStackRanking));
       if (members) this.notify(id, members);
       if (deal) return this.publish(id, deal, true);
       return {id, link, expires};
@@ -390,7 +390,7 @@ export class Directory extends DurableObject {
         if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
       }
       return {
-        name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+        name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
         pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
         enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
         simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),

@@ -47,7 +47,9 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
   return Object.keys(metafile.inputs);
 }
 
-export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false, resetHostHash) {
+export async function configure(dest, port = 38789, testStep, inviteHash, qaDelivery = false, resetHostHash, nativeDeal) {
+  if (nativeDeal !== undefined && !['opening', 'projects', 'directors', 'shortfall', 'scoring'].includes(nativeDeal))
+    throw Error('Unknown local native deal');
   if (resetHostHash !== undefined && !/^[a-f0-9]{64}$/.test(resetHostHash)) throw Error('Expected a host digest');
   if (inviteHash !== undefined && !/^[a-f0-9]{64}$/.test(inviteHash)) throw Error("Expected a test digest");
   if (testStep && !['prepare','verify'].includes(testStep)) throw Error('Unknown test stage');
@@ -66,6 +68,7 @@ const local :Workerd.Config = (
       ],
       durableObjectStorage = (localDisk = "disk"),
       bindings = [
+        ${nativeDeal ? '(name = "QA_NATIVE_DEAL", text = "' + nativeDeal + '"),' : ''}
         ${resetHostHash ? '(name = "MARS_RESET_HOST_HASH", text = "' + resetHostHash + '"),' : ''}
         ${qaDelivery ? '(name = "QA_DELIVERY", service = "qa-delivery"),' : ''}
         ${inviteHash ? '(name = "MARS_INVITE_HASH", text = "' + inviteHash + '"),' : '(name = "MARS_LOCAL", text = "pilot"),'}

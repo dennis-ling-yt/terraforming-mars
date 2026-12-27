@@ -74,7 +74,7 @@ test.beforeEach(() => {
 });
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
-function play(requestId = 'first', busy = false) {
+function play(requestId = 'first', busy = false, rival = false) {
   const player = {name: 'Sol', color: 'blue', tags: {}, tableau: []};
   const view = {
     requestId, color: player.color, thisPlayer: player, players: [player],
@@ -82,6 +82,7 @@ function play(requestId = 'first', busy = false) {
     game: {generation: 2, phase: 'action', gameOptions: {boardName: 'Tharsis'}, passedPlayers: [],
       temperature: -8, oxygenLevel: 9, oceans: 6, spaces: [], milestones: [], awards: []},
   } as unknown as PlayerView;
+  if (rival) view.players.push({...view.thisPlayer, name: 'Luna', color: 'red', tableau: [{name: 'Mine'}]});
   return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy,
     history: ({visible}) => visible && 'History entries',
     onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
@@ -107,7 +108,10 @@ async function mount(t: TestContext) {
     return transform[0].translateX.current;
   };
   const selected = (index: number) => {
-    for (const i of [0, 1, 2, 3]) {
+    const routes = [0, 1, 2, 4, 3];
+    assert.deepEqual(Array.from(bar().querySelectorAll('[data-role="tab"]'), node => node.getAttribute('data-id')),
+      routes.map(route => 'tab.' + route));
+    for (const i of routes) {
       const button = id('tab.' + i);
       assert.equal(button.dataset.role, 'tab');
       assert.equal(Reflect.get(native(button), 'accessibilityState').selected, i === index);
@@ -130,7 +134,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.ok(bar().querySelector('[data-glass="clear"]'));
     const glass = track().querySelector<HTMLElement>('[data-glass="regular"]');
     assert.ok(glass && Number.parseInt(glass.dataset.tint!.slice(7), 16) < 255);
-    assert.equal(selector().width, '25%');
+    assert.equal(selector().width, '20%');
     assert.equal(selector().left, '0%');
     await resize(room);
     assert.equal(position(), 0);
@@ -146,37 +150,37 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(native(id('tab.3').lastElementChild!).style.color, c.hot);
     assert.equal(selector().backgroundColor ?? 'transparent', 'transparent');
     const first = slides[0];
-    assert.equal(first.to, room * 3 / 4);
+    assert.equal(first.to, room * 4 / 5);
     first.frame(0.6);
     const midway = position();
-    assert.ok(midway > room / 4 && midway < first.to);
+    assert.ok(midway > room / 5 && midway < first.to);
     await tap('tab.1');
     selected(1);
     assert.ok(first.stopped);
     assert.equal(slides[1].from, midway);
-    assert.equal(slides[1].to, room / 4);
+    assert.equal(slides[1].to, room / 5);
     slides[1].frame(0.5);
     const reversed = position();
-    assert.ok(reversed < midway && reversed > room / 4);
+    assert.ok(reversed < midway && reversed > room / 5);
     await tap('tab.2');
     selected(2);
     assert.equal(track().querySelector('[data-glass]'), material);
     assert.equal(slides[2].from, reversed);
     for (const slide of slides.toReversed()) slide.frame(1);
-    assert.equal(position(), room / 2);
+    assert.equal(position(), room * 2 / 5);
     await render(play());
     assert.equal(slides.length, 3);
-    assert.equal(position(), room / 2);
+    assert.equal(position(), room * 2 / 5);
     await tap('tab.3');
     slides[3].frame(0.3);
     await resize(312, 72);
     assert.ok(slides[3].stopped);
-    assert.equal(position(), 234);
+    assert.equal(position(), 312 * 4 / 5);
     await render(play('renewed'));
     selected(3);
-    assert.equal(selector().left, '75%');
+    assert.equal(selector().left, '80%');
     await resize(312, 72);
-    assert.equal(position(), 234);
+    assert.equal(position(), 312 * 4 / 5);
     assert.equal(slides.length, 4);
     await tap('tab.0');
     await render(null);
@@ -194,9 +198,9 @@ test('the first tab change stays static until contrast is known', async t => {
   selected(3);
   assert.ok(!bar().querySelector('[data-glass]'));
   assert.equal(selector().backgroundColor, c.revisionSurface);
-  assert.equal(selector().left, '75%');
+  assert.equal(selector().left, '80%');
   await act(() => pending.resolve(false));
-  assert.equal(position(), 333 * 3 / 4);
+  assert.equal(position(), 333 * 4 / 5);
   assert.equal(slides.length, 0);
 });
 
@@ -208,16 +212,16 @@ for (const event of [motion, 'reduceTransparencyChanged', 'darkerSystemColorsCha
     slides[0].frame(0.5);
     await change(event);
     assert.ok(slides[0].stopped);
-    assert.equal(selector().left, '75%');
+    assert.equal(selector().left, '80%');
     assert.equal(!!track().querySelector('[data-glass]'), event === motion);
     if (event !== motion) assert.equal(selector().backgroundColor, c.revisionSurface);
     await tap('tab.1');
-    assert.equal(selector().left, '25%');
+    assert.equal(selector().left, '20%');
     await change(event, false);
-    assert.equal(position(), 85);
+    assert.equal(position(), 68);
     assert.equal(slides.length, 1);
     await tap('tab.0');
-    assert.equal(slides[1].from, 85);
+    assert.equal(slides[1].from, 68);
   });
 }
 
@@ -227,14 +231,14 @@ test('pending motion preference and a late read cannot override a live reduction
   const {resize, selector, tap, position} = await mount(t);
   await resize(340);
   await tap('tab.1');
-  assert.equal(selector().left, '25%');
+  assert.equal(selector().left, '20%');
   await change(motion);
   await act(() => pending.resolve(false));
   await tap('tab.2');
-  assert.equal(selector().left, '50%');
+  assert.equal(selector().left, '40%');
   assert.equal(slides.length, 0);
   await change(motion, false);
-  assert.equal(position(), 170);
+  assert.equal(position(), 136);
 });
 
 for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', 'listener', 'rejected read', 'reduced']) {
@@ -255,7 +259,7 @@ for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', '
     await tap('tab.2');
     selected(2);
     assert.ok(track().querySelector('[data-glass="regular"]'));
-    assert.equal(selector().left, '50%');
+    assert.equal(selector().left, '40%');
     assert.equal(slides.length, 0);
   });
 }
@@ -275,9 +279,47 @@ test('search hides the bar without letting a hidden tab take over', async t => {
   await change('keyboardWillHide');
   await resize(340);
   selected(2);
-  assert.equal(position(), 170);
+  assert.equal(position(), 136);
   await render(play('first', true));
   await tap('tab.3');
   selected(2);
   assert.equal(slides.length, 1);
+});
+
+test('Players takes the fourth slot and a quick switch to History continues from the interrupted frame', async t => {
+  const {id, resize, selected, tap, position} = await mount(t);
+  await resize(375);
+  await tap('tab.4');
+  selected(4);
+  assert.equal(id('tab.4').getAttribute('aria-label'), 'Players');
+  assert.equal(slides[0].to, 225);
+  slides[0].frame(0.5);
+  await tap('tab.3');
+  selected(3);
+  assert.ok(slides[0].stopped);
+  assert.equal(slides[1].from, 112.5);
+  assert.equal(slides[1].to, 300);
+  slides[1].frame(1);
+  assert.equal(position(), 300);
+});
+
+test('searching a rival keeps the visible Players slot even though the board uses the Cards layer', async t => {
+  const {bar, id, render, resize, tap, selected, position} = await mount(t);
+  await render(play('first', false, true));
+  await resize(340);
+  await tap('tab.2');
+  await tap('seat.red');
+  selected(4);
+  assert.equal(slides.at(-1)?.to, 204);
+  const board = id('board.red');
+  await tap(board.querySelector<HTMLElement>('[data-id="filters.search"]')!);
+  await change('keyboardWillShow');
+  assert.ok(bar().hidden && slides.at(-1)?.stopped);
+  selected(-1);
+  await tap('tab.3');
+  assert.ok(board.querySelector('[data-id="filters.query"]') && bar().hidden);
+  await change('keyboardWillHide');
+  await resize(340);
+  selected(4);
+  assert.equal(position(), 204);
 });

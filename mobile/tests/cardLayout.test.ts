@@ -244,7 +244,8 @@ for (const width of [375, 440]) {
     assert.deepEqual(offsets, [217]);
     assert.deepEqual(positions()[1], [0, 143]);
     await tap('seat.red');
-    await tap('seat.blue');
+    assert.ok(id('players.switcher'));
+    await tap('tab.2');
     await tap('tab.0');
     await tap('tab.2');
     assert.equal(id('cards.scroll'), scroll);
@@ -341,7 +342,9 @@ for (const width of [375, 440]) {
     for (const name of ['tags', 'ready', 'search', 'sort']) {
       const button = tool(name);
       assert.ok(button.querySelector('[data-icon]'), name);
-      assert.doesNotMatch(text(button), /[a-z]/i);
+      if (name === 'tags') assert.equal(text(button), 'Tags');
+      else if (name === 'ready') assert.equal(text(button), 'Playable4');
+      else assert.doesNotMatch(text(button), /[a-z]/i);
       assert.ok(button.getAttribute('aria-label'));
       assert.ok(native(button).style.minWidth >= 44 && native(button).style.minHeight >= 44);
     }
