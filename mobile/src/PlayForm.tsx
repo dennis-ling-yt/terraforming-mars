@@ -10,7 +10,7 @@ import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
-import {goalDescription} from './goalRules';
+import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
 import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
@@ -274,7 +274,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
 function optionLabel(option: Prompt, view: PlayerView) {
   if (option.title === 'Skip removing plants') return 'Skip removal';
   const title = messageText(option.title, view) || option.buttonLabel;
-  return option.goal ? `${title} · ${option.goal.cost} M€` : title;
+  return option.goal ? `${title} · ${option.goal.cost} M€` : fundingTitle(turnOptions(view), option, title);
 }
 
 function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSelect: boolean):
@@ -309,16 +309,16 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
       return {title: select ? 'Use ' + select : 'Use card action', select,
         value: ready.length + (ready.length === 1 ? ' action' : ' actions')};
     }
-    case 'claim':
     case 'fund': {
-      const kind = action === 'claim' ? 'Claim' : 'Fund';
-      if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
-        item.title.trim() && item.goal?.action === kind && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
-      if (new Set(options.map(item => item.title)).size !== options.length) return;
-      if (action === 'claim') return {title: 'Claim milestone', value: options.length + ' available'};
-      const cost = options[0].goal?.cost;
-      if (options.every(item => item.goal?.cost === cost)) return {title: 'Fund an award', value: cost + ' M€'};
+      const cost = sharedGoalCost(turnOptions(view), 'Fund');
+      if (cost !== undefined && options?.every(Boolean)) return {title: 'Fund an award', value: cost + ' M€'};
       return;
+    }
+    case 'claim': {
+      if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
+        item.title.trim() && item.goal?.action === 'Claim' && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
+      if (new Set(options.map(item => item.title)).size !== options.length) return;
+      return {title: 'Claim milestone', value: options.length + ' available'};
     }
     case 'plants': {
       if (!option.spaces?.length) return;
