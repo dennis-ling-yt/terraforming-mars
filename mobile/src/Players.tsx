@@ -168,7 +168,7 @@ export function Seats({view, player, select, crowded, draft}: {
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
-        contentContainerStyle={{gap, flexGrow: flexible ? 1 : 0}} keyboardShouldPersistTaps="handled">
+        contentContainerStyle={flexible ? {gap, width: '100%'} : {gap}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {
           const selected = !ordered && index === i;
           const number = seatNumber(seat.color);
@@ -392,18 +392,21 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const crowded = compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - (units - widths[gaps]);
   const web = Platform.OS === 'web';
-  const fitFive = measured && (crowded || web) && room >= 2 * (gaps - 1) && room < (crowded ? 3 : gap) * (gaps - 1);
+  const base = crowded ? 3 : gap;
 
-  // Spread four balances only if both pages can keep four complete items.
-  const four = Math.floor(Math.min(room + widths[4], available - size.head - units + widths[0] + widths[1]) / 3);
-  const spread = web && measured && room < 8 && four > gap;
-  const spacing = spread ? four : fitFive ? Math.floor(room / (gaps - 1)) : crowded ? 3 : gap;
+  // Spread the first page from the gutter without displacing a sixth balance that fits.
+  const pack = measured && (web || fontScale > 1) && units + gaps * base > available;
+  const count = room >= 8 ? 5 : 4;
+  const spare = count === 5 ? room : room + widths[4];
+  const even = Math.floor(spare / (count - 1));
+  const spread = pack && even >= 2 && (even !== base || spare > count * base);
+  const spacing = spread ? even : base;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
-  const pages = paged && pageMargins(widths, viewport, spacing, fitFive || spread);
+  const pages = paged && pageMargins(widths, viewport, spacing, spread);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
 
   // WebKit scrolls to a whole CSS pixel even when the first visible item starts between pixels.
@@ -497,7 +500,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
               description += ', change in ' + details.join(', ');
             }
             const color = productionColor(production);
-            const clearance = fitFive && i === gaps - 1 ? room - (gaps - 1) * spacing :
+            const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
               (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
             return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {

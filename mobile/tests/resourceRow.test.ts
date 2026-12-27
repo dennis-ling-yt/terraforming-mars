@@ -121,11 +121,14 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       return {start, end};
     });
     const last = total - viewport;
+    const totalWidth = widths.reduce((sum, value) => sum + value);
     assert.ok(last > 0 && last < viewport);
     for (const offset of [0, last]) {
       const visible = bounds.filter(({start, end}) => end > offset && start < offset + viewport);
       assert.equal(visible.length, 5);
-      visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end <= 4));
+      assert.equal(visible[0].start, offset);
+      const spacing = Math.floor((viewport - Math.max(totalWidth - widths[0], totalWidth - widths[5])) / 4);
+      visible.slice(1).forEach(({start}, i) => assert.equal(start - visible[i].end, spacing));
       assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + viewport));
     }
     assert.ok(!id('cards.overflow'));

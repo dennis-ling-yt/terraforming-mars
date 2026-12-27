@@ -272,3 +272,30 @@ for (const [width, widths] of [
     assert.ok(bounds[5].right <= Math.round(end) + page);
   });
 }
+
+test('growing cash keeps the gutter and four whole balances at either limit', async t => {
+  const widths = [74, 60, 61.5, 61.5, 61.5, 47.5];
+  const {row, cells, positions} = await strip(t, widths);
+  await act(() => measure(row.parentElement!, 343, 60));
+  assert.equal(native(cells[0]).style.marginLeft, 0);
+  widths[0] = 82;
+  await act(() => measure(cells[0], widths[0], 40));
+  const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+  const page = 327;
+  let end = 0;
+  const bounds = cells.map((cell, i) => {
+    const {marginLeft, marginRight} = native(cell).style;
+    const left = end + marginLeft;
+    const right = left + widths[i];
+    end = right + marginRight + gap;
+    return {left, right};
+  });
+  for (const offset of [0, end - gap - page]) {
+    const visible = bounds.filter(b => b.right > offset && b.left < offset + page);
+    assert.equal(visible[0].left, offset);
+    assert.equal(visible.length, 4);
+    assert.ok(visible.at(-1)!.right <= offset + page);
+    visible.slice(1).forEach(({left}, i) => assert.equal(left - visible[i].right, 20));
+  }
+  assert.deepEqual(positions, []);
+});
