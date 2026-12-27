@@ -957,7 +957,10 @@ export class Game implements IGame, Logger {
     }
     if (this.canAddOcean()) {
       orOptions.options.push(
-        new SelectSpace('Add an ocean', this.board.getAvailableSpacesForOcean(player))
+        new SelectSpace(
+          'Add an ocean',
+          this.board.getAvailableSpacesForOcean(player),
+          {tile: {tileType: TileType.OCEAN}, creditedPlayerId: player.id})
           .annotate(GlobalParameter.OCEANS)
           .andThen((space) => {
             this.addOcean(player, space);
