@@ -339,3 +339,29 @@ for (const width of [375, 440]) {
     }
   });
 }
+
+test('a fresh Enter can reopen Standard projects after focus moved before release', async t => {
+  const {id, tap, get} = await draw(t, play(turn()));
+  await tap('tab.1');
+  const handler = (name: string) => Reflect.get(native(id('mars.projects')), name);
+  const enter = {nativeEvent: {key: 'Enter', repeat: false, detail: 0}, timeStamp: 1200};
+  await act(() => {
+    handler('onPressIn')(enter);
+    handler('onKeyDown')(enter);
+    handler('onPress')(enter);
+  });
+  assert.ok(id('details.Power Plant:SP'));
+  await act(() => handler('onBlur')({}));
+  await tap('filters.close');
+  const preventDefault = t.mock.fn();
+  await act(() => handler('onKeyDown')({nativeEvent: {key: 'Enter', repeat: true}, preventDefault}));
+  assert.equal(preventDefault.mock.callCount(), 1);
+  await act(() => handler('onKeyDown')({nativeEvent: {key: ' ', repeat: true}, preventDefault}));
+  assert.equal(preventDefault.mock.callCount(), 1);
+  assert.ok(!get('aside'));
+  await act(() => {
+    handler('onKeyDown')(enter);
+    handler('onPress')(enter);
+  });
+  assert.ok(id('details.Power Plant:SP'));
+});

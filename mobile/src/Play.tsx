@@ -371,8 +371,7 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
   const blocked = !!(covered || sheet || paused || reading);
   const visit = usePressVisit(view, blocked || !onChoose);
 
-  // Control handles Enter and repeat for web links.
-  const {onPress, onPressIn, onPressOut} = useTurnPress(guardNextPress(() => showReference(true)), view, blocked);
+  const projects = useTurnPress(guardNextPress(() => showReference(true)), view, blocked);
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
@@ -382,7 +381,11 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
       {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
         disabled={blocked}
         style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && !covered && !sheet && !paused && {opacity: 1}]}
-        onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}>
+        {...projects}
+        onKeyDown={projects.onKeyDown && (event => {
+          if (event.nativeEvent.key === 'Enter') projects.onKeyDown?.(event);
+        })}
+        onKeyUp={undefined}>
         <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
       </Control>}
       {playing && reference && <StandardProjects view={paused ? undefined : view} close={() => showReference(false)} />}

@@ -33,6 +33,7 @@ export function usePressVisit(action?: object | string, covered = false) {
 export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
   const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
   const visit = usePressVisit(action, covered);
+  const [pressCanceled, setPressCanceled] = React.useState(false);
   const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
   const release = React.useCallback(() => {
     const contact = start.current;
@@ -44,6 +45,17 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
       if (start.current === contact) start.current = undefined;
     }, 0);
   }, []);
+  const cancelKey = React.useCallback(() => {
+    if (!start.current?.keyboard) return;
+    start.current = undefined;
+
+    // Pressable can keep its pressed style indefinitely if focus moves before keyup.
+    setPressCanceled(true);
+  }, []);
+  React.useLayoutEffect(() => {
+    // Keep the original visit so a queued click cannot confirm a choice after returning.
+    if (web && covered && start.current?.keyboard) setPressCanceled(true);
+  }, [covered, web]);
   React.useEffect(() => {
     if (!web) return;
 
@@ -51,38 +63,43 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
     function keyUp(event: KeyboardEvent) {
       if ((event.key === ' ' || event.key === 'Spacebar') && !start.current?.enter) release();
     }
-    function blur() {
-      if (start.current?.keyboard) start.current = undefined;
-    }
     document.addEventListener('keyup', keyUp, true);
-    window.addEventListener('blur', blur);
+    window.addEventListener('blur', cancelKey);
     return () => {
       document.removeEventListener('keyup', keyUp, true);
-      window.removeEventListener('blur', blur);
+      window.removeEventListener('blur', cancelKey);
     };
-  }, [release, web]);
+  }, [cancelKey, release, web]);
 
   // After a canceled Space, the next keydown can arrive without press-in.
   function onKeyDown(event: KeyDownEvent) {
     const {key, repeat} = event.nativeEvent;
     if (!visit.live || (key !== 'Enter' && key !== ' ' && key !== 'Spacebar')) return;
     if (repeat) {
-      if (!start.current?.keyboard) event.preventDefault();
+      if (pressCanceled || !start.current?.keyboard) event.preventDefault();
       return;
     }
+    if (pressCanceled) setPressCanceled(false);
     start.current = {time: event.timeStamp, keyboard: true, enter: key === 'Enter', visit};
   }
 
   // A Space held through a window switch can still click on release.
   function onKeyUp(event: KeyUpEvent) {
     const {key} = event.nativeEvent;
-    if ((key === ' ' || key === 'Spacebar') && !start.current?.keyboard) event.preventDefault();
+    if ((key === ' ' || key === 'Spacebar') && (pressCanceled || !start.current?.keyboard)) event.preventDefault();
   }
 
   return {
-    ...(web && {onKeyDown, onKeyUp}),
+    ...(web && {onKeyDown, onKeyUp, onBlur: cancelKey, pressCanceled}),
     onPressIn(event: GestureResponderEvent) {
-      if (!visit.live || ('repeat' in event.nativeEvent && event.nativeEvent.repeat)) return;
+      if (!visit.live) return;
+
+      // A stray repeat can start Pressable feedback after a drag ended without a click.
+      if ('repeat' in event.nativeEvent && event.nativeEvent.repeat) {
+        if (!pressCanceled) setPressCanceled(true);
+        return;
+      }
+      if (pressCanceled) setPressCanceled(false);
       start.current = {...pressContact(event), visit};
     },
     onPressOut: release,

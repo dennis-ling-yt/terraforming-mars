@@ -262,7 +262,7 @@ test('losing the window before Enter keyup leaves fresh assistive activation ava
   await layout();
   await tap('map.33');
   Reflect.get(native(id('turn.submit')), 'onPressIn')({nativeEvent: {timeStamp: time, key: 'Enter'}});
-  window.dispatchEvent(new window.Event('blur'));
+  await act(() => {window.dispatchEvent(new window.Event('blur'));});
   await tap('tab.1');
   await tap('tab.0');
   time += 600;
@@ -280,7 +280,7 @@ test('a missing Space release on refocus leaves the next assistive click availab
   await tap('map.33');
   const current = () => native(id('turn.submit'));
   Reflect.get(current(), 'onPressIn')({nativeEvent: {timeStamp: time, key: ' '}});
-  window.dispatchEvent(new window.Event('blur'));
+  await act(() => {window.dispatchEvent(new window.Event('blur'));});
   await tap('map.34');
   time += 600;
   const preventDefault = t.mock.fn();
@@ -304,7 +304,7 @@ test('a late Space release on refocus cannot confirm the replacement space', asy
   const current = () => native(id('turn.submit'));
   const key = {key: ' ', repeat: false};
   Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: key});
-  window.dispatchEvent(new window.Event('blur'));
+  await act(() => {window.dispatchEvent(new window.Event('blur'));});
   await tap('map.34');
   time += 600;
   const preventDefault = t.mock.fn();
@@ -312,7 +312,7 @@ test('a late Space release on refocus cannot confirm the replacement space', asy
   assert.equal(preventDefault.mock.callCount(), 1);
   assert.equal(submit.mock.callCount(), 0);
   time += 600;
-  Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: key});
+  await act(() => {Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: key});});
   Reflect.get(current(), 'onKeyUp')({nativeEvent: key, preventDefault});
   assert.equal(preventDefault.mock.callCount(), 1);
   await act(async () => {

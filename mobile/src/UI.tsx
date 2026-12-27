@@ -93,9 +93,9 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   );
 }
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
-  Pick<React.ComponentProps<typeof View>, 'style'>;
+  Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean};
 
-export function Control({children, style, disabled = false, accessibilityState, onPress, ...props}: ControlProps & {
+export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, ...props}: ControlProps & {
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
 }) {
   const press = useTap(onPress);
@@ -124,7 +124,7 @@ export function Control({children, style, disabled = false, accessibilityState, 
       disabled && {opacity: 0.7},
       style,
       focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: -2},
-      pressed && !disabled && {opacity: 0.65},
+      pressed && !disabled && !pressCanceled && {opacity: 0.65},
     ]}>
     {typeof children === 'function' ? children(focused) : children}
   </Pressable>;
@@ -132,6 +132,8 @@ export function Control({children, style, disabled = false, accessibilityState, 
 
 export function Button({
   testID,
+  pressCanceled,
+  onBlur,
   accessibilityLabel,
   feedback,
   label,
@@ -148,6 +150,8 @@ export function Button({
 }: {
   label: string;
   testID?: string;
+  pressCanceled?: boolean;
+  onBlur?: ControlProps['onBlur'];
   accessibilityLabel?: string;
   feedback?: string;
   icon?: Icon;
@@ -168,6 +172,8 @@ export function Button({
     <Control
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      pressCanceled={pressCanceled}
+      onBlur={onBlur}
       accessibilityValue={feedback ? {text: feedback} : undefined}
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
