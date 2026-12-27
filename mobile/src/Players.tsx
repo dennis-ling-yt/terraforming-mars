@@ -31,7 +31,7 @@ function scoresPublic({game}: PlayerView) {
 
 // A reassigned color no longer identifies the owner of the private score.
 export function rosterPoints(view: PlayerView, player: PublicPlayer) {
-  if (player.color !== view.color || hasSeat(view)) return visiblePoints(view, player);
+  if (view.game.phase === 'end' || player.color !== view.color || hasSeat(view)) return visiblePoints(view, player);
   if (scoresPublic(view)) return player.victoryPointsBreakdown;
 }
 
