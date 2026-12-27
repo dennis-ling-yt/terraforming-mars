@@ -1,4 +1,3 @@
-import cards from '../src/card-data.json' with {type: 'json'};
 import {messageText} from '../src/game.ts';
 import {ALL_RESOURCES} from '../../src/common/Resource.ts';
 
@@ -97,7 +96,7 @@ function describe(row, entry, players) {
 }
 
 // Only seat-visible rows reach this projection. History can split a single action across turns.
-export function turnWindow(players, rows, scope, cut) {
+export function turnWindow(players, rows, scope, cut, cardInfo) {
   let generation = cut?.generation ?? 1;
   let ordinal = 0;
   const actions = {};
@@ -118,7 +117,7 @@ export function turnWindow(players, rows, scope, cut) {
       seen.add(key);
 
       // History also groups opening Preludes and their effects under a single action ID.
-      const opening = entry.kind === 'card' && cards[row.data[1].value]?.type === 'prelude';
+      const opening = entry.kind === 'card' && cardInfo(row.data[1].value).type === 'prelude';
       if (!opening) actions[actor] = (actions[actor] ?? 0) + 1;
     }
     return entry;

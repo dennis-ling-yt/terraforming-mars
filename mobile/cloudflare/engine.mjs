@@ -15,6 +15,7 @@ import {StrongRandom} from '../../src/common/utils/Random.ts';
 import {Timer} from '../../src/common/Timer.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {GameError} from '../src/game.ts';
+import {cardInfo} from '../src/cards.ts';
 import {checkEnvelope, checkResume, checkVitor, envelope, incompatible, preset} from './checkpoint.mjs';
 import {CardName} from '../../src/common/cards/CardName.ts';
 import {MAX_AWARDS} from '../../src/common/constants.ts';
@@ -266,7 +267,7 @@ export function turnWindowFor(view, log, state) {
   const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
 
   const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
-  return turnWindow(view.players, rows, scope, exact ? cut : undefined);
+  return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
 }
 
 export function inspect(state, phone = false) {
