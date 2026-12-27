@@ -1,33 +1,42 @@
 import React, {useState} from 'react';
-import {useWindowDimensions} from 'react-native';
+import {ScrollView, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
-import {CardDetails, useDetailFocus, useSheet} from './CardRow';
+import {CardRow} from './CardRow';
+import {keepTouch} from './gameSwipes';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control, styles} from './UI';
 import {cardInfo} from './cards';
-import {openingTypes} from './cardGuide';
-import {c, layout, size, type} from './design';
+import {faceScale, openingTypes} from './cardGuide';
+import {c, layout, size, smallCard, type} from './design';
 import {playerByColor, type Card, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
 
-function PlayedCard({card}: {card: Card}) {
-  const corporation = cardInfo(card.name).type === 'corporation';
-  const label = corporation ? 'Your corporation' : 'Prelude';
-  const [open, show] = useSheet(card.name);
-  const trigger = useDetailFocus(open);
-  const covered = React.useContext(Covered);
-  return <>
-    <Control ref={trigger} disabled={covered} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label}
-      onPress={guardNextPress(() => show(true))} style={{justifyContent: 'center', maxWidth: '100%'}}>
-      <Text style={type.small}>{label}</Text>
-      <Text style={[type.strong, {color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
-    </Control>
-    {open && <CardDetails played card={card} onClose={() => show(false)} />}
-  </>;
+function OpeningCards({cards}: {cards: Card[]}) {
+  const {width, fontScale} = useWindowDimensions();
+  const [height, setHeight] = useState<number>();
+  const available = Math.min(width, layout.maxWidth) - 2 * (layout.gutter + 12);
+  const scroll = cards.length > 3;
+  const slot = Math.floor((available - 2 * layout.small) / (scroll ? 2.7 : 3));
+
+  // Lay out the normal printed face first so larger type does not wrap into a tall stack.
+  const print = Math.max(slot, Math.round(124 * faceScale(fontScale)));
+  const scale = slot / print;
+  const gap = layout.small;
+  const row = <View style={{width: (slot + gap) * cards.length - gap, height: height && Math.ceil(height * scale)}}>
+    <View testID="recap.print" onLayout={event => setHeight(event.nativeEvent.layout.height)}
+      style={{flexDirection: 'row', alignSelf: 'flex-start', flexShrink: 0, columnGap: gap / scale,
+        transformOrigin: 'top left', transform: [{scale}]}}>
+      {cards.map(card => <CardRow key={card.name} card={card} played recap width={print} measurements={smallCard} />)}
+    </View>
+  </View>;
+  if (!scroll) return row;
+  return <View onTouchStart={keepTouch}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>{row}</ScrollView>
+  </View>;
 }
 
 function count(n: number, unit: string) {
@@ -145,7 +154,7 @@ type Props = RecapState & {
   view: PlayerView; hand: number; hidden?: boolean; onActivity?: () => void;
 };
 
-export default function TurnRecap({view, hand, compact, mode = compact ? 'closed' : 'summary', setMode, locate, onActivity, hidden}: Props) {
+export default function TurnRecap({view, hand, compact, mode = compact ? 'closed' : 'summary', setMode, cardsOpen, setCardsOpen, locate, onActivity, hidden}: Props) {
   // A refreshed board can invalidate a link even while the choices stay put.
   const [initial] = useState(view.waitingFor ? {view, hand} : undefined);
   const snapshot = initial ?? {view, hand};
@@ -170,6 +179,8 @@ export default function TurnRecap({view, hand, compact, mode = compact ? 'closed
   const identified = actorsByColor.get(color) === thisPlayer.name;
   const tiles = identified ? game.spaces.filter(space => space.color === color && space.tileType !== undefined).length : undefined;
   const played = openingTypes.flatMap(kind => thisPlayer.tableau.filter(card => cardInfo(card.name).type === kind));
+  const namesLine = 'You · ' + played.map(card => card.name).join(' · ');
+  const counts = snapshot.hand + ' in hand · ' + thisPlayer.tableau.length + ' on board' + (tiles === undefined ? '' : ' · ' + count(tiles, 'tile'));
   const long = entries.length > 4 || entries.length > 1 && entries.reduce((n, e) => n + e.text.length, 0) > 260;
   const all = mode === 'all';
   const heading = long && mode === 'summary' && label && title === total ? label : [label, title].filter(Boolean).join(' · ');
@@ -191,10 +202,22 @@ export default function TurnRecap({view, hand, compact, mode = compact ? 'closed
       </Control>}
     </View>
     {compact && !!heading && <Text style={[type.small, {color: c.mint}]}>{heading}</Text>}
-    {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
-      {played.map(card => <PlayedCard key={card.name} card={card} />)}
-    </View> : <Text style={type.strong}>You · {played.map(card => card.name).join(' · ')}</Text>}
-    <Text style={type.small}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board{tiles !== undefined && ' · ' + count(tiles, 'tile')}</Text>
+    {open && played.length ? <>
+      {cardsOpen && <OpeningCards cards={played} />}
+      <Control testID="recap.cards" disabled={covered} accessibilityRole="button" accessibilityState={{expanded: cardsOpen}}
+        accessibilityLabel={(cardsOpen ? 'Hide cards' : 'Show cards, ' + namesLine) + ', ' + counts}
+        onPress={guardNextPress(() => setCardsOpen(!cardsOpen))} style={styles.row}>
+        <View style={{flex: 1}}>
+          {!cardsOpen && <Text style={type.strong}>{namesLine}</Text>}
+          <Text style={type.small}>{counts}</Text>
+        </View>
+        {cardsOpen && <Text style={[type.small, {color: c.mint}]}>Hide cards</Text>}
+        <Ionicons name={cardsOpen ? 'chevron-up' : 'chevron-down'} color={c.mint} size={16} />
+      </Control>
+    </> : <>
+      {!!played.length && <Text style={type.strong}>{namesLine}</Text>}
+      <Text style={type.small}>{counts}</Text>
+    </>}
     {open && <View style={{marginTop: long ? 6 : 2, borderTopWidth: 1, borderTopColor: c.line,
       paddingTop: long || !entries.length || incomplete ? 8 : 0, gap: long ? 6 : 0}}>
       {incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}

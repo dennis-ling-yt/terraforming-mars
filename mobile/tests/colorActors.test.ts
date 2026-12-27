@@ -29,7 +29,9 @@ for (const width of [375, 440]) {
           ordinal, generation: 2, timestamp: 1, private: false, actor: 'blue', kind: 'change',
           text: 'luna took 1 plant from sol', change: {from: 'red', unit: 'plants', amount: 1},
         }))};
-      const recap = (mode: 'all' | 'summary', current = view) => h(TurnRecap, {view: current, hand: 0, mode, reset: 0, setMode() {}, locate() {}});
+      const recap = (mode: 'all' | 'summary', current = view) => h(TurnRecap, {
+        view: current, hand: 0, mode, reset: 0, setMode() {}, locate() {}, cardsOpen: true, setCardsOpen() {},
+      });
       const {text, id, render} = await draw(t, recap('summary'));
       const title = (repeated ? 'red' : 'You') + ' · 1 action · luna · 1 action';
       assert.ok(id('recap.toggle').getAttribute('aria-label')?.includes(title));
