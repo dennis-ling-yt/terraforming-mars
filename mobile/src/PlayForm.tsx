@@ -418,7 +418,9 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = React.useContext(Covered);
-  const editing = usePressVisit(draft, covered || open || locked);
+  const amounts = JSON.stringify(payment);
+  const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
+  const editing = usePressVisit(quote, covered || open || locked);
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {

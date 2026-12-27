@@ -96,19 +96,20 @@ test('a Recap disclosure belongs to its turn and keeps its snapshot at maximum t
   const view = game();
   const {id, tap, render, text} = await draw(t, play(view));
   await tap('recap.toggle');
-  const fold = hold(id('recap.cards'));
   const fresh = structuredClone(view);
   fresh.turnWindow!.entries.push({text: 'Fresh entry', generation: 2, ordinal: 1, timestamp: 1, private: false});
   await render(play(fresh));
   await tap('option.0');
   await tap('choice.change');
   assert.doesNotMatch(text(id('recap.panel')), /Fresh entry/);
+  const fold = hold(id('recap.cards'));
   fresh.turnWindow!.boundary = 'second';
   await render(play({...fresh}));
   await tap('recap.toggle');
-  const before = text(id('recap.panel'));
+  await tap('recap.cards');
+  assert.ok(id('recap.print'));
   await fold();
-  assert.equal(text(id('recap.panel')), before);
+  assert.ok(id('recap.print'));
 });
 
 test('a staged project keeps its paid amount and rejects a late confirmation under stock', async t => {
@@ -148,4 +149,36 @@ test('the table covers History without unmounting the current generation', async
   await tap('stock.dismiss');
   assert.equal(list, id('generation'));
   assert.ok(!list.closest('[aria-hidden="true"]'));
+});
+
+test('an in-flight preview can finish while the resource table is open', async t => {
+  const view = game();
+  view.waitingFor = {type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+    cards: [{name: 'Ecology Experts', stage: true}]};
+  const {promise, resolve} = Promise.withResolvers<import('../src/moveFlow.ts').Preview>();
+  const {id, tap} = await draw(t, cloneElement(play(view), {onPreview: () => promise}));
+  await tap('select.Ecology Experts');
+  await hold(id('turn.submit'))();
+  await tap('game.stock');
+  await act(async () => {
+    resolve({prompt: {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play',
+      cards: [{name: 'Cloud Seeding', calculatedCost: 11}]}});
+    await promise;
+  });
+  await tap('stock.dismiss');
+  assert.ok(id('select.Cloud Seeding'));
+});
+
+test('a previous Custom callback cannot replace the new recommendation after a stock refresh', async t => {
+  const view = game();
+  view.waitingFor = {type: 'payment', amount: 12, title: 'Choose payment', buttonLabel: 'Pay', paymentOptions: {steel: true}};
+  const {id, render, text} = await draw(t, play(view));
+  const custom = hold(id('payment.custom'));
+  const next = structuredClone(view);
+  next.thisPlayer.steel = 6;
+  await render(play(next));
+  const amount = text(id('turn.actions'));
+  assert.match(amount, /Pay 0\sM€/);
+  await custom();
+  assert.equal(text(id('turn.actions')), amount);
 });

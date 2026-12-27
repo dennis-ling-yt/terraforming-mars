@@ -884,12 +884,17 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
                   <>
-                    <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
-                      stackedMenu ? {gap: 4} : {display: 'contents'}}>
-                      {!titledPayment && !pickerHeading && question}
-                      {drafting && <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />}
+                    {drafting ? <>
+                      {question}
+                      <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />
                       {recapPanel}
-                    </View>
+                    </> : (
+                      <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
+                        stackedMenu ? {gap: 4} : {display: 'contents'}}>
+                        {!titledPayment && !pickerHeading && question}
+                        {recapPanel}
+                      </View>
+                    )}
                     <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
@@ -1263,11 +1268,16 @@ export default function Play(props: Props) {
     const space = view.game.spaces.find(space => space.id === highlight);
     if (space) AccessibilityInfo.announceForAccessibility?.(describe(space,view));
   }, [props.placement, highlight, tab]);
-  const promptVisit = usePressVisit(props.decision, !seated || stockOpen);
-  const update = (next: TurnDraft) => {
+  // The current preview can finish while the table covers the controls that requested it.
+  const promptVisit = usePressVisit(props.decision, !seated);
+  const input = usePressVisit(turn, stockOpen);
+  const saveTurn = (next: TurnDraft) => {
     if (!promptVisit.live) return;
     setTurn(next);
     if (hasRequest(view)) props.save(next);
+  };
+  const update = (next: TurnDraft) => {
+    if (input.live) saveTurn(next);
   };
   const chooseGoal = props.busy || !current || turn.plan || turn.draft.index !== undefined ? undefined : (next: Draft) => {
     update({...turn, fromMars: true, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
@@ -1357,7 +1367,7 @@ export default function Play(props: Props) {
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />
         </Covered>
       </View>}
-      {replace && <ScrollView pointerEvents={stockOpen ? 'none' : 'auto'} aria-hidden={stockOpen} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+      {replace && <Covered value={stockOpen || !!props.covered}><ScrollView pointerEvents={stockOpen ? 'none' : 'auto'} aria-hidden={stockOpen} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
         <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
@@ -1367,7 +1377,7 @@ export default function Play(props: Props) {
           resumeTurn(event);
         }} />
         <Button soft label={keepBrowsing.label} onPress={guardNextPress(keepBrowsing.back)} />
-      </ScrollView>}
+      </ScrollView></Covered>}
       <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
@@ -1390,13 +1400,13 @@ export default function Play(props: Props) {
                       clearance={clearance} refresh={refresh('rank', turnActive && !props.sheet)} active={turnActive && !props.sheet}
                       notice={props.notice} resultLine={resultLine?.()}
                       recap={<Recap view={view} recap={props.recap} onActivity={() => setTab(3, true)} />}
-                      submit={(input, label) => props.onSubmit(input, label, () => update({step: 0, draft: {}}))} />
+                      submit={(input, label) => props.onSubmit(input, label, () => saveTurn({step: 0, draft: {}}))} />
                   ) : <Turn {...props} refreshing={!!(props.refreshing || pulling)} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} returnToMars={() => setTab(1)} refresh={refresh} active={turnActive} prompt={view.waitingFor} turn={turn} update={update} />}
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
                   recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
-                  update={plan => update({...turn, plan})} cancel={cancelPlan}
+                  update={plan => saveTurn({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} sheet={props.sheet} />}
                 {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
               </PublishBack>

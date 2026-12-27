@@ -138,9 +138,12 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const title = plan.name.replace(/:SP$/, '');
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
+  const visit = usePressVisit(plan, covered || !!sheet || busy);
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
-    view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => update(revisePlan(plan, draft)),
+    view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => {
+      if (visit.live) update(revisePlan(plan, draft));
+    },
     returnTo: prompt.type === 'or' ? {
       label: nested ? 'Back to options' : title === 'Robinson Industries' ? 'Change production' : 'Change choice',
       back: reset,
@@ -186,7 +189,6 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   }, [pending, plan, retry]);
   const previous = plan.steps.slice(0, pending ? plan.steps.length : -1);
   const prior = previous.at(-1);
-  const visit = usePressVisit(plan, covered || !!sheet || busy);
   const stageBack: StepBack = {
     label: project && prompt ? isStandardPicker(prompt) ? 'Back to standard projects' : 'Back to projects'
       : nested ? 'Back to options'
