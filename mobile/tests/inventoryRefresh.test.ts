@@ -212,3 +212,27 @@ test('a wheel-only pan before a Heat change keeps just the visible highlight unt
   assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
   assert.deepEqual(positions, []);
 });
+
+for (const os of ['ios', 'web']) {
+  test('a narrower Heat total cannot dislodge the last stop on ' + os, async t => {
+    const {Platform} = await import('react-native');
+    const old = Platform.OS;
+    Object.assign(Platform, {OS: os});
+    t.after(() => {Object.assign(Platform, {OS: old});});
+    const {event, resize, positions} = await strip(t, [69, 59.5, 51.5, 57, 59, 63.5]);
+    await act(() => event(os === 'web' ? 'onScroll' : 'onMomentumScrollEnd', 70, 379));
+    await resize(53.5);
+
+    // Content can shrink before the trailing space catches up.
+    await act(() => event('onScroll', 60, 369));
+    await resize(78.5);
+    assert.equal(positions.at(-1), 132.5);
+    await act(() => {
+      event('onScroll', 0, 441.5);
+      if (os === 'ios') event('onMomentumScrollEnd', 0, 441.5);
+    });
+    positions.length = 0;
+    await resize(63.5);
+    assert.deepEqual(positions, []);
+  });
+}

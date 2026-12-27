@@ -311,3 +311,49 @@ for (const mode of ['hand', 'picker'] as const) {
     assert.equal(positions.at(-1), 0);
   });
 }
+
+for (const mode of ['hand', 'picker'] as const) {
+  for (const os of ['ios', 'web']) {
+    test(mode + ' on ' + os + ' keeps whole tags when the last count loses a digit', async t => {
+      const {Platform} = await import('react-native');
+      const old = Platform.OS;
+      Object.assign(Platform, {OS: os});
+      t.after(() => {Object.assign(Platform, {OS: old});});
+      const choices = ['space', 'event', 'building', 'science', 'microbe'];
+      const cards = (count: number) => {
+        const result = filterCards([], defaults, false);
+        result.counts.set('microbe', count);
+        return h(CardFilters, {mode, filters: defaults, change: () => assert.fail(),
+          result, choices, total: count, actions: false, eligible: false});
+      };
+      const {id, render} = await draw(t, cards(10));
+      const row = id('filters.tagRow');
+      const cells = choices.map(tag => id('filters.tag.' + tag));
+      const positions = scrolls(row);
+      const widths = [44, 44, 44, 44, 52];
+      const scroll = (x: number, width: number, event = os === 'web' ? 'onScroll' : 'onMomentumScrollEnd') =>
+        act(() => Reflect.get(native(row), event)?.({nativeEvent: {
+          contentOffset: {x}, contentSize: {width}, layoutMeasurement: {width: 200},
+        }}));
+      await act(() => {
+        measure(row.parentElement!, 216, 44);
+        cells.forEach((cell, i) => measure(cell, widths[i], 44));
+      });
+      const {stops} = checkStops(row, cells, widths, 200, 4);
+      assert.equal(stops.at(-1), 56);
+      await scroll(56, 256);
+      await render(cards(9));
+      await scroll(48, 248, 'onScroll');
+      assert.deepEqual(positions, []);
+      widths[4] = 44;
+      await act(() => measure(cells[4], 44, 44));
+      assert.equal(positions.at(-1), 56);
+      assert.deepEqual(checkStops(row, cells, widths, 200, 4).stops, stops);
+      await scroll(0, 256);
+      positions.length = 0;
+      await render(cards(10));
+      await act(() => measure(cells[4], 52, 44));
+      assert.deepEqual(positions, []);
+    });
+  }
+}

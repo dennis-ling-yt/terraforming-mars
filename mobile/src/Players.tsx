@@ -293,7 +293,7 @@ export function rowPages(keys: string[], widths: Record<string, number>, viewpor
   const end = start + x - gap - viewport;
   stops[stops.length - 1] = end;
   for (const key of keys) targets[key] = Math.min(targets[key], end);
-  return {styles, stops, targets};
+  return {styles, stops, targets, widths};
 }
 
 export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages> | null, content?: number) {
@@ -326,10 +326,12 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
       const x = offset.current;
       const last = previousEnd.current;
       const next = last && x >= last - 1 ? end : stops.reduce((a, b) => Math.abs(a - x) <= Math.abs(b - x) ? a : b);
-      if (next !== x) move(next);
+
+      // A shrinking cell can clamp the scroll position before its margins catch up.
+      if (next !== x || next === end) move(next);
     } else if (!end) offset.current = 0;
     previousEnd.current = end;
-  }, [viewport, end, ready, target]);
+  }, [viewport, end, ready, target, pages?.widths]);
   const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = event => {
     const x = event.nativeEvent.contentOffset.x;
 
@@ -344,7 +346,8 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   };
   return {focus, blur, reset, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
-    onScroll: remember, onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
+    onScroll: Platform.OS === 'web' ? remember : undefined,
+    onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
   }};
 }
 
@@ -376,14 +379,25 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const [offset, setOffset] = useState(0);
   const latest = React.useRef(0);
   const atEnd = React.useRef(false);
-  const rememberOffset = (x: number) => {
-    atEnd.current = end > 0 && x >= end - 1;
+  const trackOffset = (x: number) => {
     latest.current = Math.max(0, Math.min(x, limit));
     if (trackChange) setOffset(latest.current);
+  };
+  const rememberOffset = (x: number, stop = end) => {
+    atEnd.current = stop > 0 && x >= stop - 1;
+    trackOffset(x);
   };
   const {row, focus} = useRowFocus(viewport, paged, rememberOffset);
   const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
     rememberOffset(nativeEvent.contentOffset.x);
+  };
+
+  const scroll: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
+    const {contentOffset, contentSize, layoutMeasurement} = nativeEvent;
+
+    // Web reports wheel movement without a drag end. Native layout can clamp between measurements.
+    if (Platform.OS === 'web') rememberOffset(contentOffset.x, contentSize.width - layoutMeasurement.width);
+    else trackOffset(contentOffset.x);
   };
 
   // An updated balance can change which neighbors fit beside Heat.
@@ -391,7 +405,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
     if (!end) atEnd.current = false;
     if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
     latest.current = atEnd.current ? end : Math.min(latest.current, limit);
-  }, [end, limit, row]);
+  }, [end, limit, row, widths]);
   React.useLayoutEffect(() => {
     if (trackChange) setOffset(latest.current);
   }, [trackChange, end, limit]);
@@ -427,7 +441,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
-          onScroll={remember} scrollEventThrottle={32}
+          onScroll={scroll} scrollEventThrottle={32}
           onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>

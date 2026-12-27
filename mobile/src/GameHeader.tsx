@@ -105,7 +105,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const pagedKeys = retry && !separate ? score : keys;
   const start = retry ? page + (separate ? retryGap : gap) : 0;
   const pages = together ? {
-    styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
+    widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
     targets: Object.fromEntries(keys.map(key => [key, separate || score.includes(key) ? end : 0])),
   } : rowPages(pagedKeys, widths, page, gap, start);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
