@@ -4,9 +4,8 @@ import {Clipboard, Platform} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, styles as s, c, Button} from './UI';
 import {layout} from './design';
-import {localDate} from './localDate.ts';
-import {opponentNames} from './friends';
-import {hasPendingInvitation, invitation, lobbySections, pendingPlayers} from './lobby';
+import {gameSections} from './friends';
+import {invitation, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
@@ -72,7 +71,8 @@ export function Lobby({
 }) {
   const [finished, setFinished] = useState(false);
   const rosters = home.pending ?? [];
-  const sections = lobbySections(home.games, rosters.length);
+  const sections = gameSections(home);
+  const instructions = 'Play against a computer, invite a friend, or share ' + home.name + ' to join their game.';
   const empty = !sections.length && !joining;
   return (
     <>
@@ -85,14 +85,12 @@ export function Lobby({
       </View>
       {children}
       {empty && (
-        <Control testID="lobby.first" accessibilityRole="button" accessibilityLabel="Start your first game"
+        <Control testID="lobby.first" accessibilityRole="button" accessibilityLabel="Start your first game" accessibilityHint={instructions}
           disabled={busy} onPress={guardNextPress(create)} style={[s.panel, s.row]}>
           <View style={{flex: 1, gap: 10}}>
             <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
             <Text style={s.head}>Start your first game</Text>
-            <Text style={s.muted}>
-              Play against a computer, invite a friend, or share {home.name} to join their game.
-            </Text>
+            <Text style={s.muted}>{instructions}</Text>
           </View>
           <Ionicons name="chevron-forward" color={c.mint} size={20} />
         </Control>
@@ -100,13 +98,6 @@ export function Lobby({
       {sections.map(({label, rows}) => {
         const collapsible = label === 'Finished';
         const ready = label === 'Your move';
-        const labels = rows.map(game => {
-          const generated = game.automatic ?? ((!home.automaticTitles || game.offline) && /^Mars [0-9A-F]{6}$/.test(game.title));
-          const name = generated ? opponentNames(game, home.name) || 'Game' : game.title;
-          const date = generated && game.createdAt && Number.isFinite(new Date(game.createdAt).getTime())
-            ? localDate(game.createdAt, true) : '';
-          return {name, date, generated};
-        });
         const waiting = label === 'Waiting for players';
         const heading = label + ' · ' + (rows.length + (waiting ? rosters.length : 0));
         return (
@@ -123,18 +114,12 @@ export function Lobby({
               <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
             )}
             {waiting && seats && rosters.map(seats)}
-            {(!collapsible || finished) && rows.map((g, index) => {
+            {(!collapsible || finished) && rows.map(({game: g, generated, name, date, invite, position, title}) => {
               const skipped = g.offline || !g.joined;
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
-              const labelForGame = labels[index];
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
               const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + g.waiting, g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
-              const {name, date, generated} = labelForGame;
-              const duplicate = labels.some(other => other !== labelForGame && other.name === name && other.date === date);
-              const position = duplicate ? 'game ' + (index + 1) + ' of ' + rows.length : '';
-              const title = [name, date, position].filter(Boolean).join(', ');
-              const invite = generated && hasPendingInvitation(g) ? g.title : '';
               const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>

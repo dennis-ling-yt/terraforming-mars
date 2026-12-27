@@ -223,3 +223,15 @@ for (const waiting of [true, false]) {
     assert.equal(text().includes(title), waiting);
   });
 }
+
+test('an uncertain open seat and cancellation do not show a generated title', async t => {
+  const flow = setup();
+  const {get, text} = await draw(t, flow.screen([]));
+  await flow.submit({...form, friends: []});
+  const {title} = flow.sends[0] as {title: string};
+  assert.match(text(), /1 open/);
+  assert.ok(!text().includes(title));
+  await act(async () => get('[aria-label="Retry original game"]').click());
+  assert.match(text(), /was cancelled/);
+  assert.ok(!text().includes(title));
+});

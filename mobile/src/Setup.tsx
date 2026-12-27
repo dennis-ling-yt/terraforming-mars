@@ -119,7 +119,7 @@ export function useCreation({
           throw Error('Could not verify the previous game.');
         }
         const name = game && hasPendingInvitation(game) ? game.title : 'The game';
-        setResolved(result.id ? name + ' is in My games.' : saved.body.title + ' was cancelled.');
+        setResolved(result.id ? name + ' is in My games.' : 'The previous game was cancelled.');
         await store.write();
         setAttempt(null);
       }
@@ -154,7 +154,7 @@ export function useCreation({
     }
     await store.write();
     setAttempt(null);
-    if (result.state === 'cancelled') return setResolved(body.title + ' was cancelled.');
+    if (result.state === 'cancelled') return setResolved('The previous game was cancelled.');
     await done();
   }
   function submit(form: Setup) {
@@ -181,6 +181,7 @@ export function useCreation({
       await send({body, matches, fingerprint}, true);
     });
   }
+  const computers = pending?.computers?.length ?? 0;
   const recovery = (
     <>
       {!!resolved && <Text style={s.muted}>{resolved}</Text>}
@@ -190,7 +191,7 @@ export function useCreation({
           <Text style={s.head}>Previous game unconfirmed</Text>
           {pending && (
             <Text style={s.text}>
-              {pending.title} · {pending.friends.join(', ')} · {pending.open} open
+              {[...pending.friends, computers > 0 && computers + (computers === 1 ? ' computer' : ' computers'), pending.open + ' open'].filter(Boolean).join(' · ')}
             </Text>
           )}
           <Text style={s.muted}>Check My games before creating another.</Text>

@@ -16,7 +16,7 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {endpoint} from './client';
-import {readLink, rematch, gameLabel} from './friends';
+import {readLink, rematch, gameLabel, gameSections} from './friends';
 import {clearBrowserFriends, FriendChoices, OpenGame, useCreation, usePublishedLinks} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
@@ -1181,14 +1181,13 @@ function AppContent() {
           detail="Pause alerts from 10 PM to 8 AM local time."
           onChange={(v) => preferences(home.reminder, v)}
         />
-        {home.games
-          .filter((g) => g.joined && !g.solo)
-          .map((g) => {
-            const label = gameLabel(g, home.name);
+        {gameSections(home).flatMap(section => section.rows)
+          .filter(({game}) => game.joined && !game.solo)
+          .map(({game: g, title, invite}) => {
             return <Toggle
               key={g.id}
               value={g.muted}
-              title={'Mute ' + label + (label === g.title ? '' : ' · ' + g.title)}
+              title={'Mute ' + [title, invite].filter(Boolean).join(', ')}
               disabled={busy}
               onChange={(muted) =>
                 run(async () => {

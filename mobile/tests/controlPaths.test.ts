@@ -436,3 +436,24 @@ test('the empty lobby card and New game both open setup after reconnect', async 
   await tap('lobby.create');
   assert.ok(id('table.invite'));
 });
+
+test('mute switches identify automatic games like My games and name pending invitations', async t => {
+  const games = ['Mars 112233', 'Mars AABBCC', 'Mars 445566'].map((title, i) => ({
+    ...game, id: String(i), automatic: true, title, createdAt: 1234567890000,
+    names: [{name: 'sol', joined: 1}, {name: 'lea', joined: i < 2 ? 1 : 0}],
+  }));
+  const {tap, text, label, main} = await app(t, {...home, games, automaticTitles: true, pending: []});
+  const titles = Array.from(main.querySelectorAll('[data-id="lobby.open"]'), row =>
+    row.getAttribute('aria-label')!.slice(5).split(', Your move')[0]);
+  assert.equal(titles.length, 3);
+  assert.equal(new Set(titles).size, 3);
+  await tap(label('Settings'));
+  for (const title of titles) assert.ok(text().includes('Mute ' + title));
+  assert.doesNotMatch(text(), /Mars 112233|Mars AABBCC/);
+  assert.match(text(), /Mars 445566/);
+});
+
+test('the first game button describes the available ways to play', async t => {
+  const {id} = await app(t, {...home, games: [], pending: []});
+  assert.match(prop(id('lobby.first'), 'accessibilityHint'), /computer, invite a friend, or share sol/);
+});

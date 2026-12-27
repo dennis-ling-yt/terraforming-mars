@@ -1,5 +1,6 @@
-import type {Table} from './client.ts';
-import {friendFields} from './lobby.ts';
+import type {Home, Table} from './client.ts';
+import {friendFields, hasPendingInvitation, lobbySections} from './lobby.ts';
+import {localDate} from './localDate.ts';
 
 export function savedFriends(value: string | null, self: string): string[] {
   const names: unknown = JSON.parse(value ?? '[]');
@@ -45,7 +46,27 @@ export function gameLabel(game: Table, self: string) {
   return opponentNames(game, self) || game.title;
 }
 
-export function opponentNames(game: Table, self: string) {
+export function gameSections(home: Home) {
+  return lobbySections(home.games, home.pending?.length).map(({label, rows}) => {
+    const labels = rows.map(game => {
+      const generated = game.automatic ?? ((!home.automaticTitles || game.offline) && /^Mars [0-9A-F]{6}$/.test(game.title));
+      const name = generated ? opponentNames(game, home.name) || 'Game' : game.title;
+      const date = generated && game.createdAt && Number.isFinite(new Date(game.createdAt).getTime())
+        ? localDate(game.createdAt, true) : '';
+      const invite = generated && hasPendingInvitation(game) ? game.title : '';
+      return {game, name, date, generated, invite};
+    });
+    const games = labels.map((row, index) => {
+      const duplicate = labels.some(other => other !== row && other.name === row.name && other.date === row.date);
+      const position = duplicate ? 'game ' + (index + 1) + ' of ' + rows.length : '';
+      const title = [row.name, row.date, position].filter(Boolean).join(', ');
+      return {...row, position, title};
+    });
+    return {label, rows: games};
+  });
+}
+
+function opponentNames(game: Table, self: string) {
   return game.names.filter(n => n.name !== self).map(n => n.name).join(', ');
 }
 
