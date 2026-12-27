@@ -1,0 +1,372 @@
+import assert from 'node:assert/strict';
+import {test, type TestContext} from 'node:test';
+import {native} from './draw.ts';
+import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
+
+const {listeners, alerts} = globalThis as typeof globalThis & {
+  listeners: Set<(state: string) => void>;
+  alerts: {open: (table: string) => void};
+};
+const third = {...next, id: 'three', title: 'Third'};
+const several = {...home, games: [here, next, third]};
+const stages = [
+  {name: 'first lobby', path: '/home', body: {}, data: home},
+  {name: 'destination', path: '/view', body: {id: next.id}, data: destination},
+  {name: 'source', path: '/view', body: {id: here.id}, data: waiting},
+  {name: 'final lobby', path: '/home', body: {}, data: home},
+];
+
+async function confirmed(t: TestContext, view: object = waiting) {
+  const ui = await app(t);
+  await ui.open();
+  const move = await ui.submit();
+  await ui.run(() => move.reply(view));
+  function watch(marker = waiting.marker) {
+    const check = ui.take('/changes');
+    assert.deepEqual(check.body, {id: here.id, marker});
+    assert.ok(!check.signal.aborted);
+    return check;
+  }
+  function usable() {
+    assert.equal(ui.calls.length, 0);
+    assert.ok(!Reflect.get(native(ui.id('tab.3')), 'disabled'));
+    assert.doesNotMatch(ui.main.innerHTML, /terra|Second|Gain plants|Take plants|Checking games|Welcome back/);
+    assert.ok(!ui.get('[data-role="alert"]'));
+  }
+  return {...ui, watch, usable, initial: watch()};
+}
+
+async function checking(t: TestContext, index: number, view?: object, lobby = home) {
+  const ui = await confirmed(t, view);
+  await ui.reply('/home', lobby);
+  const go = ui.button('Next game');
+  await ui.press(go);
+  assert.ok(ui.initial.signal.aborted);
+  for (const stage of stages.slice(0, index)) await ui.reply(stage.path, stage.data === home ? lobby : stage.data);
+  const stage = stages[index];
+  const pending = ui.take(stage.path);
+  assert.deepEqual(pending.body, stage.body);
+  assert.equal(ui.calls.length, 0);
+  assert.ok(Reflect.get(native(ui.id('tab.3')), 'disabled'));
+  assert.doesNotMatch(ui.main.innerHTML, /terra|Second|Gain plants|Take plants/);
+  return {...ui, go, pending};
+}
+
+for (const [index, stage] of stages.entries()) {
+  for (const tab of ['Mars', 'Cards']) {
+    test(tab + ' and return revoke the ' + stage.name + ' even if abort is ignored', async t => {
+      const {press, button, id, run, reply, pending, watch, usable, go} = await checking(t, index);
+      await press(tab === 'Mars' ? button(tab) : id('tab.2'));
+      assert.ok(pending.signal.aborted);
+      assert.ok(!id('next.row'));
+      const resumed = watch();
+      usable();
+      await press(id('tab.0'));
+      assert.ok(!button('Next game'));
+      await reply('/home', several);
+      await run(() => pending.reply(stage.data, tab === 'Mars' ? 200 : 401));
+      await press(go);
+      assert.ok(!resumed.signal.aborted);
+      assert.ok(button('Your move in 2 games'));
+      usable();
+    });
+  }
+
+  test(stage.name + ' failure keeps Retry local and never opens a game', async t => {
+    const {press, button, run, pending, take, reply, watch, usable, text} = await checking(t, index);
+    await run(() => pending.reply({message: 'Second unavailable'}, 503));
+    const source = stage.data === waiting;
+    assert.equal(!!button('Updates delayed. Retry'), source);
+    const recovery = source ? take('/view') : watch();
+    usable();
+    await press(button('Retry'));
+    if (source) {
+      assert.deepEqual(recovery.body, {id: here.id});
+      assert.ok(recovery.signal.aborted);
+      await reply('/view', waiting);
+      watch();
+    } else {
+      assert.ok(!recovery.signal.aborted);
+    }
+    await reply('/home', home);
+    assert.ok(button('Next game'));
+    assert.match(text(), /luna’s turn/);
+    usable();
+  });
+
+  test('current 401 at ' + stage.name + ' expires the session', async t => {
+    const {pending, run, text, calls} = await checking(t, index);
+    await run(() => pending.reply({message: 'Expired'}, 401));
+    assert.match(text(), /Welcome back/);
+    assert.equal(calls.length, 0);
+  });
+}
+
+test('a source Retry from an earlier Turn cannot interrupt recovery after returning', async t => {
+  const {press, button, id, pending, run, take, watch, reply, usable} = await checking(t, 2);
+  await run(() => pending.reply({}, 503));
+  const recovery = take('/view');
+  const retry = button('Retry');
+  await press(button('Cards'));
+  await press(id('tab.0'));
+  await press(retry);
+  assert.ok(!recovery.signal.aborted);
+  await run(() => recovery.reply(waiting));
+  watch();
+  await reply('/home', home);
+  assert.ok(button('Next game'));
+  usable();
+});
+
+test('an obsolete final reply and a repeated tap cannot disturb a newer check', async t => {
+  const {press, id, button, pending, run, reply, watch, take, calls, usable} = await checking(t, 3);
+  await press(id('tab.1'));
+  const resumed = watch();
+  await press(id('tab.0'));
+  await reply('/home', home);
+  const go = button('Next game');
+  await press(go);
+  const latest = take('/home');
+  assert.ok(resumed.signal.aborted);
+  await press(go);
+  await run(() => pending.reply(home));
+  assert.ok(!latest.signal.aborted);
+  assert.ok(button('Checking games…'));
+  assert.equal(calls.length, 0);
+  await run(() => latest.reply({...home, games: [here]}));
+  watch();
+  assert.ok(button('No other games need a move.'));
+  usable();
+});
+
+test('a Recap card sheet cancels the final check until the sheet closes', async t => {
+  const recap = {entries: [{text: 'Mine', parts: [{text: 'Mine', card: 'Mine'}]}]};
+  const {press, button, id, pending, run, watch, reply, usable} = await checking(t, 3, {...waiting, recap});
+  await press(button('Mine'));
+  assert.ok(pending.signal.aborted);
+  assert.ok(!id('next.row'));
+  const resumed = watch();
+  await run(() => pending.reply(home));
+  await press(button('Close details'));
+  await reply('/home', home);
+  assert.ok(button('Next game'));
+  assert.ok(!resumed.signal.aborted);
+  usable();
+});
+
+test('Back during the last read and reopening the same table revoke the previous visit', async t => {
+  const {press, button, pending, run, reply, open, submit, watch, usable, go} = await checking(t, 3);
+  await press(button('Back to games'));
+  assert.ok(pending.signal.aborted);
+  await reply('/home', home);
+  await open();
+  const move = await submit();
+  await run(() => move.reply(waiting));
+  watch();
+  await reply('/home', home);
+  await press(go);
+  await run(() => pending.reply(home));
+  assert.ok(button('Next game'));
+  usable();
+});
+
+test('focus loss cancels a tap and resume catches up without requalifying', async t => {
+  const {pending, run, reply, watch, usable, id, calls} = await checking(t, 1);
+  await run(() => listeners.forEach(fn => fn('inactive')));
+  assert.ok(pending.signal.aborted);
+  assert.equal(calls.length, 0);
+  await run(() => listeners.forEach(fn => fn('active')));
+  await reply('/view', waiting);
+  watch();
+  await run(() => pending.reply({}, 401));
+  assert.ok(!id('next.row'));
+  usable();
+});
+
+test('overlapping alerts supersede a tap and open only the latest requested table', async t => {
+  const {pending, run, take, watch, usable, id} = await checking(t, 3);
+  await run(() => {
+    alerts.open(next.id);
+    alerts.open(here.id);
+  });
+  assert.ok(pending.signal.aborted);
+  await run(() => take('/home').reply(home));
+  const view = take('/view');
+  assert.deepEqual(view.body, {id: here.id});
+  await run(() => view.reply(waiting));
+  watch();
+  await run(() => pending.reply(home));
+  assert.ok(!id('next.row'));
+  usable();
+});
+
+test('signing out ignores an obsolete count even on a 401', async t => {
+  const {press, button, take, reply, run, calls, text} = await confirmed(t);
+  const count = take('/home');
+  await press(button('Back to games'));
+  assert.ok(count.signal.aborted);
+  await reply('/home', home);
+  const lobby = take('/changes');
+  await press(button('Settings'));
+  assert.ok(lobby.signal.aborted);
+  await press(button('Sign out'));
+  await reply('/logout', {});
+  await run(() => count.reply({message: 'Expired'}, 401));
+  assert.match(text(), /Welcome back/);
+  assert.doesNotMatch(text(), /Expired/);
+  assert.equal(calls.length, 0);
+});
+
+test('a replaced account keeps its own watch when a previous switch returns 401', async t => {
+  const {run, pending, reply, take, calls, id} = await checking(t, 3);
+  await run(() => alerts.open(here.id));
+  assert.ok(pending.signal.aborted);
+  const player = {...waiting.thisPlayer, name: 'nova'};
+  await reply('/home', {...home, name: player.name, games: [{...here, host: player.name,
+    names: [{name: player.name, joined: 1}, here.names[1]]}]});
+  await reply('/view', {...waiting, thisPlayer: player, players: [waiting.players[0], player]});
+  const check = take('/changes');
+  await run(() => pending.reply({}, 401));
+  assert.ok(!check.signal.aborted);
+  assert.match(id('seat.red').getAttribute('aria-label') ?? '', /^nova \(you\)/);
+  assert.ok(!id('next.row'));
+  assert.equal(calls.length, 0);
+});
+
+test('idle counts refresh after zero or failure and expire while checking, with only one watch', async t => {
+  const {initial, run, reply, take, calls, button, usable, id} = await confirmed(t);
+  let check = initial;
+  const idle = async () => {
+    for (let i = 0; i < 9; i++) {
+      await run(() => t.mock.timers.tick(10000));
+      if (i === 8) break;
+      assert.equal(calls.length, 0);
+      assert.ok(!check.signal.aborted);
+      await run(() => check.reply({changed: false}));
+      check = take('/changes');
+    }
+    assert.ok(!check.signal.aborted);
+    assert.deepEqual(check.body, {id: here.id, marker: waiting.marker});
+    assert.deepEqual(calls.map(c => c.path), ['/home']);
+    assert.ok(!id('next.row'));
+  };
+  await reply('/home', {...home, games: [here]});
+  assert.ok(!id('next.row'));
+  await idle();
+  await reply('/home', home);
+  assert.ok(button('Your move in 1 game'));
+  await idle();
+  await reply('/home', {message: 'Second'}, 503);
+  assert.ok(!id('next.row') && !button('Updates delayed. Retry'));
+  usable();
+  await idle();
+  await reply('/home', several);
+  assert.ok(button('Your move in 2 games'));
+  usable();
+});
+
+test('only the latest source update can count, even when an earlier count returns 401', async t => {
+  const {initial, watch, run, take, reply, button, usable, id, press} = await confirmed(t);
+  const old = take('/home');
+  await run(() => initial.reply({changed: true}));
+  assert.ok(old.signal.aborted);
+  const updated = {...waiting, marker: '8:2:v2'};
+  await reply('/view', updated);
+  const check = watch(updated.marker);
+  await reply('/home', several);
+  await run(() => old.reply({}, 401));
+  assert.ok(button('Your move in 2 games'));
+  const stale = button('Next game');
+  await run(() => check.reply({changed: true}));
+  assert.ok(!id('next.row'));
+  await reply('/view', before);
+  watch(before.marker);
+  await press(stale);
+  assert.ok(id('turn.submit') && !id('next.row'));
+  usable();
+});
+
+test('pull to refresh replaces an unfinished count and ignores a late success', async t => {
+  const {initial, watch, run, take, reply, button, usable} = await confirmed(t);
+  const old = take('/home');
+  const scroll = button('Recent activity').parentElement!.parentElement!;
+  await run(() => Reflect.get(native(scroll), 'refreshControl').props.onRefresh());
+  assert.ok(initial.signal.aborted && old.signal.aborted);
+  await reply('/view', waiting);
+  watch();
+  await reply('/home', home);
+  await run(() => old.reply(several));
+  assert.ok(button('Your move in 1 game'));
+  usable();
+});
+
+test('expiration during the current count stops the game watch', async t => {
+  const {initial, reply, text, calls} = await confirmed(t);
+  await reply('/home', {message: 'Session expired'}, 401);
+  assert.ok(initial.signal.aborted);
+  assert.match(text(), /Welcome back/);
+  assert.equal(calls.length, 0);
+});
+
+for (const index of [0, 3]) {
+  test(stages[index].name + ' replacement at the same count requires another tap', async t => {
+    const {pending, watch, run, press, button, reply, take, usable, calls} = await checking(t, index, waiting, index ? several : home);
+    const replacement = {...home, games: index ? [here, third, next] : [here, third]};
+    await run(() => pending.reply(replacement));
+    const resumed = watch();
+    assert.ok(button('Order changed. Tap again.'));
+    usable();
+    await press(button('Next game'));
+    assert.ok(resumed.signal.aborted);
+    await reply('/home', replacement);
+    const view = take('/view');
+    assert.deepEqual(view.body, {id: third.id});
+    await run(() => view.reply(destination));
+    await reply('/view', waiting);
+    await reply('/home', replacement);
+    assert.deepEqual(take('/changes').body, {id: third.id, marker: destination.marker});
+    assert.equal(calls.length, 0);
+  });
+}
+
+for (const index of [0, 2, 3]) {
+  test('a delayed choice here takes priority at ' + stages[index].name, async t => {
+    const {pending, run, take, id, watch, usable, main} = await checking(t, index);
+    let source = pending;
+    if (index !== 2) {
+      await run(() => pending.reply({...home, games: [{...here, turn: true}, third]}));
+      source = take('/view');
+    }
+    assert.deepEqual(source.body, {id: here.id});
+    assert.doesNotMatch(main.innerHTML, /terra|Second|Gain plants|Take plants/);
+    await run(() => source.reply({...before, marker: '9:2:v2', requestId: 'renewed'}));
+    watch('9:2:v2');
+    assert.ok(id('turn.submit') && !id('next.row'));
+    assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+    usable();
+  });
+}
+
+for (const lost of [true, false]) {
+  test((lost ? 'a lost reply' : 'a conflict') + ' cannot qualify the recovered wait', async t => {
+    const {open, submit, run, take, reply, id, calls, text} = await app(t);
+    await open();
+    const move = await submit();
+    if (lost) {
+      await run(() => t.mock.timers.tick(25000));
+      assert.ok(move.signal.aborted);
+      assert.ok(id('turn.refresh'));
+    } else {
+      await run(() => move.reply({}, 409));
+    }
+    const recovery = take('/view');
+    assert.deepEqual(recovery.body, {id: here.id});
+    await run(() => recovery.reply(waiting));
+    if (lost) await run(() => move.reply(waiting));
+    assert.match(text(), /decision changed/);
+    assert.match(text(), /luna’s turn/);
+    assert.ok(!id('next.row'));
+    assert.deepEqual(take('/changes').body, {id: here.id, marker: waiting.marker});
+    assert.equal(calls.length, 0);
+  });
+}

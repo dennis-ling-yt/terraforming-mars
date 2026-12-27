@@ -802,7 +802,7 @@ function AppContent() {
   }, [token, startup]);
   const finished = view?.game.phase === 'end';
   useLayoutEffect(() => {
-    if (!foreground || busy || active.current || !token) return;
+    if (!foreground || busy || active.current || !token || pending) return;
     if (screen === 'new') {
       if (catchUp.current && home?.automaticTitles) void run(reload, 'read');
       catchUp.current = false;
@@ -856,21 +856,13 @@ function AppContent() {
       stop();
       stopUpdates.current = undefined;
     };
-  }, [token, screen, game?.id, foreground, busy, cycle, finished]);
+  }, [token, screen, game?.id, foreground, busy, cycle, finished, pending]);
 
   const waiting = !!wait && wait === view && foreground && !pending && !unconfirmed;
-  const eligible = waiting && !delayed && (!busy || operation === 'switch');
-  const sourceRetry: NextGameOffer | undefined = waiting && delay === 'switch' && !busy ? {
-    message: 'Couldn’t check this game.',
-    action: {label: 'Retry', press(event, began) {
-      if (live.current === source && !active.current && pressGuard.accept(pressTime(event), event.nativeEvent, began)) {
-        void refresh();
-      }
-    }},
-  } : undefined;
+  const eligible = waiting && delay !== true && (!busy || operation === 'switch');
   useEffect(() => {
     if (!eligible || !turn || !game || !home || !view || !token || live.current !== source) return;
-    if (readingSource.current && !readingSource.current.aborted) return;
+    if (!delayed && readingSource.current && !readingSource.current.aborted) return;
     const {id} = game;
     const snapshot = view;
     const account = home.name;
@@ -878,6 +870,14 @@ function AppContent() {
     checking.current = controller;
     const {signal} = controller;
     const current = () => !signal.aborted && live.current === source && !attempts.current.has(id);
+    if (delay === 'switch') {
+      setOffer({message: 'Couldn’t check this game.', action: {label: 'Retry', press(event, began) {
+        if (current() && !active.current && pressGuard.accept(pressTime(event), event.nativeEvent, began)) {
+          void refresh();
+        }
+      }}});
+      return () => controller.abort();
+    }
     const canSwitch = (target: string, candidate?: PlayerView) => !blocked.has(target) && !attempts.current.has(target) &&
       drafts.canSwitch(tableKey(endpoint, account, target), candidate);
     let timer: ReturnType<typeof setTimeout>;
@@ -1230,7 +1230,7 @@ function AppContent() {
           <PlaySession
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
-            nextGame={eligible ? offer : sourceRetry}
+            nextGame={eligible ? offer : undefined}
             switching={operation === 'switch'}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
