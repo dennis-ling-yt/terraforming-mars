@@ -138,11 +138,14 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const title = plan.name.replace(/:SP$/, '');
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
+
+  // The card reader can select a card for this step while it covers the Back and Cancel controls.
+  const selection = usePressVisit(plan, covered || busy);
   const visit = usePressVisit(plan, covered || !!sheet || busy);
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
     view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => {
-      if (visit.live) update(revisePlan(plan, draft));
+      if (selection.live) update(revisePlan(plan, draft));
     },
     returnTo: prompt.type === 'or' ? {
       label: nested ? 'Back to options' : title === 'Robinson Industries' ? 'Change production' : 'Change choice',
