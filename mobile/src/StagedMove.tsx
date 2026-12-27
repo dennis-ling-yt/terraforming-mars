@@ -170,7 +170,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
       onLayout={e => setViewport(e.nativeEvent.layout.height)}
       onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={s.body}>
+      contentContainerStyle={[s.body, paying && {gap: layout.gap}]}>
       <View style={s.line}>
         <Revision testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
         <Revision testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
