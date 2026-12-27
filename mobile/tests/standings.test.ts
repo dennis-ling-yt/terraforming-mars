@@ -204,3 +204,20 @@ test('waiting distinguishes invitations, simultaneous work, passed players and u
   view.thisPlayer.isActive = true;
   assert.equal(waitingTitle(view), 'Waiting for other players');
 });
+
+test('an ambiguous or empty nested offer has no goal shortcut', () => {
+  const view = fixture();
+  const target = view.game.milestones[0];
+  const claim = option(target.name, {action: 'Claim', cost: 8, description: 'Gardener'});
+  const fund = option('Banker', {action: 'Fund', cost: 14, description: 'Banker'});
+  const fractional = option(target.name, {...claim.goal!, cost: 1.5});
+  for (const options of [[], [null!], [null!, fractional], [null!, claim, claim], [null!, claim, fund], [option('Unrelated'), claim]]) {
+    view.waitingFor = {title: 'Take your first action', type: 'or', buttonLabel: '', options: [
+      {type: 'or', title: 'Goals', buttonLabel: '', options},
+    ]};
+    assert.equal(goalChoice(view, 'Claim', target), undefined);
+    assert.equal(goalChoice(view, 'Fund', view.game.awards[0]), undefined);
+  }
+  view.waitingFor!.options = [[null!, claim], [claim]].map(options => ({type: 'or', title: 'Claim', buttonLabel: '', options}));
+  assert.equal(goalChoice(view, 'Claim', target), undefined);
+});

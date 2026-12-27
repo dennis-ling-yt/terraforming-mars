@@ -1,6 +1,7 @@
 import type {Game, PlayerView, Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
-import {turnAction, limits} from './turnGuide.ts';
+import {turnOptions} from './cardGuide.ts';
+import {limits} from './turnGuide.ts';
 
 type Goal = Game['milestones'][number];
 type GoalAction = NonNullable<Prompt['goal']>['action'];
@@ -54,19 +55,19 @@ export function remaining(game: Game, action: GoalAction) {
 // Follow the server's original indexes, even if the menu uses a different order.
 // Never build a command here. The standard Turn confirmation owns that step.
 export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {
-  const prompt = view.waitingFor;
+  const options = turnOptions(view);
   if (goal.playerName || goal.color || !remaining(view.game, action) || !view.requestId ||
-      view.game.phase !== 'action' || !prompt?.options || prompt.optional) return;
-  for (const [index, group] of prompt.options.entries()) {
-    if (turnAction(prompt, group) !== (action === 'Claim' ? 'claim' : 'fund')) continue;
-    for (const [nested, option] of (group.options ?? []).entries()) {
-      if (option?.type === 'option' && option.title === goal.name && option.goal?.action === action &&
-        Number.isFinite(option.goal.cost) && option.goal.cost >= 0) {
-        const draft: Draft = {index, children: {[index]: {index: nested}}};
-        return {cost: option.goal.cost, draft};
-      }
+      view.game.phase !== 'action' || !options || view.waitingFor?.optional) return;
+  let choice: {cost: number; draft: Draft} | undefined;
+  for (const [index, group] of options.entries()) {
+    if (group?.type !== 'or' || !group.options?.every(item => !item || item.goal?.action === action)) continue;
+    for (const [nested, option] of group.options.entries()) {
+      if (option?.title !== goal.name) continue;
+      if (choice || option.type !== 'option' || !option.goal || !Number.isSafeInteger(option.goal.cost) || option.goal.cost < 0) return;
+      choice = {cost: option.goal.cost, draft: {index, children: {[index]: {index: nested}}}};
     }
   }
+  return choice;
 }
 
 export function scoreName(view: PlayerView, color: string) {
