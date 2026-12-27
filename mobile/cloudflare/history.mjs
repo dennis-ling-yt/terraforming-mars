@@ -6,6 +6,81 @@ import {preludeChoice, turn} from './stage.mjs';
 import {LogMessageDataType} from '../../src/common/logs/LogMessageDataType.ts';
 
 const corporationAction = '${0} took the first action of ${1} corporation';
+const actionMessages = new Set([
+  '${0} played ${1}',
+  '${0} played ${1} [ ${2} ]',
+  '${0} used ${1} standard project',
+  '${0} used ${1} action',
+  corporationAction,
+]);
+
+function directResult(line, row, card, multiple, spaces, placements) {
+  if (line.message === '${0} gained ${1}${2} because of ${3}') {
+    const [, , unit, source] = line.data;
+    return (unit?.type === LogMessageDataType.RESOURCE || unit?.type === LogMessageDataType.PRODUCTION) &&
+      source?.type === LogMessageDataType.CARD && source.value === card;
+  }
+  if (line.message === '${0} gained ${1}:i:tr: from ${2}') {
+    const source = line.data[2];
+    return source?.type === LogMessageDataType.CARD && source.value === card;
+  }
+  const [, verb, , target] = line.data;
+  if (line.message !== '${0} ${1} ${2} at ${3}' || verb?.value !== 'placed' ||
+      target?.type !== LogMessageDataType.SPACE || !target.value || row.tile?.id !== target.value ||
+      typeof row.tile.event !== 'string' || !row.tile.event) return false;
+  const placement = placements?.[target.value];
+  if (placement?.event !== row.tile.event || placement.actor !== row.actor || placement.source !== card) return false;
+  const tile = spaces.find(space => space.id === target.value)?.tile;
+  return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
+}
+
+export function phoneLog(game, history) {
+  if (!history?.rows) return game.gameLog;
+
+  // A later start can make even an earlier placement's inferred source ambiguous.
+  const cards = new Map();
+  const duplicates = new Set();
+  for (const [index, line] of game.gameLog.entries()) {
+    const action = history.rows[index]?.action;
+    const card = line.data[1];
+    if (line.playerId !== undefined || !action || !actionMessages.has(line.message) ||
+        card?.type !== LogMessageDataType.CARD) continue;
+    if (!cards.has(action)) cards.set(action, new Set());
+    const names = cards.get(action);
+    if (names.has(card.value)) duplicates.add(action);
+    names.add(card.value);
+  }
+
+  // Check continuity before seat filtering so a hidden event also ends the run.
+  let root;
+  return game.gameLog.map((line, index) => {
+    const previous = root;
+    root = undefined;
+    const row = history.rows[index];
+    if (!row || line.playerId !== undefined) return line;
+    const {turn, action, actor, cost, paid, tile} = row;
+    const boundary = line.message === '${0} passed' || line.message === '${0} ended turn';
+    const pending = action && history.pending?.action === action;
+    if (boundary || pending) return {...line, history: {actor: boundary ? undefined : actor, cost, paid, tile}};
+
+    const [player, ref] = line.data;
+    let role;
+    if (typeof turn === 'string' && turn && typeof action === 'string' && action &&
+        typeof actor === 'string' && actor && player?.type === LogMessageDataType.PLAYER && player.value === actor) {
+      if (actionMessages.has(line.message) && ref?.type === LogMessageDataType.CARD &&
+          typeof ref.value === 'string' && ref.value) {
+        role = 'action';
+        root = {turn, action, actor, card: ref.value};
+      } else if (previous?.action === action && previous.turn === turn && previous.actor === actor &&
+          !duplicates.has(action) &&
+          directResult(line, row, previous.card, cards.get(action).size > 1, game.board.spaces, history.placements)) {
+        role = 'result';
+        root = previous;
+      }
+    }
+    return {...line, history: {turn, action, actor, cost, paid, tile, role}};
+  });
+}
 
 // Keep annotations outside the serialized game. Replay compares the exact original log.
 export function recordHistory(player, state, cmd) {
@@ -75,16 +150,7 @@ export function recordHistory(player, state, cmd) {
         turnId ??= event + ':' + ++segments;
         rows[offset + i] = {turn: turnId, action: group.action, actor: seat};
       }
-      if (
-        ref?.type === LogMessageDataType.CARD &&
-        [
-          '${0} played ${1}',
-          '${0} played ${1} [ ${2} ]',
-          '${0} used ${1} standard project',
-          '${0} used ${1} action',
-          corporationAction,
-        ].includes(line.message)
-      ) {
+      if (ref?.type === LogMessageDataType.CARD && actionMessages.has(line.message)) {
         source = ref.value;
         play = offset + i;
         if (source === card && Number.isInteger(price) && cmd.payment) {

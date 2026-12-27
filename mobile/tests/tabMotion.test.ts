@@ -141,7 +141,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     await tap('tab.3');
     selected(3);
     assert.match(text(), /History entries/);
-    assert.equal(id('tab.3').getAttribute('aria-label'), 'History');
+    assert.equal(id('tab.3').getAttribute('aria-label'), 'Overview');
     assert.equal(native(id('tab.3')).style.borderColor, c.white);
     assert.equal(native(id('tab.3').lastElementChild!).style.color, c.hot);
     assert.equal(selector().backgroundColor ?? 'transparent', 'transparent');

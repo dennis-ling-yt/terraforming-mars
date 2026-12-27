@@ -14,6 +14,8 @@ import {resources, c, display, type, layout, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 
+const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
+
 type SelectPlayer = (player: PublicPlayer) => void;
 
 export function boardKey(player: PublicPlayer) {
@@ -25,12 +27,17 @@ function scoresPublic({game}: PlayerView) {
 }
 
 // A reassigned color no longer identifies the owner of the private score.
-function rosterPoints(view: PlayerView, player: PublicPlayer) {
+export function rosterPoints(view: PlayerView, player: PublicPlayer) {
   if (player.color !== view.color || hasSeat(view)) return visiblePoints(view, player);
   if (scoresPublic(view)) return player.victoryPointsBreakdown;
 }
 
-function SeatMark({color}: {color: string}) {
+export function productionColor(rate?: string) {
+  if (rate === undefined) return c.muted;
+  return rate === '+0' ? c.white : rate.startsWith('-') ? c.hot : c.mint;
+}
+
+export function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
 
@@ -253,8 +260,7 @@ export function Inventory({player, rival}: {player: PublicPlayer; rival: boolean
             const worth = Number.isFinite(value) ? value : undefined;
             let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
             if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
-            const color = production === undefined ? c.muted : production === '+0' ? c.white :
-              production.startsWith('-') ? c.hot : c.mint;
+            const color = productionColor(production);
             return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const w = event.nativeEvent.layout.width;
@@ -500,22 +506,35 @@ function PlayerRows({view, rows, metric, select}: {
 }
 
 function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (player?: PublicPlayer) => void; onRematch: () => void}) {
+  const [reviewing, showReview] = useSheet();
+  const trigger = useDetailFocus(reviewing);
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
   const mine = hasSeat(view) && rows.find(row => row.player.color === view.color);
   if (!winners.length) return null;
+  const canReview = rows.length > 1 && !!mine;
   const title = winners.map(row => row.player.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>
-        <Text style={type.label} testID="scores.final">Final scores</Text>
+        <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
+          <Text style={type.label} testID="scores.final">Final scores</Text>
+          {canReview && <GlassControl ref={trigger} testID="review.open" accessibilityRole="button"
+            accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.compare]}>
+            <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
+            <Text style={[type.strong, {color: c.revision}]}>Game review</Text>
+          </GlassControl>}
+        </View>
+        {canReview && reviewing && <React.Suspense fallback={null}>
+          <ReviewSheet view={view} close={() => showReview(false)} />
+        </React.Suspense>}
         <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total} VP</Text>
         {mine && <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>}
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
       <PlayerRows view={view} rows={rows} select={mine ? (player, event) => guardNextPress(() => onPlayers(player))(event) : undefined} />
       <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
-      {mine && <Button soft icon="people-outline" label="View players" onPress={guardNextPress(() => onPlayers())} />}
+      <Button soft icon="people-outline" label="View players" disabled={!mine} onPress={guardNextPress(() => mine && onPlayers())} />
     </View>
   );
 }

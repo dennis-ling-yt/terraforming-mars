@@ -39,10 +39,10 @@ function game() {
 }
 
 function entry(action: string, text: string, card?: string, cost?: number): ActivityEntry {
-  return {text: text + (card ?? ''), timestamp: 1000, private: false, history: {turn: 'one', actor: 'red', action, cost},
+  return {text: text + (card ?? ''), timestamp: 1000, private: false, history: {turn: 'one', actor: 'red', action, cost, role: card ? 'action' : undefined},
     parts: card ? [{text}, {card, text: card}] : undefined};
 }
-const placed = {...entry('second', 'Sol placed city tile at 36'), history: {...entry('second', '').history, tile}};
+const placed = {...entry('second', 'Sol placed city tile at 36'), history: {...entry('second', '').history, role: 'result' as const, tile}};
 const paired = [entry('second', 'Sol gained 2 plants'), placed, entry('second', 'Sol played ', 'Research Outpost', 16),
   entry('first', 'Sol gained 4 M€'), entry('first', 'Sol played ', 'Earth Catapult', 23)];
 
@@ -62,7 +62,7 @@ function play(view: PlayerView, delayed = false) {
     view, service: 'local', table: 'one', account: 'luna', title: 'Test', busy: false, delayed,
     onSubmit: () => assert.fail('Unexpected move'), save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
     onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, generation: view.game.generation,
+    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view,
       expired, spaces: view.game.spaces, names: {red: 'Sol'}}),
   });
 }
@@ -71,17 +71,18 @@ const state = (node: Element) => Reflect.get(native(node), 'accessibilityState')
 const label = (node: Element) => node.getAttribute('aria-label')!;
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.8], [440, 956, 1.8]]) {
-  test(`paired History links open the recorded city and return to the same action at ${width} × ${fontScale}`, async t => {
+  test(`History action and result links open the recorded city and return to the same action at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     log(t);
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol · 2 actions.*Played Earth Catapult.*Gained 4 M€.*Played Research Outpost.*Placed a city.*Gained 2 plants/);
+    assert.match(text(list), /Sol gained 2 plants.*Sol played Research Outpost.*Sol placed a city.*Sol gained 4 M€.*Sol played Earth Catapult/);
     list.scrollTop = 100;
-    await tap(get('[aria-label="Sol · 2 actions"]'));
-    assert.match(text(list), /Action 1.*Sol played Earth Catapult.*Action 2.*Sol played Research Outpost/);
+    const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
+    assert.match(text(action), /Sol played Research Outpost.*Sol placed a city/);
+    assert.doesNotMatch(text(action), /plants|Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
       assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
@@ -119,7 +120,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
     assert.equal(list.scrollTop, 100);
-    assert.match(text(list), /Action 2/);
+    assert.equal(get('[aria-label="Show city on Mars"]').closest('[data-id="history.entry"]'), action);
   });
 
   test(`Mars totals, track completion and goal review follow the current view at ${width} × ${fontScale}`, async t => {
@@ -204,7 +205,7 @@ test('History only offers adjacent generations and keeps the live header while b
   await tap(previous());
   assert.equal(text(id('game.phase')), 'Gen 3');
   assert.match(text(), /History.*Generation 2/);
-  assert.deepEqual(reads, [1, 2, 3, 2]);
+  assert.deepEqual(reads, [1, 1, 2, 3, 2]);
 });
 
 test('a project and the Standard project with the same title have distinct spoken links and printed prices', async t => {
@@ -214,11 +215,11 @@ test('a project and the Standard project with the same title have distinct spoke
   const {get, id, tap, text} = await draw(t, play(view));
   await tap('tab.3');
   const links = id('history.entries').querySelectorAll<HTMLElement>('[data-role="link"]');
-  assert.deepEqual(Array.from(links, label), ['Power Plant, 2 megacredits', 'Power Plant, Standard project, 8 megacredits']);
-  for (const [i, price] of [4, 11].entries()) {
+  assert.deepEqual(Array.from(links, label), ['Power Plant, Standard project, 8 megacredits', 'Power Plant, 2 megacredits']);
+  for (const [i, price] of [11, 4].entries()) {
     await tap(links[i]);
     const title = label(id('reader.face').firstElementChild!);
-    assert.equal(title.includes('Standard project'), i === 1);
+    assert.equal(title.includes('Standard project'), i === 0);
     assert.ok(title.includes('Printed price ' + price + ' megacredits'));
     assert.equal(text(id('reader.summary')), '');
     await tap(get('[aria-label="Done"]'));

@@ -1,14 +1,14 @@
-import React, {useLayoutEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import React, {useLayoutEffect, useRef, useState} from 'react';
+import {AccessibilityInfo, ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl, GlassVisible} from './Glass.tsx';
-import {GameSwipes} from './gameSwipes';
 import {layout, type} from './design';
-import {groups, shortLine} from './activityGroups';
+import {PlayerComparison} from './PlayerComparison';
+import {groups} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
@@ -22,15 +22,22 @@ type Targets = {
 type Props = Targets & {
   visible: boolean;
   clearance: number;
+  view: PlayerView;
+  direct?: boolean;
   id: string;
   token: string;
-  generation: number;
   revision?: string | PlayerView;
   foreground: boolean;
   expired: (error: RequestFailure) => void;
 };
 
-function Log({id, token, generation, revision, foreground, visible, expired, ...targets}: Omit<Props, 'clearance'>) {
+type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
+  generation: number;
+  live: boolean;
+  firstBottom: (value: number) => void;
+};
+
+function Log({id, token, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
   const [log, setLog] = useState<{
     id: string; token: string; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token});
@@ -62,30 +69,39 @@ function Log({id, token, generation, revision, foreground, visible, expired, ...
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, generation, revision, current, foreground, expired, attempt]);
+  }, [id, token, generation, live, revision, current, foreground, expired, attempt]);
 
   const retry = log.error && (
-    <View style={s.panel}>
+    <LogPart style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
         setLog({...log, error: false});
         setAttempt(attempt + 1);
       }} />
-    </View>
+    </LogPart>
   );
-  if (!log.entries) return retry || <ActivityIndicator color={c.mint} />;
-  if (!log.entries.length) return retry || <Text style={s.muted}>No activity yet.</Text>;
+  if (!log.entries) return retry || <LogPart><ActivityIndicator color={c.mint} /></LogPart>;
+  if (!log.entries.length) return retry || <LogPart><Text style={s.muted}>No activity yet.</Text></LogPart>;
   return <>{retry}<GlassVisible value={visible}>
     <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </GlassVisible></>;
 }
 
+// Keep the picker separate from tab visibility so a return does not rebuild the log.
+const Picking = React.createContext(false);
+
+function LogPart(props: React.ComponentProps<typeof View>) {
+  const hidden = React.useContext(Picking);
+  return <View {...props} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
+}
+
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-const Entries = React.memo(function Entries({entries, spaces, locate, names, year}: {entries: ActivityEntry[]; year: number} & Targets) {
-  const swipes = React.useContext(GameSwipes);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const turns = groups(entries);
+const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
+  entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
+} & Targets) {
+  const rows = groups(entries);
+  let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
@@ -96,7 +112,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
     if (!entry.parts && !space) return plain;
     return <React.Suspense fallback={space ? null : plain}>
-      <ActivityLine entry={entry} visible
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible
         placement={space?.tileType !== undefined && target ? {
           tile: space.tileType, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
           open: () => locate(target),
@@ -104,89 +120,181 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     </React.Suspense>;
   }
   return <>
-    {turns.map(({key, latest, actions}, i) => {
-      const day = localDate(latest.timestamp, false, year);
-      const fold = actions.length > 1 || actions[0].length > 1;
-      const open = fold && expanded.includes(key);
-      const actor = fold && latest.history?.actor ? names[latest.history.actor] : undefined;
-      const title = (actor ? actor + ' · ' : '') + (actions.length === 2 ? '2 actions' : 'Action');
-      const toggle = () => setExpanded(open ? expanded.filter(k => k !== key) : [...expanded, key]);
+    {rows.map(({key, root, results}, i) => {
+      const day = localDate(root.timestamp, false, year);
+      const showDay = day !== lastDay;
+      lastDay = day;
+      const clock = time.format(root.timestamp);
+      let previousDay = day;
+      let previousTime = clock;
       return <React.Fragment key={key}>
-        {(!i || day !== localDate(turns[i - 1].latest.timestamp, false, year)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
-        <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
-          {fold && <Pressable testID="history.expand" accessible={false} style={StyleSheet.absoluteFill}
-            onPress={event => {if (!swipes?.dragged(event)) toggle();}} />}
-          <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
-            alignItems: !stacked && !fold && !latest.private ? 'center' : 'stretch'}}>
-            <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {minWidth: 52 * fontScale, maxWidth: 62 * fontScale}]}>
-              {time.format(latest.timestamp)}
-            </Text>
-            <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 2}}>
-              {fold ? <GlassControl accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
-                onPress={toggle} style={s.controlRow}>
-                <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
-              </GlassControl> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-              {actions.map((events, index) => (
-                <View key={index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
-                  marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
-                }]}>
-                  {open && <Text pointerEvents="none" style={type.label}>
-                    {actions.length > 1 ? 'Action ' + (index + 1) : 'In order'}
-                  </Text>}
-                  {events.map((event, j) => <View key={j} pointerEvents="box-none">
-                    {open && time.format(event.timestamp) !== time.format((events[j - 1] ?? latest).timestamp) &&
-                      <Text pointerEvents="none" style={type.small}>{time.format(event.timestamp)}</Text>}
-                    {line(open && j === 0 ? event : shortLine(event, actor))}
-                  </View>)}
+        {showDay && (
+          <LogPart style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
+            <Text accessibilityRole="header" style={s.head}>{day}</Text>
+            {i === 0 && <Text style={type.small}>Newest actions first</Text>}
+          </LogPart>
+        )}
+        <View collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
+          const {y, height} = event.nativeEvent.layout;
+          firstBottom(y + height);
+        }} style={{
+          paddingBottom: 11,
+          flexDirection: stacked ? 'column' : 'row', gap: layout.small,
+          alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
+        }}>
+          <LogPart style={!stacked && {
+            minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
+          }}>
+            <Text style={type.small}>{clock}</Text>
+          </LogPart>
+          <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
+            {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+            {line(root)}
+            {results.map((result, index) => {
+              const date = localDate(result.timestamp, false, year);
+              const at = time.format(result.timestamp);
+              const changed = date !== previousDay || at !== previousTime;
+              previousDay = date;
+              previousTime = at;
+              return <View key={index} style={{gap: 2}}>
+                {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
+                <View style={[s.row, {gap: layout.small}]}>
+                  <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
+                  <View style={{flex: 1}}>{line(result)}</View>
                 </View>
-              ))}
-            </View>
-          </View>
+              </View>;
+            })}
+          </LogPart>
+          <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
         </View>
       </React.Fragment>;
     })}
   </>;
 });
 
-export default function Activity({generation, revision, foreground, visible, clearance, ...props}: Props) {
+export default function Activity({view, direct, revision, foreground, visible, clearance, ...props}: Props) {
+  const {generation} = view.game;
   const [selected, setSelected] = useState<number>();
-  const [menu, setMenu] = useState(false);
   const current = Math.min(selected ?? generation, generation);
   if (selected !== undefined && selected > generation) setSelected(current);
-  function jump(value: number) {
-    setSelected(value);
-    setMenu(false);
+
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const title = useRef<React.ComponentRef<typeof Text>>(null);
+  const [viewport, setViewport] = useState(0);
+  const [heading, setHeading] = useState({y: 0, height: 0});
+  const [menuOffset, setMenuOffset] = useState<number>();
+  const menu = menuOffset !== undefined;
+  const [anchor, setAnchor] = useState(false);
+  const offset = useRef(0);
+  const [first, setFirst] = useState(Infinity);
+  const content = useRef(0);
+  const pending = useRef(false);
+
+  function scroll(y: number) {
+    setAnchor(false);
+    offset.current = y;
+    list.current?.scrollTo({y, animated: false});
   }
-  const content = {paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: 10};
-  return <>
-    <View style={[s.row, {paddingHorizontal: layout.gutter, paddingBottom: 8, flexWrap: 'wrap'}]}>
-      <Text accessibilityRole="header" style={[s.title, {flexGrow: 1}]}>History</Text>
-      <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
-        {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
-        <GlassControl style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
-          accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
-          onPress={() => setMenu(!menu)}>
-          <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.revision} />
-          <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Generation {current}</Text>
-        </GlassControl>
-        {current < generation && <Tool label="Next generation" icon="chevron-forward" onPress={() => jump(current + 1)} />}
+  function followLink() {
+    if (!pending.current || !viewport || !heading.height || content.current + 1 < viewport + heading.y) return;
+    pending.current = false;
+    scroll(heading.y);
+    if (title.current) AccessibilityInfo.sendAccessibilityEvent?.(title.current, 'focus');
+  }
+  useLayoutEffect(() => {
+    pending.current = !!direct && visible;
+    if (pending.current) setMenuOffset(undefined);
+    followLink();
+  }, [direct, visible]);
+  useLayoutEffect(followLink, [viewport, heading]);
+
+  useLayoutEffect(() => {
+    setFirst(Infinity);
+    setAnchor(false);
+    setMenuOffset(undefined);
+    if (offset.current > heading.y) scroll(heading.y);
+  }, [current]);
+
+  function jump(value: number) {
+    if (menu && menuOffset < heading.y) scroll(menuOffset);
+    setMenuOffset(undefined);
+    setSelected(value);
+  }
+  function toggle() {
+    if (menu) return jump(current);
+    setMenuOffset(offset.current);
+    if (offset.current < heading.y) scroll(heading.y);
+  }
+
+  function updateAnchor() {
+
+    // The inline menu temporarily pushes every row down.
+    if (!menu) setAnchor(offset.current > heading.y && offset.current + heading.height >= first);
+  }
+  useLayoutEffect(updateAnchor, [first, heading, menu]);
+
+  // Fabric can reuse a stale frame when anchoring is reenabled. Keep an immovable first child
+  // for top reads. With the sticky header ordered last, child four can be the second event.
+  const position = {minIndexForVisible: anchor ? 4 : 0};
+  const menuHeight = Math.max(0, viewport - clearance - heading.height);
+  return (
+    <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
+      scrollEnabled={!menu} stickyHeaderIndices={[2]} scrollEventThrottle={16}
+      maintainVisibleContentPosition={position}
+      contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: layout.gap,
+        minHeight: viewport + heading.y}}
+      onLayout={event => {
+        setViewport(event.nativeEvent.layout.height);
+        setSelected(current);
+      }}
+      onContentSizeChange={(_, height) => {
+        content.current = height;
+        followLink();
+      }}
+      onScrollBeginDrag={() => {pending.current = false;}}
+      onScroll={event => {
+        offset.current = event.nativeEvent.contentOffset.y;
+        updateAnchor();
+      }}>
+      <View testID="history.top" collapsable={false} pointerEvents="none" aria-hidden
+        style={{position: 'absolute', top: 0, bottom: 0, left: 0, width: 1}} />
+      <View aria-hidden={menu} pointerEvents={menu ? 'none' : 'auto'} collapsable={false}>
+        <PlayerComparison view={view} />
       </View>
-    </View>
-    {menu && <ScrollView scrollsToTop={visible} contentContainerStyle={[content, {flexDirection: 'row', flexWrap: 'wrap'}]}>
-      {Array.from({length: generation}, (_, i) => i + 1).map(n => (
-        <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
-          accessibilityState={{selected: n === current}} key={n}
-          style={s.icon} onPress={() => jump(n)}>
-          <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
-        </GlassControl>
-      ))}
-    </ScrollView>}
-    <ScrollView testID="history.entries" key={current} scrollsToTop={visible && !menu}
-      onLayout={() => setSelected(current)} maintainVisibleContentPosition={{minIndexForVisible: 0}}
-      style={menu && {display: 'none'}} contentContainerStyle={content}>
-      <Log {...props} visible={visible && !menu} generation={current} foreground={visible && foreground}
-        revision={current === generation ? revision : undefined} />
+      <View testID="history.controls" accessibilityViewIsModal={menu} onLayout={event => {
+        const {y, height} = event.nativeEvent.layout;
+        if (!menu) setHeading({y, height});
+      }}>
+        <View style={[s.row, {backgroundColor: c.bg, flexWrap: 'wrap'}]}>
+          <Text ref={title} accessibilityRole="header" style={[type.heading, {flexGrow: 1}]}>History</Text>
+          <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
+            {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
+            <GlassControl style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
+              accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
+              onPress={toggle}>
+              <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.revision} />
+              <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Generation {current}</Text>
+            </GlassControl>
+            {current < generation && <Tool label="Next generation" icon="chevron-forward" onPress={() => jump(current + 1)} />}
+          </View>
+        </View>
+        {menu && <ScrollView testID="history.menu" scrollsToTop={visible}
+          style={{flexGrow: 0, height: menuHeight, maxHeight: menuHeight}}
+          contentContainerStyle={{backgroundColor: c.bg, paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
+          {Array.from({length: generation}, (_, i) => i + 1).map(n => (
+            <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
+              accessibilityState={{selected: n === current}} key={n}
+              style={s.icon} onPress={() => jump(n)}>
+              <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
+            </GlassControl>
+          ))}
+        </ScrollView>}
+      </View>
+      <Picking value={menu}>
+        <Log {...props} key={current} visible={visible && !menu} generation={current}
+          live={current === generation} foreground={visible && foreground}
+          firstBottom={setFirst} revision={current === generation ? revision : undefined} />
+      </Picking>
     </ScrollView>
-  </>;
+  );
 }

@@ -1,0 +1,135 @@
+import React from 'react';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {c, display, layout, resources, size, type} from './design';
+import {seatNumber, type PlayerView, type PublicPlayer} from './game';
+import {BoardIcon} from './GameIcon';
+import {balances} from './inventory';
+import {productionColor, rosterPoints, SeatMark, useRowFocus} from './Players';
+import {hasSeat} from './turnDraft';
+
+type Cell = {
+  key: string;
+  label: string;
+  spoken: string;
+  amount?: number;
+  production?: string;
+  hidden?: boolean;
+};
+
+function metrics(view: PlayerView, player: PublicPlayer) {
+  const cells: Cell[] = [];
+  const visibility = view.game.gameOptions.showVP;
+  const all = view.game.phase === 'end' || visibility === 'all';
+  if (all || visibility === 'yours') {
+    cells.push({key: 'vp', label: 'VP', spoken: 'Victory points', amount: rosterPoints(view, player)?.total,
+      hidden: !all && (player.color !== view.color || !hasSeat(view))});
+  }
+  cells.push({key: 'tr', label: 'TR', spoken: 'Terraform rating', amount: player.terraformRating},
+    {key: 'cards', label: 'In hand', spoken: 'Cards in hand', amount: player.cardsInHandNbr});
+  for (const balance of balances(player)) {
+    const label = resources[balance.key].label;
+    cells.push({...balance, label, spoken: balance.key === 'megacredits' ? 'Megacredits' : label});
+  }
+  return cells;
+}
+
+export function PlayerComparison({view}: {view: PlayerView}) {
+  const {width, fontScale} = useWindowDimensions();
+  const scale = Math.max(1, fontScale);
+  const compact = width < 411;
+  const seats = [...view.players].sort((a, b) => seatNumber(a.color) - seatNumber(b.color))
+    .map(player => ({player, cells: metrics(view, player)}));
+  const labels = 10 + 100 * scale;
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labels;
+
+  // Leave room for a name beside the seat mark and for the widest stock and signed rate.
+  const words = seats.flatMap(({player}) => player.name.split(/\s+/));
+  const nameWidth = 24 + 9 * Math.min(12, Math.max(...words.map(word => word.length)));
+  const minimum = scale * Math.max(72, nameWidth, ...seats.flatMap(({cells}) => cells.map(({amount, production}) =>
+    12 * String(amount ?? '?').length + 10 * (production?.length ?? 0) + 12)));
+  const stacked = fontScale >= 1.5 || viewport < minimum;
+  const overflow = !stacked && minimum * seats.length > viewport;
+  const {row, focus} = useRowFocus(viewport);
+  if (!seats.length) return <View />;
+  const column = Math.max(minimum, viewport / seats.length);
+  const heading = [s.heading, {minHeight: (compact ? 34 : 39) * scale}];
+  const generation = <Text style={type.small} accessibilityLabel={'Current generation ' + view.game.generation}>
+    Gen {view.game.generation}
+  </Text>;
+  const rowStyle = (cell: Cell, index: number) => [s.row, {minHeight: (compact ? 27 : 31) * scale},
+    index % 2 === 0 && s.stripe, cell.key === 'cards' && s.divider];
+  const metric = (cell: Cell) => <View style={s.metric} aria-hidden>
+    {cell.key !== 'vp' && <BoardIcon name={cell.key} size={17 * scale} />}
+    <Text style={s.label}>{cell.label}</Text>
+  </View>;
+  const columns = seats.map(({player, cells}) => {
+    const id = 'comparison.' + player.color;
+    return <View key={player.color} testID={id} style={stacked ? s.panel : {width: column}}>
+      <View testID={id + '.name'} style={[heading, s.name]} accessible accessibilityRole="header"
+        accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color)}
+        focusable tabIndex={0} onFocus={overflow ? focus : undefined}>
+        <SeatMark color={player.color} />
+        <Text style={s.player}>{player.name}</Text>
+      </View>
+      {cells.map((cell, index) => {
+        const {amount, production, key, hidden} = cell;
+        const resource = 'production' in cell;
+        const value = hidden ? 'Hidden' : Number.isFinite(amount) ? amount : undefined;
+        const description = resource ? 'stock ' + (value ?? 'unavailable') + ', production ' + (production ?? 'unavailable') :
+          value ?? 'unavailable';
+        const color = productionColor(production);
+        return <View key={key} testID={id + '.' + key} style={[...rowStyle(cell, index), stacked && s.stacked]}
+          accessible accessibilityRole="text" accessibilityLabel={[player.name, cell.spoken, description].join(', ')}
+          focusable tabIndex={0} onFocus={overflow ? focus : undefined}>
+          {stacked && metric(cell)}
+          <View style={s.pair}>
+            <Text style={hidden ? type.small : [s.amount, key === 'vp' && {color: c.gold}]}>{value ?? '?'}</Text>
+            {resource && <Text style={[s.production, {color}]}>{production ?? '?'}</Text>}
+          </View>
+        </View>;
+      })}
+    </View>;
+  });
+  return <View testID="comparison.table" onTouchStart={event => event.stopPropagation()} style={{gap: layout.gap}}>
+    <View style={s.title}>
+      <Text accessibilityRole="header" style={type.heading}>Players</Text>
+      <Text style={type.small}>Stock and production</Text>
+    </View>
+    {stacked ? <>{generation}{columns}</> : <View style={[s.panel, {flexDirection: 'row'}]}>
+      <View testID="comparison.labels" style={{width: labels}}>
+        <View style={[heading, s.generation]}>
+          {generation}
+          {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false}
+            name="swap-horizontal" color={c.muted} size={size.head} />}
+        </View>
+        {seats[0].cells.map((cell, index) =>
+          <View key={cell.key} style={[...rowStyle(cell, index), s.pinned]}>{metric(cell)}</View>)}
+      </View>
+      <ScrollView ref={row} testID="comparison.scroll" horizontal scrollsToTop={false} scrollEnabled={overflow}
+        showsHorizontalScrollIndicator={false} style={{flexGrow: 0}}>
+        {columns}
+      </ScrollView>
+    </View>}
+  </View>;
+}
+
+const s = StyleSheet.create({
+  title: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4},
+  panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
+  heading: {flexGrow: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 5, gap: 5,
+    borderBottomWidth: 1, borderBottomColor: c.line},
+  generation: {paddingLeft: 10, gap: 8},
+  name: {justifyContent: 'center', paddingHorizontal: 4},
+  player: {fontSize: size.body, fontWeight: '700', color: c.white, textAlign: 'center', flexShrink: 1},
+  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
+  pinned: {justifyContent: 'flex-start', paddingLeft: 10},
+  stacked: {justifyContent: 'space-between', flexWrap: 'wrap', paddingHorizontal: 10, gap: 4},
+  stripe: {backgroundColor: c.stripe},
+  divider: {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line},
+  metric: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  label: {color: c.body, fontSize: size.metric},
+  pair: {flexDirection: 'row', alignItems: 'center', gap: 3},
+  amount: {...display, fontSize: size.amount},
+  production: {...display, fontSize: size.small},
+});

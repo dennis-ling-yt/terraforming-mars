@@ -176,6 +176,7 @@ export type PublicPlayer = Units & {
   terraformRating: number;
   lastCardPlayed?: string;
   tags: Record<string, number>;
+  victoryPointsByGeneration?: number[];
   victoryPointsBreakdown: Record<
     'total' | 'terraformRating' | 'milestones' | 'awards' | 'greenery' | 'city' | 'victoryPoints',
     number
@@ -219,6 +220,7 @@ export type Game = {
   name: string;
   phase: string;
   generation: number;
+  globalsPerGeneration?: {temperature: number; oxygen: number; oceans: number}[];
   step: number;
   expectedPurgeTimeMs: number;
   gameOptions: GameOptions;
@@ -239,7 +241,15 @@ export type ActivityPart = {text:string; card?:string; icon?:string};
 export type ActivityEntry = {
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
-  history?: {turn?:string; action?:string; actor?:string; cost?:number; paid?: Partial<Payment>; tile?:{event:string; id:string}};
+  history?: {
+    turn?: string;
+    action?: string;
+    actor?: string;
+    role?: 'action' | 'result';
+    cost?: number;
+    paid?: Partial<Payment>;
+    tile?: {event: string; id: string};
+  };
 };
 export type PlayerView = {
   computerStatus?: 'playing' | 'paused';

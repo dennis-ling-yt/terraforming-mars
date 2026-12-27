@@ -1,0 +1,162 @@
+import React, {useRef, useState} from 'react';
+import {AccessibilityInfo, Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {c, display, layout, playerColors, size, type} from './design';
+import {GlassControl} from './Glass';
+import {BoardIcon} from './GameIcon';
+import {Tool} from './UI';
+import {categories} from './standings';
+import {useRowFocus} from './Players';
+import {review, type Review} from './gameReview';
+import type {PlayerView} from './game';
+import {Pace} from './ReviewPace';
+import {focusOn} from './FilterSheet';
+import {guardNextPress, pressGuard} from './turnDraft';
+
+const labels = [...Object.values(categories), 'Total VP'];
+const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
+
+function Scores({data}: {data: Review}) {
+  const {rows, moments, n, notes} = data;
+  const {width, fontScale} = useWindowDimensions();
+  const scale = Math.max(1, fontScale);
+  const labelWidth = 136 * scale;
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
+  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length))) * scale;
+  const stacked = scale >= 1.5 || viewport < minimum;
+  const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
+  const column = viewport / visible;
+  const overflow = visible < rows.length;
+  const {row, focus} = useRowFocus(viewport);
+  const winners = rows.filter(r => r.rank === 1);
+  const margin = rows[0].total - rows[1].total;
+  const title = winners.map(r => r.name).join(', ') +
+    (winners.length > 1 ? ' tie for first' : ' wins' + (margin > 0 ? ' by ' + margin + ' VP' : ''));
+  const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === labels.length - 1 && s.total];
+  function label(i: number) {
+    const icon = art[i];
+    return <View style={[s.row, {paddingHorizontal: 8}]} aria-hidden={!stacked}>
+      {icon === 'flag' || icon === 'trophy' ? <Ionicons name={icon} size={16} color={c.gold} /> :
+        icon && <BoardIcon name={icon} size={17} />}
+      <Text style={[i === labels.length - 1 ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
+    </View>;
+  }
+  const columns = rows.map(({name, header, color, seat, rank, shared, scores, total}) => {
+    const rankLabel = (shared ? 'Tied #' : '#') + rank;
+    const reveal = !stacked && overflow ? focus : undefined;
+    return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
+      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].join(', ')}
+        focusable tabIndex={0} onFocus={reveal}>
+        <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
+        <View style={s.row}>
+          <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
+          <Text style={type.small}>Seat {seat}</Text>
+        </View>
+        <Text style={type.small}>{rankLabel}</Text>
+      </View>
+      {labels.map((metric, i) => {
+        const final = i === labels.length - 1;
+        const value = final ? total : scores?.[i];
+        const spoken = value === undefined ? 'Unavailable' : value + (final ? '' : ' VP');
+        if (stacked && !scores && !final) return i === 0 ?
+          <Text key={metric} style={type.body}>Breakdown unavailable</Text> : null;
+        return <View key={metric} style={[...cell(i), stacked && s.stacked]} accessible accessibilityRole="text"
+          accessibilityLabel={name + ', ' + metric + ', ' + spoken}
+          focusable tabIndex={0} onFocus={reveal}>
+          {stacked && label(i)}
+          <Text style={[s.number, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value ?? '?'}</Text>
+        </View>;
+      })}
+    </View>;
+  });
+  return <View testID="review.scores" style={s.stack}>
+    <View style={s.row}>
+      <View style={{flex: 1}}>
+        {!!n && <Text style={type.label}>{n} {n === 1 ? 'generation' : 'generations'}</Text>}
+        <Text style={type.title}>{title}</Text>
+      </View>
+      <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />
+    </View>
+    {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
+    {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>
+      <View testID="review.labels" style={{width: labelWidth}}>
+        <View style={s.person}>
+          <Text style={type.strong}>Final VP</Text>
+          {overflow && <View style={s.row}>
+            <Text style={type.small}>{rows.length} players</Text>
+            <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={18} />
+          </View>}
+        </View>
+        {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
+      </View>
+      <ScrollView horizontal ref={row} testID="review.columns" scrollsToTop={false} scrollEnabled={overflow}
+        showsHorizontalScrollIndicator={overflow} indicatorStyle="white" onTouchStart={event => event.stopPropagation()}>
+        {columns}
+      </ScrollView>
+    </View>}
+    {!stacked && rows.filter(r => !r.scores).map(r =>
+      <Text key={r.color} style={type.body}>{r.name} · Breakdown unavailable</Text>)}
+    {!!moments.length && <Text style={type.heading} accessibilityRole="header">Key moments</Text>}
+    {moments.map((moment, i) => <View key={i} style={[s.row, {alignItems: 'flex-start', flexWrap: 'wrap'}]}>
+      <Text style={[type.head, {color: c.mint}]}>Gen {moment.generation}</Text>
+      <Text style={[type.body, {flexGrow: 1, flexBasis: 180}]}>{moment.text}</Text>
+    </View>)}
+  </View>;
+}
+
+export default function ReviewSheet({view, close}: {view: PlayerView; close: () => void}) {
+  const data = React.useMemo(() => review(view), [view]);
+  const [tab, select] = useState('scores');
+  const [selected, set] = useState<number>();
+  const title = useRef<React.ComponentRef<typeof View>>(null);
+  const {top, bottom} = useSafeAreaInsets();
+  if (!data) return null;
+  const current = Math.min(selected ?? data.n, data.n);
+  function jump(n: number) {
+    set(n);
+    AccessibilityInfo.announceForAccessibility?.('Generation ' + n);
+  }
+  return <Modal visible animationType="none" onRequestClose={close} onShow={() => focusOn(title.current)}>
+    <View accessibilityViewIsModal onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
+      style={[s.sheet, {paddingTop: top}]}>
+      <View style={[s.row, {justifyContent: 'space-between'}]}>
+        <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>
+          <Text style={type.title}>Game review</Text>
+        </View>
+        <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
+      </View>
+      <View style={s.tabs}>
+        {['Scores', 'Pace'].map(label => {
+          const key = label.toLowerCase();
+          const active = tab === key;
+          return <GlassControl key={key} testID={'review.tab.' + key} accessibilityRole="tab" accessibilityLabel={label}
+            accessibilityState={{selected: active}} onPress={() => select(key)}
+            style={[s.row, {flex: 1, justifyContent: 'center', borderRadius: 24}]}>
+            <Ionicons name={key === 'scores' ? 'bar-chart-outline' : 'trending-up'} color={c.white} size={18} />
+            <Text style={[type.head, {flexShrink: 1}]}>{label}</Text>
+          </GlassControl>;
+        })}
+      </View>
+      <ScrollView key={tab} contentContainerStyle={{paddingBottom: bottom + layout.gutter}}>
+        {tab === 'scores' ? <Scores data={data} /> : <Pace data={data} current={current} jump={jump} />}
+      </ScrollView>
+    </View>
+  </Modal>;
+}
+
+const s = StyleSheet.create({
+  sheet: {flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.gutter, gap: 12, width: '100%',
+    maxWidth: layout.maxWidth, alignSelf: 'center'},
+  tabs: {flexDirection: 'row', padding: 3, backgroundColor: c.panel, borderRadius: 28},
+  stack: {gap: 14, paddingTop: 4},
+  panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
+  row: {flexDirection: 'row', gap: 6, alignItems: 'center'},
+  person: {flexGrow: 1, gap: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised, padding: 5},
+  mark: {width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: c.body},
+  metric: {fontSize: size.metric, color: c.body},
+  number: {...display, fontSize: size.amount, fontVariant: ['tabular-nums']},
+  cell: {alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderColor: c.line},
+  total: {backgroundColor: c.revisionSurface},
+  stacked: {flexDirection: 'row', flexWrap: 'wrap', paddingRight: 10, justifyContent: 'space-between'},
+});

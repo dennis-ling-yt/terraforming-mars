@@ -333,9 +333,10 @@ test('map tabs and the comparison menu expose separate selected and checked stat
 test('generation shortcuts and friend choices preserve selection and busy states', async t => {
   const {default: Activity} = await import('../src/Activity.tsx');
   const {FriendChoices} = await import('../src/Setup.tsx');
+  const view = {players: [{color: 'blue', name: 'Sol'}], game: {generation: 3, gameOptions: {}}} as unknown as PlayerView;
   const home = {name: 'Sol', games: []} as unknown as import('../src/client.ts').Home;
   const {get, tap} = await draw(t, h(Fragment, {},
-    h(Activity, {id: 'local', token: 'local', generation: 3, foreground: false, visible: true,
+    h(Activity, {id: 'local', token: 'local', view, foreground: false, visible: true,
       clearance: 0, expired() {}, locate() {}, names: {}, spaces: []}),
     h(FriendChoices, {home, busy: true, selected: ['Moon'], toggle: () => assert.fail(), run: async () => {}})));
   await allowGlass();

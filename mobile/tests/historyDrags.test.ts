@@ -29,12 +29,13 @@ async function history(t: TestContext) {
     text: card, timestamp: 1000, private: false, parts: [{text: card, card}], history: {actor: 'blue', turn: 'one', action: card},
   }))));
   const expired = () => assert.fail('Unexpected sign-out');
+  const names = {blue: 'Sol'};
   const ui = await draw(t, h(PlaySession, {
     service: 'local', account: 'sol', table: 'one', title: 'Test', view, busy: false,
     onBack: () => assert.fail(), onSubmit: () => assert.fail(), save: () => assert.fail(), onRematch() {},
     async onRefresh() {}, onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, generation: 2,
-      expired, names: {blue: 'Sol'}, spaces: []}),
+    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view, revision: '1:2',
+      expired, names, spaces: view.game.spaces}),
   }));
   await ui.tap('tab.3');
   const root = ui.main.firstElementChild!;
@@ -61,19 +62,25 @@ async function history(t: TestContext) {
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
-  test('a swipe across the History group preserves its expansion and list at ' + width, async t => {
-    Object.assign(screen, {width, height});
-    const {id, tap, text, drag, reads} = await history(t);
-    const list = id('history.entries');
-    await drag(id('history.expand'), true);
-    assert.equal(Reflect.get(native(id('tab.2')), 'accessibilityState').selected, true);
-    assert.equal(reads.mock.callCount(), 1);
-    await tap('tab.3');
-    assert.equal(id('history.entries'), list);
-    assert.doesNotMatch(text(list), /Action 1/);
-    await tap('history.expand');
-    assert.match(text(list), /Action 1/);
-  });
+  for (const [label, opened] of [['Generation 2', 'history.menu'], ['Mine', 'reader.face']]) {
+    test('swiping over ' + label + ' preserves History and the next tap opens it at ' + width, async t => {
+      Object.assign(screen, {width, height});
+      const {id, get, tap, drag, reads} = await history(t);
+      const list = id('history.entries');
+      const entry = native(id('history.entry'));
+      const target = get(`[aria-label="${label}"]`);
+      await drag(target, true);
+      assert.equal(Reflect.get(native(id('tab.2')), 'accessibilityState').selected, true);
+      assert.ok(!id(opened));
+      await tap('tab.3');
+      assert.equal(id('history.entries'), list);
+      assert.equal(native(id('history.entry')), entry);
+      assert.ok(!id(opened));
+      await tap(target);
+      assert.ok(id(opened));
+      assert.equal(reads.mock.callCount(), 1);
+    });
+  }
 
   test('a horizontal drag on the card reader backdrop leaves the sheet open at ' + width, async t => {
     Object.assign(screen, {width, height});

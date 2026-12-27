@@ -15,7 +15,7 @@ const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
 type Props = Omit<PlayProps, Navigation | 'sheet'> & Partial<Pick<PlayProps, Navigation>> & {
-  history?: (route: {visible: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
+  history?: (route: {visible: boolean; direct: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
 // A renewed decision resets the form. Only a change of viewer or table resets browsing.
@@ -46,6 +46,7 @@ function Session(props: Props) {
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [history, setHistory] = useState<boolean>();
+  const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
@@ -106,7 +107,7 @@ function Session(props: Props) {
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
         <GlassVisible value={history}>
-          {props.history({visible: history, locate: setPlacement, clearance})}
+          {props.history({visible: history, direct, locate: setPlacement, clearance})}
         </GlassVisible>
       </View>
     )}
@@ -116,8 +117,9 @@ function Session(props: Props) {
         setPlacement(undefined);
         props.clearPlacement?.();
       }}
-      onActivity={(visible = true) => {
+      onActivity={(visible = true, link = false) => {
         if (visible) props.onActivity?.();
+        setDirect(link);
         setHistory(visible);
       }} />
   </View></GameSwipes></SheetVisibility>;
