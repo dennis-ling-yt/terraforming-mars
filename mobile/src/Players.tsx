@@ -95,9 +95,9 @@ export function Seats({view, player, select, crowded, draft}: {
   const paired = scoresPublic(view);
   const count = players.length;
   const seats = players.map(seat => {
-    const own = !!player && seat.color === view.color;
+    const own = !!player && seat.color === view.color && seat.name === view.thisPlayer.name;
     const show = paired || (own && !crowded && game.gameOptions.showVP === 'yours');
-    const points = show && rosterPoints(view, seat);
+    const points = show && (own ? rosterPoints(view, seat) : seat.victoryPointsBreakdown);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
     return {seat, own, tr, vp: show ? vp : undefined};
@@ -118,7 +118,7 @@ export function Seats({view, player, select, crowded, draft}: {
   const ring = ringSize * scale;
   const rating = ordered ? {...type.head, fontSize: size.head * ratio, lineHeight: type.head.lineHeight * ratio} :
     {...display, fontSize: wide ? size.body : size.small};
-  const index = players.findIndex(p => p.color === player?.color && p.name === player.name);
+  const index = player ? players.findIndex(p => p.color === player.color && p.name === player.name) : -1;
   const target = ordered && draft.recipient ? players.indexOf(draft.recipient) : -1;
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
@@ -159,15 +159,15 @@ export function Seats({view, player, select, crowded, draft}: {
         {seats.map(({seat, own, tr, vp}, i) => {
           const selected = !ordered && index === i;
           const number = seatNumber(seat.color);
-          const name = ordered && !own ? opponentName(seat) : seat.name + (own ? ' (you)' : '');
-          const position = ordered ? `Position ${i + 1} of ${count}` : 'Seat ' + number;
+          const name = ordered && !own ? opponentName(seat) : seat.name?.trim() ? seat.name : 'Unknown player';
+          const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
           const emphasis = ordered && own && {color: c.cyan};
 
           // Only two wide letters may fit before the ellipsis.
           const similar = !ordered && !own && (seat.name?.toLowerCase().startsWith('you') || seats.some(other => other.seat !== seat && !other.own &&
             other.seat.name?.slice(0, 2).toLowerCase() === seat.name?.slice(0, 2).toLowerCase()));
           const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
-          const label = [name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+          const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
             vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
           return <Cell testID={'seat.' + seat.color} key={draft && !ordered ? i : boardKey(seat)} accessible focusable tabIndex={0}
             accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
@@ -193,7 +193,7 @@ export function Seats({view, player, select, crowded, draft}: {
               <View style={s.identity}>
                 <SeatMark color={seat.color} />
                 <Text style={[s.name, selected && s.current]} numberOfLines={1}>
-                  {own ? 'You' : (similar ? number + ' ' : '') + seat.name}
+                  {own ? 'You' : (similar && number ? number + ' ' : '') + name}
                 </Text>
               </View>
             </>}

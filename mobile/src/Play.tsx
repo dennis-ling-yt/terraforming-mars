@@ -565,7 +565,7 @@ function DraftOrder({view, active, recipient}: {view: PlayerView; active: boolea
   const height = useRef(0);
   if (!active) return <View style={{height: height.current}} />;
   const {game, players} = view;
-  const seated = hasSeat(view);
+  const seated = hasSeat(view) && players.filter(p => p.color === view.color && p.name === view.thisPlayer.name).length === 1;
   const ordered = Number.isSafeInteger(game.generation) && game.generation >= 2 && seated &&
     players.length >= 2 && players.length <= 5 && players.every(player => distinctPlayer(players, player));
   return (

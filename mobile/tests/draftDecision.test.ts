@@ -281,6 +281,44 @@ test('missing or ambiguous evidence suppresses only the affected draft cue', asy
   }
 });
 
+test('a repeated viewer color cannot label another player as You or copy the viewer score', async t => {
+  await bundledArt(t);
+  const [self, blue, green] = view.players;
+  const other = {...green, color: self.color, victoryPointsBreakdown: {...green.victoryPointsBreakdown, total: 31}};
+  const {id, text} = await draw(t, play({...view, players: [self, blue, other],
+    thisPlayer: {...self, victoryPointsBreakdown: {...self.victoryPointsBreakdown, total: 26}},
+    game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'all'}}}));
+  const rival = id('cards.seats').lastElementChild!;
+  assert.match(id('cards.seats').firstElementChild!.getAttribute('aria-label')!, /Player 1 \(you\).*26 victory points/);
+  assert.match(rival.getAttribute('aria-label')!, /^Player 3, Seat 1, Drafting, TR unavailable, 31 victory points$/);
+  assert.match(rival.textContent!, /Player 3/);
+  assert.ok(!id('draft.ring.red') && !id('draft.arrow.0'));
+  assert.match(text(id('turn.scroll')), /Pass to Player 2/);
+});
+
+test('identical viewer entries leave ownership ambiguous while the pass remains known', async t => {
+  await bundledArt(t);
+  const [self, blue] = view.players;
+  const {id, text} = await draw(t, play({...view, players: [self, blue, {...self}]}));
+  assert.ok(!id('cards.seats').querySelector('[aria-label*="(you)"]'));
+  assert.ok(!id('game.underline') && !id('draft.arrow.0'));
+  assert.match(text(id('turn.scroll')), /^Keep 1 cardPass to Player 2/);
+});
+
+test('a missing viewer and incomplete seat keep the offer without a fabricated seat number or name', async t => {
+  await bundledArt(t);
+  const [, blue, green] = view.players;
+  const missing = {...green};
+  Reflect.deleteProperty(missing, 'color');
+  Reflect.deleteProperty(missing, 'name');
+  const {id, text} = await draw(t, play({...view, players: [blue, missing]}));
+  const seat = id('cards.seats').lastElementChild!;
+  assert.doesNotMatch(seat.getAttribute('aria-label')!, /undefined|Seat 0|Position|\(you\)/);
+  assert.doesNotMatch(seat.textContent!, /undefined/);
+  assert.match(text(id('turn.scroll')), /^Keep 1 cardPass to Player 2/);
+  assert.ok(id('select.Windmills') && !id('draft.arrow.0'));
+});
+
 test('unknown messages keep server wording and only standard card drafts add play order', async t => {
   await bundledArt(t);
   const {render, id, text} = await draw(t, play(offer({title: {...title, message: 'Send a project to ${0}'}})));
