@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Keyboard, type LayoutChangeEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Keyboard, type GestureResponderEvent, type LayoutChangeEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
@@ -7,7 +7,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasSeat, guardNextPress, pressContact, pressStart, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
@@ -44,8 +44,19 @@ export type Browsing = {
   lastStep: PressGuard;
 };
 
+export type NextGameOffer = {
+  message: string;
+  action?: {
+    label: 'Next game' | 'Retry';
+    press: (event: GestureResponderEvent, began?: number) => void;
+  };
+};
+
 type Props = {
   view: PlayerView;
+  nextGame?: NextGameOffer;
+  onWaiting?: (visible: boolean) => void;
+  switching?: boolean;
   feedback?: TimedFeedback;
   browsing?: Browsing;
   recap?: RecapState;
@@ -838,6 +849,27 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
   </View>;
 }
 
+function NextGame({offer: {message, action}, bottom, measure}: {
+  offer: NextGameOffer; bottom: number; measure: (height: number) => void;
+}) {
+  const start = useRef<ReturnType<typeof pressContact>>(undefined);
+  return <View testID="next.row" style={[s.next, {bottom}]} onLayout={event => measure(event.nativeEvent.layout.height)}>
+    <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
+      style={[type.head, {flex: 1}]}>{message}</Text>
+    {action && <GlassControl accessibilityRole="button" accessibilityLabel={action.label} surface={c.primary}
+      style={[styles.button, {maxWidth: '52%'}]}
+      onPressIn={event => {start.current = pressContact(event);}}
+      onPress={event => {
+        const began = pressStart(event, start.current);
+        start.current = undefined;
+        action.press(event, began);
+      }}>
+      <Text style={[type.strong, {flexShrink: 1, textAlign: 'center', paddingVertical: 8}]}>{action.label}</Text>
+      <Ionicons accessible={false} name={action.label === 'Retry' ? 'refresh-outline' : 'arrow-forward'} size={20} color={c.white} />
+    </GlassControl>}
+  </View>;
+}
+
 export default function Play(props: Props) {
   const {view, hand, browsing} = props;
   const swipes = React.useContext(GameSwipes);
@@ -884,6 +916,7 @@ export default function Play(props: Props) {
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
+  const [nextHeight, setNextHeight] = useState(0);
   const clearance = searching ? layout.gap : bottom + barHeight + 12;
   const [noticeHeight, setNoticeHeight] = useState(0);
   const listInset = clearance + (props.notice ? noticeHeight : 0);
@@ -970,6 +1003,7 @@ export default function Play(props: Props) {
     const blocked = i === 3 && props.busy;
     swipes?.finish(!blocked && i !== tab);
     if (blocked) return;
+    if (tab === 0 && i !== 0) props.onWaiting?.(false);
     if (i !== 2) setRival(undefined);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
@@ -1014,6 +1048,16 @@ export default function Play(props: Props) {
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const cardsActive = tab === 2 && !props.covered && !replace;
+  const waiting = tab === 0 && seated && !props.confirmMove && !view.waitingFor && !props.covered && !props.sheet &&
+    !searching && !replace && !turn.plan && !props.placement;
+  const onWaiting = props.onWaiting;
+  React.useLayoutEffect(() => {
+    if (!waiting || !onWaiting) return;
+    onWaiting(true);
+    return () => onWaiting(false);
+  }, [waiting, onWaiting]);
+  const offer = waiting && props.nextGame;
+  const extra = offer ? nextHeight + layout.gap : 0;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
@@ -1058,7 +1102,7 @@ export default function Play(props: Props) {
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
-        view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
+        view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
         select={cardsActive && seated ? select : undefined} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
@@ -1110,7 +1154,7 @@ export default function Play(props: Props) {
                     onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
                     ref={i === 1 ? map : undefined}
                     style={s.grow}
-                    contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
+                    contentContainerStyle={[s.content, {paddingBottom: listInset + (i === 0 ? extra : 0)}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
@@ -1120,7 +1164,7 @@ export default function Play(props: Props) {
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>
                 )}
-                {props.notice && <View style={[s.dock, {bottom: clearance}]}
+                {props.notice && <View style={[s.dock, {bottom: clearance + (i === 0 ? extra : 0)}]}
                   onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
               </>
             )}
@@ -1128,6 +1172,7 @@ export default function Play(props: Props) {
         ))}</ProjectAdvice>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
+      {offer && <NextGame offer={offer} bottom={clearance} measure={setNextHeight} />}
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
           if (swipes) {
@@ -1180,6 +1225,8 @@ const s = StyleSheet.create({
   draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
+  next: {position: 'absolute', left: layout.gutter, right: layout.gutter, minHeight: 51,
+    flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
   tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},
   tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30,
