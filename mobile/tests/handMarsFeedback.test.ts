@@ -236,26 +236,30 @@ test('History and legal selections take precedence over passive placement marks'
   assert.deepEqual(pick.mock.calls[0].arguments, ['15']);
 });
 
-test('a new Hand card keeps its printed tag target through feedback expiry', async t => {
-  t.mock.timers.enable({apis: ['Date'], now: 1000});
-  const {get, tap, render} = await draw(t, play());
-  await tap('tab.2');
-  const hand = (name: string) => get('[data-id="cards.hand"] [data-id="' + name + '"]');
-  const card = () => box(hand('details.Power Grid'));
-  assert.match(label(hand('details.Power Grid')), /New in Hand/);
-  const measureTag = () => act(() => measure(card().querySelector('[data-art="tag-power"]')!.parentElement!, 16, 16));
-  const pressTag = () => tap(card().querySelector<HTMLElement>('[data-id="card.tagStrip"] > button')!);
-  await measureTag();
-  await pressTag();
-  assert.ok(state(hand('filters.tag.power')).selected);
-  assert.ok(!hand('details.Mine'));
-  await measureTag();
-  assert.match(label(hand('details.Power Grid')), /New in Hand/);
-  t.mock.timers.tick(3000);
-  await render(play());
-  assert.doesNotMatch(label(hand('details.Power Grid')), /New in Hand/);
-  await pressTag();
-  assert.ok(!state(hand('filters.tag.power')).selected);
-  assert.ok(hand('details.Mine'));
-  assert.ok(!get('aside'));
-});
+for (const [name, tag] of [['Power Grid', 'power'], ['Algae', 'plant']]) {
+  test(name + ' keeps its printed Hand tag target through feedback expiry', async t => {
+    t.mock.timers.enable({apis: ['Date'], now: 1000});
+    const page = () => h(PlaySession, {...play().props, view: {...view, cardsInHand: [{name}, {name: 'Mine'}]},
+      feedback: {...feedback, hand: [name]}});
+    const {get, tap, render} = await draw(t, page());
+    await tap('tab.2');
+    const hand = (id: string) => get('[data-id="cards.hand"] [data-id="' + id + '"]');
+    const card = () => box(hand('details.' + name));
+    assert.match(label(hand('details.' + name)), /New in Hand/);
+    const measureTag = () => act(() => measure(card().querySelector('[data-art="tag-' + tag + '"]')!.parentElement!, 16, 16));
+    const pressTag = () => tap(card().querySelector<HTMLElement>('[data-id="card.tagStrip"] > button')!);
+    await measureTag();
+    await pressTag();
+    assert.ok(state(hand('filters.tag.' + tag)).selected);
+    assert.ok(!hand('details.Mine'));
+    await measureTag();
+    assert.match(label(hand('details.' + name)), /New in Hand/);
+    t.mock.timers.tick(3000);
+    await render(page());
+    assert.doesNotMatch(label(hand('details.' + name)), /New in Hand/);
+    await pressTag();
+    assert.ok(!state(hand('filters.tag.' + tag)).selected);
+    assert.ok(hand('details.Mine'));
+    assert.ok(!get('aside'));
+  });
+}

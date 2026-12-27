@@ -195,3 +195,79 @@ test('payment and the retained project list have independent scroll positions', 
   await back();
   assert.ok(id('move.line'));
 });
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('expanded project payment measures the smaller feedback gap before painting at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const mine = {name: 'Mine', calculatedCost: 4};
+    const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [mine, {name: 'Asteroid'}]};
+    const {id, tap, get, text} = await draw(t, play(city, {view: {...view, cardsInHand: [mine], waitingFor: project}}));
+    const line = () => id('move.line');
+    const size = (gap: number) => act(() => {
+      measure(line(), width - 48, gap);
+      measure(id('move.resources'), 144, 16);
+      measure(id('move.tiles'), 80, 18);
+    });
+    const stale = native(line()).onLayout;
+    await size(22);
+    assert.match(text(line()), /City at C1/);
+    await tap('select.Mine');
+    assert.ok(id('payment.scroll'));
+    assert.equal(native(line()).style.height, 12);
+    assert.equal(native(line()).style.top + native(line()).style.height, 6);
+    assert.equal(text(line()), '');
+    await size(12);
+    await act(() => stale({nativeEvent: {layout: {width: width - 48, height: 22}}}));
+    assert.equal(text(line()), '');
+    const money = get('[aria-label^="Megacredits, stock"]');
+    assert.match(money.getAttribute('aria-label')!, /stock −25, production \+1/);
+    assert.ok(native(money).style.backgroundColor);
+    await tap(get('[aria-label="Back to projects"]'));
+    assert.equal(native(line()).style.height, 22);
+    assert.equal(text(line()), '');
+    await size(22);
+    assert.match(text(line()), /City at C1/);
+  });
+}
+
+test('the actual Turn scroll event restores feedback after a picker resets the saved position', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: 1000});
+  const mine = {name: 'Mine', calculatedCost: 4};
+  const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [mine, {name: 'Asteroid'}]};
+  const menu = {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
+    options: [project, {type: 'option', title: 'Pass for this generation', buttonLabel: 'Pass'}]};
+  const {id, tap} = await draw(t, play({...city, expiresAt: 4000}, {view: {...view, cardsInHand: [mine], waitingFor: menu}}));
+  const list = id('turn.scroll');
+  const scroll = (y: number) => act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+  const scrollTo = t.mock.fn();
+  Object.assign(list, {scrollTo});
+  t.mock.method(Object.getPrototypeOf(list), 'measureLayout', (_origin: Element, done: (x: number, y: number) => void) => done(0, 0));
+  await scroll(90);
+  assert.ok(!id('move.line'));
+  await tap('option.0');
+  assert.deepEqual(scrollTo.mock.calls.at(-1)?.arguments[0], {y: 0, animated: false});
+  await scroll(0);
+  assert.ok(id('move.line'));
+  await tap('choice.change');
+  await tap('tab.2');
+  await scroll(60);
+  await tap('tab.0');
+  assert.ok(!id('move.line'));
+  await scroll(0);
+  assert.ok(id('move.line'));
+  await tap('tab.2');
+  t.mock.timers.tick(3000);
+  await tap('tab.0');
+  assert.ok(!id('move.line'));
+});
+
+test('a pinned choice keeps the full result gap above expanded payment', async t => {
+  Object.assign(screen, {width: 440, height: 850});
+  const fee = {type: 'payment', title: 'Pay the fee', buttonLabel: 'Pay', amount: 5, paymentOptions: {steel: true}};
+  const waitingFor = {type: 'or', title: 'Choose an effect', buttonLabel: 'Choose',
+    options: [fee, {type: 'option', title: 'Skip', buttonLabel: 'Skip'}]};
+  const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor}}));
+  await tap('option.0');
+  assert.ok(id('choice.change') && id('payment.scroll'));
+  assert.equal(native(id('move.line')).style.height, 22);
+});

@@ -498,7 +498,7 @@ function DraftOrder({view}: {view: PlayerView}) {
 
 function Turn({resultLine, clearance, view, hand, refresh, active, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
   Pick<Props, 'view' | 'hand' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
-    resultLine: React.ReactNode; paused: boolean;
+    resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const {step, draft} = turn;
@@ -685,7 +685,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
               const {contentSize, layoutMeasurement} = e.nativeEvent;
               setKeepSpace(y > 0 && y + layoutMeasurement.height > contentSize.height - noticeHeight);
             }
-            if (resultLine && (anchor.offset === 0) !== (y === 0)) setListScrolled(y !== 0);
+            setListScrolled(y !== 0);
             anchor.offset = y;
           }})}
             contentContainerStyle={[...content, {minHeight}]}
@@ -719,9 +719,9 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {expandedPayment && !unconfirmed && <ScrollView testID="payment.scroll" {...refresh('payment', active, resultLine ? {
+        {expandedPayment && !unconfirmed && <ScrollView testID="payment.scroll" {...refresh('payment', active, {
           onScroll: e => setPaymentScrolled(e.nativeEvent.contentOffset.y !== 0),
-        } : undefined)} style={StyleSheet.absoluteFill}
+        })} style={StyleSheet.absoluteFill}
           contentContainerStyle={[s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
@@ -781,7 +781,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
           <Revision testID="opening.back" label={editOpening.label} onPress={editOpening.back} disabled={busy} />
         )}
       </MoveActions>
-      {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine}
+      {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen && !mapPinned)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
@@ -799,7 +799,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
 }
 
 
-function ResultLine({view, feedback}: {view: PlayerView; feedback: TimedFeedback}) {
+function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: TimedFeedback; compact: boolean}) {
   const [gap, setGap] = useState<Bounds>();
   const [amounts, setAmounts] = useState<Bounds>();
   const [caption, setCaption] = useState<Bounds>();
@@ -829,7 +829,8 @@ function ResultLine({view, feedback}: {view: PlayerView; feedback: TimedFeedback
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
   // The existing stock margin and Turn padding form one gap. Neither group participates in flow.
-  return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} style={s.result} onLayout={measure(setGap)}>
+  return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false}
+    style={[s.result, compact && {height: layout.small + 6}]} onLayout={measure(setGap)}>
     {!!changes.length && <View testID="move.resources" onLayout={measure(setAmounts)}
       style={[s.group, naturalWidth, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
     {!!tiles?.length && <View testID="move.tiles" onLayout={measure(setCaption)}
@@ -1050,9 +1051,9 @@ export default function Play(props: Props) {
     if (turn.from) returnToCards();
   };
   const resultLine = tab === 0 && feedback && !turn.plan && !props.confirmMove &&
-    (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) &&
-    <ResultLine key={[width, fontScale, feedback.expiresAt, JSON.stringify(feedback.resources),
-      feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} />;
+    (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ?
+    (compact = false) => <ResultLine compact={compact} key={[width, fontScale, compact, feedback.expiresAt, JSON.stringify(feedback.resources),
+      feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
   return (
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
@@ -1125,7 +1126,7 @@ export default function Play(props: Props) {
             )}
           </Layer>
         ))}</ProjectAdvice>
-        {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine}
+        {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
