@@ -3,7 +3,13 @@ import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
 import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
 
-export type Preview = {spaces?: Space[]; prompt?: Prompt; player?: Partial<PublicPlayer>; boundary?: 'draw' | 'handoff'};
+export type Preview = {
+  spaces?: Space[];
+  prompt?: Prompt;
+  placements?: PlayerView['placements'];
+  player?: Partial<PublicPlayer>;
+  boundary?: 'draw' | 'handoff';
+};
 // A preview cannot commit anything. Only a transient failure warrants
 // replaying the exact same choices against the same turn.
 export function previewRecovery(status?: number) {
@@ -62,10 +68,10 @@ export function queueStep(plan: Plan, response: Action, summary?: string): Plan 
 }
 
 export function projectedView(view: PlayerView, plan: Plan) {
-  const {prompt, player} = plan.steps[plan.steps.length - 1];
+  const {prompt, player, spaces, placements, boundary} = plan.steps[plan.steps.length - 1];
   const thisPlayer = {...view.thisPlayer, ...player};
-  const spaces = plan.steps[plan.steps.length - 1].spaces;
   const game = spaces ? {...view.game, spaces} : view.game;
   return {...view, thisPlayer, waitingFor: prompt, game,
+    placements: prompt && !boundary && plan.steps.length === plan.actions.length ? placements : undefined,
     players: view.players.map(p => p.color === view.color ? thisPlayer : p)};
 }

@@ -198,6 +198,22 @@ export type Space = {
   tileType?: number;
   highlight?: 'noctis' | 'volcanic';
 };
+export type PlacementScores = Partial<Record<'greenery' | 'city' | 'Capital' | 'Commercial District', string[]>>;
+export type PlacementOffer = {
+  path: number[];
+  spaces: string[];
+  tileType: number;
+  color: string;
+  bonuses: boolean;
+  rate?: number;
+  targets: Record<string, {
+    bonus?: number[];
+    oceans?: string[];
+    own?: PlacementScores;
+    rivals?: Record<string, PlacementScores>;
+    affected?: string[];
+  }>;
+};
 type Goal = {
   name: string;
   playerName?: string;
@@ -278,6 +294,7 @@ export type PlayerView = {
   players: PublicPlayer[];
   thisPlayer: PublicPlayer;
   waitingFor?: Prompt;
+  placements?: PlacementOffer[];
   dealtCorporationCards: Card[];
   dealtPreludeCards: Card[];
   dealtProjectCards: Card[];
