@@ -47,6 +47,20 @@ test('a scrolled previous round returns to the heading only on a different pack'
   assert.deepEqual(offsets, [0]);
 });
 
+test('expanding Draft Recap keeps a scrolled pick in place through a refresh', async t => {
+  const {id, tap, render} = await draw(t, page({recap}, ['Mine']));
+  const list = id('turn.scroll');
+  const offsets: number[] = [];
+  Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 180}}}));
+  await tap('recap.toggle');
+  await render(page({}));
+  assert.equal(id('turn.scroll'), list);
+  assert.deepEqual(offsets, []);
+  assert.ok(id('recap.all'));
+  assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
+});
+
 for (const restore of [true, false]) {
   test(restore ? 'a restored lower pick clears the dock below a long recap' : 'the second draft pick reveals its own inspection button', async t => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
