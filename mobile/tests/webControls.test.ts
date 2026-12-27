@@ -49,3 +49,18 @@ test('Enter activates a link or guarded choice once, and Space released over a l
   });
   assert.deepEqual(events, ['History', 'Heat']);
 });
+
+test('a flat primary action forwards keydown, keyup and both edges of a press', async t => {
+  const events: string[] = [];
+  const {get} = await draw(t, h(Button, {label: 'Continue',
+    onKeyDown: event => events.push('down ' + event.nativeEvent.key), onKeyUp: event => events.push('up ' + event.nativeEvent.key),
+    onPressIn: () => events.push('in'), onPressOut: () => events.push('out'), onPress: () => events.push('press')}));
+  const button = get('[aria-label="Continue"]');
+  await act(() => {
+    button.focus();
+    button.dispatchEvent(new window.KeyboardEvent('keydown', {bubbles: true, key: ' '}));
+    button.dispatchEvent(new window.KeyboardEvent('keyup', {bubbles: true, key: ' '}));
+    button.click();
+  });
+  assert.deepEqual(events, ['in', 'down  ', 'up  ', 'out', 'press']);
+});

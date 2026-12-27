@@ -34,7 +34,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
     <View>
       <Control
         accessibilityRole="button"
-        aria-expanded={expanded} accessibilityState={{expanded}}
+        accessibilityState={{expanded}}
         accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && owner && 'Funded by ' + owner,
           closed && 'Closed'].filter(Boolean).join('. ')}
         testID={'goal.' + goal.name}

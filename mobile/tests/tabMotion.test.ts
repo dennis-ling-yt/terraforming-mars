@@ -116,7 +116,9 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     await resize(room);
     assert.equal(position(), 0);
     assert.equal(slides.length, 0);
+    const stats = native(id('game.stats'));
     await act(() => Reflect.get(native(overview), 'onFocus')());
+    assert.ok(native(id('game.stats')) === stats);
     const label = () => native(overview.querySelector('span')!).style;
     assert.equal(label().textDecorationLine, 'underline');
     assert.equal(native(overview).style.opacity ?? 1, 1);

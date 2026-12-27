@@ -10,7 +10,7 @@ import {cardInfo} from './cards';
 import {openingTypes} from './cardGuide';
 import {c, layout, type} from './design';
 import type {ActivityEntry, Card, PlayerView, TurnEntry} from './game';
-import {placementTarget, type PlacementLink} from './presentation';
+import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
 
 function PlayedCard({card}: {card: Card}) {
@@ -112,21 +112,18 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
 }
 
 type LineProps = {
-  entry: TurnEntry; actor?: string; viewer?: string; compact: boolean; separate: boolean; tile?: number; locate: (target: PlacementLink) => void;
+  entry: TurnEntry; actor?: string; viewer?: string; compact: boolean; separate: boolean;
+  placement?: ReturnType<typeof activityPlacement>;
 };
 
-const Line = React.memo(function Line({entry, actor, viewer, compact, separate, tile, locate}: LineProps) {
+const Line = React.memo(function Line({entry, actor, viewer, compact, separate, placement}: LineProps) {
   const covered = React.useContext(Covered);
-  const target = entry.history?.tile;
-  const placement = target && tile !== undefined ? {
-    tile, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined,
-    open: () => locate(target),
-  } : undefined;
   return <View testID="recap.entry" style={separate && {marginTop: 4}}>
     {entry.private && <Text style={[type.small, {color: c.mint}]}>Only you</Text>}
     <ActivityLine entry={visibleLine(entry, compact ? actor : undefined, viewer)} visible={!covered} placement={placement} />
   </View>;
-}, (a, b) => a.separate === b.separate && a.viewer === b.viewer && a.compact === b.compact && a.tile === b.tile && a.actor === b.actor && a.locate === b.locate &&
+}, (a, b) => a.separate === b.separate && a.viewer === b.viewer && a.compact === b.compact && a.actor === b.actor &&
+  a.placement?.tile === b.placement?.tile && a.placement?.locate === b.placement?.locate &&
   (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)));
 
 type Props = RecapState & {
@@ -179,14 +176,12 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
       {incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}
       {!entries.length && !incomplete && <Text style={type.body}>No changes</Text>}
       {long && !all ? <Summary entries={entries} names={names} color={color} generation={game.generation} /> : entries.map((entry, i) => {
-        const target = !entry.private && entry.history?.tile;
-        const id = target && placementTarget(view.game.spaces, target);
-        const tile = id ? view.game.spaces.find(space => space.id === id)?.tileType : undefined;
         const actor = entry.actor && entry.history?.actor === entry.actor ? players.find(p => p.color === entry.actor)?.name : undefined;
         const compact = !long && actors.length === 1 && actors[0] === entry.actor && !!entry.kind && !!entry.history?.turn;
         const separate = !long && i > 0 && (entry.kind === 'card' || entry.kind === 'standard' || entry.kind === 'action');
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
-          viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate} tile={tile} locate={locate} />;
+          viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate}
+          placement={activityPlacement(entry, view.game.spaces, actor, locate)} />;
       })}
       {long && <Control disabled={covered} testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
         accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>

@@ -93,9 +93,11 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   );
 }
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
-  Pick<React.ComponentProps<typeof View>, 'style' | 'children'>;
+  Pick<React.ComponentProps<typeof View>, 'style'>;
 
-export function Control({style, disabled = false, accessibilityState, onPress, ...props}: ControlProps) {
+export function Control({children, style, disabled = false, accessibilityState, onPress, ...props}: ControlProps & {
+  children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
+}) {
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
   const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
@@ -123,7 +125,9 @@ export function Control({style, disabled = false, accessibilityState, onPress, .
       style,
       focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: -2},
       pressed && !disabled && {opacity: 0.65},
-    ]} />;
+    ]}>
+    {typeof children === 'function' ? children(focused) : children}
+  </Pressable>;
 }
 
 export function Button({
@@ -271,7 +275,7 @@ export function Toggle({
   );
 }
 
-export function Revision({label, style, children, onPress, ...props}: ControlProps & {label: string}) {
+export function Revision({label, style, children, onPress, ...props}: ControlProps & {label: string; children?: React.ReactNode}) {
   return (
     <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props}
       onPress={event => {

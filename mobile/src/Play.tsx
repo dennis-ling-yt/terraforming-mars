@@ -24,7 +24,7 @@ import {fits, naturalWidth, type Bounds} from './MoveLabel';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {boardKey, BoardSummary, draftColor, opponentName, Seats, Waiting} from './Players';
+import {boardKey, viewerSeat, BoardSummary, draftColor, opponentName, Seats, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -277,7 +277,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
     <View style={s.sides} {...pair}>
       {sides.map(([key, label, count]) => (
         <Control key={key} testID={'cards.side.' + key} accessibilityRole="tab"
-          accessibilityState={{selected: key === side}} aria-selected={key === side}
+          accessibilityState={{selected: key === side}}
           style={s.side}
           onPress={() => changeSide(key === 'board')}>
           <Text style={[type.strong, {color: key === side ? c.cyan : c.muted}]}>{label} · {count}</Text>
@@ -567,7 +567,7 @@ function DraftOrder({view, active, recipient}: {view: PlayerView; active: boolea
   const height = useRef(0);
   if (!active) return <View style={{height: height.current}} />;
   const {game, players} = view;
-  const seated = hasSeat(view) && players.filter(p => p.color === view.color && p.name === view.thisPlayer.name).length === 1;
+  const seated = viewerSeat(view, view.thisPlayer);
   const ordered = Number.isSafeInteger(game.generation) && game.generation >= 2 && seated &&
     players.length >= 2 && players.length <= 5 && players.every(player => distinctPlayer(players, player));
   return (
@@ -659,11 +659,12 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   const review = opening && step === count;
   const editOpening = {label: 'Edit opening', back: () => setStep(0)};
   useStepBack(!active ? undefined : review ? editOpening : project ? returnTo : choice.stepBack);
-  const identified = hasSeat(view) && distinctPlayer(view.players, view.thisPlayer);
   const result = decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
   const drafting = !!draftPrompt(view);
+  const identified = drafting && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer);
+
   // The restored pick is valid before its first layout, including after a type size change.
   const [preparing, setPreparing] = useState(false);
   const display = width + ':' + fontScale;
@@ -991,7 +992,6 @@ export default function Play(props: Props) {
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
   const [step, setStep] = useState(0);
-  const [focused, setFocused] = useState<number>();
   const lift = useTabMotion(tab, searching ? 0 : step);
   const TabContent = RN.Animated?.View ?? View;
   const clearance = searching ? layout.gap : bottom + barHeight + tabGap;
@@ -1269,16 +1269,15 @@ export default function Play(props: Props) {
         return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab"
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
-          onFocus={() => setFocused(i)} onBlur={() => setFocused(undefined)}
           onPress={() => setTab(i)}
           style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
-          <TabContent style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
+          {focused => <TabContent style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={captionScale}
               style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'},
-                focused === i && {textDecorationLine: 'underline'}]}>{name}</Text>
+                focused && {textDecorationLine: 'underline'}]}>{name}</Text>
             {pending && <View style={s.pending} />}
-          </TabContent>
+          </TabContent>}
         </Control>;
       })}
     </View>

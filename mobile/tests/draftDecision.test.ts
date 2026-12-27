@@ -595,23 +595,27 @@ test('an ambiguous offer cannot validate the same card name twice', () => {
 
 test('a stale viewer can inspect the offer but cannot send a Draft', async t => {
   await bundledArt(t);
-  const {id, tap, render} = await draw(t, play(view));
-  await tap('select.Birds');
+  const {id, tap, render, get} = await draw(t, play(view));
   const disabled = () => Reflect.get(native(id('turn.submit')), 'disabled');
-  assert.equal(disabled(), false);
+  const selected = () => Reflect.get(native(id('select.Birds')), 'accessibilityState').checked;
   for (const changed of [
     {...view, players: view.players.slice(1)},
     {...view, thisPlayer: {...view.thisPlayer, color: 'green'}},
   ]) {
+    await tap('select.Birds');
+    assert.equal(disabled(), false);
     await render(play(changed));
-    if (!Reflect.get(native(id('select.Birds')), 'accessibilityState').checked) await tap('select.Birds');
+    assert.equal(selected(), false);
+    await tap('select.Birds');
     assert.equal(disabled(), true);
-    assert.ok(id('details.Birds'));
+    await tap('details.Birds');
+    assert.ok(get('aside [data-id="reader.face"]'));
+    await tap(get('[aria-label="Close details"]'));
     await tap('turn.submit');
+    await render(play(view));
+    assert.equal(selected(), false);
+    assert.equal(disabled(), true);
   }
-  await render(play(view));
-  if (!Reflect.get(native(id('select.Birds')), 'accessibilityState').checked) await tap('select.Birds');
-  assert.equal(disabled(), false);
 });
 
 test('a Cards reader keeps its place on refresh and closes when the next pack includes the same drafted card', async t => {

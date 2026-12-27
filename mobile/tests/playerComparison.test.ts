@@ -253,3 +253,46 @@ for (const [width, fontScale, room, visible] of [[375, 1.35, 337, 1], [440, 1, 4
     assert.ok(id('comparison.scroll'));
   });
 }
+
+for (const [width, fontScale] of [[375, 1], [375, 1.6], [440, 1], [440, 1.6]]) {
+  const size = width + ' scale ' + fontScale;
+  test('Overview separates same-color names and their spoken and visible scores at ' + size, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.players[2].color = view.color;
+    view.thisPlayer.victoryPointsBreakdown.total = 26;
+    view.players[2].victoryPointsBreakdown.total = 31;
+    const {render, text, get, main} = await draw(t, comparison(view));
+    function score(player: string, value: string) {
+      const node = get('[aria-label="' + player + ', Victory points, ' + value + '"]');
+      assert.ok(node, player + ' must announce ' + value);
+      assert.ok(text(node).endsWith(value), player + ' must show ' + value);
+    }
+    score('Sol', '26');
+    score('Luna', '31');
+    view.game.gameOptions.showVP = 'yours';
+    await render(comparison(view));
+    score('Sol', '26');
+    score('Luna', 'Hidden');
+    score('Nova', 'Hidden');
+    for (const cell of main.querySelectorAll<HTMLElement>('[aria-label*=", Victory points, "]')) {
+      assert.doesNotMatch(text(cell), /31|751/);
+    }
+    view.players.push({...view.players[0]});
+    await render(comparison(view));
+    score('Sol', 'Hidden');
+    assert.ok(!get('[aria-label$="Victory points, 26"]'));
+  });
+
+  test('an incomplete Overview seat has no invented number or private score at ' + size, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.game.gameOptions.showVP = 'yours';
+    Reflect.deleteProperty(view.players[0], 'name');
+    Reflect.deleteProperty(view.players[0], 'color');
+    const {get, text} = await draw(t, comparison(view));
+    assert.ok(get('[aria-label="Unknown player, Victory points, Hidden"]'));
+    assert.ok(get('[aria-label="Unknown player"][data-role="header"]'));
+    assert.doesNotMatch(text(), /undefined|Seat 0/);
+  });
+}

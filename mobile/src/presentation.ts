@@ -101,7 +101,7 @@ export function activityPlacement(entry: ActivityEntry, spaces: Space[], actor: 
   const id = placementTarget(spaces, target);
   const tile = id ? spaces.find(space => space.id === id)?.tileType : undefined;
   if (tile === undefined) return;
-  return {tile, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined, open: () => locate(target)};
+  return {tile, locate, actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined, open: () => locate(target)};
 }
 
 // The children stay in deal order for focus, including when measurements change.

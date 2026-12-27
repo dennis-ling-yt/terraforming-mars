@@ -229,10 +229,14 @@ test('Recap and History inspect only verified public names without a live quote'
   view.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Drew a card'}]};
   const {tap, get, id, text, render, main} = await draw(t, play(view));
   assert.match(text(), /Only you.*Drew a card/);
-  for (const page of [play(view), h(ActivityLine, {entry, visible: true})]) {
+  for (const [page, expected] of [
+    [play(view), ['Mine', 'View all activity']],
+    [h(ActivityLine, {entry, visible: true}), ['Mine']],
+  ] as const) {
     await render(page);
-    assert.equal(main.querySelectorAll('[data-role="link"]').length, 1);
-    await tap(get('[data-role="link"]'));
+    const links = main.querySelectorAll('[data-role="link"]');
+    assert.deepEqual(Array.from(links, link => link.getAttribute('aria-label')), expected);
+    await tap(get('[data-role="link"][aria-label="Mine"]'));
     assert.match(text(id('reader.face')), /MINE/);
     assert.equal(text(id('reader.summary')), '');
     assert.ok(!id('card.start'));

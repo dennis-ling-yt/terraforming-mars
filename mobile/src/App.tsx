@@ -281,7 +281,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
             </View>
             <View style={[s.row, {flexWrap: 'wrap'}]}>
               {(Object.keys(difficulties) as Difficulty[]).map(key => (
-                <Control key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
+                <Control key={key} accessibilityRole="radio" disabled={busy}
                   accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
                   accessibilityState={{checked: key === level, disabled: busy}}
                   onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}

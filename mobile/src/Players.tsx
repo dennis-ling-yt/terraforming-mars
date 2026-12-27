@@ -28,9 +28,18 @@ function scoresPublic({game}: PlayerView) {
   return game.phase === 'end' || game.gameOptions.showVP === 'all';
 }
 
+export function viewerSeat(view: PlayerView, player: PublicPlayer) {
+  return !!player.color && !!player.name?.trim() && player.color === view.color && player.name === view.thisPlayer.name &&
+    view.thisPlayer.color === view.color && view.players.filter(p => p.color === player.color && p.name === player.name).length === 1;
+}
+
+export function seatName(player: PublicPlayer) {
+  return player.name?.trim() ? player.name : 'Unknown player';
+}
+
 // A reassigned color no longer identifies the owner of the private score.
 export function rosterPoints(view: PlayerView, player: PublicPlayer) {
-  if (player.color !== view.color || hasSeat(view)) return visiblePoints(view, player);
+  if (player.color !== view.color || viewerSeat(view, player)) return visiblePoints(view, player);
   if (scoresPublic(view)) return player.victoryPointsBreakdown;
 }
 
@@ -95,9 +104,9 @@ export function Seats({view, player, select, crowded, draft}: {
   const paired = scoresPublic(view);
   const count = players.length;
   const seats = players.map(seat => {
-    const own = !!player && seat.color === view.color && seat.name === view.thisPlayer.name;
+    const own = !!player && viewerSeat(view, seat);
     const show = paired || (own && !crowded && game.gameOptions.showVP === 'yours');
-    const points = show && (own ? rosterPoints(view, seat) : seat.victoryPointsBreakdown);
+    const points = show && rosterPoints(view, seat);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
     return {seat, own, tr, vp: show ? vp : undefined};
@@ -159,7 +168,7 @@ export function Seats({view, player, select, crowded, draft}: {
         {seats.map(({seat, own, tr, vp}, i) => {
           const selected = !ordered && index === i;
           const number = seatNumber(seat.color);
-          const name = ordered && !own ? opponentName(seat) : seat.name?.trim() ? seat.name : 'Unknown player';
+          const name = ordered && !own ? opponentName(seat) : seatName(seat);
           const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
           const emphasis = ordered && own && {color: c.cyan};
 
@@ -375,7 +384,8 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
     setOffset(x => atEnd.current ? end : Math.min(x, limit));
   }, [end, limit, row]);
   let cue: 1 | -1 | undefined;
-  if (overflow && measured && deltas && Object.keys(deltas).length === 1) {
+  const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
+  if (trackChange) {
     let left = pages ? pages.leading : 0;
     for (const [i, {key}] of items.entries()) {
       if (deltas[key]) {
@@ -406,7 +416,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
-          onScroll={event => setOffset(Math.max(0, Math.min(event.nativeEvent.contentOffset.x, limit)))} scrollEventThrottle={32}
+          onScroll={trackChange ? event => setOffset(Math.max(0, Math.min(event.nativeEvent.contentOffset.x, limit))) : undefined} scrollEventThrottle={32}
           onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
@@ -470,7 +480,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
           <Control
             testID={'score.' + category}
             accessibilityRole="button"
-            aria-expanded={expanded} accessibilityState={{expanded}}
+            accessibilityState={{expanded}}
             accessibilityLabel={label + ' point sources'}
             onPress={() => setExpanded(!expanded)}
             style={s.expand}
@@ -492,8 +502,8 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
 
 export function BoardSummary({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
   const seated = hasSeat(view);
-  const own = seated && player.color === view.color;
-  const points = seated ? visiblePoints(view, player) : undefined;
+  const own = viewerSeat(view, player);
+  const points = seated ? rosterPoints(view, player) : undefined;
   const [expanded, setExpanded] = useState(false);
   const [comparing, compare] = useSheet();
   const trigger = useDetailFocus(comparing);
@@ -520,7 +530,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
         <Text style={type.strong}>{player.terraformRating} TR</Text>
         <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
         {points && !ended ? (
-          <Control testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
+          <Control testID="score.summary" accessibilityRole="button"
             accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
             accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
             <Text style={s.points}>{points.total} VP</Text>
@@ -587,7 +597,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectRow}) 
     return (
       <Control key={key} testID={'compare.' + key} accessibilityRole="radio"
         accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
-        aria-checked={selected} style={[s.grow, s.option]}
+        style={[s.grow, s.option]}
         onPress={() => {setMetric(key); setOpen(false);}}>
         {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
         <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
@@ -616,7 +626,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectRow}) 
           testID="players.compare"
           accessibilityLabel={label}
           accessibilityRole="button"
-          aria-expanded={open} accessibilityState={{expanded: open}}
+          accessibilityState={{expanded: open}}
           style={[s.grow, s.menu, s.row]}
           onPress={() => setOpen(!open)}
         >
@@ -654,7 +664,7 @@ function PlayerRows({view, rows, metric, select}: {
   return (
     <>
       {rows.map(({player, rank, shared}) => {
-        const title = player.name + (seated && player.color === view.color ? ' (you)' : '');
+        const title = seatName(player) + (viewerSeat(view, player) ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
         const state = playerState(view, player);
         const vp = rosterPoints(view, player)?.total;

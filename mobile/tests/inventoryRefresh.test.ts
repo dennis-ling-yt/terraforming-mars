@@ -184,3 +184,14 @@ test('375 XXXL keeps four balances until Energy and its gap fit the remaining 61
   assert.equal(native(cells[0]).style.marginLeft, 0);
   assert.equal(native(cells[4]).style.marginRight + gap, 0);
 });
+
+test('panning an unchanged stock row keeps the balances still until the scroll settles', async t => {
+  const {row, cells, event, resize, positions} = await strip(t, [69, 59.5, 51.5, 57, 57, 63.5]);
+  const balance = native(cells[0]);
+  await act(() => event('onScroll', 40, 381));
+  assert.ok(native(cells[0]) === balance);
+  await act(() => event('onMomentumScrollEnd', 72, 381));
+  await resize(78.5);
+  assert.deepEqual(positions, [134.5]);
+  assert.ok(row.contains(cells[5]));
+});
