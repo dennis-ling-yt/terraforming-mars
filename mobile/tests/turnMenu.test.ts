@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
 import {draw, native, screen} from './draw.ts';
+import {layout} from '../src/design.ts';
 import type {Action, PlayerView, Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -74,11 +75,17 @@ test('long card actions stack at accessibility sizes and stay paired at the larg
   const state = {...view, thisPlayer: {...player, tableau: [card]}};
   const {id, render, text} = await draw(t, page(root, state));
   for (const width of [375, 390, 440]) {
-    for (const fontScale of [1.353, 1.786]) {
+    for (const fontScale of [1.353, 1.786, 3.571]) {
       Object.assign(screen, {width, fontScale});
       await render(page(root, state));
       assert.ok(text(id('option.1')).includes(card.name));
       assert.equal(id('option.1').parentElement!.childElementCount, fontScale === 1.353 ? 2 : 1);
+      if (fontScale === 3.571) {
+        const {paddingHorizontal, borderWidth} = native(id('option.1')).style;
+
+        // Infrastructure in Prototype at the largest iOS size measures 319.9 pt.
+        assert.ok(width - 2 * (layout.gutter + paddingHorizontal + borderWidth) >= 320);
+      }
     }
   }
 });

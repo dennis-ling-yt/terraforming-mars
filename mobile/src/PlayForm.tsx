@@ -376,7 +376,7 @@ export default function PlayForm(props: Props) {
                 disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
                 surface={pass ? c.passSurface : end ? c.bg : c.panel}
-                style={pass ? s.turnPass : [s.tile, end && s.end]}
+                style={pass ? s.turnPass : [s.tile, singleColumn && s.singleTile, end && s.end]}
                 onPress={guardNextPress(() => {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
@@ -636,6 +636,7 @@ const s = StyleSheet.create({
   tileRow: {flexDirection: 'row', gap: layout.gap},
   tile: {flex: 1, minHeight: 70, borderRadius: layout.radius, paddingHorizontal: 12, paddingVertical: 10,
     justifyContent: 'center', gap: 6},
+  singleTile: {paddingHorizontal: layout.gap},
   tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
   tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},
   turnPass: {flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, borderRadius: layout.radius,
