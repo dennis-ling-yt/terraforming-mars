@@ -10,14 +10,17 @@ const listeners = new Map<string, (value: boolean) => void>();
 let installed = true;
 let reduced = false;
 const load = globalThis.require;
+let blurLoads = 0;
 Object.assign(globalThis, {require: (name: string) => {
   if (name === 'expo') return {requireOptionalNativeModule: (key: string) => installed && key === 'ExpoBlur'};
   if (name === 'expo-blur') {
+    blurLoads++;
     assert.ok(installed, 'loading BlurView requires the native module');
     return {BlurView: ({intensity}: {intensity: number}) => h('i', {'data-blur': intensity})};
   }
   return load(name);
 }});
+test.after(() => assert.equal(blurLoads, 0));
 Object.assign(Platform, {Version: '26.0'});
 Object.assign(AccessibilityInfo, {
   isReduceTransparencyEnabled: async () => reduced,

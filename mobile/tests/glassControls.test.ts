@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {test} from 'node:test';
 import {act, createElement as h, Fragment} from 'react';
@@ -29,8 +30,11 @@ const hooks = registerHooks({
 test.after(() => hooks.deregister());
 
 const load = globalThis.require;
+const effects = ['expo-glass-effect', 'expo-blur'];
+const loaded: Array<string> = [];
 let installed = true;
 Object.assign(globalThis, {require(name: string) {
+  if (effects.includes(name)) loaded.push(name);
   if (name === 'expo') return {requireOptionalNativeModule: () => installed};
   if (name === 'expo-glass-effect') return {
     isGlassEffectAPIAvailable: () => true, isLiquidGlassAvailable: () => true,
@@ -38,6 +42,7 @@ Object.assign(globalThis, {require(name: string) {
   };
   return load(name);
 }});
+test.after(() => assert.deepEqual(loaded, []));
 Object.assign(Platform, {Version: '26.1'});
 Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat(5))});
 test.beforeEach(() => {touch.pressed = false;});
@@ -47,6 +52,17 @@ const {CardRow} = await import('../src/CardRow.tsx');
 const {default: PlayForm} = await import('../src/PlayForm.tsx');
 const {cardInfo} = await import('../src/cards.ts');
 const state = (element: Element) => Reflect.get(native(element), 'accessibilityState');
+
+test('the native dependencies keep printed gradients without glass or blur', () => {
+  const {dependencies} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const {packages} = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  for (const name of [...effects, 'expo-linear-gradient']) {
+    const expected = name === 'expo-linear-gradient';
+    assert.equal(Object.hasOwn(dependencies, name), expected, name);
+    assert.equal(Object.hasOwn(packages[''].dependencies, name), expected, name);
+    assert.equal(Object.hasOwn(packages, 'node_modules/' + name), expected, name);
+  }
+});
 
 function bare(control: HTMLElement) {
   const style = native(control).style;
