@@ -30,8 +30,9 @@ function sameMember(a: Member, b: Member) {
   return a.name === b.name && a.computer === b.computer;
 }
 
-function owner(view: PlayerView, account: string) {
-  if (!view?.game || !phases.has(view.game.phase) || !Number.isSafeInteger(view.game.generation) ||
+function owner(view: PlayerView, account: string, allowEnd = false) {
+  if (!view?.game || !(phases.has(view.game.phase) || (allowEnd && view.game.phase === 'end')) ||
+      !Number.isSafeInteger(view.game.generation) ||
       view.game.generation < 1 || ![view.game.spaces, view.game.passedPlayers, view.cardsInHand, view.preludeCardsInHand,
         view.dealtProjectCards, view.dealtPreludeCards, view.dealtCorporationCards, view.draftedCards].every(Array.isArray)) return false;
   const {players, thisPlayer, color, invitedNames} = view;
@@ -84,10 +85,21 @@ function waiting(view: PlayerView, account: string) {
 }
 
 // Generation order can rotate between views. Seat colors stay with their players.
-export function stillWaiting(previous: PlayerView, next: PlayerView, account: string) {
-  return waiting(next, account) && next.color === previous.color && next.players.length === previous.players.length &&
+function sameSeats(previous: PlayerView, next: PlayerView) {
+  return next.color === previous.color && next.players.length === previous.players.length &&
     next.game.generation >= previous.game.generation &&
     previous.players.every(p => next.players.some(q => p.color === q.color && sameMember(p, q)));
+}
+
+export function stillWaiting(previous: PlayerView, next: PlayerView, account: string) {
+  return waiting(next, account) && sameSeats(previous, next);
+}
+
+export function sourceUpdate(previous: PlayerView, next: PlayerView, account: string) {
+  if (!owner(next, account, true) || !sameSeats(previous, next)) return false;
+  if (next.computerStatus !== undefined && next.computerStatus !== 'playing' && next.computerStatus !== 'paused') return false;
+  return next.waitingFor === undefined ? next.requestId === undefined :
+    present(next.requestId) && validPrompt(next.waitingFor);
 }
 
 export function confirmedWait(before: PlayerView, after: PlayerView, account: string, requestId?: string) {
@@ -116,6 +128,12 @@ export function readyDestination(table: Table, view: PlayerView, account: string
   return joined(table, account) && lobbyGroup(table) === 'Your move' && owesChoice(view, account) &&
     matches(table, view) && (view.computerStatus === undefined || view.computerStatus === 'playing' ||
       view.computerStatus === 'paused');
+}
+
+export function sourceTurn(home: Home, account: string, id: string) {
+  if (home?.name !== account || !Array.isArray(home.games)) return false;
+  const rows = home.games.filter(table => table?.id === id);
+  return rows.length === 1 && joined(rows[0], account) && rows[0].turn;
 }
 
 export function nextGames(home: Home, account: string, id: string, source: PlayerView) {
