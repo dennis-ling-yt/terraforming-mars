@@ -2,25 +2,25 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {guardNextPress, pressGuard, pressTime} from './turnDraft';
+import {guardNextPress, hasSeat, pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
-import {isProjectPicker, storedChange} from './cardGuide';
+import {isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
-import {isStandardPicker, orderedChoices} from './turnGuide';
+import {isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -245,6 +245,62 @@ function optionLabel(option: Prompt, view: PlayerView) {
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
 
+function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSelect: boolean):
+  {title?: string; value: string; select?: string} | undefined {
+  const {cards, options} = option;
+  const player = view.thisPlayer;
+  switch (action) {
+    case 'project': {
+      if (!cards?.length || option !== turnOptions(view)?.find(isProjectPicker)) return;
+      const checks = cards.map(card => projectCheck(view, card.name));
+      if (checks.every(Boolean)) return {title: 'Play project', value: checks.filter(check => check?.playable).length + ' playable'};
+      return;
+    }
+    case 'standard': {
+      if (!cards) return;
+      const enabled = cards.filter(card => !card.isDisabled).length;
+
+      // The picker disables enabled offers with missing or invalid quotes.
+      if (offeredCards(option).filter(card => !card.isDisabled).length !== enabled) return;
+      return {value: enabled + ' available'};
+    }
+    case 'activate': {
+      if (!cards || cards.some(card => !card.name?.trim()) || new Set(cards.map(card => card.name)).size !== cards.length) return;
+      const ready = cards.filter(card => !card.isDisabled && !spentAction(view, option, card.name));
+      const name = ready[0]?.name;
+      const select = canSelect && !option.optional && option.min === 1 && option.max === 1 && ready.length === 1 &&
+        player.tableau?.filter(card => card.name === name).length === 1 ? name : undefined;
+      return {title: select ? 'Use ' + select : 'Use card action', select,
+        value: ready.length + (ready.length === 1 ? ' action' : ' actions')};
+    }
+    case 'claim':
+    case 'fund': {
+      const kind = action === 'claim' ? 'Claim' : 'Fund';
+      if (!options?.length || !options.every(item => item.type === 'option' && typeof item.title === 'string' &&
+        item.title.trim() && item.goal?.action === kind && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
+      if (action === 'claim') return {title: 'Claim milestone', value: options.length + ' available'};
+      const cost = options[0].goal?.cost;
+      if (options.every(item => item.goal?.cost === cost)) return {title: 'Fund an award', value: cost + ' M€'};
+      return;
+    }
+    case 'plants': {
+      const spend = Number(/^Convert ([1-9]\d*) plants into greenery$/.exec(messageText(option.title, view))?.[1]);
+      if (Number.isSafeInteger(spend) && Number.isSafeInteger(player.plants) && player.plants >= spend) {
+        return {title: 'Place greenery', value: `Use ${spend} of ${player.plants} plants`};
+      }
+      return;
+    }
+    case 'heat':
+      if (Number.isSafeInteger(player.heat) && player.heat >= 8) {
+        const raise = view.game.temperature < limits.temperature && !option.warnings?.includes('maxtemp');
+        return {title: raise ? 'Raise temperature' : 'Convert heat', value: `Use 8 of ${player.heat} heat`};
+      }
+      return;
+    case 'sell':
+      if (option.buttonLabel === 'Sell' && cards?.length) return {value: '1 M€ each'};
+  }
+}
+
 export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
   const title = optionLabel(option, view);
   return (
@@ -256,6 +312,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?
 
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
+  const advice = React.useContext(ProjectAdvice);
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {
@@ -291,7 +348,36 @@ export default function PlayForm(props: Props) {
             </>
           );
         const choices = orderedChoices(prompt, view.color);
-        return choices.map(({option, index, action, finish, ownLoss}, position) => {
+        const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
+        const current = menu && advice && view.requestId && view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view);
+        const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
+          if (menu && action) {
+            const pass = action === 'pass';
+            const end = action === 'end';
+            const {icon, color} = turnSymbols[action];
+            const detail = current ? turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
+            const title = detail?.title ?? optionLabel(option, view);
+            const value = end ? 'Ends this turn only.' : detail?.value;
+            const select = detail?.select;
+            const symbol = <GameIcon name={icon} color={color} size={pass ? 19 : 21} />;
+            return (
+              <GlassControl key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
+                accessibilityValue={value ? {text: value} : undefined}
+                surface={pass ? c.passSurface : end ? c.bg : c.panel}
+                style={pass ? s.turnPass : [s.tile, end && s.end]}
+                onPress={guardNextPress(() => {
+                  const next = {...draft, index};
+                  onChange(select ? withChild(next, index, {cards: [select]}) : next);
+                })}>
+                {pass ? symbol : <View style={s.tileTop}>
+                  {symbol}
+                  {!!value && <Text style={[s.tileValue, {color}]}>{value}</Text>}
+                </View>}
+                <Text style={[s.name, pass && s.passTitle]}>{title}</Text>
+                {pass && <Ionicons name="chevron-forward" size={16} color={color} />}
+              </GlassControl>
+            );
+          }
           const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
             : ownLoss && !choices[position - 1]?.ownLoss ? 'Your resources' : undefined;
           const symbol = action && turnSymbols[action];
@@ -326,6 +412,23 @@ export default function PlayForm(props: Props) {
             </React.Fragment>
           );
         });
+        if (!menu) return rows;
+        const lines = [];
+        for (let i = 0; i < rows.length; i++) {
+          const {action, index} = choices[i];
+          if (!action || action === 'pass') {
+            lines.push(rows[i]);
+            continue;
+          }
+          const next = choices[i + 1]?.action;
+          const paired = next && next !== 'pass';
+          lines.push(<View key={'row.' + index} style={s.tileRow}>
+            {rows[i]}
+            {paired ? rows[i + 1] : <View style={s.tile} />}
+          </View>);
+          if (paired) i++;
+        }
+        return <View style={{gap: layout.gap}}>{lines}</View>;
       }
       case 'and':
         return options.map((option, index) => (
@@ -517,6 +620,14 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
+  tileRow: {flexDirection: 'row', gap: layout.gap},
+  tile: {flex: 1, minHeight: 70, borderRadius: layout.radius, paddingHorizontal: 12, paddingVertical: 10,
+    justifyContent: 'center', gap: 6},
+  tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
+  tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},
+  turnPass: {flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, borderRadius: layout.radius,
+    paddingHorizontal: 12, paddingVertical: 8, borderColor: c.passBorder},
+  passTitle: {flex: 1, color: c.warning},
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
   symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius},
   pass: {borderColor: c.passBorder},

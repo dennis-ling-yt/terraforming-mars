@@ -88,8 +88,11 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
         ],
       }, {...view, thisPlayer: player, players: [player], cardsInHand: [card]});
       const convert = target === 'heat option';
-      if (!convert) await tap('option.1');
-      action(convert ? 'Take action' : 'Choose card', true);
+      assert.ok(!id('turn.submit'));
+      if (!convert) {
+        await tap('option.1');
+        action('Choose card', true);
+      }
       const choice = reachable(id(convert ? 'option.0' : 'select.' + card.name));
       const button = target === 'card strip' ? choice.nextElementSibling! : choice;
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 175}});

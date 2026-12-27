@@ -313,7 +313,9 @@ test('staged action and target stay inspectable on review and recover after a fa
     return {boundary: 'draw'};
   });
   await tap('option.0');
-  await tap('select.Predators');
+  assert.equal(checked(id('select.Predators')), true);
+  assert.equal(text(id('turn.submit')), 'Continue · Predators');
+  assert.deepEqual(moves, []);
   await press();
   assert.match(id('select.Birds').getAttribute('aria-label')!, /Owned by Luna.*2 animals/);
   await tap('select.Birds');

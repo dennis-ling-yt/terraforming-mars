@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h, type ComponentProps} from 'react';
+import {draw, native, screen} from './draw.ts';
+import type {Action, PlayerView, Prompt} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const option = (title: string): Prompt => ({title, type: 'option', buttonLabel: 'Choose'});
+const pass = option('Pass for this generation');
+const heat = option('Convert 8 heat into temperature');
+const plants = (value: string): Prompt => ({type: 'space', spaces: ['04'], buttonLabel: 'Place',
+  title: {message: 'Convert ${0} plants into greenery', data: [{type: 1, value}]}});
+const action: Prompt = {type: 'card', title: 'Perform an action from a played card', buttonLabel: 'Take action',
+  selectBlueCardAction: true, min: 1, max: 1, cards: [{name: 'Space Elevator'}]};
+const projects: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play',
+  cards: [{name: 'Titanium Mine', calculatedCost: 7, warnings: ['deckTooSmall']},
+    {name: 'Asteroid', calculatedCost: 1, isDisabled: true}]};
+const standard: Prompt = {...projects, title: 'Standard projects', cards: [
+  {name: 'Power Plant:SP', calculatedCost: 0}, {name: 'City', calculatedCost: 25}, {name: 'Greenery', isDisabled: true},
+]};
+const mayor: Prompt = {...option('Mayor'), goal: {action: 'Claim', cost: 8, description: 'Cities'}};
+const claim: Prompt = {type: 'or', title: 'Claim a milestone', buttonLabel: 'Claim', options: [mayor]};
+const fund: Prompt = {...claim, title: 'Fund an award (8 M€)', options: [
+  {...option('Landlord'), goal: {action: 'Fund', cost: 8, description: 'Tiles'}},
+]};
+const player = {color: 'blue', name: 'Sol', isActive: true, tags: {}, megacredits: 2, steel: 3, steelValue: 2,
+  heat: 9, plants: 11, tableau: [{name: 'Space Elevator'}, {name: 'Predators'}], actionsThisGeneration: ['Birds']};
+const view = {
+  thisPlayer: player, players: [player], color: player.color, requestId: 'one',
+  game: {generation: 2, phase: 'action', temperature: -14, oxygenLevel: 4, oceans: 6, passedPlayers: [], spaces: [], gameOptions: {}},
+  cardsInHand: [{name: 'Titanium Mine', playCheck: {playable: false, requirements: []}}, {name: 'Asteroid'}],
+  preludeCardsInHand: [], draftedCards: [], dealtProjectCards: [],
+} as unknown as PlayerView;
+const menu = (options: Prompt[], title = 'Take your first action'): Prompt => ({type: 'or', title, buttonLabel: 'Take action', options});
+function page(waitingFor: Prompt, state = view, props: Partial<ComponentProps<typeof PlaySession>> = {}) {
+  return h(PlaySession, {
+    service: 'local', table: 'one', account: 'sol', title: 'Test', view: {...state, waitingFor}, busy: false,
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(),
+    onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(), ...props,
+  });
+}
+const value = (node: HTMLElement) => Reflect.get(native(node), 'accessibilityValue')?.text;
+const checked = (node: HTMLElement) => Reflect.get(native(node), 'accessibilityState').checked;
+
+test('first action pairs the ordered offers, keeps Pass separate and counts the same projects as Playable', async t => {
+  const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand};
+  const root = menu([pass, standard, fund, sell, projects, action, heat, plants('8'), claim]);
+  const {id, tap, text, main} = await draw(t, page(root, view, {notice: 'Reconnected'}));
+  const buttons = Array.from(main.querySelectorAll<HTMLElement>('[data-id^="option."]'));
+  assert.deepEqual(buttons.map(b => [b.dataset.id, b.getAttribute('aria-label'), value(b)]), [
+    ['option.8', 'Claim milestone', '1 available'], ['option.7', 'Place greenery', 'Use 8 of 11 plants'],
+    ['option.6', 'Raise temperature', 'Use 8 of 9 heat'], ['option.5', 'Use Space Elevator', '1 action'],
+    ['option.4', 'Play project', '1 playable'], ['option.2', 'Fund an award', '8 M€'],
+    ['option.1', 'Standard projects', '2 available'], ['option.3', 'Sell patents', '1 M€ each'],
+    ['option.0', 'Pass for this generation', undefined],
+  ]);
+  for (let i = 0; i < 8; i += 2) {
+    assert.equal(buttons[i].parentElement, buttons[i + 1].parentElement);
+    assert.equal(native(buttons[i].parentElement!).style.flexDirection, 'row');
+    assert.equal(text(buttons[i]), value(buttons[i]) + buttons[i].getAttribute('aria-label'));
+  }
+  assert.notEqual(id('option.0').parentElement, id('option.3').parentElement);
+  assert.ok(!id('turn.submit') && native(id('turn.actions')).style.marginBottom > 0);
+  assert.equal(text(id('turn.actions')), 'Reconnected');
+  await tap('option.4');
+  assert.match(id('filters.ready').getAttribute('aria-label')!, /Playable 1/);
+  await tap('filters.ready');
+  assert.ok(id('select.Titanium Mine') && !id('select.Asteroid'));
+});
+
+test('next action uses current stock even at the caps and distinguishes End Turn from Pass', async t => {
+  Object.assign(screen, {fontScale: 2.2});
+  const state = {...view, game: {...view.game, temperature: 8, oxygenLevel: 14}};
+  const {id, tap, text} = await draw(t, page(menu([pass, option('End Turn'), {...heat, warnings: ['maxtemp']},
+    plants('7')], 'Take your next action'), state));
+  assert.equal(text(id('option.3')), 'Use 7 of 11 plantsPlace greenery');
+  assert.equal(text(id('option.2')), 'Use 8 of 9 heatConvert heat');
+  assert.match(text(id('option.1')), /Ends this turn only/);
+  const end = id('option.1');
+  assert.equal(native(end).style.paddingHorizontal, native(end.nextElementSibling!).style.paddingHorizontal);
+  assert.equal(text(id('option.0')), 'Pass for this generation');
+  assert.ok(!id('turn.submit'));
+  await tap('option.2');
+  assert.match(text(), /temperature is already at its maximum/);
+  assert.equal(text(id('turn.submit')), heat.title);
+});
+
+test('same-request changes, missing evidence and recovery never leave a stale total or shortcut', async t => {
+  const root = menu([projects, action, standard, claim, heat]);
+  const {id, render, text, tap} = await draw(t, page(root));
+  assert.equal(value(id('option.0')), '1 playable');
+  await render(page(menu([{...projects, cards: view.cardsInHand}])));
+  assert.equal(value(id('option.0')), '2 playable');
+  await render(page(root, {...view, cardsInHand: view.cardsInHand.slice(1)}));
+  assert.equal(value(id('option.0')), undefined);
+  for (const next of [page(root, view, {delayed: true}), page(root, view, {confirmMove() {}}),
+    page(root, {...view, requestId: undefined}), page(root, {...view, game: {...view.game, phase: 'research'}}),
+    page(root, {...view, thisPlayer: {...view.thisPlayer, isActive: false}})]) {
+    await render(next);
+    for (let i = 0; i < 5; i++) assert.equal(value(id('option.' + i)), undefined);
+    assert.doesNotMatch(text(id('option.1')), /Space Elevator/);
+    assert.ok(!id('turn.submit'));
+  }
+  await tap('option.1');
+  assert.equal(checked(id('select.Space Elevator')), false);
+});
+
+test('zero is browsable, an incomplete quote or claim group has no total', async t => {
+  const zero = {...standard, cards: [{name: 'Greenery', isDisabled: true}]};
+  const {id, render, tap, text} = await draw(t, page(menu([zero])));
+  assert.equal(value(id('option.0')), '0 available');
+  await tap('option.0');
+  assert.equal(id('select.Greenery').dataset.role, 'button');
+  for (const calculatedCost of [undefined, -1, 1.5, Infinity]) {
+    await render(page(menu([{...standard, cards: [...standard.cards!, {name: 'Aquifer', calculatedCost}]}])));
+    assert.equal(text(id('option.0')), 'Standard projects');
+  }
+  await render(page(menu([{...claim, options: [mayor, {...mayor, title: 'Planner'}]}])));
+  assert.equal(value(id('option.0')), '2 available');
+  await tap('option.0');
+  assert.match(text(id('option.1')), /Planner · 8 M€.*Have 16 cards in your hand/);
+  for (const bad of [option('Builder'), {...mayor, title: ' '}, {...mayor, type: 'payment'},
+    {...mayor, goal: {...mayor.goal!, cost: -1}}, fund.options![0]]) {
+    await render(page(menu([{...claim, options: [mayor, bad]}])));
+    assert.equal(value(id('option.0')), undefined);
+  }
+  await render(page(menu([plants('?'), {...projects, title: 'Another project'}, {...standard, cards: undefined}])));
+  assert.equal(text(id('option.0')), 'Convert ? plants into greenery');
+  assert.equal(text(id('option.1')), 'Another project');
+  assert.equal(value(id('option.2')), undefined);
+});
+
+test('only a deliberate tap prepares the sole available action, with inspection, undo and one guarded confirmation', async t => {
+  const moves: Action[] = [];
+  const cards = [{name: 'Birds'}, {name: 'Predators', isDisabled: true}, {name: 'Space Elevator'}];
+  const {id, get, text, tap} = await draw(t, page(menu([pass, {...action, cards}]), view,
+    {onSubmit: move => moves.push(move)}));
+  let time = Date.now();
+  const press = (name: string, delay = 500) => act(async () => {
+    time += delay;
+    Reflect.get(native(id(name)), 'onPress')({nativeEvent: {timestamp: time}});
+  });
+  assert.equal(text(id('option.1')), '1 actionUse Space Elevator');
+  assert.ok(!id('select.Space Elevator') && !id('turn.submit'));
+  await press('option.1');
+  assert.equal(checked(id('select.Space Elevator')), true);
+  assert.equal(text(id('turn.submit')), 'Use Space Elevator');
+  await press('turn.submit', 20);
+  await tap('details.Space Elevator');
+  await tap(get('aside [aria-label="Undo selection"]'));
+  assert.equal(checked(id('select.Space Elevator')), false);
+  assert.equal(text(id('turn.submit')), 'Choose card');
+  await press('select.Space Elevator');
+  await press('turn.submit', 20);
+  assert.deepEqual(moves, []);
+  await press('turn.submit');
+  await press('turn.submit', 20);
+  assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'card', cards: ['Space Elevator']}}]);
+});
+
+test('optional, ambiguous, absent, spent, nested and restored actions keep the ordinary choice', async t => {
+  const {id, render, tap, text} = await draw(t, page(menu([action])));
+  await render(page(menu([{...action, cards: [...action.cards!, {name: 'Space Elevator', isDisabled: true}]}])));
+  assert.doesNotMatch(text(id('option.0')), /Space Elevator/);
+  await render(page(menu([{...action, cards: player.tableau}])));
+  assert.equal(value(id('option.0')), '2 actions');
+  for (const next of [
+    page(menu([{...action, min: 0}])), page(menu([{...action, optional: true}])),
+    page({...menu([action]), optional: true}), page(menu([{...action, cards: player.tableau}])),
+    page(menu([action]), {...view, thisPlayer: {...view.thisPlayer, tableau: []}}),
+    page(menu([action]), {...view, requestId: 'restored'}, {initial: {step: 0, draft: {children: {0: {cards: []}}}}}),
+  ]) {
+    await render(next);
+    assert.doesNotMatch(text(id('option.0')), /Space Elevator/);
+    await tap('option.0');
+    assert.equal(checked(id('select.Space Elevator')), false);
+  }
+  await render(page(menu([{...action, cards: [{name: 'Birds'}]}])));
+  assert.equal(value(id('option.0')), '0 actions');
+  await tap('option.0');
+  assert.equal(id('select.Birds').dataset.role, 'button');
+  await render(page(menu([menu([action]), {...option('Spend steel'), loss: {target: 'blue', resource: 'steel', amount: 1}}])));
+  assert.match(text(id('option.1')), /Your steel/);
+  await tap('option.0');
+  assert.equal(text(id('option.0')), action.title);
+  assert.ok(id('turn.submit'));
+  await tap('option.0');
+  assert.equal(checked(id('select.Space Elevator')), false);
+});
