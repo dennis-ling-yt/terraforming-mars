@@ -208,16 +208,24 @@ export function PlacementResult({view, selection, active}: {
   );
 }
 
-function tileIcon(tile: number, size: number) {
+function tileIcon(tile: number, size: number, top = 0) {
   const special = specialTiles[tile];
-  if (special) return <Image source={special} accessible={false} style={{width: size, height: size}} />;
+  if (special) return <Image source={special} accessible={false} style={{width: size, height: size, top}} />;
   const icon = ['greenery', 'oceans', 'city'][tile];
   return icon ? <BoardIcon name={icon} size={size} /> : <Ionicons name="star" size={17} color="white" />;
 }
 
 function marker(space: Space, size: number, pickerSize?: number) {
   if (space.tileType !== undefined) {
-    return tileIcon(space.tileType, Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91)));
+    const icon = Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91));
+    if (pickerSize && space.color && space.tileType === 3) {
+      const half = Math.ceil(pickerSize * 0.866) / 2;
+
+      // The Capital base extends 3/8 of its height below center. Leave a point above the 13 pt seat.
+      const top = Math.floor(half - 14 - icon * 3 / 8);
+      return tileIcon(space.tileType, icon, Math.max(icon / 2 - half, Math.min(0, top)));
+    }
+    return tileIcon(space.tileType, icon);
   }
   const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
   if (!terrain && !space.bonus.length) return null;

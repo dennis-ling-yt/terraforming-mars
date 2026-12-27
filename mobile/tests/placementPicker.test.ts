@@ -462,3 +462,43 @@ test('a longer enlarged 440 result also ends on a whole line', async t => {
   const pitch = native(row.firstElementChild!).style.lineHeight * screen.fontScale + gap;
   assert.ok(Math.abs(native(result()).style.maxHeight + gap - 6 * pitch) < 1);
 });
+
+test('the occupied Capital clears its seat and the top of the picker hex before and after contributing', async t => {
+  const {view, offer, spaces} = game();
+  view.game.phase = 'solar';
+  spaces[0].tileType = 3;
+  spaces[4].tileType = 4;
+  spaces[1].spaceType = spaces[2].spaceType = 'ocean';
+  Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {}, '26': {own: {Capital: ['18']}}}});
+  const {id, layout, tap, get} = await mount(t, view);
+  for (const contributing of [false, true]) {
+    if (contributing) await tap('map.26');
+    for (let size = 32; size <= 56; size++) {
+      screen.width = size * 9 + 32;
+      await layout();
+      if (size === 56) await tap(get('[aria-label="Zoom"]'));
+      const cell = id('map.18');
+      const {width, height} = native(cell).style;
+      const seat = native(cell.lastElementChild!).style;
+      const art = native(cell.querySelector('[data-art$="tile-capital.png"]')!).style;
+      const top = (height - art.height) / 2 + (art.top ?? 0);
+      assert.equal(width, size);
+      assert.equal(art.height, Math.round((size - (contributing ? 7 : 0)) * 0.47));
+      assert.equal(seat.height, 13);
+
+      // The Capital runs from row 4 through row 83 in the 96 px artwork.
+      assert.ok(top + art.height * 4 / 96 >= 1, 'spire at ' + size);
+      const fill = native(cell.querySelectorAll('[data-art$="hex.png"]')[Number(contributing)]).style;
+      for (const [x, y] of [[4, 4], [12, 20], [24, 32], [44, 44]]) {
+        const edge = (height - fill.height) / 2 + art.width * x / 96 / Math.sqrt(3);
+        assert.ok(top + art.height * y / 96 >= edge + 1, 'roof at ' + size);
+      }
+      assert.ok(top + art.height * 84 / 96 <= height - seat.height - 1, 'base at ' + size);
+      assert.equal(native(id('map.35').querySelector('[data-art$="tile-commercial.png"]')!).style.top ?? 0, 0);
+      if (size === 56) {
+        assert.equal(art.top ?? 0, 0);
+        await tap(get('[aria-label="Fit"]'));
+      }
+    }
+  }
+});
