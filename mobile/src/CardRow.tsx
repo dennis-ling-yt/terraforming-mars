@@ -51,8 +51,9 @@ export function credits(amount: number) {
   return amount + (amount === 1 ? ' megacredit' : ' megacredits');
 }
 
-export function knownAdjustment({name, amount}: {name: string; amount: number}) {
-  return !!name?.trim() && Number.isSafeInteger(amount) && amount > 0;
+export function knownAdjustments(rows: Card['savings']) {
+  return Array.isArray(rows) ? rows.filter(row => typeof row?.name === 'string' && row.name.trim() &&
+    Number.isSafeInteger(row.amount) && row.amount > 0) : undefined;
 }
 
 export function cardPrice(card: Card, cost: number | undefined) {
@@ -344,8 +345,8 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     remaining.push(note);
   }
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
-  const savings = card.savings?.filter(knownAdjustment);
-  const rebates = quote !== undefined && !props.played && !props.reference ? card.rebates?.filter(knownAdjustment) : undefined;
+  const savings = knownAdjustments(card.savings);
+  const rebates = quote !== undefined && !props.played && !props.reference ? knownAdjustments(card.rebates) : undefined;
   const cue = pin ? 'Scroll for full rules' : !result ? 'Scroll for details' :
     result.kind === 'warning' ? 'Scroll for warning' : 'Scroll for result';
   const summary = (

@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
+import {AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
@@ -11,9 +11,9 @@ import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustment, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, Covered, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {Coin} from './CardFace';
-import {cardEffect, standardDescriptions} from './effects';
+import {standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
@@ -58,6 +58,7 @@ function Warnings({codes}: {codes?: string[]}) {
 function Counter({
   resource,
   method,
+  reserved = 0,
   label,
   count,
   min,
@@ -66,6 +67,7 @@ function Counter({
 }: {
   resource?: string;
   method?: ReturnType<typeof paymentFor>['methods'][number];
+  reserved?: number;
   label: string;
   count: number;
   min: number;
@@ -116,12 +118,13 @@ function Counter({
     <View onTouchStart={keepTouch} style={s.method}>
       <View style={s.methodLine}>
         <View style={s.grow} accessible accessibilityLiveRegion="polite"
-          accessibilityLabel={`${method.label}, ${remaining} of ${method.max} usable units left`}>
+          accessibilityLabel={`${method.label}, ${remaining} of ${method.max} usable units left` + (reserved ? `, ${reserved} reserved` : '')}>
           <View style={[s.row, {gap: 4}]}>
             {icon}
             <Text style={[type.head, s.grow]}>{method.label}</Text>
           </View>
           <Text style={type.small}>{remaining} of {method.max} left</Text>
+          {reserved > 0 && <Text style={type.small}>{reserved} reserved</Text>}
         </View>
         {!stacked && controls}
         <View style={s.grow} accessible accessibilityLiveRegion="polite"
@@ -281,20 +284,45 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const price = card && cardPrice(card, card.calculatedCost);
   const printed = price?.quote === cost ? price.printed : undefined;
   const reduced = printed !== undefined && printed > cost;
-  const rebates = price?.quote === cost ? card?.rebates?.filter(knownAdjustment) : undefined;
-  const effect = card && !methods.length && (Object.hasOwn(standardDescriptions, card.name)
-    ? standardDescriptions[card.name] : cardEffect(card.name));
+  const rebates = price?.quote === cost ? knownAdjustments(card?.rebates) : undefined;
+  const effect = card && !methods.length && Object.hasOwn(standardDescriptions, card.name) && standardDescriptions[card.name];
   const balance = view.thisPlayer.megacredits;
-  const reserved = (card?.reserveUnits ?? prompt.reserveUnits)?.megacredits ?? 0;
+  const reserves = card?.reserveUnits ?? prompt.reserveUnits;
+  const reserved = reserves?.megacredits ?? 0;
   const available = Math.max(0, balance - reserved);
   const openValue = short + payment.megacredits;
   const metals = methods.filter(({key, rate}) => (key === 'steel' || key === 'titanium') && Number.isInteger(rate) && rate > 0);
   const {width, fontScale} = useWindowDimensions();
   const sideBySide = width - 2 * layout.gutter >= 300 * fontScale;
+  const held = React.useRef<string>(undefined);
+  const edited = React.useRef<keyof typeof payment>(undefined);
+  const covered = React.useContext(Covered);
+
+  // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
+  React.useEffect(() => {
+    const key = edited.current;
+    if (!key) return;
+    const method = methods.find(item => item.key === key);
+    if (!method || covered || open || Platform.OS !== 'ios') {
+      edited.current = undefined;
+      return;
+    }
+    const n = payment[key];
+    const cash = payment.megacredits;
+    const message = `${n} ${method.label} worth ${credits(n * method.rate)}, ${method.max - n} usable units left. ` +
+      `Pay ${credits(cash)}, ${credits(balance - cash)} left.` +
+      (short > 0 ? ` Add ${credits(short)}.` : short < 0 ? ` Overpaying by ${credits(-short)}.` : '');
+    const timer = setTimeout(() => {
+      edited.current = undefined;
+      AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [draft.counts, view, prompt, card, covered, open]);
 
   // Block a quick confirmation without capturing the next tap on this counter.
   function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
     pressGuard.record(pressTime(event));
+    edited.current = key;
     onChange({...draft, counts: {...draft.counts, [key]: count}});
   }
   return (
@@ -332,6 +360,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
         {!!methods.length && <View>
           {methods.map(method => (
             <Counter key={method.key} resource={method.key} method={method}
+              reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
               label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
               count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
               onChange={(n, event) => edit(method.key, n, event)} />
@@ -346,7 +375,15 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
             return (
               <GlassControl key={key} accessibilityRole="button" accessibilityLabel={label}
                 accessibilityHint={short < 0 ? 'Reduce the overpayment first' : 'Sets the total number of units'}
-                surface={c.raised} style={[s.fill, sideBySide && s.grow]} disabled={disabled} onPress={event => edit(key, total, event)}>
+                surface={c.raised} style={[s.fill, sideBySide && s.grow]} disabled={disabled}
+                onPressIn={() => {held.current = label;}}
+                onPress={event => {
+                  const start = held.current;
+                  held.current = undefined;
+                  const touch = event.nativeEvent;
+                  if (start && start !== label && touch.pageX !== undefined && !('detail' in touch && touch.detail === 0)) return;
+                  edit(key, total, event);
+                }}>
                 <Text style={[s.fillLabel, disabled && {color: c.muted}]}>{label}</Text>
               </GlassControl>
             );

@@ -260,6 +260,7 @@ test('each metal uses its own cap and rate and keeps heat and reserved cash', as
     reserveUnits: {megacredits: 4, steel: 6, titanium: 1, heat: 0, plants: 0, energy: 0}}, moves));
   const panel = () => text(id('turn.actions'));
   assert.match(panel(), /2 of 2 left.*3 of 3 left.*2 M€ each.*Add 7 M€ to pay/);
+  assert.match(panel(), /6 reserved.*1 reserved/);
   for (const name of ['Heat', 'Titanium', 'Titanium']) await tap(get('[aria-label^="Increase ' + name + '"]'));
   await tap(get('[aria-label="Use 2 steel"]'));
   assert.ok(button(get('[aria-label^="Increase Steel"]')).disabled);
@@ -350,3 +351,52 @@ for (const shortcut of [false, true]) {
     assert.deepEqual(moves, [{type: 'payment', payment: {...emptyPayment(), steel: 2, megacredits: 1}}]);
   });
 }
+
+test('malformed adjustments cannot hide valid refunds or prevent inspection', async t => {
+  const card = {name: 'AI Central', calculatedCost: 18, savings: {},
+    rebates: [null, {name: 7, amount: 2}, {name: 'CrediCor', amount: 4}]};
+  const {id, text, tap} = await draw(t, play({...elevator, cards: [card]} as unknown as Prompt, []));
+  await tap('select.AI Central');
+  assert.match(text(id('payment.scroll')), /CrediCor \+4 M€ after payment/);
+  await tap('payment.details');
+  assert.equal(text(id('reader.rebates')), 'CrediCor after payment+4 M€');
+});
+
+test('a shortcut held during a stock refresh cannot spend a different total', async t => {
+  const payment = {...fee, amount: 12};
+  const {id, get, text, render} = await draw(t, play(payment, [], {...player, steel: 2}));
+  const touch = {nativeEvent: {pageX: 175, pageY: 380, timestamp: Date.now()}};
+  await act(() => Reflect.get(button(get('[aria-label="Use 2 steel"]')), 'onPressIn')?.(touch));
+  await render(play(payment, [], {...player, steel: 6}));
+  await act(() => button(get('[aria-label="Use 6 steel"]')).onPress(touch));
+  assert.match(text(id('turn.actions')), /Pay 12 M€.*12 M€ left/);
+});
+
+test('a cancelled shortcut cannot suppress the next accessibility activation', async t => {
+  const {id, get, text} = await draw(t, play({...fee, amount: 12, paymentOptions: {steel: true, titanium: true}}, []));
+  const touch = {nativeEvent: {pageX: 100, pageY: 380, timestamp: Date.now()}};
+  await act(() => Reflect.get(button(get('[aria-label="Use 6 steel"]')), 'onPressIn')(touch));
+  const click = {nativeEvent: {detail: 0, pageX: 0, timestamp: Date.now() + 500}};
+  await act(() => button(get('[aria-label="Use 4 titanium"]')).onPress(click));
+  assert.match(text(id('turn.actions')), /Pay 0 M€.*24 M€ left/);
+});
+
+test('VoiceOver hears the latest payment after a series of rapid edits', async t => {
+  const {AccessibilityInfo} = await import('react-native');
+  const announce = t.mock.fn();
+  const before = AccessibilityInfo.announceForAccessibilityWithOptions;
+  Object.assign(AccessibilityInfo, {announceForAccessibilityWithOptions: announce});
+  t.after(() => {AccessibilityInfo.announceForAccessibilityWithOptions = before;});
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {get, tap, render} = await draw(t, play(fee, []));
+  t.mock.timers.tick(500);
+  assert.equal(announce.mock.callCount(), 0);
+  await tap(get('[aria-label^="Increase Steel"]'));
+  await tap(get('[aria-label="Use 2 steel"]'));
+  await render(play(fee, []));
+  t.mock.timers.tick(500);
+  assert.equal(announce.mock.callCount(), 1);
+  const [message, options] = announce.mock.calls[0].arguments;
+  assert.match(message, /2 steel.*4 megacredits.*1 megacredit.*23 megacredits left/i);
+  assert.deepEqual(options, {queue: true});
+});
