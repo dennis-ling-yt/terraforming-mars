@@ -1448,8 +1448,9 @@ function AppContent() {
                     setPaste(false);
                     const next = await api<Home>('/home');
                     setHome(next);
-                    const joined = next.games.find(g => g.id === result.id && g.joined && !g.offline);
-                    if (joined) await open(joined, next.name);
+                    // Opening also accepts a reserved seat in a game that already started.
+                    const started = next.games.find(g => g.id === result.id && !g.offline);
+                    if (started) await open(started, next.name);
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}

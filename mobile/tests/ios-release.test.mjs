@@ -17,12 +17,17 @@ const commit = 'a'.repeat(40);
 const fingerprint = 'b'.repeat(64);
 const record = {build: '7', runtimeVersion, fingerprint, revision: 'c'.repeat(40)};
 const {privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
-const certificate = new X509Certificate(execFileSync('openssl', ['req', '-new', '-x509', '-sha256', '-key', '/dev/stdin',
-  '-subj', '/CN=OTA-Test', '-days', '3', '-addext', 'keyUsage=digitalSignature', '-addext', 'extendedKeyUsage=codeSigning'], {input: privateKey.export({type: 'pkcs8', format: 'pem'})}));
+const certificate = selfSigned('-subj', '/CN=OTA-Test', '-days', '3', '-addext', 'keyUsage=digitalSignature', '-addext', 'extendedKeyUsage=codeSigning');
 const bundle = '_expo/static/js/ios/index-' + 'a'.repeat(32) + '.hbc';
 const header = Buffer.from('c61fbc03c103191f63000000', 'hex');
 const image = 'assets/' + createHash('md5').update('image').digest('hex');
 const digest = bytes => createHash('sha256').update(bytes).digest('base64url');
+
+// Creates a certificate for `privateKey`, piped through `cat` because Linux cannot reopen Node's stdin socket as /dev/stdin.
+function selfSigned(...args) {
+  return new X509Certificate(execFileSync('sh', ['-c', 'cat | openssl req -new -x509 -sha256 -key /dev/stdin "$@"', 'sh', ...args],
+    {input: privateKey.export({type: 'pkcs8', format: 'pem'})}));
+}
 
 function fixture(t, ext = 'png') {
   const dir = mkdtempSync(join(tmpdir(), 'ios-release-'));
@@ -283,9 +288,7 @@ test('normal release reserves enough to restore the larger native export, then r
 
 test('a code signing certificate missing digital signature usage fails before publication', async t => {
   const {release, writes} = setup(t);
-  const invalid = new X509Certificate(execFileSync('openssl', ['req', '-new', '-x509', '-sha256', '-key', '/dev/stdin',
-    '-subj', '/CN=Test', '-days', '1', '-addext', 'extendedKeyUsage=codeSigning'],
-  {input: privateKey.export({type: 'pkcs8', format: 'pem'})}));
+  const invalid = selfSigned('-subj', '/CN=Test', '-days', '1', '-addext', 'extendedKeyUsage=codeSigning');
   await assert.rejects(publish({...release, certificate: invalid}));
   assert.equal(writes.length, 0);
 });

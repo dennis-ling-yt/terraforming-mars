@@ -226,4 +226,28 @@ describe('ServerModel', () => {
       expect(Server.getSpectatorModel(game).game.globalTracks).deep.eq(tracks);
     });
   }
+
+  it('needsToResearch only includes players still choosing their opening cards', () => {
+    const [game, player, player2, player3] = testGame(3, {skipInitialCardSelection: false});
+    const needsToResearch = () => Server.getPlayerModel(player).players
+      .filter((p) => p.needsToResearch)
+      .map((p) => p.color);
+    const pick = (p: TestPlayer) => p.process({
+      type: 'initialCards',
+      responses: [
+        {type: 'card', cards: [p.dealtCorporationCards[0].name]},
+        {type: 'card', cards: []},
+      ],
+    });
+
+    expect(needsToResearch()).to.have.members([player.color, player2.color, player3.color]);
+    pick(player);
+    expect(needsToResearch()).to.have.members([player2.color, player3.color]);
+    pick(player2);
+    expect(needsToResearch()).deep.eq([player3.color]);
+
+    pick(player3);
+    game.gotoResearchPhase();
+    expect(needsToResearch()).to.have.members([player.color, player2.color, player3.color]);
+  });
 });
