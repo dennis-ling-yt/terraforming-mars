@@ -117,18 +117,21 @@ export function Seats({view, player, select, crowded}: {
 
 export function useRowFocus(viewport: number, paged = false, onReveal?: (x: number) => void) {
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
+  function reveal(target: React.ComponentRef<typeof View>) {
     const node = row.current;
     const inner = node?.getInnerViewRef?.();
-    if (!node || !inner || typeof event.currentTarget === 'number') return;
-    event.currentTarget.measureLayout(inner, (x, _, w) => {
+    if (!node || !inner) return;
+    target.measureLayout(inner, (x, _, w) => {
       const left = paged ? Math.floor((x + w / 2) / viewport) * viewport : x - Math.max(0, (viewport - w) / 2);
       const offset = Math.max(0, left);
       onReveal?.(offset);
       node.scrollTo({x: offset, animated: false});
     });
+  }
+  const focus: React.ComponentProps<typeof View>['onFocus'] = event => {
+    if (typeof event.currentTarget !== 'number') reveal(event.currentTarget);
   };
-  return {row, focus};
+  return {row, focus, reveal};
 }
 
 function balanceMargins(widths: number[], viewport: number, gap: number) {

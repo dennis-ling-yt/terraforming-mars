@@ -444,28 +444,97 @@ test('wide stats keep their units, score separation and checks for each target i
   for (const width of [375, 440]) {
     screen.width = width;
     await render(play(view));
-    assert.match(text(id('game.stats')), /12.*You128 VP.*-30°14%9\/9/);
+    assert.match(text(id('game.stats')), /12.*You128 VP.*-30°\/8°14%\/14%9\/9/);
     assert.equal(text(id('seat.blue')), 'You105 TR');
     assert.match(label(id('game.phase')), /Test game, Generation 12/);
-    assert.match(label(id('game.temperature')), /-30 degrees Celsius/);
+    assert.match(label(id('game.temperature')), /-30 degrees Celsius, target 8 degrees Celsius/);
     assert.doesNotMatch(label(id('game.temperature')), /complete/i);
-    assert.match(label(id('game.oxygen')), /14 percent oxygen.*complete/i);
+    assert.match(label(id('game.oxygen')), /14 percent oxygen, target 14 percent.*complete/i);
     assert.match(label(id('game.oceans')), /9 of 9 oceans.*complete/i);
     assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 2);
-    const widths = width === 375 ? [19, 49, 40, 50, 49] : [37, 49, 43, 55, 54];
+    const widths = width === 375 ? [19, 49, 60, 70, 49] : [21, 49, 68, 78, 54];
     await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
       measure(id('game.' + key), widths[i], 20)));
     const right = native(id('game.globals')).style;
     assert.ok(right.gap > native(id('game.oxygen')).style.gap);
-    const used = widths.reduce((sum, value) => sum + value, 0) + 2 * right.paddingHorizontal + 4 * right.gap;
-    assert.ok(used <= width - 84 && right.gap === Math.min(16, Math.floor((width - 84 - 2 * right.paddingHorizontal -
-      widths.reduce((sum, value) => sum + value, 0)) / 4)));
+    assert.equal(right.backgroundColor, undefined);
+    const used = widths.reduce((sum, value) => sum + value, 0);
+    assert.equal(right.gap, Math.min(16, Math.floor((width - 84 - used) / 4)));
+    assert.ok(used + 4 * right.gap <= width - 84 && !id('game.overflow'));
     assert.ok(!get('[aria-label="Game activity"]'));
   }
   view.game.gameOptions.showVP = 'none';
   await render(play(view));
   assert.ok(!id('game.ownScore'));
   assert.doesNotMatch(text(), /128 VP/);
+});
+
+test('each global keeps its target through zero, completion and unavailable readings', async t => {
+  const view = game();
+  Object.assign(view.game, {temperature: 0, oxygenLevel: 0, oceans: 0});
+  const {id, text, render} = await draw(t, play(view));
+  for (const [key, target] of [['temperature', '/8°'], ['oxygen', '/14%'], ['oceans', '/9']]) {
+    const stat = id('game.' + key);
+    assert.equal(text(stat), '0' + (key === 'temperature' ? '°' : key === 'oxygen' ? '%' : '') + target);
+    assert.ok(stat.querySelector('[data-art="' + key + '"]'));
+    const goal = Array.from(stat.querySelectorAll('span')).find(node => node.textContent === target)!;
+    assert.equal(native(goal).style.color, c.muted);
+    assert.doesNotMatch(label(stat), /complete|unavailable/);
+  }
+  Object.assign(view.game, {temperature: 8, oxygenLevel: 13, oceans: 8});
+  await render(play(view));
+  assert.equal(text(id('game.globals')), '8°/8°13%/14%8/9');
+  assert.match(label(id('game.temperature')), /8 degrees Celsius, target 8 degrees Celsius, complete$/);
+  assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 1);
+  Object.assign(view.game, {temperature: undefined, oxygenLevel: NaN, oceans: Infinity});
+  await render(play(view));
+  assert.equal(text(id('game.globals')), '?/8°?/14%?/9');
+  assert.match(label(id('game.temperature')), /temperature unavailable, target 8 degrees Celsius/i);
+  assert.match(label(id('game.oxygen')), /oxygen unavailable, target 14 percent/i);
+  assert.match(label(id('game.oceans')), /oceans unavailable, target 9/i);
+  assert.ok(!id('game.globals').querySelector('[data-icon="checkmark-circle"]'));
+});
+
+test('the measured space between navigation controls determines spacing and overflow at both widths', async t => {
+  const view = game();
+  view.game.gameOptions.showVP = 'none';
+  const {id, render, text} = await draw(t, play(view));
+  const row = id('game.stats');
+  const available = row.parentElement!;
+  const stats = ['phase', 'temperature', 'oxygen', 'oceans'];
+  for (const width of [375, 440]) {
+    Object.assign(screen, {width, fontScale: 1});
+    await render(play(view));
+    const nested = width - 32 - 44 - 58 - 16;
+    await act(() => {
+      measure(available, nested, 44);
+      stats.forEach((key, i) => measure(id('game.' + key), [21, 65, 74, 43][i], 20));
+    });
+    assert.equal(text(id('game.phase')), width === 375 ? 'G3' : 'Gen 3');
+    assert.equal(native(id('game.globals')).style.gap, Math.min(16, Math.floor((nested - 203) / 3)));
+    assert.ok(!id('game.overflow'));
+    screen.fontScale = 2;
+    await render(play(view));
+    await act(() => {
+      stats.forEach((key, i) => measure(id('game.' + key), [42, 116, 138, 80][i], 40));
+      props(row).onContentSizeChange(388, 44);
+    });
+    assert.ok(id('game.overflow'));
+    assert.equal(text(id('game.globals')), '6°/8°13%/14%8/9');
+    const positions: number[] = [];
+    Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
+    const ocean = id('game.oceans');
+    Object.assign(ocean, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(308, 0, 80)});
+    props(ocean).onFocus({currentTarget: ocean});
+    assert.equal(positions.at(-1), 308 - (nested - 22 - 80) / 2);
+    await act(() => measure(available, nested - 40, 44));
+    assert.equal(positions.at(-1), 308 - (nested - 40 - 22 - 80) / 2);
+    Reflect.get(native(ocean), 'onBlur')();
+    const count = positions.length;
+    await act(() => measure(available, 400, 44));
+    assert.equal(positions.length, count);
+    assert.ok(!id('game.overflow'));
+  }
 });
 
 test('Back stays fixed during overflow, focused stats scroll into view and delayed retry stays separate', async t => {
