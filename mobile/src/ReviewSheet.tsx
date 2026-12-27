@@ -81,14 +81,17 @@ function Scores({data}: {data: Review}) {
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>
       <View testID="review.labels" style={{width: labelWidth}}>
-        <View style={[s.person, {flexDirection: 'row'}]}>
+        <View style={s.person}>
           <Text style={type.strong}>Final VP</Text>
-          {overflow && <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={18} />}
+          {overflow && <View style={s.row}>
+            <Text style={type.small}>{rows.length} players</Text>
+            <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={18} />
+          </View>}
         </View>
         {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
       </View>
       <ScrollView horizontal ref={row} testID="review.columns" scrollsToTop={false} scrollEnabled={overflow}
-        showsHorizontalScrollIndicator={false} onTouchStart={event => event.stopPropagation()}>
+        showsHorizontalScrollIndicator={overflow} indicatorStyle="white" onTouchStart={event => event.stopPropagation()}>
         {columns}
       </ScrollView>
     </View>}

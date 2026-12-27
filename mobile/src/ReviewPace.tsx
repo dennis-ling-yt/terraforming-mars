@@ -5,6 +5,7 @@ import {c, layout, playerColors, size, type} from './design';
 import {Tool} from './UI';
 import {BoardIcon} from './GameIcon';
 import {GlassControl} from './Glass';
+import {focusOn} from './FilterSheet';
 import type {Review, Series} from './gameReview';
 
 type Line = Series & {key: string; color: string; shape: number};
@@ -70,6 +71,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
 
 export function Pace({data, current, jump}: {data: Review; current: number; jump: (value: number) => void}) {
   const [picking, toggle] = useState(false);
+  const trigger = React.useRef<React.ComponentRef<typeof View>>(null);
   const {n, globals, rows, hasHistory} = data;
   if (!hasHistory) return <Text testID="review.pace" style={type.body}>Generation history is unavailable for this game.</Text>;
   const lines = rows.map((row, shape) => ({...row, shape, key: row.color,
@@ -84,15 +86,16 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
     if (sample !== undefined) return sample + unit;
     return final && Number.isSafeInteger(series.total) ? 'Final ' + series.total + unit : 'Unavailable';
   }
-  function pick(value: number) {
+  function pick(value: number, fromMenu = false) {
     toggle(false);
     jump(value);
+    if (fromMenu) requestAnimationFrame(() => focusOn(trigger.current));
   }
   return <View style={{gap: 12}} testID="review.pace">
     <View style={s.row}>
       <Tool testID="review.previous" label="Previous generation" icon="chevron-back" disabled={current <= 1}
         onPress={() => pick(current - 1)} />
-      <GlassControl testID="review.generation" accessibilityLabel={'Generation ' + current} accessibilityRole="button"
+      <GlassControl ref={trigger} testID="review.generation" accessibilityLabel={'Generation ' + current} accessibilityRole="button"
         accessibilityState={{expanded: picking}} onPress={() => toggle(!picking)} style={[s.row, {flexShrink: 1, paddingHorizontal: 10}]}>
         <Text style={[type.heading, {flexShrink: 1}]}>Generation {current}</Text>
         <Ionicons name={picking ? 'chevron-up' : 'chevron-down'} color={c.mint} size={16} />
@@ -103,7 +106,7 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
     {picking && <View style={[s.row, {flexWrap: 'wrap', justifyContent: 'flex-start'}]}>
       {Array.from({length: n}, (_, i) => <GlassControl key={i} accessibilityRole="button"
         accessibilityLabel={'Go to generation ' + (i + 1)} accessibilityState={{selected: i + 1 === current}}
-        style={{minWidth: layout.tap, alignItems: 'center', justifyContent: 'center'}} onPress={() => pick(i + 1)}>
+        style={{minWidth: layout.tap, alignItems: 'center', justifyContent: 'center'}} onPress={() => pick(i + 1, true)}>
         <Text style={[type.head, i + 1 === current && {color: c.mint}]}>{i + 1}</Text>
       </GlassControl>)}
     </View>}

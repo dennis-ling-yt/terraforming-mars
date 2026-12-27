@@ -64,6 +64,8 @@ test('finished and reopened games offer the review, preserving Rematch and the o
 });
 
 test('generation selection sets all four readings together and persists across tabs and a same-seat refresh', async t => {
+  const focused: Element[] = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
   const view = game();
   const {tap, text, id, render, get} = await draw(t, play(view));
   await tap('review.open');
@@ -82,6 +84,8 @@ test('generation selection sets all four readings together and persists across t
   assert.match(pace(), /Generation 2.*Sol.*31/);
   await tap('review.generation');
   await tap(get('[aria-label="Go to generation 1"]'));
+  await act(() => new Promise(resolve => setImmediate(resolve)));
+  assert.equal(focused.at(-1) === id('review.generation'), true);
   assert.match(pace(), /Generation 1.*Fern.*22.*Nova.*22.*Sol.*22.*-12°C.*8%.*2 \/ 9/);
   assert.ok(Reflect.get(native(id('review.previous')), 'disabled'));
   await tap('review.next');
@@ -135,6 +139,8 @@ for (const width of [375, 440]) {
     assert.ok(!id('review.columns').contains(id('review.labels')));
     assert.match(text(id('review.green')), /Lunar Expedition/);
     const scroller = id('review.columns');
+    assert.equal(Reflect.get(native(scroller), 'showsHorizontalScrollIndicator'), true);
+    assert.match(text(id('review.labels')), /5 players/);
     const last = id('review.blue').lastElementChild!;
     const column = native(id('review.blue')).style.width;
     const offsets: number[] = [];
