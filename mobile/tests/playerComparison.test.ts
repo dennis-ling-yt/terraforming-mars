@@ -95,13 +95,13 @@ test('private scores are absent from headers, player labels, and sort order afte
 });
 
 test('the pinned player bar opens short names directly and distinguishes long names in a sheet', async t => {
-  screen.width = 320;
+  screen.width = 375;
   const view = game();
   const visits: Array<string | undefined> = [];
   const select = (p?: PublicPlayer) => visits.push(p?.color);
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select});
   const {id, tap, render, text, get} = await draw(t, bar());
-  assert.equal(text(), 'AllLunaSolNovaKai');
+  assert.equal(text(), 'AllYouLunaSolNovaKai');
   await tap('players.switch.yellow');
   await tap('players.all');
   assert.deepEqual(visits, ['yellow', undefined]);
@@ -218,6 +218,25 @@ test('finished game routes View players to All and opens a score breakdown direc
   await tap('player.green');
   assert.match(text(), /Sol.*Score breakdown/);
 });
+
+for (const phase of ['action', 'end'] as const) {
+  test('You stays in the player bar after visiting a rival, phase ' + phase, async t => {
+    screen.width = 393;
+    const view = table();
+    view.game.phase = phase;
+    view.players = view.players.slice(0, 3);
+    const {id, tap, text} = await draw(t, session(view));
+    await tap('tab.4');
+    await tap('players.all');
+    await tap('comparison.row.red');
+    assert.match(text(id('board.red')), /32 TR/);
+    for (const seat of ['blue', 'red', 'green', 'red']) {
+      assert.equal(text(id('players.switcher')), 'AllYouLunaSol');
+      await tap('players.switch.' + seat);
+      assert.match(text(id('board.' + seat)), /TR/);
+    }
+  });
+}
 
 test('opening cards start expanded, stay separate when sorted and collapse per player', async t => {
   const view = table();
