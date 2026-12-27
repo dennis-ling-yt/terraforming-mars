@@ -81,11 +81,11 @@ test('long links in Recap keep their inset, reader dismissal and pending project
   assert.ok(project);
   for (const name of ['Helion', 'Supply Drop', card]) {
     const link = get('[aria-label="' + name + '"]');
-    assert.ok(native(link).style.paddingVertical >= 6);
-    assert.ok(native(link).style.paddingHorizontal >= 12);
-    if (name !== card) {
-      assert.ok(native(link.children[link.children.length - 2]).style.marginTop >= 4);
-      assert.ok(native(link.lastElementChild!).style.marginBottom >= 4);
+    if (name === card) {
+      assert.ok(native(link).style.paddingVertical >= 6);
+      assert.ok(native(link).style.paddingHorizontal >= 12);
+    } else {
+      assert.ok(native(link).style.minHeight >= 44);
     }
     await tap(link);
     assert.ok(id('reader.face'));
@@ -138,6 +138,7 @@ test('waiting refreshes, then a new prompt retains disclosure and freezes its sn
   const lines = () => Array.from(id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]'), node => text(node));
   const expected = many.map(entry => (entry.private ? 'Only you' : '') + entry.text);
   expected[0] += ' (1 )';
+  expected[1] = 'Luna stole 2 steel from you';
   assert.deepEqual(lines().map(line => line.replaceAll(' ', ' ')), expected);
   const firstLine = native(id('recap.entry'));
   await render(play(structuredClone(view)));
@@ -300,4 +301,23 @@ test('summary links require matching visible parts and never infer an actor from
   await tap('recap.expand');
   assert.match(text(), /Sol gained 2 steel.*Luna played Research.*Only youHidden.*Luna passed.*New choice/);
   assert.ok(!get('[aria-label="Birds"]'));
+});
+
+test('Recap reads the actor count, addresses the viewer and folds to the opening names', async t => {
+  const {id, text, tap} = await draw(t, play(game(plays)));
+  const toggle = id('recap.toggle');
+  assert.equal(toggle.getAttribute('aria-label'), 'Recap, Luna · 2 actions');
+  assert.match(text(id('recap.panel')), /stole 2 steel from you/);
+  assert.doesNotMatch(text(id('recap.panel')), /Played Hired Raiders/);
+  await tap(toggle);
+  assert.match(text(id('recap.panel')), /Helion · Supply Drop · Mohole · Great Aquifer/);
+  await tap(toggle);
+  assert.match(text(id('recap.panel')), /Your corporationHelion/);
+});
+
+test('a short linked gain keeps its visible amount, sign and source together', async t => {
+  const gain = {...plays[3], parts: [{text: 'Luna gained 4 '}, {text: 'M€', icon: 'megacredits'},
+    {text: ' because of '}, {text: 'Terraforming Deal', card: 'Terraforming Deal'}]};
+  const {id, text} = await draw(t, play(game([plays[0], gain])));
+  assert.match(text(id('recap.panel')).replace(/\s+/g, ' '), /\+4 M€ from Terraforming Deal/);
 });

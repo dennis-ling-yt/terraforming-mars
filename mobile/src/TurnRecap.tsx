@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
@@ -20,11 +20,11 @@ function PlayedCard({card}: {card: Card}) {
   const [open, show] = useSheet(card.name);
   const trigger = useDetailFocus(open);
   return <>
-    <GlassControl glassInset={6} ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={guardNextPress(() => show(true))}
-      style={{justifyContent: 'center', flexShrink: 1, maxWidth: '100%', paddingHorizontal: layout.small * 2}}>
-      <Text style={[type.small, {marginTop: 5}]}>{label}</Text>
-      <Text style={[type.strong, {marginBottom: 5, color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
-    </GlassControl>
+    <Pressable ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={guardNextPress(() => show(true))}
+      style={{justifyContent: 'center', minHeight: layout.tap, minWidth: layout.tap, maxWidth: '100%'}}>
+      <Text style={type.small}>{label}</Text>
+      <Text style={[type.strong, {color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
+    </Pressable>
     {open && <CardDetails played card={card} onClose={() => show(false)} />}
   </>;
 }
@@ -75,11 +75,33 @@ const Summary = React.memo(function Summary({entries, names, color}: {entries: T
   </>;
 });
 
+function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string | undefined) {
+  if (entry.private) return entry;
+  const line = actor ? shortLine(entry, actor) : entry;
+  const source = viewer && ' from ' + viewer;
+  const address = (text: string) => source && text.endsWith(source) ? text.slice(0, -source.length) + ' from you' : text;
+  if (!line.parts || line.parts.map(p => p.text).join('') !== line.text) {
+    return source ? {...line, text: address(line.text)} : line;
+  }
+  const parts = line.parts.map((part, i, all) => {
+    if (part.card || part.icon) return part;
+    if (source && i === all.length - 1) return {...part, text: address(part.text)};
+    if (actor && entry.kind === 'card' && i === 0 && part.text === 'Played ' && all[1]?.card) return {...part, text: ''};
+    if (actor && entry.change && i === 0 && all[1]?.icon && part.text === 'Gained ' + entry.change.amount + ' ') {
+      return {...part, text: '+' + entry.change.amount + ' '};
+    }
+    if (entry.change && part.text === ' because of ' && all[i + 1]?.card) return {...part, text: ' from '};
+    if (entry.kind === 'standard' && part.text === ' standard project' && all[i - 1]?.card?.endsWith(':SP')) return {...part, text: ''};
+    return part;
+  }).filter(p => p.text);
+  return {...line, parts, text: parts.map(p => p.text).join('')};
+}
+
 type LineProps = {
-  entry: TurnEntry; actor?: string; compact: boolean; tile?: number; locate: (target: PlacementLink) => void;
+  entry: TurnEntry; actor?: string; viewer?: string; compact: boolean; tile?: number; locate: (target: PlacementLink) => void;
 };
 
-const Line = React.memo(function Line({entry, actor, compact, tile, locate}: LineProps) {
+const Line = React.memo(function Line({entry, actor, viewer, compact, tile, locate}: LineProps) {
   const covered = React.useContext(Covered);
   const target = entry.history?.tile;
   const placement = target && tile !== undefined ? {
@@ -88,9 +110,9 @@ const Line = React.memo(function Line({entry, actor, compact, tile, locate}: Lin
   } : undefined;
   return <View testID="recap.entry">
     {entry.private && <Text style={[type.small, {color: c.mint}]}>Only you</Text>}
-    <ActivityLine entry={compact ? shortLine(entry, actor) : entry} visible={!covered} placement={placement} />
+    <ActivityLine entry={visibleLine(entry, compact ? actor : undefined, viewer)} visible={!covered} placement={placement} />
   </View>;
-}, (a, b) => a.compact === b.compact && a.tile === b.tile && a.actor === b.actor && a.locate === b.locate &&
+}, (a, b) => a.viewer === b.viewer && a.compact === b.compact && a.tile === b.tile && a.actor === b.actor && a.locate === b.locate &&
   (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)));
 
 type Props = RecapState & {
@@ -117,19 +139,26 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const all = mode === 'all';
   const toggle = all ? 'Show summary' : 'Show all ' + total;
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex',
-    backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: 10}}>
-    <GlassControl testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
-      onPress={guardNextPress(() => setMode(open ? 'closed' : 'summary'))}
-      style={[styles.controlRow, {paddingHorizontal: 0, borderWidth: 0}]}>
-      <Text style={type.heading}>Recap</Text>
-      <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
-      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-    </GlassControl>
-    <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
-      {played.map(card => <PlayedCard key={card.name} card={card} />)}
+    backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: 6}}>
+    <View style={styles.row}>
+      <Pressable testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
+        accessibilityLabel={['Recap', label, title].filter(Boolean).join(', ')}
+        onPress={guardNextPress(() => setMode(open ? 'closed' : 'summary'))}
+        style={[styles.row, {flex: 1, minHeight: layout.tap}]}>
+        <Text style={type.heading}>Recap</Text>
+        <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
+      </Pressable>
+      {onActivity && <Pressable testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+        onPress={guardNextPress(onActivity)} style={{width: layout.tap, height: layout.tap, alignItems: 'center', justifyContent: 'center'}}>
+        <Ionicons name="time-outline" color={c.mint} size={22} />
+      </Pressable>}
     </View>
+    {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
+      {played.map(card => <PlayedCard key={card.name} card={card} />)}
+    </View> : <Text style={type.strong}>{played.map(card => card.name).join(' · ')}</Text>}
     <Text style={[type.small, {marginTop: 4}]}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board · {count(tiles, 'tile')}</Text>
-    {open && <View style={{marginTop: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 6, gap: 6}}>
+    {open && <View style={{marginTop: 4, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 2, gap: long ? 6 : 0}}>
       {incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}
       {!entries.length && !incomplete && <Text style={type.body}>No changes</Text>}
       {long && !all ? <Summary entries={entries} names={names} color={color} /> : entries.map(entry => {
@@ -138,17 +167,12 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         const tile = id ? view.game.spaces.find(space => space.id === id)?.tileType : undefined;
         const actor = entry.actor && entry.history?.actor === entry.actor ? players.find(p => p.color === entry.actor)?.name : undefined;
         const compact = !long && actors.length === 1 && actors[0] === entry.actor && !!entry.kind && !!entry.history?.turn;
-        return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact} tile={tile} locate={locate} />;
+        return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} viewer={entry.change?.from === color ? thisPlayer.name : undefined} compact={compact} tile={tile} locate={locate} />;
       })}
       {long && <GlassControl testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
         accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>{toggle}</Text>
         <Ionicons name={all ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </GlassControl>}
-      {onActivity && <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
-        onPress={guardNextPress(onActivity)} style={styles.controlRow}>
-        <Text style={[type.strong, {color: c.mint, flex: 1}]}>View all activity</Text>
-        <Ionicons name="arrow-forward" color={c.mint} size={18} />
       </GlassControl>}
     </View>}
   </View>;
