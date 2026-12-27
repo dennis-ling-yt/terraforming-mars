@@ -1,3 +1,4 @@
+import cards from '../src/card-data.json' with {type: 'json'};
 import {messageText} from '../src/game.ts';
 import {ALL_RESOURCES} from '../../src/common/Resource.ts';
 
@@ -113,9 +114,12 @@ export function turnWindow(players, rows, scope, cut) {
     describe(row, entry, players);
     const {actor, action} = entry.history ?? {};
     const key = actor + ':' + action;
-    if (actor && action && actor === entry.actor && !seen.has(key)) {
+    if (scope !== 'history' && actor && action && actor === entry.actor && !seen.has(key)) {
       seen.add(key);
-      actions[actor] = (actions[actor] ?? 0) + 1;
+
+      // History also groups opening Preludes and their effects under a single action ID.
+      const opening = entry.kind === 'card' && cards[row.data[1].value]?.type === 'prelude';
+      if (!opening) actions[actor] = (actions[actor] ?? 0) + 1;
     }
     return entry;
   });

@@ -103,6 +103,17 @@ test('a lost reply, a pending target and a staged response keep the complete pub
   assert.doesNotMatch(JSON.stringify(sol.turnWindow), /playerId|logLength|turnCuts|offset|requestId/);
 });
 
+test('opening Preludes keep their links and history groups without counting as actions', () => {
+  const g = game();
+  const opening = g.window(1);
+  assert.deepEqual(opening.actions, {});
+  assert.ok(opening.entries.some(e => e.history?.action && e.parts?.some(p => p.card === 'Supply Drop')));
+  g.play(0, g.project(0, 'Mine', 4));
+  assert.deepEqual(g.window(1).actions, {red: 1});
+  delete g.state.turnCuts;
+  assert.deepEqual(g.window(1).actions, {});
+});
+
 test('private draws and pending placement survive replay until the second action hands off', () => {
   const g = game();
   g.play(0, g.project(0, 'Research', 11));
