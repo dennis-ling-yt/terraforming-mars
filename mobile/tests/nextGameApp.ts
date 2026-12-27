@@ -80,11 +80,14 @@ export async function app(t: TestContext, lobby: object = home) {
   }
   const reply = (path: string, value: unknown, status = 200) => run(() => take(path).reply(value, status));
   const button = (name: string) => ui.get('[aria-label="' + name + '"]');
+  function advanceInput(ms: number) {
+    time = Math.max(time, Date.now()) + ms;
+    return time;
+  }
   const press = (target: HTMLElement) => run(() => {
     assert.ok(target);
     assert.ok(!Reflect.get(native(target), 'disabled'));
-    time = Math.max(time, Date.now()) + 500;
-    Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: time, pageX: 310, pageY: 535}});
+    Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: advanceInput(500), pageX: 310, pageY: 535}});
   });
   async function open(view: object = before, title = 'First') {
     const watch = take('/changes');
@@ -99,5 +102,5 @@ export async function app(t: TestContext, lobby: object = home) {
     return take('/move');
   }
   await reply('/home', lobby);
-  return {...ui, calls, run, take, reply, button, press, open, submit};
+  return {...ui, calls, run, take, reply, button, press, open, submit, advanceInput};
 }

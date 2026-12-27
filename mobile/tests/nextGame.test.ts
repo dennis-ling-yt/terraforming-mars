@@ -9,16 +9,16 @@ import {confirmedWait, nextGames, readyDestination, stillWaiting} from '../src/n
 const account = 'sol';
 const action = {type: 'option', title: 'Pass', buttonLabel: 'Confirm'};
 const research = {type: 'card', title: 'Buy cards', buttonLabel: 'Buy', min: 0, max: 1, cards: [{name: 'Mine'}]};
-const sol = {name: account, color: 'red', isActive: true};
-const luna = {name: 'luna', color: 'green', isActive: false};
-const cpu = {name: 'Atlas · Easy CPU', color: 'red', isActive: true, computer: 'easy' as const};
+const sol = {name: account, color: 'red', isActive: true, tableau: []};
+const luna = {name: 'luna', color: 'green', isActive: false, tableau: []};
+const cpu = {name: 'Atlas · Easy CPU', color: 'red', isActive: true, tableau: [], computer: 'easy' as const};
 const visitor = {...sol, color: 'green', isActive: false, needsToResearch: true};
 
 type Player = Pick<PublicPlayer, 'name' | 'color' | 'isActive' | 'needsToResearch'>;
 function view(players: Player[], phase: string, waitingFor?: Prompt): PlayerView {
   const self = players.find(p => p.name === account)!;
   return {
-    color: self.color, players, thisPlayer: {...self}, game: {phase, generation: 2, spaces: [], passedPlayers: []},
+    color: self.color, players, thisPlayer: {...self}, game: {phase, generation: 2, spaces: [], passedPlayers: [], gameOptions: {}},
     cardsInHand: [], preludeCardsInHand: [], dealtProjectCards: [], dealtCorporationCards: [], dealtPreludeCards: [],
     draftedCards: [], pickedCorporationCard: [], waitingFor, requestId: waitingFor && phase + '-choice',
   } as unknown as PlayerView;
@@ -122,6 +122,33 @@ test('malformed, optional and terminal decisions cannot establish or receive a s
     assert.equal(confirmedWait(before, {...waiting, game: {...waiting.game, phase}}, account, before.requestId), false);
     assert.equal(confirmedWait({...before, game: {...before.game, phase}}, waiting, account, before.requestId), false);
   }
+});
+
+test('a mandatory choice must have enough legal cards or a valid amount range', () => {
+  assert.ok(readyDestination(solo, {...other, waitingFor: {...research, cards: []}}, account));
+  for (const waitingFor of [
+    {...research, cards: [], min: 1}, {...research, min: 1, cards: [{name: 'Mine', isDisabled: true}]},
+    {...research, min: -1}, {...research, min: 1, max: 0}, {...research, type: 'amount', min: 5, max: 2},
+  ]) assert.equal(readyDestination(solo, {...other, waitingFor}, account), false);
+});
+
+test('a disabled Standard projects branch still allows Pass', () => {
+  const disabled = {...research, type: 'projectCard', min: 1, cards: [{name: 'City', isDisabled: true}]};
+  const waitingFor = {...action, type: 'or', options: [disabled, action]};
+  const row = {...current, turn: true};
+  assert.ok(confirmedWait({...before, waitingFor}, waiting, account, before.requestId));
+  assert.ok(readyDestination(row, {...before, waitingFor}, account));
+  assert.equal(readyDestination(row, {...before, waitingFor: {...waitingFor, options: [disabled]}}, account), false);
+  assert.equal(readyDestination(row, {...before, waitingFor: {...waitingFor, type: 'and'}}, account), false);
+});
+
+test('the source lobby names the active player only after everyone has joined', () => {
+  const names = [...current.names, {name: 'mars', joined: 1}];
+  const source = {...waiting, players: [...waiting.players, {...waiting.players[0], isActive: false, name: 'mars', color: 'blue'}]};
+  const row = {...current, names, waiting: 'luna'};
+  assert.ok(nextGames(home(row, solo), account, current.id, source));
+  assert.equal(nextGames(home({...row, waiting: 'mars'}, solo), account, current.id, source), undefined);
+  assert.equal(nextGames(home({...row, names: [...current.names, {name: 'mars', joined: 0}]}, solo), account, current.id, source), undefined);
 });
 
 test('the seat, its public copy and the other players must agree across the move', () => {

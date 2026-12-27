@@ -207,6 +207,37 @@ test('an alert queued during a move cancels the normal post-move watch without c
   assert.equal(calls.length, 0);
 });
 
+test('a failed alert arriving during a submission cannot revive the accepted wait', async t => {
+  const {open, submit, run, calls, take, reply, id, text} = await app(t);
+  await open();
+  const move = await submit();
+  await run(() => alerts.open(next.id));
+  await run(() => move.reply(waiting));
+  assert.ok(take('/changes').signal.aborted);
+  await reply('/home', {}, 503);
+  assert.ok(!take('/changes').signal.aborted);
+  assert.match(text(), /luna’s turn/);
+  assert.ok(!id('next.row'));
+  assert.equal(calls.length, 0);
+});
+
+test('a delayed Retry from the previous visit cannot run after repeated read failures', async t => {
+  const {open, press, button, run, calls, reply, take} = await app(t);
+  await open(waiting);
+  await reply('/changes', {}, 503);
+  const retained = capturePress(button('Updates delayed. Retry'));
+  await press(button('Back to games'));
+  await reply('/home', home);
+  await open(destination, next.title);
+  await reply('/changes', {}, 503);
+  await run(() => t.mock.timers.tick(1000));
+  await reply('/view', {}, 503);
+  await run(retained);
+  assert.equal(calls.length, 0);
+  await press(button('Updates delayed. Retry'));
+  assert.deepEqual(take('/view').body, {id: next.id});
+});
+
 test('overlapping alerts supersede a tap and open only the latest requested table', async t => {
   const {pending, run, take, watch, usable, id} = await checking(t, 3);
   await run(() => {
@@ -368,6 +399,75 @@ for (const [index, lobby, games, count] of [
     await reply('/home', replacement);
     assert.deepEqual(take('/changes').body, {id: third.id, marker: destination.marker});
     assert.equal(calls.length, 0);
+  });
+}
+
+for (const retry of [false, true]) {
+  test((retry ? 'Retry' : 'a passive count') + ' refreshes a newly owed source while the watch is pending', async t => {
+    const {reply, initial, watch, take, button, press, run, id, usable} = await confirmed(t);
+    let check = initial;
+    if (retry) {
+      await reply('/home', home);
+      await press(button('Next game'));
+      await reply('/home', {}, 503);
+      check = watch();
+      await press(button('Retry'));
+    }
+    await reply('/home', {...home, games: [{...here, turn: true}, next]});
+    assert.ok(check.signal.aborted);
+    const update = take('/view');
+    assert.deepEqual(update.body, {id: here.id});
+    await run(() => update.reply(before));
+    watch(before.marker);
+    assert.ok(id('turn.submit') && !id('next.row'));
+    usable();
+  });
+}
+
+test('an alert can replace a pending source catch-up without rechecking the wrong seat', async t => {
+  const {reply, run, take, calls, id} = await confirmed(t);
+  await reply('/home', {...home, games: [{...here, turn: true}, next]});
+  const read = take('/view');
+  await run(() => alerts.open(next.id));
+  assert.ok(read.signal.aborted);
+  await reply('/home', home);
+  await reply('/view', destination);
+  assert.deepEqual(take('/changes').body, {id: next.id, marker: destination.marker});
+  await run(() => read.reply({}, 401));
+  assert.ok(id('seat.green'));
+  assert.equal(calls.length, 0);
+});
+
+for (const via of ['Next game', 'lobby Retry', 'source Retry']) {
+  test('a slow return to the source decision renews the submit guard via ' + via, async t => {
+    let now = 10;
+    t.mock.method(performance, 'now', () => now);
+    const {button, run, reply, watch, id, usable, press, advanceInput, take} = await confirmed(t);
+    await reply('/home', home);
+    await press(button('Next game'));
+    if (via === 'source Retry') {
+      await reply('/home', home);
+      await reply('/view', destination);
+      await reply('/view', {}, 503);
+      const read = take('/view');
+      await press(button('Retry'));
+      assert.ok(read.signal.aborted);
+    } else {
+      if (via === 'lobby Retry') {
+        await reply('/home', {}, 503);
+        watch();
+        await press(button('Retry'));
+      }
+      await reply('/home', {...home, games: [{...here, turn: true}, next]});
+    }
+    now += 1500;
+    await reply('/view', before);
+    const resumed = watch(before.marker);
+    await run(() => Reflect.get(native(id('turn.submit')), 'onPress')({
+      nativeEvent: {timestamp: advanceInput(1600), pageX: 310, pageY: 535},
+    }));
+    assert.ok(!resumed.signal.aborted);
+    usable();
   });
 }
 

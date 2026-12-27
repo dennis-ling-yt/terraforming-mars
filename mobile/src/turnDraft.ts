@@ -1,5 +1,5 @@
 import type {GestureResponderEvent} from 'react-native';
-import type {Plan} from './moveFlow.ts';
+import {needsPreview, type Plan} from './moveFlow.ts';
 import {layout} from './design.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
@@ -64,10 +64,12 @@ export class PressGuard {
   private last = -Infinity;
   private offset = 0;
   private switchOffset = 0;
+  private switched = -Infinity;
   private point?: Point;
   private scope: 'action' | 'target' = 'target';
 
   accept(touch?: number, point?: Point, start = touch) {
+    if ((start ?? performance.now() + this.switchOffset) - this.switched < 350) return false;
     const differentTarget = this.scope === 'target' && point && this.distance(point) > layout.tap / 2;
     if (this.recent(start) && !differentTarget) return false;
     this.record(touch, point, 'action');
@@ -81,6 +83,7 @@ export class PressGuard {
     this.switchOffset = offset;
     return () => {
       this.record(performance.now() + offset, tap, 'action');
+      this.switched = this.last;
       this.switchOffset = offset;
     };
   }
@@ -88,7 +91,6 @@ export class PressGuard {
   // Counts a press that needs no answer, so the next one can still be its second tap.
   record(touch?: number, point?: Point, scope: 'action' | 'target' = 'target') {
     const now = performance.now();
-    if (touch !== undefined) this.switchOffset = 0;
     this.scope = scope;
     this.last = touch ?? now + this.switchOffset;
     this.offset = Number.isFinite(this.last) ? this.last - now : 0;
@@ -116,7 +118,8 @@ export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; time
 
 // Pressability fires press-in again when the finger returns to the button.
 export function pressContact(event: GestureResponderEvent) {
-  return {time: pressTime(event), keyboard: 'key' in event.nativeEvent};
+  const key = 'key' in event.nativeEvent ? event.nativeEvent.key : undefined;
+  return {time: pressTime(event), keyboard: key !== undefined, enter: key === 'Enter'};
 }
 
 export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {
@@ -156,7 +159,7 @@ export class SessionDrafts {
     const entry = this.entries.get(table);
     if (!entry) return true;
     const {plan} = entry.value;
-    if (plan && plan.steps.length < plan.actions.length) return false;
+    if (plan && needsPreview(plan)) return false;
     return !view || entry.key === this.key(view, entry.value);
   }
 

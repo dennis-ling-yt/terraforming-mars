@@ -29,11 +29,11 @@ const home = {name: account, games: [here, next, later]};
 const decision = {...home, games: [later, {...here, turn: true}]};
 
 function view(table: Table, color: string): PlayerView {
-  const self = {name: account, color, isActive: table.turn};
-  const opponent = {name: table.names[1].name, color: 'blue', isActive: !table.turn};
+  const self = {name: account, color, isActive: table.turn, tableau: []};
+  const opponent = {name: table.names[1].name, color: 'blue', isActive: !table.turn, tableau: []};
   return {
     color, thisPlayer: {...self}, players: [opponent, self],
-    game: {phase: table.phase, generation: table.generation, passedPlayers: [], spaces: []},
+    game: {phase: table.phase, generation: table.generation, passedPlayers: [], spaces: [], gameOptions: {}},
     cardsInHand: [], preludeCardsInHand: [], dealtCorporationCards: [], dealtProjectCards: [], dealtPreludeCards: [],
     draftedCards: [], pickedCorporationCard: [],
     ...(table.turn && {waitingFor: {type: 'option', title: 'Pass', buttonLabel: 'Confirm'}, requestId: table.id + '-turn'}),
@@ -123,6 +123,23 @@ for (const stage of [0, 3]) {
     await reply(undefined, {...home, games: [here, {...next, names: here.names}]});
     if (!stage) await reply(next.id, destination);
     assert.deepEqual(await result, failed);
+  });
+}
+
+for (const stage of [1, 2]) {
+  test('a partial ' + (stage === 1 ? 'destination' : 'source') + ' cannot reach Play', async t => {
+    const snapshot = stage === 1 ? destination : source;
+    for (const partial of [
+      {game: {...snapshot.game, gameOptions: null}}, {thisPlayer: {...snapshot.thisPlayer, tableau: null}},
+      {players: [{...snapshot.players[0], tableau: null}, snapshot.thisPlayer]}, {draftedCards: [null]},
+    ]) {
+      const {result, reply, until, ids, calls, controller} = tap(t);
+      t.after(() => controller.abort());
+      await until(stage);
+      await reply(ids[stage], {...snapshot, ...partial});
+      assert.equal(calls.length, 0);
+      assert.deepEqual(await result, failed);
+    }
   });
 }
 

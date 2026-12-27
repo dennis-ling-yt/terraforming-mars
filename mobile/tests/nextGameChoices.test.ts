@@ -131,9 +131,11 @@ for (const draft of [false, true]) {
     await run(() => measure(id('next.row'), screen.width - 32, 112));
     const scroll = button('Recent activity').parentElement!.parentElement!;
     const inset = Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom;
-    assert.ok(inset >= native(id('next.row')).style.bottom + 112);
+    const margin = native(scroll).style.marginBottom;
+    assert.ok(margin >= native(id('next.row')).style.bottom + 112);
+    assert.ok(inset + margin >= native(id('next.row')).style.bottom + 112);
 
-    const tap = Date.now() + 100000;
+    const tap = ui.advanceInput(500);
     const touch = (timestamp: number) => ({timestamp, pageX: 310, pageY: 535});
     const fire = (node: HTMLElement, event: object, handler = 'onPress') =>
       run(() => Reflect.get(native(node), handler)({nativeEvent: event}));
@@ -161,7 +163,7 @@ for (const draft of [false, true]) {
     }
     const buttonNow = id('turn.submit');
     assert.ok(!Reflect.get(native(buttonNow), 'disabled'));
-    const commit = tap + 2000;
+    const commit = ui.advanceInput(2000);
     await fire(buttonNow, touch(commit + 50));
     await fire(buttonNow, {timestamp: commit + 100, pageX: 10, pageY: 10});
     now += 349;
@@ -175,11 +177,16 @@ for (const draft of [false, true]) {
     }));
     const keyDown = {key: ' ', timeStamp: commit + 300};
     const click = {detail: 0, timeStamp: commit + 500};
+    await fire(buttonNow, {...keyDown, key: 'Enter'}, 'onPressIn');
+    await fire(buttonNow, {...click, timeStamp: commit + 300});
+    await fire(buttonNow, click);
+    assert.equal(calls.length, 0);
+    await fire(buttonNow, {key: 'Enter', timeStamp: commit + 510}, 'onPressOut');
     await fire(buttonNow, keyDown, 'onPressIn');
     await fire(buttonNow, click);
     assert.equal(calls.length, 0);
     const release = Reflect.get(native(buttonNow), 'onPress');
-    await fire(buttonNow, keyDown, 'onPressIn');
+    await fire(buttonNow, {...keyDown, timeStamp: commit + 500}, 'onPressIn');
     await press(id('tab.2'));
     assert.ok(buttonNow.closest('[aria-hidden="true"]'));
     await fire(buttonNow, {detail: 0});

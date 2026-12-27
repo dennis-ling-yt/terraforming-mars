@@ -31,7 +31,9 @@ for (const feedback of [false, true]) {
     await run(() => measure(row, 343, 78));
     const scroll = button('Recent activity').parentElement!.parentElement!;
     const inset = Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom;
-    assert.ok(inset >= native(row).style.bottom + 78);
+    const margin = native(scroll).style.marginBottom;
+    assert.ok(margin >= native(row).style.bottom + 78);
+    assert.ok(inset + margin >= native(row).style.bottom + 78);
     await press(go);
     assert.ok(watch.signal.aborted);
     for (const [path, body, data] of [

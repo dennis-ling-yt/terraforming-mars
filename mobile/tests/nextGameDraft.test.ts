@@ -72,6 +72,16 @@ test('a switch rejects a held submit repeat and guards the original point again 
   assert.ok(guard.accept(12500, other, 12150));
 });
 
+test('selecting at a new point cannot shorten the switch guard', t => {
+  t.mock.method(performance, 'now', () => 100);
+  const guard = new PressGuard();
+  guard.acceptSwitch(1000, point)!();
+  guard.record(1100, other);
+  assert.equal(guard.accept(1200, point), false);
+  assert.equal(guard.accept(1500, point, 1349), false);
+  assert.ok(guard.accept(1500, point, 1350));
+});
+
 test('a held keyboard activation and a timestamp-free accessibility click respect the switch', t => {
   let now = 80000;
   t.mock.method(performance, 'now', () => now);

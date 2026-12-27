@@ -4,10 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary, useTurnPress} from './PlayForm';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, hasSeat, guardNextPress, pressContact, pressStart, type PressGuard, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
@@ -849,21 +849,18 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
   </View>;
 }
 
+const minimumRowHeight = 51;
+
 function NextGame({offer: {message, action}, bottom, measure}: {
   offer: NextGameOffer; bottom: number; measure: (height: number) => void;
 }) {
-  const start = useRef<ReturnType<typeof pressContact>>(undefined);
+  const activate = useTurnPress(action?.press, action);
   return <View testID="next.row" style={[s.next, {bottom}]} onLayout={event => measure(event.nativeEvent.layout.height)}>
     <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
       style={[type.head, {flex: 1}]}>{message}</Text>
     {action && <GlassControl accessibilityRole="button" accessibilityLabel={action.label} surface={c.primary}
       disabled={!action.press} style={[styles.button, {maxWidth: '52%'}]}
-      onPressIn={event => {start.current = pressContact(event);}}
-      onPress={event => {
-        const began = pressStart(event, start.current);
-        start.current = undefined;
-        action.press?.(event, began);
-      }}>
+      {...activate}>
       <Text style={[type.strong, {flexShrink: 1, textAlign: 'center', paddingVertical: 8}]}>{action.label}</Text>
       <Ionicons accessible={false} name={action.label === 'Retry' ? 'refresh-outline' : 'arrow-forward'} size={20} color={c.white} />
     </GlassControl>}
@@ -916,7 +913,7 @@ export default function Play(props: Props) {
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
-  const [nextHeight, setNextHeight] = useState(0);
+  const [nextHeight, setNextHeight] = useState(minimumRowHeight);
   const clearance = searching ? layout.gap : bottom + barHeight + 12;
   const [noticeHeight, setNoticeHeight] = useState(0);
   const listInset = clearance + (props.notice ? noticeHeight : 0);
@@ -1153,8 +1150,8 @@ export default function Play(props: Props) {
                     onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
                     onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
                     ref={i === 1 ? map : undefined}
-                    style={s.grow}
-                    contentContainerStyle={[s.content, {paddingBottom: listInset + (i === 0 ? extra : 0)}, i === 1 && {paddingTop: 8}]}
+                    style={[s.grow, i === 0 && offer && {marginBottom: listInset + extra}]}
+                    contentContainerStyle={[s.content, {paddingBottom: i === 0 && offer ? 0 : listInset}, i === 1 && {paddingTop: 8}]}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
@@ -1225,7 +1222,7 @@ const s = StyleSheet.create({
   draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
-  next: {position: 'absolute', left: layout.gutter, right: layout.gutter, minHeight: 51,
+  next: {position: 'absolute', left: layout.gutter, right: layout.gutter, minHeight: minimumRowHeight,
     flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
   tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},

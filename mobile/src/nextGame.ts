@@ -1,6 +1,6 @@
 import type {Home, Table} from './client.ts';
 import {difficulties, type Difficulty} from './computers.ts';
-import {seatNumber, type PlayerView, type Prompt} from './game.ts';
+import {seatNumber, type Card, type PlayerView, type Prompt} from './game.ts';
 import {lobbyGroup, usernameState} from './lobby.ts';
 import {hasSeat} from './turnDraft.ts';
 
@@ -30,39 +30,62 @@ function sameMember(a: Member, b: Member) {
   return a.name === b.name && a.computer === b.computer;
 }
 
+function validCards(cards?: Card[]): cards is Card[] {
+  return Array.isArray(cards) && cards.every(card => present(card?.name));
+}
+
 function owner(view: PlayerView, account: string, allowEnd = false) {
-  if (!view?.game || !(phases.has(view.game.phase) || (allowEnd && view.game.phase === 'end')) ||
+  if (!view?.game?.gameOptions || !(phases.has(view.game.phase) || (allowEnd && view.game.phase === 'end')) ||
       !Number.isSafeInteger(view.game.generation) ||
-      view.game.generation < 1 || ![view.game.spaces, view.game.passedPlayers, view.cardsInHand, view.preludeCardsInHand,
-        view.dealtProjectCards, view.dealtPreludeCards, view.dealtCorporationCards, view.draftedCards].every(Array.isArray)) return false;
+      view.game.generation < 1 || !Array.isArray(view.game.spaces) || !Array.isArray(view.game.passedPlayers) ||
+      ![view.cardsInHand, view.preludeCardsInHand, view.dealtProjectCards, view.dealtPreludeCards,
+        view.dealtCorporationCards, view.draftedCards, view.thisPlayer?.tableau].every(validCards)) return false;
   const {players, thisPlayer, color, invitedNames} = view;
   if (!validRoster(players, account) || thisPlayer?.name !== account || !hasSeat(view)) return false;
   if (invitedNames !== undefined && (!Array.isArray(invitedNames) || invitedNames.includes(account) ||
       !invitedNames.every(name => players.some(p => p.name === name)))) return false;
-  if (!players.every(p => seatNumber(p.color) && typeof p.isActive === 'boolean') ||
+  if (!players.every(p => seatNumber(p.color) && typeof p.isActive === 'boolean' && validCards(p.tableau)) ||
       new Set(players.map(p => p.color)).size !== players.length || players.filter(p => p.isActive).length !== 1) return false;
   return players.some(p => p.color === color && sameMember(p, thisPlayer) && p.isActive === thisPlayer.isActive &&
     p.needsToResearch === thisPlayer.needsToResearch && p.needsToDraft === thisPlayer.needsToDraft);
 }
 
-function validPrompt(prompt: Prompt): boolean {
+function validStructure(prompt: Prompt): boolean {
   if (!prompt || (typeof prompt.title !== 'string' &&
       !(present(prompt.title?.message) && Array.isArray(prompt.title.data)))) return false;
   switch (prompt.type) {
     case 'initialCards': case 'and': case 'or':
-      return Array.isArray(prompt.options) && prompt.options.length > 0 && prompt.options.every(validPrompt);
-    case 'card': case 'projectCard':
-      return Array.isArray(prompt.cards) && prompt.cards.every(card => present(card?.name));
+      return Array.isArray(prompt.options) && prompt.options.length > 0 && prompt.options.every(validStructure);
+    case 'card': case 'projectCard': {
+      const {min = 1, max = 1, cards} = prompt;
+      return validCards(cards) && Number.isSafeInteger(min) && Number.isSafeInteger(max) && min >= 0 && min <= max;
+    }
     case 'space': return Array.isArray(prompt.spaces) && prompt.spaces.length > 0 && prompt.spaces.every(present);
     case 'player': return Array.isArray(prompt.players) && prompt.players.length > 0 && prompt.players.every(present);
     case 'resource': return Array.isArray(prompt.include) && prompt.include.length > 0 && prompt.include.every(present);
-    case 'amount': return Number.isSafeInteger(prompt.min) && Number.isSafeInteger(prompt.max);
+    case 'amount': return prompt.min !== undefined && prompt.max !== undefined && prompt.min <= prompt.max &&
+      Number.isSafeInteger(prompt.min) && Number.isSafeInteger(prompt.max);
     case 'payment': return Number.isSafeInteger(prompt.amount);
     case 'productionToLose': return Number.isSafeInteger(prompt.payProduction?.cost);
     case 'resources': return Number.isSafeInteger(prompt.count);
     case 'option': return true;
     default: return false;
   }
+}
+
+// The action menu can include disabled Standard projects alongside Pass.
+function available(prompt: Prompt): boolean {
+  if (prompt.type === 'or') return !!prompt.options?.some(available);
+  if (prompt.type === 'and' || prompt.type === 'initialCards') return !!prompt.options?.every(available);
+  if (prompt.type === 'card' || prompt.type === 'projectCard') {
+    const required = prompt.type === 'projectCard' ? 1 : prompt.min ?? 1;
+    return (prompt.cards?.filter(c => !c.isDisabled).length ?? 0) >= required;
+  }
+  return true;
+}
+
+function validPrompt(prompt: Prompt) {
+  return validStructure(prompt) && available(prompt);
 }
 
 function owesChoice(view: PlayerView, account: string) {
@@ -113,13 +136,14 @@ function joined(table: Table, account: string) {
     Number.isSafeInteger(table.generation) && (table.generation ?? 0) > 0 &&
     validRoster(table.names, account) &&
     table.names.every(p => p.joined === 1 || (p.joined === 0 && p.name !== account && !p.computer)) &&
-    (table.waiting === undefined || (!table.turn && table.waiting !== account &&
-      table.names.some(p => p.name === table.waiting && p.joined && !p.computer)));
+    (table.waiting === undefined || (!table.turn && table.phase === 'action' && table.waiting !== account &&
+      table.names.every(p => p.joined) && table.names.some(p => p.name === table.waiting && !p.computer)));
 }
 
 function matches(table: Table, view: PlayerView) {
   const invited = view.invitedNames;
   return table.phase === view.game.phase && table.generation === view.game.generation &&
+    (table.waiting === undefined || view.players.some(p => p.isActive && p.name === table.waiting)) &&
     (!invited || table.names.every(n => invited.includes(n.name) === !n.joined)) &&
     table.names.length === view.players.length && table.names.every(n => view.players.some(p => sameMember(n, p)));
 }

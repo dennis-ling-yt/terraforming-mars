@@ -32,7 +32,7 @@ import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import type {NextGameOffer} from './Play';
-import {confirmedWait, nextGames, stillWaiting} from './nextGame';
+import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
@@ -478,6 +478,7 @@ function PilotAlerts({
 
 function AppContent() {
   const [wait, setWait] = useState<PlayerView>();
+  const interruption = useRef(0);
   const [turn, setTurn] = useState<symbol>();
   const [offer, setOffer] = useState<NextGameOffer>();
   const checking = useRef<AbortController | undefined>(undefined);
@@ -493,6 +494,7 @@ function AppContent() {
     setTurn(visible ? Symbol() : undefined);
   }, [revoke]);
   const dismissWait = React.useCallback(() => {
+    interruption.current++;
     revoke();
     setWait(undefined);
   }, [revoke]);
@@ -538,8 +540,8 @@ function AppContent() {
   const blocked = React.useMemo(() => new Set<string>(), [endpoint, token, home?.name, game]);
   const [feedback, setFeedback] = useState<TimedFeedback>();
   const activePeriod = useRef<symbol | undefined>(undefined);
-  const source = React.useMemo(() => Symbol(), [endpoint, token, home?.name, screen, game, view, delayed]);
-  const live = useRef<symbol | undefined>(undefined);
+  const source = React.useMemo(() => ({delayed}), [endpoint, token, home?.name, screen, game, view, delayed]);
+  const live = useRef<typeof source | undefined>(undefined);
   useLayoutEffect(() => {
     live.current = source;
     return () => {live.current = undefined;};
@@ -555,6 +557,7 @@ function AppContent() {
   // Invalidate callbacks before React commits the replacement.
   function setView(next: PlayerView | undefined) {
     live.current = undefined;
+    if (typeof catchUp.current === 'object') catchUp.current = false;
     readingSource.current = undefined;
     revoke();
     setWait(previous => previous && next && home && stillWaiting(previous, next, home.name) ? next : undefined);
@@ -585,7 +588,7 @@ function AppContent() {
   const deviceWrites = useRef(0);
   const failedRead = useRef(false);
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
-  const catchUp = useRef(false);
+  const catchUp = useRef<boolean | {snapshot: PlayerView; renew?: () => void}>(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
@@ -814,7 +817,7 @@ function AppContent() {
     if ((finished || screen === 'settings') && !resume && !failedRead.current && !delayed) return;
     const id = game?.id;
     const marker = id ? view?.marker : home?.marker;
-    const needsView = resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));
+    const needsView = !!resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));
     function accept(signal: AbortSignal) {
       if (signal.aborted) return false;
       catchUp.current = false;
@@ -830,7 +833,14 @@ function AppContent() {
         readingSource.current = signal;
         revoke();
         const next = await request<PlayerView>(token, '/view', {id}, signal);
-        if (accept(signal)) showView(id, next, {automatic: true});
+        const check = typeof catchUp.current === 'object' ? catchUp.current : undefined;
+        if (check && (!home || !sourceUpdate(check.snapshot, next, home.name))) {
+          throw new Error('Couldn’t check this game.');
+        }
+        if (accept(signal)) {
+          check?.renew?.();
+          showView(id, next, {automatic: true});
+        }
         return next.game.phase === 'end' ? null : next.marker;
       }
       const next = await request<Home>(token, '/home', {}, signal);
@@ -849,7 +859,7 @@ function AppContent() {
     }, expired, late => {
       if (late) {
         revoke();
-        live.current = undefined;
+        if (!live.current?.delayed) live.current = undefined;
       }
       setDelayed(late);
     });
@@ -872,11 +882,16 @@ function AppContent() {
     checking.current = controller;
     const {signal} = controller;
     const current = () => !signal.aborted && live.current === source && !attempts.current.has(id);
+    function refreshSource(renew?: () => void) {
+      revoke();
+      catchUp.current = {snapshot, renew};
+      restart();
+    }
     if (delay === 'switch') {
       setOffer({message: 'Couldn’t check this game.', action: {label: 'Retry', press(event, began) {
-        if (current() && !active.current && pressGuard.accept(pressTime(event), event.nativeEvent, began)) {
-          void refresh();
-        }
+        if (!current() || active.current) return;
+        const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
+        if (renew) refreshSource(renew);
       }}});
       return () => controller.abort();
     }
@@ -902,9 +917,9 @@ function AppContent() {
     }
     function retry() {
       const row: NextGameOffer = {message: 'Couldn’t check games.', action: {label: 'Retry', press(event, began) {
-        if (current() && !active.current && displayed === row && pressGuard.accept(pressTime(event), event.nativeEvent, began)) {
-          void count(true);
-        }
+        if (!current() || active.current || displayed !== row) return;
+        const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
+        if (renew) void count(renew);
       }}};
       publish(row);
     }
@@ -925,19 +940,23 @@ function AppContent() {
       };
       publish(row);
     }
-    async function count(tapped = false) {
+    async function count(renew?: () => void) {
       if (!current() || active.current) return;
-      checkingGames(tapped);
+      checkingGames(!!renew);
       try {
         const latest = await request<Home>(token, '/home', {}, signal);
         if (!current()) return;
+        if (sourceTurn(latest, account, id)) {
+          setWait(undefined);
+          return refreshSource(renew);
+        }
         const queue = nextGames(latest, account, id, snapshot);
         if (queue) return ready(queue);
       } catch (error) {
         if (!current()) return;
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
       }
-      if (tapped) retry();
+      if (renew) retry();
       else publish();
     }
     async function verify(first: string, renew: () => void) {
@@ -945,7 +964,9 @@ function AppContent() {
         const result = await checkNextGame({token, account, id, first, source: snapshot, signal, current, canSwitch});
         if (!current() || !result) return;
         switch (result.kind) {
-          case 'source': return showView(id, result.view);
+          case 'source':
+            renew();
+            return showView(id, result.view);
           case 'changed': return ready(result, true);
           case 'blocked': return block(result.id, true);
           case 'failed':
@@ -1250,7 +1271,7 @@ function AppContent() {
             attemptedAction={unconfirmed}
             onBack={back}
             onRefresh={async () => {
-              if (live.current === source || delayed && !live.current) await refresh();
+              if (live.current === source) await refresh();
             }}
             onPreviewFailure={error => {
               const recovery = previewRecovery(error instanceof RequestFailure ? error.status : undefined);
@@ -1279,6 +1300,7 @@ function AppContent() {
               if (live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async () => {
                 const period = activePeriod.current;
+                const prior = interruption.current;
                 const command: typeof action = JSON.parse(JSON.stringify(action));
                 const submitted = {id: game.id, requestId: view.requestId, action: command};
                 setFeedback(undefined);
@@ -1306,7 +1328,8 @@ function AppContent() {
                 } finally {
                   showView(game.id, next);
                 }
-                if (period && period === activePeriod.current && confirmedWait(view, next, home.name, submitted.requestId)) {
+                if (period && period === activePeriod.current && prior === interruption.current &&
+                    confirmedWait(view, next, home.name, submitted.requestId)) {
                   setWait(next);
                 }
                 if (hosted && period && period === activePeriod.current) {

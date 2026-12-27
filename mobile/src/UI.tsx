@@ -97,6 +97,7 @@ export function Button({
   label,
   icon,
   onPressIn,
+  onPressOut,
   onPress,
   soft = false,
   busy = false,
@@ -108,6 +109,7 @@ export function Button({
   feedback?: string;
   icon?: Icon;
   onPressIn?: (event: GestureResponderEvent) => void;
+  onPressOut?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   soft?: boolean;
   busy?: boolean;
@@ -122,6 +124,7 @@ export function Button({
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
       onPressIn={onPressIn}
+      onPressOut={onPressOut}
       onPress={onPress}
       testID={testID}
       style={s.button}

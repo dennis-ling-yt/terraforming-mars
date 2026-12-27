@@ -199,21 +199,41 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
+export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object) {
+  const covered = React.useContext(Covered);
+  const visit = React.useMemo(() => ({live: false}), [covered, action]);
+  const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    visit.live = !covered;
+    return () => {visit.live = false;};
+  }, [visit, covered]);
+  return {
+    onPressIn(event: GestureResponderEvent) {
+      if (visit.live) start.current = {...pressContact(event), visit};
+    },
+    onPressOut() {
+      // Enter can click repeatedly before keyup. Space clicks once after release.
+      if (start.current?.enter) start.current = undefined;
+    },
+    onPress(event: GestureResponderEvent) {
+      if (!visit.live) return;
+      const contact = start.current;
+      if (!contact?.enter) start.current = undefined;
+      if (contact && contact.visit !== visit) return;
+      press?.(event, pressStart(event, contact));
+    },
+  };
+}
+
 export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
-  const start = React.useRef<ReturnType<typeof pressContact>>(undefined);
-  const covered = React.useContext(Covered);
-
-  // Hidden tabs stay mounted. Retire their callbacks but keep the start time of a held key.
-  const visit = React.useMemo(() => ({live: false}), [covered]);
-  React.useLayoutEffect(() => {
-    visit.live = !covered;
-    return () => {visit.live = false;};
-  }, [visit, covered]);
+  const submit = useTurnPress((event, began) => {
+    if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
+  });
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
@@ -222,13 +242,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
-        onPressIn={event => {if (visit.live) start.current = pressContact(event);}}
-        onPress={event => {
-          if (!visit.live) return;
-          const began = pressStart(event, start.current);
-          start.current = undefined;
-          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
-        }} />}
+        {...submit} />}
     </ScrollView>
   );
 }
