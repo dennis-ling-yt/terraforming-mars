@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
 import {draw, native, screen} from './draw.ts';
-import {layout} from '../src/design.ts';
+import {c, layout} from '../src/design.ts';
 import type {Action, PlayerView, Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -405,5 +405,19 @@ test('an unpaired End Turn has an equal flex column beside it', async t => {
   assert.ok(spare);
   for (const key of ['flex', 'minWidth', 'paddingHorizontal']) {
     assert.equal(native(spare).style[key], native(end).style[key], key);
+  }
+});
+
+test('only incomplete choice labels use the disabled color', async t => {
+  const {id} = await draw(t, page(menu([
+    {...action, cards: [...action.cards!, null!]}, {...projects, cards: [null!, ...projects.cards!]},
+    {...claim, options: [null!]}, {...standard, cards: [{name: 'Greenery', isDisabled: true}]}, pass,
+  ])));
+  for (const i of [0, 1, 2, 3, 4]) {
+    const button = id('option.' + i);
+    const label = Array.from(button.querySelectorAll('span')).find(node => node.textContent === button.getAttribute('aria-label'));
+    assert.ok(label);
+    assert.equal(Reflect.get(native(button), 'disabled'), i < 3);
+    assert.equal(Reflect.get(native(label).style, 'color') === c.muted, i < 3);
   }
 });

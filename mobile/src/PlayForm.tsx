@@ -371,7 +371,7 @@ export default function PlayForm(props: Props) {
             const title = detail?.title ?? optionLabel(option, view);
             const value = end ? 'Ends this turn only.' : detail?.value;
             const select = detail?.select;
-            const symbol = <GameIcon name={icon} color={color} size={pass ? 19 : 21} />;
+            const symbol = <GameIcon name={icon} color={missingChoice ? c.muted : color} size={pass ? 19 : 21} />;
             return (
               <GlassControl key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
                 disabled={missingChoice}
@@ -386,7 +386,7 @@ export default function PlayForm(props: Props) {
                   {symbol}
                   {!!value && <Text style={[s.tileValue, {color}]}>{value}</Text>}
                 </View>}
-                <Text style={[s.name, pass && s.passTitle]}>{title}</Text>
+                <Text style={[s.name, pass && s.passTitle, missingChoice && s.unavailable]}>{title}</Text>
                 {pass && <Ionicons name="chevron-forward" size={16} color={color} />}
               </GlassControl>
             );
@@ -414,14 +414,14 @@ export default function PlayForm(props: Props) {
                   </View>
                 )}
                 <View style={[s.grow, {gap: 4}]}>
-                  <Text style={[s.name, action === 'pass' && {color: c.warning}]}>{optionLabel(option, view)}</Text>
+                  <Text style={[s.name, action === 'pass' && {color: c.warning}, missingChoice && s.unavailable]}>{optionLabel(option, view)}</Text>
                   {!!consequence && <Text style={type.small}>{consequence}</Text>}
                   {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
                     {lossPreview(option, view)}
                   </Text>}
                   {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
                 </View>
-                <Ionicons name="chevron-forward" size={20} color={symbol?.color ?? c.mint} />
+                <Ionicons name="chevron-forward" size={20} color={missingChoice ? c.muted : symbol?.color ?? c.mint} />
               </GlassControl>
             </React.Fragment>
           );
@@ -634,6 +634,7 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
+  unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
