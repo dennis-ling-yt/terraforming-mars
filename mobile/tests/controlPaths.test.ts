@@ -222,6 +222,23 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.match(text(), /4 players · No draft/);
   });
 
+  test('Add by username aligns with Add computer when closed and open, ' + size, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {tap, label, id} = await app(t, home);
+    await tap('lobby.create');
+    const computer = native(id('table.computer')).style;
+    for (const expanded of [false, true]) {
+      const row = label('Add by username');
+      assert.equal(state(row).expanded, expanded);
+      assert.equal(row.firstElementChild?.getAttribute('data-icon'), expanded ? 'chevron-up' : 'person-add-outline');
+      assert.equal(row.querySelectorAll('[data-icon]').length, 1);
+      assert.equal(native(row).style.paddingHorizontal, computer.paddingHorizontal);
+      assert.equal(native(row).style.gap, computer.gap);
+      assert.ok(native(row).style.minHeight >= layout.tap);
+      await tap(row);
+    }
+  });
+
   test('updated tables default to Stack Ranking with mutually exclusive setup choices, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {tap, label, text, get} = await app(t, {...home, supportsStackRanking: true});
