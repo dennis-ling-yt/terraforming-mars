@@ -198,7 +198,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
         {board ? totals : <ScrollView horizontal testID="filters.tagRow" style={{flex: 1}} contentContainerStyle={s.tags}
-          keyboardShouldPersistTaps="handled" onTouchStart={event => event.stopPropagation()}>
+          keyboardShouldPersistTaps="handled" onTouchStart={keepTouch}>
           {choices.map(tag => {
             const n = counts.get(tag) ?? 0;
             return <GlassControl key={tag} testID={'filters.tag.' + tag} accessibilityRole="button" style={s.icon}

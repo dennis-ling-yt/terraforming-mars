@@ -3,7 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
-import {activityEntry} from '../../server/log.mjs';
+import {activityEntry, recapPreview} from '../../server/log.mjs';
 import {deal} from '../../tests/native/projects.mjs';
 import {bundle} from '../build.mjs';
 
@@ -106,7 +106,8 @@ test('an interruption keeps earlier results but never resumes the run, even afte
     assert.deepEqual(roles(rows), ['action', 'result', undefined, undefined], JSON.stringify(line));
     if (line.playerId) {
       assert.equal(rows[2].history, undefined);
-      const recap = engine.recapFor('rival', [], rows, 0);
+      const view = {id: 'rival', color: 'blue', players: [{tableau: [{}]}], game: {generation: 1}};
+      const recap = recapPreview(engine.turnWindowFor(view, rows, {turnCuts: {blue: null}, tail: []}));
       assert.deepEqual(roles(recap.entries), ['action', 'result', undefined]);
       assert.deepEqual(recap.entries.at(-1).history, group);
     }
@@ -193,7 +194,8 @@ test('Great Aquifer replay resolves its first ocean before a steel bonus breaks 
   assert.ok(rows.some(row => row.playerId === views[0].id));
   for (const view of views) {
     const visible = rows.filter(row => !row.playerId || row.playerId === view.id);
-    const recap = engine.recapFor(view.id, view.players, log, start);
+    const cut = {length: start, generation: view.game.generation, boundary: crypto.randomUUID()};
+    const recap = recapPreview(engine.turnWindowFor(view, log, {turnCuts: {[view.color]: cut}, tail: []}));
     assert.deepEqual(recap.entries, visible.slice(-3).map(row => activityEntry(row, view.players, true)));
   }
 });

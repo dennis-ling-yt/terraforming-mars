@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, resources, size, type} from './design';
 import {seatNumber, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
+import {keepTouch} from './gameSwipes';
 import {balances} from './inventory';
 import {productionColor, rosterPoints, SeatMark, useRowFocus} from './Players';
 import {hasSeat} from './turnDraft';
@@ -91,7 +92,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
       })}
     </View>;
   });
-  return <View testID="comparison.table" onTouchStart={event => event.stopPropagation()} style={{gap: layout.gap}}>
+  return <View testID="comparison.table" onTouchStart={keepTouch} style={{gap: layout.gap}}>
     <View style={s.title}>
       <Text accessibilityRole="header" style={type.heading}>Players</Text>
       <Text style={type.small}>Stock and production</Text>

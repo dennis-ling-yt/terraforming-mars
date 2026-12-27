@@ -263,3 +263,34 @@ test('three short score headings fit at 375 and scrolling columns accommodate lo
   const width = native(id('review.green')).style.width;
   assert.ok(width >= 90 && 2 * width + native(id('review.labels')).style.width <= 375 - 32);
 });
+
+test('Scores and Pace block game swipes only while the review is open', async t => {
+  Object.assign(AccessibilityInfo, {isScreenReaderEnabled: async () => false, addEventListener: () => ({remove() {}})});
+  t.after(() => {
+    Reflect.deleteProperty(AccessibilityInfo, 'isScreenReaderEnabled');
+    Reflect.deleteProperty(AccessibilityInfo, 'addEventListener');
+  });
+  const {main, tap, id} = await draw(t, play(game(5)));
+  const claimsSwipe = () => {
+    const root = native(main.firstElementChild!);
+    const event = (pageX: number) => {
+      const touch = {identifier: 1, pageX, pageY: 250, timestamp: 1000 + pageX};
+      return {nativeEvent: {...touch, touches: [touch]}};
+    };
+    const down = event(150);
+    Reflect.get(root, 'onTouchStartCapture')(down);
+    Reflect.get(root, 'onTouchStart')(down);
+    const claim = Reflect.get(root, 'onMoveShouldSetResponderCapture')(event(240));
+    Reflect.get(root, 'onTouchCancel')();
+    return claim;
+  };
+  assert.ok(claimsSwipe());
+  await tap('review.open');
+  assert.equal(claimsSwipe(), false);
+  await tap('review.tab.pace');
+  assert.equal(claimsSwipe(), false);
+  assert.ok(id('review.pace'));
+  await tap('review.close');
+  assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+  assert.ok(claimsSwipe());
+});

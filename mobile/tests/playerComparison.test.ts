@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
 import {createElement as h} from 'react';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
@@ -124,11 +125,9 @@ for (const width of [375, 440]) {
       horizontal: boolean; scrollEnabled: boolean;
     };
     assert.ok(props.horizontal && props.scrollEnabled);
-    let stopped = false;
     const table = id('comparison.table');
     assert.ok(table.contains(scroll));
-    Reflect.get(native(table), 'onTouchStart')({stopPropagation() {stopped = true;}});
-    assert.ok(stopped);
+    assertProtectedRow(table);
     const cell = id('comparison.black.heat');
     const column = native(cell.parentElement!).style.width;
     assert.ok(column >= 72);
@@ -199,9 +198,7 @@ test('pinned labels and stacked player rows also keep drags inside Overview', as
     await render(comparison(game(5)));
     const table = id('comparison.table');
     assert.ok(table?.contains(id(scale === 1 ? 'comparison.labels' : 'comparison.black.heat')));
-    const stopPropagation = t.mock.fn();
-    Reflect.get(native(table), 'onTouchStart')({stopPropagation});
-    assert.equal(stopPropagation.mock.callCount(), 1);
+    assertProtectedRow(table);
   }
 });
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
 import {act, createElement as h, useState} from 'react';
 import {draw, native, screen} from './draw.ts';
@@ -119,9 +120,8 @@ test('crowded inactive Hand scrolls independently and a zero-count tag stays rem
   assert.ok(Reflect.get(native(row), 'horizontal'));
   assert.ok(row.querySelectorAll('button').length >= 8);
   assert.ok(!row.contains(id('filters.sort')));
-  let stopped = false;
-  Reflect.get(native(row), 'onTouchStart')({stopPropagation() { stopped = true; }});
-  assert.ok(stopped && state(id('filters.ready')).disabled);
+  assertProtectedRow(row);
+  assert.ok(state(id('filters.ready')).disabled);
   await tap('filters.sort');
   await tap('filters.order.name');
   await tap('filters.tag.event');

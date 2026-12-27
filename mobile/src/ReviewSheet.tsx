@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, playerColors, size, type} from './design';
 import {GlassControl} from './Glass';
 import {BoardIcon} from './GameIcon';
+import {keepTouch} from './gameSwipes';
 import {Tool} from './UI';
 import {categories} from './standings';
 import {useRowFocus} from './Players';
@@ -91,7 +92,7 @@ function Scores({data}: {data: Review}) {
         {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
       </View>
       <ScrollView horizontal ref={row} testID="review.columns" scrollsToTop={false} scrollEnabled={overflow}
-        showsHorizontalScrollIndicator={overflow} indicatorStyle="white" onTouchStart={event => event.stopPropagation()}>
+        showsHorizontalScrollIndicator={overflow} indicatorStyle="white">
         {columns}
       </ScrollView>
     </View>}
@@ -118,7 +119,7 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
     AccessibilityInfo.announceForAccessibility?.('Generation ' + n);
   }
   return <Modal visible animationType="none" onRequestClose={close} onShow={() => focusOn(title.current)}>
-    <View accessibilityViewIsModal onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
+    <View accessibilityViewIsModal onTouchStart={keepTouch} onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
       style={[s.sheet, {paddingTop: top}]}>
       <View style={[s.row, {justifyContent: 'space-between'}]}>
         <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>

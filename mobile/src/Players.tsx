@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress, hasSeat} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {GameSwipes, keepTouch} from './gameSwipes';
+import {SheetVisibility} from './navigation';
 import {Button} from './UI';
 import {GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
@@ -511,8 +512,14 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
   const mine = hasSeat(view) && rows.find(row => row.player.color === view.color);
-  if (!winners.length) return null;
   const canReview = rows.length > 1 && !!mine;
+  const visibility = React.useContext(SheetVisibility);
+  React.useLayoutEffect(() => {
+    if (!canReview || !reviewing || !visibility) return;
+    visibility(true);
+    return () => visibility(false);
+  }, [canReview, reviewing, visibility]);
+  if (!winners.length) return null;
   const title = winners.map(row => row.player.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
