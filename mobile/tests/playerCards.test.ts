@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
-import {c, display} from '../src/design.ts';
+import {c, display, size} from '../src/design.ts';
 import {seatNumber} from '../src/game.ts';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
@@ -613,6 +613,19 @@ test('generation keeps its first label when the short phone reports its width', 
   await act(() => measure(id('game.stats').parentElement!, 291, 44));
   assert.equal(text(id('game.phase')), initial);
   assert.equal(initial, 'Gen 3');
+});
+
+test('wide phones use the extra room for scores and progress without hiding any of five seats', async t => {
+  screen.width = 440;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[2].victoryPointsBreakdown.total = 107;
+  const {id} = await draw(t, play(view));
+  await act(() => measure(id('game.stats').parentElement!, 290, 44));
+  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, size.body);
+  assert.equal(native(id('game.oceans').lastElementChild!).style.fontSize, size.small);
+  assert.equal(native(id('seat.yellow').lastElementChild!).style.fontSize, size.body);
+  assert.ok(!id('cards.overflow'));
 });
 
 test('entering a narrower step measures compact values before spacing the first frame', async t => {

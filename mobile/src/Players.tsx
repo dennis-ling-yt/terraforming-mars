@@ -62,7 +62,10 @@ export function Seats({view, player, select, crowded}: {
   // Allow for the widest Prototype digits and the separator, even for unusually long totals.
   const digits = Math.max(0, ...seats.map(({tr, vp}) => tr.length + (paired ? vp?.length ?? 0 : 0)));
   const scoreWidth = paired ? 15 + digits * 8.5 : 23 + digits * 8.5;
-  const minimum = Math.max(layout.tap + 2, 12 + 40 * fontScale, scoreWidth * fontScale + 2);
+  const largeScore = scoreWidth * size.body / size.small;
+  const wide = width >= 411 && (largeScore + 2) * count <= available + 2;
+  const rating = {...display, fontSize: wide ? size.body : size.small};
+  const minimum = Math.max(layout.tap + 2, 12 + 40 * fontScale, (wide ? largeScore : scoreWidth) * fontScale + 2);
   const overflow = count * minimum > available + 2;
   const room = available + 2 - (overflow ? 16 : 0);
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
@@ -117,10 +120,10 @@ export function Seats({view, player, select, crowded}: {
                 {own ? 'You' : (similar ? number + ' ' : '') + seat.name}
               </Text>
             </View>
-            {paired ? <Text style={[s.rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
+            {paired ? <Text style={[rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
               <View style={[s.row, s.scores]}>
-                <Text style={s.rating}>{tr} TR</Text>
-                {vp && <Text style={[s.rating, s.gold]}>{vp} VP</Text>}
+                <Text style={rating}>{tr} TR</Text>
+                {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
               </View>}
           </Cell>;
         })}
@@ -544,7 +547,6 @@ const s = StyleSheet.create({
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
-  rating: {...display, fontSize: size.small},
   gold: {color: c.gold},
   underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.warning},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
