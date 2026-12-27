@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -188,7 +189,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('filters.search');
     await swipe(id('filters.query'), 100, false);
     await tap('filters.done');
-    await tap('seat.red');
+    await openBoard(tap, 'red');
     assert.ok(!hand());
     await swipe(id('board.red'), -100);
     tab(3);

@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -212,7 +213,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       assert.ok(id('reader.face') && !id('card.start'));
       await press('Close details');
     }
-    await tap('seat.blue');
+    await openBoard(tap, 'blue');
     server.hold = Promise.resolve(Response.json({}, {status: 503}));
     await pull('board.blue');
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
@@ -1044,8 +1045,9 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
   assert.equal(turn.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to atlas');
   assert.equal(text(id('game.ownScore')), 'You26 VP');
   assert.ok(!turn.querySelector('[data-icon="arrow-forward"]'));
-  assert.deepEqual(Array.from(id('cards.seats').children, n => n.textContent),
-    ['1alexandramontgomery22 TR', '2terra22 TR', '3ares24 TR', '4You26 TR', '5atlas23 TR']);
+  const order = Array.from(id('cards.seats').children, n => n.textContent);
+  assert.match(order[0]!, /^1alex.*…22 TR$/);
+  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '4You26 TR', '5atlas23 TR']);
   for (const [i, color] of colors.entries()) {
     const seat = id('seat.' + color);
     const label = seat.getAttribute('aria-label')!;

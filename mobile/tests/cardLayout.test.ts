@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, Profiler} from 'react';
@@ -244,7 +245,7 @@ for (const width of [375, 440]) {
     await act(() => layout(0, 137));
     assert.deepEqual(offsets, [217]);
     assert.deepEqual(positions()[1], [0, 143]);
-    await tap('seat.red');
+    await openBoard(tap, 'red');
     assert.ok(id('players.switcher'));
     await tap('tab.2');
     await tap('tab.0');

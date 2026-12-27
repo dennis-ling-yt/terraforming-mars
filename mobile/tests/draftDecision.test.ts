@@ -156,7 +156,10 @@ for (const count of [2, 3, 4, 5]) {
         for (const [i, player] of players.entries()) {
           const seat = id('seat.' + player.color);
           const name = i === index ? player.name + ' (you)' : player.name;
-          assert.equal(text(seat), String(i + 1) + (i === index ? 'You' : player.name) + '? TR');
+          const shown = text(seat).slice(1, -4);
+          assert.ok(text(seat).startsWith(String(i + 1)) && text(seat).endsWith('? TR'));
+          if (i === index) assert.equal(shown, 'You');
+          else assert.ok(shown.startsWith('Pl') && shown.endsWith(player.name.slice(-1)));
           assert.equal(seat.getAttribute('aria-label'),
             name + ', Position ' + (i + 1) + ' of ' + count + (i === 0 ? ', starts' : '') + ', Drafting, TR unavailable');
         }
@@ -366,8 +369,9 @@ test('large text leaves room between rings and arrows and Cards restores fixed s
   assert.ok(-arrow.right > arrow.width && -arrow.right < gap, 'no half arrows at a scroll stop');
   assert.ok(ring.width > 27 && arrow.width > 30);
   assert.ok(id('cards.overflow'));
-  assert.equal(text(id('seat.blue')), '1alexander? TR');
-  assert.equal(text(id('seat.green')), '2alexandramontgomery? TR');
+  assert.match(text(id('seat.blue')), /^1a.*…er\? TR$/);
+  assert.match(text(id('seat.green')), /^2a.*…ry\? TR$/);
+  assert.match(id('seat.blue').getAttribute('aria-label')!, /^alexander, Position 1 of 5/);
   assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Position 2 of 5/);
   const moves: number[] = [];
   Object.assign(turn, {scrollTo: ({y}: {y: number}) => moves.push(y)});
@@ -380,7 +384,7 @@ test('large text leaves room between rings and arrows and Cards restores fixed s
   assert.ok(!turn.contains(id('cards.seats')));
   assert.ok(turn.contains(slot));
   assert.equal(native(slot).style.height, 118);
-  assert.equal(text(id('seat.blue')), '4 alexander? TR');
+  assert.match(text(id('seat.blue')), /^a.*…er\? TR$/);
   assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Seat 2/);
   await tap('tab.0');
   assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);

@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
@@ -53,7 +54,9 @@ const label = (node: Element) => node.getAttribute('aria-label');
 function groups(stock: Element) {
   const items = Array.from(stock.querySelectorAll('[aria-label*=", stock "]'));
   assert.equal(items.length, 6);
-  assert.ok(!stock.closest('button') && !stock.querySelector('button'));
+  if (stock.getAttribute('data-id') === 'game.stock') assert.equal(stock.getAttribute('data-role'), 'button');
+  else assert.ok(!stock.closest('button'));
+  assert.ok(!stock.querySelector('button'));
   return items;
 }
 
@@ -224,7 +227,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(view.game, {generation: 1, oceans: 2});
     const {id, tap, text, get, render} = await draw(t, play(view));
     await tap('tab.2');
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
     assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
@@ -341,7 +344,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await tap('tab.2');
       Object.assign(id('cards.seats'), {scrollTo() {}});
       screen.fontScale = 3;
-      await tap('seat.green');
+      await openBoard(tap, 'green');
       const rival = groups(id('board.stock.green'))[0].parentElement!;
       assert.notEqual(rival, row);
       assert.equal(groups(stock)[0].parentElement, row);

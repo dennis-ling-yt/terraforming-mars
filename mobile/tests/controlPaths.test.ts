@@ -276,7 +276,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     }
     for (const seat of [id('seat.blue'), id('seat.red')]) {
       assert.ok(!seat.querySelector('[data-tint]'));
-      assert.equal(seat.dataset.role, 'tab');
+      assert.equal(seat.dataset.role, 'button');
       assert.ok(native(seat).style.minHeight >= layout.tap);
     }
     await tap('filters.search');
@@ -294,8 +294,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     flat(id('filters.close'));
     assert.ok(!get('[data-tint]'));
     assert.equal(native(id('seat.blue')).style.backgroundColor, undefined);
-    assert.equal(id('game.underline').parentElement, id('seat.blue'));
-    assert.equal(native(id('game.underline')).style.backgroundColor, c.cyan);
+    assert.ok(!id('game.underline'));
+    assert.equal(native(id('seat.blue').querySelector('span')!).style.color, c.cyan);
     assert.equal(native(id('player.red')).style.backgroundColor, undefined);
     await tap('player.red');
     assert.ok(!get('aside') && state(id('tab.4')).selected);

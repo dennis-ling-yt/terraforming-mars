@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React, {act, createElement as h} from 'react';
@@ -150,7 +151,7 @@ test('scroll, covered layers, rivals and expiry cannot expose a stale line', asy
   await render(play(city));
   await tap('tab.2');
   assert.ok(changed() && !id('move.line'));
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.ok(!changed());
   await tap('tab.2');
   assert.ok(changed());
@@ -316,7 +317,7 @@ for (const width of [375, 440]) {
     assert.deepEqual(geometry(), before);
     assert.equal(scroll.mock.callCount(), 0);
     await tap('tab.2');
-    await tap('seat.red');
+    await openBoard(tap, 'red');
     assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
     await tap('tab.2');
     assert.ok(items().every(cell => highlighted(cell)));

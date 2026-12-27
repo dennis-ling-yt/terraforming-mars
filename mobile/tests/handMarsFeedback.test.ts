@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
@@ -70,7 +71,7 @@ test('only visible Hand and Prelude rows announce additions, leaving the selecte
   await tap('cards.side.board');
   assert.equal(marks(), 0);
   await tap('cards.side.hand');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.equal(marks(), 0);
   await tap('tab.2');
   assert.equal(marks(), 2);

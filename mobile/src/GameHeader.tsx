@@ -7,9 +7,10 @@ import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
+import {balances, stockLabel} from './inventory';
 import {visiblePoints} from './standings';
-import {Inventory, rowPages, Seats, useRowStops} from './Players';
-import {PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
+import {Inventory, rowPages, Seats, StockDisclosure, useRowStops} from './Players';
+import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import type {TimedFeedback} from './moveFeedback';
@@ -21,6 +22,8 @@ type Props = {
   draftRoster?: boolean;
   roster?: boolean;
   actionMenu?: boolean;
+  onMars?: () => void;
+  onStockLayout?: (bottom: number) => void;
   navigationKey?: string;
   lastStep?: PressGuard;
   changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
@@ -28,10 +31,11 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
-  const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
+  const table = React.useContext(StockDisclosure);
+  const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
 
   // Releases from a previous step must never reach either of the new controls.
   const contact = React.useMemo<{live: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
@@ -39,7 +43,7 @@ export function GameHeader({title, view, player, select, draftRoster, roster, ac
     contact.live = !busy && !updating;
     return () => {contact.live = false;};
   }, [contact, busy, updating]);
-  const stock = viewerSeat(view) ? player : undefined;
+  const stock = viewerSeat(view) ? thisPlayer : undefined;
   const nested = stepBack && !updating;
   const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
@@ -188,12 +192,13 @@ export function GameHeader({title, view, player, select, draftRoster, roster, ac
               const blocked = guard.recent(pressStart(event, contact.start));
               contact.start = undefined;
               if (!contact.live || blocked) return;
+              if (table?.open) return table.toggle();
               if (!stepBack) return onBack();
               guard.record(time);
               pressGuard.record(time, event.nativeEvent, 'action');
               stepBack.back();
             }} />}
-        <View ref={container} style={s.viewport} onLayout={event => {
+        <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
           // Games can change width at the same screen size.
@@ -205,16 +210,18 @@ export function GameHeader({title, view, player, select, draftRoster, roster, ac
             contentContainerStyle={[s.stats, {gap, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-              {retry && <Control onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+              {retry && <Control onPress={table?.open ? table.toggle : retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
                 {...remember('retry')} style={[s.retry, {maxWidth: page || undefined, marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
                 <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
                 <Ionicons name="refresh" size={17} color={c.warning}/>
               </Control>}
-              <MeasuredRow style={[s.stats, {gap}]} testID="game.globals"
+              <MeasuredRow style={[s.stats, {gap, minHeight: layout.tap}]} testID="game.globals"
                 {...retry && remember('globals')}>
                 {track('temperature', '°', ' degrees Celsius')}
                 {track('oxygenLevel', '%', ' percent oxygen')}
                 {track('oceans', '', ' oceans')}
+                {onMars && <Control testID="game.scales" accessibilityRole="button" accessibilityLabel="Show scales on Mars"
+                  onPress={table?.open ? table.toggle : guardNextPress(onMars)} style={StyleSheet.absoluteFill} />}
               </MeasuredRow>
             </MeasuredRow>
             {!!retry && identity}
@@ -222,16 +229,24 @@ export function GameHeader({title, view, player, select, draftRoster, roster, ac
           {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
             <Ionicons name="swap-horizontal" color={c.muted} size={indicator} allowFontScaling={false} />
           </View>}
-        </View>
+          {table?.open && <Control accessible={false} onPress={table.toggle} style={StyleSheet.absoluteFill} />}
+        </MeasuredRow>
         {nested && <Control key={'games/' + key} accessibilityRole="button" accessibilityLabel="Back to games"
-          disabled={busy} onPress={() => {if (contact.live) onBack();}} style={s.games}>
+          disabled={busy} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}} style={s.games}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
       </View>
       {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
-      {stock && <View onTouchStart={keepTouch} testID="game.stock" style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
-        <Inventory key={boardKey(stock)} player={stock} rival={!viewerSeat(view, stock)} changes={changes} />
-      </View>}
+      {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
+        accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
+        accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item)).join('. ')}}
+        accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle)}
+        onLayout={({nativeEvent: {layout}}) => onStockLayout?.(layout.y + layout.height)}
+        style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
+        <Inventory key={boardKey(stock)} player={stock} rival={false} changes={changes} />
+        {table && <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={14}
+          allowFontScaling={false} accessible={false} style={{position: 'absolute', right: -15, top: '50%', marginTop: -7}} />}
+      </Control>}
     </>
   );
 }

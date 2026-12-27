@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -825,7 +826,7 @@ test('History returns to a searched rival board or All without moving the hand i
   const {tap, id, text, render} = await draw(t, play(view));
   await tap('tab.2');
   assert.ok(id('details.AI Central'));
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   const rival = (name: string) => id('board.red').querySelector<HTMLElement>('[data-id="' + name + '"]')!;
   const scrolls = (name: string) => Reflect.get(native(id(name)), 'scrollsToTop');
   assert.ok(state(id('tab.4'))?.selected && !state(id('tab.2'))?.selected);
@@ -877,7 +878,9 @@ for (const fontScale of [1, 1.6]) {
         for (const node of main.querySelectorAll('span, b')) {
           if (node.closest('[hidden], [data-id^="reader."], [data-id="card.face"]')) continue;
           const {fontSize, lineHeight} = native(node).style;
-          const label = page + '/' + node.closest('[data-id]')?.getAttribute('data-id') + '/' + node.textContent;
+          const owner = node.closest('[data-id]');
+          const id = owner?.getAttribute('data-id');
+          const label = page + '/' + id + '/' + (id?.startsWith('seat.') ? owner?.getAttribute('aria-label') : node.textContent);
           const index = counts.get(label) ?? 0;
           counts.set(label, index + 1);
           for (const [field, value] of Object.entries({fontSize, lineHeight})) {

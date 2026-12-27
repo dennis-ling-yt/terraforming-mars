@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
@@ -54,7 +55,7 @@ test('a short rival board fits the filters and the last public card at large typ
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.2');
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
   const margin = native(id('players.switcher')).style.marginBottom ?? 0;
 
@@ -78,7 +79,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
       const scroll = (y: number) => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});
       scroll(152);
-      await tap('seat.green');
+      await openBoard(tap, 'green');
       scroll(119);
       assert.deepEqual(offsets, []);
       await tap('tab.2');
@@ -109,7 +110,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     }
     await tap('details.AI Central');
     assert.match(text(get('aside')), /Play price18 M€.*CrediCor after payment/);
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.ok(!get('aside') && !id('cards.side.hand') && hand.closest('[aria-hidden="true"]'));
     assert.doesNotMatch(text(), /Loan|Drafted|AI CENTRAL|Play price|after payment/i);
     assert.match(text(id('board.opening')), /PhoboLog · 2 Preludes/);
@@ -206,7 +207,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('tab.2');
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     assert.match(text(), /My board.*Played · 2/);
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.deepEqual(names(id('board.green')), ['Fish']);
     await tap('details.Fish');
     await render(play({...fresh, players: [fresh.thisPlayer]}));
@@ -214,7 +215,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await render(play(fresh));
     await tap('tab.2');
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.ok(!get('aside') && !tool(id('board.green'), 'remove.query'));
   });
 }
@@ -333,7 +334,7 @@ for (const [side, list, card] of [['hand', 'cards.scroll', 'AI Central'], ['boar
     assert.equal(text(id('game.stock')), stock);
     scroll(0);
     await tap(get('[aria-label="Keep browsing"]'));
-    assert.equal(id('seat.green').dataset.role, 'tab');
+    assert.equal(id('seat.green').dataset.role, 'button');
     assert.ok(Reflect.get(native(id('cards.side.' + side)), 'accessibilityState').selected);
     assert.deepEqual(offsets, [152]);
     scroll(180);
@@ -385,7 +386,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const saves = save.mock.callCount();
     await tap('tab.2');
     const stale = Reflect.get(native(id('seat.red')), 'onPress');
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     const fresh = structuredClone(view);
     fresh.players[1].megacredits = 51;
     fresh.players.reverse();
@@ -399,7 +400,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.2');
     await tap('cards.side.board');
     assert.match(text(), /My board/);
-    assert.match(label(id('seat.red')), /Northern_Observatory \(you\).*Showing resources/);
+    assert.match(label(id('seat.red')), /Northern_Observatory \(you\)/);
     await tap('tab.0');
     assert.equal(text(id('stage.confirm')), 'Confirm Asteroid');
     assert.equal(save.mock.callCount(), saves);
@@ -446,10 +447,10 @@ test('a corporation action, a spent action and replacing a project use the offer
   await tap('details.Robinson Industries');
   await tap('card.start');
   assert.match(text(), /Replace AI Central/);
-  assert.equal(id('seat.green').dataset.role, 'text');
+  assert.equal(id('seat.green').dataset.role, 'button');
   assert.ok(!get('[data-id^="seat."][data-role="tab"]'));
   await tap(get('[aria-label="Keep browsing"]'));
-  assert.equal(id('seat.green').dataset.role, 'tab');
+  assert.equal(id('seat.green').dataset.role, 'button');
   assert.equal(saved.length, 1);
   await tap('details.Robinson Industries');
   await tap('card.start');
@@ -473,7 +474,7 @@ test('a corporation action, a spent action and replacing a project use the offer
   assert.deepEqual(saved[1], {index: 2, children: {2: {cards: ['Robinson Industries']}}});
   assert.equal(saved.length, 2);
   await tap('tab.2');
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   const rival = id('board.green');
   assert.ok(!tool(rival, 'actions') && !tool(rival, 'ready'));
   await tap(rival.querySelector<HTMLElement>('[data-id="details.Fish"]')!);

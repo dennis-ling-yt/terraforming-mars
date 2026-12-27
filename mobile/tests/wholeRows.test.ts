@@ -446,8 +446,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     assert.ok(!id('cards.seats'));
     await render(header(false));
     assert.deepEqual(geometry(), first);
-    assert.equal(native(id('game.underline')).style.backgroundColor, c.cyan);
-    assert.ok(id('seat.red').contains(id('game.underline')));
+    assert.ok(!id('game.underline'));
+    assert.equal(native(id('seat.red').querySelector('span')!).style.color, c.cyan);
     assert.match(text(id('seat.red')), /You/);
     assert.match(text(id('game.ownScore')), /26 VP/);
     await render(header(true));

@@ -149,8 +149,8 @@ test('the premeasured Hand retains the same bare controls and returns without ex
     assert.ok(!list.closest('[aria-hidden="true"]'));
     bare(id('cards.side.hand'));
     assert.ok(!id('seat.blue').querySelector('[data-glass]'));
-    assert.equal(id('game.underline').parentElement, id('seat.blue'));
-    assert.equal(native(id('game.underline')).style.backgroundColor, c.cyan);
+    assert.ok(!id('game.underline'));
+    assert.equal(native(id('seat.blue').querySelector('span')!).style.color, c.cyan);
     assert.ok(!id('game.stock').querySelector('[data-glass]'));
     bare(id('filters.ready'));
     await tap('tab.0');

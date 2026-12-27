@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -131,7 +132,7 @@ test('one City reply shares a deadline across Turn, Hand and Mars without interr
   assert.match(label(id('details.Power Grid')), /New in Hand/);
   assert.doesNotMatch(label(id('details.Mine')), /New in Hand/);
   assert.ok(!id('move.line'));
-  await tap('seat.blue');
+  await openBoard(tap, 'blue');
   silent();
   assert.doesNotMatch(text(), /Power Grid/);
   assert.ok(id('details.Power Grid').closest('[aria-hidden="true"]'));

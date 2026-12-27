@@ -8,6 +8,7 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const full = name.join('');
   const numbered = () => seatNumber(player.color) + ' ' + name.slice(0, limit - 2).join('');
   const rivals = view.players.filter(p => !viewerSeat(view, p)).map(letters);
+  if (full.toLowerCase() === 'you' && limit >= 12) return 'Player “' + full + '”';
   if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('') === full).length > 1) return numbered();
   if (name.length <= limit) return full;
   const prefix = (value: string[]) => value.slice(0, limit - 1).join('');
@@ -16,9 +17,10 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
 
   // Keep a common window that distinguishes the whole group, even before a shared suffix.
   const tail = Math.min(2, limit - 2);
-  for (let end = limit; end <= Math.max(...same.map(other => other.length)); end++) {
-    const segment = (value: string[]) => value.slice(end - tail, end).join('');
-    if (same.every(other => segment(other)) && new Set(same.map(segment)).size === same.length) {
+  const shortest = Math.min(...same.map(other => other.length));
+  for (let skip = 0; skip <= shortest - limit; skip++) {
+    const segment = (value: string[]) => value.slice(-tail - skip, value.length - skip).join('');
+    if (new Set(same.map(segment)).size === same.length) {
       return name.slice(0, limit - tail - 1).join('') + '…' + segment(name);
     }
   }

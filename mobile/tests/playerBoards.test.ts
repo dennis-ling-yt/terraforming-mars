@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
@@ -344,7 +345,7 @@ for (const width of [375, 440]) {
     const {id, render} = await draw(t, row(false));
     const seats = () => view.players.map(p => {
       const cell = id('seat.' + p.color);
-      const name = Array.from(cell.querySelectorAll('*')).find(e => !e.children.length && e.textContent === view.players[1].name);
+      const name = Array.from(cell.querySelectorAll('*')).find(e => !e.children.length && e.textContent?.startsWith('alex') && e.textContent.endsWith('…'));
       if (p.color === 'blue') {
         assert.ok(name);
         assert.equal(Reflect.get(native(name), 'numberOfLines'), 1);
@@ -358,7 +359,7 @@ for (const width of [375, 440]) {
   });
 }
 
-test('matching rival names keep distinct seat numbers, labels and board targets', async t => {
+test('matching rival names keep distinct endings, labels and board targets', async t => {
   const view = game();
   view.players[1].name = 'martian_researcher_1';
   view.players[2].name = 'martian_researcher_2';
@@ -369,9 +370,9 @@ test('matching rival names keep distinct seat numbers, labels and board targets'
   const green = id('seat.green');
   assert.match(label(blue), /^martian_researcher_1, Seat /);
   assert.match(label(green), /^martian_researcher_2, Seat /);
-  assert.match(text(blue), /^\d martian_researcher_1/);
-  assert.match(text(green), /^\d martian_researcher_2/);
-  assert.notEqual(text(blue)[0], text(green)[0]);
+  assert.match(text(blue), /^mar.*…_1/);
+  assert.match(text(green), /^mar.*…_2/);
+  assert.notEqual(text(blue).split('…')[1][1], text(green).split('…')[1][1]);
   assert.ok(view.players.every(p => native(id('seat.' + p.color)).style.width >= 44));
   await tap('seat.blue');
   await tap('seat.green');
@@ -451,7 +452,7 @@ for (const width of [375, 440]) {
     await tap('cards.side.board');
     const board = id('board.red');
     for (let visit = 0; visit < 2; visit++) {
-      await tap('seat.blue');
+      await openBoard(tap, 'blue');
       await tap('players.all');
       await tap('comparison.stock');
       await tap('comparison.sort.steel');
@@ -467,7 +468,7 @@ for (const width of [375, 440]) {
         assert.equal(main.querySelectorAll('[data-id="' + name + '"]').length, 1, name);
       }
     }
-    await tap('seat.blue');
+    await openBoard(tap, 'blue');
     await render(session({...view, players: view.players.filter(p => p.color !== 'blue')}));
     assert.ok(!id('board.blue') && !id('board.stock.blue'));
     assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);

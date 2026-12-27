@@ -13,7 +13,8 @@ import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
 import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
-import {balances} from './inventory';
+import {balances, stockLabel} from './inventory';
+import {shortName} from './shortName';
 import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
 
@@ -79,10 +80,14 @@ function Arrow({testID, scale = 1, direction, color, style}: {
   );
 }
 
-export function Seats({view, player, select, crowded, draft}: {
+export const StockDisclosure = React.createContext<{open: boolean; tab: number; toggle: () => void} | undefined>(undefined);
+
+export function Seats({view, player, select: onSelect, crowded, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer; crowded?: boolean;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
 }) {
+  const table = React.useContext(StockDisclosure);
+  const select = table?.toggle ?? onSelect;
   const swipes = React.useContext(GameSwipes);
   const {width, fontScale} = useWindowDimensions();
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -147,34 +152,32 @@ export function Seats({view, player, select, crowded, draft}: {
   const roster = JSON.stringify(players.map(boardKey));
   React.useLayoutEffect(() => {
     focused.current = undefined;
-  }, [player?.color, player?.name, Cell]);
+  }, [player?.color, player?.name, Cell, table?.tab]);
   React.useLayoutEffect(() => {
     const focus = players.findIndex(p => boardKey(p) === focused.current);
     if (focus < 0) focused.current = undefined;
     reveal(focus >= 0 ? focus : index);
-  }, [roster, index, stride, excess, visible, overflow, Cell]);
+  }, [roster, index, stride, excess, visible, overflow, Cell, table?.tab]);
   if (!count) return null;
   function button(i: number) {
     const {seat, own, tr, vp} = seats[i];
     const key = boardKey(seat);
     const unique = boardSeat(view, key);
-    const selected = !!unique && !ordered && index === i;
     const number = seatNumber(seat.color);
     const name = ordered && !own ? opponentName(seat) : seatName(seat);
     const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
     const emphasis = ordered && own && {color: c.cyan};
 
-    // Only two wide letters may fit before the ellipsis.
-    const similar = !ordered && !own && (seat.name?.toLowerCase().startsWith('you') || seats.some(other => other.seat !== seat && !other.own &&
-      other.seat.name?.slice(0, 2).toLowerCase() === seat.name?.slice(0, 2).toLowerCase()));
+    const capacity = (stride - gap - (ordered ? 0 : 16)) / (scale * (ordered ? size.body : size.small) * 0.71);
+    const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
     const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
-      vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
+      vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
-      accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
-      accessibilityHint={select && !own ? 'Open board in Players' : undefined}
+      accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
+      accessibilityHint={table && (table.open ? 'Close resource table' : 'Open resource table')}
       onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
-      {...select && {'aria-selected': selected, disabled: !unique, accessibilityState: {selected, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
+      {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize]}>
@@ -186,16 +189,15 @@ export function Seats({view, player, select, crowded, draft}: {
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
           style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
           color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
-        <Text style={[s.name, {fontSize: size.body, lineHeight: 19, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
-          {own ? 'You' : name}
+        <Text style={[s.name, {fontSize: size.body, lineHeight: 19, marginTop: 9 * scale}, emphasis]} numberOfLines={1} ellipsizeMode="middle">
+          {title}
         </Text>
       </> : <>
-        {selected && <View testID="game.underline" pointerEvents="none" style={s.underline} />}
         {i > 0 && <View style={s.divider} />}
         <View style={s.identity}>
           <SeatMark color={seat.color} />
-          <Text style={[s.name, selected && s.current]} numberOfLines={1}>
-            {own ? 'You' : (similar && number ? number + ' ' : '') + name}
+          <Text style={[s.name, own && s.current]} numberOfLines={1} ellipsizeMode="middle">
+            {title}
           </Text>
         </View>
       </>}
@@ -485,13 +487,11 @@ export function Inventory({player, rival, owner, changes}: {player: PublicPlayer
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
           {items.map(({key, amount, production}, i) => {
-            const {label, icon} = resources[key];
-            const resource = key === 'megacredits' ? 'Megacredits' : label;
+            const {icon} = resources[key];
             const metal = key === 'steel' || key === 'titanium';
             const value = metal ? player[`${key}Value`] : undefined;
             const worth = Number.isFinite(value) ? value : undefined;
-            let description = resource + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
-            if (metal) description += worth === undefined ? ', worth unavailable' : ', worth ' + worth + ' megacredits each';
+            let description = stockLabel(player, items[i]);
             const change = deltas?.[key];
             if (change) {
               const details = [];
@@ -888,7 +888,6 @@ const s = StyleSheet.create({
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
-  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.cyan},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
   current: {color: c.cyan, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},

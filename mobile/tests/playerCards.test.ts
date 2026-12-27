@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
@@ -50,37 +51,36 @@ function props(element: Element) {
 }
 const label = (node: Element) => node.getAttribute('aria-label')!;
 
-test('one header roster, only uncovered Cards can select a seat', async t => {
+test('one header roster opens resources from every tab with an owner', async t => {
   const view = game();
   const {id, main, tap, render, text} = await draw(t, play(view));
-  const check = (interactive: boolean, owner = 'blue') => {
+  const check = () => {
     const row = id('cards.seats');
     assert.equal(main.querySelectorAll('[data-id^="seat."]').length, 5);
     assert.ok(row.parentElement!.nextElementSibling === id('game.stock'));
     assert.ok(!row.closest('[aria-hidden="true"]') && !id('cards.scroll').contains(row));
     for (const seat of view.players) {
       const node = id('seat.' + seat.color);
-      const selected = owner === seat.color;
-      assert.equal(node.dataset.role, interactive ? 'tab' : 'text');
-      assert.equal(typeof Reflect.get(native(node), 'onPress'), interactive ? 'function' : 'undefined');
-      assert.equal(props(node).accessibilityState?.selected, interactive ? selected : undefined);
-      assert.equal(node.contains(id('game.underline')), selected);
-      if (selected) {
-        const bar = native(id('game.underline')).style;
-        assert.deepEqual([bar.position, bar.left, bar.right, bar.bottom, bar.height, bar.backgroundColor],
-          ['absolute', 4, 4, 0, 2, c.cyan]);
-        assert.ok(native(node).style.width >= 44);
-      }
-      assert.equal(label(node).includes('Showing resources'), selected);
+      assert.equal(node.dataset.role, 'button');
+      assert.equal(typeof Reflect.get(native(node), 'onPress'), 'function');
+      assert.equal(Reflect.get(native(node), 'accessibilityState').expanded, false);
+      assert.ok(!id('game.underline'));
+      assert.ok(native(node).style.width >= 44);
+      assert.doesNotMatch(label(node), /Showing resources/);
       assert.match(label(node), new RegExp('Seat ' + seatNumber(seat.color) + '.*' + seat.terraformRating + ' TR'));
       assert.equal(native(node).style.minHeight, 44);
     }
   };
-  check(false);
+  check();
   await tap('tab.2');
-  check(true);
+  check();
   const stale = Reflect.get(native(id('seat.green')), 'onPress');
+  const hand = id('cards.scroll');
   await tap('seat.red');
+  assert.ok(id('stock.table') && id('stock.row.red'));
+  assert.ok(id('cards.scroll') === hand && props(id('tab.2')).accessibilityState.selected);
+  await tap('game.stock');
+  await openBoard(tap, 'red');
   assert.ok(!id('cards.seats') && id('players.switcher'));
   await render(play(view, {covered: true}));
   assert.ok(id('players.switcher').closest('[aria-hidden="true"]'));
@@ -89,10 +89,10 @@ test('one header roster, only uncovered Cards can select a seat', async t => {
   assert.match(text(id('game.stock')), /^25-2/);
   await render(play(view));
   await tap('tab.2');
-  check(true);
+  check();
   for (const tab of [1, 3, 0]) {
     await tap('tab.' + tab);
-    check(false);
+    check();
     assert.match(text(id('game.stock')), /^25-2/);
   }
 });
@@ -106,7 +106,7 @@ test('only the owner score follows inspection, public scores disappear again aft
   view.players[1].victoryPointsBreakdown.total = 813;
   const {id, tap, text, render} = await draw(t, play(view));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.doesNotMatch(text(), /712|813/);
   await tap('tab.2');
   const row = () => text(id('cards.seats'));
@@ -141,9 +141,9 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   view.players[2].name = 'wwind_farm';
   view.players[3].name = 'you';
   const {id, tap, text} = await draw(t, play(view));
-  assert.deepEqual(['red', 'yellow', 'green'].map(color => text(id('seat.' + color)).split(' ')[0]), ['1', '3', '2']);
+  assert.notEqual(text(id('seat.red').children[1] as HTMLElement), text(id('seat.yellow').children[1] as HTMLElement));
   await tap('tab.2');
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   assert.ok(id('board.green'));
   await tap('tab.2');
   assert.match(text(id('seat.blue')), /^You20/);
@@ -157,7 +157,8 @@ test('a shortened rival name cannot resemble You', async t => {
   view.game.gameOptions.showVP = 'all';
   view.players[3].name = 'Youssef';
   const {id, text} = await draw(t, play(view));
-  assert.match(text(id('seat.green')), /^2 Youssef/);
+  assert.doesNotMatch(text(id('seat.green')), /^You(?:…|\d)/i);
+  assert.match(label(id('seat.green')), /^Youssef, Seat 2/);
 });
 
 test('a header with an obsolete owner cannot show that player’s private data', async t => {
@@ -236,7 +237,7 @@ test('Compare never labels a replacement as the owner or sorts by the former pri
   assert.ok(!first.isConnected, 'a pending press must not transfer to a replacement');
 });
 
-test('a second tap cannot select the player exposed by recentering the row', async t => {
+test('a second score tap cannot press a control through the table', async t => {
   screen.fontScale = 1.6;
   const view = game();
   view.game.gameOptions.showVP = 'all';
@@ -245,7 +246,7 @@ test('a second tap cannot select the player exposed by recentering the row', asy
   assert.ok(id('cards.overflow'));
   const event = (pageX: number, ms: number) => ({nativeEvent: {pageX, pageY: 103, timestamp: 8900 + ms}});
   await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 0)));
-  assert.ok(id('board.yellow') && props(id('tab.4')).accessibilityState.selected);
+  assert.ok(id('stock.row.yellow') && props(id('tab.2')).accessibilityState.selected);
   const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
   assert.ok(blocked(event(283, 105)));
   assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
@@ -312,8 +313,8 @@ for (const width of [375, 440]) {
       assert.ok(Math.ceil(advance * native(score).style.fontSize) <= width);
     }
     assert.ok(used - 2 <= width - 32 + 0.01);
-    assert.match(text(id('seat.red')), /1.*lunar?/);
-    assert.match(text(id('seat.yellow')), /3.*lunar?/);
+    assert.match(text(id('seat.red')), /^lu.*…er/);
+    assert.match(text(id('seat.yellow')), /^lu.*…hy/);
     const next = structuredClone(view);
     next.players.reverse();
     next.players[0].terraformRating = NaN;
@@ -334,7 +335,7 @@ for (const width of [375, 440]) {
     for (const [i, node] of names.entries()) {
       assert.ok(label(node).includes(view.players[i].name));
       assert.match(label(node), /Seat [1-5]/);
-      assert.equal(props(node).accessibilityState.selected, i === 0);
+      assert.equal(label(node).includes('(you)'), i === 0);
       assert.ok(native(node).style.minHeight >= 44);
       assert.ok(native(node).style.width >= 44 && native(node).style.width * 5 <= width - 32);
     }
@@ -346,7 +347,7 @@ for (const width of [375, 440]) {
     await tap('score.summary');
     await tap('score.victoryPoints');
     assert.match(text(), /source blue/);
-    await tap('seat.red');
+    await openBoard(tap, 'red');
     assert.ok(!id('cards.side.hand') && !id('cards.side.board'));
     assert.doesNotMatch(text(), /AI CENTRAL|source blue|source red|33 VP|My board/);
     assert.match(text(), /lunar_cartographer.*21 TR.*2 in hand/);
@@ -370,7 +371,7 @@ test('own stock stays pinned and public balances update separately and clear on 
   const own = /25-2×22\+0×33\+1/;
   await tap('tab.2');
   assert.match(stock(), own);
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   const balances = () => id('board.stock.red');
   assert.match(text(id('players.menu')), /lunar_cartographer/);
   assert.match(text(balances()), /26-1×32\+0×43\+1/);
@@ -419,7 +420,7 @@ test('Cards opens even on an empty deal from the tab and waiting shortcut, then 
   await tap('cards.return');
   await tap('tab.2');
   assert.match(text(), /Hand · 0Board · 0/);
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.ok(id('details.Fish'));
   await tap('tab.2');
   await render(play({...view, preludeCardsInHand: [{name: 'Donation'}], draftedCards: [{name: 'Flooding'}]}));
@@ -434,7 +435,7 @@ test('boards retain filters, discount sources and permitted scores without borro
     options: [{type: 'card', title: 'Use action', buttonLabel: 'Use', selectBlueCardAction: true, cards: [{name: 'Fish'}]}]};
   const {id, get, tap, render, text} = await draw(t, play(view));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.match(text(), /Earth Catapult −2 M€/);
   assert.match(label(id('details.Mine')), /Current comparison 2/);
   assert.doesNotMatch(label(id('details.Fish')), /Action ready/);
@@ -504,7 +505,7 @@ test('renewing the turn retains a rival reader and tab, leaving or changing iden
   const options = {onActivity: () => history++};
   const {id, get, render, tap, text} = await draw(t, play(view, options));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await tap('details.Fish');
   const reader = text(get('aside'));
   assert.match(reader, /fish/i);
@@ -520,8 +521,8 @@ test('renewing the turn retains a rival reader and tab, leaving or changing iden
     await tap(tab);
     assert.match(text(id('game.stock')), /25-2/);
     await tap('tab.2');
-    assert.ok(props(id('seat.blue')).accessibilityState.selected);
-    await tap('seat.red');
+    assert.match(label(id('seat.blue')), /Sol \(you\)/);
+    await openBoard(tap, 'red');
   }
   assert.equal(history, 1);
   for (const key of ['service', 'account', 'table', 'color']) {
@@ -532,8 +533,8 @@ test('renewing the turn retains a rival reader and tab, leaving or changing iden
     assert.ok(props(id('cards.side.hand')).accessibilityState.selected);
     await render(play(view, options));
     await tap('tab.2');
-    assert.ok(props(id('seat.blue')).accessibilityState.selected);
-    await tap('seat.red');
+    assert.match(label(id('seat.blue')), /Sol \(you\)/);
+    await openBoard(tap, 'red');
   }
 });
 
@@ -562,11 +563,11 @@ test('large seat names scroll to the selected and keyboard focused seats', async
   assert.equal(positions.at(-1), 0);
   await render(play({...view, players: view.players.slice().reverse()}));
   assert.ok(positions.at(-1)! > 0);
-  assert.ok(props(id('seat.blue')).accessibilityState.selected);
+  assert.match(label(id('seat.blue')), /Sol \(you\)/);
   props(id('seat.green')).onFocus({currentTarget: id('seat.green')});
   const stride = native(id('seat.green')).style.width + 2;
   assert.equal(positions.at(-1), stride);
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   assert.match(text(id('players.menu')), /Iris/);
 });
 
@@ -694,13 +695,14 @@ for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55]
   });
 }
 
-test('swiping seats leaves only the stock owner underlined', async t => {
+test('swiping seats leaves only You in cyan without an underline', async t => {
   screen.fontScale = 2;
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.2');
   assert.ok(id('cards.overflow'));
   assert.equal(Reflect.get(native(id('cards.seats')), 'showsHorizontalScrollIndicator'), false);
-  assert.ok(id('seat.blue').contains(id('game.underline')));
+  assert.ok(!id('game.underline'));
+  assert.equal(native(id('seat.blue').querySelector('span')!).style.color, c.cyan);
 });
 
 test('progress uses the measured space beside Games on a 414 pt phone', async t => {
@@ -876,7 +878,7 @@ test('only observed completion announces, once across remounts and tab changes, 
   assert.equal(count(), 0);
   await render(play(view));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await render(play(full));
   assert.equal(count(), 1);
   assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 3);
@@ -930,7 +932,7 @@ test('the owner action shortcut keeps the original choice and a new decision cle
 test('All opens the owner board without changing the previous Hand in Cards', async t => {
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await tap('players.all');
   await tap('comparison.row.blue');
   assert.ok(props(id('tab.4')).accessibilityState.selected);
@@ -944,7 +946,7 @@ test('a vanished public board loses its reader and filters, including on a renew
   const view = game();
   const {id, tap, get, render, text} = await draw(t, play(view));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await tap(get('[data-id="board.red"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('fish'));
   await tap('filters.done');
@@ -968,7 +970,7 @@ test('two public boards restore their own scroll offsets after the turn remounts
     if (id('players.menu')) {
       await tap('players.menu');
       await tap('players.switch.' + seat);
-    } else await tap('seat.' + seat);
+    } else await openBoard(tap, seat);
     props(id('board.' + seat)).onScroll({nativeEvent: {contentOffset: {y}}});
   }
   await render(play({...view, requestId: 'next'}));
@@ -976,7 +978,7 @@ test('two public boards restore their own scroll offsets after the turn remounts
     if (id('players.menu')) {
       await tap('players.menu');
       await tap('players.switch.' + seat);
-    } else await tap('seat.' + seat);
+    } else await openBoard(tap, seat);
     const offsets: number[] = [];
     const scroll = id('board.' + seat);
     Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});

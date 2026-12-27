@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
@@ -100,15 +101,16 @@ for (const missing of [true, false]) {
   });
 }
 
-test('switching inventories never transfers the owner change to a same-color rival', async t => {
+test('an obsolete inventory selection cannot transfer a change to a same-color rival', async t => {
   const view = game();
   view.game.phase = 'action';
   const changes = {resources: {heat: {stock: 2}}, expiresAt: Date.now() + 3000};
   const {render, get, id} = await draw(t, null);
   for (const player of [view.thisPlayer, view.players[0], view.thisPlayer]) {
     await render(h(GameHeader, {view, player, changes, busy: false, title: 'Test', onBack() {}}));
-    assert.equal(!!id('stock.highlight'), player === view.thisPlayer);
-    assert.equal(!!get('[aria-label*="change in stock +2"]'), player === view.thisPlayer);
+    assert.ok(id('stock.highlight') && get('[aria-label*="change in stock +2"]'));
+    assert.match(id('stock.megacredits').getAttribute('aria-label')!, new RegExp('stock ' + view.thisPlayer.megacredits + ','));
+    assert.ok(!id('board.stock.' + rival.color));
   }
 });
 
@@ -360,7 +362,7 @@ for (const width of [375, 440]) {
     Object.assign(hand, {scrollTo: restore});
     const scroll = (y: number) => act(() => {Reflect.get(native(hand), 'onScroll')({nativeEvent: {contentOffset: {y}}});});
     await scroll(73);
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     await scroll(0);
     await render(play({...view, players: view.players.slice(0, 1)}));
     assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);

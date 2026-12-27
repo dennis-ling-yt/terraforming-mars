@@ -22,6 +22,9 @@ test('short names keep the differing part and distinguish the viewer from a play
     assert.ok(name.includes(String(i + 1)) && name.length <= 6);
   }
   assert.equal(shortName(view, players[1], 16), 'Northern1Base');
+  const pair = ['alexander', 'alexandramontgomery'].map((name, i) => ({...players[i + 1], name}));
+  const roster = {...view, players: [players[0], ...pair]};
+  assert.deepEqual(pair.map(player => shortName(roster, player, 6)), ['ale…er', 'ale…ry']);
   assert.equal(shortName(view, {...players[2], name: '😀abcde'}, 4), '😀ab…');
 });
 
@@ -30,6 +33,7 @@ test('same widths align all stocks and productions including unavailable values'
   const {id, render, text} = await draw(t, cell(players[0]));
   const widths = () => [...id('pair').querySelectorAll('span')].map(el => native(el).style.width);
   const first = widths();
+  for (const value of id('pair').querySelectorAll('span')) assert.equal(native(value).style.textAlign, 'right');
   assert.ok(first.length === 2 && first.every(w => Number(w) > 0));
   assert.equal(text(id('pair')), '1+2');
   assert.ok(resourceCellWidth(players, 'steel', 1) >= Number(first[0]) + Number(first[1]));

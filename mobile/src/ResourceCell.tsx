@@ -1,7 +1,7 @@
 import React from 'react';
 import {StyleSheet, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
-import {c, phoneScale, resources, size} from './design';
+import {c, phoneScale, size} from './design';
 import type {PublicPlayer, Units} from './game';
 import {balances, productionRates} from './inventory';
 import {productionColor} from './Players';
@@ -35,13 +35,5 @@ export function ResourceCell({player, players, resource, testID}: {
 const s = StyleSheet.create({
   pair: {flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 2},
   amount: {fontVariant: ['tabular-nums'], fontWeight: '600', color: c.white, fontSize: size.body, textAlign: 'right'},
-  rate: {fontVariant: ['tabular-nums'], fontWeight: '600', fontSize: size.small},
+  rate: {textAlign: 'right', fontVariant: ['tabular-nums'], fontWeight: '600', fontSize: size.small},
 });
-
-export function stockLabel(player: PublicPlayer, {key, amount, production}: ReturnType<typeof balances>[number]) {
-  const name = key === 'megacredits' ? 'Megacredits' : resources[key].label;
-  const label = name + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
-  if (key !== 'steel' && key !== 'titanium') return label;
-  const value = player[`${key}Value`];
-  return label + (Number.isFinite(value) ? ', worth ' + value + ' megacredits each' : ', worth unavailable');
-}

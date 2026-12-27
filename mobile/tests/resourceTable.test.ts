@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import type {PlayerView} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+
+function fixture(count: number) {
+  const players = ['red', 'blue', 'yellow', 'green', 'black'].slice(0, count).map((color, i) => ({
+    color, name: i ? 'Northern_Observatory_' + i : 'Sol', terraformRating: 20, megacredits: 42 + i,
+    megacreditProduction: i - 2, steel: 2, steelProduction: 0, steelValue: 3, titanium: 5, titaniumProduction: 1,
+    titaniumValue: 4, plants: 0, plantProduction: 2, energy: 4, energyProduction: 0, heat: 6, heatProduction: 3,
+    cardsInHandNbr: 0, tags: {}, tableau: [], victoryPointsBreakdown: {total: 82 + i},
+  }));
+  return {players, color: 'red', thisPlayer: players[0], cardsInHand: [], preludeCardsInHand: [], draftedCards: [],
+    dealtProjectCards: [], requestId: 'same', game: {generation: 3, phase: 'action', gameOptions: {boardName: 'Tharsis', showVP: 'yours'},
+      temperature: -14, oxygenLevel: 0, oceans: 2, spaces: [], milestones: [], awards: [], passedPlayers: []}} as unknown as PlayerView;
+}
+
+function play(view: PlayerView) {
+  const unexpected = () => assert.fail('Inspecting stock must not navigate, preview or submit');
+  return h(PlaySession, {view, service: 'local', account: 'sol', table: 'one', title: 'Test', busy: false,
+    save() {}, onBack: unexpected, onRematch: unexpected, async onRefresh() {}, onSubmit: unexpected, onPreview: unexpected,
+    onPreviewFailure: unexpected});
+}
+
+for (const count of [2, 3, 4, 5]) {
+  test('stock stays mounted and scores open public resources for ' + count + ' players', async t => {
+    Object.assign(screen, {width: count % 2 ? 375 : 440, fontScale: count > 3 ? 1.6 : 1});
+    const view = fixture(count);
+    Object.assign(view.players[1], {heat: undefined, heatProduction: undefined});
+    const {id, tap, text, get, render} = await draw(t, play(view));
+    const stock = id('game.stock');
+    assert.ok(!id('game.underline'));
+    assert.match(stock.getAttribute('aria-label')!, /Open resource table/);
+    await tap('seat.blue');
+    const table = id('stock.table');
+    assert.equal(native(table).style.position, 'absolute');
+    assert.equal(table.querySelectorAll('[data-id^="stock.row."]').length, count - 1);
+    assert.ok(!id('stock.row.red'));
+    assert.equal(stock, id('game.stock'));
+    assert.match(stock.getAttribute('aria-label')!, /Close resource table/);
+    assert.match(text(table), /Northern_Observatory_1/);
+    assert.doesNotMatch(text(table), /83|VP|undefined|NaN/);
+    assert.match(id('stock.row.blue').getAttribute('aria-label')!, /stock 43, production -1.*Heat, stock unavailable, production unavailable/);
+    await tap('stock.dismiss');
+    assert.ok(!id('stock.table'));
+    await tap(stock);
+    await tap(get('[aria-label="Back to games"]'));
+    assert.ok(!id('stock.table'));
+    await tap(stock);
+    await tap('tab.2');
+    assert.ok(!id('stock.table'));
+    await tap('seat.red');
+    assert.ok(id('stock.table'));
+    await tap(stock);
+    assert.ok(!id('stock.table'));
+    await tap(stock);
+    await render(play({...view, players: view.players.slice(1)}));
+    assert.ok(!id('stock.table') && !id('game.stock'));
+  });
+}
+
+test('inspecting a draft score keeps the pick and the same scroll view through refresh', async t => {
+  const view = fixture(5);
+  view.game.phase = 'drafting';
+  view.waitingFor = {type: 'card', title: {message: 'Select a card to keep and pass the rest to ${0}', data: [{type: 2, value: 'blue'}]},
+    buttonLabel: 'Select', cards: [{name: 'Birds'}, {name: 'Mine'}], min: 1, max: 1};
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('select.Birds');
+  const scroll = id('turn.scroll');
+  await tap('seat.blue');
+  assert.ok(id('stock.table'));
+  await render(play(structuredClone(view)));
+  await tap('game.stock');
+  assert.equal(id('turn.scroll'), scroll);
+  assert.ok(Reflect.get(native(id('select.Birds')), 'accessibilityState').checked);
+});
+
+for (const decision of ['Draft', 'payment', 'tile']) {
+  test('stock and the Mars shortcut preserve the pending ' + decision, async t => {
+    const view = fixture(2);
+    if (decision === 'payment') {
+      view.waitingFor = {type: 'projectCard', title: 'Standard projects', buttonLabel: 'Play',
+        cards: [{name: 'City', calculatedCost: 25, stage: true}]};
+    } else if (decision === 'tile') {
+      view.game.spaces = [{id: '25', a9: 'D5', spaceType: 'land', bonus: []}, {id: '26', a9: 'D6', spaceType: 'land', bonus: []}];
+      view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['25', '26']};
+    } else {
+      view.game.phase = 'drafting';
+      view.waitingFor = {type: 'card', title: 'Select a card to keep and pass the rest', buttonLabel: 'Select',
+        cards: [{name: 'Birds'}, {name: 'Mine'}], min: 1, max: 1};
+    }
+    const {id, tap, get} = await draw(t, play(view));
+    const pick = decision === 'tile' ? 'map.26' : decision === 'payment' ? 'select.City' : 'select.Birds';
+    if (decision === 'tile') await act(() => measure(id('map.board'), screen.width - 32, 400));
+    await tap(pick);
+    function kept() {
+      if (decision === 'payment') return assert.ok(id('payment.scroll'));
+      const state = Reflect.get(native(id(pick)), 'accessibilityState');
+      assert.ok(decision === 'tile' ? state.selected : state.checked);
+    }
+    kept();
+    await tap('game.stock');
+    assert.ok(id('stock.table'));
+    if (decision === 'payment') await tap(get('[aria-label^="Back to "]'));
+    else await tap('stock.dismiss');
+    assert.ok(!id('stock.table'));
+    kept();
+    assert.equal(native(id('game.stats').parentElement!).style.gap, 8);
+    assert.ok(native(id('game.globals')).style.minHeight >= 44);
+    await tap('game.scales');
+    assert.ok(id('tracks') && Reflect.get(native(id('tab.1')), 'accessibilityState').selected);
+    const scrollTo = t.mock.fn();
+    Object.assign(id('mars.scroll'), {scrollTo});
+    await tap('game.scales');
+    assert.equal(scrollTo.mock.calls.at(-1)?.arguments[0].y, 0);
+    await tap('tab.0');
+    kept();
+  });
+}

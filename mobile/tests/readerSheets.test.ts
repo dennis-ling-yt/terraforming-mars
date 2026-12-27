@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, Fragment} from 'react';
@@ -216,7 +217,7 @@ test('own Board can start an action but a matching public card is read only', as
   await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
   assert.equal(text(id('card.start')), 'Review action');
   await tap(get('[aria-label="Close details"]'));
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await tap(get('[data-id="board.red"] [data-id="details.Fish"]'));
   assert.ok(id('reader.face') && !id('card.start'));
   assert.doesNotMatch(text(get('aside')), /Mine|Play price|Use action/);

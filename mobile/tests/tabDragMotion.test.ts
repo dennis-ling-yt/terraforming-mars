@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -261,7 +262,7 @@ for (const route of ['card', 'rival']) {
       await tap('card.start');
       selected(0);
     } else {
-      await tap('seat.red');
+      await openBoard(tap, 'red');
       await tap('tab.1');
       selected(1);
       const body = id('mars.scroll').closest('[aria-hidden="false"]')!.parentElement!;

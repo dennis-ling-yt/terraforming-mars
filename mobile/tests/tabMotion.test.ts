@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
@@ -348,7 +349,7 @@ test('searching a rival keeps the visible Players slot even though the board use
   await render(play('first', false, true));
   await resize(340);
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   selected(4);
   assert.equal(slides.at(-1)?.to, 204);
   const board = id('board.red');
