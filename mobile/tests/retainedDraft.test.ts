@@ -95,3 +95,26 @@ test('a failed motion preference read reveals the pick without animating', async
   await act(() => measure(list, 375, 401));
   assert.deepEqual(moves, [{y: 57, animated: false}]);
 });
+
+for (const first of ['offer', 'reference']) {
+  test('only the offer controls Draft readiness when ' + first + ' measures first', async t => {
+    t.mock.timers.enable({apis: ['setTimeout']});
+    const draftedCards = ['Comet', 'Acquired Company', 'Sponsors', 'Flooding'].map(name => ({name}));
+    const {id} = await draw(t, page({draftedCards}, ['Mine']));
+    const offer = id('cards.picker');
+    const reference = id('draft.reference');
+    assert.ok(reference);
+    const finish = (group: HTMLElement) => act(() => {
+      const grid = group.querySelector('[data-id^="details."]')!.closest('[aria-hidden="true"]')!;
+      for (const cell of Array.from(grid.children)) measure(cell, native(cell).style.width, 150);
+      grid.querySelectorAll('[data-art]').forEach(image => Reflect.get(native(image), 'onLoadEnd')?.());
+    });
+    const disabled = () => Reflect.get(native(id('turn.submit')), 'disabled');
+    assert.equal(disabled(), true);
+    await finish(first === 'offer' ? offer : reference);
+    assert.equal(disabled(), first !== 'offer');
+    await finish(first === 'offer' ? reference : offer);
+    assert.equal(disabled(), false);
+    assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
+  });
+}

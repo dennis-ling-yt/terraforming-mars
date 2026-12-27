@@ -642,7 +642,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>
-            <GridPending value={drafting ? setPreparing : undefined}><ChosenCard value={chosenCard}>
+            <ChosenCard value={chosenCard}>
               <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 10} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
@@ -651,15 +651,21 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
                     {!titledPayment && question}
                     <Recap initial={view.recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
-                      <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                        scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={returnTo}
-                        mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                      <GridPending value={drafting ? setPreparing : undefined}>
+                        <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                          scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={returnTo}
+                          mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                      </GridPending>
                     </View>
                     {drafting && <DraftOrder view={view} />}
+                    {drafting && !!view.draftedCards?.length && hasSeat(view) && distinctPlayer(view.players, view.thisPlayer) &&
+                      <View testID="draft.reference">
+                        <Cards cards={view.draftedCards} title="Drafted" />
+                      </View>}
                   </>
                 )}
               </View>
-            </ChosenCard></GridPending>
+            </ChosenCard>
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}

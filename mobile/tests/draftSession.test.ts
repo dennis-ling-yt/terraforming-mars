@@ -662,3 +662,175 @@ for (const release of [-100, -28]) {
     assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
   });
 }
+
+const kept = [{name: 'Mine'}, {name: 'Acquired Company'}];
+const later = {...view, draftedCards: kept, waitingFor: {...prompt, cards: cards.slice(2)}};
+
+function checkReference(group: HTMLElement, names: string[]) {
+  assert.ok(group, 'missing Draft-only reference group');
+  assert.equal(group.querySelector('[data-role="header"]')?.textContent, 'Drafted · ' + names.length);
+  const bodies = Array.from(group.querySelectorAll<HTMLElement>('[data-id^="details."]'));
+  assert.deepEqual(bodies.map(body => body.dataset.id), names.map(name => 'details.' + name));
+  assert.ok(!group.querySelector('[data-id^="select."]'));
+  return bodies;
+}
+
+function readOnly(reader: HTMLElement) {
+  assert.ok(reader.querySelector('[data-id="reader.face"]'));
+  assert.ok(!reader.querySelector('[aria-label="Select card"], [aria-label="Undo selection"]'));
+  const done = reader.querySelector<HTMLElement>('[aria-label="Done"]');
+  assert.ok(done);
+  return done;
+}
+
+test('only an identified seat with accepted cards sees Drafted under play order', async t => {
+  const {server, open, id, pull, tap, text} = await app(t);
+  await open();
+  assert.ok(!id('draft.reference'));
+  for (const changes of [
+    {thisPlayer: {...view.thisPlayer, color: 'orange'}}, {thisPlayer: {...view.thisPlayer, name: 'Unknown'}},
+    {players: view.players.slice(1)}, {players: [...view.players.slice(0, 4), {...view.thisPlayer, color: 'yellow'}]},
+    {game: {...view.game, phase: 'initial_drafting'}},
+    {waitingFor: {...prompt, type: 'option'}},
+  ]) {
+    server.next = {...later, ...changes};
+    await pull('turn.scroll');
+    assert.ok(!id('draft.reference'));
+  }
+  server.next = later;
+  await pull('turn.scroll');
+  const group = id('draft.reference');
+  const order = id('turn.scroll').querySelector('[aria-label^="Play after Research"]')!;
+  assert.ok(id('turn.scroll').contains(group));
+  assert.ok(order.compareDocumentPosition(group) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  checkReference(group, ['Mine', 'Acquired Company']);
+  await tap('tab.2');
+  assert.match(text(id('cards.scroll')), /Drafted · 2/);
+  assert.ok(id('cards.scroll').querySelector('[data-id="details.Mine"]'));
+  assert.ok(!id('cards.scroll').contains(group));
+});
+
+test('reading earlier picks leaves the unsent card intact through dismissal, refresh and return', async t => {
+  const saves = t.mock.method(SessionDrafts.prototype, 'save');
+  const {server, tap, id, open, back, selected, notify, get, press} = await app(t);
+  server.next = later;
+  await open();
+  await tap('select.Windmills');
+  const unchanged = () => {
+    selected('Windmills');
+    assert.equal(saves.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+  };
+  await tap(get('[data-id="cards.picker"] [data-id="details.Fish"]'));
+  await press('Close details');
+  unchanged();
+  const group = id('draft.reference');
+  const [mine, company] = checkReference(group, ['Mine', 'Acquired Company']);
+  await tap(mine);
+  const reader = group.querySelector<HTMLElement>('aside')!;
+  const done = readOnly(reader);
+  server.next = {...later, marker: 'new', players: refreshed.players};
+  await notify();
+  assert.ok(reader.isConnected);
+  unchanged();
+  const hit = (target: HTMLElement, delay: number) => act(() => {
+    touch = Math.max(touch, Date.now()) + delay;
+    Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: touch, pageX: 180, pageY: 550}});
+  });
+  await hit(done, 500);
+  await hit(id('turn.submit'), 45);
+  assert.ok(!get('aside'));
+  unchanged();
+  await act(() => {
+    company.click();
+    company.click();
+  });
+  assert.equal(group.querySelectorAll('aside').length, 1);
+  const next = group.querySelector<HTMLElement>('aside')!;
+  readOnly(next);
+  await act(() => Reflect.get(native(next), 'onRequestClose')());
+  assert.ok(!get('aside'));
+  unchanged();
+  await back();
+  await open();
+  checkReference(id('draft.reference'), ['Mine', 'Acquired Company']);
+  unchanged();
+});
+
+for (const [change, next] of [
+  ['another pack sharing Windmills', {...later, waitingFor: {...prompt, cards: [cards[0], cards[2]]}}],
+  ['a new request', {...later, requestId: 'new'}],
+  ['a new generation', {...later, game: {...view.game, generation: 3}}],
+  ['different accepted cards', {...later, draftedCards: [kept[0]]}],
+  ['research', {...later, game: {...view.game, phase: 'research'}}],
+  ['another seat', {...later, color: 'green', thisPlayer: view.players[2], draftedCards: [cards[0]]}],
+  ['another account', later],
+] satisfies Array<[string, PlayerView]>) {
+  test('an open drafted card and pick expire on ' + change, async t => {
+    const saves = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, open, id, tap, selected, notify, get} = await app(t);
+    server.next = later;
+    await open();
+    await tap('select.Windmills');
+    selected('Windmills');
+    await tap(checkReference(id('draft.reference'), ['Mine', 'Acquired Company'])[0]);
+    assert.ok(get('aside'));
+    server.next = next;
+    if (change === 'another account') {
+      server.home.name = 'luna';
+      const fresh = Promise.withResolvers<Response>();
+      server.hold = fresh.promise;
+      await act(async () => alerts.open('one'));
+      assert.ok(!id('draft.reference'));
+      assert.ok(!get('aside'));
+      await act(async () => { fresh.resolve(Response.json(next)); await settle(); });
+    } else {
+      await notify();
+    }
+    assert.ok(!get('aside'));
+    if (next.game.phase === 'research') assert.ok(!id('draft.reference'));
+    else checkReference(id('draft.reference'), next.draftedCards.map(card => card.name));
+    selected();
+    assert.equal(saves.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+  });
+}
+
+for (const count of [1, 2]) {
+  test('only the offer can edit a ' + count + '-card repick with overlapping drafted cards', async t => {
+    const saves = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, open, tap, id, selected, press} = await app(t);
+    server.next = repick(count);
+    await open();
+    const offer = id('cards.picker');
+    const inspect = (name: string) => tap(offer.querySelector<HTMLElement>('[data-id="details.' + name + '"]')!);
+    const names = ['Birds', 'Mine'].slice(0, count);
+    await inspect('Birds');
+    if (count === 1) {
+      await tap(readOnly(offer.querySelector<HTMLElement>('aside')!));
+      selected();
+      assert.equal(saves.mock.callCount(), 0);
+    } else {
+      await press('Select card');
+      selected('Birds');
+    }
+    await inspect('Fish');
+    await press('Select card');
+    const pending = count === 1 ? ['Fish'] : ['Birds', 'Fish'];
+    selected(...pending);
+    const group = id('draft.reference');
+    for (const body of checkReference(group, names)) {
+      await tap(body);
+      await tap(readOnly(group.querySelector<HTMLElement>('aside')!));
+      selected(...pending);
+      assert.equal(saves.mock.callCount(), count);
+      assert.deepEqual(server.moves, []);
+    }
+    await inspect(count === 1 ? 'Fish' : 'Birds');
+    await press('Undo selection');
+    selected(...(count === 1 ? [] : ['Fish']));
+    checkReference(group, names);
+    assert.equal(saves.mock.callCount(), count + 1);
+    assert.deepEqual(server.moves, []);
+  });
+}
