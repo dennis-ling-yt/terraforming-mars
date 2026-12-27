@@ -64,6 +64,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await layout();
     assert.ok(!result());
     assert.ok(state(id('turn.submit')).disabled);
+    assert.equal(native(id('map.25')).style.opacity, 1);
     assert.doesNotMatch(text(), /Now|At scoring|Ready/);
     assert.equal(speak.mock.callCount(), 0);
     await tap('map.26');
@@ -79,11 +80,17 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(result()), /D6 · Land.*Now.*\+1.*\+2 M€ from E6.*At scoring.*\+1 VP greenery · \+1 VP city C5.*Luna’s city E7/);
     assert.deepEqual(Array.from(result().querySelectorAll('i'), icon => icon.dataset.art), ['plants', 'oceans', 'city']);
     assert.ok(state(id('map.26')).selected && id('map.26').querySelector('[data-icon="checkmark"]'));
+    assert.equal(id('map.26').querySelectorAll('[data-art$="hex.png"]').length, 2);
+    assert.equal(native(id('map.26')).style.opacity, 1);
+    const alternative = native(id('map.25')).style.opacity;
+    assert.ok(alternative > native(id('map.36')).style.opacity && alternative < 1);
+    assert.ok(!state(id('map.25')).disabled);
     for (const key of ['18', '34', '35']) {
       const cell = id('map.' + key);
       assert.ok(state(cell).disabled && !state(cell).selected);
       assert.ok(!cell.querySelector('[data-icon="checkmark"]'));
       assert.equal(native(cell).style.opacity, 1);
+      assert.equal(cell.querySelectorAll('[data-art$="hex.png"]').length, 1);
       assert.equal(Reflect.get(native(cell.firstElementChild!), 'pointerEvents'), 'none');
       assert.match(cell.getAttribute('aria-label')!, /Contributes/);
       assert.ok(cell.querySelector('i'));
@@ -118,6 +125,20 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
   });
 }
 
+test('empty legal land stays distinct from blocked land while changing a pick', async t => {
+  const {view, spaces, offer} = game();
+  spaces[1].bonus = offer.targets['25'].bonus = [];
+  spaces[5].spaceType = 'land';
+  const {id, tap, layout} = await mount(t, view);
+  await layout();
+  const fill = (key: string) => native(id('map.' + key).querySelector('[data-art$="hex.png"]')!).style.tintColor;
+  await tap('map.26');
+  assert.equal(fill('25') + 'cc', fill('36'));
+  assert.equal(id('map.25').querySelectorAll('[data-art$="hex.png"]').length, 1);
+  await tap('map.25');
+  assert.ok(state(id('map.25')).selected);
+});
+
 test('a nested pick uses the exact branch and names public city owners through zoom', async t => {
   const {view, prompt, offer, target} = game();
   view.game.gameOptions.showVP = 'all';
@@ -136,6 +157,8 @@ test('a nested pick uses the exact branch and names public city owners through z
   assert.match(id('map.35').getAttribute('aria-label')!, /Contributes/);
   await tap(main.querySelector<HTMLElement>('[aria-label="Zoom"]')!);
   assert.equal(label(), d6);
+  assert.equal(id('map.35').querySelectorAll('[data-art$="hex.png"]').length, 1);
+  assert.equal(native(id('map.35')).style.opacity, 1);
   assert.equal(main.querySelectorAll('[data-id="placement.result"]').length, 1);
   assert.equal(speak.mock.callCount(), 1);
 });
@@ -490,12 +513,14 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
       const art = native(cell.querySelector('[data-art$="tile-capital.png"]')!).style;
       const top = (height - art.height) / 2 + (art.top ?? 0);
       assert.equal(width, size);
-      assert.equal(art.height, Math.round((size - (contributing ? 7 : 0)) * 0.47));
+      assert.equal(art.height, Math.round(size * 0.47));
       assert.equal(seat.height, 13);
 
       // The Capital runs from row 4 through row 83 in the 96 px artwork.
       assert.ok(top + art.height * 4 / 96 >= 1, 'spire at ' + size);
-      const fill = native(cell.querySelectorAll('[data-art$="hex.png"]')[Number(contributing)]).style;
+      const fills = cell.querySelectorAll('[data-art$="hex.png"]');
+      assert.equal(fills.length, 1);
+      const fill = native(fills[0]).style;
       for (const [x, y] of [[4, 4], [12, 20], [24, 32], [44, 44]]) {
         const edge = (height - fill.height) / 2 + art.width * x / 96 / Math.sqrt(3);
         assert.ok(top + art.height * y / 96 >= edge + 1, 'roof at ' + size);
@@ -570,7 +595,7 @@ test('owned special tiles clear the picker seat without moving ordinary or unown
       for (const space of spaces) {
         const cell = id('map.' + space.id);
         const art = native(cell.querySelector('[data-art*="tile-"]')!).style;
-        const side = Math.round((width - (picker && space.id === '15' ? 7 : 0)) * 0.47);
+        const side = Math.round(width * 0.47);
         if (!picker || !space.color || width === 56) {
           assert.equal(art.height, side);
           assert.equal(art.top, 0);
