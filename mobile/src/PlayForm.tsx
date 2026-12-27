@@ -2,8 +2,8 @@ import React from 'react';
 import {AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {guardNextPress, hasActiveTurn, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
-import {keepTouch} from './gameSwipes';
+import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
+import {keepTouch, useTurnPress} from './gameSwipes';
 import type {StepBack} from './navigation';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
@@ -199,32 +199,6 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object) {
-  const covered = React.useContext(Covered);
-  const visit = React.useMemo(() => ({live: false}), [covered, action]);
-  const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
-  React.useLayoutEffect(() => {
-    visit.live = !covered;
-    return () => {visit.live = false;};
-  }, [visit, covered]);
-  return {
-    onPressIn(event: GestureResponderEvent) {
-      if (visit.live) start.current = {...pressContact(event), visit};
-    },
-    onPressOut() {
-      // Enter can click repeatedly before keyup. Space clicks once after release.
-      if (start.current?.enter) start.current = undefined;
-    },
-    onPress(event: GestureResponderEvent) {
-      if (!visit.live) return;
-      const contact = start.current;
-      if (!contact?.enter) start.current = undefined;
-      if (contact && contact.visit !== visit) return;
-      press?.(event, pressStart(event, contact));
-    },
-  };
-}
-
 export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
@@ -233,7 +207,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
   const submit = useTurnPress((event, began) => {
     if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
-  });
+  }, undefined, React.useContext(Covered));
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}

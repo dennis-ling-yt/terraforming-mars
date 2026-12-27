@@ -4,8 +4,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary, useTurnPress} from './PlayForm';
-import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
+import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import {GameSwipes, keepTouch, useSwipePair, useTurnPress} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
@@ -46,6 +46,7 @@ export type Browsing = {
 
 export type NextGameOffer = {
   message: string;
+  announce?: boolean;
   action?: {
     label: 'Next game' | 'Retry';
     press?: (event: GestureResponderEvent, began?: number) => void;
@@ -851,10 +852,13 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
 
 const minimumRowHeight = 51;
 
-function NextGame({offer: {message, action}, bottom, measure}: {
+function NextGame({offer: {message, action, announce}, bottom, measure}: {
   offer: NextGameOffer; bottom: number; measure: (height: number) => void;
 }) {
-  const activate = useTurnPress(action?.press, action);
+  const activate = useTurnPress(action?.press, action, React.useContext(Covered));
+  React.useEffect(() => {
+    if (announce && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
+  }, [message, announce]);
   return <View testID="next.row" style={[s.next, {bottom}]} onLayout={event => measure(event.nativeEvent.layout.height)}>
     <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
       style={[type.head, {flex: 1}]}>{message}</Text>

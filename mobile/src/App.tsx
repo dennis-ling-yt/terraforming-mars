@@ -41,6 +41,7 @@ import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, use
 import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
+import {useTurnPress} from './gameSwipes';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
@@ -476,8 +477,16 @@ function PilotAlerts({
   );
 }
 
+function RetryComputer({busy, retry}: {busy: boolean; retry: () => void}) {
+  const activate = useTurnPress((event, began) => {
+    if (!busy && pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
+  });
+  return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
+}
+
 function AppContent() {
   const [wait, setWait] = useState<PlayerView>();
+  const orderChanged = useRef(false);
   const interruption = useRef(0);
   const [turn, setTurn] = useState<symbol>();
   const [offer, setOffer] = useState<NextGameOffer>();
@@ -501,7 +510,7 @@ function AppContent() {
   const [allFriends, setAllFriends] = useState(false);
   const setupScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [match, setMatch] = useState<ReturnType<typeof rematch>>();
-  const [delay, setDelayed] = useState<boolean | 'switch'>(false);
+  const [delay, setDelayed] = useState<boolean | 'switch' | 'retry'>(false);
   const delayed = !!delay;
   const [paste, setPaste] = useState(false);
   const [inviteUrl, setInviteUrl] = useState('');
@@ -831,7 +840,7 @@ function AppContent() {
     const stop = followChanges(token, id, marker, needsView, async (signal, recovering) => {
       if (id) {
         readingSource.current = signal;
-        revoke();
+        if (!live.current?.delayed) revoke();
         const next = await request<PlayerView>(token, '/view', {id}, signal);
         const check = typeof catchUp.current === 'object' ? catchUp.current : undefined;
         if (check && (!home || !sourceUpdate(check.snapshot, next, home.name))) {
@@ -857,11 +866,11 @@ function AppContent() {
       }
       return screen === 'settings' ? null : next.marker;
     }, expired, late => {
-      if (late) {
+      if (late && !live.current?.delayed) {
         revoke();
-        if (!live.current?.delayed) live.current = undefined;
+        live.current = undefined;
       }
-      setDelayed(late);
+      setDelayed(current => late && typeof current === 'string' ? 'switch' : late);
     });
     stopUpdates.current = stop;
     return () => {
@@ -887,11 +896,17 @@ function AppContent() {
       catchUp.current = {snapshot, renew};
       restart();
     }
+    if (delay === 'retry') {
+      setOffer({message: 'Checking games…', action: {label: 'Next game'}});
+      return () => controller.abort();
+    }
     if (delay === 'switch') {
-      setOffer({message: 'Couldn’t check this game.', action: {label: 'Retry', press(event, began) {
+      setOffer({message: 'Couldn’t check this game.', announce: true, action: {label: 'Retry', press(event, began) {
         if (!current() || active.current) return;
         const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
-        if (renew) refreshSource(renew);
+        if (!renew) return;
+        setDelayed('retry');
+        refreshSource(renew);
       }}});
       return () => controller.abort();
     }
@@ -913,10 +928,10 @@ function AppContent() {
     }
     function block(target: string, tapped: boolean) {
       blocked.add(target);
-      publish(tapped ? {message: 'Open the next game from My games.'} : undefined);
+      publish(tapped ? {message: 'Open the next game from My games.', announce: true} : undefined);
     }
     function retry() {
-      const row: NextGameOffer = {message: 'Couldn’t check games.', action: {label: 'Retry', press(event, began) {
+      const row: NextGameOffer = {message: 'Couldn’t check games.', announce: true, action: {label: 'Retry', press(event, began) {
         if (!current() || active.current || displayed !== row) return;
         const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
         if (renew) void count(renew);
@@ -927,13 +942,16 @@ function AppContent() {
       const {first, count: total} = queue;
       if (!first) return publish();
       if (!canSwitch(first)) return block(first, changed);
+      if (changed) orderChanged.current = true;
       const label = 'Your move in ' + total + (total === 1 ? ' game' : ' games');
       const row: NextGameOffer = {
-        message: changed ? 'Order changed. Tap again.\n' + label : label,
+        message: orderChanged.current ? 'Order changed. Tap again.\n' + label : label,
+        announce: changed,
         action: {label: 'Next game', press(event, began) {
           if (!current() || active.current || displayed !== row) return;
           const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
           if (!renew) return;
+          orderChanged.current = false;
           checkingGames(true);
           switching.current = run(() => verify(first, renew), 'switch').finally(() => {switching.current = undefined;});
         }},
@@ -992,7 +1010,7 @@ function AppContent() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [eligible, turn, source]);
+  }, [eligible, turn, source, delay]);
 
   useEffect(() => {
     if (!nativeAlerts || Platform.OS !== 'ios' || !token || !home?.pushAvailable) return;
@@ -1261,7 +1279,7 @@ function AppContent() {
               {view.computerStatus === 'paused' && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <Button label="Retry computer turn" soft disabled={busy} onPress={() => run(async () => {
+                  <RetryComputer busy={busy} retry={() => run(async () => {
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
                     showView(game.id, next);
                   })} />
@@ -1330,6 +1348,7 @@ function AppContent() {
                 }
                 if (period && period === activePeriod.current && prior === interruption.current &&
                     confirmedWait(view, next, home.name, submitted.requestId)) {
+                  orderChanged.current = false;
                   setWait(next);
                 }
                 if (hosted && period && period === activePeriod.current) {

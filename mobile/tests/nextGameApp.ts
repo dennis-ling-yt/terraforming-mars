@@ -36,6 +36,7 @@ const hooks = registerHooks({
   },
 });
 const {default: App} = await import('../src/App.tsx');
+const {AccessibilityInfo} = await import('react-native');
 test.after(() => hooks.deregister());
 
 export const here = {id: 'one', title: 'First', host: 'sol', joined: true, muted: false, phase: 'action', generation: 2, turn: false,
@@ -65,6 +66,11 @@ export const destination = {...before, marker: '15:2:v2', requestId: 'other', co
 let time = Date.now();
 export async function app(t: TestContext, lobby: object = home) {
   await bundledArt(t);
+  const announcements: string[] = [];
+  AccessibilityInfo.announceForAccessibilityWithOptions = (message, options) => {
+    assert.ok(options.queue);
+    announcements.push(message);
+  };
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
   const calls: {path: string; body: object; signal: AbortSignal; reply: (data: unknown, status?: number) => void}[] = [];
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>(resolve => {
@@ -102,5 +108,5 @@ export async function app(t: TestContext, lobby: object = home) {
     return take('/move');
   }
   await reply('/home', lobby);
-  return {...ui, calls, run, take, reply, button, press, open, submit, advanceInput};
+  return {...ui, calls, run, take, reply, button, press, open, submit, advanceInput, announcements};
 }

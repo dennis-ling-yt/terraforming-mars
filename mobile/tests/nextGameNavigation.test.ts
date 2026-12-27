@@ -108,6 +108,24 @@ for (const [index, stage] of stages.entries()) {
   });
 }
 
+test('source Retry stays available after repeated failures and disabled while rechecking', async t => {
+  const {pending, run, reply, press, button, announcements, watch} = await checking(t, 2);
+  await run(() => pending.reply({}, 503));
+  await reply('/view', {}, 503);
+  assert.ok(button('Retry'));
+  assert.deepEqual(announcements, ['Couldn’t check this game.']);
+  await press(button('Retry'));
+  assert.ok(button('Checking games…'));
+  assert.ok(Reflect.get(native(button('Next game')), 'disabled'));
+  await reply('/view', {}, 503);
+  assert.ok(button('Retry'));
+  await press(button('Retry'));
+  await reply('/view', waiting);
+  watch();
+  await reply('/home', home);
+  assert.ok(button('Next game'));
+});
+
 test('a source Retry from an earlier Turn cannot interrupt recovery after returning', async t => {
   const {press, button, id, pending, run, take, watch, reply, usable} = await checking(t, 2);
   await run(() => pending.reply({}, 503));
@@ -379,7 +397,7 @@ for (const [index, lobby, games, count] of [
   [3, home, [here, third, next], '2 games'],
 ] as const) {
   test(stages[index].name + ' replacement from ' + (lobby.games.length - 1) + ' to ' + count + ' requires another tap', async t => {
-    const {pending, watch, run, press, button, reply, take, usable, calls, get, text} =
+    const {pending, watch, run, press, button, reply, take, usable, calls, get, text, announcements} =
       await checking(t, index, waiting, lobby);
     const replacement = {...home, games};
     await run(() => pending.reply(replacement));
@@ -388,6 +406,7 @@ for (const [index, lobby, games, count] of [
     const message = get('[aria-label^="Order changed"]');
     assert.equal(text(message), label);
     assert.equal(message.getAttribute('aria-label'), label);
+    assert.deepEqual(announcements, [label]);
     usable();
     await press(button('Next game'));
     assert.ok(resumed.signal.aborted);
@@ -401,6 +420,44 @@ for (const [index, lobby, games, count] of [
     assert.equal(calls.length, 0);
   });
 }
+
+test('an immediate source refresh preserves the reorder instruction until a new tap', async t => {
+  const {pending, run, watch, reply, button, press, take, get, announcements} = await checking(t, 3);
+  const replacement = {...home, games: [here, third]};
+  await run(() => pending.reply(replacement));
+  await run(() => watch().reply({changed: true}));
+  await reply('/view', {...waiting, marker: '8:2:v2'});
+  watch('8:2:v2');
+  await reply('/home', replacement);
+  const label = 'Order changed. Tap again.\nYour move in 1 game';
+  assert.equal(get('[aria-label^="Order changed"]').getAttribute('aria-label'), label);
+  assert.deepEqual(announcements, [label]);
+  await press(button('Next game'));
+  await reply('/home', replacement);
+  assert.deepEqual(take('/view').body, {id: third.id});
+});
+
+test('a paused computer at the destination needs a deliberate retry', async t => {
+  let now = 20;
+  t.mock.method(performance, 'now', () => now);
+  const {pending, run, reply, button, press, take, advanceInput, calls} = await checking(t, 1);
+  await run(() => pending.reply({...destination, computerStatus: 'paused'}));
+  await reply('/view', waiting);
+  now += 1000;
+  await reply('/home', home);
+  take('/changes');
+  const retry = native(button('Retry computer turn'));
+  const fire = (handler: string, event: object) => run(() => Reflect.get(retry, handler)({nativeEvent: event}));
+  await fire('onPress', {timestamp: advanceInput(1100), pageX: 30, pageY: 70});
+  assert.equal(calls.length, 0);
+  await fire('onPressIn', {timeStamp: advanceInput(100), key: ' '});
+  now += 600;
+  await fire('onPress', {timeStamp: advanceInput(400), detail: 0});
+  assert.equal(calls.length, 0);
+  await press(button('Retry computer turn'));
+  assert.deepEqual(take('/retry-computer').body, {id: next.id, marker: destination.marker});
+  assert.equal(calls.length, 0);
+});
 
 for (const retry of [false, true]) {
   test((retry ? 'Retry' : 'a passive count') + ' refreshes a newly owed source while the watch is pending', async t => {

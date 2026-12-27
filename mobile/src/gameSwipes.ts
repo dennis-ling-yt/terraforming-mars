@@ -1,6 +1,6 @@
 import React from 'react';
 import type {GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
-import {pressGuard} from './turnDraft.ts';
+import {pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
 
@@ -19,6 +19,31 @@ const protectedStarts = new WeakSet<NativeTouchEvent>();
 
 export function keepTouch(event: GestureResponderEvent) {
   protectedStarts.add(event.nativeEvent);
+}
+
+export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
+  const visit = React.useMemo(() => ({live: false}), [covered, action]);
+  const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    visit.live = !covered;
+    return () => {visit.live = false;};
+  }, [visit, covered]);
+  return {
+    onPressIn(event: GestureResponderEvent) {
+      if (visit.live) start.current = {...pressContact(event), visit};
+    },
+    onPressOut() {
+      // Enter can click repeatedly before keyup. Space clicks once after release.
+      if (start.current?.enter) start.current = undefined;
+    },
+    onPress(event: GestureResponderEvent) {
+      if (!visit.live) return;
+      const contact = start.current;
+      if (!contact?.enter) start.current = undefined;
+      if (contact && contact.visit !== visit) return;
+      press?.(event, event && pressStart(event, contact));
+    },
+  };
 }
 
 export function useTap(press?: (event: GestureResponderEvent) => void) {
