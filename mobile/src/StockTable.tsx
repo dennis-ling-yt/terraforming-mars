@@ -9,7 +9,7 @@ import {guardNextPress} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, type StockColumn} from './Players';
-import {ResourceCell, resourceCellWidth} from './ResourceCell';
+import {ResourceCell, resourceWidths} from './ResourceCell';
 import {shortName} from './shortName';
 
 export function StockTable({view, top, clearance, close, heading}: {
@@ -17,13 +17,30 @@ export function StockTable({view, top, clearance, close, heading}: {
   view: PlayerView; top: number; clearance: number; close: () => void;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const scale = phoneScale(width) * fontScale;
+  const ratio = phoneScale(width);
+  const scale = ratio * fontScale;
   const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
   const others = view.players.filter(player => !viewerSeat(view, player));
-  const columns = balances(view.thisPlayer).map(({key}) => ({
-    key, minWidth: resourceCellWidth(view.players, key, scale),
-  }));
-  const overflow = !heading && columns.reduce((sum, col) => sum + col.minWidth, 0) > room;
+  const columns = balances(view.thisPlayer).map(({key}) => ({key, ...resourceWidths(view.players, key, scale)}));
+
+  // Keep the signs under the heading unless a wider rate needs the gutter or its neighbor's space.
+  let aligned = heading?.slice();
+  if (aligned) {
+    const gap = (room - aligned.reduce((sum, cell) => sum + cell.width, 0)) / (aligned.length - 1);
+    let spare = 0;
+    for (let i = aligned.length - 1; i >= 0; i--) {
+      const {width, rate} = aligned[i];
+      const reserved = Math.max(rate, columns[i].rate - spare);
+      aligned[i] = {width, rate: reserved};
+      const leading = width - reserved - columns[i].amount - 2 * ratio;
+      if (i === 0 && leading < 0) {
+        aligned = undefined;
+        break;
+      }
+      spare = leading + gap - 4;
+    }
+  }
+  const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) > room;
   return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
     style={{position: 'absolute', top, left: 0, right: 0, bottom: 0}}>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
@@ -41,8 +58,8 @@ export function StockTable({view, top, clearance, close, heading}: {
                 <Text style={s.name}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
               <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
-                {columns.map(({key, minWidth}, i) => heading ?
-                  <ResourceCell key={key} player={player} players={view.players} resource={key} heading={heading[i]} /> : (
+                {columns.map(({key, minWidth}, i) => aligned ?
+                  <ResourceCell key={key} player={player} players={view.players} resource={key} heading={aligned[i]} /> : (
                   <View key={key} style={{flex: 1, minWidth, alignItems: 'center'}}>
                     <BoardIcon name={resources[key].icon} size={17 * scale} />
                     <ResourceCell player={player} players={view.players} resource={key} />
