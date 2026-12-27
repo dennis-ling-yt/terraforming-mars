@@ -729,14 +729,14 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
   const scale = phoneScale(width);
   const offer = drafting ? draftOffer(view, prompt) : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
-  const promptTitle = messageText(prompt.title, view).trim() || 'Your turn';
+  const promptTitle = offer?.label ?? (messageText(prompt.title, view).trim() || 'Your turn');
   const recapPanel = <Recap key="recap" view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
       {offer ? <View style={{gap: 4}}>
         <View style={s.draftRow}>
-          <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={offer.label}
+          <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={promptTitle}
             style={[type.title, {fontSize: size.title * scale, lineHeight: 34 * scale}]}>{offer.quantity}</Text>
           {offer.pass && <Text aria-hidden style={{fontWeight: '700', fontSize: size.head * scale, color: c.muted, maxWidth: '100%'}}>
             Pass to <Text style={{color: draftColor(offer.pass)}}>{opponentName(offer.pass)}</Text>

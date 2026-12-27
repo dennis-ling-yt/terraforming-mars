@@ -235,6 +235,16 @@ test('a five-card offer and optional replacements keep the actual quantity and d
   }
 });
 
+test('a missing recipient array keeps the draft count and verified order', async t => {
+  await bundledArt(t);
+  const missing = {...title};
+  Reflect.deleteProperty(missing, 'data');
+  const {id, get} = await draw(t, play(offer({title: missing})));
+  assert.ok(get('[aria-label="Keep 1 card"]'));
+  assert.ok(id('draft.ring.blue') && !id('draft.arrow.0'));
+  assert.ok(id('select.Windmills'));
+});
+
 test('missing or ambiguous evidence suppresses only the affected draft cue', async t => {
   await bundledArt(t);
   const {render, text, id} = await draw(t, play(view));
