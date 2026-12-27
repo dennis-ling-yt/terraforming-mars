@@ -1,5 +1,5 @@
 import React from 'react';
-import type {GestureResponderEvent, KeyDownEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
+import type {GestureResponderEvent, KeyDownEvent, KeyUpEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import {pointerPress, pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
@@ -47,7 +47,7 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
       if ((event.key === ' ' || event.key === 'Spacebar') && !start.current?.enter) release();
     }
     function blur() {
-      if (start.current?.enter) start.current = undefined;
+      if (start.current?.keyboard) start.current = undefined;
     }
     document.addEventListener('keyup', keyUp, true);
     window.addEventListener('blur', blur);
@@ -68,8 +68,14 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
     start.current = {time: event.timeStamp, keyboard: true, enter: key === 'Enter', visit};
   }
 
+  // A Space held through a window switch can still click on release.
+  function onKeyUp(event: KeyUpEvent) {
+    const {key} = event.nativeEvent;
+    if ((key === ' ' || key === 'Spacebar') && !start.current?.keyboard) event.preventDefault();
+  }
+
   return {
-    ...(web && {onKeyDown}),
+    ...(web && {onKeyDown, onKeyUp}),
     onPressIn(event: GestureResponderEvent) {
       if (!visit.live || ('repeat' in event.nativeEvent && event.nativeEvent.repeat)) return;
       start.current = {...pressContact(event), visit};

@@ -1,5 +1,5 @@
 import React from 'react';
-import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent, type KeyDownEvent} from 'react-native';
+import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent, type KeyDownEvent, type KeyUpEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, size, type} from './design';
 import {Glass, GlassControl} from './Glass';
@@ -97,6 +97,7 @@ export function Button({
   label,
   icon,
   onKeyDown,
+  onKeyUp,
   onPressIn,
   onPressOut,
   onPress,
@@ -110,6 +111,7 @@ export function Button({
   feedback?: string;
   icon?: Icon;
   onKeyDown?: (event: KeyDownEvent) => void;
+  onKeyUp?: (event: KeyUpEvent) => void;
   onPressIn?: (event: GestureResponderEvent) => void;
   onPressOut?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
@@ -126,6 +128,7 @@ export function Button({
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
       onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
       onPress={onPress}

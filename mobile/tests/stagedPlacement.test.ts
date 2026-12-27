@@ -273,6 +273,55 @@ test('losing the window before Enter keyup leaves fresh assistive activation ava
   assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
 });
 
+test('a missing Space release on refocus leaves the next assistive click available', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const current = () => native(id('turn.submit'));
+  Reflect.get(current(), 'onPressIn')({nativeEvent: {timeStamp: time, key: ' '}});
+  window.dispatchEvent(new window.Event('blur'));
+  await tap('map.34');
+  time += 600;
+  const preventDefault = t.mock.fn();
+  const repeat = {timeStamp: time, nativeEvent: {key: 'Enter', repeat: true}, preventDefault};
+  Reflect.get(current(), 'onPressIn')(repeat);
+  Reflect.get(current(), 'onKeyDown')(repeat);
+  assert.equal(preventDefault.mock.callCount(), 1);
+  assert.equal(submit.mock.callCount(), 0);
+  await act(async () => {
+    Reflect.get(current(), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('34'));
+});
+
+test('a late Space release on refocus cannot confirm the replacement space', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const current = () => native(id('turn.submit'));
+  const key = {key: ' ', repeat: false};
+  Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: key});
+  window.dispatchEvent(new window.Event('blur'));
+  await tap('map.34');
+  time += 600;
+  const preventDefault = t.mock.fn();
+  Reflect.get(current(), 'onKeyUp')({nativeEvent: key, preventDefault});
+  assert.equal(preventDefault.mock.callCount(), 1);
+  assert.equal(submit.mock.callCount(), 0);
+  time += 600;
+  Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: key});
+  Reflect.get(current(), 'onKeyUp')({nativeEvent: key, preventDefault});
+  assert.equal(preventDefault.mock.callCount(), 1);
+  await act(async () => {
+    Reflect.get(current(), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('34'));
+});
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});
