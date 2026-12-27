@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
@@ -11,7 +11,9 @@ import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
 import {goalDescription} from './goalRules';
-import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustment, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {Coin} from './CardFace';
+import {cardEffect, standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
 import {Consequence} from './CardHintLine';
@@ -55,6 +57,7 @@ function Warnings({codes}: {codes?: string[]}) {
 
 function Counter({
   resource,
+  method,
   label,
   count,
   min,
@@ -62,17 +65,18 @@ function Counter({
   onChange,
 }: {
   resource?: string;
+  method?: ReturnType<typeof paymentFor>['methods'][number];
   label: string;
   count: number;
   min: number;
   max: number;
-  onChange: (n: number) => void;
+  onChange: (n: number, event: GestureResponderEvent) => void;
 }) {
   const item = resource ? resources[resource as Unit] : undefined;
-  return (
-    <View style={s.row} onTouchStart={keepTouch}>
-      {item && <GameIcon name={item.icon} color={item.color} size={18} />}
-      <Text style={[s.body, s.grow]}>{label}</Text>
+  const icon = item && <GameIcon name={item.icon} color={item.color} size={18} />;
+  const {width, fontScale} = useWindowDimensions();
+  const controls = (
+    <>
       <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
@@ -80,11 +84,11 @@ function Counter({
         style={s.counter}
         surface={c.line}
         disabled={count <= min}
-        onPress={() => onChange(count - 1)}
+        onPress={event => onChange(count - 1, event)}
       >
-        <Ionicons name="remove" color={count <= min ? c.muted : c.white} size={20} />
+        <Ionicons name="remove" allowFontScaling={method ? false : undefined} color={count <= min ? c.muted : c.white} size={20} />
       </GlassControl>
-      <Text style={s.amount}>{count}</Text>
+      <Text style={[s.amount, method && {minWidth: Math.max(28, 11 * String(method.max).length * fontScale)}]}>{count}</Text>
       <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
@@ -92,10 +96,41 @@ function Counter({
         style={s.counter}
         surface={c.line}
         disabled={count >= max}
-        onPress={() => onChange(count + 1)}
+        onPress={event => onChange(count + 1, event)}
       >
-        <Ionicons name="add" color={count >= max ? c.muted : c.white} size={20} />
+        <Ionicons name="add" allowFontScaling={method ? false : undefined} color={count >= max ? c.muted : c.white} size={20} />
       </GlassControl>
+    </>
+  );
+  if (!method) return (
+    <View style={s.row} onTouchStart={keepTouch}>
+      {icon}
+      <Text style={[s.body, s.grow]}>{label}</Text>
+      {controls}
+    </View>
+  );
+  const stacked = width - 2 * layout.gutter < 330 * fontScale;
+  const remaining = method.max - count;
+  const paid = count * method.rate;
+  return (
+    <View onTouchStart={keepTouch} style={s.method}>
+      <View style={s.methodLine}>
+        <View style={s.grow} accessible accessibilityLiveRegion="polite"
+          accessibilityLabel={`${method.label}, ${remaining} of ${method.max} usable units left`}>
+          <View style={[s.row, {gap: 4}]}>
+            {icon}
+            <Text style={[type.head, s.grow]}>{method.label}</Text>
+          </View>
+          <Text style={type.small}>{remaining} of {method.max} left</Text>
+        </View>
+        {!stacked && controls}
+        <View style={s.grow} accessible accessibilityLiveRegion="polite"
+          accessibilityLabel={`${count} selected, ${credits(paid)} at ${credits(method.rate)} each`}>
+          <Text style={[type.head, s.credit]}>{paid} M€</Text>
+          <Text style={[type.small, {textAlign: 'right'}]}>{method.rate} M€ each</Text>
+        </View>
+      </View>
+      {stacked && <View style={[s.row, {justifyContent: 'center'}]}>{controls}</View>}
     </View>
   );
 }
@@ -205,13 +240,16 @@ export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProp
           {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
         </Text>
       )}
-      <Text
-        style={s.name}
+      <View accessible style={tall ? undefined : s.row}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
-        Pay {cash} M€{tall ? '\n' : ' · '}{balance - cash} M€ left
-      </Text>
+        <View style={[s.row, !tall && s.grow]}>
+          <GameIcon name="megacredits" size={20} color={c.gold} />
+          <Text style={[type.head, {flexShrink: 1}]}>Pay {cash} M€</Text>
+        </View>
+        <Text style={[type.head, {color: c.mint}]}>{balance - cash} M€ left</Text>
+      </View>
     </View>
   );
 }
@@ -238,35 +276,93 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     });
   }, [covers, trigger]);
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
-  const cardLabel = card && card.name.replace(/:SP$/, '') + ' · Pay ' + cost + ' M€';
+  const name = card?.name.replace(/:SP$/, '');
+  const cardLabel = name && name + ' · Pay ' + cost + ' M€';
+  const price = card && cardPrice(card, card.calculatedCost);
+  const printed = price?.quote === cost ? price.printed : undefined;
+  const reduced = printed !== undefined && printed > cost;
+  const rebates = price?.quote === cost ? card?.rebates?.filter(knownAdjustment) : undefined;
+  const effect = card && !methods.length && (Object.hasOwn(standardDescriptions, card.name)
+    ? standardDescriptions[card.name] : cardEffect(card.name));
+  const balance = view.thisPlayer.megacredits;
+  const reserved = (card?.reserveUnits ?? prompt.reserveUnits)?.megacredits ?? 0;
+  const available = Math.max(0, balance - reserved);
+  const openValue = short + payment.megacredits;
+  const metals = methods.filter(({key, rate}) => (key === 'steel' || key === 'titanium') && Number.isInteger(rate) && rate > 0);
+  const {width, fontScale} = useWindowDimensions();
+  const sideBySide = width - 2 * layout.gutter >= 300 * fontScale;
+
+  // Block a quick confirmation without capturing the next tap on this counter.
+  function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
+    pressGuard.record(pressTime(event));
+    onChange({...draft, counts: {...draft.counts, [key]: count}});
+  }
   return (
-    <View style={s.card}>
-      {card ? (
-        <View style={[s.row, {flexWrap: 'wrap'}]}>
+    <View style={{gap: layout.gap}}>
+      <View style={s.card}>
+        {card ? (
           <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
             accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
-            style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
-            <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
-            <Ionicons name="information-circle-outline" size={20} color={c.mint} />
+            accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off`} : undefined}
+            surface={c.raised} style={[styles.controlRow, {paddingVertical: 5}]}>
+            <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
+            <View style={s.grow}>
+              <Text style={type.heading}>{hideBack ? cardLabel : name}</Text>
+              {reduced && <Text style={type.small}>Was {printed} M€ · {printed - cost} M€ off</Text>}
+            </View>
+            <Ionicons name="information-circle-outline" allowFontScaling={false} size={20} color={c.mint} />
           </GlassControl>
-          {!hideBack && <Revision label={change.label} testID="payment.change" onPress={change.back} style={{width: '100%'}} />}
-          {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
-        </View>
-      ) : <Text style={s.name}>Pay {cost} M€</Text>}
-      {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
-      {safeguards}
-      {methods.map(({key, label, rate, max}) => (
-        <Counter
-          key={key}
-          resource={key}
-          label={`${label} · ${rate} M€ each · ${max} available`}
-          count={payment[key]}
-          min={0}
-          max={short + payment.megacredits > 0 ? max : payment[key]}
-          onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
-        />
-      ))}
+        ) : <Text style={s.name} accessibilityLabel={'Pay ' + credits(cost)}>Pay {cost} M€</Text>}
+        {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
+        {safeguards}
+        {!!effect && <Text style={s.body}>{effect}</Text>}
+        {card && !methods.length && <>
+          <View style={s.balance} accessible accessibilityLabel={'Balance ' + credits(balance)}>
+            <Text style={s.body}>Balance</Text>
+            <Text style={type.head}>{balance} M€</Text>
+          </View>
+          <View style={s.balance} accessible accessibilityLabel={name + ' costs ' + credits(cost)}>
+            <Text style={s.body}>{name}</Text>
+            <Text style={type.head}>{cost ? '−' : ''}{cost} M€</Text>
+          </View>
+        </>}
+        {reserved > 0 && <Text style={type.small} accessibilityLabel={`${available} of ${credits(balance)} available`}>
+          {available} of {balance} M€ available
+        </Text>}
+        {!!methods.length && <View>
+          {methods.map(method => (
+            <Counter key={method.key} resource={method.key} method={method}
+              label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
+              count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
+              onChange={(n, event) => edit(method.key, n, event)} />
+          ))}
+        </View>}
+        {!!metals.length && <View onTouchStart={keepTouch} style={{gap: layout.gap, flexDirection: sideBySide ? 'row' : 'column'}}>
+          {metals.map(({key, rate, max}) => {
+            const count = payment[key];
+            const total = Math.min(max, count + Math.floor(Math.max(0, openValue) / rate));
+            const label = short < 0 ? 'Use ' + key : `Use ${total} ${key}`;
+            const disabled = total <= count;
+            return (
+              <GlassControl key={key} accessibilityRole="button" accessibilityLabel={label}
+                accessibilityHint={short < 0 ? 'Reduce the overpayment first' : 'Sets the total number of units'}
+                surface={c.raised} style={[s.fill, sideBySide && s.grow]} disabled={disabled} onPress={event => edit(key, total, event)}>
+                <Text style={[s.fillLabel, disabled && {color: c.muted}]}>{label}</Text>
+              </GlassControl>
+            );
+          })}
+        </View>}
+        {rebates?.map(({name, amount}) => (
+          <Text key={name} style={[s.body, {color: c.gold, textAlign: 'center'}]}
+            accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
+            {name} +{amount} M€ after payment
+          </Text>
+        ))}
+      </View>
+      {card && !hideBack && <Revision label={change.label} testID="payment.change" onPress={change.back} />}
       {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
+      {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
+        advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
     </View>
   );
 }
@@ -544,7 +640,10 @@ export default function PlayForm(props: Props) {
         );
       }
       case 'payment':
-        return props.pinned ? null : <Payment {...props} />;
+        return props.pinned ? null : <>
+          {!!prompt.sourceCard && <Text style={s.link}>{prompt.sourceCard}</Text>}
+          <Payment {...props} />
+        </>;
       case 'option':
         return null;
       case 'amount':
@@ -653,8 +752,16 @@ const s = StyleSheet.create({
     borderRadius: layout.radius,
     borderColor: c.line,
     borderWidth: 1,
-    padding: 15,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
   },
+  balance: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
+    borderTopColor: c.line, borderTopWidth: 1, paddingTop: 6, columnGap: layout.gap},
+  method: {paddingVertical: 4, gap: 4, borderBottomColor: c.line, borderBottomWidth: 1},
+  methodLine: {flexDirection: 'row', alignItems: 'center'},
+  credit: {color: c.mint, textAlign: 'right', fontVariant: ['tabular-nums']},
+  fill: {borderRadius: layout.radius, justifyContent: 'center', padding: 5},
+  fillLabel: {fontSize: size.metric, fontWeight: '600', color: c.revision, textAlign: 'center'},
   choice: {
     flexDirection: 'row',
     alignItems: 'center',

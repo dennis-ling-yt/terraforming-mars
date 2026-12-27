@@ -47,17 +47,25 @@ type Props = {
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
 
-function credits(amount: number) {
+export function credits(amount: number) {
   return amount + (amount === 1 ? ' megacredit' : ' megacredits');
 }
 
-function knownAdjustment({name, amount}: {name: string; amount: number}) {
-  return !!name && Number.isSafeInteger(amount) && amount > 0;
+export function knownAdjustment({name, amount}: {name: string; amount: number}) {
+  return !!name?.trim() && Number.isSafeInteger(amount) && amount > 0;
+}
+
+export function cardPrice(card: Card, cost: number | undefined) {
+  const info = cardInfo(card.name);
+  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
+  const quote = cost === undefined || !Number.isSafeInteger(cost) || cost < 0 || card.facts?.opening ||
+    info.type === 'corporation' || info.type === 'prelude' ? undefined : cost;
+  return {info, printed, quote};
 }
 
 function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
-  const info = cardInfo(card.name);
+  const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
   const standard = Object.hasOwn(standardDescriptions, card.name) ? standardDescriptions[card.name] : undefined;
@@ -65,11 +73,8 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const locked = !!inspectOnly || (!!card.isDisabled && !!onPress);
   const unavailable = locked || !!limit;
   const status = advice?.label ?? playLabels(check)?.label ?? actionStatus;
-  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
-  const cost = card.comparison ?? (played ? undefined : card.calculatedCost);
-  const quote = cost === undefined || !Number.isSafeInteger(cost) || cost < 0 || card.facts?.opening ||
-    openingPrice !== undefined || kind === 'corporation' || kind === 'prelude' ||
-    (reference && (printed === undefined || cost >= printed)) ? undefined : cost;
+  const quote = openingPrice !== undefined || (reference && (printed === undefined || valid === undefined || valid >= printed))
+    ? undefined : valid;
   const price =
     kind === 'corporation'
       ? info.startingMegaCredits

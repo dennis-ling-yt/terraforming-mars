@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, native, screen} from './draw.ts';
+import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const button = (element: Element) => native(element) as ReturnType<typeof native> & {
+  disabled: boolean;
+  onPress: (event: {nativeEvent: {timestamp: number}}) => void;
+};
+const player = {name: 'Sol', color: 'blue', isActive: true, megacredits: 24, steel: 8, steelValue: 2,
+  titanium: 4, titaniumValue: 3, heat: 1, tags: {}, tableau: []};
+const elevator: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play',
+  cards: [{name: 'Space Elevator', calculatedCost: 27}], paymentOptions: {heat: true}};
+
+function play(waitingFor: Prompt, moves: unknown[], stock = player) {
+  const view = {
+    color: stock.color, thisPlayer: stock, players: [stock], requestId: 'one', waitingFor,
+    cardsInHand: [], draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [],
+    game: {phase: 'action', generation: 2, gameOptions: {}, passedPlayers: [], spaces: [],
+      temperature: -14, oxygenLevel: 4, oceans: 6},
+  } as unknown as PlayerView;
+  return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    onSubmit: move => moves.push(move), save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
+    onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail()});
+}
+
+test('a metal shortcut sets one total and leaves inspection and explicit confirmation available', async t => {
+  const moves: unknown[] = [];
+  const {id, get, text, tap} = await draw(t, play(elevator, moves));
+  await tap('select.Space Elevator');
+  assert.ok(button(id('turn.submit')).disabled);
+  for (const resource of ['Steel', 'Titanium', 'Heat']) await tap(get('[aria-label^="Increase ' + resource + '"]'));
+  assert.match(text(id('payment.scroll')), /7 of 8 left.*2 M€ each.*3 of 4 left.*3 M€ each.*0 of 1 left/);
+  assert.match(text(id('turn.actions')), /Pay 21 M€.*3 M€ left/);
+  const fill = () => get('[aria-label="Use 8 steel"]');
+  assert.ok(get('[aria-label="Use 4 titanium"]'));
+  await tap(fill());
+  assert.ok(button(fill()).disabled);
+  assert.match(text(id('turn.actions')), /Pay 7 M€.*17 M€ left/);
+  await tap('payment.details');
+  await tap(get('[aria-label="Close details"]'));
+  assert.deepEqual(moves, []);
+  const submit = button(id('turn.submit')).onPress;
+  const timestamp = Date.now() + 500;
+  await act(() => {
+    submit({nativeEvent: {timestamp}});
+    submit({nativeEvent: {timestamp: timestamp + 20}});
+  });
+  assert.deepEqual(moves, [{type: 'projectCard', card: 'Space Elevator',
+    payment: {...emptyPayment(), steel: 8, titanium: 1, heat: 1, megacredits: 7}}]);
+});
+
+test('a later refund stays separate from the discounted purchase and cash left', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 2});
+  const plant = {name: 'Power Plant:SP', calculatedCost: 8, standardProjectCanPayWith: {},
+    savings: [{name: 'ThorGate', amount: 3}], rebates: [{name: 'Standard Technology', amount: 3}]};
+  const {id, text, tap} = await draw(t, play({type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
+    cards: [plant]}, [], {...player, megacredits: 20}));
+  await tap('select.Power Plant:SP');
+  const body = text(id('payment.scroll'));
+  assert.match(body, /Was 11 M€.*3 M€ off/);
+  assert.match(body, /Standard Technology.*\+3 M€ after payment/);
+  assert.match(body, /Pay 8 M€\s*12 M€ left/);
+  assert.doesNotMatch(body, /Use \d+ (steel|titanium)/);
+});
+
+const fee: Prompt = {type: 'payment', title: 'Pay the fee', buttonLabel: 'Pay', amount: 5, paymentOptions: {steel: true}};
+
+test('the shortcut stops short of excess and manual overpayment is reversible', async t => {
+  const moves: unknown[] = [];
+  const {get, id, tap, text} = await draw(t, play(fee, moves, {...player, megacredits: 0}));
+  const plus = get('[aria-label^="Increase Steel ·"]');
+  const minus = get('[aria-label^="Decrease Steel ·"]');
+  const fill = get('[aria-label="Use 2 steel"]');
+  assert.ok(fill && button(minus).disabled);
+  await tap(fill);
+  await tap(fill);
+  assert.ok(button(fill).disabled && !button(plus).disabled);
+  assert.match(text(id('payment.scroll')), /6 of 8 left.*4 M€.*2 M€ each/);
+  assert.match(text(id('turn.actions')), /Add 1 M€ to pay.*Pay 0 M€.*0 M€ left/);
+  assert.ok(button(id('turn.submit')).disabled);
+  await tap(plus);
+  assert.ok(button(plus).disabled && button(fill).disabled);
+  assert.doesNotMatch(text(id('payment.scroll')), /Use \d+ steel/);
+  assert.match(text(id('turn.actions')), /overpay by 1 M€.*Pay 0 M€.*0 M€ left/);
+  assert.equal(button(id('turn.submit')).disabled, false);
+  await tap(minus);
+  assert.match(text(id('turn.actions')), /Add 1 M€ to pay/);
+  assert.ok(button(id('turn.submit')).disabled);
+  assert.deepEqual(moves, []);
+});
+
+test('each metal uses its own cap and rate and keeps heat and reserved cash', async t => {
+  Object.assign(screen, {width: 440, height: 956});
+  const moves: unknown[] = [];
+  const {get, id, text, tap} = await draw(t, play({...fee, amount: 27,
+    paymentOptions: {steel: true, lunaTradeFederationTitanium: true, heat: true},
+    reserveUnits: {megacredits: 4, steel: 6, titanium: 1, heat: 0, plants: 0, energy: 0}}, moves));
+  const panel = () => text(id('turn.actions'));
+  assert.match(panel(), /2 of 2 left.*3 of 3 left.*2 M€ each.*Add 7 M€ to pay/);
+  for (const name of ['Heat', 'Titanium', 'Titanium']) await tap(get('[aria-label^="Increase ' + name + '"]'));
+  await tap(get('[aria-label="Use 2 steel"]'));
+  assert.ok(button(get('[aria-label^="Increase Steel"]')).disabled);
+  assert.match(panel(), /0 of 2 left.*4 M€.*1 of 3 left.*4 M€.*0 of 1 left.*1 M€.*Pay 18 M€.*6 M€ left/);
+  const titanium = get('[aria-label="Use 3 titanium"]');
+  await tap(titanium);
+  assert.ok(button(titanium).disabled);
+  assert.match(panel(), /0 of 2 left.*4 M€.*0 of 3 left.*6 M€.*0 of 1 left.*1 M€.*Pay 16 M€.*8 M€ left/);
+  assert.deepEqual(moves, []);
+});
+
+test('only a current quote supplies reductions and later refunds, never spending power', async t => {
+  const rebates = [{name: 'CrediCor', amount: 4}, {name: 'Second', amount: 1}, {name: '', amount: 9},
+    {name: 'Fraction', amount: 0.5}, {name: 'Zero', amount: 0}, {name: 'Loss', amount: -1}];
+  const card = {name: 'AI Central', comparison: 12, rebates, savings: [{name: 'Estimate', amount: 8}]};
+  const offer = (calculatedCost?: number) => play({...elevator, cards: [{...card, calculatedCost}]}, [], {...player, megacredits: 17});
+  const {id, tap, text, render} = await draw(t, offer(18));
+  await tap('select.AI Central');
+  const body = () => text(id('payment.scroll'));
+  assert.match(body(), /Was 21 M€.*3 M€ off.*CrediCor \+4 M€ after payment.*Second \+1 M€ after payment/);
+  assert.doesNotMatch(body(), /Estimate|Fraction|Zero|Loss|\+9 M€/);
+  assert.match(text(id('turn.actions')), /Add 1 M€ to pay.*Pay 17 M€.*0 M€ left/);
+  assert.ok(button(id('turn.submit')).disabled);
+  await render(offer());
+  await tap('select.AI Central');
+  assert.equal(id('payment.details').getAttribute('aria-label'), 'AI Central · Pay 21 M€');
+  assert.doesNotMatch(body(), /Was |after payment/);
+});
+
+test('a partial metal selection and heat reduce the other metal target before cash', async t => {
+  const moves: unknown[] = [];
+  const {get, tap, text, id} = await draw(t, play({...fee, amount: 12,
+    paymentOptions: {heat: true, titanium: true, steel: true}}, moves));
+  for (const name of ['Steel', 'Heat', 'Titanium']) await tap(get('[aria-label^="Increase ' + name + '"]'));
+  assert.ok(get('[aria-label="Use 4 steel"]'));
+  await tap(get('[aria-label="Use 3 titanium"]'));
+  assert.match(text(id('payment.scroll')), /7 of 8 left.*2 M€.*1 of 4 left.*9 M€.*0 of 1 left.*1 M€/);
+  assert.match(text(id('turn.actions')), /Pay 0 M€.*24 M€ left/);
+  assert.ok(button(get('[aria-label="Use 1 steel"]')).disabled);
+  assert.deepEqual(moves, []);
+});
+
+test('a non-whole metal rate offers no shortcut', async t => {
+  const {get, id, text} = await draw(t, play(fee, [], {...player, steelValue: 1.5}));
+  assert.ok(get('[aria-label^="Increase Steel ·"]'));
+  assert.doesNotMatch(text(id('payment.scroll')), /Use .*steel/);
+});
+
+test('a zero quote shows the full balance without offering resources', async t => {
+  const {id, tap, text} = await draw(t, play({...elevator, cards: [{name: 'Space Elevator', calculatedCost: 0}]}, []));
+  await tap('select.Space Elevator');
+  assert.match(text(id('payment.scroll')), /Was 27 M€.*27 M€ off.*Balance.*24 M€/);
+  assert.doesNotMatch(text(id('payment.scroll')), /Use |M€ each/);
+  assert.match(text(id('turn.actions')), /Pay 0 M€.*24 M€ left/);
+  assert.equal(button(id('turn.submit')).disabled, false);
+});
+
+for (const shortcut of [false, true]) {
+  test('rapid edits guard the start of confirmation after ' + (shortcut ? 'a shortcut' : 'manual taps'), async t => {
+    const moves: unknown[] = [];
+    const {main, id, get} = await draw(t, play(fee, moves, {...player, megacredits: 1}));
+    const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+    let time = Date.now() + 5000;
+    async function press(target: HTMLElement, pageX: number, delay: number, duration = 20) {
+      const pageY = target === id('turn.submit') ? 540 : 300;
+      const touch = () => ({nativeEvent: {timestamp: time, pageX, pageY}});
+      time += delay;
+      assert.ok(!capture(touch()));
+      const props = button(target);
+      assert.ok(!props.disabled);
+      Reflect.get(props, 'onPressIn')?.(touch());
+      time += duration;
+      await act(() => props.onPress(touch()));
+    }
+    if (shortcut) {
+      await press(get('[aria-label="Use 2 steel"]'), 180, 500);
+    } else {
+      const plus = get('[aria-label^="Increase Steel"]');
+      const minus = get('[aria-label^="Decrease Steel"]');
+      for (const control of [plus, plus, minus, minus, plus, plus]) {
+        await press(control, control === plus ? 230 : 150, 40);
+      }
+    }
+    assert.ok(get('[aria-label="From your balance · 1 of 1 M€"]'));
+    await press(id('turn.submit'), 180, 349, 100);
+    assert.deepEqual(moves, []);
+    await press(id('turn.submit'), 180, 100);
+    assert.deepEqual(moves, [{type: 'payment', payment: {...emptyPayment(), steel: 2, megacredits: 1}}]);
+  });
+}
