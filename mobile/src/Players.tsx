@@ -4,7 +4,7 @@ import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type G
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
-import {GameSwipes, keepTouch} from './gameSwipes';
+import {GameSwipes, keepTouch, useTap} from './gameSwipes';
 import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
 import {FilterSheet} from './FilterSheet';
@@ -415,6 +415,9 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     const fits = measured && available > 0 && !overflow && rates.every(w => w > 0);
     onColumns?.(fits ? widths.map((width, i) => ({width, rate: rates[i]})) : undefined);
   }, [onColumns, measured, available, overflow, widths, rates]);
+  const disclosure = React.useContext(StockDisclosure);
+  const tap = useTap(disclosure && onColumns && !web && overflow ? guardNextPress(disclosure.toggle) : undefined);
+  const touching = React.useRef(false);
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
@@ -478,7 +481,8 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     if (size) setAvailable(size);
     const cells = row.current?.getInnerViewRef?.()?.children;
     if (!cells?.length) return;
-    const sizes = Array.from(cells, cell => (web && paged ? cell.firstElementChild ?? cell : cell).getBoundingClientRect().width);
+    const sizes = Array.from(cells).slice(0, items.length).map(cell =>
+      (web && paged ? cell.firstElementChild ?? cell : cell).getBoundingClientRect().width);
     if (sizes.length === items.length && sizes.every(Boolean)) setWidths(sizes);
   }, [width, fontScale, row, items.length]);
   return (
@@ -493,7 +497,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
           onScroll={scroll} scrollEventThrottle={32}
-          onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
+          onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
           {items.map(({key, amount, production}, i) => {
@@ -527,6 +531,17 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
               })}>{production ?? '?'}</Text>
             </View>;
           })}
+
+          {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
+          {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
+            onStartShouldSetResponder={() => true}
+            onResponderGrant={() => {touching.current = true;}}
+            onResponderTerminate={() => {touching.current = false;}}
+            onResponderRelease={event => {
+              if (!touching.current) return;
+              touching.current = false;
+              tap(event);
+            }} />}
         </ScrollView>
         {overflow && (cue ?
           <View aria-hidden pointerEvents="none" style={{width: size.head, height: size.head, alignItems: 'center', justifyContent: 'center'}}>

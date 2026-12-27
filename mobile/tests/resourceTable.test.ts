@@ -277,3 +277,33 @@ test('wide rival totals cannot push the first column off the left of a compact h
   const first = id('stock.row.blue').lastElementChild!.firstElementChild!;
   assert.ok((native(first.firstElementChild!).style.marginLeft ?? 0) >= 0);
 });
+
+test('an overflowing native strip handles touches inside the scroller and only a tap opens the table', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.353});
+  const {id} = await draw(t, play(fixture(5)));
+  const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
+  const row = cells[0].parentElement!;
+  await act(() => {
+    measure(row.parentElement!, 343, 48);
+    cells.forEach(cell => measure(cell, 74, 38));
+  });
+  const surface = id('game.stockTouch');
+  assert.equal(surface?.parentElement === row, true);
+  const event = {nativeEvent: {timestamp: 101, pageX: 218, pageY: 119}};
+  const call = (node: Element, name: string) => Reflect.get(native(node), name)(event);
+  assert.ok(call(surface, 'onStartShouldSetResponder'));
+  await act(() => {
+    call(surface, 'onResponderGrant');
+    call(row, 'onScrollBeginDrag');
+    call(surface, 'onResponderRelease');
+  });
+  assert.ok(!id('stock.table'));
+  await act(() => {
+    call(surface, 'onResponderGrant');
+    call(surface, 'onResponderRelease');
+  });
+  assert.ok(id('stock.table'));
+  assert.equal(row, cells[0].parentElement);
+  await act(() => measure(row.parentElement!, 500, 48));
+  assert.ok(!id('game.stockTouch'));
+});
