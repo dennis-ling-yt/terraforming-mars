@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, cloneElement, createElement as h} from 'react';
+import {pressGuard} from '../src/turnDraft.ts';
 import {draw, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -208,10 +209,12 @@ test('opening a card reader preserves the scrolled rival seats without opening s
   const scrollTo = t.mock.fn();
   Object.assign(row, {scrollTo, scrollLeft: 140});
   const last = id('seat.black');
-  const open = hold(id('game.stock'));
+  const open = Reflect.get(native(id('game.stock')), 'onPress');
   await tap('details.Mine');
   await tap(get('[aria-label="Close details"]'));
-  await open();
+  const touch = {timestamp: Date.now() + 2000, pageX: 50, pageY: 120};
+  await act(() => open({nativeEvent: touch}));
+  assert.ok(pressGuard.accept(touch.timestamp + 100, touch));
   assert.equal(row.scrollLeft, 140);
   assert.equal(scrollTo.mock.callCount(), 0);
   assert.equal(id('seat.black'), last);

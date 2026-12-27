@@ -243,7 +243,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
       {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
-        accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle)}
+        accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle, table.visit)}
         onLayout={({nativeEvent: {layout}}) => onStockLayout?.(layout.y + layout.height)}
         style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
         <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />

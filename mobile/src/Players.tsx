@@ -81,7 +81,7 @@ function Arrow({testID, scale = 1, direction, color, style}: {
 
 export type StockColumn = {width: number; rate: number};
 export const StockDisclosure = React.createContext<{
-  open: boolean; tab: number; toggle: () => void; onColumns: (columns?: StockColumn[]) => void;
+  open: boolean; tab: number; visit: {live: boolean}; toggle: () => void; onColumns: (columns?: StockColumn[]) => void;
 } | undefined>(undefined);
 
 export function Seats({view, player, select: onSelect, crowded, draft}: {
@@ -416,7 +416,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     onColumns?.(fits ? widths.map((width, i) => ({width, rate: rates[i]})) : undefined);
   }, [onColumns, measured, available, overflow, widths, rates]);
   const disclosure = React.useContext(StockDisclosure);
-  const tap = useTap(disclosure && onColumns && !web && overflow ? guardNextPress(disclosure.toggle) : undefined);
+  const tap = useTap(disclosure && onColumns && !web && overflow ? guardNextPress(disclosure.toggle, disclosure.visit) : undefined);
   const touching = React.useRef(false);
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);

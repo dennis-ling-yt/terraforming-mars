@@ -1093,7 +1093,7 @@ export default function Play(props: Props) {
 
   // Keep seat cells mounted under a reader so closing it preserves the scrolled rival.
   const stockVisit = usePressVisit(props.decision, !seated || !!props.sheet);
-  const disclosure = seated ? {open: stockOpen, tab, onColumns: setStockColumns, toggle: () => {
+  const disclosure = seated ? {open: stockOpen, tab, visit: stockVisit, onColumns: setStockColumns, toggle: () => {
     if (stockVisit.live) setExpanded(!stockOpen);
   }} : undefined;
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat);
