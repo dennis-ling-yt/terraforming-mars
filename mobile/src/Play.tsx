@@ -1490,13 +1490,12 @@ export default function Play(props: Props) {
           accessibilityState={{selected}} disabled={disabled}
           onPress={() => setTab(i)}
           style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
-          {focused => <TabContent pointerEvents="none" style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
+          <TabContent pointerEvents="none" style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-              style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'},
-                focused && {textDecorationLine: 'underline'}]}>{name}</Text>
+              style={{color, fontSize: caption, fontWeight: selected ? '800' : '700'}}>{name}</Text>
             {pending && <View style={s.pending} />}
-          </TabContent>}
+          </TabContent>
         </Control>;
       })}
     </View>

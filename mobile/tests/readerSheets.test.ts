@@ -443,7 +443,8 @@ for (const target of ['player.red', 'View players']) {
 function checkTarget(button: Element, padding: number) {
   const style = native(button).style;
   assert.ok(style.minHeight >= layout.tap && style.minWidth >= layout.tap);
-  assert.ok(style.paddingVertical >= padding);
+  if (padding) assert.ok(style.paddingVertical >= padding);
+  else assert.equal(style.paddingVertical ?? 0, 0);
   assert.equal(style.backgroundColor, undefined);
   assert.equal(style.borderWidth, undefined);
   assert.ok(!button.querySelector(':scope > div'));
@@ -452,12 +453,15 @@ function checkTarget(button: Element, padding: number) {
 test('History keeps independent inline targets and blocks both links behind a covered screen', async t => {
   const entry = {text: 'Played Mine', timestamp: 1, private: false, parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
   const locate = t.mock.fn();
-  const history = () => h(ActivityLine, {entry, visible: true, placement: {tile: 2, open: locate}});
+  const history = () => h(ActivityLine, {entry, visible: true, history: true, placement: {tile: 2, open: locate}});
   const {id, main, tap} = await draw(t, play(game(), {history}));
   await tap('tab.3');
   const links = main.querySelectorAll<HTMLElement>('[data-role="link"]');
   assert.equal(links.length, 2);
-  for (const button of links) checkTarget(button, 6);
+  for (const button of links) {
+    checkTarget(button, 0);
+    assert.equal(native(button).style.paddingHorizontal ?? 0, 0);
+  }
   await tap(links[0]);
   assert.ok(id('reader.face'));
   await tap('tab.0');
@@ -508,11 +512,11 @@ test('clearing a Mars highlight keeps Zoom mounted with its full target', async 
 test('an underlined History card keeps its touch area when its name wraps', async t => {
   const card = 'Beam From A Thorium Asteroid';
   const entry = {text: card, timestamp: 1, private: false, parts: [{text: card, card}]};
-  const {get} = await draw(t, h(ActivityLine, {entry, visible: true}));
+  const {get} = await draw(t, h(ActivityLine, {entry, visible: true, history: true}));
   const link = get('[data-role="link"]');
-  checkTarget(link, 6);
+  checkTarget(link, 0);
   assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
-  assert.ok(native(link).style.paddingHorizontal >= 12);
+  assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
 });
 
 test('bare Cards tools keep independent targets and return to the same search, sort and Compare controls', async t => {

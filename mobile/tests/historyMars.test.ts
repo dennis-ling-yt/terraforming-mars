@@ -82,12 +82,18 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
     assert.match(text(action), /Sol played Research Outpost.*Sol placed a city/);
+    if (fontScale > 1) {
+      assert.equal(native(action).style.flexDirection, 'column');
+      assert.ok(native(action).style.paddingTop >= layout.small);
+      assert.equal(native(action).style.gap, 0);
+    }
     assert.doesNotMatch(text(action), /plants|Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
       assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
       assert.ok(native(link).style.minHeight >= layout.tap);
-      assert.ok(native(link).style.paddingHorizontal >= layout.small, 'keep the underline inside the curved edge');
+      assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
+      assert.ok(native(link).style.minWidth >= layout.tap);
       await tap(link);
       assert.ok(label(id('reader.face').firstElementChild!).includes('Printed price ' + printed + ' megacredits'));
       assert.equal(text(id('reader.summary')), '');
