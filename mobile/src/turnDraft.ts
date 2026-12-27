@@ -16,6 +16,10 @@ export function hasSeat({players, color, thisPlayer}: PlayerView) {
   return thisPlayer.color === color && players?.some(player => player.color === color && player.name === thisPlayer.name);
 }
 
+export function hasActiveTurn(view: PlayerView) {
+  return !!view.requestId && view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view);
+}
+
 export function draftPrompt({game, waitingFor}: PlayerView) {
   return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
 }

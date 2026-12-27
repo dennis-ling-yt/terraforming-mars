@@ -60,7 +60,7 @@ export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {
   for (const [index, group] of prompt.options.entries()) {
     if (turnAction(prompt, group) !== (action === 'Claim' ? 'claim' : 'fund')) continue;
     for (const [nested, option] of (group.options ?? []).entries()) {
-      if (option.type === 'option' && option.title === goal.name && option.goal?.action === action &&
+      if (option?.type === 'option' && option.title === goal.name && option.goal?.action === action &&
         Number.isFinite(option.goal.cost) && option.goal.cost >= 0) {
         const draft: Draft = {index, children: {[index]: {index: nested}}};
         return {cost: option.goal.cost, draft};

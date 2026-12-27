@@ -110,10 +110,11 @@ export const actionPriority: Record<TurnAction, number> = {
 };
 
 export function orderedChoices(prompt: Prompt, color: string) {
-  return (prompt.options ?? []).map((option, index): {option: Prompt; index: number; action?: TurnAction; ownLoss: boolean; finish: boolean; priority: number} => {
+  return (prompt.options ?? []).flatMap((option, index) => {
+    if (!option) return [];
     const action: TurnAction | undefined = turnAction(prompt, option);
     const ownLoss = option.loss?.target === color;
     const finish = action === 'end' || action === 'pass';
-    return {option, index, action, ownLoss, finish, priority: action ? actionPriority[action] : ownLoss ? 95 : 90};
+    return [{option, index, action, ownLoss, finish, priority: action ? actionPriority[action] : ownLoss ? 95 : 90}];
   }).sort((a, b) => a.priority - b.priority);
 }

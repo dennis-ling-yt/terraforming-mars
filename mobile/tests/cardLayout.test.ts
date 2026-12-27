@@ -386,6 +386,90 @@ for (const width of [375, 440]) {
   });
 }
 
+function dimmed(root: Element, selector = '[data-art^="tag-"]') {
+  let node = root.querySelector(selector);
+  assert.ok(node, selector);
+  while (node !== root) {
+    if (native(node).style.opacity < 1) return true;
+    node = node.parentElement!;
+  }
+  return false;
+}
+
+test('Turn dims only the blocked face and Playable keeps the bright project even above cash', async t => {
+  const view = game();
+  view.thisPlayer.megacredits = 2;
+  const offer = [
+    {name: 'Titanium Mine', calculatedCost: 7, warnings: ['deckTooSmall']},
+    {name: 'Asteroid', calculatedCost: 1, isDisabled: true},
+  ];
+  view.cardsInHand = offer.map(({name, calculatedCost}) => ({name, calculatedCost}));
+  view.waitingFor!.options = [{...prompt, cards: offer}];
+  const page = play(view);
+  const {id, get, tap, render} = await draw(t, page);
+  await tap('option.0');
+  const picker = id('cards.picker');
+  await grid(picker).finish([120, 140]);
+  assert.deepEqual(order(picker), ['Titanium Mine', 'Asteroid']);
+  const blocked = id('select.Asteroid');
+  const row = blocked.parentElement!;
+  assert.ok(dimmed(row));
+  assert.ok(!dimmed(id('select.Titanium Mine').parentElement!));
+  assert.ok(!dimmed(row, '[data-id="card.picker"]'));
+  assert.ok(!dimmed(row, '[data-id="details.Asteroid"]'));
+  assert.match(blocked.getAttribute('aria-label')!, /Cannot select/);
+  assert.equal(native(blocked).accessibilityHint, 'Open card details');
+  for (const target of [blocked, id('details.Asteroid')]) {
+    await tap(target);
+    assert.ok(!dimmed(id('reader.face')));
+    assert.ok(!get('aside [aria-label="Select card"]'));
+    await tap(get('[aria-label="Close details"]'));
+  }
+  for (const stale of [{delayed: true}, {confirmMove() {}}]) {
+    await render(h(PlaySession, {...page.props, ...stale}));
+    assert.ok(!dimmed(id('select.Asteroid').parentElement!));
+  }
+  await render(page);
+  assert.ok(dimmed(id('select.Asteroid').parentElement!));
+  assert.match(id('filters.ready').getAttribute('aria-label')!, /Playable 1/);
+  await tap('filters.ready');
+  assert.deepEqual(order(picker), ['Titanium Mine']);
+  await tap('select.Titanium Mine');
+  assert.ok(props(id('select.Titanium Mine')).accessibilityState.checked);
+  await tap('tab.2');
+  assert.ok(!dimmed(id('cards.hand').querySelector('[data-id="details.Asteroid"]')!.parentElement!));
+});
+
+test('dimming follows the direct offer on refresh and stays neutral without current evidence', async t => {
+  const view = game();
+  const list = (state: PlayerView, option = prompt, rows = option.cards!) => h(CardList, {
+    mode: 'picker', view: state, prompt: option, cards: rows, selected: [], onChange() {}, warnings: () => null,
+  });
+  const {id, render} = await draw(t, list(view));
+  const shaded = () => dimmed(id('select.Asteroid').parentElement!);
+  assert.ok(shaded());
+  const refreshed = {...prompt, cards: cards.map(({name, calculatedCost}) => ({name, calculatedCost}))};
+  await render(list({...view, waitingFor: {...view.waitingFor!, options: [refreshed]}}, refreshed));
+  assert.ok(!shaded());
+  for (const state of [
+    {...view, cardsInHand: []},
+    {...view, requestId: undefined},
+    {...view, color: 'red'},
+    {...view, thisPlayer: {...view.thisPlayer, isActive: false}},
+    {...view, game: {...view.game, phase: 'drafting'}},
+    {...view, waitingFor: prompt},
+  ]) {
+    await render(list(state));
+    assert.ok(!shaded());
+  }
+  await render(list(view, {...prompt}));
+  assert.ok(!shaded());
+  await render(list(view, {...prompt, type: 'card', title: 'Sell patents'}));
+  assert.ok(!shaded());
+  await render(list(view, prompt, cards.map(card => ({...card}))));
+  assert.ok(!shaded());
+});
+
 test('filtering and sorting a Hand keeps the same lens and never exposes a partial layout', async t => {
   const {id, tap} = await draw(t, play());
   await tap('tab.2');

@@ -96,10 +96,14 @@ export function plannedStep(views, revision, [seat, choice, title]) {
       taps.push('turn.submit');
     }
   } else {
+    let preselected = false;
     if (prompt.type === 'or') {
       const index = prompt.options.findIndex(o => title ? messageText(o.title, view) === title :
         o.type === choice.type && o.cards?.some(c => !c.isDisabled && c.name === (choice.card ?? choice.cards[0])));
       if (index < 0) throw Error('Missing project choice at step ' + revision);
+      const offer = prompt.options[index];
+      preselected = offer.selectBlueCardAction && !offer.optional && offer.min === 1 && offer.max === 1 &&
+        offer.cards.filter(c => !c.isDisabled).length === 1;
       taps.push('option.' + index);
       response = {type:'or', index, response:choice};
     }
@@ -110,7 +114,7 @@ export function plannedStep(views, revision, [seat, choice, title]) {
       if (part.type === 'resource') taps.push(resources[part.resource].label);
       if (part.type === 'and') part.responses.forEach(choose);
     }
-    choose(choice);
+    if (!preselected) choose(choice);
   }
   return {status:'turn', seat, type:prompt.type, taps, response};
 }

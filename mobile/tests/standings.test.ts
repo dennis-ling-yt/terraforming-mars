@@ -71,6 +71,26 @@ test('matching goal shortcuts preserve server indexes and live prices and requir
   assert.equal(goalChoice(view, 'Fund', award), undefined);
 });
 
+test('a missing goal option does not hide later offers or change their confirmation', () => {
+  const view = fixture();
+  for (const [action, goal, cost] of [['Claim', view.game.milestones[0], 8], ['Fund', view.game.awards[0], 20]] as const) {
+    const offer = {action, cost, description: 'Goal'};
+    view.waitingFor = {
+      type: 'or', title: 'Take your next action', buttonLabel: '', options: [
+        option('Pass for this generation'),
+        {type: 'or', title: action, buttonLabel: '', options: [option('Other', offer), null!, option(goal.name, offer)]},
+      ],
+    };
+    assert.equal(goalChoice(view, action, {...goal, name: 'Missing'}), undefined);
+    const choice = goalChoice(view, action, goal);
+    assert.ok(choice);
+    assert.equal(choice.cost, cost);
+    assert.equal(buttonTitle(view.waitingFor, choice.draft, view), `${action} ${goal.name} · ${cost} M€`);
+    assert.deepEqual(decide(view, view.waitingFor, choice.draft).response,
+      {type: 'or', index: 1, response: {type: 'or', index: 2, response: {type: 'option'}}});
+  }
+});
+
 test('milestone targets and rules match this game', () => {
   const view = fixture();
   assert.deepEqual(slots, {Claim: MAX_MILESTONES, Fund: MAX_AWARDS});

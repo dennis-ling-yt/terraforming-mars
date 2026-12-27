@@ -25,6 +25,7 @@ type Props = {
   width?: number;
   measurements?: CardSize;
   played?: boolean;
+  dimFace?: boolean;
   selected?: boolean;
   owner?: string;
   onPress?: () => void;
@@ -247,6 +248,10 @@ export function CardRow(props: Props) {
   const activate = useTap(guardNextPress(choose ? onPress : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
+  const face = <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+    onTagsLayout={onTag && measureTags}
+    reduced={reduced} effect={effect} measurements={measurements} form="column"
+    width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />;
   const inspect = onPress && (
     <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
       accessibilityLabel={'Inspect ' + name} onPress={inspectCard}
@@ -276,10 +281,7 @@ export function CardRow(props: Props) {
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
-          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
-            onTagsLayout={onTag && measureTags}
-            reduced={reduced} effect={effect} measurements={measurements} form="column"
-            width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
+          {props.dimFace ? <View style={s.dimmed}>{face}</View> : face}
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
         </View>
         {onTag && tags && strip && (
@@ -456,6 +458,7 @@ const s = StyleSheet.create({
   inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
     justifyContent:'flex-end', alignItems:'flex-end', padding:6},
   picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
+  dimmed: {opacity: 0.68},
 
   // The padding catches misses before they reach the card underneath.
   tagStrip: {position: 'absolute', zIndex: 2, flexDirection: 'row', gap: faceLayout.tagGap, padding: layout.gap},
