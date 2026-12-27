@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {c} from '../src/design.ts';
 import type {PublicPlayer} from '../src/game.ts';
 
 const {Inventory} = await import('../src/Players.tsx');
@@ -9,7 +10,7 @@ const {Inventory} = await import('../src/Players.tsx');
 async function strip(t: TestContext, widths: number[]) {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
   const player = {name: 'Sol', color: 'red', megacredits: 108, steel: 12, titanium: 4, plants: 8, energy: 0, heat: 16} as PublicPlayer;
-  const {main} = await draw(t, h(Inventory, {player, rival: false}));
+  const {main, render} = await draw(t, h(Inventory, {player, rival: false}));
   const cells = Array.from(main.querySelectorAll('[aria-label*=", stock "]'));
   const row = cells[0].parentElement!;
   const positions: number[] = [];
@@ -22,7 +23,7 @@ async function strip(t: TestContext, widths: number[]) {
     nativeEvent: {contentOffset: {x}, contentSize: {width}, layoutMeasurement: {width: 309}},
   });
   const resize = (width: number) => act(() => measure(cells[5], width, 30));
-  return {row, positions, event, resize, cells};
+  return {row, positions, event, resize, cells, player, render};
 }
 
 test('compact spacing fits all six before reserving the overflow arrow', async t => {
@@ -60,4 +61,77 @@ test('accessibility focus back on Megacredits replaces the remembered Heat stop'
   });
   await resize(78.5);
   assert.deepEqual(positions, [0]);
+});
+
+test('five complete balances keep their Heat stop and point to a hidden change without scrolling', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: 1000});
+  const widths = [69, 59.5, 51.5, 57, 59, 63.5];
+  const {row, cells, event, positions, render, player} = await strip(t, widths);
+  const show = (resources: {heat?: {stock: number}; megacredits?: {stock: number}}, rival = false) =>
+    render(h(Inventory, {player: {...player, heat: 6, heatProduction: 6}, rival, changes: {resources, expiresAt: 4000}}));
+  const heat = {heat: {stock: 3}};
+  const money = {megacredits: {stock: -2}};
+  const icon = (name: string) => {
+    const cue = row.nextElementSibling!;
+    assert.equal(cue.getAttribute('data-icon'), name);
+    assert.equal(cue.getAttribute('data-color'), name === 'swap-horizontal' ? c.muted : c.gold);
+  };
+  function bounds() {
+    const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+    assert.equal(gap, 3);
+    let end = 0;
+    const edges = cells.map((cell, i) => {
+      const s = native(cell).style;
+      assert.equal(s.paddingRight ?? s.paddingHorizontal ?? s.padding ?? 0, 0);
+      const left = end + (s.marginLeft ?? 0);
+      const right = left + widths[i];
+      end = right + (s.marginRight ?? 0) + gap;
+      return {left, right};
+    });
+    assert.equal(edges.filter(edge => edge.right <= 309).length, 5);
+    assert.equal(edges[4].right, 308);
+    assert.equal(edges[5].left, 309);
+    assert.equal(end - gap - 309, 70);
+  }
+  bounds();
+  await show(heat);
+  bounds();
+  icon('arrow-forward');
+  assert.equal(cells[5].getAttribute('aria-label'), 'Heat, stock 6, production +6, change in stock +3');
+  await act(() => event('onScroll', 70, 379));
+  icon('swap-horizontal');
+  await show(money);
+  icon('arrow-back');
+  await act(() => event('onScroll', 0, 379));
+  icon('swap-horizontal');
+  await show({...heat, ...money});
+  icon('swap-horizontal');
+  await show(heat, true);
+  icon('swap-horizontal');
+  assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
+  await show(heat);
+  icon('arrow-forward');
+  assert.deepEqual(positions, []);
+  Object.assign(row, {getInnerViewRef: () => row});
+  Object.assign(cells[5], {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(309, 0, 63.5)});
+  await act(() => Reflect.get(native(cells[5]), 'onFocus')({currentTarget: cells[5]}));
+  icon('swap-horizontal');
+  await act(() => event('onScroll', 0, 379));
+  icon('arrow-forward');
+  t.mock.timers.tick(3000);
+  await show(heat);
+  bounds();
+  icon('swap-horizontal');
+  assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
+  assert.equal(positions.length, 1);
+});
+
+test('Energy highlight ends at the next page and a roomy strip needs no cue', async t => {
+  const {row, cells, render, player} = await strip(t, [69, 59.5, 51.5, 57, 59, 63.5]);
+  await render(h(Inventory, {player, rival: false, changes: {resources: {energy: {stock: 1}}, expiresAt: Date.now() + 3000}}));
+  const inset = () => native(cells[4].querySelector('[data-id="stock.highlight"]')!).style.right;
+  assert.equal(inset(), -1);
+  await act(() => measure(row.parentElement!, 440, 54));
+  assert.equal(row.nextElementSibling, null);
+  assert.equal(inset(), -2);
 });

@@ -73,7 +73,7 @@ function line(items: Element[]) {
     assert.ok(style.gap > unit.gap);
     const [symbol, stock, production] = item.children;
     assert.ok(native(production).style.fontSize < native(stock).style.fontSize);
-    width += unit.paddingRight + native(symbol.querySelector('i')!).style.width + unit.gap * 2;
+    width += (unit.paddingRight ?? 0) + native(symbol.querySelector('i')!).style.width + unit.gap * 2;
     for (const text of [stock, production]) {
       const p = props(text);
       assert.equal(p.style.fontFamily, display.fontFamily);
@@ -278,7 +278,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
         const start = Math.floor(x / page) * page;
         assert.ok(x + widths[i] <= start + page, label(item)!);
         Object.assign(item, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, widths[i])});
-        props(item).onFocus({currentTarget: item});
+        await act(() => props(item).onFocus({currentTarget: item}));
         assert.equal(positions.at(-1), start);
         x += widths[i] + (native(item).style.marginRight ?? 0) + (i < items.length - 1 ? gap : 0);
       }
@@ -319,7 +319,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
       for (const [i, x, w] of [[5, used - 90, 90], [0, 0, 90], [0, 0, available + 50]]) {
         Object.assign(items[i], {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, w)});
-        props(items[i]).onFocus({currentTarget: items[i]});
+        await act(() => props(items[i]).onFocus({currentTarget: items[i]}));
       }
       assert.ok(positions[0] >= used - available);
       assert.equal(positions[1], 0);

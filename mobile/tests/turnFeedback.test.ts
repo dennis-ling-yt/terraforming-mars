@@ -11,6 +11,11 @@ const owner = {name: 'Sol', color: 'blue', terraformRating: 20, tableau: [], tag
   megacredits: 8, megacreditProduction: 1, steel: 8, steelValue: 2, steelProduction: 0,
   titanium: 3, titaniumProduction: 0, titaniumValue: 3, plants: 3, plantProduction: 0,
   energy: 0, energyProduction: 0, heat: 3, heatProduction: 6};
+function highlighted(cell: Element) {
+  const layer = cell.querySelector('[data-id="stock.highlight"]');
+  return layer && native(layer).style.backgroundColor;
+}
+
 const placement = {id: '14', event: '1:8:14'};
 const view = {color: owner.color, thisPlayer: owner, players: [owner, {...owner, name: 'Luna', color: 'red'}],
   cardsInHand: [], preludeCardsInHand: [], requestId: 'next', waitingFor: {type: 'option', title: 'Take your next action', buttonLabel: 'Continue'},
@@ -35,7 +40,7 @@ for (const width of [375, 440]) {
     Object.assign(row, {scrollTo: scroll});
     await render(play(city, {onSubmit: submit}));
     assert.match(money.getAttribute('aria-label')!, /stock 8, production \+1.*stock −25, production \+1/);
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     assert.equal(main.querySelectorAll('[aria-label*="change"]').length, 1);
     const line = id('move.line');
     const totals = id('move.resources');
@@ -93,10 +98,10 @@ for (const width of [375, 440]) {
       stale({nativeEvent: {layout: {width: 144, height: 16}}});
     });
     assert.equal(text(id('move.line')), '');
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     assert.match(money.getAttribute('aria-label')!, /stock −25/);
     await render(play());
-    assert.ok(!native(money).style.backgroundColor);
+    assert.ok(!highlighted(money));
     assert.ok(!id('move.line'));
     assert.equal(money.parentElement, row);
   });
@@ -163,7 +168,7 @@ test('a late timeout cannot keep changes on a remeasured total', async t => {
   t.mock.timers.tick(3000);
   await act(() => measure(money, 64, 22));
   assert.doesNotMatch(money.getAttribute('aria-label')!, /change in/);
-  assert.ok(!native(money).style.backgroundColor);
+  assert.ok(!highlighted(money));
 });
 
 test('payment and the retained project list have independent scroll positions', async t => {
@@ -221,7 +226,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(text(line()), '');
     const money = get('[aria-label^="Megacredits, stock"]');
     assert.match(money.getAttribute('aria-label')!, /stock −25, production \+1/);
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     await tap(get('[aria-label="Back to projects"]'));
     assert.equal(native(line()).style.height, 22);
     assert.equal(text(line()), '');
@@ -290,8 +295,7 @@ for (const width of [375, 440]) {
     });
     assert.ok(Reflect.get(native(row), 'pagingEnabled'));
     const geometry = () => items().map(cell => {
-      const {backgroundColor, ...bounds} = native(cell).style;
-      return [bounds, ...Array.from(cell.querySelectorAll('i,span'), node => native(node).style)];
+      return [native(cell).style, ...Array.from(cell.querySelectorAll('i,span'), node => native(node).style)];
     });
     const before = geometry();
     const resources = Object.fromEntries(['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat'].map(key => [key, {stock: 1}]));
@@ -300,8 +304,12 @@ for (const width of [375, 440]) {
     assert.equal(cells[4].textContent, '6+7');
     for (const [i, cell] of items().entries()) {
       assert.equal(cell, cells[i]);
-      assert.ok(native(cell).style.backgroundColor);
-      assert.equal(native(cell).style.paddingRight, 2);
+      assert.ok(highlighted(cell));
+      assert.equal(native(cell).style.paddingRight ?? 0, 0);
+      const layer = native(cell.querySelector('[data-id="stock.highlight"]')!);
+      assert.equal(Reflect.get(layer, 'pointerEvents'), 'none');
+      assert.equal(layer.style.position, 'absolute');
+      assert.equal(layer.style.right, -2);
       assert.ok(Reflect.get(native(cell), 'focusable'));
       assert.match(cell.getAttribute('aria-label')!, /change in stock \+1/);
     }
@@ -309,9 +317,9 @@ for (const width of [375, 440]) {
     assert.equal(scroll.mock.callCount(), 0);
     await tap('tab.2');
     await tap('seat.red');
-    assert.ok(items().every(cell => !native(cell).style.backgroundColor && !cell.getAttribute('aria-label')?.includes('change in')));
+    assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
     await tap('seat.blue');
-    assert.ok(items().every(cell => native(cell).style.backgroundColor));
+    assert.ok(items().every(cell => highlighted(cell)));
     const energy = items()[4];
     const restoredRow = energy.parentElement!;
     await act(() => {
@@ -322,7 +330,7 @@ for (const width of [375, 440]) {
     assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
     t.mock.timers.tick(3000);
     await render(play({resources, expiresAt: 4000}, props));
-    assert.ok(items().every(cell => !native(cell).style.backgroundColor && !cell.getAttribute('aria-label')?.includes('change in')));
+    assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
     assert.equal(items()[4], energy);
     assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
     assert.deepEqual(geometry(), restored);

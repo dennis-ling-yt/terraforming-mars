@@ -287,8 +287,13 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
 
   const pages = paged && balanceMargins(widths, viewport, spacing);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
+  const limit = pages ? end : Math.max(0, natural - viewport);
+  const [offset, setOffset] = useState(0);
   const atEnd = React.useRef(false);
-  const rememberOffset = (x: number) => {atEnd.current = end > 0 && x >= end - 1;};
+  const rememberOffset = (x: number) => {
+    atEnd.current = end > 0 && x >= end - 1;
+    setOffset(Math.max(0, Math.min(x, limit)));
+  };
   const {row, focus} = useRowFocus(viewport, paged, rememberOffset);
   const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
     rememberOffset(nativeEvent.contentOffset.x);
@@ -298,7 +303,20 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   React.useLayoutEffect(() => {
     if (!end) atEnd.current = false;
     if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
-  }, [end, row]);
+    setOffset(x => atEnd.current ? end : Math.min(x, limit));
+  }, [end, limit, row]);
+  let cue: 'arrow-forward' | 'arrow-back' | undefined;
+  if (overflow && measured && deltas && Object.keys(deltas).length === 1) {
+    let left = pages ? pages.leading : 0;
+    for (const [i, {key}] of items.entries()) {
+      if (deltas[key]) {
+        if (left >= offset + viewport) cue = 'arrow-forward';
+        if (left + widths[i] <= offset) cue = 'arrow-back';
+        break;
+      }
+      left += widths[i] + spacing + (pages ? pages.margins[i] : 0);
+    }
+  }
   const strip = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
     const size = strip.current?.getBoundingClientRect?.().width;
@@ -319,6 +337,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+          onScroll={event => setOffset(Math.max(0, Math.min(event.nativeEvent.contentOffset.x, limit)))} scrollEventThrottle={32}
           onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
@@ -338,13 +357,16 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
               description += ', change in ' + details.join(', ');
             }
             const color = productionColor(production);
-            return <View key={key} style={[s.unit, change && s.changed, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+            const clearance = (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
+            return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const w = event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
               }}
               accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
               accessibilityLabel={description}>
+              {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
+                style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
               <View style={s.symbol}>
                 <BoardIcon name={icon} size={iconSize} />
                 {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: 12 * scale, lineHeight: 13 * scale}]}>×{worth ?? '?'}</Text>}
@@ -354,7 +376,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
             </View>;
           })}
         </ScrollView>
-        {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
+        {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false} name={cue ?? 'swap-horizontal'} color={cue ? c.gold : c.muted}
           size={size.head} style={{width: size.head}} />}
       </View>
     </>
@@ -682,10 +704,8 @@ const s = StyleSheet.create({
   mint: {...display, fontSize: size.small, color: c.mint},
   strip: {flexDirection: 'row', alignItems: 'center', minHeight: 27},
   inventory: {flexDirection: 'row', flexGrow: 1, justifyContent: 'space-between', gap: 4},
-  changed: {backgroundColor: c.gold + '33'},
-
-  // Reserve the highlight's trailing space even after it expires so page stops stay put.
-  unit: {flexDirection: 'row', gap: 2, alignItems: 'flex-start', paddingRight: 2, borderRadius: 3},
+  changed: {position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: c.gold + '33', borderRadius: 3},
+  unit: {flexDirection: 'row', gap: 2, alignItems: 'flex-start'},
   symbol: {alignItems: 'center'},
   rate: {color: c.white, textAlign: 'center', fontWeight: '700'},
 });
