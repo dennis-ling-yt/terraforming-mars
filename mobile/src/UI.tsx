@@ -96,6 +96,7 @@ export function Button({
   feedback,
   label,
   icon,
+  onPressIn,
   onPress,
   soft = false,
   busy = false,
@@ -106,6 +107,7 @@ export function Button({
   accessibilityLabel?: string;
   feedback?: string;
   icon?: Icon;
+  onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   soft?: boolean;
   busy?: boolean;
@@ -119,6 +121,7 @@ export function Button({
       accessibilityValue={feedback ? {text: feedback} : undefined}
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
+      onPressIn={onPressIn}
       onPress={onPress}
       testID={testID}
       style={s.button}

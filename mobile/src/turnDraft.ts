@@ -91,8 +91,17 @@ export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; time
 }
 
 // Pressability fires press-in again when the finger returns to the button.
-export function pressStart(event: GestureResponderEvent) {
-  return event.touchHistory?.touchBank[event.nativeEvent.identifier]?.startTimeStamp ?? pressTime(event);
+export function pressContact(event: GestureResponderEvent) {
+  return {time: pressTime(event), keyboard: 'key' in event.nativeEvent};
+}
+
+export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {
+  const touch = event.nativeEvent;
+
+  // Web clicks lack touch history. An accessibility click can follow a cancelled press.
+  const pointer = touch.pageX !== undefined && !('detail' in touch && touch.detail === 0);
+  const began = pointer || start?.keyboard ? start?.time : undefined;
+  return event.touchHistory?.touchBank[touch.identifier]?.startTimeStamp ?? began ?? pressTime(event);
 }
 
 // Shared by the submit button and the card details, whose buttons sit over it. Kept across

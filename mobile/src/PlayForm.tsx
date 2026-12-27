@@ -2,7 +2,7 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {guardNextPress, pressGuard, pressStart, pressTime} from './turnDraft';
+import {guardNextPress, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import {GlassControl} from './Glass';
@@ -162,6 +162,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
+  const start = React.useRef<ReturnType<typeof pressContact>>(undefined);
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
@@ -170,8 +171,11 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
+        onPressIn={event => {start.current = pressContact(event);}}
         onPress={event => {
-          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, pressStart(event))) onPress();
+          const began = pressStart(event, start.current);
+          start.current = undefined;
+          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
         }} />}
     </ScrollView>
   );

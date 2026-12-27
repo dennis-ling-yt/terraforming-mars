@@ -9,7 +9,7 @@ import {Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory, useRowFocus} from './Players';
 import {Glass, GlassControl} from './Glass';
-import {PressGuard, pressGuard, pressStart, pressTime} from './turnDraft';
+import {PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 
@@ -28,7 +28,7 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
 
   // Releases from a previous step must never reach either of the new controls.
-  const contact = React.useMemo(() => ({live: false, repeat: false}), [key]);
+  const contact = React.useMemo<{live: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
   React.useLayoutEffect(() => {
     contact.live = !busy && !updating;
     return () => {contact.live = false;};
@@ -113,11 +113,11 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
       <View style={s.toolbar} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon="chevron-back" disabled={busy}
-            onPressIn={event => {contact.repeat = guard.recent(pressStart(event));}}
+            onPressIn={event => {contact.start = pressContact(event);}}
             onPress={event => {
               const time = pressTime(event);
-              const blocked = contact.repeat || guard.recent(time);
-              contact.repeat = false;
+              const blocked = guard.recent(pressStart(event, contact.start));
+              contact.start = undefined;
               if (!contact.live || blocked) return;
               if (!stepBack) return onBack();
               guard.record(time);
