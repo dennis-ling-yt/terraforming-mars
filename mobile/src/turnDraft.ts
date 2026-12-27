@@ -3,6 +3,7 @@ import type {Plan} from './moveFlow.ts';
 import {layout} from './design.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
+import {availablePick, draftPrompt} from './turnGuide.ts';
 import type {PlayerView, Prompt} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
@@ -18,15 +19,6 @@ export function hasSeat({players, color, thisPlayer}: PlayerView) {
 
 export function hasActiveTurn(view: PlayerView) {
   return !!view.requestId && view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view);
-}
-
-export function draftPrompt({game, waitingFor}: PlayerView) {
-  return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
-}
-
-export function availablePick(prompt: Prompt, name: string) {
-  const offers = prompt.cards?.filter(card => card.name === name);
-  return offers?.length === 1 && !offers[0].isDisabled;
 }
 
 // Projected effects can refresh without changing the offer.

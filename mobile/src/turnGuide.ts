@@ -1,4 +1,4 @@
-import type {Card, Game, GlobalTrack, Prompt} from './game.ts';
+import type {Card, Game, GlobalTrack, PlayerView, Prompt} from './game.ts';
 
 export function completeOffer(cards?: Card[]): cards is Card[] {
   return Array.isArray(cards) && cards.length > 0 && cards.every(card =>
@@ -8,6 +8,15 @@ export function completeOffer(cards?: Card[]): cards is Card[] {
 
 export function singleCardChoice({min = 1, max = 1}: Prompt) {
   return min === 1 && max === 1;
+}
+
+export function draftPrompt({game, waitingFor}: PlayerView) {
+  return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
+}
+
+export function availablePick(prompt: Prompt, name: string) {
+  const offers = prompt.cards?.filter(card => card.name === name);
+  return offers?.length === 1 && !offers[0].isDisabled;
 }
 
 export function isStandardPicker(prompt: Prompt) {

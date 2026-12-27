@@ -4,10 +4,10 @@ import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {TabViewport} from './TabViewport.tsx';
 import {Covered, preference, SheetVisibility} from './navigation';
-import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
+import {decisionKey, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
-import {marsComplete} from './turnGuide';
+import {draftPrompt, marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
 import type {PlayerView} from './game';
 

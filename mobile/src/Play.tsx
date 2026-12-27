@@ -9,7 +9,7 @@ import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActio
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, hasActiveTurn, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
+import {hasActiveTurn, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
@@ -33,7 +33,7 @@ import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
-import {completeOffer, isStandardPicker, signed, singleCardChoice} from './turnGuide';
+import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, MapMode} from './PlayMap';
 
