@@ -89,7 +89,6 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
     setAvailable(prev => prev.frame === frame && prev.width === width ? prev : {frame, width});
   }, [frame]);
   React.useLayoutEffect(() => {
-    if (measured) return;
     const sizes: Record<string, number> = {};
     for (const key of retry ? [...keys, 'retry', 'globals'] : keys) {
       const width = stats.current[key]?.getBoundingClientRect?.().width;
@@ -97,7 +96,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
       sizes[key] = width;
     }
     measure(sizes);
-  });
+  }, [tight, crowded, !!retry]);
   const remember = (key: string) => ({
     ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
     ...key !== 'globals' && {
