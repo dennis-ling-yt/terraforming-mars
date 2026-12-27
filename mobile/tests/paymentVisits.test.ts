@@ -182,3 +182,15 @@ test('a previous Custom callback cannot replace the new recommendation after a s
   await custom();
   assert.equal(text(id('turn.actions')), amount);
 });
+
+test('the disabled project action fits a short phone at maximum text and still names the card choice', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 3.571});
+  const {id, tap, text} = await draw(t, play(game()));
+  await tap('option.0');
+  const button = id('turn.submit');
+  assert.equal(text(button), 'Choose');
+  assert.equal(button.getAttribute('aria-label'), 'Choose card');
+  assert.equal(Reflect.get(native(button), 'disabled'), true);
+  await tap('select.Mine');
+  assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
+});

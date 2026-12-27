@@ -245,9 +245,11 @@ export function MoveActions({action, payments = [], sheet, busy, paused, clearan
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
   const inactive = React.useContext(Covered) || sheet || busy || disabled || !label;
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
-  const compact = useWindowDimensions().fontScale > 2 && payments.length > 0;
+  const {height, fontScale} = useWindowDimensions();
+  const compact = fontScale > 2 && payments.length > 0;
   const title = decision && 'needsCard' in decision ? 'Choose card' : label;
-  const short = compact && title?.match(/^(Continue|Build|Play) /)?.[1];
+  const short = title === 'Choose card' && height / fontScale < 250 ? 'Choose' :
+    compact && title?.match(/^(Continue|Build|Play) /)?.[1];
   const confirmation = React.useMemo(() => ({action}), [action, response]);
   const submit = useTurnPress((event, began) => {
     if (pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
