@@ -231,7 +231,7 @@ export function useRowFocus(viewport: number, paged = false, onReveal?: (x: numb
   return {row, focus, reveal};
 }
 
-function balanceMargins(widths: number[], viewport: number, gap: number) {
+function pageMargins(widths: number[], viewport: number, gap: number) {
   let remaining = viewport;
   let split = -1;
   let previous = -1;
@@ -247,14 +247,14 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
     return spare;
   });
 
-  // The last stop can overlap the preceding page. Align both edges between complete balances.
+  // The last stop can overlap the preceding page. Align both edges between complete items.
   let first = split + 1;
   while (first > 1 && widths[first - 1] + gap <= remaining) {
     remaining -= widths[--first] + gap;
   }
   let leading = 0;
   if (first <= split) {
-    // Put unused room at the outer edges, never between two visible balances.
+    // Put unused room at the outer edges, never between two visible items.
     const spare = Math.max(0, margins[split]);
     if (previous < 0) leading = spare;
     else margins[previous] += spare;
@@ -262,6 +262,69 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
     margins[widths.length - 1] = remaining;
   }
   return {leading, margins};
+}
+
+export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0) {
+  if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
+  const sizes = keys.map(key => widths[key]);
+  const {leading, margins} = pageMargins(sizes, viewport, gap);
+  const styles: Record<string, ViewStyle> = {};
+  const targets: Record<string, number> = {};
+  const stops = start ? [0, start] : [0];
+  let x = leading;
+  for (const [i, key] of keys.entries()) {
+    const stop = start + Math.floor((x + sizes[i] / 2) / viewport) * viewport;
+    if (stop > stops[stops.length - 1]) stops.push(stop);
+    targets[key] = stop;
+    styles[key] = {marginLeft: i === 0 ? leading : 0, marginRight: margins[i]};
+    x += sizes[i] + margins[i] + gap;
+  }
+
+  // The final page can share items with its neighbor. Native scrolling clamps to this limit.
+  const end = start + x - gap - viewport;
+  stops[stops.length - 1] = end;
+  for (const key of keys) targets[key] = Math.min(targets[key], end);
+  return {styles, stops, targets};
+}
+
+export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>, content?: number) {
+  const {row, reveal} = useRowFocus(viewport);
+  const offset = React.useRef(0);
+  const focused = React.useRef<{key: string; node?: React.ComponentRef<typeof View> | null} | undefined>(undefined);
+  const stops = pages?.stops;
+  const end = stops?.[stops.length - 1];
+  const ready = end && (content === undefined || Math.abs(content - viewport - end) <= 1);
+  function move(x: number) {
+    offset.current = x;
+    row.current?.scrollTo?.({x, animated: false});
+  }
+  function focus(key: string, node?: React.ComponentRef<typeof View> | null) {
+    focused.current = {key, node};
+
+    // Until native layout includes the page margins, reveal the current frame.
+    if (ready) move(pages?.targets[key] ?? 0);
+    else if (node) reveal(node);
+  }
+  const previousEnd = React.useRef(end);
+  const target = focused.current && pages?.targets[focused.current.key];
+  React.useLayoutEffect(() => {
+    if (focused.current) focus(focused.current.key, focused.current.node);
+    else if (stops && end && offset.current) {
+      const x = offset.current;
+      const last = previousEnd.current;
+      const next = last && x >= last - 1 ? end : stops.reduce((a, b) => Math.abs(a - x) <= Math.abs(b - x) ? a : b);
+      if (next !== x) move(next);
+    } else if (!end) offset.current = 0;
+    previousEnd.current = end;
+  }, [viewport, end, ready, target]);
+  const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = event => {
+    offset.current = event.nativeEvent.contentOffset.x;
+  };
+  const blur = () => {focused.current = undefined;};
+  return {focus, blur, scroll: {
+    ref: row, snapToOffsets: stops?.length ? stops : undefined,
+    onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
+  }};
 }
 
 export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
@@ -285,7 +348,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
-  const pages = paged && balanceMargins(widths, viewport, spacing);
+  const pages = paged && pageMargins(widths, viewport, spacing);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
   const limit = pages ? end : Math.max(0, natural - viewport);
   const [offset, setOffset] = useState(0);

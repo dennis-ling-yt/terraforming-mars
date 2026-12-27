@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import {assertProtectedRow} from './protectedRow.ts';
+import {layout, size} from '../src/design.ts';
+import type {PlayerView} from '../src/game.ts';
+
+const {GameHeader} = await import('../src/GameHeader.tsx');
+
+const player = {name: 'Sol', color: 'red', terraformRating: 26, victoryPointsBreakdown: {total: 26}};
+const view = {color: 'red', thisPlayer: player, players: [player, ...['blue', 'green', 'yellow', 'black'].map(color => ({...player, color}))],
+  game: {generation: 2, temperature: -14, oxygenLevel: 0, oceans: 9, phase: 'drafting', gameOptions: {showVP: 'yours'}}} as unknown as PlayerView;
+const keys = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
+
+function trackRow(id: (name: string) => HTMLElement) {
+  return keys.map(key => id('game.' + key));
+}
+
+function scrolls(row: HTMLElement) {
+  const positions: number[] = [];
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
+  return positions;
+}
+
+function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], page: number, gap: number) {
+  const stops: number[] = Reflect.get(native(row), 'snapToOffsets');
+  assert.ok(stops?.length > 1);
+  let x = 0;
+  const bounds = cells.map((cell, i) => {
+    const style = native(cell).style;
+    const left = x + (style.marginLeft ?? 0);
+    const right = left + widths[i];
+    x = right + (style.marginRight ?? 0) + gap;
+    return {left, right};
+  });
+  assert.equal(stops[0], 0);
+  assert.equal(stops.at(-1), x - gap - page);
+  const visible = stops.map(stop => bounds.map(({left, right}) => {
+    if (right <= stop || left >= stop + page) return false;
+    assert.ok(left >= stop && right <= stop + page, JSON.stringify({left, right, stop, page}));
+    return true;
+  }));
+  assert.ok(cells.every((_, i) => visible.some(show => show[i])));
+  return {stops, visible};
+}
+
+test('Draft uses the fitting Cards size only after measuring the larger tracks at 440 XXXL', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 1.35});
+  const header = (draftRoster: boolean) => h(GameHeader, {title: 'Test', player: view.thisPlayer, view: structuredClone(view),
+    busy: false, draftRoster, onBack() {}});
+  const {id, render, text} = await draw(t, header(true));
+  const font = () => native(id('game.phase').firstElementChild!).style.fontSize;
+  const resize = (width: number, sizes: number[]) => act(() => {
+    measure(id('game.stats').parentElement!, width, 52);
+    trackRow(id).forEach((cell, i) => measure(cell, sizes[i], 26));
+  });
+  assert.equal(font(), size.head);
+  await resize(367.667, [26.667, 59.667, 89.667, 105, 79]);
+  assert.equal(font(), size.small);
+  const compact = [21.667, 48.333, 70.333, 81, 61.667];
+  await resize(367.667, compact);
+  await render(header(true));
+  assert.equal(font(), size.small);
+  assert.ok(!id('game.overflow'));
+  assert.equal(text(id('game.stats')), 'G2You26 VP-14°/8°0%/14%9/9');
+  assert.ok(id('game.oceans').querySelector('[data-icon="checkmark-circle"]'));
+  await render(header(false));
+  await resize(356, compact);
+  assert.ok(!id('game.overflow'));
+  screen.width = 375;
+  await render(header(true));
+  await resize(303, [21.5, 48.5, 67.5, 78.5, 57]);
+  assert.ok(!id('game.overflow') && id('game.scoreRule'));
+  Object.assign(screen, {width: 440, fontScale: 1});
+  await render(header(true));
+  await resize(368, [19.667, 44, 72.667, 84, 69.667]);
+  assert.equal(font(), size.head);
+  assert.equal(native(id('game.globals')).style.gap, 19);
+  assert.ok(!id('game.overflow') && !id('game.scoreRule'));
+});
+
+for (const retry of [false, true]) {
+  test('payment settles on whole tracks and keeps focus through resize, Retry ' + retry, async t => {
+    Object.assign(screen, {width: 375, fontScale: 2});
+    const {id, get} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
+      onBack() {}, stepBack: {label: 'Back to projects', back() {}}, retry: retry ? () => {} : undefined}));
+    const row = id('game.stats');
+    const positions = scrolls(row);
+    const cells = trackRow(id);
+    const widths = [42, 72, 116, 138, 80];
+    if (retry) {
+      cells.push(...cells.splice(0, 2));
+      cells.unshift(get('[aria-label="Updates delayed. Retry"]'));
+      widths.push(...widths.splice(0, 2));
+      widths.unshift(142);
+    }
+    await act(() => {
+      measure(row.parentElement!, 225, 44);
+      cells.forEach((cell, i) => measure(cell, widths[i], 44));
+      if (retry) measure(id('game.globals'), 342, 44);
+    });
+    assert.ok(id('game.overflow') && id('game.scoreRule'));
+    assertProtectedRow(row.parentElement!.parentElement!);
+    const {stops, visible} = checkStops(row, cells, widths, 203, 4);
+    const report = Reflect.get(native(row), 'onContentSizeChange');
+    await act(() => report(stops[stops.length - 1] + 203, 44));
+    for (const i of [...cells.keys(), 0]) {
+      await act(() => Reflect.get(native(cells[i]), 'onFocus')({currentTarget: cells[i]}));
+      assert.ok(visible[stops.indexOf(positions.at(-1)!)]?.[i]);
+    }
+    await act(() => Reflect.get(native(cells[0]), 'onBlur')());
+    await act(() => Reflect.get(native(row), 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x: stops.at(-1)}}}));
+    await act(() => measure(row.parentElement!, 290, 44));
+    const resized = checkStops(row, cells, widths, 268, 4);
+    assert.equal(positions.at(-1), resized.stops.at(-1));
+    assert.equal(id('game.oceans').getAttribute('aria-label'), '9 of 9 oceans, complete');
+    assert.equal(native(get('[aria-label="Back to projects"]')).style.width, layout.tap);
+  });
+}
+
+for (const retryWidth of [110, 142]) {
+  test('the last Retry stop starts at the first track at ' + retryWidth, async t => {
+    const {id, get} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
+      onBack() {}, retry() {}}));
+    const row = id('game.stats');
+    const retry = get('[aria-label="Updates delayed. Retry"]');
+    const positions = scrolls(row);
+    const globals = 150;
+    const page = 269;
+    await act(() => {
+      measure(retry, retryWidth, 44);
+      trackRow(id).forEach((cell, i) => measure(cell, [16, 36, 47, 51, 44][i], 30));
+      measure(id('game.globals'), globals, 44);
+    });
+    const start = retryWidth + 4 + globals > page ? page + 4 : page - globals;
+    const padding = Object.assign({}, ...Reflect.get(native(row), 'contentContainerStyle')).paddingRight;
+    const total = start + globals + 4 + 16 + 4 + 36 + padding;
+    assert.equal(total - page, start);
+    await act(() => Reflect.get(native(row), 'onContentSizeChange')(total, 44));
+    assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, start]);
+    await act(() => Reflect.get(native(id('game.ownScore')), 'onFocus')());
+    assert.equal(positions.at(-1), start);
+    await act(() => Reflect.get(native(retry), 'onFocus')({currentTarget: retry}));
+    assert.equal(positions.at(-1), 0);
+  });
+}

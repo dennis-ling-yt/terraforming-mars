@@ -7,7 +7,7 @@ import {BoardIcon} from './GameIcon';
 import {limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {visiblePoints} from './standings';
-import {Inventory, Seats, useRowFocus} from './Players';
+import {Inventory, rowPages, Seats, useRowStops} from './Players';
 import {hasSeat, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
@@ -65,13 +65,16 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const compact = tight || crowded || draftRoster;
   const widePhone = width >= 411;
   const wide = widePhone && viewport >= 276 && !compact;
-  const draft = draftRoster && !tight;
+  const draftSize = [viewport, scale, fontScale, crowded, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
+  const [reduced, setReduced] = useState('');
+  const draft = draftRoster && !tight && reduced !== draftSize;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head * scale}];
   const sizing = React.useMemo(() => ({tight, crowded, wide, draft, inlineScore, scale, fontScale, delayed: !!retry}),
     [tight, crowded, wide, draft, inlineScore, scale, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
-  const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
-  if (crowded) keys.push('ownScore');
+  const tracks = ['temperature', 'oxygen', 'oceans'];
+  const score = crowded ? ['phase', 'ownScore'] : ['phase'];
+  const keys = retry ? [...tracks, ...score] : [...score, ...tracks];
 
   // Measure the entire strip before reserving space for the overflow arrow.
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
@@ -88,20 +91,25 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? room < (keys.length - 1) * gap : content > viewport;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
-  const {row, reveal} = useRowFocus(page || viewport);
-  const focused = React.useRef<string | undefined>(undefined);
-  React.useLayoutEffect(() => {
-    focused.current = undefined;
-  }, [!!retry]);
-  React.useLayoutEffect(() => {
-    const target = focused.current && stats.current[focused.current];
-    if (target) reveal(target);
-  }, [page, viewport, widths]);
-  const end = retryContent - page;
-  const twoPages = retry && page > 0 && end > 0 && end <= page + gap && retryStats <= page;
 
-  // Keep Retry first and move the whole group to the next page if it would be cut off.
+  // Keep the compact size for these values even after the smaller measurements fit.
+  React.useLayoutEffect(() => {
+    if (draft && measured && overflow && currentSizing.current === sizing) setReduced(draftSize);
+  }, [draft, measured, overflow, sizing, draftSize, widths]);
+
+  // Retry shares a page only with a complete set of tracks.
   const separate = page > 0 && widths.retry + retryGap + widths.globals > page;
+  const end = retryContent - page;
+  const together = retry && page > 0 && retryStats <= page;
+  const paddingRight = together ? page - retryStats : 0;
+  const pagedKeys = retry && !separate ? score : keys;
+  const start = retry ? page + (separate ? retryGap : gap) : 0;
+  const pages = together ? {
+    styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
+    targets: Object.fromEntries(keys.map(key => [key, separate || score.includes(key) ? end : 0])),
+  } : rowPages(pagedKeys, widths, page, gap, start);
+  const {scroll, focus, blur} = useRowStops(page || viewport, pages, retry ? retryContent : content);
+  React.useLayoutEffect(blur, [!!retry]);
 
   // A new pack remounts the header. Read the natural sizes before its first frame.
   React.useLayoutEffect(() => {
@@ -122,12 +130,8 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const remember = (key: string) => ({
     ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
     ...key !== 'globals' && {
-      onFocus: () => {
-        focused.current = key;
-        const target = stats.current[key];
-        if (target) reveal(target);
-      },
-      onBlur: () => {focused.current = undefined;},
+      onFocus: () => focus(key, stats.current[key]),
+      onBlur: blur,
     },
     onLayout: (event: LayoutChangeEvent) => {
       if (currentSizing.current !== sizing) return;
@@ -138,7 +142,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   function stat(key: string, value: string, label: string, target?: string, complete?: boolean) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0}
-        accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3 * scale}]}
+        accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3 * scale}, pages?.styles[key]]}
         {...remember(key)}>
         {target && <BoardIcon name={key} size={draft ? 18 * scale : tight ? 12 : 15} />}
         <Text style={valueStyle}>{value}</Text>
@@ -158,12 +162,13 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
     return stat(icon, known ? value + suffix : '?', label, target + suffix, known && value >= target);
   }
   const generation = Number.isFinite(game.generation) ? game.generation : undefined;
+  const scoreRule = measured && gap <= 7 && !pages?.styles.phase?.marginRight;
   const identity = <>
     {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
     {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
       accessibilityLabel={'Your score, ' + (vp === '?' ? 'victory points unavailable' : vp + ' victory points')}
-      style={[{alignItems: 'center', justifyContent: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
-      {measured && gap <= 7 && <View testID="game.scoreRule" aria-hidden accessible={false} pointerEvents="none"
+      style={[pages?.styles.ownScore, {alignItems: 'center', justifyContent: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
+      {scoreRule && <View testID="game.scoreRule" aria-hidden accessible={false} pointerEvents="none"
         style={[s.rule, {left: -(gap + s.rule.width) / 2}]} />}
       <Text style={valueStyle}>You</Text>
       <Text style={[valueStyle, {color: c.gold}]}>{vp} VP</Text>
@@ -191,9 +196,9 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
           // The previous toolbar can report its width after Games appears or disappears.
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
-          <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
+          <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
             style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
-            snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
+            contentContainerStyle={[s.stats, {gap, paddingRight}]}>
             {!retry && identity}
             <View style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
               {retry && <Control onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
