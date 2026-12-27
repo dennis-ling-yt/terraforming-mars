@@ -83,6 +83,10 @@ test('long links in Recap keep their inset, reader dismissal and pending project
     const link = get('[aria-label="' + name + '"]');
     assert.ok(native(link).style.paddingVertical >= 6);
     assert.ok(native(link).style.paddingHorizontal >= 12);
+    if (name !== card) {
+      assert.ok(native(link.children[link.children.length - 2]).style.marginTop >= 4);
+      assert.ok(native(link.lastElementChild!).style.marginBottom >= 4);
+    }
     await tap(link);
     assert.ok(id('reader.face'));
     await tap(get('[aria-label="Close details"]'));

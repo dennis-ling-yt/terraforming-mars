@@ -37,8 +37,8 @@ function PlayedCard({card}: {card: Card}) {
   return <>
     <GlassControl glassInset={6} ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={guardNextPress(() => show(true))}
       style={{justifyContent: 'center', flexShrink: 1, maxWidth: '100%', paddingHorizontal: layout.small * 2}}>
-      <Text style={type.small}>{label}</Text>
-      <Text style={[type.head, {color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
+      <Text style={[type.small, {marginTop: 5}]}>{label}</Text>
+      <Text style={[type.strong, {marginBottom: 5, color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
     </GlassControl>
     {open && <CardDetails played card={card} onClose={() => show(false)} />}
   </>;
@@ -140,7 +140,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
       <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
     </GlassControl>
-    <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: layout.gap}}>
+    <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
       {played.map(card => <PlayedCard key={card.name} card={card} />)}
     </View>
     <Text style={[type.small, {marginTop: 4}]}>{snapshot.hand} in hand · {thisPlayer.tableau.length} on board · {count(tiles, 'tile')}</Text>
