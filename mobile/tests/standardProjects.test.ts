@@ -475,6 +475,19 @@ test('Hand and Board keep project discounts and spent activation costs inspectab
   assert.match(label(id('details.Asteroid:SP')), /Printed price 14 megacredits/);
 });
 
+test('Board and reader announce the one-time effect separately from the card action', async t => {
+  const view = turn([]);
+  view.thisPlayer.tableau = [{name: 'Space Elevator'}];
+  const {id, get, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('cards.side.board');
+  const spoken = label(id('details.Space Elevator'));
+  assert.match(spoken, /On play, \+1 titanium production/);
+  assert.match(spoken, /Sell 1 steel for 5 M€.*2 VP/);
+  await tap('details.Space Elevator');
+  assert.equal(label(get('aside [data-role="header"]')), spoken);
+});
+
 test('the Mars link rejects held keys and a drag, then accepts a fresh activation without changing Turn', async t => {
   const state = turn([{...power, isDisabled: false, stage: true}]);
   const {id, get, tap, main, render} = await draw(t, play(state));
