@@ -347,7 +347,10 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   return {focus, blur, reset, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
     onScroll: Platform.OS === 'web' ? remember : undefined,
-    onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
+
+    // Native snapping owns the row until the finger lifts or momentum finishes.
+    onScrollBeginDrag: reset, onScrollEndDrag: remember,
+    onMomentumScrollBegin: reset, onMomentumScrollEnd: remember,
   }};
 }
 

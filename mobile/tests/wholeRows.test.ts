@@ -357,3 +357,52 @@ for (const mode of ['hand', 'picker'] as const) {
     });
   }
 }
+
+for (const mode of ['hand', 'picker', 'header'] as const) {
+  test(mode + ' waits for a drag to settle when a value changes width', async t => {
+    const choices = ['space', 'event', 'building', 'science', 'microbe'];
+    const header = mode === 'header';
+    screen.fontScale = header ? 2 : 1;
+    const {id} = await draw(t, header ?
+      h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {}}) :
+      h(CardFilters, {mode, filters: defaults, choices, total: 12, result: filterCards([], defaults, false),
+        actions: false, eligible: false, change: () => assert.fail()}));
+    const row = id(header ? 'game.stats' : 'filters.tagRow');
+    const positions = scrolls(row);
+    const cells = header ? trackRow(id) : choices.map(tag => id('filters.tag.' + tag));
+    const widths = header ? [42, 72, 116, 138, 80] : [44, 44, 44, 44, 44];
+    const page = header ? 203 : 190;
+    const original = widths[4];
+    const send = (type: string, x: number) => act(() => Reflect.get(native(row), type)?.({nativeEvent: {contentOffset: {x}}}));
+    const sizeLast = (width: number) => act(() => {
+      widths[4] = width;
+      measure(cells[4], width, 44);
+    });
+    const end = () => Reflect.get(native(row), 'snapToOffsets').at(-1);
+    await act(() => {
+      measure(row.parentElement!, header ? 225 : 206, 44);
+      cells.forEach((cell, i) => measure(cell, widths[i], 44));
+    });
+    await send('onMomentumScrollEnd', end());
+    await send('onScrollBeginDrag', end());
+    await sizeLast(original + 8);
+    assert.deepEqual(positions, []);
+    await send('onScrollEndDrag', 30);
+    await send('onMomentumScrollBegin', 30);
+    await sizeLast(original);
+    assert.deepEqual(positions, []);
+    await send('onMomentumScrollEnd', 0);
+    await sizeLast(original + 8);
+    assert.deepEqual(positions, []);
+    await send('onScrollBeginDrag', 0);
+    await send('onScrollEndDrag', end());
+    await sizeLast(original);
+    assert.deepEqual(positions, [end()]);
+    if (header) await act(() => Reflect.get(native(row), 'onContentSizeChange')(end() + page, 44));
+    const {stops, visible} = checkStops(row, cells, widths, page, 4);
+    for (const i of [0, 4]) {
+      await act(() => Reflect.get(native(cells[i]), 'onFocus')({currentTarget: cells[i]}));
+      assert.ok(visible[stops.indexOf(positions.at(-1)!)]?.[i]);
+    }
+  });
+}
