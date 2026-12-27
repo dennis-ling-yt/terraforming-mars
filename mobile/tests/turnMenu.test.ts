@@ -129,10 +129,13 @@ test('a retained project picker hides unverified Playable totals without clearin
   assert.ok(id('select.Asteroid'));
   await render(page(root));
   await tap('select.Titanium Mine');
+  for (let i = 0; i < 3; i++) await tap(get('[aria-label^="Increase Steel"]'));
   await render(inactive);
   assert.ok(checked(id('select.Titanium Mine')));
   await render(page(root));
   assert.ok(checked(id('select.Titanium Mine')));
+  assert.ok(get('[aria-label="From your balance · 1 of 2 M€"]'));
+  assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
 });
 
 test('zero is browsable, an incomplete quote or claim group has no total', async t => {

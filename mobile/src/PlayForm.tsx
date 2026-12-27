@@ -252,9 +252,13 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
   switch (action) {
     case 'project': {
       if (!cards?.length || option !== turnOptions(view)?.find(isProjectPicker)) return;
-      const checks = cards.map(card => projectCheck(view, card.name));
-      if (checks.every(Boolean)) return {title: 'Play project', value: checks.filter(check => check?.playable).length + ' playable'};
-      return;
+      let playable = 0;
+      for (const card of cards) {
+        const check = projectCheck(view, card.name);
+        if (!check) return;
+        if (check.playable) playable++;
+      }
+      return {title: 'Play project', value: playable + ' playable'};
     }
     case 'standard': {
       if (!cards) return;
