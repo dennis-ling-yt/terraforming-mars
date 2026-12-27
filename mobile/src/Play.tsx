@@ -33,7 +33,7 @@ import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
-import {completeOffer, isStandardPicker, signed} from './turnGuide';
+import {completeOffer, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, MapMode} from './PlayMap';
 
@@ -360,7 +360,8 @@ function StandardProjects({name, view, close}: {name?: string; view?: PlayerView
   const advice = React.useContext(ProjectAdvice);
   const options = view && advice && hasActiveTurn(view) ? turnOptions(view) : undefined;
   const offers = options?.every(Boolean) ? options.filter(isStandardPicker) : [];
-  const quotes = offers.length === 1 && completeOffer(offers[0].cards) ? offers[0].cards : [];
+  const offer = offers.length === 1 && singleCardChoice(offers[0]) ? offers[0] : undefined;
+  const quotes = completeOffer(offer?.cards) ? offer.cards : [];
   const rows = referenceProjects(name).map(card => {
     const quote = quotes.find(item => item.name === card.name);
     if (!quote || card.calculatedCost === undefined || quote.comparison !== undefined || quote.facts?.owner !== undefined ||
@@ -1096,7 +1097,7 @@ export default function Play(props: Props) {
   const paused = !!(props.delayed || props.refreshing || pulling || (ready && !props.busy));
   const seated = hasSeat(view);
   const current = !props.delayed && !props.confirmMove && seated;
-  const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
+  const projects = React.useMemo(() => currentProjects(view, current && distinctPlayer(view.players, view.thisPlayer)), [view, current]);
 
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);

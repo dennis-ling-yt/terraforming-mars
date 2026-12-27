@@ -6,6 +6,10 @@ export function completeOffer(cards?: Card[]): cards is Card[] {
     new Set(cards.map(card => card.name)).size === cards.length;
 }
 
+export function singleCardChoice({min = 1, max = 1}: Prompt) {
+  return min === 1 && max === 1;
+}
+
 export function isStandardPicker(prompt: Prompt) {
   return prompt.type === 'projectCard' &&
     (typeof prompt.title === 'string' ? prompt.title : prompt.title?.message) === 'Standard projects';

@@ -428,6 +428,30 @@ test('the open reference and reader resolve only fresh, unique standard quotes f
   assert.doesNotMatch(text(get('aside')), /Play price/);
 });
 
+for (const issue of ['ambiguous seat', 'missing option', 'invalid picker limit']) {
+  test('Turn keeps the group and Mars falls back to print with ' + issue, async t => {
+    const {id, get, tap, render, text} = await draw(t, play(turn([power])));
+    await tap('tab.1');
+    await tap('mars.projects');
+    await tap('details.Power Plant:SP');
+    const reader = get('aside aside');
+    assert.match(text(reader), /Play price8 M€/);
+    const next = turn([power]);
+    const options = next.waitingFor!.options!;
+    if (issue === 'ambiguous seat') next.players.push({...next.thisPlayer, name: 'Luna'});
+    if (issue === 'missing option') options[0] = null!;
+    if (issue === 'invalid picker limit') options[2].max = 0;
+    await render(play(next));
+    assert.ok(reader.isConnected);
+    assert.doesNotMatch(text(reader), /Play price|after payment|ThorGate/);
+    assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
+    await tap(get('[aria-label="Done"]'));
+    await tap('filters.close');
+    await tap('tab.0');
+    assert.ok(id('option.2') && id('option.1'));
+  });
+}
+
 for (const changed of ['account', 'table', 'viewer', 'game']) {
   test('a changed ' + changed + ' dismisses both Mars sheets', async t => {
     const {get, tap, render} = await draw(t, play(turn([power])));

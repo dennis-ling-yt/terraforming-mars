@@ -18,7 +18,7 @@ import {GameIcon} from './GameIcon';
 import {boardArt} from './boardArt';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
-import {completeOffer, isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
+import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoice, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
@@ -562,7 +562,7 @@ export default function PlayForm(props: Props) {
             turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
           return {...choice, missingChoice, detail};
         }).filter(({detail, option, index, action}, _, ordered) => detail?.available !== 0 || prompt.optional || option.optional ||
-          (option.min ?? 1) !== 1 || (option.max ?? 1) !== 1 || draft.children?.[index] ||
+          !singleCardChoice(option) || draft.children?.[index] || ordered.length !== options.length ||
           ordered.some(other => other.action === action && other.index !== index));
         const rows = choices.map(({option, index, action, finish, ownLoss, missingChoice, detail}, position) => {
           const end = action === 'end';
