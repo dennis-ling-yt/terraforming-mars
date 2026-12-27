@@ -48,6 +48,7 @@ test('finished and reopened games offer the review, preserving Rematch and the o
     assert.doesNotMatch(text(get('aside')), /Private card/);
     assert.match(text(id('review.yellow')), /Fern.*Seat 3.*#1/);
     assert.match(text(id('review.blue')), /Sol.*Seat 4.*#3/);
+    assert.ok(get('[aria-label="Sol, Cards, -1 VP"]'));
     assert.ok(!id('review.pace'));
     await tap('review.tab.pace');
     await tap('review.close');
@@ -135,12 +136,13 @@ for (const width of [375, 440]) {
     assert.match(text(id('review.green')), /Lunar Expedition/);
     const scroller = id('review.columns');
     const last = id('review.blue').lastElementChild!;
+    const column = native(id('review.blue')).style.width;
     const offsets: number[] = [];
     Object.assign(scroller, {getInnerViewRef: () => scroller, scrollTo: ({x}: {x: number}) => offsets.push(x)});
     Object.assign(last, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) =>
-      done(4 * 68, 0, 68)});
+      done(4 * column, 0, column)});
     Reflect.get(native(last), 'onFocus')({currentTarget: last});
-    assert.ok(offsets[0] > 0 && offsets[0] + width - 172 >= 5 * 68);
+    assert.ok(offsets[0] > 0 && offsets[0] + width - 32 - native(id('review.labels')).style.width >= 5 * column);
     const next = structuredClone(view);
     next.players[3].victoryPointsBreakdown.city++;
     screen.fontScale = 1.8;
@@ -233,4 +235,15 @@ test('a staged preview at the end of terraforming cannot open the finished game 
   assert.ok(!id('review.open') && !id('scores.final'));
   await render(play(finished));
   assert.ok(id('review.open') && id('scores.final'));
+});
+
+test('three short score headings fit at 375 and scrolling columns accommodate longer names', async t => {
+  screen.width = 375;
+  const {id, tap, render} = await draw(t, play(game()));
+  await tap('review.open');
+  assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
+  await render(play(game(5)));
+  assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), true);
+  const width = native(id('review.green')).style.width;
+  assert.ok(width >= 90 && 2 * width + native(id('review.labels')).style.width <= 375 - 32);
 });

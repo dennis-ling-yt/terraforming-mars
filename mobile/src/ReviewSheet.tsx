@@ -21,11 +21,13 @@ function Scores({data}: {data: Review}) {
   const {rows, moments, n, notes} = data;
   const {width, fontScale} = useWindowDimensions();
   const scale = Math.max(1, fontScale);
-  const labelWidth = 140 * scale;
+  const labelWidth = 136 * scale;
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
-  const stacked = scale >= 1.5 || viewport < 68 * scale;
-  const column = Math.max(68 * scale, viewport / rows.length);
-  const overflow = column * rows.length > viewport;
+  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length))) * scale;
+  const stacked = scale >= 1.5 || viewport < minimum;
+  const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
+  const column = viewport / visible;
+  const overflow = visible < rows.length;
   const {row, focus} = useRowFocus(viewport);
   const winners = rows.filter(r => r.rank === 1);
   const margin = rows[0].total - rows[1].total;
@@ -56,10 +58,11 @@ function Scores({data}: {data: Review}) {
       {labels.map((metric, i) => {
         const final = i === labels.length - 1;
         const value = final ? total : scores?.[i];
+        const spoken = value === undefined ? 'Unavailable' : value + (final ? '' : ' VP');
         if (stacked && !scores && !final) return i === 0 ?
           <Text key={metric} style={type.body}>Breakdown unavailable</Text> : null;
         return <View key={metric} style={[...cell(i), stacked && s.stacked]} accessible accessibilityRole="text"
-          accessibilityLabel={name + ', ' + metric + ', ' + (value ?? 'Unavailable')}
+          accessibilityLabel={name + ', ' + metric + ', ' + spoken}
           focusable tabIndex={0} onFocus={reveal}>
           {stacked && label(i)}
           <Text style={[s.number, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value ?? '?'}</Text>
@@ -73,7 +76,7 @@ function Scores({data}: {data: Review}) {
         {!!n && <Text style={type.label}>{n} {n === 1 ? 'generation' : 'generations'}</Text>}
         <Text style={type.title}>{title}</Text>
       </View>
-      <Ionicons name="trophy" size={32} color={c.gold} aria-hidden />
+      <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />
     </View>
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>
