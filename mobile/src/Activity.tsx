@@ -227,8 +227,6 @@ export default function Activity({view, direct, revision, foreground, visible, c
   }
 
   function updateAnchor() {
-
-    // The inline menu temporarily pushes every row down.
     if (!menu) setAnchor(offset.current > heading.y && offset.current + heading.height >= first);
   }
   useLayoutEffect(updateAnchor, [first, heading, menu]);
@@ -236,6 +234,8 @@ export default function Activity({view, direct, revision, foreground, visible, c
   // Fabric can reuse a stale frame when anchoring is reenabled. Keep an immovable first child
   // for top reads. With the sticky header ordered last, child four can be the second event.
   const position = {minIndexForVisible: anchor ? 4 : 0};
+
+  // Cancel the picker height in the sticky header so Fabric never shifts the anchored events.
   const menuHeight = Math.max(0, viewport - clearance - heading.height);
   return (
     <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
@@ -261,7 +261,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
       <View aria-hidden={menu} pointerEvents={menu ? 'none' : 'auto'} collapsable={false}>
         <PlayerComparison view={view} />
       </View>
-      <View testID="history.controls" accessibilityViewIsModal={menu} onLayout={event => {
+      <View testID="history.controls" accessibilityViewIsModal={menu} style={menu && {marginBottom: -menuHeight}} onLayout={event => {
         const {y, height} = event.nativeEvent.layout;
         if (!menu) setHeading({y, height});
       }}>

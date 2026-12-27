@@ -697,3 +697,36 @@ test('the Overview tab fits its spoken name on one line at large type', async t 
   assert.equal(Reflect.get(caption, 'numberOfLines'), 1);
   assert.equal(Reflect.get(caption, 'adjustsFontSizeToFit'), true);
 });
+
+for (const width of [375, 440]) {
+  test('a pinned picker leaves older event positions unchanged when dismissed or reselected at ' + width, async t => {
+    screen.width = width;
+    const view = game();
+    const reads = log(t, Array.from({length: 28}, (_, i) => entry('Event ' + i)));
+    const {id, tap, get} = await draw(t, play(view));
+    await tap('tab.3');
+    const list = id('history.entries');
+    const controls = id('history.controls');
+    const {ready, offsets, scroll, anchor} = position(list, controls);
+    await ready();
+    await act(() => measure(list, width, width === 375 ? 542 : 789));
+    const layout = {width, y: 400, height: 44};
+    await act(() => native(id('history.entry')).onLayout({nativeEvent: {layout}}));
+    await scroll(810);
+    for (const close of ['Generation 3', 'Go to generation 3']) {
+      await tap(get('[aria-label="Generation 3"]'));
+      const height = native(id('history.menu')).style.height;
+      assert.ok(height > 0);
+      assert.equal(height + native(controls).style.marginBottom, 0);
+      assert.ok(anchor());
+      await tap(get('[aria-label="' + close + '"]'));
+      assert.equal(id('history.menu'), null);
+      assert.deepEqual(offsets, []);
+      assert.deepEqual(reads, [3]);
+    }
+    await tap(get('[aria-label="Generation 3"]'));
+    await tap(get('[aria-label="Go to generation 2"]'));
+    assert.deepEqual(offsets, [330]);
+    assert.deepEqual(reads, [3, 2]);
+  });
+}
