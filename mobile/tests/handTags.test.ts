@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
-import {act, createElement as h, useState} from 'react';
+import {act, Fragment, createElement as h, useState} from 'react';
 import {draw, native, screen} from './draw.ts';
 import {layout} from '../src/design.ts';
 import type {Draft} from '../src/decisions.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
-const {default: PlayForm} = await import('../src/PlayForm.tsx');
+const {default: PlayForm, CashSummary} = await import('../src/PlayForm.tsx');
 const {CardList} = await import('../src/CardList.tsx');
 const names = ['Mine', 'Research', 'Asteroid', 'Space Elevator', 'Fish'];
 const cards = names.map(name => ({name, isDisabled: name === 'Asteroid'}));
@@ -170,10 +170,13 @@ test('a wrapped header can hide and retrieve a selected project without changing
   const prompt = {...offer, cards: [...cards, {name: 'AI Central'}]};
   function Form() {
     const [draft, onChange] = useState<Draft>({});
-    return h(PlayForm, {view, prompt, draft, onChange});
+    return h(Fragment, {}, h(PlayForm, {view, prompt, draft, onChange}),
+      draft.cards?.length ? h(CashSummary, {view, prompt, draft}) : null);
   }
   const {tap, id, get, text, main} = await draw(t, h(Form));
   await tap('select.Mine');
+  await tap('payment.split.1');
+  await tap('payment.custom');
   await tap(get('[aria-label^="Increase Steel"]'));
   const list = id('cards.picker');
   const [science] = await targets(list, 'AI Central', 56, 32);

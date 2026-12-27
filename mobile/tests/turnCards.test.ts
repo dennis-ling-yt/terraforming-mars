@@ -385,7 +385,8 @@ test('a filtered project keeps its reader, price and one way to undo without los
   const {tap, id, get, text, render, main} = await draw(t, form(['Mine']));
   const retained = id('details.Birds');
   await tap('filters.tag.animal');
-  assert.match(text(), /Selected outside these filters.*Selected.*Pay 3 M€/);
+  assert.match(text(), /Selected outside these filters.*Selected/);
+  assert.equal(id('payment.details').getAttribute('aria-label'), 'Mine · Pay 3 M€');
   assert.equal(main.querySelectorAll('[data-id="payment.details"]').length, 1);
   await tap('details.Mine');
   assert.match(text(get('aside')), /Play price3 M€/);

@@ -233,6 +233,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('tab.0');
     await tap('option.0');
     await tap('select.Mine');
+    assert.equal(save.mock.callCount(), 2);
+    await swipe(id('payment.split.0'), -90, false);
+    await tap('payment.custom');
     await swipe(get('[aria-label^="Increase Steel"]'), -90, false);
     await swipe(id('turn.submit'), -90, false);
     const drag = start(id('tab.1'));
@@ -244,7 +247,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(get('aside'));
     await tap(get('[aria-label="Close details"]'));
     tab(0);
-    assert.equal(save.mock.callCount(), 2);
+    assert.equal(save.mock.callCount(), 3);
     await tap('payment.change');
     await tap(get('[aria-label="Back to actions"]'));
     await tap('option.1');
@@ -255,7 +258,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await swipe(id('tab.0'), -90, false);
     tab(2);
     assert.ok(id('draft.replace'));
-    assert.equal(save.mock.callCount(), 5);
+    assert.equal(save.mock.callCount(), 6);
   });
 }
 

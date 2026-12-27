@@ -159,6 +159,8 @@ test('waiting refreshes, then a new prompt retains disclosure and freezes its sn
   assert.equal(id('turn.scroll'), list);
   await tap('option.0');
   await tap('select.Mine');
+  await tap('payment.split.1');
+  await tap('payment.custom');
   await tap(get('[aria-label^="Increase Steel"]'));
   const payment = id('payment.details');
   assert.ok(payment);
