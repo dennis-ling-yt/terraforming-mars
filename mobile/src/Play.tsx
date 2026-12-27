@@ -334,7 +334,8 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
       <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view} onChoose={onChoose} />
       {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
-        disabled={covered || sheet || paused || reading} style={{alignSelf: 'flex-start', justifyContent: 'center'}}
+        disabled={covered || sheet || paused || reading}
+        style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && !covered && !sheet && !paused && {opacity: 1}]}
         onPress={guardNextPress(() => showReference(true))}>
         <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
       </Control>}
@@ -1351,7 +1352,7 @@ const s = StyleSheet.create({
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row'},
   tab: {flex: 1, justifyContent: 'center'},
-  tabContent: {alignItems: 'center'},
+  tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,

@@ -31,7 +31,7 @@ for (const [width, root, nested] of [[375, 291, 225], [440, 356, 290]]) {
     const prior = report();
     await render(header(true));
     assert.equal(native(get('[aria-label="Back to standard projects"]')).style.width, 44);
-    assert.equal(native(get('[aria-label="Back to games"]')).style.width, 58);
+    assert.equal(native(get('[aria-label="Back to games"]')).style.minWidth, 58);
     assert.equal(text(id('game.phase')), width === 375 ? 'G3' : 'Gen 3');
     await render(header(true, true));
     assert.equal(viewport(), nested);
@@ -160,6 +160,6 @@ test('Games leaves room for its label at large text without shrinking the target
   }));
   const games = get('[aria-label="Back to games"]');
   assert.equal(text(games), 'Games');
-  const {width, height, paddingHorizontal} = native(games).style;
-  assert.deepEqual([width, height, paddingHorizontal], [58, 44, 4]);
+  const {width, minWidth, height, paddingHorizontal} = native(games).style;
+  assert.deepEqual([width, minWidth, height, paddingHorizontal], [undefined, 58, 44, 4]);
 });

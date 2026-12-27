@@ -567,6 +567,7 @@ for (const late of [false, true]) {
     claimed.game.milestones = ['Mayor', 'Gardener', 'Builder'].map(name => ({name, color: 'blue', scores: []}));
     await render(play(claimed));
     await act(() => stale(100));
+    assert.equal(native(id('mars.projects')).style.opacity ?? 1, 1);
     await tap('mars.projects');
     assert.ok(!get('aside'));
     assert.match(text(id('mars.scroll')), /Milestones.*Awards/);

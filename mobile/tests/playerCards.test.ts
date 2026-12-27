@@ -69,7 +69,7 @@ test('one comparison above stock on every tab, only uncovered Cards can select a
       if (selected) {
         const bar = native(id('game.underline')).style;
         assert.deepEqual([bar.position, bar.left, bar.right, bar.bottom, bar.height, bar.backgroundColor],
-          ['absolute', 4, 4, 0, 2, c.warning]);
+          ['absolute', 4, 4, 0, 2, c.cyan]);
         assert.ok(native(node).style.width >= 44);
       }
       assert.equal(label(node).includes('Showing resources'), selected);

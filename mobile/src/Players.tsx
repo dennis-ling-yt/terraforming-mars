@@ -240,7 +240,7 @@ export function useRowFocus(viewport: number, paged = false, onReveal?: (x: numb
   return {row, focus, reveal};
 }
 
-function pageMargins(widths: number[], viewport: number, gap: number) {
+function pageMargins(widths: number[], viewport: number, gap: number, keepGap = false) {
   let remaining = viewport;
   let split = -1;
   let previous = -1;
@@ -267,7 +267,7 @@ function pageMargins(widths: number[], viewport: number, gap: number) {
     const spare = Math.max(0, margins[split]);
     if (previous < 0) leading = spare;
     else margins[previous] += spare;
-    margins[split] -= spare;
+    margins[split] = keepGap ? 0 : margins[split] - spare;
     margins[widths.length - 1] = remaining;
   }
   return {leading, margins};
@@ -384,13 +384,16 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const gap = s.inventory.gap;
   const units = widths.reduce((sum, w) => sum + w);
   const gaps = items.length - 1;
-  const spacing = compact && fontScale > 1 && units + gaps * gap > available ? 3 : gap;
+  const crowded = compact && fontScale > 1 && units + gaps * gap > available;
+  const room = available - size.head - (units - widths[gaps]);
+  const fitFive = crowded && measured && room >= 2 * (gaps - 1) && room < 3 * (gaps - 1);
+  const spacing = fitFive ? 2 : crowded ? 3 : gap;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
-  const pages = paged && pageMargins(widths, viewport, spacing);
+  const pages = paged && pageMargins(widths, viewport, spacing, fitFive);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
   const limit = pages ? end : Math.max(0, natural - viewport);
   const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
@@ -800,13 +803,13 @@ const s = StyleSheet.create({
   seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
     paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
-  identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
+  identity: {maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
-  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.warning},
+  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.cyan},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
-  current: {color: c.warning, fontWeight: '700'},
+  current: {color: c.cyan, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
   compare: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},

@@ -341,3 +341,34 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     });
   }
 }
+
+test('large Draft keeps the first balance at the gutter and five whole balances at each limit', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const {id} = await draw(t, play(game()));
+  const items = groups(id('game.stock'));
+  const {row, available} = line(items);
+  const widths = [74, 60, 61.5, 61.5, 61.5, 47.5];
+  await act(() => {
+    measure(row.parentElement!, available, 59.5);
+    items.forEach((item, i) => measure(item, widths[i], 40.5));
+  });
+  const gap = props(row).contentContainerStyle.gap;
+  const page = available - 16;
+  let x = 0;
+  const bounds = items.map((item, i) => {
+    const style = native(item).style;
+    const start = x + (style.marginLeft ?? 0);
+    const end = start + widths[i];
+    x = end + (style.marginRight ?? 0) + gap;
+    return {start, end};
+  });
+  assert.equal(bounds[0].start, 0);
+  const last = x - gap - page;
+  assert.ok(last > 0);
+  for (const offset of [0, last]) {
+    const visible = bounds.filter(({start, end}) => end > offset && start < offset + page);
+    assert.equal(visible.length, 5);
+    assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + page));
+    visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end >= 2));
+  }
+});
