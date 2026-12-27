@@ -98,8 +98,8 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
     grid.onLayout(event);
   }
   useLayoutEffect(() => {
-    if (!waiting || !report) return;
-    report(true);
+    if (!report) return;
+    report(waiting);
     return () => report(false);
   }, [waiting, report]);
 

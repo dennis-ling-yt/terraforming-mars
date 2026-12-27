@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
@@ -194,7 +194,8 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
         <View ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
-          // The previous toolbar can report its width after Games appears or disappears.
+          // Games can change width at the same screen size.
+          if (currentSizing.current.fontScale !== fontScale) return;
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
@@ -237,7 +238,7 @@ const s = StyleSheet.create({
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {paddingRight: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
-  retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
+  retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   rule: {position: 'absolute', width: 0.7, height: 32, maxHeight: '100%', backgroundColor: c.line},

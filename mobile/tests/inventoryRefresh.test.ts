@@ -156,33 +156,37 @@ test('Energy highlight ends at the next page and a roomy strip needs no cue', as
   assert.equal(inset(), -2);
 });
 
-test('375 XXXL keeps four balances until Energy and its gap fit the remaining 61 pt', async t => {
+test('375 XXXL fits Energy at the gutter and keeps focus and its highlight inside the page', async t => {
   const widths = [74, 60, 61.5, 61.5, 61.5, 47.5];
-  const {row, cells, event, positions} = await strip(t, widths);
+  const {row, cells, event, positions, player, render} = await strip(t, widths);
   await act(() => measure(row.parentElement!, 343, 60));
   const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
   const page = 343 - 16;
   const space = page - widths.slice(0, 4).reduce((a, b) => a + b) - 3 * gap;
-  assert.equal(space, 61);
-  assert.equal(widths[4] + gap, 64.5);
-  assert.equal(native(cells[0]).style.marginLeft, 58);
+  assert.equal(space, 64);
+  assert.equal(widths[4] + gap, 63.5);
+  assert.equal(native(cells[0]).style.marginLeft, 0);
   Object.assign(row, {getInnerViewRef: () => row});
-  let x = 58;
+  let x = 0;
   for (const [i, cell] of cells.entries()) {
     const start = x;
-    if (i === 4) assert.equal(start, page);
-    assert.ok(start + widths[i] <= (i < 4 ? page : 439));
+    if (i === 5) assert.equal(start, page + 1.5);
+    assert.ok(start + widths[i] <= (i < 5 ? page : 403));
     Object.assign(cell, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(start, 0, widths[i])});
     x += widths[i] + native(cell).style.marginRight + (i === 5 ? 0 : gap);
   }
-  assert.equal(x - page, 135);
+  assert.equal(x - page, 76);
   assert.deepEqual(positions, []);
+  await render(h(Inventory, {player, rival: false, changes: {resources: {energy: {stock: 1}}, expiresAt: Date.now() + 3000}}));
+  assert.equal(native(cells[4].querySelector('[data-id="stock.highlight"]')!).style.right, -0.5);
   await act(() => event('onMomentumScrollEnd', x - page, x));
   await act(() => Reflect.get(native(cells[0]), 'onFocus')({currentTarget: cells[0]}));
   assert.deepEqual(positions, [0]);
   await act(() => measure(cells[4], space - gap, 40));
   assert.equal(native(cells[0]).style.marginLeft, 0);
-  assert.equal(native(cells[4]).style.marginRight + gap, 0);
+  assert.equal(native(cells[4]).style.marginRight, 0);
+  await act(() => measure(cells[0], 71, 40));
+  assert.equal(native(cells[0]).style.marginLeft, 0);
 });
 
 test('panning an unchanged stock row keeps the balances still until the scroll settles', async t => {
@@ -234,5 +238,37 @@ for (const os of ['ios', 'web']) {
     positions.length = 0;
     await resize(63.5);
     assert.deepEqual(positions, []);
+  });
+}
+
+for (const [width, widths] of [
+  [375, [77.046875, 67.296875, 62.921875, 60.4375, 60.4375, 60.4375]],
+  [440, [89.703125, 78.0625, 72.9375, 70.21875, 70.21875, 70.21875]],
+] as const) {
+  test('enlarged web balances stay whole at both limits starting at the gutter on ' + width, async t => {
+    const {Platform} = await import('react-native');
+    t.mock.property(Platform, 'OS', 'web');
+    const {row, cells, player, render} = await strip(t, [...widths]);
+    Object.assign(screen, {width, fontScale: 1});
+    await render(h(Inventory, {player, rival: false}));
+    await act(() => measure(row.parentElement!, width - 32, 54));
+    const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+    const page = width - 48;
+    let x = 0;
+    const bounds = cells.map((cell, i) => {
+      const style = native(cell).style;
+      const left = x + style.marginLeft;
+      const right = left + widths[i];
+      x = right + gap + style.marginRight;
+      return {left, right};
+    });
+    assert.equal(bounds[0].left, 0);
+    const end = x - gap - page;
+    for (const start of [0, Math.round(end)]) {
+      const visible = bounds.filter(b => b.right > start && b.left < start + page);
+      assert.ok(visible.length >= (width === 440 ? 5 : 4));
+      assert.ok(visible.every(b => b.left >= start && b.right <= start + page));
+    }
+    assert.ok(bounds[5].right <= Math.round(end) + page);
   });
 }

@@ -151,7 +151,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = panel === 'tags' ? result.preview(pending) : 0;
-  const unit = hand && total === 1 ? 'project' : noun;
+  const unit = !board && total === 1 ? 'project' : noun;
   const count = <Text style={[type.small, !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit + groupsLabel}>
     {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}{groupsLabel}

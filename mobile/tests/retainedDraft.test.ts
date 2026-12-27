@@ -136,3 +136,22 @@ for (const first of ['offer', 'reference']) {
     assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
   });
 }
+
+for (const [top, expected] of [[230, 64], [343, 166]]) {
+  test('restoring a pick clears the partial Draft heading or rating at ' + top, async t => {
+    const {id, tap} = await draw(t, page({}, ['Mine']));
+    const list = id('turn.scroll');
+    const slot = id('cards.seats').parentElement!.parentElement!;
+    const marker = id('select.Mine').parentElement!.previousElementSibling!;
+    const offsets: number[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+    Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200)});
+    await act(() => measure(list, 375, 401));
+    assert.deepEqual(offsets, [expected]);
+    await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 9}}}));
+    await tap('tab.2');
+    await tap('tab.0');
+    assert.deepEqual(offsets, [expected]);
+  });
+}

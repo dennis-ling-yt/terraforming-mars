@@ -621,3 +621,26 @@ test('the Mars link rejects held keys and a drag, then accepts a fresh activatio
   await tap('tab.0');
   assert.ok(id('payment.details') && !id('stage.screen'));
 });
+
+test('Web scroll ticks keep the focused Mars link inactive until the row settles', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {id, get, tap} = await draw(t, play(turn([power])));
+  await tap('tab.1');
+  const link = id('mars.projects');
+  const key = () => act(() => Reflect.get(native(link), 'onKeyDown')({
+    nativeEvent: {key: 'Enter', repeat: false}, currentTarget: link,
+  }));
+  const scroll = (y: number) => act(() => {
+    Reflect.get(native(id('mars.scroll')), 'onScroll')({nativeEvent: {contentOffset: {x: 0, y}}});
+  });
+  await scroll(30);
+  await act(() => t.mock.timers.tick(80));
+  await scroll(60);
+  await act(() => t.mock.timers.tick(80));
+  await key();
+  assert.ok(!get('aside'));
+  await act(() => t.mock.timers.tick(200));
+  await key();
+  assert.ok(get('aside'));
+});

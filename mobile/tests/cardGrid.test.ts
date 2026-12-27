@@ -414,3 +414,16 @@ for (const [drafted, preludes, suffix] of [
     assert.equal(text(id('filters.count')), '5 projects');
   });
 }
+
+test('a single project picker counts only the offered project across search', async t => {
+  const view = game(['Mine']);
+  view.draftedCards = cards(['Windmills']);
+  view.preludeCardsInHand = cards(['Donation']);
+  const prompt = view.waitingFor!.options![0];
+  const {id, tap, text} = await draw(t, h(CardList, {view, mode: 'picker', prompt, cards: prompt.cards!,
+    onChange: () => assert.fail(), warnings: () => null, selected: []}));
+  assert.equal(id('filters.count').getAttribute('aria-label'), 'Play project card, 1 of 1 project');
+  await tap('filters.search');
+  await act(() => props(id('filters.query')).onChangeText('absent'));
+  assert.equal(text(id('filters.count')), '0 of 1 project');
+});

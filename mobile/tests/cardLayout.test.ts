@@ -688,3 +688,22 @@ for (const width of [375, 440]) {
     assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
   });
 }
+
+test('an outgoing grid resize cannot block a fresh single-card pack', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+  const offer = {type: 'card' as const, min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+  const {id, tap, render} = await draw(t, play({...view, waitingFor: offer}));
+  const first = grid(id('cards.picker'));
+  await first.finish(pack.map(() => 140));
+  assert.ok(!first.list.hidden);
+  const next = play({...view, requestId: 'new', waitingFor: {...offer, cards: [{name: 'Asteroid'}]}});
+  await act(() => {
+    measure(first.list, 408, 288);
+    return render(next);
+  });
+  await tap('select.Asteroid');
+  assert.ok(props(id('select.Asteroid')).accessibilityState.checked);
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+});

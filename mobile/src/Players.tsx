@@ -142,6 +142,10 @@ export function Seats({view, player, select, crowded, draft}: {
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
+
+  // Let a long opponent name use space beside You when the browser enlarges text.
+  const flexible = Platform.OS === 'web' && !ordered && !overflow && count === 2;
+  const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
     if (overflow) row.current?.scrollTo?.({x: start * stride + excess / 2, animated: false});
@@ -164,7 +168,7 @@ export function Seats({view, player, select, crowded, draft}: {
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
-        contentContainerStyle={{gap}} keyboardShouldPersistTaps="handled">
+        contentContainerStyle={{gap, flexGrow: flexible ? 1 : 0}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {
           const selected = !ordered && index === i;
           const number = seatNumber(seat.color);
@@ -184,7 +188,7 @@ export function Seats({view, player, select, crowded, draft}: {
             {...select && {'aria-selected': selected, accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
               if (active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
             }}}
-            style={[ordered ? s.draftSeat : s.seat, {width: stride - gap}]}>
+            style={[ordered ? s.draftSeat : s.seat, seatSize]}>
             {ordered ? <>
               <View testID={'draft.ring.' + seat.color} style={{width: ring, height: ring, borderRadius: ring / 2,
                 borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
@@ -263,9 +267,10 @@ function pageMargins(widths: number[], viewport: number, gap: number, keepGap = 
   }
   let leading = 0;
   if (first <= split) {
-    // Put unused room at the outer edges, never between two visible items.
+    // Preserve the final stop when the first page starts at the gutter.
     const spare = Math.max(0, margins[split]);
-    if (previous < 0) leading = spare;
+    if (keepGap) margins[0] += spare;
+    else if (previous < 0) leading = spare;
     else margins[previous] += spare;
     margins[split] = keepGap ? 0 : margins[split] - spare;
     margins[widths.length - 1] = remaining;
@@ -386,15 +391,25 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const gaps = items.length - 1;
   const crowded = compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - (units - widths[gaps]);
-  const fitFive = crowded && measured && room >= 2 * (gaps - 1) && room < 3 * (gaps - 1);
-  const spacing = fitFive ? 2 : crowded ? 3 : gap;
+  const web = Platform.OS === 'web';
+  const fitFive = measured && (crowded || web) && room >= 2 * (gaps - 1) && room < (crowded ? 3 : gap) * (gaps - 1);
+
+  // Spread four balances only if both pages can keep four complete items.
+  const four = Math.floor(Math.min(room + widths[4], available - size.head - units + widths[0] + widths[1]) / 3);
+  const spread = web && measured && room < 8 && four > gap;
+  const spacing = spread ? four : fitFive ? Math.floor(room / (gaps - 1)) : crowded ? 3 : gap;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
-  const pages = paged && pageMargins(widths, viewport, spacing, fitFive);
+  const pages = paged && pageMargins(widths, viewport, spacing, fitFive || spread);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
+
+  // WebKit scrolls to a whole CSS pixel even when the first visible item starts between pixels.
+  if (web && pages && pages.margins[gaps] >= end % 1) {
+    pages.margins[gaps] -= end % 1;
+  }
   const limit = pages ? end : Math.max(0, natural - viewport);
   const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
   const [offset, setOffset] = useState(0);
@@ -448,7 +463,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
     if (size) setAvailable(size);
     const cells = row.current?.getInnerViewRef?.()?.children;
     if (!cells?.length) return;
-    const sizes = Array.from(cells, cell => cell.getBoundingClientRect().width);
+    const sizes = Array.from(cells, cell => (web && paged ? cell.firstElementChild ?? cell : cell).getBoundingClientRect().width);
     if (sizes.length === items.length && sizes.every(Boolean)) setWidths(sizes);
   }, [width, fontScale, row, items.length]);
   return (
@@ -482,10 +497,12 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
               description += ', change in ' + details.join(', ');
             }
             const color = productionColor(production);
-            const clearance = (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
+            const clearance = fitFive && i === gaps - 1 ? room - (gaps - 1) * spacing :
+              (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
             return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
-                const w = event.nativeEvent.layout.width;
+                const target = web && Reflect.get(event.nativeEvent, 'target');
+                const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
               }}
               accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}

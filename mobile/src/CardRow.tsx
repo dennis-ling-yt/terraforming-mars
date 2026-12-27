@@ -176,7 +176,8 @@ export const ChosenCard = React.createContext<{
   ref: React.RefObject<React.ComponentRef<typeof View> | null>; pick?: string;
 } | undefined>(undefined);
 
-export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[]) {
+export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[],
+  order?: React.RefObject<React.ComponentRef<typeof View> | null>) {
   // A restored draft can list picks in a different order from the grid.
   const latest = Array.isArray(selection) ? selection.at(-1) : undefined;
   const pick = typeof selection === 'string' ? selection : latest;
@@ -202,7 +203,16 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
       const offset = Math.max(0, anchor.offset);
       const seen = top < offset + (before.room || room) && bottom > offset;
       if ((!seen && (before.room || !pick)) || bottom + layout.gap <= offset + room) return;
-      const y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      let y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+
+      // An automatic reveal can leave half a heading or rating above the offer.
+      const seats = order?.current?.getBoundingClientRect?.();
+      if (!offset && y > 0 && seats?.height) {
+        const origin = content.getBoundingClientRect().top;
+        const start = seats.top - origin - layout.gap;
+        const end = seats.bottom - origin + layout.gap;
+        y = Math.min(top - layout.gap, y <= start ? start : Math.max(y, end));
+      }
       const reveal = (reduced: boolean) => {
         if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
       };
@@ -214,7 +224,7 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
       }
     });
     return () => { current = false; };
-  }, [active, anchor, ref, room, pick, clearance]);
+  }, [active, anchor, ref, room, pick, clearance, order]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
   return {chosen: target, setViewport};
 }
