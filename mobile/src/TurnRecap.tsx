@@ -154,6 +154,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const played = openingTypes.flatMap(kind => thisPlayer.tableau.filter(card => cardInfo(card.name).type === kind));
   const long = entries.length > 4 || entries.length > 1 && entries.reduce((n, e) => n + e.text.length, 0) > 260;
   const all = mode === 'all';
+  const heading = long && mode === 'summary' && label && title === total ? label : [label, title].filter(Boolean).join(' · ');
   const toggle = all ? 'Show summary' : 'Show all ' + total;
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex',
     backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: long || !entries.length ? 8 : 4}}>
@@ -163,7 +164,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         onPress={togglePanel}
         style={[styles.row, {flex: 1, minHeight: layout.tap}]}>
         <Text style={type.heading}>Recap</Text>
-        <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
+        <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{heading}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </Pressable>
       {onActivity && <Pressable testID="recap.all" accessibilityRole="button" accessibilityLabel="History, view all activity"

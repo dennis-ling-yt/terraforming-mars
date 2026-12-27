@@ -395,3 +395,30 @@ test('Recap honors a changed boundary during repeated invalid generations', asyn
   await render(update(2, 'two'));
   assert.ok(!id('recap.entry'));
 });
+
+test('a scoped Recap summary shows its total once and still announces it on the toggle', async t => {
+  const view = game(many.slice(-20));
+  view.turnWindow!.scope = 'start';
+  const {id, text, tap} = await draw(t, play(view));
+  const heading = () => text(id('recap.toggle'));
+  assert.equal(heading(), 'RecapFrom the start');
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Recap, From the start, 20 entries');
+  assert.equal(text(id('recap.expand')), 'Show all 20 entries');
+  await tap('recap.expand');
+  assert.match(heading(), /From the start · 20 entries/);
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 20);
+  await tap('recap.toggle');
+  assert.match(heading(), /From the start · 20 entries/);
+  await tap('recap.toggle');
+  assert.equal(heading(), 'RecapFrom the start');
+});
+
+test('a long visible history keeps its warning and actor counts', async t => {
+  const view = game(many, true);
+  const history = {...view.turnWindow!, scope: 'history' as const, incomplete: true};
+  const {id, text, render} = await draw(t, play({...view, turnWindow: history}));
+  assert.match(text(id('recap.toggle')), /Visible history · Luna · 2 actions/);
+  await render(play({...view, turnWindow: {...history, actions: {}}}));
+  assert.equal(text(id('recap.toggle')), 'RecapVisible history');
+  assert.match(text(id('recap.panel')), /History is incomplete.*Show all 60 entries/);
+});
