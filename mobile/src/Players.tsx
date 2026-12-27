@@ -432,9 +432,9 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
                 style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
               <View style={s.symbol}>
                 <BoardIcon name={icon} size={iconSize} />
-                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: 12 * scale, lineHeight: 13 * scale}]}>×{worth ?? '?'}</Text>}
+                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: size.metalRate * scale, lineHeight: 13 * scale}]}>×{worth ?? '?'}</Text>}
               </View>
-              <Text style={[number, {fontSize: 18 * scale}]}>{amount ?? '?'}</Text>
+              <Text style={[number, {fontSize: size.stock * scale}]}>{amount ?? '?'}</Text>
               <Text style={[number, {fontSize: size.metric * scale, color}]}>{production ?? '?'}</Text>
             </View>;
           })}

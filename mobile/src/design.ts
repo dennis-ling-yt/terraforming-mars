@@ -78,8 +78,8 @@ export function phoneScale(width: number) {
 }
 
 export const size = {
-  title: 28, completion: 22, heading: 20, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
-  small: 13, caption: 11, compact: 10, fine: 9,
+  title: 28, completion: 22, heading: 20, stock: 18, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
+  small: 13, metalRate: 12, caption: 11, compact: 10, fine: 9,
 };
 export const display = {fontFamily: 'Prototype', color: c.white};
 export const type = {
