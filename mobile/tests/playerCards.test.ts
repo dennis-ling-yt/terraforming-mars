@@ -569,7 +569,8 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.ok(right.gap > native(id('game.oxygen')).style.gap);
     assert.equal(right.backgroundColor, undefined);
     const used = widths.reduce((sum, value) => sum + value, 0);
-    assert.equal(right.gap, Math.min(16, Math.floor((width - 84 - used) / 4)));
+    const room = width - 84 - used;
+    assert.equal(right.gap, width === 440 ? Math.floor(room / 4.5) : Math.min(16, Math.floor(room / 4)));
     assert.ok(used + 4 * right.gap <= width - 84 && !id('game.overflow'));
     assert.ok(!get('[aria-label="Game activity"]'));
   }
@@ -715,6 +716,23 @@ test('full-width progress leaves about half a gap after the last target', async 
     const gap = native(id('game.globals')).style.gap;
     const trailing = width - 84 - sizes.reduce((a, b) => a + b) - 3 * gap;
     assert.ok(trailing >= gap / 2 && trailing <= gap * 2 / 3);
+    assert.ok(!id('game.overflow'));
+  }
+});
+
+test('private VP shares extra room only on a wide full toolbar at normal text size', async t => {
+  const view = game();
+  const {id, render} = await draw(t, play(view));
+  for (const [width, viewport, fontScale, expected] of [[440, 356, 1, 28], [440, 290, 1, 15], [375, 291, 1, 15],
+    [440, 356, 1.118, 16]]) {
+    Object.assign(screen, {width, fontScale});
+    await render(play(view));
+    await act(() => {
+      measure(id('game.stats').parentElement!, viewport, 44);
+      ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+        measure(id('game.' + key), [16, 36, 57, 65, 54][i] * fontScale, 20));
+    });
+    assert.equal(native(id('game.globals')).style.gap, expected);
     assert.ok(!id('game.overflow'));
   }
 });

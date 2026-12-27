@@ -36,7 +36,8 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
-  const wide = width >= 411 && viewport >= 276 && !compact;
+  const widePhone = width >= 411;
+  const wide = widePhone && viewport >= 276 && !compact;
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
 
@@ -45,7 +46,8 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const measured = keys.every(key => widths[key]);
 
   // Leave half a gap after the last target when the whole toolbar is available.
-  const spacing = !compact && viewport >= fullWidth ?
+  const spread = !tight && (!crowded || (widePhone && fontScale <= 1));
+  const spacing = spread && viewport >= fullWidth ?
     Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
   const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
   const indicator = 14;
