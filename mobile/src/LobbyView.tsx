@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, styles as s, c, Button} from './UI';
 import {layout} from './design';
 import {localDate} from './localDate.ts';
-import {gameLabel} from './friends';
+import {opponentNames} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
@@ -85,17 +85,28 @@ export function Lobby({
       </View>
       {children}
       {empty && (
-        <View style={s.panel}>
-          <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
-          <Text style={s.head}>Your first game</Text>
-          <Text style={s.muted}>
-            Play against a computer, invite a friend, or share {home.name} to join their game.
-          </Text>
-        </View>
+        <Control testID="lobby.first" accessibilityRole="button" accessibilityLabel="Start your first game"
+          disabled={busy} onPress={guardNextPress(create)} style={[s.panel, s.row]}>
+          <View style={{flex: 1, gap: 10}}>
+            <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
+            <Text style={s.head}>Start your first game</Text>
+            <Text style={s.muted}>
+              Play against a computer, invite a friend, or share {home.name} to join their game.
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" color={c.mint} size={20} />
+        </Control>
       )}
       {sections.map(({label, rows}) => {
         const collapsible = label === 'Finished';
         const ready = label === 'Your move';
+        const labels = rows.map(game => {
+          const generated = game.automatic ?? ((!home.automaticTitles || game.offline) && /^Mars [0-9A-F]{6}$/.test(game.title));
+          const name = generated ? opponentNames(game, home.name) || 'Game' : game.title;
+          const date = generated && game.createdAt && Number.isFinite(new Date(game.createdAt).getTime())
+            ? localDate(game.createdAt, true) : '';
+          return {name, date, generated};
+        });
         const waiting = label === 'Waiting for players';
         const heading = label + ' · ' + (rows.length + (waiting ? rosters.length : 0));
         return (
@@ -116,18 +127,20 @@ export function Lobby({
               const skipped = g.offline || !g.joined;
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
-              const labelForGame = gameLabel(g, home.name);
+              const labelForGame = labels[index];
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
               const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + g.waiting, g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
-              const title = rows.some(other => other !== g && other.title === g.title)
-                ? g.title + ', game ' + (index + 1) + ' of ' + rows.length : g.title;
+              const {name, date, generated} = labelForGame;
+              const duplicate = labels.some(other => other !== labelForGame && other.name === name && other.date === date);
+              const position = duplicate ? 'game ' + (index + 1) + ' of ' + rows.length : '';
+              const title = [name, date, position].filter(Boolean).join(', ');
               const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>
-                  <Text style={s.head}>{labelForGame}</Text>
-                  {labelForGame !== g.title && <Text style={s.muted}>{localDate(g.createdAt!, true)} · {g.title}</Text>}
+                  <Text style={s.head}>{name}</Text>
+                  {generated && (date || position) ? <Text style={s.muted}>{[date, position].filter(Boolean).join(' · ')}</Text> : null}
                   {!!info && <Text style={s.muted}>{info}</Text>}
-                  {!!roster && labelForGame === g.title && <Text style={s.muted}>{roster}</Text>}
+                  {!!roster && !generated && <Text style={s.muted}>{roster}</Text>}
                 </View>
               );
               if (skipped) {

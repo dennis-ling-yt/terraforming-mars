@@ -13,8 +13,8 @@ export function draftLabel(mode: Mode) {
   return mode === 'stack' ? 'Stack Ranking' : mode ? 'Regular draft' : 'No draft';
 }
 
-export function DraftOptions({value, supported, busy, onChange}: {
-  value: Mode; supported: boolean; busy: boolean; onChange: (mode: Mode) => void;
+export function DraftOptions({value, supported, otherPlayers, busy, onChange}: {
+  value: Mode; supported: boolean; otherPlayers: boolean; busy: boolean; onChange: (mode: Mode) => void;
 }) {
   const unavailable = value === 'stack' && !supported;
   return (
@@ -37,7 +37,8 @@ export function DraftOptions({value, supported, busy, onChange}: {
       {unavailable ? <Text accessibilityRole="alert" style={[s.muted, {color: c.warning}]}>
         Stack Ranking is unavailable. Choose another draft mode.
       </Text> : <Text style={s.muted}>{value === 'stack'
-        ? 'Rank each pack, favorite first. Lock it to see the next right away. You see full packs, even cards others may take. When everyone finishes, you get your highest remaining pick each pass, then choose what to buy. Everyone needs an updated app.'
+        ? 'Rank each pack you see, favorite first, without waiting for the others. Once everyone finishes, you get your highest remaining pick on each pass, then you choose what to buy.' +
+          (otherPlayers ? ' Everyone needs the latest version of the app.' : '')
         : value ? 'Keep one card and pass the rest. Wait for the next pass, then repeat. Choose which cards to buy.'
           : 'Draw your own projects and choose which to buy.'}</Text>}
     </View>

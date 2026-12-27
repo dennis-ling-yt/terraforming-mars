@@ -257,12 +257,13 @@ function Create({home, initial, busy, run, api, done, update, all}: {
   home:Home; update:(next:Home)=>void; initial?: ReturnType<typeof rematch>; busy:boolean; run:Run;
   api:<T>(path:string, body?:object) => Promise<T>; done:() => Promise<void>;
 }) {
+  const scale = React.useContext(PhoneScale);
   const [friends, setFriends] = useState<string[]>(initial?.friends ?? []);
   const [computers, setComputers] = useState<Difficulty[]>(initial?.computers ?? []);
   const [open, setOpen] = useState(0);
   const [draft, setDraft] = useState<boolean | 'stack'>(home.supportsStackRanking ? 'stack' : true);
   const [publicVP, setPublicVP] = useState(false);
-  const {submit, recovery, blocked} = useCreation({home, run, api, done, update, selected: friends});
+  const {submit, recovery, blocked} = useCreation({home, busy, run, api, done, update, selected: friends});
   const seats = friendFields(friends, home.name);
   const count = friends.length + computers.length + 1 + open;
   const lostLinks = open > 0 && !home.supportsLinks;
@@ -299,9 +300,9 @@ function Create({home, initial, busy, run, api, done, update, all}: {
         ))}
         {count < 5 && home.supportsComputers && (
           <Control testID="table.computer" accessibilityRole="button" accessibilityLabel="Add computer"
-            disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={s.controlRow}>
-            <Text style={[s.text,{color:c.mint,flex:1}]}>Add computer</Text>
-            <Ionicons name="hardware-chip-outline" size={20} color={c.mint}/>
+            disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={[s.row, {gap: s.row.gap * scale}]}>
+            <Ionicons name="hardware-chip-outline" size={20} color={c.mint} />
+            <Text style={[s.text, {color: c.mint, flex: 1}]}>Add computer</Text>
           </Control>
         )}
         {(home.supportsLinks || lostLinks) && <>
@@ -329,7 +330,8 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           Each player chooses one of two corporations and two of four Preludes. No turn timer.
         </Text>
       </View>
-      <DraftOptions value={draft} supported={!!home.supportsStackRanking} busy={busy} onChange={setDraft} />
+      <DraftOptions value={draft} supported={!!home.supportsStackRanking} otherPlayers={friends.length + open > 0}
+        busy={busy} onChange={setDraft} />
       <View style={s.panel}>
         <Toggle
           title="Show other players’ VP"

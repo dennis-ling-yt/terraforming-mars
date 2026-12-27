@@ -64,6 +64,7 @@ type Intent = {body: Attempt; fingerprint: string; matches: string[]};
 
 export function useCreation({
   home,
+  busy,
   run,
   api,
   done,
@@ -71,6 +72,7 @@ export function useCreation({
   selected,
 }: {
   home: Home;
+  busy: boolean;
   run: Run;
   api: Api;
   done: () => Promise<void>;
@@ -124,10 +126,11 @@ export function useCreation({
       throw error;
     }
   }
-  // The same foreground guard serializes opening, recovery, discard and send.
+
+  // The refresh that opened setup can still hold the foreground guard.
   useEffect(() => {
-    void run(read);
-  }, []);
+    if (!busy && attempt === undefined && !failed) void run(read);
+  }, [busy]);
   async function send(intent: Intent, first: boolean) {
     const {body} = intent;
     if (first) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
+import {localDate} from '../src/localDate.ts';
 import {draw} from './draw.ts';
 import type {Home, PendingGame, Table} from '../src/client.ts';
 
@@ -38,15 +39,41 @@ const home: Home = {name: 'sol', games: [game], automaticTitles: true, pilot: tr
   enabled: false, pushAvailable: false, reminder: 0, sleep: false};
 const form = {friends: ['lea'], computers: [], draft: true, showVP: 'yours' as const, open: 1};
 
-test('same-minute repeats show the shared title on screen and in the copied invite', async t => {
+test('same-minute generated games have distinct labels and retain their titles only in copied invites', async t => {
   const first = {...game, names: [game.names[0], {name: 'lea', joined: 0}]};
   const games = [first, {...first, title: 'Mars B', id: 'b'}];
   let copied = '';
   Object.assign(navigator, {clipboard: {writeText: async (text: string) => {copied = text;}}});
   const {get, text} = await draw(t, h(Lobby, {home: {...home, games}, busy: false, open() {}, create() {}, retry() {}}));
-  await act(async () => get('[aria-label="Copy invite message for Mars B"]').click());
+  assert.doesNotMatch(text(), /Mars A|Mars B/);
+  const second = get('[aria-label^="Copy invite message for lea"][aria-label*="game 2 of 2"]');
+  assert.ok(second);
+  assert.doesNotMatch(second.getAttribute('aria-label')!, /Mars B/);
+  await act(async () => second.click());
   assert.match(copied, /Mars B/);
-  assert.match(text(), /Mars A.*Mars B/);
+});
+
+test('My games uses title metadata and only infers exact generated names when metadata is missing', async t => {
+  const card = (table: Table, automaticTitles = true) => h(Lobby, {home: {...home, automaticTitles, games: [table]},
+    busy: false, open() {}, create() {}, retry() {}});
+  const title = 'Mars 62C57F';
+  const {main, id, render, text} = await draw(t, card({...game, title}));
+  assert.match(text(id('lobby.open')), /lea/);
+  assert.match(id('lobby.open').getAttribute('aria-label')!, /Open lea/);
+  assert.ok(text(id('lobby.open')).endsWith(localDate(game.createdAt!, true)));
+  assert.doesNotMatch(main.innerHTML, /62C57F/);
+  for (const table of [{...game, joined: false}, {...game, createdAt: NaN}, {...game, names: []},
+    {...game, automatic: undefined, offline: true}]) {
+    await render(card({...table, title}));
+    assert.doesNotMatch(main.innerHTML, /62C57F|Invalid Date/);
+  }
+  await render(card({...game, title, automatic: undefined}, false));
+  assert.doesNotMatch(main.innerHTML, /62C57F/);
+  for (const chosen of [title, 'Mars 62c57f', 'Mars 62C57FF', 'Mars 62C57G', 'Winter']) {
+    await render(card({...game, title: chosen, automatic: chosen === title ? false : undefined}, false));
+    assert.ok(text().includes(chosen));
+    assert.ok(id('lobby.open').getAttribute('aria-label')!.includes(chosen));
+  }
 });
 
 function setup() {
@@ -55,10 +82,11 @@ function setup() {
   const status: object[] = [];
   let hook: ReturnType<typeof useCreation>;
   let current = home;
-  function Screen({selected}: {selected: string[]}) {
+  function Screen({selected, busy}: {selected: string[]; busy: boolean}) {
     hook = useCreation({
-      home: current, selected, update: next => {current = next;}, done: async () => assert.fail('Unexpected success'),
+      home: current, selected, busy, update: next => {current = next;}, done: async () => assert.fail('Unexpected success'),
       run: async job => {
+        if (busy) return;
         try { await job(); } catch (e) { failures.push(String(e)); }
       },
       api: async <T,>(path: string, body?: object) => {
@@ -75,11 +103,21 @@ function setup() {
     return hook.recovery;
   }
   return {
-    sends, failures, status, screen: (selected = form.friends) => h(Screen, {selected}),
+    sends, failures, status, screen: (selected = form.friends, busy = false) => h(Screen, {selected, busy}),
     submit: (body: Parameters<typeof hook.submit>[0] = form) => act(async () => {await hook.submit(body);}),
     offline: () => {current = {...home, games: [{...game, offline: true}]};},
   };
 }
+
+test('opening New game during a lobby refresh checks recovery when the refresh finishes', async t => {
+  const flow = setup();
+  const {render} = await draw(t, flow.screen([], true));
+  await flow.submit();
+  assert.equal(flow.sends.length, 0);
+  await render(flow.screen());
+  await flow.submit();
+  assert.equal(flow.sends.length, 1);
+});
 
 test('web sign-in recovers an uncertain create and handles cancellation on retry', async t => {
   const flow = setup();
@@ -126,7 +164,7 @@ test('Stack Ranking is only sent to tables that still support it', async t => {
   assert.equal(storage.size, 0);
   assert.match(flow.failures.join(' '), /Stack Ranking is unavailable/);
   const picks: unknown[] = [];
-  const options = (supported: boolean) => h(DraftOptions, {value: 'stack', supported, busy: false, onChange: mode => picks.push(mode)});
+  const options = (supported: boolean) => h(DraftOptions, {value: 'stack', supported, otherPlayers: true, busy: false, onChange: mode => picks.push(mode)});
   await render(options(false));
   assert.match(text(get('[data-role="alert"]')), /Choose another draft mode/);
   await act(() => get('[aria-label="Stack Ranking"]').click());
