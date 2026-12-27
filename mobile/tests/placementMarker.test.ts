@@ -14,7 +14,7 @@ for (const width of [375, 440]) {
       if (id === '33') return {id, a9: 'E5', spaceType: 'ocean', bonus: [2, 2]};
       return {id, spaceType: 'land', bonus: []};
     });
-    const view = {players: [], game: {spaces, gameOptions: {boardName: 'Tharsis'}}} as unknown as PlayerView;
+    const view = {players: [{name: 'sol', color: 'red'}], game: {spaces, gameOptions: {boardName: 'Tharsis'}}} as unknown as PlayerView;
     const {id, tap, get} = await draw(t, h(PlayMap, {
       view, allowed: ['33'], selected: '33', contributors: ['25'], onPick: () => assert.fail(),
     }));

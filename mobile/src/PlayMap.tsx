@@ -2,9 +2,9 @@ import React, {useState} from 'react';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {seatNumber, type PlayerView, type Space} from './game';
+import {playerByColor, seatNumber, type PlayerView, type Space} from './game';
 
-import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
+import {GameSwipes, keepTouch, usePressVisit, useSwipePair} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -83,10 +83,16 @@ function terrain(space: Space) {
 export function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
+
+function tileOwner(view: PlayerView, color?: string) {
+  const player = color ? playerByColor(view.players, color) : undefined;
+  return typeof player?.name === 'string' && player.name.trim() ? player : undefined;
+}
+
 export function describe(space: Space, view: PlayerView) {
   const name = terrain(space);
   const type = space.tileType;
-  const owner = view.players.find((p) => p.color === space.color)?.name;
+  const owner = tileOwner(view, space.color)?.name ?? space.color;
   const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
     const count = space.bonus.filter((item) => item === b).length;
     const name = bonuses[b] ?? 'Bonus';
@@ -261,7 +267,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
   const link = source && (standard || cardInfo(source).type);
   const name = source?.replace(/:SP$/, '');
   const actor = space.color;
-  const owner = view.players.find(p => p.color === actor);
+  const owner = tileOwner(view, actor);
   const title = terrain(space);
   return <BottomSheet label="tile" heading={heading} onClose={close}
     header={<View ref={heading} accessible accessibilityRole="header" style={{flex:1}}>
@@ -273,7 +279,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {owner && <Text style={type.body}>{owner.name} · Seat {seatNumber(owner.color)}</Text>}
+          {!!actor && <Text style={type.body}>{owner ? owner.name + ' · Seat ' + seatNumber(owner.color) : actor}</Text>}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
@@ -366,8 +372,10 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   }
   const record = open && focus ? placement(focus) : undefined;
   if (open && (!focus || focus.tileType !== inspecting?.tileType || record?.event !== inspecting?.event)) setOpen(false);
+  const inspection = usePressVisit(view);
   const inspect = (space: Space) => {
     if (onPick) return onPick(space.id);
+    if (!inspection.live) return;
     setInspecting({id: space.id, tileType: space.tileType, event: placement(space)?.event});
     setOpen(true);
   };
@@ -432,7 +440,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const active = reveal === space.id;
     const fresh = placed?.includes(space);
     const contributes = onPick && !active && contributors?.includes(space.id);
-    const seat = seatNumber(space.color);
+    const seat = seatNumber(tileOwner(view, space.color)?.color);
     const disabled = !enabled(space);
     const press = guardNextPress(() => inspect(space));
     return (

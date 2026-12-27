@@ -90,7 +90,8 @@ function List(props: Props) {
     const ready = mode === 'played' ? action === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
     const codes = projects ? offerWarnings(view, card, advice) : card.warnings;
-    const row = {card, check: current && check, advice: current, openingPrice: picker?.openingPrice,
+    const shown = mode === 'hand' && !advice ? {...card, calculatedCost: undefined, comparison: undefined} : card;
+    const row = {card: shown, check: current && check, advice: current, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
     const tags = projects ? printedTags(info) : info.tags;

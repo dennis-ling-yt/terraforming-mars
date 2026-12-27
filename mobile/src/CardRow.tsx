@@ -71,6 +71,9 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
+  const spoken = played && rules ? [
+    rules.action, rules.ongoing, rules.points, rules.onPlay && 'On play, ' + rules.onPlay,
+  ].filter(Boolean).join(' · ') : effect;
   const standard = Object.hasOwn(standardDescriptions, card.name) ? standardDescriptions[card.name] : undefined;
   const kind = info.type || (standard ? 'Standard project' : 'Card');
   const locked = !!inspectOnly || (!!card.isDisabled && !!onPress);
@@ -107,8 +110,8 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     status,
     locked ? 'Cannot select' : limit ? 'Selection full' : undefined,
     ...info.tags,
-    effect,
-    !effect?.includes('VP') && pointsLabel(info.face?.vp),
+    spoken,
+    !spoken?.includes('VP') && pointsLabel(info.face?.vp),
     ...condition.split(' · ').filter(rule => !notes.some(note => note.condition === rule) &&
       !advice?.blockers.some(hint => hint.condition === rule)),
     card.facts?.owner && 'Current board · ' + card.facts.owner,

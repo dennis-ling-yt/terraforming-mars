@@ -21,14 +21,19 @@ export function keepTouch(event: GestureResponderEvent) {
   protectedStarts.add(event.nativeEvent);
 }
 
-export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
-  const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
+export function usePressVisit(action?: object, covered = false) {
   const visit = React.useMemo(() => ({live: false}), [covered, action]);
-  const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
   React.useLayoutEffect(() => {
     visit.live = !covered;
     return () => {visit.live = false;};
   }, [visit, covered]);
+  return visit;
+}
+
+export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
+  const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
+  const visit = usePressVisit(action, covered);
+  const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
   const release = React.useCallback(() => {
     const contact = start.current;
     if (!contact?.keyboard) return;

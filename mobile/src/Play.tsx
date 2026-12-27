@@ -7,13 +7,13 @@ import {boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, useTallSummary} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
-import {GameSwipes, keepTouch, useSwipePair, useTurnPress} from './gameSwipes';
+import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
+import {draftPrompt, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, ChosenCard, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap from './TurnRecap';
@@ -33,7 +33,7 @@ import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, playerTargets, resourceChoice, amount} from './decisions';
-import {isStandardPicker, signed} from './turnGuide';
+import {completeOffer, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, PlacementResult, MapMode} from './PlayMap';
 
@@ -357,17 +357,34 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   );
 }
 
-function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback}: {
+function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback, paused, sheet}: {
+  paused: boolean; sheet?: boolean;
   feedback?: TimedFeedback;
   offset: React.RefObject<number>;
   reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
   view: PlayerView; onChoose?: (draft: Draft) => void;
 }) {
+  const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end';
+  const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
+  const book = useDetailFocus(reference);
+  const covered = React.useContext(Covered);
+  const blocked = !!(covered || sheet || paused || reading);
+  const visit = usePressVisit(view, blocked || !onChoose);
+
+  // Control handles Enter and repeat for web links.
+  const {onPress, onPressIn, onPressOut} = useTurnPress(guardNextPress(() => showReference(true)), view, blocked);
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
       <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
-      <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view} onChoose={onChoose} />
+      <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view}
+        onChoose={onChoose && (draft => {if (visit.live) onChoose(draft);})} />
+      {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
+        disabled={blocked} style={{alignSelf: 'flex-start', justifyContent: 'center'}}
+        onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}>
+        <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
+      </Control>}
+      {playing && reference && <StandardProjects view={paused ? undefined : view} close={() => showReference(false)} />}
     </View>
   );
 }
@@ -384,12 +401,36 @@ function useCompactOpening() {
   return height < 700 && fontScale > 1.2;
 }
 
-function StandardProjects({name, close}: {name?: string; close: () => void}) {
+function validAdjustments(rows: Card['savings'], discount?: number) {
+  if (rows === undefined) return true;
+  const valid = knownAdjustments(rows);
+  return !!valid && valid.length === rows.length && new Set(valid.map(row => row.name)).size === rows.length &&
+    (discount === undefined || !valid.length || valid.reduce((sum, row) => sum + row.amount, 0) === discount);
+}
+
+function StandardProjects({name, view, close}: {name?: string; view?: PlayerView; close: () => void}) {
   const compact = useCompactOpening();
+  const advice = React.useContext(ProjectAdvice);
+  const options = view && advice && hasActiveTurn(view) ? turnOptions(view) : undefined;
+  const offers = options?.every(Boolean) ? options.filter(isStandardPicker) : [];
+  const offer = offers.length === 1 && singleCardChoice(offers[0]) ? offers[0] : undefined;
+  const quotes = completeOffer(offer?.cards) ? offer.cards : [];
+  const rows = referenceProjects(name).map(card => {
+    const quote = quotes.find(item => item.name === card.name);
+    const price = quote && cardPrice(quote, quote.calculatedCost).quote;
+    if (!quote || price === undefined || card.calculatedCost === undefined || quote.comparison !== undefined ||
+        quote.facts?.owner !== undefined || !validAdjustments(quote.savings, card.calculatedCost - price) ||
+        !validAdjustments(quote.rebates)) return {card, reference: true};
+    return {card: {name: card.name, calculatedCost: price, savings: quote.savings, rebates: quote.rebates}, reference: false};
+  });
+  const quoted = rows.filter(row => !row.reference).map(row => row.card.name.replace(/:SP$/, ''));
+  const mixed = quoted.length > 0 && rows.some(row => row.reference && row.card.calculatedCost !== undefined);
   return (
     <FilterSheet title="Standard projects" onClose={close} inlineTitle={compact}>
-      <Text style={s.body}>{name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
-      <CardRows flow="rows" rows={referenceProjects(name).map(card => ({card, reference: true}))} />
+      <Text style={s.body}>{mixed ? 'Play prices · ' + quoted.join(', ') : quoted.length ? 'Play prices for this turn.' :
+        name === 'ThorGate' ? 'ThorGate preview · Power Plant costs 3 M€ less.' : 'Printed prices · Effects can change the cost.'}</Text>
+      {mixed && <Text style={s.body}>Printed prices for all other projects.</Text>}
+      <CardRows flow="rows" rows={rows} />
     </FilterSheet>
   );
 }
@@ -1031,7 +1072,8 @@ export default function Play(props: Props) {
     };
   }, []);
   const searching = (tab === 2 || tab === 0) && typing;
-  const [newTurn, setNewTurn] = useState(tab !== 0 && !!view.waitingFor);
+  const [unseen, setUnseen] = useState(tab !== 0);
+  const newTurn = unseen && seated && !!view.waitingFor && hasRequest(view);
   React.useEffect(() => {
     if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');
   }, [newTurn]);
@@ -1143,8 +1185,10 @@ export default function Play(props: Props) {
     };
   };
   const paused = !!(props.delayed || props.refreshing || pulling || (ready && !props.busy));
-  const current = !props.delayed && !props.confirmMove && seated && hasRequest(view);
-  const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
+  const fresh = !props.delayed && !props.confirmMove && seated;
+  const current = fresh && hasRequest(view);
+  const prices = fresh && (!view.waitingFor || current);
+  const projects = React.useMemo(() => currentProjects(view, prices && distinctPlayer(view.players, view.thisPlayer)), [view, prices]);
 
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
@@ -1164,11 +1208,11 @@ export default function Play(props: Props) {
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
     if (tab === 1 && i !== 1 && Platform.OS === 'ios') setMapEntry(Math.max(0, offset.current));
-    if (i === 0) setNewTurn(false);
+    if (i === 0) setUnseen(false);
     setActive(i);
   };
   const [reading, setReading] = useState(false);
-  const momentum = useRef(false);
+  const scrolling = useRef<'drag' | 'momentum' | 'caught' | undefined>(undefined);
   const [mapHeight, setMapHeight] = useState(0);
   const highlight = props.placement && placementTarget(view.game.spaces, props.placement);
   React.useLayoutEffect(() => {
@@ -1223,7 +1267,7 @@ export default function Play(props: Props) {
     setDecision(props.decision);
     setTurn(seated && props.initial || {step: 0, draft: {}});
     setReplace(undefined);
-    setNewTurn(tab !== 0 && !!view.waitingFor);
+    setUnseen(tab !== 0);
   } else if (turn.plan && view.waitingFor && !decide(view, view.waitingFor, turn.draft).response) {
 
     // A refresh can mark an action spent while its preview is open.
@@ -1310,15 +1354,25 @@ export default function Play(props: Props) {
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                     {...refresh('tab' + i, tab === i, i === 1 ? {
                       onScroll: e => {offset.current = e.nativeEvent.contentOffset.y;},
-                      onScrollBeginDrag: () => setReading(true),
-                      onScrollEndDrag: () => requestAnimationFrame(() => {
-                        if (!momentum.current) setReading(false);
-                      }),
+                      onScrollBeginDrag: () => {
+                        scrolling.current = scrolling.current === 'momentum' ? 'caught' : 'drag';
+                        setReading(true);
+                      },
+                      onScrollEndDrag: () => {
+                        if (scrolling.current !== 'momentum') scrolling.current = undefined;
+                        requestAnimationFrame(() => {
+                          if (!scrolling.current) setReading(false);
+                        });
+                      },
                     } : i === 0 && resultLine ? {
                       onScroll: e => setWaitingScrolled(e.nativeEvent.contentOffset.y === 0 ? undefined : feedback?.expiresAt),
                     } : undefined)}
-                    onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
-                    onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
+                    onMomentumScrollBegin={i === 1 ? () => {scrolling.current = 'momentum'; setReading(true);} : undefined}
+                    onMomentumScrollEnd={i === 1 ? () => {
+                      if (scrolling.current === 'caught') return;
+                      scrolling.current = undefined;
+                      setReading(false);
+                    } : undefined}
                     ref={i === 1 ? map : undefined}
                     style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
                     contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}]}
@@ -1327,7 +1381,8 @@ export default function Play(props: Props) {
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
                       <Recap view={view} recap={props.recap} />
                     </Waiting>
-                      : <Mars feedback={tab === 1 ? feedback : undefined} offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                      : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
+                        offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>
                 )}

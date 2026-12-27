@@ -43,7 +43,7 @@ export default function PlaySession({service, account, table, ...props}: Props &
   service: string; account: string; table: string;
 }) {
   const {color, thisPlayer} = props.view;
-  const identity = [tableKey(service, account, table), color, thisPlayer.name, viewerSeat(props.view)];
+  const identity = [tableKey(service, account, table), props.view.game.spectatorId, props.view.id, color, thisPlayer.name];
   return <Session key={JSON.stringify(identity)} {...props} />;
 }
 
@@ -52,25 +52,36 @@ function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) 
   return <Covered value={covered || sheet}>{children}</Covered>;
 }
 
+function newSeat() {
+  const anchor: GridAnchor = {offset: 0};
+  const browsing: Browsing = {boards: new Map(), lastStep: new PressGuard()};
+  return {filters: handDefaults, anchor, browsing};
+}
+
 function Session(props: Props) {
-  const [filters, change] = useState(handDefaults);
-  const anchor = React.useRef<GridAnchor>({offset: 0});
-  const browsing = React.useRef<Browsing>({boards: new Map(), lastStep: new PressGuard()});
-  const decision = decisionKey(props.view);
+  const [{filters, anchor, browsing}, setSeat] = useState(newSeat);
+  const seated = viewerSeat(props.view);
+  const change = React.useCallback((filters: typeof handDefaults) =>
+    setSeat(seat => seat.anchor === anchor ? {...seat, filters} : seat), [anchor]);
+  const decision = JSON.stringify([seated, decisionKey(props.view)]);
   const drafting = !!draftPrompt(props.view);
-  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting});
+  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting, seated});
+  const [history, setHistory] = useState<boolean>();
 
   // Keep the browsing surfaces and a returning draft list mounted across decisions.
   if (decision !== prior.decision) {
-    const {tab, side, rival} = browsing.current;
-    const reading = tab === 1 || (tab === 2 && !rival && side === 'hand' && prior.waiting);
-    const keep = reading || prior.drafting && drafting;
-    setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting});
+    const {tab, side, rival} = browsing;
+    const reading = tab === 2 && !rival && side === 'hand' && prior.waiting;
+    const keep = tab === 1 || prior.seated === seated && (reading || prior.drafting && drafting);
+    if (prior.seated !== seated) {
+      setSeat(newSeat());
+      setHistory(undefined);
+    }
+    setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting, seated});
   }
   const [top, setTop] = useState(0);
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
-  const [history, setHistory] = useState<boolean>();
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const recap = useRecap(props.view, setPlacement);
@@ -139,7 +150,7 @@ function Session(props: Props) {
         </Covered>
       </View>
     )}
-    <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
       notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}

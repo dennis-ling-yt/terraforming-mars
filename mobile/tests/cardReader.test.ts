@@ -94,6 +94,7 @@ for (const stale of [{delayed: true}, {confirmMove() {}}]) {
     assert.ok(spoken(get('aside [data-role="header"]')).includes(three));
     await render(play(view, stale));
     assert.ok(get('aside') === reader);
+    assert.doesNotMatch(text(reader) + spoken(id('details.' + media)), /Play price|Reduced from|after payment/);
     assert.doesNotMatch(reader.outerHTML + spoken(id('details.' + media)), /Playable|gain 3|Gain 3|events have|3 events played|If played now/);
     const next = offer(1);
     await render(play(next.view));

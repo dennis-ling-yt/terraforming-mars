@@ -325,3 +325,298 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
   assert.match(text(), /Move unconfirmed/);
   assert.ok(padding('unconfirmed.scroll') > 110);
 });
+
+const power = {name: 'Power Plant:SP', calculatedCost: 8, isDisabled: true,
+  savings: [{name: 'ThorGate', amount: 3}], rebates: [{name: 'Standard Technology', amount: 3}]};
+
+test('conflicting price adjustments cannot advertise a discount or refund in the Mars reader', async t => {
+  const {id, tap, get, render, text} = await draw(t, play(turn([power])));
+  await tap('tab.1');
+  await tap('mars.projects');
+  await tap('details.Power Plant:SP');
+  const reader = get('aside aside');
+  for (const invalid of [
+    {...power, savings: [{name: 'ThorGate', amount: 7}]},
+    {...power, rebates: [...power.rebates, ...power.rebates]},
+    {...power, savings: [{name: 'ThorGate', amount: -1}]},
+    {...power, rebates: [null!]},
+  ]) {
+    await render(play(turn([invalid, {name: 'City', calculatedCost: 25}])));
+    assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
+    assert.doesNotMatch(text(reader), /Play price|ThorGate|after payment/);
+    assert.match(label(id('details.City')), /Play price 25 megacredits/);
+  }
+  await render(play(turn([{...power, savings: undefined}])));
+  assert.match(text(reader), /Play price8 M€.*Standard Technology after payment/);
+});
+
+test('a delayed Hand reader falls back to print until the quote is fresh again', async t => {
+  const view = turn([power]);
+  view.cardsInHand = [{name: 'Asteroid', calculatedCost: 12, savings: [{name: 'Earth Catapult', amount: 2}]}];
+  const {id, get, tap, render, text} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('details.Asteroid');
+  const reader = get('aside');
+  assert.match(text(reader), /Earth Catapult −2.*Play price12 M€/);
+  await render(play(view, {delayed: true}));
+  assert.ok(reader.isConnected);
+  assert.match(label(id('details.Asteroid')), /Printed price 14 megacredits/);
+  assert.doesNotMatch(text(reader), /Earth Catapult|Play price|after payment/);
+  await render(play(view));
+  assert.match(text(reader), /Earth Catapult −2.*Play price12 M€/);
+});
+
+for (const [width, fontScale] of [[440, 1], [375, 1.8]]) {
+  test('Mars keeps a read-only reference beside the map during a pending choice at ' + width, async t => {
+    Object.assign(screen, {width, fontScale});
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    const view = turn([power, {name: 'Asteroid:SP', calculatedCost: 14, isDisabled: true}]);
+    const save = t.mock.fn();
+    const {id, get, tap, text} = await draw(t, play(view, {save}));
+    assert.ok(!id('option.2'));
+    await tap('option.0');
+    await tap('select.Mine');
+    const before = save.mock.callCount();
+    await tap('tab.1');
+    const map = id('mars.scroll');
+    map.scrollTop = 220;
+    const link = id('mars.projects');
+    assert.ok(map.contains(link) && !id('map.board').contains(link));
+    assert.equal(label(link), 'Standard projects');
+    assert.equal(link.dataset.role, 'link');
+    assert.ok(native(link).style.minHeight >= 44);
+    assert.equal(native(link.firstElementChild!).style.textDecorationLine, 'underline');
+    assert.equal(native(link).style.backgroundColor, undefined);
+    t.mock.timers.enable({apis: ['setTimeout']});
+    await tap(link);
+    const sheet = get('aside');
+    props(sheet).onShow();
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], get('aside [data-role="header"]'));
+    assert.deepEqual(order(sheet), names);
+    assert.match(text(sheet), /Play price/);
+    assert.match(text(sheet), /Printed price/);
+    assert.match(label(id('details.Power Plant:SP')), /Play price 8 megacredits.*Reduced from 11/);
+    assert.match(label(id('details.Asteroid:SP')), /Play price 14 megacredits/);
+    assert.match(label(id('details.City')), /Printed price 25 megacredits/);
+    assert.doesNotMatch(label(id('details.Sell Patents')), /price/i);
+    await tap('details.Power Plant:SP');
+    const reader = get('aside aside');
+    assert.match(text(reader), /Printed 11ThorGate −3Play price8 M€.*Standard Technology after payment\+3 M€/);
+    assert.doesNotMatch(text(sheet), /ThorGate preview|Select card|Pay 5 M€/);
+    assert.ok(!id('card.start'));
+    await act(() => props(sheet).onRequestClose());
+    assert.ok(reader.isConnected && sheet.isConnected);
+    await tap(get('[aria-label="Done"]'));
+    t.mock.timers.tick(600);
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('details.Power Plant:SP'));
+    await act(() => props(sheet).onRequestClose());
+    t.mock.timers.tick(600);
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], link);
+    assert.equal(id('mars.scroll'), map);
+    assert.equal(map.scrollTop, 220);
+    await tap('tab.0');
+    assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
+    assert.equal(save.mock.callCount(), before);
+  });
+}
+
+test('the open reference and reader resolve only fresh, unique standard quotes for this seat', async t => {
+  const {id, get, tap, render, text} = await draw(t, play(turn([power])));
+  await tap('tab.1');
+  await tap('mars.projects');
+  await tap('details.Power Plant:SP');
+  const reader = get('aside aside');
+  await render(play(turn([{name: power.name, calculatedCost: 0}])));
+  assert.match(text(reader), /Play price0 M€/);
+  assert.ok(!id('reader.rebates'));
+  await render(play(turn([power, {name: 'City', calculatedCost: 10, comparison: 5}])));
+  assert.match(text(reader), /Play price8 M€/);
+  assert.match(label(id('details.City')), /Printed price 25 megacredits/);
+  const duplicate = turn([power]);
+  duplicate.waitingFor!.options!.push(duplicate.waitingFor!.options![2]);
+  const inactive = turn([power]);
+  inactive.thisPlayer.isActive = false;
+  const waiting = turn([power]);
+  waiting.waitingFor = undefined;
+  const partial = turn([power]);
+  partial.waitingFor!.options!.unshift(null!);
+  const other = turn([]);
+  other.waitingFor!.options!.push({type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [power]});
+  const invalid = [{name: power.name}, {...power, calculatedCost: -1}, {...power, calculatedCost: 1.5},
+    {...power, calculatedCost: NaN}, {...power, comparison: 3}, {...power, facts: {owner: 'Luna'}},
+    {...power, facts: {opening: true}}];
+  const free = {name: power.name, calculatedCost: 0};
+  for (const next of [play(duplicate), play(partial), play(other), play(inactive), play({...turn([power]), requestId: undefined}),
+    play(turn([power]), {delayed: true}), play(turn([power]), {confirmMove() {}}), play(turn([power]), {refreshing: true}),
+    ...invalid.map(card => play(turn([card]))), play(turn([power, free])), play(turn([free, power])),
+    play(turn([power, null!])), play(turn([null!, power])), play(waiting)]) {
+    await render(next);
+    assert.ok(reader.isConnected);
+    assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
+    assert.doesNotMatch(text(reader), /Play price|after payment|ThorGate/);
+  }
+  await render(play(turn([power])));
+  assert.match(text(reader), /Play price8 M€/);
+  await render(play(turn([power]), {covered: true}));
+  assert.ok(!get('aside'));
+  await render(play(waiting));
+  await tap('mars.projects');
+  assert.deepEqual(order(get('aside')), names);
+  assert.doesNotMatch(text(get('aside')), /Play price/);
+});
+
+for (const issue of ['ambiguous seat', 'missing option', 'invalid picker limit']) {
+  test('Turn keeps the group and Mars falls back to print with ' + issue, async t => {
+    const {id, get, tap, render, text} = await draw(t, play(turn([power])));
+    await tap('tab.1');
+    await tap('mars.projects');
+    await tap('details.Power Plant:SP');
+    const reader = get('aside aside');
+    assert.match(text(reader), /Play price8 M€/);
+    const next = turn([power]);
+    const options = next.waitingFor!.options!;
+    if (issue === 'ambiguous seat') next.players.push({...next.thisPlayer, name: 'Luna'});
+    if (issue === 'missing option') options[0] = null!;
+    if (issue === 'invalid picker limit') options[2].max = 0;
+    await render(play(next));
+    assert.ok(reader.isConnected);
+    assert.doesNotMatch(text(reader), /Play price|after payment|ThorGate/);
+    assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
+    await tap(get('[aria-label="Done"]'));
+    await tap('filters.close');
+    await tap('tab.0');
+    assert.ok(id('option.2') && id('option.1'));
+  });
+}
+
+for (const changed of ['account', 'table', 'viewer', 'game']) {
+  test('a changed ' + changed + ' dismisses both Mars sheets', async t => {
+    const {get, tap, render} = await draw(t, play(turn([power])));
+    await tap('tab.1');
+    await tap('mars.projects');
+    await tap('details.Power Plant:SP');
+    assert.ok(get('aside aside'));
+    const next = turn([power]);
+    if (changed === 'viewer') next.thisPlayer.name = 'Luna';
+    if (changed === 'game') next.game.spectatorId = 'other';
+    const props = changed === 'account' || changed === 'table' ? {[changed]: 'other'} : {};
+    await render(play(next, props));
+    assert.ok(!get('aside'));
+  });
+}
+
+test('Hand and Board keep project discounts and spent activation costs inspectable while waiting', async t => {
+  const view = turn([{name: 'Asteroid:SP', calculatedCost: 14}]);
+  const requirements = [{kind: 'temperature', current: -30, target: -24, max: false, satisfied: false}];
+  view.cardsInHand = [{name: 'Asteroid', calculatedCost: 12, savings: [{name: 'Earth Catapult', amount: 2}]},
+    {name: 'Hired Raiders', calculatedCost: 0}, {name: 'Lichen', calculatedCost: 5, facts: {requirements},
+      playCheck: {playable: false, requirements}}];
+  view.thisPlayer.tableau = [{name: 'Earth Catapult'}, {name: 'Aquifer Pumping'}, {name: 'Birds'}];
+  view.thisPlayer.actionsThisGeneration = ['Aquifer Pumping'];
+  view.thisPlayer.megacredits = 0;
+  view.waitingFor = undefined;
+  const {get, id, text, tap} = await draw(t, play(view, {save: () => assert.fail()}));
+  await tap('tab.2');
+  for (const [name, price] of [['Asteroid', 12], ['Hired Raiders', 0], ['Lichen', 5]]) {
+    await tap('details.' + name);
+    assert.ok(text(get('aside')).includes('Play price' + price + ' M€'));
+    if (name === 'Asteroid') assert.match(text(get('aside')), /Earth Catapult −2/);
+    assert.ok(!id('card.start'));
+    await tap(get('[aria-label="Done"]'));
+  }
+  await tap('cards.side.board');
+  assert.match(label(id('details.Birds')), /1 VP/);
+  assert.match(label(id('details.Aquifer Pumping')), /Used this generation.*Pay 8 M€.*use steel/);
+  await tap('details.Aquifer Pumping');
+  assert.match(text(get('aside')), /Spend 8 M€.*STEEL MAY BE USED/);
+  assert.ok(!id('card.start'));
+  await tap(get('[aria-label="Done"]'));
+  await tap('tab.1');
+  await tap('mars.projects');
+  assert.match(label(id('details.Asteroid:SP')), /Printed price 14 megacredits/);
+});
+
+test('Board and reader announce the one-time effect separately from the card action', async t => {
+  const view = turn([]);
+  view.thisPlayer.tableau = [{name: 'Space Elevator'}];
+  const {id, get, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  await tap('cards.side.board');
+  const spoken = label(id('details.Space Elevator'));
+  assert.match(spoken, /On play, \+1 titanium production/);
+  assert.match(spoken, /Sell 1 steel for 5 M€.*2 VP/);
+  await tap('details.Space Elevator');
+  assert.equal(label(get('aside [data-role="header"]')), spoken);
+});
+
+for (const late of [false, true]) {
+  test('catching a fling unlocks the Mars reference only after release, late momentum end ' + late, async t => {
+    const {id, tap, get, render, text} = await draw(t, play(turn([power])));
+    await tap('tab.1');
+    const event = {nativeEvent: {contentOffset: {x: 0, y: 240}}};
+    const scroll = (name: string) => act(() => {Reflect.get(native(id('mars.scroll')), name)(event);});
+    const frames: FrameRequestCallback[] = [];
+    t.mock.method(globalThis, 'requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    await scroll('onScrollBeginDrag');
+    await scroll('onScrollEndDrag');
+    const stale = frames.pop()!;
+    await scroll('onMomentumScrollBegin');
+    await scroll('onScrollBeginDrag');
+    if (late) await scroll('onMomentumScrollEnd');
+    const claimed = turn([power]);
+    claimed.game.milestones = ['Mayor', 'Gardener', 'Builder'].map(name => ({name, color: 'blue', scores: []}));
+    await render(play(claimed));
+    await act(() => stale(100));
+    await tap('mars.projects');
+    assert.ok(!get('aside'));
+    assert.match(text(id('mars.scroll')), /Milestones.*Awards/);
+    await scroll('onScrollEndDrag');
+    await act(() => frames.pop()!(200));
+    assert.match(text(id('mars.scroll')), /Awards.*Milestones/);
+    await tap('mars.projects');
+    assert.ok(get('aside'));
+  });
+}
+
+test('the Mars link rejects held keys and a drag, then accepts a fresh activation without changing Turn', async t => {
+  const state = turn([{...power, isDisabled: false, stage: true}]);
+  const {id, get, tap, main, render} = await draw(t, play(state));
+  await tap('option.2');
+  await tap('select.Power Plant:SP');
+  await tap('tab.1');
+  const link = id('mars.projects');
+  for (const flags of [{busy: true}, {refreshing: true}, {covered: true}]) {
+    await render(play(state, flags));
+    await tap(link);
+    assert.ok(!get('aside'));
+  }
+  await render(play(state));
+  const gesture = native(main.firstElementChild!);
+  const point = {pageX: 100, pageY: 200, timestamp: 1000, identifier: 1};
+  const down = {nativeEvent: {...point, touches: [point]}};
+  const up = {nativeEvent: {...point, pageY: 150, touches: [], timestamp: 1100}};
+  await act(() => {
+    Reflect.get(gesture, 'onTouchStartCapture')(down);
+    Reflect.get(gesture, 'onTouchEndCapture')(up);
+    Reflect.get(native(link), 'onPress')(up);
+  });
+  assert.ok(!get('aside'));
+  Reflect.get(gesture, 'onTouchStartCapture')(down);
+  Reflect.get(gesture, 'onTouchCancel')();
+  await tap(link);
+  assert.ok(get('aside'));
+  await tap('filters.close');
+  t.mock.property(Platform, 'OS', 'web');
+  await render(play(state));
+  const key = (key: string, repeat: boolean) => act(() => Reflect.get(native(link), 'onKeyDown')({
+    nativeEvent: {key, repeat}, currentTarget: link,
+  }));
+  await key('Enter', true);
+  await key(' ', false);
+  assert.ok(!get('aside'));
+  await key('Enter', false);
+  assert.ok(get('aside'));
+  await tap('filters.close');
+  await tap('tab.0');
+  assert.ok(id('payment.details') && !id('stage.screen'));
+});
