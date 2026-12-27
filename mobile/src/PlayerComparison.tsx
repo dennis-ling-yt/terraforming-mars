@@ -25,15 +25,15 @@ export function PlayerSwitcher({view, player, select}: {
   view: PlayerView; player?: PublicPlayer; select: (player?: PublicPlayer) => void;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const rivals = view.players.filter(p => p.color !== view.color);
+  const name = (seat: PublicPlayer) => seat.color === view.color ? 'You' : seat.name;
   // Budget the All button, gaps, border, seat mark and label separately.
   // The hidden labels measure the natural width even while the menu is open.
-  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - 56 - rivals.length;
-  const available = room / Math.max(1, rivals.length);
+  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - 56 - view.players.length;
+  const available = room / view.players.length;
   const [widths, setWidths] = useState<Record<string, number>>({});
   const key = (name: string) => fontScale + ':' + name;
-  const menu = player?.color === view.color || rivals.some(p => {
-    const textWidth = widths[key(p.name)] ?? p.name.length * size.small * fontScale * 0.62;
+  const menu = view.players.some(p => {
+    const textWidth = widths[key(name(p))] ?? name(p).length * size.small * fontScale * 0.62;
     return available < Math.max(layout.tap, 16 + Math.ceil(textWidth));
   });
   const [open, show] = useSheet(player?.color);
@@ -46,7 +46,7 @@ export function PlayerSwitcher({view, player, select}: {
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat))}
         style={[s.tab, !seat && s.all, active && s.active]}>
         {seat && <SeatMark color={seat.color} />}
-        <Text style={[s.label, active && s.current]}>{seat?.name ?? 'All'}</Text>
+        <Text style={[s.label, active && s.current]}>{seat ? name(seat) : 'All'}</Text>
       </GlassControl>
     );
   }
@@ -54,22 +54,22 @@ export function PlayerSwitcher({view, player, select}: {
     <View style={s.rail} testID="players.switcher">
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         style={s.measure}>
-        {rivals.map(({name}) => (
-          <Text key={key(name)} testID={'players.measure.' + name} numberOfLines={1} style={[s.label, {flexShrink: 0}]}
+        {view.players.map(p => (
+          <Text key={p.color + key(name(p))} testID={'players.measure.' + name(p)} numberOfLines={1} style={[s.label, {flexShrink: 0}]}
             onLayout={e => {
               const measured = e.nativeEvent.layout.width;
-              if (measured > 0) setWidths(old => old[key(name)] === measured ? old : {...old, [key(name)]: measured});
-            }}>{name}</Text>
+              if (measured > 0) setWidths(old => old[key(name(p))] === measured ? old : {...old, [key(name(p))]: measured});
+            }}>{name(p)}</Text>
         ))}
       </View>
       {tab()}
-      {!menu ? rivals.map(tab) : (
+      {!menu ? view.players.map(tab) : (
         <GlassControl testID="players.menu" ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true))}
           accessibilityLabel={player ? 'Choose a player, ' + seatLabel(view, player) : 'Choose a player'}
           style={[s.tab, s.menu, player && s.active]}>
           {player && <SeatMark color={player.color} />}
-          <Text style={[s.label, s.pickerName, player && s.current]}>{player ? player.color === view.color ? 'You' : player.name : 'Choose a player'}</Text>
+          <Text style={[s.label, s.pickerName, player && s.current]}>{player ? name(player) : 'Choose a player'}</Text>
           <Ionicons name="chevron-down" size={size.body} color={c.muted} />
         </GlassControl>
       )}
