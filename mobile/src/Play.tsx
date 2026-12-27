@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Keyboard, type LayoutChangeEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
@@ -23,13 +23,14 @@ import {CardList, CardRows, type BoardState, type HandFilters} from './CardList'
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Revision, styles} from './UI';
-import {c, size, type, layout} from './design';
-import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {c, display, resources, size, type, layout} from './design';
+import {BoardIcon} from './GameIcon';
+import {openingLocked, referenceProjects, placementTarget, tileNames, type PlacementLink} from './presentation';
 import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
-import {isStandardPicker} from './turnGuide';
+import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
-import PlayMap, {describe, MapMode} from './PlayMap';
+import PlayMap, {describe, location, MapMode} from './PlayMap';
 
 export type Browsing = {
   tab?: number;
@@ -758,6 +759,48 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   );
 }
 
+type Bounds = {width: number; height: number};
+
+function ResultLine({view, feedback}: {view: PlayerView; feedback: TimedFeedback}) {
+  const [gap, setGap] = useState<Bounds>();
+  const [amounts, setAmounts] = useState<Bounds>();
+  const [caption, setCaption] = useState<Bounds>();
+  const changes = [];
+  for (const key of Object.keys(feedback.resources) as (keyof Units)[]) {
+    const change = feedback.resources[key];
+    for (const field of ['stock', 'production'] as const) {
+      const value = change?.[field];
+      if (!value) continue;
+      if (changes.length) changes.push(<View key={'divider' + key + field} style={s.divider} />);
+      changes.push(<Text key={key + field} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>
+        {signed(value)} {resources[key].label}{field === 'production' ? ' prod.' : ''}
+      </Text>);
+    }
+  }
+  const tiles = feedback.placements?.map(link => {
+    const space = view.game.spaces.find(item => item.id === link.id);
+    if (space?.tileType === undefined) return;
+    return <React.Fragment key={link.event}>
+      {space.tileType === 2 && <BoardIcon name="city" size={16} />}
+      <Text style={[s.delta, {color: c.gold}]}>{tileNames[space.tileType]} at {location(space)}</Text>
+    </React.Fragment>;
+  });
+  if ((!changes.length && !tiles?.length) || feedback.expiresAt <= Date.now()) return null;
+  const fits = (box?: Bounds, extra = 0) => gap && box && box.width > 0 && box.height > 0 &&
+    box.width + extra <= gap.width && box.height <= gap.height;
+  const show = !changes.length || fits(amounts);
+  const extra = amounts ? amounts.width + layout.gap : 0;
+  const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
+
+  // The existing stock margin and Turn padding form one gap. Neither group participates in flow.
+  return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} style={s.result} onLayout={measure(setGap)}>
+    {!!changes.length && <View testID="move.resources" onLayout={measure(setAmounts)}
+      style={[s.group, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
+    {!!tiles?.length && <View testID="move.tiles" onLayout={measure(setCaption)}
+      style={[s.group, {right: 0, opacity: show && fits(caption, extra) ? 1 : 0}]}>{tiles}</View>}
+  </View>;
+}
+
 export default function Play(props: Props) {
   const {view, hand, browsing} = props;
   const swipes = React.useContext(GameSwipes);
@@ -832,7 +875,15 @@ export default function Play(props: Props) {
   }, []);
 
   const retry = props.delayed && !props.confirmMove ? props.onRefresh : undefined;
+  const [scrolled, setScrolled] = useState<number>();
   const refresh: Refresh = (list, active, drag = {}) => {
+    if (props.feedback && (list === 'turn0' || list === 'payment' || list === 'tab0')) {
+      const {onScroll} = drag;
+      drag = {...drag, onScroll: event => {
+        onScroll?.(event);
+        setScrolled(event.nativeEvent.contentOffset.y === 0 ? undefined : props.feedback?.expiresAt);
+      }};
+    }
     const read = async () => {
       if (props.busy || pulling) return;
       setFinished(undefined);
@@ -929,6 +980,9 @@ export default function Play(props: Props) {
   const [stepBack, publishBack] = useState<StepBack>();
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
+  const {width, fontScale} = useWindowDimensions();
+  const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
+    props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const cardsActive = tab === 2 && !props.covered && !replace;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
@@ -968,7 +1022,7 @@ export default function Play(props: Props) {
   };
   return (
     <View style={s.screen} pointerEvents="box-none">
-      <GameHeader retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
+      <GameHeader changes={feedback?.resources} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
         view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
         select={cardsActive && seated ? select : undefined} />
@@ -1033,6 +1087,9 @@ export default function Play(props: Props) {
             )}
           </Layer>
         ))}</ProjectAdvice>
+        {tab === 0 && feedback && feedback.expiresAt !== scrolled && !turn.plan && !props.confirmMove &&
+          <ResultLine key={[width, fontScale, feedback.expiresAt, JSON.stringify(feedback.resources),
+            feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} />}
       </View>
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
@@ -1068,6 +1125,11 @@ export default function Play(props: Props) {
 
 const s = StyleSheet.create({
   screen: {flex: 1, overflow: 'hidden'},
+  result: {position: 'absolute', top: -6, height: layout.gutter + 6, left: layout.gutter + layout.gap,
+    right: layout.gutter + layout.gap, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
+  group: {position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: layout.gap},
+  divider: {width: 1, height: 12, backgroundColor: c.line},
+  delta: {...display, fontSize: 14, flexShrink: 0},
   grow: {flex: 1},
   hidden: {display: 'none'},
   // Keep native scroll surfaces at full alpha so UIKit can composite their glass when revealed.

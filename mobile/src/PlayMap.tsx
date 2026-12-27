@@ -59,7 +59,7 @@ const symbols: GameGlyph[] = [
 ];
 const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
 
-function location(space: Space) {
+export function location(space: Space) {
   return colonies[space.id] ?? space.a9 ?? space.id;
 }
 function terrain(space: Space) {

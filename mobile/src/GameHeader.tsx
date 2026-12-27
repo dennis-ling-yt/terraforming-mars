@@ -12,6 +12,7 @@ import {Glass, GlassControl} from './Glass';
 import {hasSeat, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
+import type {MoveFeedback} from './moveFeedback';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
@@ -19,11 +20,12 @@ type Props = {
   stepBack?: StepBack;
   navigationKey?: string;
   lastStep?: PressGuard;
+  changes?: MoveFeedback['resources'];
 };
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, select, onBack, stepBack, navigationKey, lastStep, retry, busy, updating}: Props) {
+export function GameHeader({title, view, player, select, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
@@ -200,7 +202,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
       </View>
       <Seats view={view} player={stock} select={stock && select} crowded={crowded} />
       {stock && <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
-        <Inventory key={stock.color} player={stock} rival={stock.color !== view.color} />
+        <Inventory key={stock.color} player={stock} rival={stock.color !== view.color} changes={changes} />
       </Glass>}
     </>
   );
