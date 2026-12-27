@@ -1,8 +1,11 @@
-import type {PlayerView, PublicPlayer} from './game.ts';
+import {seatNumber, type PlayerView, type PublicPlayer} from './game.ts';
 
 export function playerState(view: PlayerView, player: PublicPlayer) {
   const phase = view.game.phase;
-  if (phase === 'end') return player.victoryPointsBreakdown.total + ' VP';
+  if (phase === 'end') {
+    const points = visiblePoints(view, player);
+    return points ? points.total + ' VP' : 'VP unavailable';
+  }
   if (view.invitedNames?.includes(player.name)) return 'Invited';
   if (phase === 'research') return player.needsToResearch ? 'Choosing' : 'Ready';
   if (phase.includes('drafting')) return player.needsToDraft ? 'Drafting' : 'Ready';
@@ -36,7 +39,10 @@ export function waitingTitle(view: PlayerView) {
 
 type Points = PublicPlayer['victoryPointsBreakdown'];
 export function visiblePoints(view: PlayerView, player: PublicPlayer) {
-  if (view.game.phase === 'end') return player.victoryPointsBreakdown;
+  if (view.game.phase === 'end') {
+    const points = player.victoryPointsBreakdown;
+    return Number.isSafeInteger(points?.total) ? points : undefined;
+  }
   const visibility = view.game.gameOptions.showVP;
   const own = player.color === view.color;
   if (visibility === 'all' || (visibility === 'yours' && own)) {
@@ -70,17 +76,25 @@ export function sources(points: Points, category: keyof typeof categories) {
 
 export function finalRanking(view: PlayerView) {
   if (view.game.phase !== 'end') return [];
+  const incomplete = view.players.some(player => {
+    const points = visiblePoints(view, player);
+    if (!points) return true;
+    return (!Number.isSafeInteger(player.megacredits) || player.megacredits < 0) &&
+      view.players.some(other => other !== player && other.victoryPointsBreakdown?.total === points.total);
+  });
   const compare = (a: PublicPlayer, b: PublicPlayer) =>
     b.victoryPointsBreakdown.total - a.victoryPointsBreakdown.total || b.megacredits - a.megacredits;
-  const ordered = [...view.players].sort(compare);
+  const ordered = [...view.players].sort(incomplete ? (a, b) => seatNumber(a.color) - seatNumber(b.color) : compare);
   return ordered.map(player => {
-    const tied = ordered.filter(other => compare(player, other) === 0);
+    if (incomplete) return {player, rank: undefined, shared: false};
+    const tied = ordered.filter(other => player === other || compare(player, other) === 0);
     const rank = ordered.indexOf(tied[0]) + 1;
     return {player, rank, shared: tied.length > 1};
   });
 }
 
 export function tiebreaks(standings: ReturnType<typeof finalRanking>) {
+  if (standings.some(row => row.rank === undefined)) return [];
   const totals = new Set(standings.map(({player}) => player.victoryPointsBreakdown.total));
   const notes = [];
   for (const total of totals) {

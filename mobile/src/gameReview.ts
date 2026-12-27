@@ -1,17 +1,17 @@
 import {seatNumber, type PlayerView} from './game.ts';
-import {categories, finalRanking, tiebreaks} from './standings.ts';
+import {categories, finalRanking, tiebreaks, visiblePoints} from './standings.ts';
 import {hasSeat} from './turnDraft.ts';
 import {limits} from './turnGuide.ts';
 
-export type Series = {values: (number | undefined)[]; total: number};
+export type Series = {values: (number | undefined)[]; total: number | undefined};
 const tracks = [
   {key: 'temperature', label: 'Temperature', low: -30, high: limits.temperature, unit: '°C'},
   {key: 'oxygen', label: 'Oxygen', low: 0, high: limits.oxygenLevel, unit: '%'},
   {key: 'oceans', label: 'Oceans', low: 0, high: limits.oceans, unit: ' / 9'},
 ] as const;
 
-function samples(values: number[] | undefined, n: number, total: number) {
-  if (!n || !Array.isArray(values) || values.length !== n) return [];
+function samples(values: number[] | undefined, n: number, total: number | undefined) {
+  if (total === undefined || !n || !Array.isArray(values) || values.length !== n) return [];
   const last = values[n - 1];
 
   // A contradictory endpoint makes the positional history unsafe to align.
@@ -84,12 +84,14 @@ export function review(view: PlayerView) {
   });
   const keys = Object.keys(categories) as Array<keyof typeof categories>;
   const rows = standings.map(({player, rank, shared, header}) => {
-    const {name, color, victoryPointsBreakdown: points} = player;
-    const scores = keys.map(k => points[k]);
-    const complete = scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === points.total;
-    return {name, header, color, rank, shared, seat: seatNumber(color), total: points.total,
+    const {name, color} = player;
+    const points = visiblePoints(view, player);
+    const total = points?.total;
+    const scores = points && keys.map(k => points[k]);
+    const complete = scores && scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === total;
+    return {name, header, color, rank, shared, seat: seatNumber(color), total,
       computer: player.computer, responseValues: responseValues(player),
-      scores: complete ? scores : undefined, values: samples(player.victoryPointsByGeneration, n, points.total)};
+      scores: complete ? scores : undefined, values: samples(player.victoryPointsByGeneration, n, total)};
   });
   const snapshots = game.globalsPerGeneration;
   const globals = tracks.map(track => {

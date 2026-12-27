@@ -45,6 +45,7 @@ test('overlapping waits include time away and count only the committed staged an
   const actions = [move.action];
   const preview = {id, requestId: move.requestId, actions};
   const before = await at(90);
+  assert.equal(before.responseRevision, 6);
   const result = await api(0, 'preview', preview);
   privateOnly(result);
   move.action = {type: 'staged', actions};
@@ -85,6 +86,9 @@ test('separate confirmations each count and an optional draft change leaves the 
     await at(revision * 10 + 30);
     await api(0, 'move', move);
   }
+  const separate = await at(105);
+  assert.equal(separate.responseRevision, 8);
+  assert.deepEqual(times(separate).map(time => time.responses), [5, 3]);
   for (const seat of [0, 1]) {
     const {requestId, waitingFor} = await view(seat);
     const index = waitingFor.options.findIndex(o => o.title === 'Pass for this generation');
@@ -122,7 +126,8 @@ test('the final answer and reopened views expose only validated human pairs in g
   }
   privateOnly(await api(0, 'home'));
   const meta = await at(140);
-  for (const bad of [undefined, {}, {elapsedMs: -1, responses: 1}, {...zero, responses: 1.5},
+  assert.equal(meta.responseRevision, 7);
+  for (const bad of [{...zero, responses: meta.responseRevision + 1}, undefined, {}, {elapsedMs: -1, responses: 1}, {...zero, responses: 1.5},
     {...zero, startedAt: start}, {...zero, elapsedMs: Number.MAX_SAFE_INTEGER + 1}]) {
     const copy = structuredClone(meta);
     copy.players[0].responseTime = bad;
@@ -133,12 +138,57 @@ test('the final answer and reopened views expose only validated human pairs in g
     await at(160, {meta: {...meta, ...patch}});
     privateOnly(await view(0));
   }
-  for (const patch of [{computer: 'easy'}, {joined: false}, {joined: 'false'}, {pending: 'stale'}]) {
+  for (const patch of [{computer: 'easy'}, {joined: false}, {joined: 'false'}, {pending: 'stale'},
+    {pending: 'stale', responseTime: {startedAt: start, elapsedMs: 90, responses: meta.responseRevision}}]) {
     const copy = structuredClone(meta);
     Object.assign(copy.players[0], patch);
     await at(170, {meta: copy});
     assert.deepEqual((await view(1)).players.map(p => p.responseSummary), [expected[0][1], undefined]);
   }
+});
+
+test('final progress rejects impossible counts before the revision can catch up', async t => {
+  const {api, stack, id, at, view} = await projects(t);
+  const meta = await at(120, {final: true});
+  meta.players[1].responseTime.responses = meta.responseRevision + 1;
+  await at(120, {meta});
+  const {requestId} = await view(0);
+  const action = {type: 'or', index: 1, response: {type: 'option'}};
+  const end = await api(0, 'move', {id, requestId, action});
+  await stack.restart();
+  for (const result of [end, await view(1)]) {
+    assert.deepEqual(result.players.map(p => p.responseSummary), [undefined, {elapsedMs: 90, responses: 4}]);
+  }
+});
+
+for (const [label, damage] of [
+  ['stale request', seat => seat.pending = 'stale'],
+  ['future clock', seat => seat.responseTime.startedAt = start + 1000],
+  ['overflowing interval', seat => seat.responseTime.elapsedMs = Number.MAX_SAFE_INTEGER],
+]) {
+  test(label + ' cannot consume another seat’s revision budget', async t => {
+    const {api, id, at, view} = await projects(t);
+    const meta = await at(120, {final: true});
+    assert.equal(meta.players[0].responseTime.startedAt, start + 80);
+    damage(meta.players[0]);
+    meta.players[0].responseTime.responses = meta.responseRevision;
+    await at(120, {meta});
+    const {requestId} = await view(0);
+    const action = {type: 'or', index: 1, response: {type: 'option'}};
+    const end = await api(0, 'move', {id, requestId, action});
+    assert.deepEqual(end.players.map(p => p.responseSummary), [{elapsedMs: 50, responses: 3}, undefined]);
+  });
+}
+
+test('counts that only exceed the revision together cannot be attributed reliably', async t => {
+  const {api, id, at, view} = await projects(t);
+  const meta = await at(120, {final: true});
+  meta.players[1].responseTime.responses++;
+  await at(120, {meta});
+  const {requestId} = await view(0);
+  const action = {type: 'or', index: 1, response: {type: 'option'}};
+  privateOnly(await api(0, 'move', {id, requestId, action}));
+  privateOnly(await view(1));
 });
 
 test('claims and host start at publication, invitations wait for join', async t => {
@@ -170,6 +220,7 @@ test('old writers and inconsistent or overflowing records lose tracking without 
   const {api, fixture} = await setup(t);
   for (const patch of [
     {responseRevision: undefined}, {responseRevision: 9},
+    {host: {responseTime: {...zero, startedAt: start, responses: 1}}},
     {host: {responseTime: zero}}, {host: {pending: 'wrong'}}, {host: {responseTime: undefined}},
     {host: {responseTime: {elapsedMs: 0, startedAt: start}}},
     {host: {responseTime: {...zero, startedAt: start + 100}}},

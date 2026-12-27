@@ -126,3 +126,84 @@ test('long response values fit a single grid line and focusing the last value re
   assert.ok(native(id('review.blue')).style.width >= 16 * 11);
   assert.equal(text(get('[aria-label="Sol, Responses, 9007199254740991 responses"]')), '9007199254740991');
 });
+
+const {GameHeader} = await import('../src/GameHeader.tsx');
+const {Waiting, BoardSummary} = await import('../src/Players.tsx');
+const {PlayerComparison} = await import('../src/PlayerComparison.tsx');
+
+function results(view: PlayerView) {
+  return h(Waiting, {view, onCards() {}, onMars() {}, onActivity() {}, onPlayers() {}, onRematch() {}});
+}
+
+test('incomplete VP cannot award a place by cash or announce a winner on any finished surface', async t => {
+  const view = game();
+  Object.assign(view.game, {gameOptions: {showVP: 'all'}});
+  const fern = view.players[3];
+  fern.responseSummary = {elapsedMs: 2000, responses: 1};
+  Object.assign(fern.victoryPointsBreakdown, {total: undefined});
+  const {id, get, text, render, tap, main} = await draw(t, results(view));
+  function unranked() {
+    assert.match(text(), /Ranking unavailable/);
+    const labels = [...main.querySelectorAll('[aria-label]')].map(node => node.getAttribute('aria-label'));
+    assert.doesNotMatch(text() + labels.join(),
+      /wins|tie for first|ranks ahead|shares the rank|You finished|You tied|#|undefined VP|NaN/);
+  }
+  unranked();
+  assert.ok(id('review.open'));
+  assert.match(text(), /Rematch/);
+  assert.match(id('player.green').getAttribute('aria-label')!, /VP unavailable/);
+  assert.match(text(id('player.yellow')), /48 VP/);
+  await render(h(BoardSummary, {view, player: fern, select() {}}));
+  assert.match(text(), /VP unavailable/);
+  await render(h(PlayerComparison, {view}));
+  assert.equal(text(get('[aria-label="Fern, Victory points, unavailable"]')), '?');
+  const own = {...view, thisPlayer: {...view.thisPlayer, ...fern}, color: fern.color};
+  await render(h(GameHeader, {view: own, player: fern, title: 'Results', busy: false, onBack() {}}));
+  assert.doesNotMatch(text(), /undefined VP|NaN VP/);
+  assert.ok(!get('[aria-label*="undefined victory points"]'));
+  for (const scale of [1, 2]) {
+    screen.fontScale = scale;
+    await render(h(ReviewSheet, {view: {...view}, close() {}}));
+    unranked();
+    assert.ok(get('[aria-label="Fern, Seat 2"]'));
+    assert.ok(get('[aria-label="Fern, Total VP, Unavailable"]'));
+    assert.ok(get('[aria-label="Fern, Responses, 1 response"]'));
+    assert.ok(get('[aria-label="Luna, Total VP, 48"]'));
+  }
+  await tap('review.tab.pace');
+  assert.ok(get('[aria-label="Fern, Unavailable"]'));
+  assert.ok(get('[aria-label="Luna, 48 VP"]'));
+});
+
+test('invalid totals and unresolved cash ties preserve seats without making up places', () => {
+  const view = game();
+  const fern = view.players[3];
+  for (const total of [undefined, null, 0.5, '48', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    Object.assign(fern.victoryPointsBreakdown, {total});
+    const data = review(view)!;
+    assert.deepEqual(data.rows.map(r => r.seat), [1, 2, 3, 4]);
+    assert.ok(data.rows.every(r => !r.rank && !r.shared));
+    assert.deepEqual(data.notes, []);
+    assert.equal(data.rows.find(row => row.color === fern.color)!.total, undefined);
+  }
+  Object.assign(fern, {victoryPointsBreakdown: undefined});
+  assert.equal(review(view)!.rows.find(row => row.color === fern.color)!.total, undefined);
+  Object.assign(fern, {victoryPointsBreakdown: {total: 48}, megacredits: undefined});
+  assert.deepEqual(review(view)!.rows.map(r => r.seat), [1, 2, 3, 4]);
+  assert.ok(review(view)!.rows.every(r => !r.rank && !r.shared));
+  assert.deepEqual(review(view)!.notes, []);
+});
+
+test('a real tie keeps the shared win and the next place on Turn and Scores', async t => {
+  const view = game();
+  view.players[3].victoryPointsBreakdown = {...view.players[2].victoryPointsBreakdown};
+  const {id, text, render, get} = await draw(t, results(view));
+  assert.match(text(), /Luna, Fern tie for first/);
+  assert.match(text(), /You finished #4 of 4/);
+  assert.match(id('player.green').getAttribute('aria-label')!, /Tied #1/);
+  assert.match(text(id('player.red')), /#3/);
+  await render(h(ReviewSheet, {view, close() {}}));
+  assert.match(text(), /Luna, Fern tie for first/);
+  assert.ok(get('[aria-label="Fern, Seat 2, Tied #1"]'));
+  assert.match(text(), /shares the rank/);
+});
