@@ -231,6 +231,48 @@ test('releasing Space on the page background leaves the next assistive press ava
   assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
 });
 
+test('a second Space after an off-button release still belongs to its original choice', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, press, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const current = () => native(id('turn.submit'));
+  Reflect.get(current(), 'onPressIn')({nativeEvent: {timeStamp: time, key: ' '}});
+  document.body.dispatchEvent(new window.KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  // React Native Web can omit press-in on this second keydown.
+  time += 600;
+  Reflect.get(current(), 'onKeyDown')({timeStamp: time, nativeEvent: {key: ' ', repeat: false}});
+  await tap('map.34');
+  time += 600;
+  await act(async () => {
+    Reflect.get(current(), 'onPressOut')();
+    Reflect.get(current(), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 0);
+  await press('turn.submit');
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('34'));
+});
+
+test('losing the window before Enter keyup leaves fresh assistive activation available', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  Reflect.get(native(id('turn.submit')), 'onPressIn')({nativeEvent: {timeStamp: time, key: 'Enter'}});
+  window.dispatchEvent(new window.Event('blur'));
+  await tap('tab.1');
+  await tap('tab.0');
+  time += 600;
+  await act(async () => {
+    Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
+});
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});

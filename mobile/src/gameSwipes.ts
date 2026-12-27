@@ -1,5 +1,5 @@
 import React from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
+import type {GestureResponderEvent, KeyDownEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import {pointerPress, pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
@@ -22,6 +22,7 @@ export function keepTouch(event: GestureResponderEvent) {
 }
 
 export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
+  const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
   const visit = React.useMemo(() => ({live: false}), [covered, action]);
   const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
   React.useLayoutEffect(() => {
@@ -39,18 +40,39 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
     }, 0);
   }, []);
   React.useEffect(() => {
-    if (typeof document === 'undefined' || !document.addEventListener) return;
+    if (!web) return;
 
     // React Native Web skips press-out when Space is released outside a button.
     function keyUp(event: KeyboardEvent) {
       if ((event.key === ' ' || event.key === 'Spacebar') && !start.current?.enter) release();
     }
+    function blur() {
+      if (start.current?.enter) start.current = undefined;
+    }
     document.addEventListener('keyup', keyUp, true);
-    return () => document.removeEventListener('keyup', keyUp, true);
-  }, [release]);
+    window.addEventListener('blur', blur);
+    return () => {
+      document.removeEventListener('keyup', keyUp, true);
+      window.removeEventListener('blur', blur);
+    };
+  }, [release, web]);
+
+  // After a canceled Space, the next keydown can arrive without press-in.
+  function onKeyDown(event: KeyDownEvent) {
+    const {key, repeat} = event.nativeEvent;
+    if (!visit.live || (key !== 'Enter' && key !== ' ' && key !== 'Spacebar')) return;
+    if (repeat) {
+      if (!start.current?.keyboard) event.preventDefault();
+      return;
+    }
+    start.current = {time: event.timeStamp, keyboard: true, enter: key === 'Enter', visit};
+  }
+
   return {
+    ...(web && {onKeyDown}),
     onPressIn(event: GestureResponderEvent) {
-      if (visit.live) start.current = {...pressContact(event), visit};
+      if (!visit.live || ('repeat' in event.nativeEvent && event.nativeEvent.repeat)) return;
+      start.current = {...pressContact(event), visit};
     },
     onPressOut: release,
     onPress(event: GestureResponderEvent) {
