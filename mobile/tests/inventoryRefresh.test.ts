@@ -299,3 +299,24 @@ test('growing cash keeps the gutter and four whole balances at either limit', as
   }
   assert.deepEqual(positions, []);
 });
+
+test('low cash leaves room for five complete balances beside a wider Heat total', async t => {
+  const widths = [52, 59.5, 51.5, 57, 57, 63.5];
+  const {row, cells} = await strip(t, widths);
+  await act(() => measure(row.parentElement!, 343, 54));
+  const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+  assert.equal(gap, 9);
+  assert.equal(native(cells[0]).style.marginLeft, 0);
+  let end = 0;
+  const bounds = cells.map((cell, i) => {
+    const left = end;
+    const right = left + widths[i];
+    end = right + native(cell).style.marginRight + gap;
+    return {left, right};
+  });
+  const last = end - gap - 327;
+  assert.equal(bounds[1].left, last);
+  assert.ok(bounds[4].right <= 327 && bounds[5].left >= 327);
+  assert.ok(bounds[5].right <= last + 327);
+  assert.ok(last + 327 - bounds[5].right < 4);
+});

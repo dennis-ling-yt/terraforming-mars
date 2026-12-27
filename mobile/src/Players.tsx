@@ -398,7 +398,9 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const pack = measured && (web || fontScale > 1) && units + gaps * base > available;
   const count = room >= 8 ? 5 : 4;
   const spare = count === 5 ? room : room + widths[4];
-  const even = Math.floor(spare / (count - 1));
+  const trailing = available - size.head - units + widths[0] + (count === 4 ? widths[1] : 0);
+  const shared = trailing >= 2 * (count - 1) ? Math.min(spare, trailing) : spare;
+  const even = Math.floor(shared / (count - 1));
   const spread = pack && even >= 2 && (even !== base || spare > count * base);
   const spacing = spread ? even : base;
   const natural = measured ? units + gaps * spacing : content;
