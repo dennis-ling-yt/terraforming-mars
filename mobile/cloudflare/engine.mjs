@@ -1,6 +1,7 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mjs';
+import {projectPlacements} from './placements.mjs';
 import {phoneLog, recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
@@ -283,6 +284,7 @@ export function inspect(state, phone = false) {
     explainCards(p, view, state);
     describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
+    if (phone && view.requestId) view.placements = projectPlacements(p, view.waitingFor);
     return view;
   });
   if (!phone) return copy({views,log:game.gameLog});

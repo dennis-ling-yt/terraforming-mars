@@ -64,7 +64,11 @@ export abstract class MiningCard extends Card implements IProjectCard {
   }
 
   public override bespokePlay(player: IPlayer): SelectSpace {
-    return new SelectSpace(this.title, this.getAvailableSpaces(player))
+    // The later production choice can change the tile in Ares.
+    const tileType = this.getTileType(SpaceBonus.STEEL);
+    const placement = this.placeTile && tileType === this.getTileType(SpaceBonus.TITANIUM) ?
+      {tile: {tileType}, creditedPlayerId: player.id} : undefined;
+    return new SelectSpace(this.title, this.getAvailableSpaces(player), placement)
       .andThen((space) => {
         this.spaceSelected(player, space);
         return undefined;

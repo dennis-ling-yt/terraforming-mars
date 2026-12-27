@@ -5,6 +5,7 @@ import {IPlayer} from '../../../IPlayer';
 import {SelectSpace} from '../../../inputs/SelectSpace';
 import {Units} from '../../../../common/Units';
 import {message} from '../../../logs/MessageBuilder';
+import {TileType} from '@/common/TileType';
 
 
 export class ConvertPlants extends StandardActionCard {
@@ -44,7 +45,8 @@ export class ConvertPlants extends StandardActionCard {
   public action(player: IPlayer) {
     return new SelectSpace(
       message('Convert ${0} plants into greenery', (b) => b.number(player.plantsNeededForGreenery)),
-      player.game.board.getAvailableSpacesForGreenery(player))
+      player.game.board.getAvailableSpacesForGreenery(player),
+      {tile: {tileType: TileType.GREENERY}, creditedPlayerId: player.id})
       .andThen((space) => {
         this.actionUsed(player);
         player.game.addGreenery(player, space);

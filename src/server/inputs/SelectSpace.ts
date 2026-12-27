@@ -5,11 +5,19 @@ import {SelectSpaceModel} from '../../common/models/PlayerInputModel';
 import {BasePlayerInput} from '../PlayerInput';
 import {InputError} from './InputError';
 import {toID} from '../../common/utils/utils';
+import {PlayerId} from '@/common/Types';
+import {Tile} from '@/server/Tile';
+
+type Placement = {
+  readonly tile: Readonly<Tile>;
+  readonly creditedPlayerId: PlayerId;
+};
 
 export class SelectSpace extends BasePlayerInput<Space> {
   constructor(
     title: string | Message,
-    public spaces: ReadonlyArray<Space>) {
+    public spaces: ReadonlyArray<Space>,
+    public readonly placement?: Placement) {
     super('space', title);
     if (spaces.length === 0) {
       throw new InputError('No available spaces');

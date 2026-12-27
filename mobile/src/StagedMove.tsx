@@ -7,9 +7,9 @@ import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProje
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {activeChoice, MoveActions, offerDetails, Payment} from './PlayForm';
+import PlayForm, {activeChoice, MoveActions, offerDetails, Payment, usePlacement} from './PlayForm';
 import {type StepBack, useStepBack} from './navigation';
-import {describe} from './PlayMap';
+import {describe, PlacementResult} from './PlayMap';
 import {guardNextPress} from './turnDraft';
 import {Button, Revision} from './UI';
 
@@ -19,6 +19,7 @@ type Props = {
   view: PlayerView;
   busy: boolean;
   paused: boolean;
+  sheet?: boolean;
   clearance: number;
   notice?: React.ReactNode;
   recover: (error: unknown) => PreviewRecovery;
@@ -73,7 +74,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
-export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, abandonPreview, recover, refresh, update, cancel, submit}: Props) {
+export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, notice, preview, abandonPreview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
@@ -89,7 +90,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const paying = !!project;
   const scroll = {ref: scroller, anchor, clearance: 0};
   const target = prompt?.type === 'card' && prompt.max === 1 ? last.draft.cards?.[0] : undefined;
-  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying, target);
+  const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
     const y = paying ? 0 : anchor.projects;
@@ -100,6 +101,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   }, [anchor, paying]);
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
   const boundary = last?.boundary;
+  const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && !paused && !busy && !boundary);
   const payment = paymentSummary(plan.actions[0]);
   const selfOnly = prompt?.type === 'player' && prompt.players?.length === 1 && prompt.players[0] === view.color;
   const loss = prompt?.productionLoss;
@@ -220,12 +222,11 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         <Covered value={covered || !!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
-              <PlayForm {...form} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
+              <PlayForm {...form} placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
           </ChosenCard>
         </Covered>
         {project && <Payment {...form} card={project} issue={decision?.issue} hideBack />}
-        {!!space && <Text style={type.body}>{describe(space, projected)}</Text>}
         {!project && !!decision?.issue && <Text style={s.warning}>{decision.issue}</Text>}
       </>}
       {complete && changed && <View style={s.panel}>
@@ -239,6 +240,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));
       }}>
       {notice}
+      {placement.selection && <PlacementResult active={placement.active} view={projected} selection={placement.selection} />}
     </MoveActions>
   </View>;
 }

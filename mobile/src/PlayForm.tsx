@@ -24,6 +24,7 @@ import {orderStandardProjects} from './presentation';
 import {messageText} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import PlayMap, {type MapModeProps} from './PlayMap';
+import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
 import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, selectedProject, target, type Decision, type Draft} from './decisions';
 
@@ -156,9 +157,28 @@ type Props = {
   choicePinned?: boolean;
   pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
   mapMode?: MapModeProps;
+  placement?: ReturnType<typeof usePlacement> & {room: number};
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
+
+export function usePlacement(view: PlayerView, prompt: Prompt | undefined, draft: Draft, active: boolean) {
+  // Several parts can have a map. Keep focus local and leave the saved answers alone.
+  const [focused, focus] = React.useState<Draft>();
+  let picker: {prompt: Prompt; draft: Draft} | undefined;
+  function visit(option: Prompt, answer: Draft) {
+    if (option.type === 'space' && answer.value && (!picker || answer === focused)) {
+      picker = {prompt: option, draft: answer};
+    } else if (option.type === 'and' || option.type === 'or') {
+      option.options?.forEach((part, i) => {
+        if (option.type === 'and' || i === answer.index) visit(part, child(answer, i));
+      });
+    }
+  }
+  if (prompt) visit(prompt, draft);
+  const selection = picker && placementSelection(view, picker.prompt, picker.draft);
+  return {active, focus, prompt: picker?.prompt, selection};
+}
 
 function branch({view, draft, onChange}: Props, prompt: Prompt, index: number): Props {
   return {
@@ -517,6 +537,7 @@ export default function PlayForm(props: Props) {
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
+        placement={props.placement}
       />
     );
   }
@@ -772,17 +793,26 @@ export default function PlayForm(props: Props) {
           </>
         );
       }
-      case 'space':
+      case 'space': {
+        const placement = props.placement?.prompt === prompt ? props.placement : undefined;
         return (
           <PlayMap
             view={view}
             allowed={prompt.spaces}
             selected={draft.value}
-            pinned={props.pinned}
+            pinned={props.pinned || !!props.placement}
+            contributors={placement?.active ? placement.selection?.preview?.contributors : undefined}
+            viewport={placement?.selection?.preview && props.scroll ?
+              {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
             mode={props.mapMode}
-            onPick={(value) => onChange({value})}
+            onPick={value => {
+              const answer = draft.value === value ? draft : {value};
+              props.placement?.focus(answer);
+              if (answer !== draft) onChange(answer);
+            }}
           />
         );
+      }
       default:
         return <Text style={s.warning}>This choice requires a newer version of the app.</Text>;
     }

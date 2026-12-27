@@ -214,7 +214,7 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
     return () => { current = false; };
   }, [active, anchor, ref, room, pick, clearance]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport};
+  return {chosen: target, setViewport, room};
 }
 
 function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {

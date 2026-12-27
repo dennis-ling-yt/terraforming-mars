@@ -35,6 +35,7 @@ import {SelfReplicatingRobots} from './cards/promo/SelfReplicatingRobots';
 import {SerializedPlayer} from './SerializedPlayer';
 import {StormCraftIncorporated} from './cards/colonies/StormCraftIncorporated';
 import {Tag} from '../common/cards/Tag';
+import {TileType} from '@/common/TileType';
 import {Clock, Timer} from '../common/Timer';
 import {TurmoilHandler} from './turmoil/TurmoilHandler';
 import {AllOptions, DrawCards, DrawOptions} from './deferredActions/DrawCards';
@@ -1211,7 +1212,8 @@ export class Player implements IPlayer {
         action.options.push(
           new SelectSpace(
             'Select space for greenery tile',
-            this.game.board.getAvailableSpacesForGreenery(this))
+            this.game.board.getAvailableSpacesForGreenery(this),
+            {tile: {tileType: TileType.GREENERY}, creditedPlayerId: this.id})
             .andThen((space) => {
               // Do not raise oxygen or award TR for final greenery placements
               this.game.addGreenery(this, space, false);
