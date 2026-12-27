@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createElement as h} from 'react';
+import {draw, native} from './draw.ts';
+import type {PlayerView, PublicPlayer} from '../src/game.ts';
+
+const {ResourceCell, resourceCellWidth} = await import('../src/ResourceCell.tsx');
+const {shortName} = await import('../src/shortName.ts');
+
+const players = ['Sol', 'Northern1Base', 'Northern2Base', 'Northern3Base', 'you'].map((name, i) => ({
+  name, color: ['red', 'green', 'blue', 'yellow', 'black'][i], steel: [1, 100, 2, 0, undefined][i],
+  steelProduction: [2, -10, 0, 1, undefined][i],
+})) as PublicPlayer[];
+const view = {color: 'red', thisPlayer: players[0], players} as PlayerView;
+
+test('short names keep the differing part and distinguish the viewer from a player named you', () => {
+  const names = players.map(p => shortName(view, p, 6));
+  assert.equal(names[0], 'You');
+  assert.equal(new Set(names.map(n => n.toLowerCase())).size, 5);
+  for (const [i, name] of names.slice(1, 4).entries()) {
+    assert.match(name, /^Nor.*…/);
+    assert.ok(name.includes(String(i + 1)) && name.length <= 6);
+  }
+  assert.equal(shortName(view, players[1], 16), 'Northern1Base');
+  assert.equal(shortName(view, {...players[2], name: '😀abcde'}, 4), '😀ab…');
+});
+
+test('same widths align all stocks and productions including unavailable values', async t => {
+  const cell = (player: PublicPlayer) => h(ResourceCell, {players, player, resource: 'steel', testID: 'pair'});
+  const {id, render, text} = await draw(t, cell(players[0]));
+  const widths = () => [...id('pair').querySelectorAll('span')].map(el => native(el).style.width);
+  const first = widths();
+  assert.ok(first.length === 2 && first.every(w => Number(w) > 0));
+  assert.equal(text(id('pair')), '1+2');
+  assert.ok(resourceCellWidth(players, 'steel', 1) >= Number(first[0]) + Number(first[1]));
+  await render(cell(players[1]));
+  assert.deepEqual(widths(), first);
+  assert.equal(text(id('pair')), '100-10');
+  await render(cell(players[4]));
+  assert.deepEqual(widths(), first);
+  assert.equal(text(id('pair')), '??');
+});
+
+test('a shared ending cannot hide an earlier difference between three names', () => {
+  const rivals = ['North_1_common_2', 'North_1_common_3', 'North_2_common_2'].map((name, i) => ({...players[i + 1], name}));
+  const roster = {...view, players: [players[0], ...rivals]};
+  const names = rivals.map(p => shortName(roster, p, 6));
+  assert.equal(new Set(names).size, 3);
+});
