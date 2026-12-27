@@ -233,12 +233,19 @@ function tileIcon(tile: number, size: number, top = 0) {
 function marker(space: Space, size: number, pickerSize?: number) {
   if (space.tileType !== undefined) {
     const icon = Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91));
-    if (pickerSize && space.color && space.tileType === 3) {
-      const half = Math.ceil(pickerSize * 0.866) / 2;
+    if (pickerSize && space.color && specialTiles[space.tileType] && pickerSize < 56) {
+      const height = Math.ceil(pickerSize * 0.866);
+      if (space.tileType === 3) {
+        const half = height / 2;
 
-      // The Capital base extends 3/8 of its height below center. Leave a point above the 13 pt seat.
-      const top = Math.floor(half - 14 - icon * 3 / 8);
-      return tileIcon(space.tileType, icon, Math.max(icon / 2 - half, Math.min(0, top)));
+        // The Capital base extends 3/8 of its height below center. Leave a point above the 13 pt seat.
+        const top = Math.floor(half - 14 - icon * 3 / 8);
+        return tileIcon(space.tileType, icon, Math.max(icon / 2 - half, Math.min(0, top)));
+      }
+
+      // Fit the full print above the seat with two points for the sloping roof.
+      const side = pickerSize >= 32 && pickerSize <= 34 ? Math.min(icon, height - 15) : icon;
+      return tileIcon(space.tileType, side, Math.min(0, (height - side) / 2 - 13));
     }
     return tileIcon(space.tileType, icon);
   }

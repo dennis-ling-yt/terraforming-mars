@@ -494,7 +494,9 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
         assert.ok(top + art.height * y / 96 >= edge + 1, 'roof at ' + size);
       }
       assert.ok(top + art.height * 84 / 96 <= height - seat.height - 1, 'base at ' + size);
-      assert.equal(native(id('map.35').querySelector('[data-art$="tile-commercial.png"]')!).style.top ?? 0, 0);
+      const district = native(id('map.35').querySelector('[data-art$="tile-commercial.png"]')!).style;
+      if (size < 56) assert.ok((height + district.height) / 2 + district.top <= height - seat.height);
+      else assert.equal(district.top, 0);
       if (size === 56) {
         assert.equal(art.top ?? 0, 0);
         await tap(get('[aria-label="Fit"]'));
@@ -532,5 +534,39 @@ test('only an overflowing compact result clears the ocean tip at the end in Map 
     assert.match(label(), /E6.*C5.*cities E7 and D5/);
     assert.ok(!state(id('turn.submit')).disabled);
     assert.ok(mode === 'map' ? state(id('map.26')).selected : state(id('list.26')).checked);
+  }
+});
+
+test('owned special tiles clear the picker seat without moving ordinary or unowned artwork', async t => {
+  const {default: PlayMap} = await import('../src/PlayMap.tsx');
+  const {view, spaces} = game();
+  spaces.splice(0, spaces.length);
+  for (let tileType = 4; tileType <= 13; tileType++) {
+    spaces.push({id: String(tileType), spaceType: 'land', bonus: [], tileType, color: 'red'});
+  }
+  spaces.push({id: '14', spaceType: 'land', bonus: [], tileType: 11});
+  spaces.push({id: '15', spaceType: 'land', bonus: [], tileType: 4, color: 'red'});
+  const {id, render} = await draw(t, h(PlayMap, {view}));
+  for (const picker of [false, true]) {
+    if (picker) await render(h(PlayMap, {view, onPick: () => assert.fail(), contributors: ['15']}));
+    for (let width = 32; width <= 56; width++) {
+      await act(() => measure(id('map.board'), width * 9, 400));
+      for (const space of spaces) {
+        const cell = id('map.' + space.id);
+        const art = native(cell.querySelector('[data-art*="tile-"]')!).style;
+        const side = Math.round((width - (picker && space.id === '15' ? 7 : 0)) * 0.47);
+        if (!picker || !space.color || width === 56) {
+          assert.equal(art.height, side);
+          assert.equal(art.top, 0);
+          continue;
+        }
+        const {height} = native(cell).style;
+        const seat = native(cell.lastElementChild!).style;
+        assert.equal(seat.height, 13);
+        assert.equal(art.height, width < 35 ? Math.min(side, height - 15) : side);
+        const top = (height - art.height) / 2 + art.top;
+        assert.ok(top >= 1 && top + art.height <= height - seat.height, space.id + ' at ' + width);
+      }
+    }
   }
 });
