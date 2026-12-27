@@ -272,3 +272,42 @@ test('an inserted tag keeps the trailing page aligned while the new count is mea
   assert.notEqual(stops.at(-1), x);
   assert.equal(positions.at(-1), stops.at(-1));
 });
+
+for (const mode of ['hand', 'picker'] as const) {
+  test(mode + ' keeps a pointer target still after wheeling past a focused tag', async t => {
+    const {Platform} = await import('react-native');
+    const os = Platform.OS;
+    Object.assign(Platform, {OS: 'web'});
+    t.after(() => {Object.assign(Platform, {OS: os});});
+    const choices = ['space', 'event', 'building', 'science', 'microbe'];
+    const change = t.mock.fn();
+    const {id, tap} = await draw(t, h(CardFilters, {mode, filters: defaults, choices, total: 12,
+      result: filterCards([], defaults, false), actions: false, eligible: false, change}));
+    const row = id('filters.tagRow');
+    const positions = scrolls(row);
+    const cells = choices.map(tag => id('filters.tag.' + tag));
+    await act(() => {
+      measure(row.parentElement!, 206, 44);
+      cells.forEach(cell => measure(cell, 44, 44));
+    });
+    const wheel = (x: number) => act(() => Reflect.get(native(row), 'onScroll')?.({nativeEvent: {contentOffset: {x}}}));
+    const focus = (cell: HTMLElement, visible: boolean) => act(() => {
+      Object.assign(cell, {matches: (selector: string) => selector === ':focus-visible' && visible});
+      Reflect.get(native(cell), 'onFocus')({currentTarget: cell});
+    });
+    const end = () => Reflect.get(native(row), 'snapToOffsets').at(-1);
+    await focus(cells[0], true);
+    assert.deepEqual(positions, [0]);
+    await wheel(end());
+    await act(() => measure(cells[4], 52, 44));
+    assert.deepEqual(positions, [0, end()]);
+    await act(() => Reflect.get(native(cells[0]), 'onBlur')());
+    await focus(cells[2], false);
+    assert.deepEqual(positions, [0, end()]);
+    await tap(cells[2]);
+    assert.equal(change.mock.callCount(), 1);
+    assert.deepEqual(change.mock.calls[0].arguments[0].tags, ['building']);
+    await focus(cells[0], true);
+    assert.equal(positions.at(-1), 0);
+  });
+}

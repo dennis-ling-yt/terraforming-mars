@@ -195,3 +195,20 @@ test('panning an unchanged stock row keeps the balances still until the scroll s
   assert.deepEqual(positions, [134.5]);
   assert.ok(row.contains(cells[5]));
 });
+
+test('a wheel-only pan before a Heat change keeps just the visible highlight until expiry', async t => {
+  const {row, cells, player, event, positions, render} = await strip(t, [69, 59.5, 51.5, 57, 59, 63.5]);
+  const show = (expiresAt: number) => render(h(Inventory, {player: {...player, heat: 19}, rival: false,
+    changes: {resources: {heat: {stock: 3}}, expiresAt}}));
+  await act(() => event('onScroll', 70, 379));
+  await show(Infinity);
+  const ordinary = () => row.nextElementSibling!.getAttribute('data-icon');
+  assert.equal(ordinary(), 'swap-horizontal');
+  assert.match(cells[5].getAttribute('aria-label')!, /change in stock \+3/);
+  await act(() => event('onScroll', 0, 379));
+  assert.deepEqual(native(row.nextElementSibling!.firstElementChild!).style.transform, [{scaleX: 1}]);
+  await show(0);
+  assert.equal(ordinary(), 'swap-horizontal');
+  assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
+  assert.deepEqual(positions, []);
+});

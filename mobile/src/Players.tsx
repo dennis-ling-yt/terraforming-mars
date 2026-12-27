@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle} from 'react-native';
+import {Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress, hasSeat} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
@@ -308,6 +308,8 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     row.current?.scrollTo?.({x, animated: false});
   }
   function focus(key: string, node?: React.ComponentRef<typeof View> | null) {
+    // Moving a pointer target between mouse down and click can cancel the press.
+    if (Platform.OS === 'web' && node instanceof window.HTMLElement && !node.matches(':focus-visible')) return;
     focused.current = {key, node};
 
     // Until native layout includes the page margins, reveal the current frame.
@@ -329,7 +331,11 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     previousEnd.current = end;
   }, [viewport, end, ready, target]);
   const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = event => {
-    offset.current = event.nativeEvent.contentOffset.x;
+    const x = event.nativeEvent.contentOffset.x;
+
+    // A wheel scroll can leave keyboard focus on a different page.
+    if (Platform.OS === 'web' && Math.abs(x - offset.current) > 1) focused.current = undefined;
+    offset.current = x;
   };
   const blur = () => {focused.current = undefined;};
   const reset = () => {
@@ -338,7 +344,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   };
   return {focus, blur, reset, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
-    onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
+    onScroll: remember, onScrollBeginDrag: blur, onScrollEndDrag: remember, onMomentumScrollEnd: remember,
   }};
 }
 
@@ -366,11 +372,14 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const pages = paged && pageMargins(widths, viewport, spacing);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
   const limit = pages ? end : Math.max(0, natural - viewport);
+  const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
   const [offset, setOffset] = useState(0);
+  const latest = React.useRef(0);
   const atEnd = React.useRef(false);
   const rememberOffset = (x: number) => {
     atEnd.current = end > 0 && x >= end - 1;
-    setOffset(Math.max(0, Math.min(x, limit)));
+    latest.current = Math.max(0, Math.min(x, limit));
+    if (trackChange) setOffset(latest.current);
   };
   const {row, focus} = useRowFocus(viewport, paged, rememberOffset);
   const remember: React.ComponentProps<typeof ScrollView>['onScroll'] = ({nativeEvent}) => {
@@ -381,10 +390,12 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   React.useLayoutEffect(() => {
     if (!end) atEnd.current = false;
     if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
-    setOffset(x => atEnd.current ? end : Math.min(x, limit));
+    latest.current = atEnd.current ? end : Math.min(latest.current, limit);
   }, [end, limit, row]);
+  React.useLayoutEffect(() => {
+    if (trackChange) setOffset(latest.current);
+  }, [trackChange, end, limit]);
   let cue: 1 | -1 | undefined;
-  const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
   if (trackChange) {
     let left = pages ? pages.leading : 0;
     for (const [i, {key}] of items.entries()) {
@@ -416,7 +427,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
-          onScroll={trackChange ? event => setOffset(Math.max(0, Math.min(event.nativeEvent.contentOffset.x, limit))) : undefined} scrollEventThrottle={32}
+          onScroll={remember} scrollEventThrottle={32}
           onScrollBeginDrag={() => {atEnd.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
