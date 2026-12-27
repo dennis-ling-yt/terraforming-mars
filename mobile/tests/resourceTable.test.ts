@@ -120,3 +120,39 @@ for (const decision of ['Draft', 'payment', 'tile']) {
     kept();
   });
 }
+
+test('three whole balances at enlarged text start at the gutter and have a clean Heat stop', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
+  const {id} = await draw(t, play(fixture(2)));
+  const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
+  const widths = [94, 78, 78, 72, 72, 72];
+  const row = cells[0].parentElement!;
+  await act(() => {
+    measure(row.parentElement!, 343, 66);
+    cells.forEach((cell, i) => measure(cell, widths[i], 49));
+  });
+  assert.equal(cells.length, 6);
+  let x = 0;
+  const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+  const left = cells.map((cell, i) => {
+    const style = native(cell).style;
+    const start = x + (style.marginLeft ?? 0);
+    x = start + widths[i] + gap + (style.marginRight ?? 0);
+    return start;
+  });
+  assert.equal(left[0], 0);
+  assert.ok(left[2] + widths[2] <= 327 && left[3] >= 327);
+  assert.ok(left[5] + widths[5] <= left[3] + 327);
+});
+
+test('the spoken stock button includes a recent change only on the owner row', async t => {
+  const {GameHeader} = await import('../src/GameHeader.tsx');
+  const view = fixture(2);
+  const header = (expiresAt: number) => h(GameHeader, {view, player: view.thisPlayer, title: 'Test', busy: false,
+    changes: {resources: {heat: {stock: 3, production: -1}}, expiresAt}, onBack() {}});
+  const {id, render} = await draw(t, header(Date.now() + 5000));
+  const spoken = () => Reflect.get(native(id('game.stock')), 'accessibilityValue').text;
+  assert.match(spoken(), /Heat, stock 6, production \+3, change in stock \+3, production −1/);
+  await render(header(0));
+  assert.doesNotMatch(spoken(), /change in/);
+});

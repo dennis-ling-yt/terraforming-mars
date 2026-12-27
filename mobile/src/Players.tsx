@@ -16,7 +16,6 @@ import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, source
 import {balances, stockLabel} from './inventory';
 import {shortName} from './shortName';
 import type {TimedFeedback} from './moveFeedback';
-import {signed} from './turnGuide';
 
 const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
 
@@ -396,9 +395,9 @@ export function Inventory({player, rival, owner, changes}: {player: PublicPlayer
 
   // Spread the first page from the gutter without displacing a sixth balance that fits.
   const pack = measured && (web || fontScale > 1) && units + gaps * base > available;
-  const count = room >= 8 ? 5 : 4;
-  const spare = count === 5 ? room : room + widths[4];
-  const trailing = available - size.head - units + widths[0] + (count === 4 ? widths[1] : 0);
+  const count = room >= 8 ? 5 : room + widths[4] >= 6 ? 4 : 3;
+  const spare = room + (count < 5 ? widths[4] : 0) + (count < 4 ? widths[3] : 0);
+  const trailing = available - size.head - widths.slice(-count).reduce((sum, width) => sum + width, 0);
   const shared = trailing >= 2 * (count - 1) ? Math.min(spare, trailing) : spare;
   const even = Math.floor(shared / (count - 1));
   const spread = pack && even >= 2 && (even !== base || spare > count * base);
@@ -491,14 +490,8 @@ export function Inventory({player, rival, owner, changes}: {player: PublicPlayer
             const metal = key === 'steel' || key === 'titanium';
             const value = metal ? player[`${key}Value`] : undefined;
             const worth = Number.isFinite(value) ? value : undefined;
-            let description = stockLabel(player, items[i]);
             const change = deltas?.[key];
-            if (change) {
-              const details = [];
-              if (change.stock) details.push('stock ' + signed(change.stock));
-              if (change.production) details.push('production ' + signed(change.production));
-              description += ', change in ' + details.join(', ');
-            }
+            const description = stockLabel(player, items[i], change);
             const color = productionColor(production);
             const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
               (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);

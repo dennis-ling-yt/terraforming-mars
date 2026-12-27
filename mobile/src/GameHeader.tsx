@@ -44,6 +44,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     return () => {contact.live = false;};
   }, [contact, busy, updating]);
   const stock = viewerSeat(view) ? thisPlayer : undefined;
+  const deltas = changes && changes.expiresAt > Date.now() ? changes.resources : undefined;
   const nested = stepBack && !updating;
   const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
@@ -239,7 +240,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
       {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
       {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
-        accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item)).join('. ')}}
+        accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle)}
         onLayout={({nativeEvent: {layout}}) => onStockLayout?.(layout.y + layout.height)}
         style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>

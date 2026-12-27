@@ -1,4 +1,6 @@
 import {resources} from './design.ts';
+import {signed} from './turnGuide.ts';
+import type {MoveFeedback} from './moveFeedback.ts';
 import type {PublicPlayer, Units} from './game.ts';
 
 // Show production as printed on the player board. TR is separate from M€ production.
@@ -22,10 +24,19 @@ export function balances(player: PublicPlayer) {
   });
 }
 
-export function stockLabel(player: PublicPlayer, {key, amount, production}: ReturnType<typeof balances>[number]) {
+export function stockLabel(player: PublicPlayer, {key, amount, production}: ReturnType<typeof balances>[number],
+  change?: MoveFeedback['resources'][keyof Units]) {
   const name = key === 'megacredits' ? 'Megacredits' : resources[key].label;
-  const label = name + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
-  if (key !== 'steel' && key !== 'titanium') return label;
-  const value = player[`${key}Value`];
-  return label + (Number.isFinite(value) ? ', worth ' + value + ' megacredits each' : ', worth unavailable');
+  let label = name + ', stock ' + (amount ?? 'unavailable') + ', production ' + (production ?? 'unavailable');
+  if (key === 'steel' || key === 'titanium') {
+    const value = player[`${key}Value`];
+    label += Number.isFinite(value) ? ', worth ' + value + ' megacredits each' : ', worth unavailable';
+  }
+  if (change) {
+    const details = [];
+    if (change.stock) details.push('stock ' + signed(change.stock));
+    if (change.production) details.push('production ' + signed(change.production));
+    if (details.length) label += ', change in ' + details.join(', ');
+  }
+  return label;
 }
