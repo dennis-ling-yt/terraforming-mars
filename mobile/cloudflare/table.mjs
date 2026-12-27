@@ -4,7 +4,7 @@ import {create, loadTurn, play, preview, inspect, turnWindowFor, requiredRequest
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry, recapPreview} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
-import {check, respond} from './protocol.mjs';
+import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
 
@@ -196,6 +196,7 @@ export class Table extends DurableObject {
       const players = this.constructor.seatOrder(invites);
       const state = create(players.map(p => p.name), draft, showVP);
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
+      if (draft === 'stack') table.stackRanking = true;
       // A link game starts while its host can be away.
       await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined));
       return {};
@@ -268,6 +269,7 @@ export class Table extends DurableObject {
         else if (this.live) checkProgress(table);
         return summary(table, seat);
       }
+      if (table.stackRanking && (path === '/join' || path === '/view')) requireRanking(body.supportsStackRanking);
       if (path === '/join') {
         if (!seat.joined) {
           seat.responseTime = validResponseTime(seat) ? responseTimeFor(seat, seat.pending, false, Date.now()) : undefined;

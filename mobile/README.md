@@ -106,7 +106,7 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 ## Game scope and local Node server limitations
 
-- Tharsis, Corporate Era, both Prelude sets, two to five players, host first and optional later project drafting. No other expansions. The client draws 287 cards from the engine data, with a text summary of each. Check complex cards against the source before claiming exact parity. Unsupported prompts display a notice.
+- Tharsis, Corporate Era, both Prelude sets, two to five players, with Stack Ranking, Regular draft or No draft. Saved games keep their draft mode and computer strategy. New Hard seats use strategy version 3. No other expansions. The client draws 287 cards from the engine data, with a text summary of each. Check complex cards against the source before claiming exact parity. Unsupported prompts display a notice.
 - Username and password are the chosen sign-in method. Passwords are hashed with scrypt and per-account salts. Sessions expire after 30 days. Recovery, deletion, handling unavailable invitees, abuse controls, hosting and backups are pending. Keep the raw engine isolated because its original seat links grant control of players.
 - The iOS client and gateway use direct Apple Push Notification service (APNs). The local launcher always disables delivery. Tests use simulated connections. Actual delivery, receipt on the lock screen and notification routing on a physical phone are unverified. The server polls every 30 seconds and verifies a decision is still pending before sending. The account database and game saves are separate, so a crash during delivery could result in a duplicate alert.
 - The engine records pending research offers, selected cards awaiting payment and completed purchases. The input route waits for research and draft saves and reports an error if a save rejects. The underlying database can still suppress write errors. Before hosting, test disk failures and restoring accounts and games together. Protect active games from the default purge if using PostgreSQL.
@@ -116,13 +116,19 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 On Turn, tap the back arrow to revise the current step. When there are no earlier steps, the arrow returns to My games. Tap Games to leave mid-step and keep your choices for the same decision in this session.
 
-Tap a tab to open it. In the phone app, swipe left or right across the page or bottom bar to move one tab at a time. Swiping on the Hand and Board switch changes only that pair. Tap a space on the map to inspect it on Mars or select it during placement. Tap Zoom to pan across the board and Fit to see the full width. With a screen reader on, use the tabs directly.
+The five tabs are Turn, Mars, Cards, Players and Overview. Tap a tab to open it. In the phone app, swipe left or right across the page or bottom bar to move one tab at a time. Swiping on the Hand and Board switch changes only that pair. Tap a space on the map to inspect it on Mars or select it during placement. Tap Zoom to pan across the board and Fit to see the full width. With a screen reader on, use the tabs directly.
 
 The Cards tab keeps Hand and Board separate. Each remembers its search, filters, sort order and scroll position. Board groups the corporation and Preludes above played projects by default. Each visible group normally uses three columns, or two for groups of two or four cards. Narrow spaces and larger text can reduce the column count.
 
-When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. Tap the magnifier to read the rules without changing your choice. Locked cards still open for inspection. Confirm the move separately.
+Tap a rival’s name in Cards to open their board in Players. Your resources stay pinned. The rival’s TR, tags and resources appear on their board. The corporation and Preludes start expanded above played projects. Each board remembers its own scroll position and whether you collapsed that section. Choose All to compare the table.
 
-If you leave a draft, the app restores your unsubmitted pick when you return to the same decision in the same signed-in session. Signing out clears those picks.
+When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. The raised check marks a selection. Tap the magnifier to read the rules without changing your choice. Blocked cards still open for inspection. Confirm the move separately.
+
+In Stack Ranking, rank all four cards in each pack and lock it to continue. You can rank the next pack without waiting for other players. Purchases wait until the draft resolves. Use an updated client for Stack Ranking.
+
+During a signed-in session, returning to the same draft decision restores the unsubmitted pick or partial ranking. The app checks the seat, table, generation, request and offered cards before restoring a ranking. Signing out clears saved picks.
+
+History in Overview shows the newest actions and effects first. Selecting a location in History jumps to that tile. During placement, selecting a visible tile keeps the map still.
 
 `src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects keep their printed production changes and one-time gains alongside stored resources and action status. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Its author marked it free for personal use, so replace it or get permission before any public release. Captions and rules use the system font.
 

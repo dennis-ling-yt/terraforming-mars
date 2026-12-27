@@ -278,6 +278,28 @@ test('the last pass retains production and generation, draft and research never 
   assert.deepEqual(g.window(0).entries.slice(0, waiting.entries.length), waiting.entries);
 });
 
+test('locked packs and the settled draft keep both turn boundaries and the recap', () => {
+  const g = game('stack');
+  g.pass(0);
+  g.pass(1);
+  assert.ok(g.state.ballot);
+  const cuts = cold(g.state.turnCuts);
+  const entries = cold(g.window(0).entries);
+  for (const seat of [1, 0]) {
+    for (let index = 0; index < 2; index++) {
+      const {generation, cards} = g.prompt(seat);
+      g.play(seat, {type: 'rankPack', generation, index, cards: cards.map(c => c.name)});
+      assert.deepEqual(g.state.turnCuts, cuts);
+    }
+  }
+  assert.equal(g.state.ballot, undefined);
+  assert.equal(g.read().views[0].game.phase, 'research');
+  assert.deepEqual(g.window(0).entries.slice(0, entries.length), entries);
+  for (const seat of [0, 1]) g.play(seat, card());
+  assert.equal(g.read().views[0].game.phase, 'action');
+  assert.deepEqual(g.state.turnCuts, cuts);
+});
+
 test('computer play preserves the human boundary and records its own handoff', () => {
   const g = game();
   g.pass(0);

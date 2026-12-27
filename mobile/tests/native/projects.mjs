@@ -93,8 +93,8 @@ export function plannedStep(views, revision, [seat, choice, title]) {
   if (choice.type === 'initialCards') {
     for (const c of choice.responses) {
       c.cards.forEach(select);
-      taps.push('turn.submit');
     }
+    taps.push('turn.submit');
   } else {
     let preselected = false;
     if (prompt.type === 'or') {

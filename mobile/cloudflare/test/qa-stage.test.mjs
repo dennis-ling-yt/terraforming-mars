@@ -123,3 +123,28 @@ test('a Director preview can be canceled before confirming the paid discard exac
   await api(0, 'move', commit, 409);
   assert.equal((await (await fetch(stack.url + '/qa')).json()).status, 'shortfallComplete');
 });
+
+test('an automatic title preserves the paired project deal and the single opening review on retry', async t => {
+  const {api, stack} = await group(t, ['sol', 'luna'], '../tests/native/fixture.mjs',
+    {pilot: true, nativeDeal: 'projects'});
+  const body = {title: 'Mars ABCDEF', automatic: true, friends: ['luna'], draft: false, requestId: crypto.randomUUID()};
+  await api(0, 'create', body, 500);
+  const {id} = await api(0, 'create', body);
+  const {games} = await api(0, 'home');
+  assert.equal(games.length, 1);
+  assert.equal(games[0].title, body.title);
+  assert.equal(games[0].automatic, true);
+  await api(1, 'join', {id});
+  const progress = async () => (await fetch(stack.url + '/qa')).json();
+  const start = await progress();
+  assert.deepEqual(start.taps, ['select.Helion', 'select.Supply Drop', 'select.Mohole', 'select.Asteroid',
+    'select.Space Elevator', 'select.Mine', 'turn.submit']);
+  const views = await Promise.all([0, 1].map(i => api(i, 'view', {id})));
+  const {response} = projectStep(views, 0);
+  await api(0, 'move', {id, requestId: views[0].requestId, action: response});
+  await stack.restart();
+  const second = await progress();
+  assert.equal(second.revision, 1);
+  assert.deepEqual(second.taps, ['select.CrediCor', 'select.Biofuels', 'select.Terraforming Deal',
+    'select.Hired Raiders', 'select.Release of Inert Gases', 'turn.submit']);
+});

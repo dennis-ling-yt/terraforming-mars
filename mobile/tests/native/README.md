@@ -4,12 +4,13 @@ Run `npm run test:native` in `mobile` on an Apple silicon Mac with Xcode, the iO
 
 The runner builds an isolated Release target with the bundle ID `com.dennisling.marstable.qa`. The Ruby generator reads the Expo project and writes a separate ignored workspace. Neither the UI tests nor the scenario endpoints are part of a normal app or Worker build.
 
-Two dedicated iPhone 15 Pro simulators use disposable accounts and an isolated workerd process on 127.0.0.1 port 38835. The runner creates and cleans up its own simulator pair. Set `IOS_RUNTIME` to a compatible installed CoreSimulator runtime identifier to select another iOS version. The test never selects a physical device. If Xcode reports a simulator Instruments connection failure and leaves a QA process stopped, the helper resumes only the suspended test runner or QA app in that simulator.
+The paired test uses two dedicated iPhone 15 Pro simulators with disposable accounts and an isolated workerd process on 127.0.0.1 port 38835. The runner creates and cleans up its own simulator pair. Set `IOS_RUNTIME` to a compatible installed CoreSimulator runtime identifier to select another iOS version. The test never selects a physical device. If Xcode reports a simulator Instruments connection failure and leaves a QA process stopped, the helper resumes only the suspended test runner or QA app in that simulator.
 
 ## Coverage
 
 - Register both players with the secure keyboard, inspect settings, invite the second player, and accept through the lobby.
-- Lose the first table creation acknowledgment. Retry through the form and require exactly one table and the original creation request ID.
+- Use Add by username and select No draft for the arranged deals. The local test service selects the deal independently of the generated game name. This keeps automatic naming and invitation recovery on the same path as in a normal game.
+- Lose the first table creation acknowledgment. Use Retry original game and require exactly one table and the original creation request ID.
 - Verify the opening cannot be confirmed without required selections. Inspect corporations, choose two Preludes, review the opening and relaunch the host from the saved session.
 - Follow an arranged deal through Great Aquifer, ocean placements, standard projects, research, production and final scoring. The coordinator reads game state and describes taps. Only the client sends moves. The test compares each submitted response with the planned engine choice and checks final global parameters and visible scores.
 - Test direct Apple notifications separately with an authorized physical device. No push keys, live accounts or network peers are needed by the simulator suite.
@@ -32,8 +33,7 @@ amounts and checks both players' resources at each handoff.
 Run `npm run test:native -- returning` to play the same 13 decisions across a
 simulated 31-day break. The recovery and alerts tests share this clock jump.
 Both 30-day sessions expire after the Asteroid payment, before target selection.
-The host relaunches the app and the guest refreshes from the game menu when play
-reaches them.
+The host relaunches the app and the guest pulls down on Mars to refresh when play reaches them.
 Each must see the sign-in notice, sign back in with the original disposable
 account, and reopen the table at the same decision. The suite checks the acting
 player, move number, balances and each account's reminder interval. The
@@ -48,7 +48,7 @@ sign-in, both the Settings switches and the service must agree that only the
 host is registered. When the guest finishes their second action, the runner
 relaunches the host. The local provider must record exactly one “Your turn”
 alert for that installation across two alarm calls. The simulated tap must
-open Orbital exchange and its recap without a lobby selection or a refresh.
+open the game against luna and its recap without a lobby selection or a refresh.
 
 This scenario uses the QA bundle, iOS Keychain, the app's iOS adapter and the
 local Worker. A Metro override replaces `expo-notifications` only for this run.
@@ -144,6 +144,9 @@ expects 62 TR plus 14 greenery points and 5 points each for the award and
 milestone, totaling 86 VP. Luna passes throughout and retains 20 VP.
 
 ### Rehearsal
+
+The local partner forwards the signed-in client’s change feed for the lobby and its test game. The Worker can wait 18 seconds before replying, so the partner allows 23 seconds within the app’s 25-second timeout. If a move is disabled and the header says “Updates delayed,” verify that the partner is serving the change feed.
+
 
 From `mobile`, use the ordinary Release simulator QA build for testing with
 `EXPO_PUBLIC_TABLE_URL=http://127.0.0.1:38835` and beta mode off. Choose

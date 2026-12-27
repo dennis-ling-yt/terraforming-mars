@@ -1,4 +1,4 @@
-import {check} from './protocol.mjs';
+import {check, requireRanking} from './protocol.mjs';
 
 const unavailable = 'This link is no longer available.';
 export function setupOpenGames(sql) {
@@ -53,7 +53,7 @@ export function pendingGames(sql, name) {
 }
 
 // There is no await between checking a seat and freezing the final roster.
-export function updateRoster(sql, name, path, id, digest, expectedExpires) {
+export function updateRoster(sql, name, path, id, digest, expectedExpires, supportsStackRanking) {
   const claim = path === '/claim';
   const prior =
     claim &&
@@ -82,6 +82,7 @@ export function updateRoster(sql, name, path, id, digest, expectedExpires) {
   const result = {id};
   if (claim && !prior) {
     check(row.state === 'open', unavailable, 404);
+    if (setup.draft === 'stack') requireRanking(supportsStackRanking);
     check(!setup.names.includes(name), 'This account already has a reserved seat.', 409);
     if (claims.includes(name)) {
       sql.exec('INSERT INTO confirmed_links VALUES(?,?,?)', id, name, digest);

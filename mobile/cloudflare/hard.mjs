@@ -1,4 +1,6 @@
-// Hard v2. All estimates are rebuilt from one seat's model at each decision.
+import {cityReplies, planFor} from './strategy-plan.mjs';
+
+// Hard v2 and v3. All estimates are rebuilt from one seat's model at each decision.
 // Only the original prompts can supply a legal action, target, or payment.
 import {cardInfo} from '../src/cards.ts';
 import {paymentFor} from '../src/decisions.ts';
@@ -39,7 +41,7 @@ function remaining(g, players) {
   return limit(Math.max(total, 1.5 * Math.max(...steps)) / Math.max(pace, 1) - 0.4, 8);
 }
 
-function placements(v, adjacent, cycles, awardDelta) {
+function placements(v, adjacent, cycles, awardDelta, plan) {
   const {game: g, thisPlayer: me} = v;
   const cells = new Map(g.spaces.map(s => [s.id, s]));
   const around = new Map();
@@ -52,6 +54,9 @@ function placements(v, adjacent, cycles, awardDelta) {
   const final = v.waitingFor.title === 'Place any final greenery from plants';
   const plantCost = threshold(me);
   const plants = me.plants + (final ? 0 : me.plantProduction);
+  const risk = plan && !final ? cityReplies(v, cycles, neighbors, city) : undefined;
+  const contested = plan && v.players.some(p => p.color !== me.color && p.megacredits >= 25 &&
+    !g.passedPlayers.includes(p.color));
   function spot(s, kind) {
     if (!s) return {value: 0, cash: 0};
     const edges = neighbors(s);
@@ -64,11 +69,17 @@ function placements(v, adjacent, cycles, awardDelta) {
     value += metal * ((cycles ? 2 : 0.1) + (has(me, 'Mining Guild') ? cycles : 0));
     if (metal) value += awardDelta('Miner', metal);
     if (kind === 'city') {
-      value += edges.filter(t => t.tileType === 0).length * 10;
+      const trees = edges.filter(t => t.tileType === 0).length;
+      value += trees * 10;
       const empty = edges.filter(t => t.spaceType === 'land' && t.tileType === undefined).length;
       value += empty * (cycles ? 1.2 : 0.15);
+      // An owned land claim cannot be stolen. An open scoring site can.
+      const urgent = contested && !s.color && trees >= 2;
+      if (urgent) value += trees >= 3 ? 8 : 4;
+      return {value, cash, urgent, id:s.id};
     }
     if (kind === 'greenery') {
+      if (risk) value -= risk(s);
       for (const t of edges.filter(city)) value += t.color === me.color ? 10 : -(v.players.length === 2 ? 10 : 6);
     }
     return {value, cash};
@@ -91,7 +102,7 @@ function placements(v, adjacent, cycles, awardDelta) {
   return {site, location};
 }
 
-export function hardStrategy(v, base, adjacent, pay) {
+export function hardStrategy(v, base, adjacent, pay, version = 2) {
   const {game: g, thisPlayer: me, waitingFor: prompt} = v;
   const rivals = v.players.filter(p => p.color !== me.color);
   const owned = new Set(me.tableau.map(c => c.name));
@@ -118,7 +129,8 @@ export function hardStrategy(v, base, adjacent, pay) {
     if (!a || !change) return 0;
     return (awardMargin(a, me.color, change) - awardMargin(a, me.color)) * weight / (1 + cycles);
   }
-  const {site, location} = placements(v, adjacent, cycles, awardDelta);
+  const plan = version === 3 ? planFor(v, cycles, draftTarget) : undefined;
+  const {site, location} = placements(v, adjacent, cycles, awardDelta, plan);
   function unlock(name, gain, cash) {
     const goal = claims.find(m => m.name === name);
     const current = goal && scoreFor(goal, me.color);
@@ -264,6 +276,15 @@ export function hardStrategy(v, base, adjacent, pay) {
         if (current !== undefined && current < req.n && !req.max) score -= 5;
       }
     }
+    if (plan) {
+      // Count immediate printed points and board progress, never speculative
+      // endgame resources from future activations.
+      const secured = (Number(face.vp) || 0) + raises + trees;
+      if (secured > 0) score += plan.style.points * secured;
+      if (!standard) score += plan.value(c, info, !!p);
+      if (steps && !trees && steps < advance) score -= plan.tempo * (1 - plan.style.rush);
+      if (standard && steps && cycles > 2 && steps === 1 && !extra && g.generation < 10) score -= 10 * (1 - plan.style.rush);
+    }
     score += points * weight;
     if (!p) return score;
     if (standard && (output.temperature || output.oceans) && !steps) return -15;
@@ -290,6 +311,15 @@ export function hardStrategy(v, base, adjacent, pay) {
       }
       score += second;
     }
+    // With two actions, secure a valuable open city before converting.
+    // Raise only that move, so another standard project cannot displace
+    // the conversion just because a City was also on the menu.
+    if (standard && c.name === 'City' && where?.urgent && score > 0 &&
+        prompt.title === 'Take your first action' && g.oxygenLevel !== 7 &&
+        prompt.options.some(o => turnAction(prompt, o) === 'plants' && o.spaces.some(id => id !== where.id)) &&
+        site('greenery').value < 6) {
+      score = Math.max(score, 62);
+    }
     if (standard && steps) score += 9;
     return score + (standard ? 1 : 5);
   }
@@ -309,6 +339,8 @@ export function hardStrategy(v, base, adjacent, pay) {
     return last && (cardInfo(c.name).face?.fx?.[0]?.c.some(x => x.i === 'megacredits')) ? -2 : 12;
   }
   function cardScore(c, menu) {
+    const animal = menu && plan?.combos.animalTarget(c,menu);
+    if (animal !== undefined) return animal;
     if (menu?.selectBlueCardAction) return activation(c);
     if (menu?.title === 'Select prelude card to play') {
       // The engine rechecks affordability after every Prelude. Keep a fizzle
@@ -357,12 +389,13 @@ export function hardStrategy(v, base, adjacent, pay) {
     }
     if (o.loss) return o.loss.target === me.color ? -10 :
       o.loss.amount * (stock[o.loss.resource] ?? 1) * target(o.loss.target);
-    return base.option(p,o);
+    return plan?.combos.option(p,o) ?? base.option(p,o);
   }
   function target(color) {
     if (color === me.color) return -1;
     return rivals.find(p => p.color === color)?.terraformRating === leader ? 1.5 : 1;
   }
-  return {...base, option, project, payment, cardScore, target, saleCount, location,
-    opening: p => opening(v,p,cardScore)};
+  return {...base, option, project, payment, cardScore, target, saleCount, location, purchase: plan?.purchase,
+    sequence: plan?.combos.sequence,
+    opening: p => opening(v,p,cardScore,plan?.style,plan?.combos)};
 }

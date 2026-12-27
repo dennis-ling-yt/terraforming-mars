@@ -4,6 +4,11 @@ export function check(condition, message, status = 400) {
   if (!condition) throw new GameError(status, message);
 }
 
+// Older clients can still play ordinary games, but cannot answer a rankPack prompt.
+export function requireRanking(supported) {
+  check(supported === true, 'Update Terraformars to play a Stack Ranking game.', 409);
+}
+
 // Pass only expected public validation failures across the RPC boundary.
 export async function respond(fn) {
   try {

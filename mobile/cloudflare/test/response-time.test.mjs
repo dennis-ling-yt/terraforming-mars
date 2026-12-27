@@ -14,23 +14,23 @@ async function setup(t) {
   return {api, stack, fixture};
 }
 
-async function projects(t) {
+async function projects(t, draft = true) {
   const {api, stack, fixture} = await setup(t);
   await api(1, 'preferences', {reminder: 12, sleep: false, zone: 'UTC'});
   await api(1, 'simulation', {enabled: true, zone: 'UTC'});
-  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna'], draft: true});
+  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna'], draft});
   const at = (ms, options) => fixture(id, {at: start + ms, ...options});
-  const view = seat => api(seat, 'view', {id});
+  const view = seat => api(seat, 'view', {id, supportsStackRanking: draft === 'stack'});
   const step = async revision => {
     const views = [await view(0), await view(1)];
     const {seat, response} = projectStep(views, revision);
     return {seat, move: {id, requestId: views[seat].requestId, action: response}};
   };
-  await api(1, 'view', {id}, 403);
+  await api(1, 'view', {id, supportsStackRanking: draft === 'stack'}, 403);
   await at(10);
-  await api(1, 'join', {id});
+  await api(1, 'join', {id, supportsStackRanking: draft === 'stack'});
   await at(20);
-  await api(1, 'join', {id});
+  await api(1, 'join', {id, supportsStackRanking: draft === 'stack'});
   for (let i = 0; i < 6; i++) {
     await at(30 + i * 10);
     const {seat, move} = await step(i);
@@ -114,6 +114,39 @@ test('separate confirmations each count and an optional draft change leaves the 
     {elapsedMs: 90, responses: 7},
     {elapsedMs: 50, responses: 4, startedAt: start + 110},
   ]);
+});
+
+test('each locked pack counts once and only the last lock ends that player\'s wait', async t => {
+  const {api, id, at, step, view} = await projects(t, 'stack');
+  for (const revision of [6, 7]) {
+    const {move} = await step(revision);
+    await at(revision * 10 + 30);
+    await api(0, 'move', move);
+  }
+  for (const seat of [0, 1]) {
+    const {requestId, waitingFor} = await view(seat);
+    const index = waitingFor.options.findIndex(o => o.title === 'Pass for this generation');
+    await at(110 + seat * 10);
+    await api(seat, 'move', {id, requestId, action: {type: 'or', index, response: {type: 'option'}}});
+  }
+  const before = times(await at(120));
+  const lock = async seat => {
+    const {requestId, waitingFor: {generation, index, cards}} = await view(seat);
+    const action = {type: 'rankPack', generation, index, cards: cards.map(c => c.name)};
+    privateOnly(await api(seat, 'move', {id, requestId, action}));
+  };
+  await at(200);
+  await lock(0);
+  const {startedAt} = before[0];
+  assert.deepEqual(times(await at(210))[0], {...before[0], responses: before[0].responses + 1});
+  await lock(0);
+  const locked = {elapsedMs: before[0].elapsedMs + start + 210 - startedAt, responses: before[0].responses + 2};
+  assert.deepEqual(times(await at(300)), [locked, before[1]]);
+  await lock(1);
+  await lock(1);
+  const settled = times(await at(310));
+  assert.deepEqual(settled[0], {...locked, startedAt: start + 300});
+  assert.equal(settled[1].responses, before[1].responses + 2);
 });
 
 test('the final answer and reopened views expose only validated human pairs in generation order', async t => {

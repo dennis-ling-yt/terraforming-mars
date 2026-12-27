@@ -1,6 +1,7 @@
 // The Worker build substitutes inert GameLoader and Database implementations.
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mjs';
+import {beginRanking, nextPack, rankPack, resolveRanking} from './stack-ranking.mjs';
 import {projectPlacements} from './placements.mjs';
 import {phoneLog, recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
@@ -168,15 +169,18 @@ function isCommand(action) {
 }
 
 export function create(names, draft = false, showVP = 'yours') {
-  const {players, options} = preset(names, draft, showVP);
+  const stackRanking = draft === 'stack';
+  const {players, options} = preset(names, stackRanking || draft, showVP);
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());
   const turnCuts = Object.fromEntries(seats.map(p => [p.color, null]));
-  return {...envelope(game, 0, decisions(game), checkpoint(game)), turnCuts};
+  const state = {...envelope(game, 0, decisions(game), checkpoint(game)), turnCuts};
+  return stackRanking ? {...state, stackRanking: true} : state;
 }
 
 export function preview(state, seatIndex, actions) {
+  if (state.ballot) throw new GameError(400, 'Finish ranking this pack first.');
   checkSteps(actions, isCommand);
   if (!Number.isInteger(seatIndex) || !state.requestIds[seatIndex]) {
     throw new GameError(409, 'There is no pending choice for this player.');
@@ -205,6 +209,7 @@ export function play(state, seatIndex, action, onRequests) {
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
   onRequests?.(requiredRequests(state, previous));
+  if (state.ballot) return lockPack(game, state, seatIndex, action);
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
@@ -228,7 +233,14 @@ export function play(state, seatIndex, action, onRequests) {
         next.turnCuts = {...state.turnCuts, [owner]: cut};
       }
     }
-    return history(outcome(next));
+    const result = history(outcome(next));
+    if (state.stackRanking) {
+      result.stackRanking = true;
+      if (game.phase === Phase.DRAFTING) {
+        result.ballot = beginRanking(game.generation, game.players.map(p => p.draftHand.map(c => c.name)));
+      }
+    }
+    return result;
   };
   try {
     game.players[seatIndex].process(copy(cmd));
@@ -248,6 +260,51 @@ export function play(state, seatIndex, action, onRequests) {
   };
   return finish(envelope(game, revision, requestIds,
     {saved: state.saved, warnings: state.warnings, tail: [...state.tail, event]}));
+}
+
+// The engine stays at the original deal until the final ballot arrives.
+// A lock changes only that player's prompt. Settlement is a single table write.
+function lockPack(game, state, seat, action) {
+  if (action.type !== 'rankPack') throw new GameError(400, 'Rank all cards to lock this pack.');
+  const ballot = rankPack(state.ballot, seat, action);
+  const rows = resolveRanking(ballot);
+  const revision = state.revision + 1;
+  if (!rows) {
+    const requestIds = state.requestIds.slice();
+    requestIds[seat] = nextPack(ballot, seat) ? crypto.randomUUID() : null;
+    return {...state, revision, requestIds, ballot};
+  }
+  // A short deck can leave only one card per player. Otherwise the engine
+  // assigns the final leftover automatically and creates the purchase offers.
+  const passes = Math.max(1, rows.length - 1);
+  for (let r = 0; r < passes; r++) {
+    game.players.forEach((p, i) => {
+      if (game.phase !== Phase.DRAFTING || !p.needsToDraft || !p.draftHand.some(c => c.name === rows[r][i])) {
+        throw incompatible();
+      }
+      p.process({type:'card', cards:[rows[r][i]]});
+    });
+  }
+  if (game.phase !== Phase.RESEARCH) throw incompatible();
+  const {ballot: completed, ...prior} = state;
+  return {...prior, ...envelope(game, revision, decisions(game), checkpoint(game))};
+}
+
+function rankingPrompt(state, index, view) {
+  if (!state.ballot) return;
+  const pack = nextPack(state.ballot, index);
+  for (const p of [...view.players, view.thisPlayer]) {
+    const seat = state.saved.players.findIndex(s => s.color === p.color);
+    p.needsToDraft = !!state.requestIds[seat];
+  }
+  if (!pack) {
+    view.waitingFor = undefined;
+    return;
+  }
+  // Derive fresh display facts for the receiving seat, never copy the
+  // original owner's discounts, warnings or private choices.
+  view.waitingFor = {type:'rankPack', title:'Rank your top pick first', buttonLabel:'Lock pack',
+    index:pack.index, total:pack.total, generation:pack.generation, cards:pack.cards.map(name => ({name}))};
 }
 
 function visibleRows(id, log, marker, state) {
@@ -281,6 +338,7 @@ export function inspect(state, phone = false) {
   const game = restore(state);
   const views = game.players.map((p, i) => {
     const view = Server.getPlayerModel(p);
+    rankingPrompt(state, i, view);
     phonePrompt(view.waitingFor);
     if (phone) for (const space of view.game.spaces) {
       const record = state.history?.placements?.[space.id];
@@ -301,7 +359,14 @@ export function inspect(state, phone = false) {
 // provide the policy with a Game instance or any other player's prompt.
 export function computerViews(state, indices) {
   const game = restore(state);
-  return indices.map(index => privateModel(game.players[index]));
+  return indices.map(index => {
+    const view = privateModel(game.players[index]);
+    const passing = view.waitingFor?.title;
+    rankingPrompt(state, index, view);
+    // Draft scoring reads the next public seat from the engine's pass title.
+    if (view.waitingFor?.type === 'rankPack') view.waitingFor.title = passing;
+    return view;
+  });
 }
 
 function privateModel(player) {
