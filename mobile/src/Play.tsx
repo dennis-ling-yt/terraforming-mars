@@ -1083,7 +1083,7 @@ export default function Play(props: Props) {
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
                   recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
-                  submit={props.onSubmit} notice={props.notice} />}
+                  submit={props.onSubmit} notice={props.notice} sheet={props.sheet} />}
                 {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
               </PublishBack>
             ) : (
