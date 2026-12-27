@@ -16,8 +16,8 @@ const tiles = new Set([
   TileType.MINING_RIGHTS, TileType.MOHOLE_AREA, TileType.NATURAL_PRESERVE, TileType.NUCLEAR_ZONE, TileType.RESTRICTED_AREA,
 ]);
 
-function verifiedTile(game, {tile, player, coOwner}) {
-  if (!tiles.has(tile?.tileType) || coOwner) return false;
+function verifiedTile(game, {tile, player, coOwner, cube}) {
+  if (!tiles.has(tile?.tileType) || coOwner || cube) return false;
   if (tile.tileType === TileType.OCEAN) return true;
   if (!game.players.includes(player)) return false;
   if (tile.tileType === TileType.CAPITAL) return tile.card === CardName.CAPITAL && player.tableau.has(tile.card);
@@ -77,12 +77,13 @@ function placement(game, input, path, spaces) {
     const {id} = space;
     if (!Object.hasOwn(board.A9, id) && id !== SpaceName.GANYMEDE_COLONY && id !== SpaceName.PHOBOS_SPACE_HAVEN) return;
     if (board.getSpaceOrThrow(id) !== space) return;
-    if (space.tile || space.cube || (space.player && space.player !== player) || !space.bonus.every(b => printed.has(b))) continue;
+    if (space.tile || space.cube || space.coOwner || (space.player && space.player !== player) ||
+        !space.bonus.every(b => printed.has(b))) continue;
     const target = {};
     const adjacent = board.getAdjacentSpaces(space);
     if (bonuses) {
       const oceans = adjacent.filter(Board.isOceanSpace);
-      if (oceans.some(s => s.tile.tileType !== TileType.OCEAN)) continue;
+      if (oceans.some(s => s.tile.tileType !== TileType.OCEAN || s.player || !verifiedTile(game, s))) continue;
       target.bonus = space.bonus;
       target.oceans = oceans.map(s => s.id);
     }

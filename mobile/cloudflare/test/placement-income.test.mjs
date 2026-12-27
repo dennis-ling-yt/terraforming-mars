@@ -245,6 +245,34 @@ test('a covered target has no projection even when its printed symbols remain', 
   assert.throws(() => input.process(space('26')), /occupied/);
 });
 
+test('contradictory ocean sources and co-owned targets cannot establish income', () => {
+  for (const field of ['cube', 'coOwner', 'player']) {
+    const {p, at} = placement({oceans: ['33']});
+    at('33')[field] = field === 'cube' ? 'martian-nature-wonders' : p;
+    const [offer] = project(p);
+    assert.equal(offer.targets['34'], undefined, field);
+    assert.deepEqual(offer.targets['04'].bonus, [1, 1]);
+  }
+  const {p, at} = placement({});
+  at('34').coOwner = p;
+  assert.equal(project(p)[0].targets['34'], undefined);
+});
+
+test('fixed Noctis and orbital cities resolve without offering a placement', () => {
+  for (const [name, id] of [['Noctis City', '31'], ['Ganymede Colony', 'c01'], ['Phobos Space Haven', 'c02']]) {
+    const [game, p] = setup();
+    p.production.add('energy', 1);
+    p.playCard(newCard(name));
+    runAllActions(game);
+    const site = game.board.getSpaceOrThrow(id);
+    assert.equal(site.tile?.tileType, TileType.CITY);
+    assert.equal(site.player, p);
+    if (id !== '31') assert.deepEqual(game.board.getAdjacentSpaces(site), []);
+    assert.equal(p.getWaitingFor(), undefined);
+    assert.equal(project(p), undefined);
+  }
+});
+
 test('covering a hazard skips the printed plant while other options remain independent', () => {
   const [game, p] = setup();
   const spaces = ['26', '25'].map(id => game.board.getSpaceOrThrow(id));

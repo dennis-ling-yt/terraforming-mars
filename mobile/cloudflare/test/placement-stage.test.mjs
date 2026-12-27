@@ -16,6 +16,8 @@ const {testGame} = require('../../../tests/TestingUtils.ts');
 const {TileType} = require('../../../src/common/TileType.ts');
 const {SelectOption} = require('../../../src/server/inputs/SelectOption.ts');
 const {previewSteps} = require('../stage.mjs');
+const {projectedView} = require('../../src/moveFlow.ts');
+const {placementSelection} = require('../../src/placementPreview.ts');
 
 const wire = value => JSON.parse(JSON.stringify(value));
 const card = (...cards) => ({type: 'card', cards});
@@ -131,6 +133,25 @@ test('another pending seat stops a staged ocean at handoff', () => {
   const [game, , other] = setup('Helion', 'Great Aquifer');
   other.setWaitingFor(new SelectOption('Choose'));
   assert.deepEqual(previewSteps(game, 0, [aquifer]), {boundary: 'handoff'});
+});
+
+test('the phone reads serialized solar choices with the original action phase and public seat visibility', () => {
+  for (const visibility of ['all', 'yours']) {
+    for (const own of [true, false]) {
+      const {game, p, owner, action} = advisor(visibility, own);
+      const base = view(p);
+      const step = wire(previewSteps(game, 0, [action]));
+      const draft = {value: '34'};
+      const phone = projectedView(base, {actions: [action], steps: [{...step, draft}]});
+      assert.equal(phone.game.phase, 'action');
+      const prompt = phone.waitingFor.options.find(o => o.type === 'space');
+      const {preview} = placementSelection(phone, prompt, draft);
+      const visible = own || visibility === 'all';
+      assert.equal(preview.income, undefined);
+      assert.deepEqual(preview.scores, visible ? [{color: owner.color, category: 'Capital', sources: ['26']}] : []);
+      assert.deepEqual(preview.affected, visible ? [] : ['26']);
+    }
+  }
 });
 
 test('a placement at the staged action limit returns only the handoff boundary', () => {

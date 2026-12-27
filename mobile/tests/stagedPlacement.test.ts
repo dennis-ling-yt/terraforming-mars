@@ -194,6 +194,28 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   });
 }
 
+for (const mode of ['with', 'without']) {
+  test('direct confirmation sends the last pick once ' + mode + ' preview facts', async t => {
+    const {prompt, placements} = ocean();
+    const {tap, press, layout, id, label, read, submit, render, page, view} = await game(t, [], {waitingFor: prompt, placements});
+    await layout();
+    await tap('map.33');
+    await tap('map.list');
+    await tap('list.34');
+    assert.match(label(), /E6.*2 plants/);
+    if (mode === 'without') {
+      await render(page({view: {...view, placements: undefined}}));
+      assert.ok(!label() && state(id('list.34')).checked);
+    }
+    assert.equal(submit.mock.callCount(), 0);
+    await press('turn.submit');
+    await press('turn.submit', 50);
+    assert.equal(submit.mock.callCount(), 1);
+    assert.deepEqual(submit.mock.calls[0].arguments[0], space('34'));
+    assert.equal(read.mock.callCount(), 0);
+  });
+}
+
 test('nested solar choice gives Capital credit without income and clears on Change and Cancel', async t => {
   const pick: Prompt = {type: 'space', title: 'Place an ocean', spaces: ['34'], buttonLabel: 'Place'};
   const offer: PlacementOffer = {path: [1], spaces: ['34'], color: 'red', tileType: 1, bonuses: false,

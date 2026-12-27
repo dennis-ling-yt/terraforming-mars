@@ -242,3 +242,20 @@ test('an unexpected solar greenery cannot claim points for the acting player', (
   game.phase = 'solar';
   assert.equal(projectPlacements(p, view(p).waitingFor), undefined);
 });
+
+for (const visibility of ['all', 'yours']) {
+  test('Commercial District scores for its owner beside a rival city with scores ' + visibility, () => {
+    compare({
+      place: district,
+      prepare({game, q, at}) { game.addCity(q, at('35')); },
+      own: {[district]: ['35']},
+    }, visibility);
+  });
+}
+
+test('a cube contradicting a city removes only that scoring source', () => {
+  const {p, at} = setup('yours', {...d6, place: 'greenery'});
+  at('35').cube = 'martian-nature-wonders';
+  const [offer] = projectPlacements(p, view(p).waitingFor);
+  assert.deepEqual(offer.targets['26'], {bonus: [2], oceans: ['34'], own: d6.own});
+});

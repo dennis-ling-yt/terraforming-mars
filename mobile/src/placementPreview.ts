@@ -45,7 +45,8 @@ function previewFor(view: PlayerView, offer: PlacementOffer, space: Space) {
 
   function neighbor(id: string) {
     const source = board.get(id);
-    if (!source || space.id === id || space.spaceType === 'colony' || source.spaceType === 'colony' || 'coOwner' in source) return;
+    if (!source || space.id === id || space.spaceType === 'colony' || source.spaceType === 'colony' ||
+        'coOwner' in source || 'cube' in source) return;
     if (source.tileType === 1 ? source.color !== undefined : !source.color || !seats.has(source.color)) return;
     return source;
   }

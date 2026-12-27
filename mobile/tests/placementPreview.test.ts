@@ -276,3 +276,14 @@ test('only independently proven scores survive wrong roles, duplicate IDs or a v
   assert.deepEqual(result()?.scores, []);
   assert.deepEqual(result()?.affected, []);
 });
+
+test('a reserved cube cannot contribute as a city or ocean, even with a matching tile ID', () => {
+  const {view, prompt, spaces} = table();
+  const selected = () => placementSelection(view, prompt, draft);
+  const cube = {cube: 'martian-nature-wonders'};
+  Object.assign(spaces[4], cube);
+  assert.deepEqual(selected()?.preview?.contributors, ['34', '18']);
+  Object.assign(spaces[3], cube);
+  assert.deepEqual(selected(), {space: spaces[0], preview: undefined});
+  assert.deepEqual(decide(view, prompt, draft), {response});
+});
