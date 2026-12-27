@@ -6,7 +6,7 @@ import {ChosenCard, Covered, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
-import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
+import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, MoveActions, offerDetails, Payment, usePlacement} from './PlayForm';
 import {type StepBack, useStepBack} from './navigation';
 import {describe, PlacementResult} from './PlayMap';
@@ -82,7 +82,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const projects = React.useContext(ProjectAdvice);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
-  const pending = plan.steps.length < plan.actions.length;
+  const pending = needsPreview(plan);
   const prompt = pending ? undefined : last?.prompt;
   const projected = last ? projectedView(view, plan) : view;
   const complete = !!last && !pending && !prompt;

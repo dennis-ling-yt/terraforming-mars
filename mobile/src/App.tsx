@@ -31,18 +31,22 @@ import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remembe
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
+import type {NextGameOffer} from './Play';
+import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
+import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
 import Activity from './Activity';
 import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
-import {decisionKey, guardNextPress, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
+import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
+import {useTurnPress} from './gameSwipes';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
 
-type Operation = 'read' | 'action' | 'alert';
+type Operation = 'read' | 'action' | 'alert' | 'switch';
 type Run = (job: () => Promise<void>, operation?: Operation) => Promise<void>;
 type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
@@ -473,11 +477,41 @@ function PilotAlerts({
   );
 }
 
+function RetryComputer({busy, retry}: {busy: boolean; retry: () => void}) {
+  const activate = useTurnPress((event, began) => {
+    if (!busy && pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
+  });
+  return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
+}
+
 function AppContent() {
+  const [wait, setWait] = useState<PlayerView>();
+  const orderChanged = useRef(false);
+  const interruption = useRef(0);
+  const [turn, setTurn] = useState<symbol>();
+  const [offer, setOffer] = useState<NextGameOffer>();
+  const checking = useRef<AbortController | undefined>(undefined);
+  const readingSource = useRef<AbortSignal | undefined>(undefined);
+  const switching = useRef<Promise<void> | undefined>(undefined);
+  const revoke = React.useCallback(() => {
+    checking.current?.abort();
+    checking.current = undefined;
+    setOffer(undefined);
+  }, []);
+  const onWaiting = React.useCallback((visible: boolean) => {
+    if (!visible) revoke();
+    setTurn(visible ? Symbol() : undefined);
+  }, [revoke]);
+  const dismissWait = React.useCallback(() => {
+    interruption.current++;
+    revoke();
+    setWait(undefined);
+  }, [revoke]);
   const [allFriends, setAllFriends] = useState(false);
   const setupScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [match, setMatch] = useState<ReturnType<typeof rematch>>();
-  const [delayed, setDelayed] = useState(false);
+  const [delay, setDelayed] = useState<boolean | 'switch' | 'retry'>(false);
+  const delayed = !!delay;
   const [paste, setPaste] = useState(false);
   const [inviteUrl, setInviteUrl] = useState('');
   const [arrival, received] = useReducer(n => n + 1, 0);
@@ -488,6 +522,7 @@ function AppContent() {
     let delivered = false;
     const incoming = (url:string | null | undefined) => {
       if (mounted && url && readLink(url, endpoint)) {
+        dismissWait();
         delivered = true;
         setInviteUrl(url);
         received();
@@ -511,10 +546,11 @@ function AppContent() {
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, replaceView] = useState<PlayerView>();
+  const blocked = React.useMemo(() => new Set<string>(), [endpoint, token, home?.name, game]);
   const [feedback, setFeedback] = useState<TimedFeedback>();
   const activePeriod = useRef<symbol | undefined>(undefined);
-  const source = React.useMemo(() => Symbol(), [endpoint, token, home?.name, screen, game, view, delayed]);
-  const live = useRef<symbol | undefined>(undefined);
+  const source = React.useMemo(() => ({delayed, waiting: !!wait}), [endpoint, token, home?.name, screen, game, view, delayed, wait]);
+  const live = useRef<typeof source | undefined>(undefined);
   useLayoutEffect(() => {
     live.current = source;
     return () => {live.current = undefined;};
@@ -530,13 +566,17 @@ function AppContent() {
   // Invalidate callbacks before React commits the replacement.
   function setView(next: PlayerView | undefined) {
     live.current = undefined;
+    if (typeof catchUp.current === 'object') catchUp.current = false;
+    readingSource.current = undefined;
+    revoke();
+    setWait(previous => previous && next && home && stillWaiting(previous, next, home.name) ? next : undefined);
     setFeedback(undefined);
     replaceView(next);
   }
   const names = React.useMemo(() => Object.fromEntries((view?.players ?? []).map(p => [p.color, p.name])), [view?.players]);
   const [operation, setOperation] = useState<Operation | undefined>('read'),
     [error, setError] = useState(''),
-    [pending, setPending] = useState('');
+    [pending, setPending] = useState<{id: string; interruptedSwitch: boolean}>();
   const busy = operation !== undefined;
   const [drafts] = useState(() => new SessionDrafts());
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
@@ -557,7 +597,7 @@ function AppContent() {
   const deviceWrites = useRef(0);
   const failedRead = useRef(false);
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
-  const catchUp = useRef(false);
+  const catchUp = useRef<boolean | {snapshot: PlayerView; renew?: () => void}>(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
@@ -601,11 +641,12 @@ function AppContent() {
     setView(undefined);
     setGame(undefined);
     setScreen('home');
-    setPending('');
+    setPending(undefined);
     await remember(null);
   }
   const run: Run = async (job, kind = 'action') => {
     if (active.current) return;
+    if (kind !== 'switch') revoke();
     active.current = true;
     failedRead.current = false;
     stopUpdates.current?.();
@@ -630,12 +671,15 @@ function AppContent() {
     setHome(await api<Home>('/home'));
     setDelayed(false);
   };
-  const open = async (g: Table, account: string) => {
-    if (!g.joined) await api('/join', {id: g.id});
-    const next = await api<PlayerView>('/view', {id: g.id});
+  function showJoined(g: Table, next: PlayerView, account: string) {
+    setWait(undefined);
     setGame({...g, joined: true});
     showView(g.id, next, {account});
     setScreen('game');
+  }
+  const open = async (g: Table, account: string) => {
+    if (!g.joined) await api('/join', {id: g.id});
+    showJoined(g, await api<PlayerView>('/view', {id: g.id}), account);
   };
   function startSetup(id?:string) {
     setAllFriends(false);
@@ -664,7 +708,11 @@ function AppContent() {
     setGame(undefined);
     setView(undefined);
   };
-  const back = () => {
+  const back = async () => {
+    if (switching.current) {
+      revoke();
+      await switching.current;
+    }
     if (active.current) return;
     leaveGame();
     setError('');
@@ -725,20 +773,24 @@ function AppContent() {
   const alertOffer = useAlertOffer(home);
   const nativeAlerts = !!home && !home.pilot && (!home.beta || home.pushAvailable);
   const hosted = !!(home?.pilot || home?.beta);
+  function queueAlert(id: string) {
+    dismissWait();
+    setPending(id ? {id, interruptedSwitch: !!switching.current} : undefined);
+  }
   useEffect(() => {
-    if (nativeAlerts) return listen(setPending);
+    if (nativeAlerts) return listen(queueAlert);
   }, [nativeAlerts]);
   useEffect(() => {
     if (!pending || !home || busy || active.current) return;
-    setPending('');
+    setPending(undefined);
     run(async () => {
       const latest = await api<Home>('/home');
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
-      const table = latest.games.find((g) => g.id === pending && g.joined);
+      const table = latest.games.find((g) => g.id === pending.id && g.joined);
       if (table) await open(table, latest.name);
       else throw new Error('This alert is no longer available for this account.');
-    }, pending === game?.id ? 'read' : 'alert');
+    }, pending.id === game?.id ? 'read' : 'alert');
   }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
     let visible = AppState.currentState === 'active';
@@ -750,6 +802,7 @@ function AppContent() {
       activePeriod.current = visible ? Symbol() : undefined;
       setForeground(visible);
       if (!visible) {
+        dismissWait();
         setFeedback(undefined);
         stopUpdates.current?.();
       } else if (startup === 'offline' || startup === 'storage') void reconnect();
@@ -761,8 +814,9 @@ function AppContent() {
     return () => listener.remove();
   }, [token, startup]);
   const finished = view?.game.phase === 'end';
+  const interruptedSwitch = !!pending?.interruptedSwitch;
   useLayoutEffect(() => {
-    if (!foreground || busy || active.current || !token) return;
+    if (!foreground || busy || active.current || !token || interruptedSwitch) return;
     if (screen === 'new') {
       if (catchUp.current && home?.automaticTitles) void run(reload, 'read');
       catchUp.current = false;
@@ -772,7 +826,7 @@ function AppContent() {
     if ((finished || screen === 'settings') && !resume && !failedRead.current && !delayed) return;
     const id = game?.id;
     const marker = id ? view?.marker : home?.marker;
-    const needsView = resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));
+    const needsView = !!resume || delayed || failedRead.current || (id !== undefined && attempts.current.has(id));
     function accept(signal: AbortSignal) {
       if (signal.aborted) return false;
       catchUp.current = false;
@@ -785,8 +839,18 @@ function AppContent() {
     let deviceVersion = deviceWrites.current;
     const stop = followChanges(token, id, marker, needsView, async (signal, recovering) => {
       if (id) {
+        readingSource.current = signal;
+        if (!live.current?.delayed) revoke();
         const next = await request<PlayerView>(token, '/view', {id}, signal);
-        if (accept(signal)) showView(id, next, {automatic: true});
+        const check = typeof catchUp.current === 'object' ? catchUp.current : undefined;
+        if (check && (!home || !sourceUpdate(check.snapshot, next, home.name))) {
+          throw new Error('Couldn’t check this game.');
+        }
+        if (accept(signal)) {
+          if (check?.renew) check.renew();
+          else if (next.waitingFor && (check || live.current?.waiting)) pressGuard.protectDecision();
+          showView(id, next, {automatic: true});
+        }
         return next.game.phase === 'end' ? null : next.marker;
       }
       const next = await request<Home>(token, '/home', {}, signal);
@@ -803,15 +867,156 @@ function AppContent() {
       }
       return screen === 'settings' ? null : next.marker;
     }, expired, late => {
-      if (late) live.current = undefined;
-      setDelayed(late);
+      if (late && !live.current?.delayed) {
+        revoke();
+        live.current = undefined;
+      }
+      setDelayed(current => late && typeof current === 'string' ? 'switch' : late);
     });
     stopUpdates.current = stop;
     return () => {
       stop();
       stopUpdates.current = undefined;
     };
-  }, [token, screen, game?.id, foreground, busy, cycle, finished]);
+  }, [token, screen, game?.id, foreground, busy, cycle, finished, interruptedSwitch]);
+
+  const waiting = !!wait && wait === view && foreground && !pending && !unconfirmed;
+  const eligible = waiting && delay !== true && (!busy || operation === 'switch');
+  useEffect(() => {
+    if (!eligible || !turn || !game || !home || !view || !token || live.current !== source) return;
+    if (!delayed && readingSource.current && !readingSource.current.aborted) return;
+    const {id} = game;
+    const snapshot = view;
+    const account = home.name;
+    const controller = new AbortController();
+    checking.current = controller;
+    const {signal} = controller;
+    const current = () => !signal.aborted && live.current === source && !attempts.current.has(id);
+    function refreshSource(renew?: () => void) {
+      revoke();
+      catchUp.current = {snapshot, renew};
+      restart();
+    }
+    if (delay === 'retry') {
+      setOffer({message: 'Checking games…', action: {label: 'Next game'}});
+      return () => controller.abort();
+    }
+    if (delay === 'switch') {
+      setOffer({message: 'Couldn’t check this game.', announce: true, action: {label: 'Retry', press(event, began) {
+        if (!current() || active.current) return;
+        const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
+        if (!renew) return;
+        setDelayed('retry');
+        refreshSource(renew);
+      }}});
+      return () => controller.abort();
+    }
+    const canSwitch = (target: string, candidate?: PlayerView) => !blocked.has(target) && !attempts.current.has(target) &&
+      drafts.canSwitch(tableKey(endpoint, account, target), candidate);
+    let timer: ReturnType<typeof setTimeout>;
+    let displayed: NextGameOffer | undefined;
+
+    function publish(row?: NextGameOffer) {
+      clearTimeout(timer);
+      displayed = row;
+      setOffer(row);
+      timer = setTimeout(() => void count(), 90000);
+    }
+    function checkingGames(tapped: boolean) {
+      clearTimeout(timer);
+      displayed = undefined;
+      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : undefined);
+    }
+    function block(target: string, tapped: boolean) {
+      blocked.add(target);
+      orderChanged.current = false;
+      publish(tapped ? {message: 'Open the next game from My games.', announce: true} : undefined);
+    }
+    function retry() {
+      const row: NextGameOffer = {message: 'Couldn’t check games.', announce: true, action: {label: 'Retry', press(event, began) {
+        if (!current() || active.current || displayed !== row) return;
+        const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
+        if (renew) void count(renew);
+      }}};
+      publish(row);
+    }
+    function ready(queue: {count: number; first?: string}, changed = false) {
+      const {first, count: total} = queue;
+      if (!first) {
+        orderChanged.current = false;
+        return publish();
+      }
+      if (!canSwitch(first)) return block(first, changed);
+      if (changed) orderChanged.current = true;
+      const label = 'Your move in ' + total + (total === 1 ? ' game' : ' games');
+      const row: NextGameOffer = {
+        message: orderChanged.current ? 'Order changed. Tap again.\n' + label : label,
+        announce: changed,
+        action: {label: 'Next game', press(event, began) {
+          if (!current() || active.current || displayed !== row) return;
+          const renew = pressGuard.acceptSwitch(pressTime(event), event.nativeEvent, began);
+          if (!renew) return;
+          orderChanged.current = false;
+          checkingGames(true);
+          switching.current = run(() => verify(first, renew), 'switch').finally(() => {switching.current = undefined;});
+        }},
+      };
+      publish(row);
+    }
+    async function count(renew?: () => void) {
+      if (!current() || active.current) return;
+      checkingGames(!!renew);
+      try {
+        const latest = await request<Home>(token, '/home', {}, signal);
+        if (!current()) return;
+        if (sourceTurn(latest, account, id)) {
+          setWait(undefined);
+          return refreshSource(renew);
+        }
+        const queue = nextGames(latest, account, id, snapshot);
+        if (queue) return ready(queue);
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof RequestFailure && error.status === 401) return expired(error);
+      }
+      if (renew) retry();
+      else publish();
+    }
+    async function verify(first: string, renew: () => void) {
+      try {
+        const result = await checkNextGame({token, account, id, first, source: snapshot, signal, current, canSwitch});
+        if (!current() || !result) return;
+        switch (result.kind) {
+          case 'source':
+            renew();
+            return showView(id, result.view);
+          case 'changed': return ready(result, true);
+          case 'blocked': return block(result.id, true);
+          case 'failed':
+            if (result.source) {
+              failedRead.current = true;
+              return setDelayed('switch');
+            }
+            return retry();
+          case 'open':
+            if (!canSwitch(first, result.view)) return block(first, true);
+            renew();
+            return showJoined(result.table, result.view, account);
+        }
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof RequestFailure && error.status === 401) throw error;
+        retry();
+      }
+    }
+    if (switching.current) void switching.current.then(() => count());
+    else void count();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [eligible, turn, source, delay]);
+
   useEffect(() => {
     if (!nativeAlerts || Platform.OS !== 'ios' || !token || !home?.pushAvailable) return;
     if (!home.enabled) {
@@ -899,7 +1104,7 @@ function AppContent() {
         <PilotAlerts
           home={home}
           busy={busy}
-          onOpen={setPending}
+          onOpen={queueAlert}
           onChange={(enabled) =>
             run(async () => {
               await api('/simulation', {
@@ -1070,13 +1275,16 @@ function AppContent() {
         {playing ? (
           <PlaySession
             service={endpoint} account={home.name} table={game.id}
+            onWaiting={eligible ? onWaiting : undefined}
+            nextGame={eligible ? offer : undefined}
+            switching={operation === 'switch'}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
               {view.computerStatus === 'paused' && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <Button label="Retry computer turn" soft disabled={busy} onPress={() => run(async () => {
+                  <RetryComputer busy={busy} retry={() => run(async () => {
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
                     showView(game.id, next);
                   })} />
@@ -1085,7 +1293,9 @@ function AppContent() {
             </> : undefined}
             attemptedAction={unconfirmed}
             onBack={back}
-            onRefresh={refresh}
+            onRefresh={async () => {
+              if (live.current === source) await refresh();
+            }}
             onPreviewFailure={error => {
               const recovery = previewRecovery(error instanceof RequestFailure ? error.status : undefined);
               if (recovery === 'signin' && error instanceof RequestFailure) expired(error);
@@ -1102,7 +1312,9 @@ function AppContent() {
               foreground={foreground && !busy} expired={expired} />}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
-            save={(value) => drafts.save(tableKey(endpoint, home.name, game.id), view, value)}
+            save={value => {
+              if (live.current === source) drafts.save(tableKey(endpoint, home.name, game.id), view, value);
+            }}
             view={view}
             feedback={feedback}
             busy={busy}
@@ -1111,6 +1323,7 @@ function AppContent() {
               if (live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async () => {
                 const period = activePeriod.current;
+                const prior = interruption.current;
                 const command: typeof action = JSON.parse(JSON.stringify(action));
                 const submitted = {id: game.id, requestId: view.requestId, action: command};
                 setFeedback(undefined);
@@ -1137,6 +1350,11 @@ function AppContent() {
                   accepted?.();
                 } finally {
                   showView(game.id, next);
+                }
+                if (period && period === activePeriod.current && prior === interruption.current &&
+                    confirmedWait(view, next, home.name, submitted.requestId)) {
+                  orderChanged.current = false;
+                  setWait(next);
                 }
                 if (hosted && period && period === activePeriod.current) {
                   const result = moveFeedback(view, next, home.name, submitted);

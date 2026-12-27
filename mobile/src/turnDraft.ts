@@ -1,5 +1,5 @@
 import type {GestureResponderEvent} from 'react-native';
-import type {Plan} from './moveFlow.ts';
+import {needsPreview, type Plan} from './moveFlow.ts';
 import {layout} from './design.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
@@ -62,20 +62,41 @@ type Point = {pageX: number; pageY: number};
 // cannot stretch or shrink the gap. Presses without a touch use the same clock.
 export class PressGuard {
   private last = -Infinity;
+  private offset = 0;
+  private switchOffset = 0;
+  private switched = -Infinity;
   private point?: Point;
   private scope: 'action' | 'target' = 'target';
 
-  accept(touch = performance.now(), point?: Point, start = touch) {
+  accept(touch?: number, point?: Point, start = touch) {
+    if ((start ?? performance.now() + this.switchOffset) - this.switched < 350) return false;
     const differentTarget = this.scope === 'target' && point && this.distance(point) > layout.tap / 2;
     if (this.recent(start) && !differentTarget) return false;
     this.record(touch, point, 'action');
     return true;
   }
 
+  // Keep the tap's clock and coordinates until the new table replaces the current one.
+  acceptSwitch(touch = performance.now() + this.offset, point?: Point, start = touch) {
+    if (!this.accept(touch, point, start)) return;
+    const {offset, point: tap} = this;
+    this.switchOffset = offset;
+    return () => this.protectDecision(offset, tap);
+  }
+
+  // A watch can put Submit under a finger already reaching for Next game.
+  protectDecision(offset = this.offset, point = this.point) {
+    this.record(performance.now() + offset, point, 'action');
+    this.switched = this.last;
+    this.switchOffset = offset;
+  }
+
   // Counts a press that needs no answer, so the next one can still be its second tap.
-  record(touch = performance.now(), point?: Point, scope: 'action' | 'target' = 'target') {
+  record(touch?: number, point?: Point, scope: 'action' | 'target' = 'target') {
+    const now = performance.now();
     this.scope = scope;
-    this.last = touch;
+    this.last = touch ?? now + this.switchOffset;
+    this.offset = Number.isFinite(this.last) ? this.last - now : 0;
     this.point = point && {pageX: point.pageX, pageY: point.pageY};
   }
 
@@ -84,7 +105,7 @@ export class PressGuard {
     return !!this.point && this.recent(pressTime(event)) && this.distance(event.nativeEvent) <= layout.tap / 2;
   };
 
-  recent(touch = performance.now()) {
+  recent(touch = performance.now() + this.switchOffset) {
     return touch - this.last < 350;
   }
 
@@ -100,7 +121,8 @@ export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; time
 
 // Pressability fires press-in again when the finger returns to the button.
 export function pressContact(event: GestureResponderEvent) {
-  return {time: pressTime(event), keyboard: 'key' in event.nativeEvent};
+  const key = 'key' in event.nativeEvent ? event.nativeEvent.key : undefined;
+  return {time: pressTime(event), keyboard: key !== undefined, enter: key === 'Enter'};
 }
 
 export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {
@@ -133,6 +155,15 @@ export class SessionDrafts {
     const key = this.key(view, value);
     if (key) this.entries.set(table, {key, value});
     else this.entries.delete(table);
+  }
+
+  // A pending plan would start a preview as soon as StagedMove mounts.
+  canSwitch(table: string, view?: PlayerView) {
+    const entry = this.entries.get(table);
+    if (!entry) return true;
+    const {plan} = entry.value;
+    if (plan && needsPreview(plan)) return false;
+    return !view || entry.key === this.key(view, entry.value);
   }
 
   restore(table: string, view: PlayerView) {

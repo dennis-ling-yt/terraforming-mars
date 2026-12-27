@@ -28,6 +28,10 @@ export type Plan = {
 };
 export type Route = {from: CardSection; name: string; draft: Draft; conflict?: string; resume: boolean};
 
+export function needsPreview(plan: Plan) {
+  return plan.steps.length < plan.actions.length;
+}
+
 export function selectedAction(prompt: Prompt, draft: Draft) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
