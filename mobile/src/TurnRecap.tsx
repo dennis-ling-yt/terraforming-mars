@@ -1,11 +1,10 @@
 import React, {useState} from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
-import {useTap} from './gameSwipes';
 import {Control, styles} from './UI';
 import {cardInfo} from './cards';
 import {openingTypes} from './cardGuide';
@@ -19,13 +18,13 @@ function PlayedCard({card}: {card: Card}) {
   const label = corporation ? 'Your corporation' : 'Prelude';
   const [open, show] = useSheet(card.name);
   const trigger = useDetailFocus(open);
-  const inspect = useTap(guardNextPress(() => show(true)));
+  const covered = React.useContext(Covered);
   return <>
-    <Pressable ref={trigger} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label} onPress={inspect}
-      style={{justifyContent: 'center', minHeight: layout.tap, minWidth: layout.tap, maxWidth: '100%'}}>
+    <Control ref={trigger} disabled={covered} accessibilityRole="link" accessibilityLabel={card.name} accessibilityHint={label}
+      onPress={guardNextPress(() => show(true))} style={{justifyContent: 'center', maxWidth: '100%'}}>
       <Text style={type.small}>{label}</Text>
       <Text style={[type.strong, {color: corporation ? c.gold : c.revision, textDecorationLine: 'underline'}]}>{card.name}</Text>
-    </Pressable>
+    </Control>
     {open && <CardDetails played card={card} onClose={() => show(false)} />}
   </>;
 }
@@ -141,8 +140,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   const {turnWindow, thisPlayer, color, players, game} = snapshot.view;
   const names = React.useMemo(() => new Map(players.map(p => [p.color, p.color === color ? 'You' : p.name])), [players, color]);
   const open = mode !== 'closed';
-  const togglePanel = useTap(guardNextPress(() => setMode(open ? 'closed' : 'summary')));
-  const history = useTap(onActivity && guardNextPress(onActivity));
+  const covered = React.useContext(Covered);
   if (!turnWindow) return null;
   const {entries, scope, incomplete, actions} = turnWindow;
   const actors = Object.keys(actions).filter(actor => names.has(actor));
@@ -159,18 +157,18 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex',
     backgroundColor: c.panel, borderRadius: layout.radius, paddingHorizontal: 12, paddingBottom: long || !entries.length ? 8 : 4}}>
     <View style={styles.row}>
-      <Pressable testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
+      <Control disabled={covered} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: open}}
         accessibilityLabel={['Recap', label, title].filter(Boolean).join(', ')}
-        onPress={togglePanel}
-        style={[styles.row, {flex: 1, minHeight: layout.tap}]}>
+        onPress={guardNextPress(() => setMode(open ? 'closed' : 'summary'))}
+        style={[styles.row, {flex: 1}]}>
         <Text style={type.heading}>Recap</Text>
         <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{heading}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </Pressable>
-      {onActivity && <Pressable testID="recap.all" accessibilityRole="button" accessibilityLabel="History, view all activity"
-        onPress={history} style={{minWidth: layout.tap, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center'}}>
+      </Control>
+      {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="button" accessibilityLabel="History, view all activity"
+        onPress={guardNextPress(onActivity)} style={styles.icon}>
         <Text style={[type.strong, {color: c.mint, textDecorationLine: 'underline'}]}>History</Text>
-      </Pressable>}
+      </Control>}
     </View>
     {open ? <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 4}}>
       {played.map(card => <PlayedCard key={card.name} card={card} />)}
@@ -190,7 +188,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
           viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate} tile={tile} locate={locate} />;
       })}
-      {long && <Control testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
+      {long && <Control disabled={covered} testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
         accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>{toggle}</Text>
         <Ionicons name={all ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />

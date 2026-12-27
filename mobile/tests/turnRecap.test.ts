@@ -75,10 +75,14 @@ test('long links in Recap keep their inset, reader dismissal and pending project
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
   const card = 'Beam From A Thorium Asteroid';
   const view = game([row(card, {parts: [{text: card, card}]})]);
+
+  // A card choice keeps Recap visible. The project payment picker hides it.
+  view.waitingFor!.options = [{type: 'card', title: 'Choose a project', buttonLabel: 'Choose', min: 1, max: 1, cards: cards('Mine')}];
   const {get, tap, id} = await draw(t, play(view));
   await tap('option.0');
   const project = id('select.Mine');
   assert.ok(project);
+  assert.ok(!id('recap.panel').hidden);
   for (const name of ['Helion', 'Supply Drop', card]) {
     const link = get('[aria-label="' + name + '"]');
     if (name === card) {
@@ -421,4 +425,66 @@ test('a long visible history keeps its warning and actor counts', async t => {
   await render(play({...view, turnWindow: {...history, actions: {}}}));
   assert.equal(text(id('recap.toggle')), 'RecapVisible history');
   assert.match(text(id('recap.panel')), /History is incomplete.*Show all 60 entries/);
+});
+
+test('Recap links keep focus, costs and the scroll anchor and stop responding when hidden', async t => {
+  const {AccessibilityInfo} = await import('react-native');
+  const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const placement = row('Luna placed city tile at 34', {actor: 'green', history: {...first, tile}});
+  const {get, id, tap, main} = await draw(t, play(game([plays[0], placement])));
+  const list = id('turn.scroll');
+  list.scrollTop = 92;
+  const links = ['Helion', 'Supply Drop', 'Hired Raiders, 1 megacredit', 'Show city on Mars']
+    .map(label => get('[data-id="recap.panel"] [aria-label="' + label + '"]'));
+  for (const link of links) {
+    assert.equal(link.dataset.role, 'link');
+    const style = native(link).style;
+    assert.ok(style.minHeight >= 44 && style.minWidth >= 44);
+    assert.equal(style.backgroundColor, undefined);
+    assert.equal(style.borderWidth, undefined);
+    assert.ok(Array.from(link.querySelectorAll('span')).some(text => Object.is(native(text).style.textDecorationLine, 'underline')));
+    await act(() => Reflect.get(native(link), 'onFocus')({}));
+    assert.ok(native(link).style.outlineWidth > 0);
+    await act(() => Reflect.get(native(link), 'onBlur')({}));
+    assert.equal(native(link).style.outlineWidth, undefined);
+  }
+  assert.ok(links[2].querySelector('[data-art="megacredits"]'));
+  for (const link of links.slice(0, 3)) {
+    await tap(link);
+    assert.ok(id('reader.face'));
+    await tap(get('[aria-label="Close details"]'));
+    await act(() => t.mock.timers.tick(600));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], link);
+  }
+  const root = native(main.firstElementChild!);
+  for (const link of links.slice(2)) {
+    const start = {identifier: 1, timestamp: 1000, pageX: 120, pageY: 240};
+    const down = {nativeEvent: {...start, touches: [start]}};
+    const move = {...start, timestamp: 1050, pageY: 265};
+    const up = {nativeEvent: {...move, timestamp: 1100, touches: []}};
+    await act(() => {
+      Reflect.get(root, 'onTouchStartCapture')(down);
+      Reflect.get(root, 'onTouchStart')(down);
+      Reflect.get(root, 'onTouchMoveCapture')({nativeEvent: {...move, touches: [move]}});
+      Reflect.get(root, 'onTouchCancel')(up);
+      Reflect.get(native(link), 'onPress')(up);
+    });
+    assert.ok(state(id('tab.0')).selected && !id('reader.face'));
+  }
+  await tap(links[3]);
+  assert.ok(state(id('map.34')).selected);
+  await tap('tab.2');
+  for (const link of links) {
+    assert.ok(state(link).disabled);
+    await tap(link);
+  }
+  assert.ok(state(id('tab.2')).selected && !id('reader.face'));
+  await tap('tab.0');
+  assert.equal(id('turn.scroll'), list);
+  assert.equal(list.scrollTop, 92);
+  await tap('option.0');
+  assert.ok(id('recap.panel').hidden && id('select.Mine'));
+  for (const link of links) await tap(link);
+  assert.ok(state(id('tab.0')).selected && !id('reader.face'));
 });

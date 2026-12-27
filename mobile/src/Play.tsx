@@ -438,13 +438,15 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
 
 function Recap({view, recap, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
+  const covered = React.useContext(Covered);
   if (!hasSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view);
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
-  if (!drafting && view.turnWindow && recap) {
-    return <TurnRecap key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />;
-  }
-  return <PreviewRecap initial={view.recap} hidden={hidden} drafting={drafting} onActivity={onActivity} />;
+  return <Covered value={covered || !!hidden}>
+    {!drafting && view.turnWindow && recap
+      ? <TurnRecap key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />
+      : <PreviewRecap initial={view.recap} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
+  </Covered>;
 }
 
 function PreviewRecap({initial, hidden, onActivity, drafting}: {
@@ -459,7 +461,7 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
   return (
     <View style={[s.panel, {paddingVertical: 4}, hidden && s.hidden]}>
       <Control
-        testID="recap.toggle"
+        testID="recap.toggle" disabled={covered}
         accessibilityRole="button"
         accessibilityLabel="Recap"
         accessibilityState={{expanded}}
@@ -479,7 +481,7 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
               <ActivityLine entry={entry} visible={!covered} />
             </View>
           ))}
-          {onActivity && <Control testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+          {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />

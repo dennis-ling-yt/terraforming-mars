@@ -509,3 +509,59 @@ test('an underlined History card keeps its touch area when its name wraps', asyn
   assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
   assert.ok(native(link).style.paddingHorizontal >= 12);
 });
+
+test('bare Cards tools keep independent targets and return to the same search, sort and Compare controls', async t => {
+  const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {get, id, tap} = await draw(t, play(game()));
+  await tap('tab.2');
+  const hand = id('cards.scroll');
+  const tool = (key: string) => hand.querySelector<HTMLElement>('[data-id="filters.' + key + '"]')!;
+  const bare = (node: HTMLElement) => {
+    const style = native(node).style;
+    assert.ok(style.minHeight >= 44 && style.minWidth >= 44);
+    assert.equal(style.borderWidth, undefined);
+    assert.equal(style.backgroundColor, undefined);
+    assert.equal(style.borderRadius, undefined);
+  };
+  const search = tool('search');
+  const sort = tool('sort');
+  for (const target of [search, sort, id('cards.side.hand'), id('cards.side.board')]) bare(target);
+  await tap(search);
+  const input = tool('query');
+  assert.equal(tool('done'), search);
+  assert.equal(tool('sort'), sort);
+  await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
+  const clear = get('[data-id="cards.scroll"] [aria-label="Clear search"]');
+  bare(clear);
+  await tap(clear);
+  assert.equal(Reflect.get(native(input), 'value'), '');
+  await act(() => Reflect.get(native(input), 'onSubmitEditing')());
+  await act(() => t.mock.timers.tick(600));
+  assert.equal(focus.mock.calls.at(-1)?.arguments[0], search);
+  assert.equal(tool('search'), search);
+  async function sheet(trigger: HTMLElement) {
+    bare(trigger);
+    await tap(trigger);
+    bare(id('filters.close'));
+    await tap('filters.close');
+    await act(() => t.mock.timers.tick(600));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], trigger);
+  }
+  await sheet(sort);
+  await tap('cards.side.board');
+  await sheet(get('[data-id="board.blue"] [data-id="filters.tags"]'));
+  await tap('board.compare');
+  bare(id('player.red'));
+  bare(id('players.compare'));
+  await tap('players.compare');
+  bare(id('compare.megacredits'));
+  await tap('compare.megacredits');
+  bare(id('compare.reset'));
+  await tap('filters.close');
+  await act(() => t.mock.timers.tick(600));
+  assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('board.compare'));
+  await tap('cards.side.hand');
+  assert.equal(id('cards.scroll'), hand);
+  assert.equal(tool('search'), search);
+});
