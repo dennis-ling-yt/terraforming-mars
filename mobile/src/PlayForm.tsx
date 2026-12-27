@@ -157,7 +157,7 @@ type Props = {
   choicePinned?: boolean;
   pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
   mapMode?: MapModeProps;
-  placement?: ReturnType<typeof usePlacement>;
+  placement?: ReturnType<typeof usePlacement> & {room: number};
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
@@ -793,14 +793,17 @@ export default function PlayForm(props: Props) {
           </>
         );
       }
-      case 'space':
+      case 'space': {
+        const placement = props.placement?.prompt === prompt ? props.placement : undefined;
         return (
           <PlayMap
             view={view}
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned || !!props.placement}
-            contributors={props.placement?.prompt === prompt ? props.placement.selection?.preview?.contributors : undefined}
+            contributors={placement?.selection?.preview?.contributors}
+            viewport={placement?.selection?.preview && props.scroll ?
+              {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
             mode={props.mapMode}
             onPick={value => {
               const answer = {value};
@@ -809,6 +812,7 @@ export default function PlayForm(props: Props) {
             }}
           />
         );
+      }
       default:
         return <Text style={s.warning}>This choice requires a newer version of the app.</Text>;
     }

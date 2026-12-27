@@ -287,3 +287,18 @@ test('a reserved cube cannot contribute as a city or ocean, even with a matching
   assert.deepEqual(selected(), {space: spaces[0], preview: undefined});
   assert.deepEqual(decide(view, prompt, draft), {response});
 });
+
+test('a staged board cannot restore a missing live seat or target', () => {
+  const {view, prompt, spaces, offer} = table();
+  const plan: Plan = {name: 'Tile', actions: [response], steps: [{draft, prompt, placements: [offer], spaces: [...spaces]}]};
+  const project = () => projectedView(view, plan);
+  const select = () => placementSelection(project(), prompt, draft);
+  assert.ok(select()?.preview);
+  const original = view.players[0];
+  view.players[0] = {...original, name: 'Other', isActive: false};
+  assert.equal(select()?.preview, undefined);
+  view.players[0] = original;
+  view.game = {...view.game, spaces: spaces.slice(1)};
+  assert.equal(select(), undefined);
+  assert.equal(decide(project(), prompt, draft).response, undefined);
+});

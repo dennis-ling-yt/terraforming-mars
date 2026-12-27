@@ -122,11 +122,12 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     const board: Space[] = Array.from({length: 61}, (_, i) => ({id: String(i + 3), spaceType: 'land', bonus: [2]}));
     board.push({id: 'c02', spaceType: 'colony', bonus: []});
     const spaces = board.slice(14).map(s => s.id);
-    const {start, id, tap, get, main, layout, label, result, render, page, read, save, submit} = await game(t, [{
+    const {start, id, tap, get, main, layout, label, result, render, page, read, save, submit, view} = await game(t, [{
       spaces: board, prompt: {type: 'space', title: 'Place a tile', buttonLabel: 'Place', spaces},
       placements: [{path: [], tileType: 2, color: 'red', bonuses: true, rate: 2, spaces,
         targets: {'17': {bonus: [2], oceans: []}, c02: {bonus: [], oceans: []}}}],
     }]);
+    view.game.spaces = board;
     await start();
     await layout();
     const drag = (target: HTMLElement, dx: number, dy = 0) => act(async () => {
@@ -226,11 +227,12 @@ test('nested solar choice gives Capital credit without income and clears on Chan
     prompt: {type: 'or', title: 'World Government', buttonLabel: 'Select',
       options: [{type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'}, pick]}, placements: [offer],
   }], {waitingFor: {type: 'card', title: 'Use action', buttonLabel: 'Select', min: 1, max: 1, cards: [{name, stage: true}]}});
+  view.game.spaces = [...reserves, {id: '26', a9: 'D6', tileType: 3, spaceType: 'land', bonus: [2], color: 'red'}];
   await start(name);
   await tap('option.1');
   await layout();
   await tap('map.34');
-  assert.equal(label(), 'E6 · Ocean reserve. At scoring +1 VP Capital D6');
+  assert.equal(label(), 'E6 · Ocean reserve. No placement income. At scoring +1 VP Capital D6');
   assert.match(id('map.26').getAttribute('aria-label')!, /Contributes/);
   assert.doesNotMatch(text(id('stage.actions')), /Now|plants|M€|TR/);
   await tap('choice.change');

@@ -101,7 +101,7 @@ export function PlacementResult({view, selection}: {
   view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
 }) {
   const {space, preview} = selection;
-  const {fontScale} = useWindowDimensions();
+  const {fontScale, height} = useWindowDimensions();
   const size = Math.round(16 * fontScale);
   const name = (color: string) => view.players.find(player => player.color === color)?.name ?? color;
   function sites(ids: string[]) {
@@ -124,7 +124,8 @@ export function PlacementResult({view, selection}: {
   const oceanSites = income && sites(income.oceans).map(location).join(', ');
   const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
   const now = income && (gains.length || cash) ?
-    (income.color === view.color ? 'Now' : 'Now for ' + name(income.color)) : '';
+    (income.color === view.color ? 'Now' : 'Now for ' + name(income.color)) + ', before costs' :
+    preview && !income ? 'No placement income' : '';
   const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
   const scores = preview?.scores.map(({color, category, sources}, i) => {
     const first = preview.scores[i - 1]?.color !== color;
@@ -145,7 +146,7 @@ export function PlacementResult({view, selection}: {
   const relations = preview ? sites(preview.affected).map(item => ({
     item, text: placed[preview.tileType] + ' borders ' + neighbor(item),
   })) : [];
-  const label = [where, now && now + ', before costs', ...gains.map(gain => gain.speech),
+  const label = [where, now, ...gains.map(gain => gain.speech),
     cash && income && cash + oceans(income.oceans.length) + oceanSites,
     scores && 'At scoring ' + scores, ...relations.map(row => row.text)].filter(Boolean).join('. ');
   React.useEffect(() => {
@@ -155,7 +156,8 @@ export function PlacementResult({view, selection}: {
     return <Text style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
   }
   return (
-    <View testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite" style={{gap: 3}}>
+    <ScrollView key={label} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
+      scrollsToTop={false} nestedScrollEnabled style={{maxHeight: height * 0.2, flexGrow: 0}} contentContainerStyle={{gap: 3}}>
       <View style={[s.wrap, {justifyContent: 'space-between'}]}>
         <Text style={[s.result, {color: c.minimum}]}>{where}</Text>
         {!!now && <View style={s.wrap}>
@@ -175,7 +177,7 @@ export function PlacementResult({view, selection}: {
         {item.tileType !== undefined && tileIcon(item.tileType, size)}
         <Text style={[s.result, {color: c.revision}]}>{text}</Text>
       </View>)}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -297,7 +299,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
 type Props = {
   feedback?: TimedFeedback;
   highlight?: string;
-  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>};
+  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>; anchor?: {offset: number}};
   dismiss?: () => void;
   view: PlayerView;
   allowed?: readonly string[];
@@ -369,18 +371,26 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reveal = onPick ? focus?.id : highlight;
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
-    if (highlight === space.id) target.current = node;
+    if (reveal === space.id) target.current = node;
     if (inspecting?.id === space.id) trigger.current = node;
   };
   React.useEffect(() => {
-    if (!highlight || !viewport || viewport.height <= 0) return;
+    if (!reveal || !viewport || viewport.height <= 0) return;
     const scroll = viewport.ref.current;
     const content = scroll?.getInnerViewRef?.();
     if (!scroll || !content) return;
     let current = true;
+    const offset = viewport.anchor?.offset;
     target.current?.measureLayout(content, (_, y, _width, h) => {
-      if (!current) return;
+      if (!current || offset !== viewport.anchor?.offset) return;
+      if (offset !== undefined) {
+        if (y < offset || y + h > offset + viewport.height) {
+          scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
+        }
+        return;
+      }
 
       // Keep the wrapped toolbar above the highlighted hex when both fit.
       const fits = !zoom && !list && y + h <= mapTop + viewport.height;
@@ -392,7 +402,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
     });
     return () => { current = false; };
-  }, [highlight, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref]);
+  }, [reveal, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref, viewport?.anchor]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const fresh = placed?.includes(space);

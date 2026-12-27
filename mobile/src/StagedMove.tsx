@@ -90,7 +90,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const paying = !!project;
   const scroll = {ref: scroller, anchor, clearance: 0};
   const target = prompt?.type === 'card' && prompt.max === 1 ? last.draft.cards?.[0] : undefined;
-  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying, target);
+  const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
     const y = paying ? 0 : anchor.projects;
@@ -222,7 +222,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         <Covered value={covered || !!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
-              <PlayForm {...form} placement={placement} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
+              <PlayForm {...form} placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
           </ChosenCard>
         </Covered>

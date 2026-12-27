@@ -211,6 +211,7 @@ test('List keeps the offered order and the summary separates credited income fro
   await tap('list.26');
   assert.match(label(), /Now for Luna.*1 plant.*2 M€.*At scoring.*\+1 VP Capital C5/);
   assert.match(label(), /before costs/);
+  assert.match(text(result()), /before costs/);
   assert.match(text(result()), /You \+1 VP Capital C5/);
   assert.doesNotMatch(text(result()), /Luna \+1 VP/);
   assert.ok(state(id('list.26')).checked);
@@ -242,4 +243,39 @@ test('a public rival listed first cannot take credit for the active seat’s gre
   await tap('map.list');
   await tap('list.26');
   assert.match(label(), /Luna \+1 VP city E7 · You \+1 VP greenery/);
+});
+
+test('a tall result scrolls independently and the selected hex stays above the confirmation', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
+  const {view} = game();
+  const {id, layout, tap, result} = await mount(t, view);
+  await layout();
+  const scroll = id('turn.scroll');
+  const scrollTo = t.mock.fn();
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo});
+  Object.assign(id('map.26'), {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, 300, 38, 33)});
+  await act(() => measure(scroll, 375, 350));
+  await tap('map.26');
+  await act(() => measure(scroll, 375, 225));
+  assert.ok(scrollTo.mock.calls.some(call => {
+    const {y} = call.arguments[0];
+    return y <= 300 && y + 225 >= 333;
+  }));
+  assert.ok(native(result()).style.maxHeight <= 150);
+  assert.equal(result().nextElementSibling, id('turn.submit'));
+});
+
+test('solar oceans explicitly give no placement income even without a scoring neighbor', async t => {
+  const {view, offer, spaces} = game();
+  view.game.phase = 'solar';
+  spaces[2].spaceType = 'ocean';
+  Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'26': {}}});
+  const {layout, tap, label, speak, result, text} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  assert.equal(label(), 'D6 · Ocean reserve. No placement income');
+  assert.equal(speak.mock.calls[0].arguments[0], label());
+  await tap('map.list');
+  assert.match(text(result()), /No placement income/);
+  assert.equal(speak.mock.callCount(), 1);
 });

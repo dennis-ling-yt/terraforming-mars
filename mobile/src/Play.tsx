@@ -618,7 +618,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
-  const {chosen: chosenCard, setViewport} = useChosenCard(scroll, active && !swapped && !review, drafting ? draft.cards : budget?.name);
+  const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, active && !swapped && !review, drafting ? draft.cards : budget?.name);
   React.useLayoutEffect(() => {
     if (drafting && anchor.offset > 0) {
       anchor.offset = 0;
@@ -702,7 +702,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
-                          placement={placement} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
+                          placement={{...placement, room}} mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                       </GridPending>
                     </View>
                     {drafting && <DraftOrder view={view} />}
