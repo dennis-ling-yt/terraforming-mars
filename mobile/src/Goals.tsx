@@ -1,8 +1,7 @@
 import React, {useState} from 'react';
 import {type ScrollView, StyleSheet, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Button} from './UI';
-import {GlassControl} from './Glass';
+import {Control, Button} from './UI';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
@@ -33,7 +32,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const standings = claim ? goal.scores : [...goal.scores].sort((a, b) => b.score - a.score);
   return (
     <View>
-      <GlassControl
+      <Control
         accessibilityRole="button"
         aria-expanded={expanded} accessibilityState={{expanded}}
         accessibilityLabel={[goal.name, estimate && 'Projected', score, !claim && owner && 'Funded by ' + owner,
@@ -49,7 +48,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           {closed && <Text style={type.small}>Closed</Text>}
         </View>
         <Ionicons name={expanded ? 'remove' : 'add'} size={17} color={c.mint} />
-      </GlassControl>
+      </Control>
       {expanded && (
         <View style={s.detail}>
           {rule && <Text style={type.body}>{rule}</Text>}
@@ -127,7 +126,7 @@ const s = StyleSheet.create({
   section: {gap: 7},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   toggle: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 11, paddingVertical: 6,
-    borderRadius: 0, borderWidth: 0, borderBottomWidth: 1},
+    borderBottomColor: c.line, borderBottomWidth: 1},
   name: {...type.strong, fontSize: type.body.fontSize},
   score: {...type.body, textAlign: 'right', fontSize: type.small.fontSize, fontVariant: ['tabular-nums']},
   met: {color: c.mint, fontWeight: '600'},

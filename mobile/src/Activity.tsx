@@ -4,9 +4,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
-import {styles as s, c, Tool, Button} from './UI';
-import {GlassControl, GlassVisible} from './Glass.tsx';
+import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, type} from './design';
+import {Covered} from './navigation';
 import {PlayerComparison} from './PlayerComparison';
 import {groups} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
@@ -38,6 +38,7 @@ type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
 };
 
 function Log({id, token, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
+  const covered = React.useContext(Covered);
   const [log, setLog] = useState<{
     id: string; token: string; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token});
@@ -82,9 +83,9 @@ function Log({id, token, generation, live, revision, foreground, visible, expire
   );
   if (!log.entries) return retry || <LogPart><ActivityIndicator color={c.mint} /></LogPart>;
   if (!log.entries.length) return retry || <LogPart><Text style={s.muted}>No activity yet.</Text></LogPart>;
-  return <>{retry}<GlassVisible value={visible}>
+  return <>{retry}<Covered value={covered || !visible}>
     <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
-  </GlassVisible></>;
+  </Covered></>;
 }
 
 // Keep the picker separate from tab visibility so a return does not rebuild the log.
@@ -276,12 +277,12 @@ export default function Activity({view, direct, revision, foreground, visible, c
           <Text ref={title} accessibilityRole="header" style={[type.heading, {flexGrow: 1}]}>History</Text>
           <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
             {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
-            <GlassControl ref={picker} style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
+            <Control ref={picker} style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
               accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
               onPress={toggle}>
               <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.revision} />
               <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Generation {current}</Text>
-            </GlassControl>
+            </Control>
             {current < generation && <Tool label="Next generation" icon="chevron-forward" onPress={() => jump(current + 1)} />}
           </View>
         </View>
@@ -289,11 +290,11 @@ export default function Activity({view, direct, revision, foreground, visible, c
           style={{flexGrow: 0, height: menuHeight, maxHeight: menuHeight}}
           contentContainerStyle={{backgroundColor: c.bg, paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
           {Array.from({length: generation}, (_, i) => i + 1).map(n => (
-            <GlassControl accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
+            <Control accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
               accessibilityState={{selected: n === current}} key={n}
               style={s.icon} onPress={() => jump(n)}>
               <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
-            </GlassControl>
+            </Control>
           ))}
         </ScrollView>}
       </View>

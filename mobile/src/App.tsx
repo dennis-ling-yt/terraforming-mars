@@ -23,8 +23,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
-import {styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
-import {GlassControl} from './Glass.tsx';
+import {Control, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
@@ -282,23 +281,23 @@ function Create({home, initial, busy, run, api, done, update, all}: {
             </View>
             <View style={[s.row, {flexWrap: 'wrap'}]}>
               {(Object.keys(difficulties) as Difficulty[]).map(key => (
-                <GlassControl key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
+                <Control key={key} accessibilityRole="radio" aria-checked={key === level} disabled={busy}
                   accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
                   accessibilityState={{checked: key === level, disabled: busy}}
                   onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}
                   style={[s.icon, {flexGrow: 1, paddingHorizontal: 10}]}>
                   <Text style={[s.text, {color: busy ? c.muted : c.white}]}>{difficulties[key]}</Text>
-                </GlassControl>
+                </Control>
               ))}
             </View>
           </View>
         ))}
         {count < 5 && home.supportsComputers && (
-          <GlassControl testID="table.computer" accessibilityRole="button" accessibilityLabel="Add computer"
+          <Control testID="table.computer" accessibilityRole="button" accessibilityLabel="Add computer"
             disabled={busy} onPress={() => setComputers([...computers, 'normal'])} style={s.controlRow}>
             <Text style={[s.text,{color:c.mint,flex:1}]}>Add computer</Text>
             <Ionicons name="hardware-chip-outline" size={20} color={c.mint}/>
-          </GlassControl>
+          </Control>
         )}
         {(home.supportsLinks || lostLinks) && <>
           <View style={[s.row,{borderTopWidth:1,borderColor:c.line,paddingTop:10,flexWrap:'wrap'}]}>
@@ -333,13 +332,13 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           disabled={busy}
           onChange={setDraft}
         />
-        <GlassControl
+        <Control
           accessibilityRole="button" accessibilityLabel="How drafting works" accessibilityState={{expanded: example}}
           onPress={() => setExample(!example)} style={s.controlRow}
         >
           <Text style={[s.text, {color: c.mint, flex: 1}]}>How drafting works</Text>
           <Ionicons name={example ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
-        </GlassControl>
+        </Control>
         {example && <Text style={s.muted}>
           Choose one project and pass the rest. Repeat until you have four, then decide which to buy.
         </Text>}
@@ -449,12 +448,12 @@ function PilotAlerts({
           </>
         );
         return joined ? (
-          <GlassControl key={alert.id} accessibilityRole="button" disabled={busy}
+          <Control key={alert.id} accessibilityRole="button" disabled={busy}
             accessibilityLabel={`Open ${alert.title} from simulated ${kind.toLowerCase()}, ${time}`}
             onPress={() => onOpen(alert.table)} style={[s.controlRow, {paddingVertical: 8}]}>
             {details}
             <Ionicons name="chevron-forward" size={18} color={c.muted} />
-          </GlassControl>
+          </Control>
         ) : (
           <View key={alert.id} accessible accessibilityRole="text" style={s.row}
             accessibilityLabel={`${alert.title}, ${kind}, ${time}, game unavailable`}>
@@ -937,7 +936,7 @@ function AppContent() {
         <Text style={s.text}>{home.pilot ? 'Simulate one reminder after' : 'Remind me once after'}</Text>
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           {[0, 12, 24, 48].map((n) => (
-            <GlassControl
+            <Control
               key={n}
               testID={`reminder.${n}`}
               accessibilityRole="radio"
@@ -949,7 +948,7 @@ function AppContent() {
               <Text style={{fontWeight: '600', color: busy ? c.muted : home.reminder === n ? c.mint : c.white}}>
                 {n ? n + 'h' : 'Off'}
               </Text>
-            </GlassControl>
+            </Control>
           ))}
         </View>
         <Toggle
@@ -999,26 +998,26 @@ function AppContent() {
   const messages = (
     <>
       {screen === 'game' && !!moveStatus && !error && (
-        <GlassControl
+        <Control
           accessibilityRole="button"
           accessibilityLabel={moveStatus}
           accessibilityHint="Dismisses this message."
           onPress={guardNextPress(() => setNotice(undefined))}
-          style={s.notice} surface={c.line}>
+          style={[s.notice, {backgroundColor: c.line}]}>
           <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{moveStatus}</Text>
           <Ionicons name="close" color={c.white} size={19} />
-        </GlassControl>
+        </Control>
       )}
       {!!error && (
-        <GlassControl
+        <Control
           accessibilityRole="alert"
           accessibilityLabel={error}
           accessibilityHint="Dismisses this message."
-          style={s.notice} surface={c.error}
+          style={[s.notice, {backgroundColor: c.error}]}
           onPress={guardNextPress(() => setError(''))}>
           <Text style={[s.text, {flex: 1}]}>{error}</Text>
           <Ionicons name="close" color={c.white} size={19} />
-        </GlassControl>
+        </Control>
       )}
     </>
   );
@@ -1041,7 +1040,7 @@ function AppContent() {
             >
               {title}
             </Text>
-            {screen === 'new' && <GlassControl style={[s.controlRow, {maxWidth: '45%'}]} disabled={busy}
+            {screen === 'new' && <Control style={[s.controlRow, {maxWidth: '45%'}]} disabled={busy}
               accessibilityRole="button" accessibilityLabel={allFriends ? 'Fewer' : 'Friends'} accessibilityState={{expanded: allFriends}}
               onPress={() => {
                 setupScroll.current?.scrollTo({y:0,animated:false});
@@ -1049,7 +1048,7 @@ function AppContent() {
               }}>
               <Ionicons name="people-outline" size={19} color={c.mint}/>
               <Text style={[s.text,{color:c.mint,flexShrink:1}]}>{allFriends ? 'Fewer' : 'Friends'}</Text>
-            </GlassControl>}
+            </Control>}
             {screen === 'home' && <Tool label="Friends" icon="people-outline" disabled={busy}
               onPress={() => setScreen('friends')} />}
             {busy && <ActivityIndicator color={c.hot} />}
@@ -1227,10 +1226,10 @@ function AppContent() {
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}
-                {home.supportsLinks && !paste && !link && <GlassControl accessibilityRole="button"
+                {home.supportsLinks && !paste && !link && <Control accessibilityRole="button"
                   style={s.controlRow} onPress={() => setPaste(true)}>
                   <Text style={[s.text, {color: c.mint, flexShrink: 1}]}>Join with a link</Text>
-                </GlassControl>}
+                </Control>}
                 {alertOffer.visible && (
                   <View style={s.panel}>
                     <Text style={s.head}>Get notified when it’s your turn?</Text>

@@ -2,11 +2,11 @@ import React, {useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
-import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, useDetailFocus, useSheet} from './CardRow';
+import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {useTap} from './gameSwipes';
-import {GlassControl} from './Glass';
-import {styles} from './UI';
+import {Control, styles} from './UI';
 import {cardInfo} from './cards';
 import {openingTypes} from './cardGuide';
 import {c, layout, type} from './design';
@@ -190,11 +190,11 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
           viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate} tile={tile} locate={locate} />;
       })}
-      {long && <GlassControl testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
+      {long && <Control testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
         accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>{toggle}</Text>
         <Ionicons name={all ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </GlassControl>}
+      </Control>}
     </View>}
   </View>;
 }

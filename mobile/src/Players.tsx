@@ -5,8 +5,7 @@ import {guardNextPress, hasSeat} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {GameSwipes, keepTouch} from './gameSwipes';
 import {SheetVisibility} from './navigation';
-import {Button} from './UI';
-import {GlassControl} from './Glass';
+import {Control, Button} from './UI';
 import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
@@ -373,7 +372,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
       <View style={s.row}>
         <Text style={[s.body, s.grow]}>{label}</Text>
         {!!details.length && (
-          <GlassControl
+          <Control
             testID={'score.' + category}
             accessibilityRole="button"
             aria-expanded={expanded} accessibilityState={{expanded}}
@@ -382,7 +381,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
             style={s.expand}
           >
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-          </GlassControl>
+          </Control>
         )}
         <Text style={s.strong}>{points[category]} VP</Text>
       </View>
@@ -415,23 +414,23 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
     <View onTouchStart={keepTouch}>
       <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
         <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
-        <GlassControl ref={trigger} testID="board.compare" glassInset={3} accessibilityRole="button" accessibilityLabel="Compare players"
+        <Control ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
           onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
           <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
           <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
-        </GlassControl>
+        </Control>
       </View>
       <View style={[s.row, {flexWrap: 'wrap'}]}>
         <BoardIcon name="tr" size={20} />
         <Text style={type.strong}>{player.terraformRating} TR</Text>
         <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
         {points && !ended ? (
-          <GlassControl testID="score.summary" glassInset={3} accessibilityRole="button" aria-expanded={expanded}
+          <Control testID="score.summary" accessibilityRole="button" aria-expanded={expanded}
             accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
             accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
             <Text style={s.points}>{points.total} VP</Text>
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
-          </GlassControl>
+          </Control>
         ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : 'VP hidden'}</Text>}
       </View>
       {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
@@ -491,14 +490,14 @@ export function Players({view, select}: {view: PlayerView; select?: SelectRow}) 
   function option(key: Metric, resource?: keyof Units) {
     const selected = metric === key;
     return (
-      <GlassControl key={key} testID={'compare.' + key} accessibilityRole="radio"
+      <Control key={key} testID={'compare.' + key} accessibilityRole="radio"
         accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
         aria-checked={selected} style={[s.grow, s.option]}
         onPress={() => {setMetric(key); setOpen(false);}}>
         {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
         <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
         {selected && <Ionicons name="checkmark" size={size.head} color={c.mint} />}
-      </GlassControl>
+      </Control>
     );
   }
 
@@ -518,7 +517,7 @@ export function Players({view, select}: {view: PlayerView; select?: SelectRow}) 
   return (
     <>
       <View style={s.row}>
-        <GlassControl
+        <Control
           testID="players.compare"
           accessibilityLabel={label}
           accessibilityRole="button"
@@ -528,11 +527,11 @@ export function Players({view, select}: {view: PlayerView; select?: SelectRow}) 
         >
           <Text style={[s.grow, s.mint]}>{label}</Text>
           <Ionicons color={c.mint} size={17} name={open ? 'chevron-up' : 'chevron-down'} />
-        </GlassControl>
+        </Control>
         {!!metric && (
-          <GlassControl testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
+          <Control testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
             <Text style={s.mint}>Turn order</Text>
-          </GlassControl>
+          </Control>
         )}
       </View>
       {open && (
@@ -567,7 +566,7 @@ function PlayerRows({view, rows, metric, select}: {
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <GlassControl onTouchStart={keepTouch} key={boardKey(player)} testID={'player.' + player.color} accessibilityRole="button"
+          <Control onTouchStart={keepTouch} key={boardKey(player)} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
@@ -576,7 +575,7 @@ function PlayerRows({view, rows, metric, select}: {
             {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
             {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
             {!!value && <Text style={[s.mint, s.value]}>{value}</Text>}
-          </GlassControl>
+          </Control>
         );
       })}
     </>
@@ -603,11 +602,11 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
       <View style={s.stack}>
         <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
           <Text style={type.label} testID="scores.final">Final scores</Text>
-          {canReview && <GlassControl ref={trigger} testID="review.open" accessibilityRole="button"
+          {canReview && <Control ref={trigger} testID="review.open" accessibilityRole="button"
             accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.compare]}>
             <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
             <Text style={[type.strong, {color: c.revision}]}>Game review</Text>
-          </GlassControl>}
+          </Control>}
         </View>
         {canReview && reviewing && <React.Suspense fallback={null}>
           <ReviewSheet view={view} close={() => showReview(false)} />
@@ -661,7 +660,7 @@ const s = StyleSheet.create({
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
   current: {color: c.warning, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
-  compare: {paddingHorizontal: 10, flexShrink: 1},
+  compare: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
@@ -676,7 +675,7 @@ const s = StyleSheet.create({
   expand: {justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},
-  summary: {paddingHorizontal: 10, marginLeft: 'auto'},
+  summary: {paddingVertical: 3, paddingHorizontal: 10, marginLeft: 'auto'},
   points: {...type.strong, color: c.gold},
   strong: type.strong,
   body: type.body,

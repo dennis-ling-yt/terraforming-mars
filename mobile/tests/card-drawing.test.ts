@@ -48,7 +48,8 @@ const hooks = registerHooks({
     return {shortCircuit: true, format: 'module', source};
   },
 });
-const {CardRow, Covered} = await import('../src/CardRow.tsx');
+const {Covered} = await import('../src/navigation.ts');
+const {CardRow} = await import('../src/CardRow.tsx');
 const {CardRows} = await import('../src/CardList.tsx');
 const {Tableau} = await import('../src/Tableau.tsx');
 const {default: Play} = await import('../src/Play.tsx');

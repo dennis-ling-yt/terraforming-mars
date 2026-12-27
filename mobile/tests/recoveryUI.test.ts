@@ -37,6 +37,7 @@ const modules: Record<string, string> = {
   `,
   './Activity': 'export default () => null',
   './UI': `
+    export {Pressable as Control} from 'react-native';
     export const styles = {}, c = {}, Tool = p => {
       if (p.label === 'Settings') ui.settings = p.onPress;
       return null;

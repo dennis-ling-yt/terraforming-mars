@@ -2,7 +2,6 @@ import React from 'react';
 import {ActivityIndicator, Image, Pressable, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
-import {Glass, GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 import {useTap} from './gameSwipes';
@@ -24,7 +23,6 @@ export const styles = StyleSheet.create({
   icon: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: layout.radius,
   },
   button: {
     minHeight: 51,
@@ -36,12 +34,14 @@ export const styles = StyleSheet.create({
     gap: 9,
   },
   row: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: layout.radius},
+  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12},
   field: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: layout.radius,
     borderColor: c.controlEdge,
+    borderWidth: 1,
+    backgroundColor: c.panel,
     paddingRight: 4,
   },
   input: {
@@ -92,13 +92,26 @@ export function Banner({title, tag}: {title: string; tag: string}) {
     </View>
   );
 }
-type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style'> & {style?: React.ComponentProps<typeof View>['style']};
+type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
+  Pick<React.ComponentProps<typeof View>, 'style' | 'children'>;
 
 export function Control({style, disabled = false, accessibilityState, onPress, ...props}: ControlProps) {
   const press = useTap(onPress);
+  const [focused, setFocused] = React.useState(false);
+  const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
   return <Pressable {...props} disabled={disabled} onPress={press}
+    onFocus={event => {setFocused(true); props.onFocus?.(event);}}
+    onBlur={event => {setFocused(false); props.onBlur?.(event);}}
     accessibilityState={{...accessibilityState, disabled}}
-    style={({pressed}) => [{minHeight: layout.tap, minWidth: layout.tap}, style, pressed && !disabled && {opacity: 0.65}]} />;
+    style={({pressed}) => [
+      {minHeight: layout.tap, minWidth: layout.tap},
+      selected !== undefined && props.accessibilityRole !== 'tab' &&
+        {borderBottomWidth: 2, borderBottomColor: selected === true ? c.cyan : 'transparent'},
+      disabled && {opacity: 0.7},
+      style,
+      focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: -2},
+      pressed && !disabled && {opacity: 0.65},
+    ]} />;
 }
 
 export function Button({
@@ -139,7 +152,7 @@ export function Button({
       onPressIn={onPressIn}
       onPress={onPress}
       testID={testID}
-      style={[s.button, {backgroundColor}, move && {minHeight: 54 * scale}]}
+      style={[s.button, {backgroundColor, opacity: 1}, move && {minHeight: 54 * scale}]}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
       <Text style={[type.strong, move && {fontSize: size.heading * scale, lineHeight: 26 * scale},
@@ -180,7 +193,7 @@ export function Tool({
       disabled={disabled}
       onPressIn={onPressIn}
       onPress={onPress}
-      style={[s.icon, {width: layout.tap, height: layout.tap}]}
+      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}]}
     >
       <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled ? c.muted : c.white} />
     </Control>
@@ -190,7 +203,7 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
   return (
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
-      <Glass style={s.field}>
+      <View style={s.field}>
         <TextInput
           testID={`field.${label}`}
           autoCapitalize="none"
@@ -202,7 +215,7 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
           {...props}
         />
         {trailing}
-      </Glass>
+      </View>
     </View>
   );
 }
@@ -237,18 +250,18 @@ export function Toggle({
   );
 }
 
-export function Revision({label, style, children, onPress, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
+export function Revision({label, style, children, onPress, ...props}: ControlProps & {label: string}) {
   return (
-    <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
+    <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props}
       onPress={event => {
         pressGuard.record(pressTime(event), event.nativeEvent, 'action');
         onPress?.(event);
       }}
-      style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,
+      style={[s.row, {paddingVertical: 7, gap: 5, paddingHorizontal: 10,
         justifyContent: 'center', flexShrink: 1}, style]}>
       {children}
       <Ionicons accessible={false} name="arrow-undo-outline" size={17} color={props.disabled ? c.muted : c.revision} />
       <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
-    </GlassControl>
+    </Control>
   );
 }

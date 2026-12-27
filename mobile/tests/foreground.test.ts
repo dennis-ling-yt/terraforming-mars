@@ -62,6 +62,7 @@ const mocks: Record<string, string> = {
   'expo-font': 'export const useFonts = () => [true]',
   './boardArt': 'export const boardArt = {font: 1}',
   './UI': `
+    export {Pressable as Control} from 'react-native';
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,

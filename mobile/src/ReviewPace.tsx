@@ -2,9 +2,8 @@ import React, {useState} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, playerColors, size, type} from './design';
-import {Tool} from './UI';
+import {Control, Tool} from './UI';
 import {BoardIcon} from './GameIcon';
-import {GlassControl} from './Glass';
 import {focusOn} from './FilterSheet';
 import type {Review, Series} from './gameReview';
 
@@ -96,22 +95,22 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
     <View style={s.row}>
       <Tool testID="review.previous" label="Previous generation" icon="chevron-back" disabled={current <= 1}
         onPress={() => pick(current - 1)} />
-      <GlassControl ref={trigger} testID="review.generation" accessibilityLabel={'Generation ' + current} accessibilityRole="button"
+      <Control ref={trigger} testID="review.generation" accessibilityLabel={'Generation ' + current} accessibilityRole="button"
         accessibilityState={{expanded: picking}} onPress={() => toggle(!picking)} style={[s.row, {flexShrink: 1, paddingHorizontal: 10}]}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={[type.heading, {flexShrink: 1}]}>
           {fontScale >= 1.5 ? 'Gen' : 'Generation'} {current}
         </Text>
         <Ionicons name={picking ? 'chevron-up' : 'chevron-down'} color={c.mint} size={16} />
-      </GlassControl>
+      </Control>
       <Tool testID="review.next" label="Next generation" icon="chevron-forward" disabled={final}
         onPress={() => pick(current + 1)} />
     </View>
     {picking && <View style={[s.row, {flexWrap: 'wrap', justifyContent: 'flex-start'}]}>
-      {Array.from({length: n}, (_, i) => <GlassControl key={i} accessibilityRole="button"
+      {Array.from({length: n}, (_, i) => <Control key={i} accessibilityRole="button"
         accessibilityLabel={'Go to generation ' + (i + 1)} accessibilityState={{selected: i + 1 === current}}
         style={{minWidth: layout.tap, alignItems: 'center', justifyContent: 'center'}} onPress={() => pick(i + 1, true)}>
         <Text style={[type.head, i + 1 === current && {color: c.mint}]}>{i + 1}</Text>
-      </GlassControl>)}
+      </Control>)}
     </View>}
     <View style={s.panel}>
       <View style={[s.row, {flexWrap: 'wrap'}]}>

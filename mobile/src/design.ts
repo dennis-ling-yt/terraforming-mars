@@ -9,9 +9,7 @@ export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | keyof Units | 
 export const boardIcons = {volcanic: 'volcano', ocean: 'oceans', card: 'cards'} as const;
 
 export const c = {
-  glassEdge: '#d8ecff45',
   controlEdge: '#899ab0',
-  glassTint: '#13233755',
   lens: '#fff2',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
@@ -29,7 +27,6 @@ export const c = {
   body: '#d6deea',
   white: '#ffffff',
   hot: '#ff9886',
-  primary: '#b94026',
   mint: '#91e9ae',
   blocked: '#ff9e90',
   revision: '#c6deff',
@@ -43,9 +40,7 @@ export const c = {
   error: '#542832',
   switchOn: '#318955',
   switchOff: '#68788e',
-  passBorder: '#ae614c',
   passSurface: '#392423',
-  endBorder: '#68788e',
   price: '#423121',
   cardText: '#30353d',
   cardLine: '#8693a6',

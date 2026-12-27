@@ -10,6 +10,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
+import {Covered} from './navigation';
 import {useTap} from './gameSwipes';
 import {guardNextPress} from './turnDraft';
 import {BottomSheet, focusOn} from './FilterSheet';
@@ -127,8 +128,6 @@ export function moveFocus(move: () => void) {
   return () => clearTimeout(timer);
 }
 
-// True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
-export const Covered = React.createContext(false);
 export const FilterFocus = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function useSheet(identity = '') {

@@ -8,12 +8,12 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
-import {PublishBack, type StepBack, useStepBack} from './navigation';
+import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardRow, ChosenCard, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap from './TurnRecap';
@@ -32,7 +32,6 @@ import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {GlassControl, GlassVisible, preference} from './Glass';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
 import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
@@ -276,12 +275,12 @@ function PlayerCards({side, setSide, browsing, back, feedback, ...props}: Browse
   const controls = own && (
     <View style={s.sides} {...pair}>
       {sides.map(([key, label, count]) => (
-        <GlassControl key={key} testID={'cards.side.' + key} accessibilityRole="tab"
+        <Control key={key} testID={'cards.side.' + key} accessibilityRole="tab"
           accessibilityState={{selected: key === side}} aria-selected={key === side}
           style={s.side}
           onPress={() => changeSide(key === 'board')}>
-          <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
-        </GlassControl>
+          <Text style={[type.strong, {color: key === side ? c.cyan : c.muted}]}>{label} · {count}</Text>
+        </Control>
       ))}
     </View>
   );
@@ -459,7 +458,7 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
   if (!recap) return null;
   return (
     <View style={[s.panel, {paddingVertical: 4}, hidden && s.hidden]}>
-      <GlassControl
+      <Control
         testID="recap.toggle"
         accessibilityRole="button"
         accessibilityLabel="Recap"
@@ -470,7 +469,7 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
         <Ionicons name="time-outline" color={c.mint} size={19} />
         <Text style={[s.strong, s.grow]}>Recap</Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </GlassControl>
+      </Control>
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
@@ -480,11 +479,11 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
               <ActivityLine entry={entry} visible={!covered} />
             </View>
           ))}
-          {onActivity && <GlassControl testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+          {onActivity && <Control testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
-          </GlassControl>}
+          </Control>}
         </>
       )}
     </View>
@@ -494,12 +493,9 @@ function PreviewRecap({initial, hidden, onActivity, drafting}: {
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 function Layer({hidden, under = false, children}: {hidden: boolean; under?: boolean; children: React.ReactNode}) {
   const covered = React.useContext(Covered) || under;
-  const visible = React.useContext(GlassVisible) && !hidden;
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-      <GlassVisible value={visible}>
-        <Covered value={covered || hidden}>{children}</Covered>
-      </GlassVisible>
+      <Covered value={covered || hidden}>{children}</Covered>
     </View>
   );
 }
@@ -831,10 +827,10 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
               : part.type === 'card' && partDraft.cards?.length
                 ? (part.title === 'Select card to discard' ? 'Discard ' : '') + partDraft.cards.join(', ')
               : buttonTitle(part, partDraft, view);
-            return <GlassControl accessibilityRole="button" key={index} testID={'part.' + index}
+            return <Control accessibilityRole="button" key={index} testID={'part.' + index}
               style={{paddingHorizontal: 12, justifyContent: 'center'}} onPress={() => focusPart(index)}>
               <Text style={valid ? s.mint : s.body}>{index + 1} · {valid ? '✓ ' : ''}{answer}</Text>
-            </GlassControl>;
+            </Control>;
           })}
         </View>}
         {!!warning && <Text style={s.active}>{warning}</Text>}
@@ -848,11 +844,11 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
                 : `${budget.balance} M€ ${budget.name === 'Luna Trade Federation' ? 'in buying power' : 'left'}`}
             </Text>
           )}
-          <GlassControl ref={book} testID="opening.browse.2" accessibilityRole="button" accessibilityLabel="Standard projects" disabled={busy}
+          <Control ref={book} testID="opening.browse.2" accessibilityRole="button" accessibilityLabel="Standard projects" disabled={busy}
             onPress={guardNextPress(() => showReference(true))} style={[s.row, {paddingHorizontal: 10, marginLeft: 'auto'}]}>
             <Ionicons accessible={false} name="book-outline" size={18} color={c.revision}/>
             <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
-          </GlassControl>
+          </Control>
         </View>}
         {!!result.issue && !paying && !over && (
           <Text accessibilityLiveRegion="polite" style={s.small}>
@@ -1268,7 +1264,6 @@ const s = StyleSheet.create({
   delta: {...display, fontSize: size.feedback, flexShrink: 0},
   grow: {flex: 1},
   hidden: {display: 'none'},
-  // Keep native scroll surfaces at full alpha so UIKit can composite their glass when revealed.
   offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {transform: [{translateX: '100%'}]},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
   pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8, flexShrink: 1,
@@ -1279,7 +1274,7 @@ const s = StyleSheet.create({
   draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
-  side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
+  side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row'},
   tab: {flex: 1, justifyContent: 'center'},
   tabContent: {alignItems: 'center'},
@@ -1292,5 +1287,5 @@ const s = StyleSheet.create({
   mint: {fontSize: size.small, color: c.mint, fontWeight: '600'},
   active: {color: c.hot, fontWeight: '700'},
   dock: {position: 'absolute', left: 0, right: 0, backgroundColor: c.bg},
-  opening: {flex: 1, backgroundColor: c.panel, paddingHorizontal: layout.gutter},
+  opening: {flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.gutter},
 });

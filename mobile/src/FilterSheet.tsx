@@ -2,7 +2,6 @@ import React from 'react';
 import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
-import {Glass} from './Glass';
 import {keepTouch, useTap} from './gameSwipes';
 import {SheetVisibility} from './navigation';
 import {Tool} from './UI';
@@ -65,7 +64,7 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
       <View accessibilityViewIsModal onTouchStart={keepTouch} style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
         onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
-        <Glass style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
+        <View style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
           <View style={s.head} onStartShouldSetResponder={() => true}
             onResponderGrant={({nativeEvent: {pageX = 0, pageY}}) => {start.current = {x: pageX, y: pageY};}}
             onResponderRelease={event => {
@@ -80,7 +79,7 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
             {typeof children === 'function' ? children(close) : children}
             {footer?.(close)}
           </Nested>
-        </Glass>
+        </View>
       </View>
     </Modal>
   );
@@ -105,7 +104,7 @@ export function FilterSheet({title, inlineTitle, onClose, children, footer}: Pro
 
 const s = StyleSheet.create({
   shade: {flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: c.shade},
-  sheet: {borderWidth: 0, borderRadius: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  sheet: {backgroundColor: c.panel, overflow: 'hidden', borderTopLeftRadius: layout.radius, borderTopRightRadius: layout.radius,
     width: '100%', maxWidth: layout.maxWidth, maxHeight: '100%', paddingHorizontal: layout.gutter},
   head: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: layout.gap},
   content: {gap: layout.gap, paddingBottom: layout.gap},

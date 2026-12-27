@@ -121,17 +121,13 @@ for (const width of [375, 440]) {
     assert.equal(native(overlay).style.inset, 0);
     assert.equal(native(overlay).style.alignItems, 'center');
     assert.equal(native(overlay).style.justifyContent, 'center');
-    assert.ok(Number(get('[data-blur]').dataset.blur) >= 70);
-    assert.ok(overlay.contains(get('[data-blur]')));
+    assert.ok(!get('[data-blur]'));
+    assert.equal(native(overlay).style.backgroundColor, c.panel);
+    assert.equal(Reflect.get(native(overlay), 'pointerEvents'), 'none');
     assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 3);
     assert.match(text(list), /Awards.*Milestones/);
-    for (const reduce of [true, false]) {
-      await act(() => listeners.get('reduceTransparencyChanged')!(reduce));
-      assert.equal(!!get('[data-blur]'), !reduce);
-      if (reduce) assert.equal(native(overlay).style.backgroundColor, c.panel);
-      for (const key of ['temperature', 'oxygen', 'oceans']) {
-        assert.match(id('track.' + key).getAttribute('aria-label')!, /complete/);
-      }
+    for (const key of ['temperature', 'oxygen', 'oceans']) {
+      assert.match(id('track.' + key).getAttribute('aria-label')!, /complete/);
     }
     await render(play(view));
     assert.ok(!get('[data-blur]') && !id('tracks.complete'));
