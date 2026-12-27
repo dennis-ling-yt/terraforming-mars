@@ -1,5 +1,5 @@
 import React from 'react';
-import {Platform, type GestureResponderEvent, type LayoutChangeEvent, type NativeTouchEvent} from 'react-native';
+import type {GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import {pressGuard} from './turnDraft.ts';
 
 const intent = 12;
@@ -14,8 +14,11 @@ type Drag = {start: NativeTouchEvent; route: Route; width: number; glass?: Glass
 
 export const GameSwipes = React.createContext<Swipes | undefined>(undefined);
 
+// ScrollView must still see the start to take over a vertical drag.
+const protectedStarts = new WeakSet<NativeTouchEvent>();
+
 export function keepTouch(event: GestureResponderEvent) {
-  if (Platform.OS !== 'web') event.stopPropagation();
+  protectedStarts.add(event.nativeEvent);
 }
 
 export function useTap(press?: (event: GestureResponderEvent) => void) {
@@ -92,7 +95,7 @@ export class Swipes {
     const start = this.contact;
     if (!start || touch?.identifier === undefined || touch.timestamp < start.timestamp ||
         this.end !== undefined && this.end !== touch.timestamp) return false;
-    return this.moved || movedFrom(start, touch);
+    return !!touch.touches?.length || this.moved || movedFrom(start, touch);
   }
 
   handlers = {
@@ -112,7 +115,12 @@ export class Swipes {
       this.contact = nativeEvent;
       this.end = undefined;
     },
-    onTouchStart: this.begin,
+    onTouchStart: (event: GestureResponderEvent) => {
+      if (!protectedStarts.has(event.nativeEvent)) this.begin(event);
+    },
+    onResponderStart: ({nativeEvent}: GestureResponderEvent) => {
+      if (nativeEvent.touches.length > 1) this.cancel();
+    },
     onTouchMoveCapture: ({nativeEvent}: GestureResponderEvent) => {
       if (nativeEvent.touches.length !== 1) {
         this.moved = true;

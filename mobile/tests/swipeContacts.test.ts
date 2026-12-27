@@ -63,3 +63,33 @@ test('landscape checks the native edges against the window around the centered g
   await act(() => Reflect.get(events, 'onResponderRelease')(touch(1060, 600, 160, 0)));
   assert.ok(Reflect.get(native(id('tab.1')), 'accessibilityState').selected);
 });
+
+test('a finger in the landscape margin cannot leave a button or page swipe active', async t => {
+  Object.assign(screen, {width: 844, height: 390});
+  const exit = t.mock.fn();
+  const {main, get, id} = await draw(t, game(exit));
+  const root = native(main.firstElementChild!);
+  const down = touch(1000, 400, 160);
+  const move = touch(1030, 300, 160);
+  Reflect.get(root, 'onTouchStartCapture')(touch(900, 140, 40));
+  Reflect.get(native(get('[aria-label="Back to games"]')), 'onPress')(touch(950, 140, 40, 1));
+  assert.equal(exit.mock.callCount(), 0);
+  Reflect.get(root, 'onTouchStartCapture')(down);
+  Reflect.get(root, 'onTouchStart')(down);
+  assert.ok(Reflect.get(root, 'onMoveShouldSetResponderCapture')(move));
+  Reflect.get(root, 'onResponderGrant')(move);
+  Reflect.get(root, 'onResponderStart')?.(touch(1040, 805, 100, 2));
+  await act(() => Reflect.get(root, 'onResponderRelease')(touch(1090, 300, 160, 0)));
+  assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+});
+
+test('a protected row leaves touch starts available to native scroll views', async t => {
+  const {keepTouch} = await import('../src/gameSwipes.ts');
+  const {main} = await draw(t, game(() => assert.fail()));
+  const root = native(main.firstElementChild!);
+  const down = Object.assign(touch(1000, 250, 160), {stopPropagation: () => assert.fail('blocked vertical scroll')});
+  Reflect.get(root, 'onTouchStartCapture')(down);
+  Reflect.apply(keepTouch, undefined, [down]);
+  Reflect.get(root, 'onTouchStart')(down);
+  assert.equal(Reflect.get(root, 'onMoveShouldSetResponderCapture')(touch(1030, 150, 160)), false);
+});
