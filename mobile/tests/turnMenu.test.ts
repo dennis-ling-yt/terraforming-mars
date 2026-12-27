@@ -72,7 +72,7 @@ test('first action pairs the ordered offers, keeps Pass separate and counts the 
 test('long card actions stack at accessibility sizes and stay paired at the largest regular size', async t => {
   const card = {name: 'Power Infrastructure'};
   const root = menu([heat, {...action, cards: [card]}, pass]);
-  const state = {...view, thisPlayer: {...player, tableau: [card]}};
+  const state = {...view, thisPlayer: {...view.thisPlayer, tableau: [card]}};
   const {id, render, text} = await draw(t, page(root, state));
   for (const width of [375, 390, 440]) {
     for (const fontScale of [1.353, 1.786, 3.571]) {
