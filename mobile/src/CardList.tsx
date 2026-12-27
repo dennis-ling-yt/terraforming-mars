@@ -9,7 +9,7 @@ import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
 import {actionStatus, isProjectPicker, nextCards, openingTypes, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
-import {hasSeat} from './turnDraft';
+import {hasActiveTurn} from './turnDraft';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
 import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
@@ -69,8 +69,8 @@ function List(props: Props) {
   const max = prompt?.max ?? 1;
   const projects = mode === 'hand' || isProjectPicker(prompt);
   const advice = React.useContext(ProjectAdvice);
-  const turnProjects = prompt && prompt === turnOptions(view)?.find(isProjectPicker) && advice && view.requestId &&
-    view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view) ? prompt.cards : undefined;
+  const turnProjects = prompt && prompt === turnOptions(view)?.find(isProjectPicker) ? prompt.cards : undefined;
+  const currentOffer = !!advice && (!turnProjects || hasActiveTurn(view));
   const boardState = props.mode === 'played' ? props.boardState : undefined;
   const hand = picker?.pinned ? handOrder(view, picker.prompt, cards) : undefined;
   const [handOffer] = useState(!!hand && !!picker?.handByType);
@@ -103,7 +103,7 @@ function List(props: Props) {
   const result = filterCards(items, filters, eligible);
 
   // Keep the filtered rows mounted during recovery without advertising a stale playable count.
-  const showReady = eligible && !!advice;
+  const showReady = eligible && currentOffer;
   const rows = result.visible;
 
   // Inline payments stay beside the original offer row.
@@ -120,7 +120,7 @@ function List(props: Props) {
     const selected = !!picker?.selected.includes(card.name);
     return {
       ...row, ...(prompt && choiceCard(view, prompt, card)), actionStatus: status, selected,
-      dimFace: check?.playable === false && card.isDisabled === true && turnProjects?.includes(card),
+      dimFace: currentOffer && check?.playable === false && card.isDisabled === true && turnProjects?.includes(card),
       shortcut: shortcut(card.name),
       limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
       inspectOnly: !!picker && (max === 0 || !selected && spentAction(view, picker.prompt, card.name)),

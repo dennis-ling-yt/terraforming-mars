@@ -2,7 +2,7 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Button, Revision, styles} from './UI';
-import {guardNextPress, hasSeat, pressGuard, pressTime} from './turnDraft';
+import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -349,7 +349,7 @@ export default function PlayForm(props: Props) {
           );
         const choices = orderedChoices(prompt, view.color);
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
-        const current = menu && advice && view.requestId && view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view);
+        const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
           if (menu && action) {
             const pass = action === 'pass';

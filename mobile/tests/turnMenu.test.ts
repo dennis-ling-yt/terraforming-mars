@@ -105,6 +105,36 @@ test('same-request changes, missing evidence and recovery never leave a stale to
   assert.equal(checked(id('select.Space Elevator')), false);
 });
 
+test('a retained project picker hides unverified Playable totals without clearing filters or a payment', async t => {
+  const root = menu([projects]);
+  const {get, id, tap, render} = await draw(t, page(root));
+  const ready = () => get('[data-id="cards.picker"] [data-id="filters.ready"]');
+  await tap('option.0');
+  for (const state of [{...view, thisPlayer: {...view.thisPlayer, isActive: false}},
+    {...view, game: {...view.game, phase: 'research'}}, {...view, requestId: undefined}]) {
+    await render(page(root, state));
+    if (id('option.0')) await tap('option.0');
+    assert.ok(id('cards.picker') && !ready());
+    await render(page(root));
+    if (id('option.0')) await tap('option.0');
+    assert.equal(ready().getAttribute('aria-label'), 'Playable 1');
+  }
+  const inactive = page(root, {...view, thisPlayer: {...view.thisPlayer, isActive: false}});
+  await tap(ready());
+  await render(inactive);
+  assert.equal(ready().getAttribute('aria-label'), 'Playable');
+  assert.equal(ready().textContent, '');
+  assert.ok(!id('select.Asteroid'));
+  await tap(ready());
+  assert.ok(id('select.Asteroid'));
+  await render(page(root));
+  await tap('select.Titanium Mine');
+  await render(inactive);
+  assert.ok(checked(id('select.Titanium Mine')));
+  await render(page(root));
+  assert.ok(checked(id('select.Titanium Mine')));
+});
+
 test('zero is browsable, an incomplete quote or claim group has no total', async t => {
   const zero = {...standard, cards: [{name: 'Greenery', isDisabled: true}]};
   const {id, render, tap, text} = await draw(t, page(menu([zero])));
