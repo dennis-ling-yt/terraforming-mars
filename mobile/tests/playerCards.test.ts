@@ -123,6 +123,23 @@ test('only the owner score follows inspection, public scores disappear again aft
   assert.doesNotMatch(row() + spoken(), /712|813/);
 });
 
+test('narrow seats distinguish wide matching prefixes and a rival named you', async t => {
+  screen.width = 375;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[1].name = 'wwest_outpost';
+  view.players[2].name = 'wwind_farm';
+  view.players[3].name = 'you';
+  const {id, tap, text} = await draw(t, play(view));
+  assert.deepEqual(['red', 'yellow', 'green'].map(color => text(id('seat.' + color)).split(' ')[0]), ['1', '3', '2']);
+  await tap('tab.2');
+  await tap('seat.green');
+  assert.match(text(id('seat.blue')), /^You20/);
+  assert.match(text(id('seat.green')), /^2 you23/);
+  assert.match(label(id('seat.green')), /^you, Seat 2, .*Showing resources/);
+  assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
+});
+
 test('a header with an obsolete owner cannot show that player’s private data', async t => {
   const view = game();
   const owner = view.thisPlayer;

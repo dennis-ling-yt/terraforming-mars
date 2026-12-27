@@ -81,8 +81,10 @@ export function Seats({view, player, select, crowded}: {
           const selected = index === i;
           const number = seatNumber(seat.color);
           const name = seat.name + (own ? ' (you)' : '');
-          const similar = !own && seats.some(other => other.seat !== seat && !other.own &&
-            other.seat.name.slice(0, 3).toLowerCase() === seat.name.slice(0, 3).toLowerCase());
+
+          // Only two wide letters may fit before the ellipsis.
+          const similar = !own && (seat.name.toLowerCase() === 'you' || seats.some(other => other.seat !== seat && !other.own &&
+            other.seat.name.slice(0, 2).toLowerCase() === seat.name.slice(0, 2).toLowerCase()));
           const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
           const label = [name, 'Seat ' + number, status, tr === '?' ? 'TR unavailable' : tr + ' TR',
             vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
