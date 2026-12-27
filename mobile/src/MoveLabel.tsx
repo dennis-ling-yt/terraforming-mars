@@ -1,6 +1,8 @@
 import React, {useState} from 'react';
-import {Text, View} from 'react-native';
+import {Platform, Text, View} from 'react-native';
 import {c, display, size} from './design';
+
+export const naturalWidth = Platform.OS === 'web' ? {width: 'max-content'} as object : undefined;
 
 export type Bounds = {width: number; height: number};
 
@@ -21,7 +23,7 @@ export function MoveLabel({text, expiresAt, left, right, hand}: {
     style={{position: 'absolute', left, right, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center',
       justifyContent: hand ? 'center' : 'flex-start', overflow: 'hidden'}}>
     <Text accessible={false} onLayout={e => setLabel(e.nativeEvent.layout)}
-      style={[display, {flexShrink: 0, opacity: show ? 1 : 0, color: c.gold, fontSize: size.feedback},
+      style={[display, naturalWidth, {position: 'absolute', opacity: show ? 1 : 0, color: c.gold, fontSize: size.feedback},
         hand && {color: c.ink, backgroundColor: c.gold, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 3,
           overflow: 'hidden', fontSize: size.caption}]}>{text}</Text>
   </View>;

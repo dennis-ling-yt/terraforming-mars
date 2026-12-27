@@ -104,6 +104,7 @@ test('the gold label needs both dimensions, without changing the face, hint, pri
   assert.equal(gap().getAttribute('aria-hidden'), 'true');
   assert.equal(badge.textContent, 'New in Hand');
   assert.equal(Reflect.get(native(badge), 'numberOfLines'), undefined);
+  assert.equal(native(badge).style.position, 'absolute');
   assert.equal(card.textContent?.replace('New in Hand', ''), content);
   assert.equal(card.querySelector('[data-art="tag-power"]'), tag);
   for (const [w, height, show] of [[78, 20, true], [77, 20, false], [78, 19, false]] as const) {

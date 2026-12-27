@@ -15,7 +15,7 @@ import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
-import {fits, type Bounds} from './MoveLabel';
+import {fits, naturalWidth, type Bounds} from './MoveLabel';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
@@ -802,9 +802,9 @@ function ResultLine({view, feedback}: {view: PlayerView; feedback: TimedFeedback
   // The existing stock margin and Turn padding form one gap. Neither group participates in flow.
   return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} style={s.result} onLayout={measure(setGap)}>
     {!!changes.length && <View testID="move.resources" onLayout={measure(setAmounts)}
-      style={[s.group, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
+      style={[s.group, naturalWidth, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
     {!!tiles?.length && <View testID="move.tiles" onLayout={measure(setCaption)}
-      style={[s.group, {right: 0, opacity: show && fits(gap, caption, extra) ? 1 : 0}]}>{tiles}</View>}
+      style={[s.group, naturalWidth, {right: 0, opacity: show && fits(gap, caption, extra) ? 1 : 0}]}>{tiles}</View>}
   </View>;
 }
 
