@@ -44,7 +44,7 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
   const label = () => find('details.Media Archives').getAttribute('aria-label');
   assert.match(label(), /Playable\. Warning\. No events have been played/);
   function expectGross(n) {
-    const stamp = find('details.Media Archives').querySelector('[data-id="card.result"]');
+    const stamp = find('details.Media Archives').parentElement.querySelector('[data-id="card.result"]');
     assert.equal(text(stamp), '+' + n);
     assert.ok(stamp.querySelector('[data-art="megacredits"]'));
   }

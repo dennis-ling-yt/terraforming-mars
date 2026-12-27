@@ -1,5 +1,6 @@
 import React from 'react';
-import {ActivityIndicator, Image, Platform, Pressable, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {Text, TextInput, View} from './Phone';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
@@ -144,6 +145,7 @@ export function Button({
   onKeyDown,
   onKeyUp,
   onPress,
+  scaled = false,
   move = false,
   soft = false,
   busy = false,
@@ -161,6 +163,7 @@ export function Button({
   onKeyDown?: ControlProps['onKeyDown'];
   onKeyUp?: ControlProps['onKeyUp'];
   onPress: (event: GestureResponderEvent) => void;
+  scaled?: boolean;
   move?: boolean;
   soft?: boolean;
   busy?: boolean;
@@ -184,10 +187,11 @@ export function Button({
       onKeyUp={onKeyUp}
       onPress={onPress}
       testID={testID}
-      style={[s.button, {backgroundColor, opacity: 1}, move && {minHeight: 54 * scale}]}
+      style={[s.button, {backgroundColor, opacity: 1},
+        scaled && {minHeight: Math.max(layout.tap, 51 * scale), gap: 9 * scale}, move && {minHeight: 54 * scale}]}
     >
-      {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
-      <Text style={[type.strong, move && {fontSize: size.heading * scale, lineHeight: 26 * scale},
+      {icon && <Ionicons name={icon} size={scaled ? 20 * scale : 20} color={feedback ? 'transparent' : color} />}
+      <Text style={[type.strong, move && {fontSize: size.heading, lineHeight: 26},
         {color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}]}>
         {label}
       </Text>
@@ -282,10 +286,11 @@ export function Toggle({
   );
 }
 
-export function Revision({label, style, children, onPress, ...props}: ControlProps & {label: string; children?: React.ReactNode}) {
+export function Revision({label, style, children, onPress, visit, ...props}: ControlProps & {visit?: {live: boolean}; label: string; children?: React.ReactNode}) {
   return (
     <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props}
       onPress={event => {
+        if (visit && !visit.live) return;
         pressGuard.record(pressTime(event), event.nativeEvent, 'action');
         onPress?.(event);
       }}

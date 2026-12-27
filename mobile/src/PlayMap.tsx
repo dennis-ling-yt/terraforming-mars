@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {PhoneScale, Text, View} from './Phone';
+import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {namedPlayerByColor, seatNumber, type PlayerView, type Space} from './game';
@@ -105,7 +106,8 @@ export function PlacementResult({view, selection, active}: {
 }) {
   const {space, preview} = selection;
   const {fontScale, height} = useWindowDimensions();
-  const size = Math.round(16 * fontScale);
+  const scale = React.useContext(PhoneScale);
+  const size = Math.round(16 * scale * fontScale);
   function sites(ids: string[]) {
     return ids.map(id => view.game.spaces.find(item => item.id === id)).filter(item => !!item);
   }
@@ -180,7 +182,7 @@ export function PlacementResult({view, selection, active}: {
   const result = compact ? {...s.result, lineHeight: 18} : s.result;
   const wrap = compact ? {...s.wrap, rowGap: 2} : s.wrap;
   const gap = wrap.rowGap;
-  const pitch = result.lineHeight * fontScale + gap;
+  const pitch = result.lineHeight * scale * fontScale + gap;
   const limit = height * 0.2;
   const maxHeight = enlarged ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
   return (

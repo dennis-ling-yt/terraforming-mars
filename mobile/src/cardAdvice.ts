@@ -17,6 +17,7 @@ export type CardAdvice = {
   blockers: CardHint[];
   consequence?: Consequence;
   warnings?: string[];
+  conflictingResult?: boolean;
 };
 
 const losses = new Map<string, [Unit, number]>([
@@ -306,19 +307,27 @@ export function projectAdvice(view: PlayerView, card: Card, current: boolean): C
       choice.facts?.opening || (choice.isDisabled ?? false) !== !check.playable ||
       (choice.playCheck && choice.playCheck.playable !== check.playable))) return;
 
+  // A fresh board value may exist without an offer. When both exist, do
+  // not let the two views of a project advertise contradictory outcomes.
+  const held = hand.facts?.result;
+  const offered = choice?.facts?.result;
+  const conflictingResult = !!choice && (held?.when !== offered?.when || held?.unit !== offered?.unit ||
+    held?.amount !== offered?.amount || held?.count !== offered?.count || held?.basis !== offered?.basis ||
+    held?.production !== offered?.production || held?.limit !== offered?.limit ||
+    held?.preservationBlocked !== offered?.preservationBlocked);
   // The engine omits the picker entirely when every project is blocked.
   if (!check.playable) {
     const reasons = blockers(view, hand, choice, check);
-    return {playable: false, blockers: reasons, label: ['Blocked.', ...reasons.map(spoken)].join(' '),
+    return {playable: false, conflictingResult, blockers: reasons, label: ['Blocked.', ...reasons.map(spoken)].join(' '),
       warnings: projectWarnings(choice ?? hand)};
   }
   if (!choice || cost === undefined || check.shortfall || check.reserveMissing || check.combinedTagsMissing ||
       check.requirements.some(r => r.satisfied !== true) || hand.facts?.losses?.some(l => l.met !== true)) return;
-  const consequence = ownLoss(hand, choice) ?? capped(game, hand, choice) ?? gain(hand, choice);
+  const consequence = ownLoss(hand, choice) ?? capped(game, hand, choice) ?? (conflictingResult ? undefined : gain(hand, choice));
   const label = ['Playable.', consequence?.kind === 'warning' && 'Warning.', consequence && spoken(consequence)]
     .filter(Boolean).join(' ');
   const warnings = projectWarnings(choice, !hand.increases && !choice.increases ? game : undefined);
-  return {playable: true, label, blockers: [], consequence, warnings};
+  return {playable: true, label, blockers: [], consequence, warnings, conflictingResult};
 }
 
 // Only the two objects from the same offer share an explanation. A preview or another prompt cannot borrow it.
@@ -355,4 +364,33 @@ export function visibleCardNotes(card: Card, advice?: CardAdvice) {
     targets: hideTarget ? undefined : facts?.targets,
     result: hideGain ? undefined : facts?.result,
   }});
+}
+
+// A board count remains useful while waiting, drafting, or short on cash.
+// It conveys no permission to play. Never invent a count from a visible log.
+export function boardResult(card: Card, fresh: boolean, advice?: CardAdvice) {
+  const r = card.facts?.result;
+  if (!r || !Number.isSafeInteger(r.amount) || ((!fresh || advice?.conflictingResult) && r.when !== 'played')) return;
+  if (!['play', 'played', 'action', 'points', 'copy'].includes(r.when) ||
+      (!Object.hasOwn(resources, r.unit) && !['TR', 'VP', 'production types', 'resources'].includes(r.unit)) ||
+      (r.when === 'points') !== (r.unit === 'VP') ||
+      (r.count !== undefined && (!Number.isSafeInteger(r.count) || r.count < 0)) ||
+      (r.basis !== undefined && typeof r.basis !== 'string') ||
+      [r.production, r.limit, r.preservationBlocked].some(value => value !== undefined && typeof value !== 'boolean')) return;
+  const money = card.name === 'Media Archives';
+  const plants = card.name === 'Greenhouses';
+  if ((money || plants) && r.when !== 'played' && payout(card.name, r) === undefined) return;
+  const unit = r.unit === 'megacredits' ? 'M€' : r.unit === 'plants' && r.amount === 1 ? 'plant' :
+    r.unit === 'production types' ? 'types' : r.unit;
+  const prefix = r.when === 'played' ? 'On play' : r.when === 'copy' ? 'Copy' :
+    r.when === 'action' ? 'Action' : 'Now';
+  const amount = r.unit === 'production types' ? r.amount + ' prod. → 1' :
+    (r.limit ? 'Up to ' : '') + r.amount + ' ' + unit + (r.production ? ' prod.' : '');
+  const compact = prefix + ' · ' + amount;
+  // The playable advice already describes these two payouts in the reader.
+  const explained = (money || plants) && advice?.consequence?.text === 'Gain ' + r.amount;
+  const hidden = r.when === 'play' && (money || (plants && !r.amount));
+  const count = r.count === 1 ? (money ? 'event' : 'city') : (money ? 'events' : 'cities');
+  const detail = hidden && !explained ? 'Current value · ' + amount + ' from ' + r.count + ' ' + count : undefined;
+  return {compact, detail, explained};
 }

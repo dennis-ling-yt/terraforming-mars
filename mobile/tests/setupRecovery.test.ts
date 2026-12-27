@@ -3,7 +3,7 @@ import {registerHooks} from 'node:module';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw} from './draw.ts';
-import type {Home, Table} from '../src/client.ts';
+import type {Home, PendingGame, Table} from '../src/client.ts';
 
 const mocks: Record<string, string> = {
   'expo-secure-store': '',
@@ -76,7 +76,7 @@ function setup() {
   }
   return {
     sends, failures, status, screen: (selected = form.friends) => h(Screen, {selected}),
-    submit: () => act(async () => {await hook.submit(form);}),
+    submit: (body: Parameters<typeof hook.submit>[0] = form) => act(async () => {await hook.submit(body);}),
     offline: () => {current = {...home, games: [{...game, offline: true}]};},
   };
 }
@@ -116,15 +116,37 @@ for (const foreground of [true, false]) {
   });
 }
 
+test('Stack Ranking is only sent to tables that still support it', async t => {
+  const {DraftOptions} = await import('../src/DraftOptions.tsx');
+  const flow = setup();
+  const {render, get, text} = await draw(t, null);
+  await act(async () => {await render(flow.screen());});
+  await flow.submit({...form, draft: 'stack'});
+  assert.equal(flow.sends.length, 0);
+  assert.equal(storage.size, 0);
+  assert.match(flow.failures.join(' '), /Stack Ranking is unavailable/);
+  const picks: unknown[] = [];
+  const options = (supported: boolean) => h(DraftOptions, {value: 'stack', supported, busy: false, onChange: mode => picks.push(mode)});
+  await render(options(false));
+  assert.match(text(get('[data-role="alert"]')), /Choose another draft mode/);
+  await act(() => get('[aria-label="Stack Ranking"]').click());
+  await act(() => get('[aria-label="Regular draft"]').click());
+  assert.deepEqual(picks, [true]);
+  await render(options(true));
+  assert.ok(!get('[data-role="alert"]'));
+});
+
 test('pending seats show the host one shared invitation and the confirmed draft setting', async t => {
   const {OpenGame} = await import('../src/Setup.tsx');
   const pending = {id: 'one', host: true, open: 2, count: 4, createdAt: 1, frozen: false, draft: true};
-  function render(game: typeof pending) {
+  function render(game: PendingGame) {
     return h(Lobby, {home: {...home, games: [], pending: [game]}, busy: false, create() {}, open() {}, retry() {},
       seats: g => h(OpenGame, {key: g.id, game: g, home, busy: false, api: async () => assert.fail(), run: async () => {}, reload: async () => {}})});
   }
   const ui = await draw(t, render(pending));
   assert.match(ui.text(), /Waiting for players · 1.*Draft on.*One link for both seats/);
+  await ui.render(render({...pending, draft: 'stack'}));
+  assert.match(ui.text(), /4 players · Stack Ranking.*One link for both seats/);
   await ui.render(render({...pending, host: false}));
   assert.doesNotMatch(ui.text(), /Draft on|One link/);
 });

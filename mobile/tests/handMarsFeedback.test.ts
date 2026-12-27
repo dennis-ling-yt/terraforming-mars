@@ -72,7 +72,7 @@ test('only visible Hand and Prelude rows announce additions, leaving the selecte
   await tap('cards.side.hand');
   await tap('seat.red');
   assert.equal(marks(), 0);
-  await tap('seat.blue');
+  await tap('tab.2');
   assert.equal(marks(), 2);
   t.mock.timers.tick(3000);
   await render(play());

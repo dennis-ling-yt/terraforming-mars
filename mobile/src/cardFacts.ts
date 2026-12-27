@@ -49,7 +49,7 @@ function effect(result: CardResult, card: Card): Note {
   const value = unit === 'production types' ? amount + ' production ' + (amount === 1 ? 'type' : 'types') + ' → 1'
     : prefix + amount + ' ' + resource(unit, amount) + (production ? ' prod.' : '');
   const text = timing + ' · ' + value;
-  const label = basis && count === 1 ? basis.replace('cities', 'city').replace(/(tags|resources|events)\b/, w => w.slice(0, -1)) : basis;
+  const label = typeof basis === 'string' && count === 1 ? basis.replace('cities', 'city').replace(/(tags|resources|events)\b/, w => w.slice(0, -1)) : basis;
   const detail = result.preservationBlocked ? text + ' · Preservation Program blocks 1 TR'
     : count !== undefined && label ? text + ' · ' + count + ' ' + label : text;
   return {text, detail, tone: 'result'};

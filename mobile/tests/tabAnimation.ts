@@ -49,5 +49,5 @@ export function tabFrame(id: (name: string) => HTMLElement, index: number) {
 }
 
 export function levelTabs(frame: (index: number) => ReturnType<typeof tabFrame>) {
-  assert.deepEqual([0, 1, 2, 3].map(i => frame(i).lift), [0, 0, 0, 0]);
+  assert.deepEqual([0, 1, 2, 4, 3].map(i => frame(i).lift), [0, 0, 0, 0, 0]);
 }

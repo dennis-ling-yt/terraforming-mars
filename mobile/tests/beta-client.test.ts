@@ -90,6 +90,17 @@ test('an interrupted move tells the player to refresh and never auto-submits twi
   assert.deepEqual(calls, ['/move', '/view']);
 });
 
+test('joining, claiming and reading a game say that this app can rank packs', async t => {
+  const service = await client('https://table.example.invalid', '1');
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({});
+  });
+  for (const path of ['/join', '/claim', '/view', '/move']) await service.request('', path, {id: 'one'});
+  assert.deepEqual(bodies, [...Array(3).fill({id: 'one', supportsStackRanking: true}), {id: 'one'}]);
+});
+
 test('timed out moves cancel the pending request and a stale retry preserves the conflict status', async t => {
   const service = await client('https://table.example.invalid', '1');
   t.mock.timers.enable({apis: ['setTimeout']});

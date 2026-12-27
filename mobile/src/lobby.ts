@@ -1,6 +1,6 @@
 import type {Home, Table} from './client.ts';
 import {viewerSeat, type PlayerView} from './game.ts';
-import {decisionKey} from './turnDraft.ts';
+import {currentRankPack, decisionKey} from './turnDraft.ts';
 import {draftPrompt} from './turnGuide.ts';
 
 export const usernameHint = 'Use 3–20 characters. Letters A–Z, numbers and underscores only.';
@@ -55,12 +55,16 @@ export function canOfferAlerts(home: Home) {
 }
 
 export function attemptedMove(view: PlayerView, title: string) {
-  return {title, seat: view.color, player: view.thisPlayer.name, key: decisionKey(view),
+  const pack = view.waitingFor?.type === 'rankPack' ? view.waitingFor.index : undefined;
+  return {pack, title, seat: view.color, player: view.thisPlayer.name, key: decisionKey(view),
     draft: !!draftPrompt(view), generation: view.game?.generation};
 }
 
 function stillPending(attempt: ReturnType<typeof attemptedMove>, next: PlayerView) {
-  return !!next.waitingFor && decisionKey(next) === attempt.key;
+  const prompt = next.waitingFor;
+  if (attempt.pack !== undefined && prompt?.type === 'rankPack' && prompt.index === attempt.pack &&
+    next.game.generation === attempt.generation) return true;
+  return !!prompt && decisionKey(next) === attempt.key;
 }
 
 // The Drafted cards belong to the attempted pick's draft only within its generation.
@@ -71,6 +75,15 @@ export function draftChanged(attempt: ReturnType<typeof attemptedMove>, next: Pl
 export function moveUpdate(attempt: ReturnType<typeof attemptedMove>, next: PlayerView, logTitle = 'Activity') {
   if (!viewerSeat(next) || attempt.seat !== next.color || attempt.player !== next.thisPlayer.name) return '';
   if (stillPending(attempt, next)) return '“' + attempt.title + '” is still pending. Review before retrying.';
+
+  // Only a later pack, a completed draft or a later generation confirms a lost reply.
+  if (attempt.pack !== undefined) {
+    const prompt = next.waitingFor;
+    const advanced = next.game.generation > attempt.generation || (next.game.generation === attempt.generation &&
+      (prompt?.type === 'rankPack' ? currentRankPack(next) && (prompt.index ?? -1) > attempt.pack :
+        next.game.phase !== 'drafting' || (!prompt && !next.requestId && next.thisPlayer.needsToDraft === false)));
+    return advanced ? 'Pack ' + (attempt.pack + 1) + ' is locked.' : 'We couldn’t confirm your ranking.';
+  }
   return attempt.draft ? 'We couldn’t confirm your draft pick.'
     : '“' + attempt.title + '” · The decision changed. Check ' + logTitle + '.';
 }

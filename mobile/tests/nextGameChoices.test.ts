@@ -65,7 +65,7 @@ for (const block of ['pending preview', 'unresolved move', 'stale pick']) {
       await press(button('Next game'));
       assert.ok(watch.signal.aborted);
       await reply('/home', lobby);
-      assert.deepEqual(calls[0].body, {id: next.id});
+      assert.deepEqual(calls[0].body, {id: next.id, supportsStackRanking: true});
       await reply('/view', {...pack, requestId: 'new pack'});
       assert.equal(text(id('next.row')), 'Go back to My games to open the next game.');
       watch = take('/changes');
@@ -143,7 +143,7 @@ for (const draft of [false, true]) {
     assert.ok(watch.signal.aborted);
     await fire(go, touch(tap + 60));
     for (const [path, body, data] of [
-      ['/home', {}, lobby], ['/view', {id: next.id}, target], ['/view', {id: here.id}, accepted], ['/home', {}, lobby],
+      ['/home', {}, lobby], ['/view', {id: next.id, supportsStackRanking: true}, target], ['/view', {id: here.id, supportsStackRanking: true}, accepted], ['/home', {}, lobby],
     ] as const) {
       assert.deepEqual(calls.map(c => c.body), [body]);
       assert.doesNotMatch(main.innerHTML, /terra|Second|Pay for power|select.Mine/);

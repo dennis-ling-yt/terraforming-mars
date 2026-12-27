@@ -63,3 +63,11 @@ test('legacy actions keep their visible names and resource icons in newest-first
   assert.deepEqual(groups(events).map(group => group.root), events);
   assert.ok(groups(events).every(group => group.results.length === 0));
 });
+
+test('timestamp ties keep newest actions and direct results first across private rows', () => {
+  const latest = {...gain, text: 'Sol gained heat'};
+  const log = [entry('late', '4', 'blue'), {...entry('private', '3'), private: true}, latest, gain, root];
+  const original = structuredClone(log);
+  assert.deepEqual(groups(log).map(({root, results}) => [root, ...results]), [[log[0]], [log[1]], [root, latest, gain]]);
+  assert.deepEqual(log, original);
+});

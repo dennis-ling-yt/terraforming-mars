@@ -196,7 +196,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(label('Back to games'));
     await tap('lobby.create');
     assert.ok(get('[aria-hidden="true"] [data-icon="link-outline"]'));
-    controls(button('Friends'), button('Add by username'), id('table.computer'), label('How drafting works'));
+    controls(button('Friends'), button('Add by username'), id('table.computer'), label('Regular draft'), label('No draft'));
     flat(label('Add open seat'), label('Remove open seat'));
     assert.ok(state(label('Remove open seat')).disabled && state(id('table.invite')).disabled);
     await tap(button('Add by username'));
@@ -211,13 +211,32 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(state(label('Atlas · Hard')).checked);
     await tap(label('Add open seat'));
     assert.ok(state(label('Add open seat')).disabled && !state(id('table.invite')).disabled);
-    await tap(label('How drafting works'));
-    await act(() => prop(label('Draft projects'), 'onValueChange')(false));
-    assert.match(text(), /Choose one project.*5 players · Draft off/);
+    assert.ok(state(label('Regular draft')).checked && !label('Stack Ranking'));
+    assert.match(text(), /Keep one card and pass the rest.*5 players · Regular draft/);
+    await tap(label('No draft'));
+    assert.ok(state(label('No draft')).checked && !state(label('Regular draft')).checked);
+    assert.match(text(), /Draw your own projects.*5 players · No draft/);
     assert.ok(!get('[data-tint]'));
     assert.equal(native(button('leo')).style.borderBottomColor, c.cyan);
     await tap(label('Remove open seat'));
-    assert.match(text(), /4 players · Draft off/);
+    assert.match(text(), /4 players · No draft/);
+  });
+
+  test('updated tables default to Stack Ranking with mutually exclusive setup choices, ' + size, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {tap, label, text} = await app(t, {...home, supportsStackRanking: true});
+    await tap('lobby.create');
+    await tap(label('Add open seat'));
+    const choices = ['Stack Ranking', 'Regular draft', 'No draft'].map(label);
+    controls(...choices);
+    const selected = () => choices.filter(node => state(node).checked).map(node => node.getAttribute('aria-label'));
+    assert.deepEqual(selected(), ['Stack Ranking']);
+    assert.match(text(), /Rank each pack, favorite first.*Lock it to see the next right away.*2 players · Stack Ranking/);
+    for (const index of [1, 2, 0]) {
+      await tap(choices[index]);
+      assert.deepEqual(selected(), [choices[index].getAttribute('aria-label')]);
+      assert.ok(text().includes('2 players · ' + choices[index].getAttribute('aria-label')));
+    }
   });
 
   test('settings distinguish alert destinations from unavailable messages, ' + size, async t => {
@@ -279,7 +298,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(native(id('game.underline')).style.backgroundColor, c.cyan);
     assert.equal(native(id('player.red')).style.backgroundColor, undefined);
     await tap('player.red');
-    assert.ok(!get('aside') && state(id('seat.red')).selected);
+    assert.ok(!get('aside') && state(id('tab.4')).selected);
+    assert.ok(state(id('players.switch.red')).selected && id('board.red'));
     await tap('tab.1');
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 300));
     assert.ok(!id('map.36').querySelector('[data-tint]'));

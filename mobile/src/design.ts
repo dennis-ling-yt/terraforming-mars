@@ -82,6 +82,7 @@ export const size = {
   small: 13, metalRate: 12, caption: 11, compact: 10, fine: 9,
 };
 export const display = {fontFamily: 'Prototype', color: c.white};
+export const uiEmphasis = {fontWeight: '600' as const, color: c.white};
 export const type = {
   title: {...display, fontSize: size.title, lineHeight: 34},
   heading: {...display, fontSize: size.heading, lineHeight: 26},

@@ -10,6 +10,7 @@ const {renderToStaticMarkup} = createRequire(import.meta.url)('react-dom/server'
 // Render the real component with React Native's web controls. Only the icons are replaced.
 const hooks = registerHooks({
   resolve(name, context, next) {
+    if (name === './Phone') return next(name + '.tsx', context);
     if (name === './GameIcon') return {shortCircuit: true, url: 'data:text/javascript,export const GameIcon = () => null'};
     if (name === 'react-native') return next('react-native-web/dist/cjs/index.js', context);
     return next(name.startsWith('./') && context.parentURL?.includes('/mobile/src/') && !name.includes('.', 2) ? name + '.ts' : name, context);

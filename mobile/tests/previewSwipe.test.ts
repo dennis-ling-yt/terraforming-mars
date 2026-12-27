@@ -53,6 +53,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await act(async () => read.resolve({}));
     assert.equal(arrow(), 'Back to games');
     await release();
+    assert.ok(Reflect.get(native(id('tab.4')), 'accessibilityState').selected);
+    await tap('tab.3');
     assert.match(text(), /Past turns/);
     assert.equal(arrow(), 'Back to games');
     await tap('tab.0');

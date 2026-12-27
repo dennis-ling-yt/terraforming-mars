@@ -3,7 +3,7 @@ import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView,
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
-import {deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
+import {boardResult, deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
 import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -13,6 +13,7 @@ import {actionRules} from './actionRules';
 import {Covered} from './navigation';
 import {useTap} from './gameSwipes';
 import {guardNextPress} from './turnDraft';
+import {PhoneScale} from './Phone';
 import {BottomSheet, focusOn} from './FilterSheet';
 import {playLabels, pointsLabel, printedTags, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
@@ -98,7 +99,10 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = production && production + ' production';
   const stale = !React.useContext(ProjectAdvice);
-  const notes = stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice);
+  const preview = boardResult(card, !stale, advice);
+  const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
+    .filter(note => note.tone !== 'result' || preview);
+  if (preview?.detail) notes.push({text: preview.compact, detail: preview.detail, tone: 'result'});
   const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
     name, owner, extra, kind,
@@ -119,7 +123,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     quantity,
   ].filter(Boolean).join(', ').replace(/\., /g, '. ');
   return {name, info, price, effect, kind, locked, unavailable, description, printed, reduced,
-    condition, extra, label, quantity, notes, quote, priceLabel};
+    condition, extra, label, quantity, notes, quote, priceLabel, preview};
 }
 
 // Moves focus once a closing sheet has dismissed, since iOS would take it back before then.
@@ -251,6 +255,20 @@ function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
     style={{width: size, height: size}} onPress={press} />;
 }
 
+// Opens the reader from a card's lower right corner without choosing the card.
+export function InspectCard({card, trigger, show}: {
+  card: Card; trigger: React.RefObject<React.ComponentRef<typeof Pressable> | null>; show: () => void;
+}) {
+  const press = useTap(guardNextPress(show));
+  return (
+    <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
+      accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
+      style={({pressed}) => [s.inspect, pressed && s.pressed]}>
+      <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
+    </Pressable>
+  );
+}
+
 export function CardRow(props: Props) {
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
@@ -270,7 +288,7 @@ export function CardRow(props: Props) {
   const window = useWindowDimensions();
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
-  const {name, info, price, effect, locked, unavailable, label, reduced} = useDescription(props);
+  const {name, info, price, effect, locked, unavailable, label, reduced, preview} = useDescription(props);
   const tags = onTag && printedTags(info);
   const [measured, setMeasured] = useState<{width: number; strip: LayoutRectangle}>();
   const measureTags = React.useCallback((event: LayoutChangeEvent) => {
@@ -288,18 +306,11 @@ export function CardRow(props: Props) {
     onTagsLayout={onTag && measureTags}
     reduced={reduced} effect={effect} measurements={measurements} form="column"
     width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />;
-  const inspect = onPress && (
-    <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-      accessibilityLabel={'Inspect ' + name} onPress={inspectCard}
-      style={({pressed}) => [s.inspect,pressed && s.pressed]}>
-      <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
-    </Pressable>
-  );
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
-        {inspect}
+        {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
         <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
           ref={onPress ? undefined : trigger}
@@ -319,7 +330,8 @@ export function CardRow(props: Props) {
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
           {props.dimFace ? <View style={s.dimmed}>{face}</View> : face}
-          <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
+          <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice}
+            conditions={props.conditions} result={card.facts?.result} preview={preview} />
         </View>
         {onTag && tags && strip && (
           <View testID="card.tagStrip" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -447,7 +459,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     </View>
   );
   return (
-    <BottomSheet label="details" heading={header} onClose={props.onClose} topGap={topGap}
+    <PhoneScale value={1}><BottomSheet label="details" heading={header} onClose={props.onClose} topGap={topGap}
       header={overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
       footer={close => (
         <View onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
@@ -486,7 +498,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         {!pin && summary}
       </ScrollView>
       {pin && summary}
-    </BottomSheet>
+    </BottomSheet></PhoneScale>
   );
 }
 const s = StyleSheet.create({

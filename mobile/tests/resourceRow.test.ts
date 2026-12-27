@@ -217,7 +217,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(steel.textContent, '×???');
   });
 
-  test('one inventory follows a public board refresh and return through Compare at ' + width, async t => {
+  test('own inventory stays pinned through a public board refresh and return from Players at ' + width, async t => {
     Object.assign(screen, {width, height});
     const view = game();
     Object.assign(view.thisPlayer, zero, {megacredits: 72, steel: 2, terraformRating: 22});
@@ -226,27 +226,33 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('tab.2');
     await tap('seat.green');
     const stock = () => id('game.stock');
-    assert.ok(stock().querySelector('[aria-label="North_Observatory, Seat 2, Resources"]'));
-    assert.match(text(stock()), /North_Observatory.*Resources/);
-    assert.deepEqual(groups(stock()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
-    assert.equal(label(groups(stock())[2]), 'Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.match(label(id('seat.red'))!, /Nova \(you\), Seat 1.*22 TR/);
+    const rival = () => id('board.stock.green');
+    assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
+    assert.equal(text(id('players.menu')), 'North_Observatory');
+    assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
+    assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
     assert.equal(text(id('game.ownScore')), 'You26 VP');
-    assert.match(text(), /1 in hand.*VP hidden/);
+    assert.match(text(), /1 in hand/);
+    assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.ok(id('details.PhoboLog') && !id('cards.side.hand'));
     assert.ok(id('cards.scroll').closest('[aria-hidden="true"]'));
     assert.doesNotMatch(text(), /HIRED RAIDERS|TITANIUM MINE/);
     const fresh = structuredClone(view);
     Object.assign(fresh.players[0], {titanium: 9, titaniumProduction: -2, titaniumValue: 5});
     await render(play(fresh));
-    const titanium = groups(stock())[2];
-    assert.equal(label(titanium), 'Titanium, stock 9, production -2, worth 5 megacredits each');
+    const titanium = groups(rival())[2];
+    assert.equal(label(titanium), 'North_Observatory, Titanium, stock 9, production -2, worth 5 megacredits each');
     assert.equal(native(titanium.lastElementChild!).style.color, c.hot);
-    await tap('seat.yellow');
-    assert.ok(get('[aria-label="Io, Seat 3, Resources"]'));
-    await tap('seat.green');
-    await tap('board.compare');
-    await tap('player.red');
+    assert.equal(label(groups(stock())[2]), 'Titanium, stock 0, production +0, worth 3 megacredits each');
+    await tap('players.menu');
+    await tap('players.switch.yellow');
+    assert.match(label(id('players.menu'))!, /Io, Seat 3/);
+    assert.ok(get('[aria-label^="Io, Titanium, stock"]'));
+    await tap('players.menu');
+    await tap('players.switch.green');
+    assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 9, production -2, worth 5 megacredits each');
+    await tap('tab.2');
+    await tap('cards.side.board');
     assert.match(text(), /My board/);
     assert.equal(label(groups(stock())[2]), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     assert.deepEqual(groups(stock()).map(item => item.textContent), ['72+0', '×22+0', '×30+0', '0+0', '0+0', '0+0']);
@@ -336,11 +342,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       Object.assign(id('cards.seats'), {scrollTo() {}});
       screen.fontScale = 3;
       await tap('seat.green');
-      const rival = groups(stock)[0].parentElement!;
+      const rival = groups(id('board.stock.green'))[0].parentElement!;
       assert.notEqual(rival, row);
-      const name = stock.querySelector('[aria-label="North_Observatory, Seat 2, Resources"]')!;
-      assert.ok(native(name.parentElement!).style.maxHeight < height / 3);
-      assert.ok(!name.parentElement!.contains(rival), 'scrolling the long name keeps balances visible');
+      assert.equal(groups(stock)[0].parentElement, row);
+      const name = id('players.menu');
+      assert.match(label(name)!, /North_Observatory, Seat 2/);
+      assert.equal(name.querySelector('span')!.textContent, 'North_Observatory');
+      assert.ok(!name.parentElement!.contains(rival), 'the selector stays outside the scrolling inventory');
     });
   }
 }

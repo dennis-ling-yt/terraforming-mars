@@ -407,7 +407,7 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
   }
 });
 
-test('G2 puts a bare Back, the private score and three tracks above a flat Draft action', async t => {
+test('G2 puts a bare Home icon, the private score and three tracks above a flat Draft action', async t => {
   await bundledArt(t);
   Object.assign(screen, {width: 440, height: 956});
   const submit = t.mock.fn();
@@ -421,9 +421,9 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
     megacreditProduction: 0, steelProduction: 0, titaniumProduction: 0, plantProduction: 0, energyProduction: 0, heatProduction: 1});
   const page = cloneElement(play(table), {onSubmit: submit, onBack: back});
   const {id, get, tap, render, text} = await draw(t, page);
-  const arrow = get('[aria-label="Back to games"]');
-  assert.ok(arrow.querySelector('[data-icon="chevron-back"]'));
-  const button = native(arrow).style;
+  const home = get('[aria-label="Back to games"]');
+  assert.ok(home.querySelector('[data-icon="home-outline"]'));
+  const button = native(home).style;
   assert.deepEqual([button.width, button.height, button.backgroundColor, button.borderWidth], [44, 44, undefined, undefined]);
   assert.equal(styles.page.backgroundColor, '#04060a');
   assert.equal(text(id('game.stats')), 'G2You26 VP-14°/8°0%/14%9/9');
@@ -463,7 +463,7 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
     native(steel.firstElementChild!).style.height + line(steel.lastElementChild!);
   const ring = id('draft.ring.red');
   const [, name, rating] = ring.parentElement!.querySelectorAll('span');
-  const ringTop = 62 + button.height + 2 * native(arrow.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
+  const ringTop = 62 + button.height + 2 * native(home.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
     stockHeight + content.padding + line(heading) + gap;
   assert.equal(Math.round(ringTop * 3), 743);
   const form = reference.previousElementSibling!;
@@ -487,7 +487,7 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
   assert.notEqual(native(action).style.backgroundColor, faded);
   assert.equal(native(action).style.backgroundColor, '#69d6ff');
   assert.equal(native(action).style.minHeight, 54);
-  assert.equal(id('game.tabs').children.length, 4);
+  assert.equal(id('game.tabs').children.length, 5);
   assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
   assert.ok(id('tab.0').querySelector('[data-icon="flash"][data-color="#69d6ff"]'));
   assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 14);

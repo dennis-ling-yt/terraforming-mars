@@ -1,4 +1,6 @@
 import React, {useState} from 'react';
+import {PhoneScale} from './Phone';
+import {c, phoneScale} from './design';
 import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
@@ -70,8 +72,8 @@ function Session(props: Props) {
 
   // Keep the browsing surfaces and a returning draft list mounted across decisions.
   if (decision !== prior.decision) {
-    const {tab, side, rival} = browsing;
-    const reading = tab === 2 && !rival && side === 'hand' && prior.waiting;
+    const {tab, side} = browsing;
+    const reading = tab === 2 && side === 'hand' && prior.waiting || tab === 4 && browsing.rosterSeat === null;
     const keep = tab === 1 || prior.seated === seated && (reading || prior.drafting && drafting);
     if (prior.seated !== seated) {
       setSeat(newSeat());
@@ -80,6 +82,7 @@ function Session(props: Props) {
     setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting, seated});
   }
   const [top, setTop] = useState(0);
+  const [noticeHeight, measureNotice] = useState(0);
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [direct, setDirect] = useState(false);
@@ -138,15 +141,20 @@ function Session(props: Props) {
     };
   }, [swipes]);
   const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
-  return <SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
+  const historyInset = clearance + (props.notice ? noticeHeight : 0);
+  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
     {history !== undefined && props.history && (
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
         <Covered value={!history || !!props.covered}>
-          <TabViewport clearance={clearance}>
-            {props.history({visible: history, direct, locate: setPlacement, clearance})}
+          <TabViewport clearance={historyInset}>
+            {props.history({visible: history, direct, locate: setPlacement, clearance: historyInset})}
           </TabViewport>
+          {props.notice && <View style={{position: 'absolute', left: 0, right: 0, bottom: clearance, backgroundColor: c.bg}}
+            onLayout={event => measureNotice(event.nativeEvent.layout.height)}>
+            <Notice sheet={sheet}>{props.notice}</Notice>
+          </View>}
         </Covered>
       </View>
     )}
@@ -163,5 +171,5 @@ function Session(props: Props) {
         setDirect(link);
         setHistory(visible);
       }} />
-  </View></GameSwipes></SheetVisibility>;
+  </View></GameSwipes></SheetVisibility></PhoneScale>;
 }

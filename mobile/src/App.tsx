@@ -1,12 +1,10 @@
 import * as Native from 'react-native';
+import {Text, TextInput, View, PhoneScale} from './Phone';
 import {computerNames, difficulties, type Difficulty} from './computers';
 import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
 import {
   AppState,
-  View,
   ScrollView,
-  Text,
-  TextInput,
   ActivityIndicator,
   StyleSheet,
   Keyboard,
@@ -26,6 +24,7 @@ import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {Control, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
 import {layout, phoneScale, size} from './design';
+import {DraftOptions, draftLabel} from './DraftOptions';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
@@ -261,9 +260,8 @@ function Create({home, initial, busy, run, api, done, update, all}: {
   const [friends, setFriends] = useState<string[]>(initial?.friends ?? []);
   const [computers, setComputers] = useState<Difficulty[]>(initial?.computers ?? []);
   const [open, setOpen] = useState(0);
-  const [draft, setDraft] = useState(true);
+  const [draft, setDraft] = useState<boolean | 'stack'>(home.supportsStackRanking ? 'stack' : true);
   const [publicVP, setPublicVP] = useState(false);
-  const [example, setExample] = useState(false);
   const {submit, recovery, blocked} = useCreation({home, run, api, done, update, selected: friends});
   const seats = friendFields(friends, home.name);
   const count = friends.length + computers.length + 1 + open;
@@ -331,25 +329,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           Each player chooses one of two corporations and two of four Preludes. No turn timer.
         </Text>
       </View>
-      <View style={s.panel}>
-        <Toggle
-          title="Draft projects"
-          detail="Pass cards during research after the first generation."
-          value={draft}
-          disabled={busy}
-          onChange={setDraft}
-        />
-        <Control
-          accessibilityRole="button" accessibilityLabel="How drafting works" accessibilityState={{expanded: example}}
-          onPress={() => setExample(!example)} style={s.controlRow}
-        >
-          <Text style={[s.text, {color: c.mint, flex: 1}]}>How drafting works</Text>
-          <Ionicons name={example ? 'chevron-up' : 'chevron-down'} size={16} color={c.mint} />
-        </Control>
-        {example && <Text style={s.muted}>
-          Choose one project and pass the rest. Repeat until you have four, then decide which to buy.
-        </Text>}
-      </View>
+      <DraftOptions value={draft} supported={!!home.supportsStackRanking} busy={busy} onChange={setDraft} />
       <View style={s.panel}>
         <Toggle
           title="Show other players’ VP"
@@ -360,13 +340,13 @@ function Create({home, initial, busy, run, api, done, update, all}: {
         />
       </View>
       <Text style={s.muted}>
-        {count} {count === 1 ? "player" : "players"} · Draft {draft ? 'on' : 'off'} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
+        {count} {count === 1 ? "player" : "players"} · {draftLabel(draft)} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
       </Text>
       <Button
         testID="table.invite"
         label={open ? "Create game" : friends.length ? "Create and invite" : "Start game"}
         icon="people-outline"
-        disabled={busy || blocked || lostLinks || count < 2 || count > 5 || seats.some(seat => !!seat.issue)}
+        disabled={busy || blocked || lostLinks || (draft === 'stack' && !home.supportsStackRanking) || count < 2 || count > 5 || seats.some(seat => !!seat.issue)}
         onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours'})}
       />
     </>
@@ -497,9 +477,9 @@ function MoveNotice({message, drafted, dismiss}: {message: string; drafted?: boo
       accessibilityLabel={text}
       accessibilityHint="Dismisses this message."
       onPress={guardNextPress(dismiss)}
-      style={[s.notice, {backgroundColor: c.line, marginBottom: layout.gap * scale, marginHorizontal: layout.gutter * scale,
+      style={[s.notice, {backgroundColor: c.line, marginBottom: layout.gap * scale, marginHorizontal: layout.gutter,
         gap: 12 * scale, padding: 13 * scale}]}>
-      <Text accessibilityLiveRegion="polite" style={{flex: 1, color: c.white, fontSize: size.small * scale, lineHeight: 21 * scale}}>
+      <Text accessibilityLiveRegion="polite" style={{flex: 1, color: c.white, fontSize: size.small, lineHeight: 21}}>
         {text}
       </Text>
       <Ionicons name="close" color={c.white} size={19 * scale} />
@@ -894,7 +874,7 @@ function AppContent() {
         setHome(prev => {
           if (!prev) return next;
           if (includeSettings) return deviceChanged ? {...next, enabled: prev.enabled} : next;
-          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
+          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, supportsStackRanking:next.supportsStackRanking, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
         });
       }
       return screen === 'settings' ? null : next.marker;
@@ -1444,6 +1424,7 @@ function AppContent() {
               <Lobby
                 retry={refresh}
                 invitation={!!link || paste}
+                join={home.supportsLinks ? () => setPaste(true) : undefined}
                 seats={g => <OpenGame key={g.id} home={home} game={g} run={run} api={api} reload={reload} busy={busy}/>}
                 home={home}
                 busy={busy}
@@ -1472,10 +1453,6 @@ function AppContent() {
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}
-                {home.supportsLinks && !paste && !link && <Control accessibilityRole="button"
-                  style={s.controlRow} onPress={() => setPaste(true)}>
-                  <Text style={[s.text, {color: c.mint, flexShrink: 1}]}>Join with a link</Text>
-                </Control>}
                 {alertOffer.visible && (
                   <View style={s.panel}>
                     <Text style={s.head}>Get notified when it’s your turn?</Text>
@@ -1499,6 +1476,7 @@ function AppContent() {
   );
 }
 export default function App() {
+  const scale = phoneScale(useWindowDimensions().width);
   const [loaded, error] = useFonts({Prototype: boardArt.font, ...Ionicons.font});
   if (!loaded && !error)
     return (
@@ -1508,7 +1486,7 @@ export default function App() {
     );
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <PhoneScale value={scale}><AppContent /></PhoneScale>
     </SafeAreaProvider>
   );
 }

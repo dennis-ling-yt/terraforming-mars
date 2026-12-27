@@ -1,5 +1,6 @@
 import React, {useContext, useState} from 'react';
-import {Keyboard, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
+import {Text, TextInput, View} from './Phone';
+import {Keyboard, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
@@ -11,7 +12,7 @@ import {rowPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
-import {c, display, layout, size, tags, type} from './design';
+import {c, display, layout, phoneScale, size, tags, type} from './design';
 
 const groups: Record<CardGroup, string> = {
   all: 'All cards', actions: 'Has action', ready: 'Ready', used: 'Used this generation',
@@ -40,6 +41,7 @@ const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'filters' | 'change'> & {counts: Map<string, number>}) {
   const [available, setAvailable] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});
+  const scale = phoneScale(useWindowDimensions().width);
   const gap = s.tags.gap;
   const sizes = choices.map(tag => widths[tag] ?? layout.tap);
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
@@ -62,7 +64,7 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
           onFocus={event => focus(tag, typeof event.currentTarget === 'number' ? undefined : event.currentTarget)}
           onBlur={blur}
           onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
-          <BoardIcon name={'tag-' + tag} size={19} />
+          <BoardIcon name={'tag-' + tag} size={19 * scale} />
           <Text style={type.strong}>{n}</Text>
         </Control>;
       })}
@@ -98,6 +100,8 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     type: 'By type', cost: 'Lowest cost first', name: 'Name A to Z',
   };
   const ready = board ? 'Ready' : 'Playable';
+  const picker = mode === 'picker';
+  const compact = picker && sortable && width / fontScale < 360;
   const readyOn = group === 'ready';
   const editing = panel === 'search';
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -210,6 +214,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const includeBlocked = !board && eligible && readyOn && byGroup('all') > 0;
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
+  const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const tools = (
     <View style={s.icons}>
       {board && !!choices.length && menu('tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
@@ -219,6 +224,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
         <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
           color={unavailable ? c.muted : c.revision} />
+        {picker && <Text style={type.strong}>Playable</Text>}
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
       </Control>}
       {actions && menu('actions', 'Actions')}
@@ -226,16 +232,18 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         trigger.search.current = node;
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
-        accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
+        accessibilityLabel={editing ? 'Done' : (compact ? 'Search and sort ' : 'Search ') + title}
+        accessibilityState={{expanded: editing, selected: !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
         style={s.icon} onPress={guardNextPress(editing ? close : edit)}>
         <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
       </Control>
-      {sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order])}
+      {!compact && orderButton}
     </View>
   );
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
+        {picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
         {board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />}
         {tools}
       </View>
@@ -244,6 +252,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
           autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
           placeholder={'Find in ' + title} onSubmitEditing={close} />
+        {compact && orderButton}
         <Control style={s.tool} accessibilityRole="button" accessibilityLabel="Clear search"
           onPress={() => change({...filters, query: ''})}>
           <Text style={s.text}>Clear</Text>

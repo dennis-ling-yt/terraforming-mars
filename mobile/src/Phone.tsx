@@ -1,0 +1,32 @@
+import React from 'react';
+import * as Native from 'react-native';
+
+// Font accessibility scaling is applied by native text after the phone width adjustment.
+export const PhoneScale = React.createContext(1);
+
+function useType(style: Native.StyleProp<Native.TextStyle>) {
+  const scale = React.useContext(PhoneScale);
+  if (scale === 1 || !style) return style;
+  const {fontSize, lineHeight, letterSpacing} = Native.StyleSheet.flatten(style) ?? {};
+  return [style, {
+    ...(fontSize !== undefined && {fontSize: fontSize * scale}),
+    ...(lineHeight !== undefined && {lineHeight: lineHeight * scale}),
+    ...(letterSpacing !== undefined && {letterSpacing: letterSpacing * scale}),
+  }];
+}
+
+export function Text(props: React.ComponentProps<typeof Native.Text>) {
+  return <Native.Text {...props} style={useType(props.style)} />;
+}
+
+export function TextInput(props: React.ComponentProps<typeof Native.TextInput>) {
+  return <Native.TextInput {...props} style={useType(props.style)} />;
+}
+
+export function View(props: React.ComponentProps<typeof Native.View>) {
+  const scale = React.useContext(PhoneScale);
+  const {style} = props;
+  if (scale === 1 || !style) return <Native.View {...props} />;
+  const {gap} = Native.StyleSheet.flatten(style) ?? {};
+  return <Native.View {...props} style={typeof gap === 'number' ? [style, {gap: gap * scale}] : style} />;
+}

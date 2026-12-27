@@ -152,7 +152,7 @@ test('scroll, covered layers, rivals and expiry cannot expose a stale line', asy
   assert.ok(changed() && !id('move.line'));
   await tap('seat.red');
   assert.ok(!changed());
-  await tap('seat.blue');
+  await tap('tab.2');
   assert.ok(changed());
   await tap('tab.0');
   assert.ok(id('move.line'));
@@ -318,7 +318,7 @@ for (const width of [375, 440]) {
     await tap('tab.2');
     await tap('seat.red');
     assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
-    await tap('seat.blue');
+    await tap('tab.2');
     assert.ok(items().every(cell => highlighted(cell)));
     const energy = items()[4];
     const restoredRow = energy.parentElement!;

@@ -95,7 +95,7 @@ test('History shows the pass and unsourced gains separately, then the action and
   assert.ok(rows[2].startsWith(time.format(start) + 'Luna played Research Outpost'));
   assert.ok(rows[2].includes('Results at ' + time.format(later)));
   assert.equal(rows[2].split('Results at').length, 2);
-  assert.match(rows[2], /Luna placed a city.*Luna gained 1 TR from Research Outpost/);
+  assert.match(rows[2], /Luna gained 1 TR from Research Outpost.*Luna placed a city/);
   assert.equal(rows[3], time.format(later) + 'Luna gained 4 M€');
   assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
@@ -114,7 +114,8 @@ test('a delayed result keeps the action under its own day and shows each change 
   assert.deepEqual(Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.controls"] ~ * [data-role="header"]'), text), [localDate(start)]);
   const row = text(id('history.entry'));
   assert.ok(row.startsWith(time.format(start)));
-  assert.equal(row.split('Results at').length, 3);
+  assert.equal(row.split('Results at').length, 4);
+  assert.ok(row.indexOf(time.format(midnight + 60000)) < row.indexOf(time.format(midnight)));
   for (const timestamp of [midnight, midnight + 60000]) {
     assert.ok(row.includes('Results at ' + time.format(timestamp) + ' · ' + localDate(timestamp)));
   }
@@ -142,11 +143,35 @@ test('a result reader survives prepends but closes when only the linked event me
   assert.ok(!get('aside'));
 });
 
-test('Overview is the fourth game tab from Waiting and Recap. Results opens Cards at a board', async t => {
+test('a new effect or action in the same turn does not dismiss the reader of the previous card', async t => {
+  const view = game();
+  const entries = pair.slice(2);
+  entries[0] = {...entries[0], history: {...entries[0].history, role: 'result'}};
+  log(t, entries);
+  const {get, tap, render, id, text} = await draw(t, play(view));
+  await tap('tab.3');
+  assert.match(text(), /Newest actions first.*Luna played Earth Catapult.*Luna gained 4/);
+  const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
+  const trigger = link();
+  await tap(trigger);
+  const reader = get('aside');
+  assert.ok(reader);
+  const plant = entry('Luna gained 1 plant', 'one');
+  entries.unshift({...plant, history: {...plant.history, role: 'result'}});
+  await render(play({...view, marker: 'more-effects'}));
+  assert.match(text(id('history.entries')), /Luna played Earth Catapult.*Luna gained 1 plant.*Luna gained 4/);
+  assert.ok(link() === trigger && get('aside') === reader, 'a newer effect must keep the original reader');
+  entries.unshift(...pair.slice(0, 2));
+  await render(play({...view, marker: 'second-action'}));
+  assert.match(text(id('history.entries')), /Research Outpost.*Earth Catapult.*Luna gained 1 plant/);
+  assert.ok(link() === trigger && get('aside') === reader, 'a second action must keep the original reader');
+});
+
+test('Overview is the fifth game tab from Waiting and Recap. Results opens All in Players', async t => {
   const view = game();
   const reads = log(t);
   const {main, tap, text, get, id, render} = await draw(t, play(view));
-  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'Overview']);
+  assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'Players', 'Overview']);
   assert.ok(id('game.globals') && !id('game.activity'));
   await tap(get('[aria-label="Recent activity"]'));
   assert.ok(state(id('tab.3'))?.selected);
@@ -167,7 +192,8 @@ test('Overview is the fourth game tab from Waiting and Recap. Results opens Card
   view.game.phase = 'end';
   await render(play(view));
   await tap(get('[aria-label="View players"]'));
-  assert.ok(state(id('tab.2'))?.selected && state(id('cards.side.board'))?.selected);
+  assert.ok(state(id('tab.4'))?.selected && state(id('players.all'))?.selected);
+  assert.ok(id('comparison.row.red') && !state(id('tab.2'))?.selected);
   await tap('tab.3');
   assert.ok(state(id('tab.3'))?.selected);
   await render(play(view, {busy: true}));
@@ -790,3 +816,129 @@ test('History keeps card and placement links bare and returns focus only to visi
   await tap(city);
   assert.ok(state(id('tab.2'))?.selected && !id('reader.face'));
 });
+
+test('History returns to a searched rival board or All without moving the hand into view', async t => {
+  const view = game();
+  view.cardsInHand = [{name: 'AI Central'}];
+  view.players[1].tableau = [{name: 'Fish'}, {name: 'Mine'}];
+  log(t);
+  const {tap, id, text, render} = await draw(t, play(view));
+  await tap('tab.2');
+  assert.ok(id('details.AI Central'));
+  await tap('seat.red');
+  const rival = (name: string) => id('board.red').querySelector<HTMLElement>('[data-id="' + name + '"]')!;
+  const scrolls = (name: string) => Reflect.get(native(id(name)), 'scrollsToTop');
+  assert.ok(state(id('tab.4'))?.selected && !state(id('tab.2'))?.selected);
+  assert.ok(scrolls('board.red') && !scrolls('cards.scroll'));
+  await tap(rival('filters.search'));
+  await act(() => Reflect.get(native(rival('filters.query')), 'onChangeText')('fish'));
+  await tap(rival('filters.done'));
+  await tap('tab.3');
+  assert.ok(state(id('tab.3'))?.selected && !id('players.switcher'));
+  assert.ok(scrolls('history.entries') && !scrolls('board.red') && !scrolls('cards.scroll'));
+  await render(play({...view, requestId: 'renewed', players: view.players.toReversed()}));
+  await tap('tab.4');
+  assert.ok(state(id('players.switch.red'))?.selected);
+  assert.ok(rival('filters.remove.query') && rival('details.Fish') && !rival('details.Mine'));
+  assert.ok(scrolls('board.red') && !scrolls('history.entries'));
+  assert.doesNotMatch(text(), /AI CENTRAL/i);
+  await tap('players.all');
+  await tap('tab.3');
+  await tap('tab.4');
+  assert.ok(state(id('players.all'))?.selected && id('comparison.row.red'));
+  assert.ok(!scrolls('board.red') && !scrolls('history.entries'));
+  await tap('tab.2');
+  assert.ok(scrolls('cards.scroll') && id('details.AI Central'));
+});
+
+for (const fontScale of [1, 1.6]) {
+  test('all game screens scale interface text from 440 at accessibility ' + fontScale, async t => {
+    log(t);
+    const {main, render, tap, id} = await draw(t, null);
+    const sizes = new Map<string, number>();
+    const differences: string[] = [];
+    for (const width of [440, 375]) {
+      Object.assign(screen, {width, height: width === 440 ? 956 : 667, fontScale});
+      const view = game();
+      view.thisPlayer.isActive = true;
+      for (const color of ['green', 'yellow', 'black']) {
+        view.players.push({...view.players[1], color, name: color === 'green' ? 'alexandramontgomery' : color});
+      }
+      view.cardsInHand = [{name: 'AI Central'}];
+      view.players[1].tableau = [{name: 'Inventrix'}];
+      const show = async (phase: string, waitingFor?: PlayerView['waitingFor']) => {
+        await render(null);
+        await render(play({...view, requestId: waitingFor ? 'request' : undefined,
+          game: {...view.game, phase}, waitingFor} as PlayerView));
+      };
+      function check(page: string) {
+        const counts = new Map<string, number>();
+        let compared = 0;
+        for (const node of main.querySelectorAll('span, b')) {
+          if (node.closest('[hidden], [data-id^="reader."], [data-id="card.face"]')) continue;
+          const {fontSize, lineHeight} = native(node).style;
+          const label = page + '/' + node.closest('[data-id]')?.getAttribute('data-id') + '/' + node.textContent;
+          const index = counts.get(label) ?? 0;
+          counts.set(label, index + 1);
+          for (const [field, value] of Object.entries({fontSize, lineHeight})) {
+            if (typeof value !== 'number') continue;
+            const key = label + '/' + index + '/' + field;
+            if (width === 440) sizes.set(key, value);
+            const reference = sizes.get(key);
+            if (reference === undefined) {
+              differences.push('Missing 440 match for ' + key);
+              continue;
+            }
+            if (width === 375) sizes.delete(key);
+            compared++;
+            if (Math.abs(value - reference * width / 440) > 0.01) differences.push(key + ': ' + reference + ' to ' + value);
+          }
+        }
+        assert.ok(compared > 0, page);
+        if (width === 375) t.diagnostic(page + ' compared ' + compared + ' text measurements');
+      }
+      await show('action', {type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [
+        {type: 'option', title: 'End Turn', buttonLabel: 'End Turn'},
+        {type: 'option', title: 'Pass for this generation', buttonLabel: 'Pass'},
+      ]});
+      assert.ok(id('option.0'));
+      check('Turn');
+      await show('action');
+      assert.match(main.textContent, /Recent activity/);
+      check('Waiting');
+      for (const [tab, name] of [['1', 'Mars'], ['2', 'Cards'], ['4', 'Players'], ['3', 'Overview']]) {
+        await tap('tab.' + tab);
+        assert.ok(id(['', 'map.board', 'cards.hand', 'history.entries', 'players.switcher'][Number(tab)]), name);
+        check(name);
+        if (tab === '2') {
+          await tap('filters.search');
+          assert.ok(id('filters.query'));
+          check('Search');
+          await tap('filters.done');
+        }
+        if (tab === '4') {
+          await tap('players.all');
+          assert.ok(id('comparison.overview'));
+          check('All');
+        }
+      }
+      const cards = [{name: 'Mine'}, {name: 'Fish'}];
+      await show('research', {type: 'card', title: 'Select cards to buy', cards, min: 0, max: 2, buttonLabel: 'Buy'});
+      assert.ok(id('select.Mine'));
+      check('Research');
+      await show('drafting', {type: 'card', title: 'Select a card to keep and pass the rest to Luna',
+        buttonLabel: 'Select', cards, min: 1, max: 1});
+      assert.ok(id('select.Fish'));
+      check('Draft');
+      await show('drafting', {type: 'rankPack', title: 'Rank', cards, index: 0, total: 3, generation: 3, buttonLabel: 'Lock pack'});
+      assert.ok(id('ranking.lock'));
+      check('Ranking');
+      await show('end');
+      await tap('review.open');
+      assert.ok(id('review.scores'));
+      check('Scores');
+    }
+    for (const key of sizes.keys()) differences.push('Missing 375 match for ' + key);
+    assert.deepEqual(differences, []);
+  });
+}

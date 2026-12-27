@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {type ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {type ScrollView, StyleSheet} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button} from './UI';
 import {c, layout, type} from './design';

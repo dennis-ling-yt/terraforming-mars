@@ -75,13 +75,13 @@ async function mount(t: TestContext, width = 375, room = 333) {
 for (const [width, room] of [[375, 333], [440, 374.5]]) {
   test('icon and caption follow signed travel within one slot and History opens only on release at ' + width, async t => {
     const {id, tap, drag, frame, position, history, selected, text} = await mount(t, width, room);
-    const step = room / 4;
+    const step = room / 5;
     await tap('tab.2');
     slides[0].frame(1);
     const cards = native(id('cards.scroll'));
     levelTabs(frame);
     const touch = drag(24, id('game.tabs'));
-    assert.ok(frame(2).lift < frame(3).lift && frame(3).lift < 0);
+    assert.ok(frame(2).lift < frame(4).lift && frame(4).lift < 0);
     assert.equal(frame(1).lift, 0);
     assert.equal(position(), 2 * step + 24);
     touch.move(130);
@@ -99,36 +99,44 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await touch.end(32);
     assert.equal(slides[1].from, 2 * step + 32);
     assert.equal(slides[1].to, 2 * step);
-    const returning = frame(3).lift;
+    const returning = frame(4).lift;
     assert.ok(returning < 0);
     slides[1].frame(0.5);
-    assert.ok(frame(3).lift > returning && frame(3).lift < 0);
+    assert.ok(frame(4).lift > returning && frame(4).lift < 0);
     slides[1].frame(1);
     levelTabs(frame);
     const commit = drag(81);
     selected(2);
     await commit.end(81);
-    selected(3);
-    assert.equal(history.mock.callCount(), 1);
-    assert.equal(slides.length, 3);
-    assert.equal(slides[2].from, 2 * step + 81);
+    selected(4);
+    assert.equal(history.mock.callCount(), 0);
+    assert.equal(slides[2].from, 3 * step);
     assert.equal(slides[2].to, 3 * step);
     slides[2].frame(1);
+    levelTabs(frame);
+    const overview = drag(81);
+    await overview.end(81);
+    selected(3);
+    assert.equal(history.mock.callCount(), 1);
+    assert.equal(slides.length, 4);
+    assert.equal(slides[3].from, 4 * step);
+    assert.equal(slides[3].to, 4 * step);
+    slides[3].frame(1);
     const edge = drag(90);
-    assert.equal(position(), 3 * step);
+    assert.equal(position(), 4 * step);
     edge.move(-40);
-    assert.equal(position(), 3 * step - 40);
+    assert.equal(position(), 4 * step - 40);
     edge.cancel();
     await edge.end(-100);
     selected(3);
-    assert.equal(slides.at(-1)?.to, 3 * step);
+    assert.equal(slides.at(-1)?.to, 4 * step);
     slides.at(-1)?.frame(1);
-    assert.equal(position(), 3 * step);
+    assert.equal(position(), 4 * step);
   });
 }
 
 test('a drag interrupts a tap and a return slide at their live frames, ignoring late reads', async t => {
-  const {tap, drag, position, selected, frame} = await mount(t, 375, 320);
+  const {tap, drag, position, selected, frame} = await mount(t, 440, 400);
   await tap('tab.2');
   slides[0].frame(0.8);
   const first = drag(18);
@@ -145,7 +153,7 @@ test('a drag interrupts a tap and a return slide at their live frames, ignoring 
   const second = drag(44);
   assert.ok(slides[1].stopped);
   await second.end(90);
-  selected(3);
+  selected(4);
   assert.equal(slides[2].from, 134);
   slides[2].frame(0.5);
   frames.shift()!();
@@ -161,7 +169,7 @@ test('a drag interrupts a tap and a return slide at their live frames, ignoring 
 });
 
 test('a local switch leaves the main slide alone and a layout interruption snaps to the selected tab', async t => {
-  const {id, tap, main, drag, position, selected} = await mount(t, 375, 320);
+  const {id, tap, main, drag, position, selected} = await mount(t, 440, 400);
   await tap('tab.2');
   slides[0].frame(0.5);
   const pair = drag(90, id('cards.side.hand').parentElement!);
@@ -176,28 +184,28 @@ test('a local switch leaves the main slide alone and a layout interruption snaps
   selected(2);
 });
 
-test('a refused History release and a new track width settle on Cards', async t => {
-  const {tap, drag, position, selected, render, page, history, resize} = await mount(t, 375, 320);
-  await tap('tab.2');
+test('a refused History release and a new track width settle on Players', async t => {
+  const {tap, drag, position, selected, render, page, history, resize} = await mount(t, 440, 400);
+  await tap('tab.4');
   slides[0].frame(1);
   const blocked = drag(80);
-  assert.equal(position(), 240);
+  assert.equal(position(), 320);
   await render(page(true));
   await blocked.end(90);
-  selected(2);
-  assert.equal(position(), 160);
+  selected(4);
+  assert.equal(position(), 240);
   await render(page());
   const resized = drag(60);
-  await resize(350);
+  await resize(437.5);
   await resized.end(90);
-  selected(2);
-  assert.equal(position(), 175);
+  selected(4);
+  assert.equal(position(), 262.5);
   assert.equal(history.mock.callCount(), 0);
 });
 
 for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
   test(event + ' discards the pending frame and leaves navigation usable', async t => {
-    const {drag, tap, position, selected, frame} = await mount(t, 375, 320);
+    const {drag, tap, position, selected, frame} = await mount(t, 440, 400);
     await tap('tab.1');
     slides[0].frame(0.75);
     const interrupted = drag(40);
@@ -219,7 +227,7 @@ for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged', 'darker
 }
 
 test('the tab animation skips repeated frames at its limits and follows a reversal', async t => {
-  const {drag, position} = await mount(t, 375, 320);
+  const {drag, position} = await mount(t, 440, 400);
   const writes = t.mock.method(Value.prototype, 'setValue');
   const touch = drag(-80);
   touch.move(-100);
@@ -260,7 +268,7 @@ for (const route of ['card', 'rival']) {
       const layout = {x: 0, y: 125, width: 375, height: 542};
       await act(() => native(body).onLayout({nativeEvent: {layout}}));
     }
-    assert.equal(slides.length, 2);
-    assert.equal(slides[1].stopped, false);
+    assert.equal(slides.length, route === 'card' ? 2 : 3);
+    assert.equal(slides.at(-1)?.stopped, false);
   });
 }

@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import ActivityLine from './ActivityLine';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -70,7 +71,7 @@ const Summary = React.memo(function Summary({entries, names, color, generation}:
       const resource = (unit === 'megacredits' ? 'M€' : unit) + (production ? ' production' : '');
       const parts = [{text: lead}, {text: resource, icon: unit}];
       const runs = source ? [...parts, {text: ' from '}, {text: source, card: source}] : parts;
-      return <ActivityLine key={i} visible={!covered} entry={{parts: runs, text: runs.map(p => p.text).join(''), timestamp: 0, private: false}} />;
+      return <ActivityLine recap key={i} visible={!covered} entry={{parts: runs, text: runs.map(p => p.text).join(''), timestamp: 0, private: false}} />;
     })}
     {!!passes.size && <Text style={type.body}>{Array.from(passes).join(' · ')}</Text>}
     {(first !== generation || last !== first) &&
@@ -120,7 +121,7 @@ const Line = React.memo(function Line({entry, actor, viewer, compact, separate, 
   const covered = React.useContext(Covered);
   return <View testID="recap.entry" style={separate && {marginTop: 4}}>
     {entry.private && <Text style={[type.small, {color: c.mint}]}>Only you</Text>}
-    <ActivityLine entry={visibleLine(entry, compact ? actor : undefined, viewer)} visible={!covered} placement={placement} />
+    <ActivityLine recap entry={visibleLine(entry, compact ? actor : undefined, viewer)} visible={!covered} placement={placement} />
   </View>;
 }, (a, b) => a.separate === b.separate && a.viewer === b.viewer && a.compact === b.compact && a.actor === b.actor &&
   a.placement?.tile === b.placement?.tile && a.placement?.locate === b.placement?.locate &&
@@ -191,7 +192,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
           placement={activityPlacement(entry, view.game.spaces, actor, locate)} />;
       })}
       {long && <Control disabled={covered} testID="recap.expand" accessibilityRole="button" accessibilityLabel={toggle}
-        accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.controlRow}>
+        accessibilityState={{expanded: all}} onPress={guardNextPress(() => setMode(all ? 'summary' : 'all'))} style={styles.row}>
         <Text style={[type.strong, {color: c.mint, flex: 1}]}>{toggle}</Text>
         <Ionicons name={all ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </Control>}

@@ -34,8 +34,10 @@ const mocks: Record<string, string> = {
     export const View = element('div'), ScrollView = View, Modal = element('aside'), Text = element('span'),
       Image = element('i'), Pressable = element('button'), TextInput = element('b'), Switch = TextInput,
       RefreshControl = TextInput, ActivityIndicator = TextInput, Keyboard = {dismiss() {}},
-      Platform = {OS:'ios'}, AccessibilityInfo = {sendAccessibilityEvent() {}},
-      StyleSheet = {create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
+      Platform = {OS:'ios'}, LayoutAnimation = {configureNext() {}},
+      AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled: async () => false,
+        addEventListener: () => ({remove() {}})},
+      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
   '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",

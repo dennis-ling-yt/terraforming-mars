@@ -340,13 +340,17 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     assert.ok(state(id('map.33')).selected && !id('map.list'));
     assert.equal(speak.mock.callCount(), 1);
     assert.equal(read.mock.callCount(), 1);
+    const old = ['stage.back', 'stage.cancel'].map(key => Reflect.get(native(id(key)), 'onPress'));
     await press('stage.next');
     assert.ok(!result() && !id('stage.next') && !id('stage.confirm'));
     await act(async () => pending.resolve(ocean('33')));
     await layout();
     assert.ok(!result());
     await tap('map.34');
-    assert.match(label(), /E6.*2 plants.*2 M€ from ocean E5/);
+    for (const pressOld of old) {
+      await act(() => pressOld({nativeEvent: {timestamp: Date.now() + 1000}}));
+      assert.match(label(), /E6.*2 plants.*2 M€ from ocean E5/);
+    }
     assert.match(id('map.33').getAttribute('aria-label')!, /Contributes/);
     assert.ok(state(id('map.33')).disabled);
     await tap('stage.back');
@@ -471,7 +475,7 @@ for (const mode of ['with', 'without']) {
   });
 }
 
-test('nested solar choice gives Capital credit without income and clears on Change and Cancel', async t => {
+test('nested solar choice gives Capital credit without income and clears on Back and Cancel', async t => {
   const pick: Prompt = {type: 'space', title: 'Place an ocean', spaces: ['34'], buttonLabel: 'Place'};
   const offer: PlacementOffer = {path: [1], spaces: ['34'], color: 'red', tileType: 1, bonuses: false,
     targets: {'34': {own: {Capital: ['26']}}}};
@@ -489,7 +493,8 @@ test('nested solar choice gives Capital credit without income and clears on Chan
   assert.equal(label(), 'E6 · Ocean reserve. No placement income. At scoring +1 VP Capital D6');
   assert.match(id('map.26').getAttribute('aria-label')!, /Contributes/);
   assert.doesNotMatch(text(id('stage.actions')), /Now|plants|M€|TR/);
-  await tap('choice.change');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
+  await tap('stage.back');
   assert.ok(!label() && !id('map.board') && state(id('stage.next')).disabled);
   await tap('option.1');
   await layout();
@@ -794,6 +799,7 @@ for (const type of ['and', 'or'] as const) {
     await tap('map.13');
     await press('stage.next');
     assert.ok(id('stage.confirm'));
-    assert.ok(text(id('stage.scroll')).endsWith(type === 'and' ? 'Place · Raise' : 'Place'));
+    assert.match(text(id('stage.scroll')), type === 'and' ? /No move submittedPlace · Raise/ : /No move submittedPlace/);
+    assert.doesNotMatch(text(id('stage.scroll')), /B6/);
   });
 }

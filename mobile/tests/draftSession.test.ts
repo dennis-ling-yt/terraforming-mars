@@ -4,6 +4,7 @@ import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {c} from '../src/design.ts';
 import {bundledArt} from './bundledArt.ts';
 import type {PlayerView} from '../src/game.ts';
 import {SessionDrafts, tableKey, type TurnDraft} from '../src/turnDraft.ts';
@@ -218,9 +219,12 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     server.hold = undefined;
     server.next = round(refreshed);
     await press('Updates delayed. Retry');
-    assert.match(id('seat.blue').getAttribute('aria-label')!, /Showing resources/);
-    await tap('board.compare');
-    await tap('player.red');
+    assert.ok(id('board.stock.blue') && id('game.stock'));
+    await tap('players.all');
+    await tap('comparison.row.red');
+    assert.ok(id('board.red') && !id('board.stock.red'));
+    await tap('tab.2');
+    await tap('cards.side.board');
     assert.ok(Reflect.get(native(id('cards.side.board')), 'accessibilityState').selected);
     await tap('tab.0');
     await tap('details.Fish');
@@ -629,6 +633,8 @@ test('a draft conflict points to the visible Drafted cards without guessing whic
   checkReference(id('draft.reference'), ['Birds']);
   shownNotice(changed);
   assert.doesNotMatch(text(), /Check History/);
+  await tap('tab.3');
+  shownNotice(unsure);
   await tap('tab.1');
   shownNotice(unsure);
   await tap('tab.0');
@@ -886,7 +892,7 @@ for (const [change, next] of [
 const nextOffer = {...later, requestId: 'next', draftedCards: [...kept, {name: 'Windmills'}]};
 const changeTitle = {...prompt.title, message: 'You can change your selection until all players have selected a card. Passing to ${0}'};
 
-for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 956, 1]]) {
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 956, 1], [440, 956, 1.6]]) {
   test('Change pick and move notices scale once with phone width at ' + width + ', accessibility ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {server, open, tap, submit, get} = await app(t);
@@ -901,16 +907,24 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 
     assert.match(note.textContent!, /until all players/);
     assert.equal(native(note).style.fontSize, 15 * scale);
     assert.equal(native(note).style.lineHeight, 22 * scale);
-    for (const tab of ['tab.0', 'tab.1', 'tab.2']) {
+    for (const tab of ['tab.0', 'tab.1', 'tab.2', 'tab.4', 'tab.3']) {
       if (tab !== 'tab.0') await tap(tab);
-      const notice = Array.from(document.querySelectorAll('button[aria-label*="draft pick"]'))
+      const notice = Array.from(document.querySelectorAll<HTMLElement>('button[aria-label*="draft pick"]'))
         .find(node => !node.closest('[hidden]') && !node.querySelector('[hidden]'))!;
+      assert.equal(native(notice).style.marginHorizontal, 16);
       const label = native(notice.firstElementChild!).style;
       assert.equal(label.fontSize, 13 * scale);
       assert.equal(label.lineHeight, 21 * scale);
       assert.equal(native(notice).style.padding, 13 * scale);
       assert.ok(native(notice).style.minHeight >= 44);
+      if (tab === 'tab.3') {
+        assert.equal(native(notice.parentElement!).style.backgroundColor, c.bg);
+        await tap(notice);
+      }
     }
+    shownNotice('');
+    await tap('tab.0');
+    shownNotice('');
   });
 }
 

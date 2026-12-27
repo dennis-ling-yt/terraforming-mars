@@ -504,7 +504,7 @@ for (const [width, fontScale] of [[375, 1], [440, 1.35], [375, 2]]) {
     if (titanium.parentElement === minus.parentElement) {
       assert.ok(native(titanium).style.marginRight >= 6);
     } else {
-      assert.ok(native(method).style.gap >= 4);
+      assert.ok(native(method).style.gap >= 4 * (width / 440));
     }
     for (const target of [minus, plus, id('payment.change')]) {
       assert.ok(native(target).style.minHeight >= 44 && native(target).style.minWidth >= 44);
@@ -734,7 +734,7 @@ for (const variant of ['single', 'nested', 'pair', 'narrow']) {
     });
     assert.ok(!id('stage.more'));
     if (variant === 'nested') {
-      await tap('choice.change');
+      await tap('stage.back');
       await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 415);});
       await tap('option.0');
     } else {

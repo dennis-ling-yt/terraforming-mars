@@ -171,7 +171,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await back('Back to projects', 'stage.back');
     assert.deepEqual(offsets.slice(-2), [0, 315]);
     assert.ok(selected(space()) && list === id('stage.scroll'));
-    await back('Back', 'stage.back');
+    await back('Back to options', 'stage.back');
     assert.equal(saved()?.plan?.steps[0].draft.index, 0);
     await tap('choice.change');
     await back('Back to payment', 'stage.back');
@@ -285,11 +285,11 @@ test('a new plan depth with the same label cannot inherit a press', async t => {
   await tap('select.Mine');
   await press('turn.submit');
   await press('stage.next');
-  const old = arrow('Back');
+  const old = arrow('Back to options');
   const held = native(old);
   Reflect.get(held, 'onPressIn')(event(time + 400));
   await press('stage.next');
-  assert.ok(old !== arrow('Back'));
+  assert.ok(old !== arrow('Back to options'));
   await act(() => Reflect.get(held, 'onPress')(event(time + 50)));
   assert.equal(saved()?.plan?.steps.length, 3);
   assert.equal(exits(), 0);
@@ -324,6 +324,62 @@ test('the left target guards contact start across steps, root and a renewed deci
   await press(arrow('Back to games'), 400);
   assert.equal(exits(), 1);
   assert.ok(id('option.0'));
+});
+
+test('payment returns to projects or cancels the whole move, but neither while a move is being sent', async t => {
+  const {id, tap, press, render, page, saved, arrow} = await game(t, actions);
+  await tap('option.0');
+  await tap('select.Mine');
+  const paying = saved();
+  await render(page({busy: true}));
+  for (const name of ['payment.change', 'payment.cancel']) {
+    assert.equal(Reflect.get(native(id(name)), 'disabled'), true);
+  }
+  await render(page());
+  await press('payment.change');
+  assert.ok(id('select.Mine') && !id('payment.details'));
+  await render(page({busy: true}));
+  assert.equal(Reflect.get(native(id('choice.change')), 'disabled'), true);
+  await render(page());
+  await tap('select.Mine');
+  assert.deepEqual(saved()?.draft.children?.[0].cards, paying?.draft.children?.[0].cards);
+  await press('payment.cancel');
+  assert.deepEqual(saved(), {step: 0, draft: {}});
+  assert.ok(id('option.0'));
+  arrow('Back to games');
+});
+
+test('a project picker cannot cancel its replacement payment', async t => {
+  const {id, tap, saved} = await game(t, actions);
+  await tap('option.0');
+  const close = Reflect.get(native(id('choice.change')), 'onPress');
+  await tap('select.Mine');
+  const current = saved();
+  await act(() => close(event(Date.now() + 3000)));
+  assert.ok(id('payment.details'));
+  assert.deepEqual(saved(), current);
+});
+
+test('a previous payment cannot cancel a reopened payment for the same decision', async t => {
+  const {id, tap, press, saved} = await game(t, actions);
+  await tap('option.0');
+  await tap('select.Mine');
+  const cancel = Reflect.get(native(id('payment.cancel')), 'onPress');
+  await press('payment.change');
+  await tap('select.Mine');
+  const current = saved();
+  await act(() => cancel(event(Date.now() + 3000)));
+  assert.ok(id('payment.details'));
+  assert.deepEqual(saved(), current);
+});
+
+test('a card shortcut has one way back from payment', async t => {
+  const {id, tap} = await game(t, actions);
+  await tap('tab.2');
+  await tap('details.Mine');
+  await tap('card.start');
+  assert.equal(label(id('payment.change')), 'Back to hand');
+  assert.ok(!id('payment.cancel'));
 });
 
 test('a stale press cannot edit a new decision or exit while unconfirmed, updating or busy', async t => {

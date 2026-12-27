@@ -23,5 +23,6 @@ export function groups(entries: readonly ActivityEntry[]) {
       list.push({key: entries.length - i, root: entry, results: []});
     }
   }
+  for (const group of list) group.results.reverse();
   return list.reverse();
 }

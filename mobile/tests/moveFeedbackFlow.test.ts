@@ -135,7 +135,7 @@ test('one City reply shares a deadline across Turn, Hand and Mars without interr
   silent();
   assert.doesNotMatch(text(), /Power Grid/);
   assert.ok(id('details.Power Grid').closest('[aria-hidden="true"]'));
-  await tap('seat.red');
+  await tap('tab.2');
   await tick(900);
   await tap('tab.1');
   assert.ok(!get('[aria-label*="New in Hand"]'));

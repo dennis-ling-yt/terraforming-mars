@@ -98,6 +98,7 @@ test('next action uses current stock even at the caps and distinguishes End Turn
   assert.equal(text(id('option.3')), 'Use 7 of 11 plantsPlace greenery');
   assert.equal(text(id('option.2')), 'Use 8 of 9 heatConvert heat');
   assert.equal(text(id('option.1')), 'Act again laterEnd Turn');
+  assert.equal(native(id('option.1')).style.backgroundColor, c.panel);
   assert.equal(value(id('option.1')), 'Ends this turn only.');
   for (const i of [1, 2, 3]) assert.equal(id('option.' + i).parentElement!.childElementCount, 1);
   assert.equal(text(id('option.0')), 'Pass for this generation');
@@ -145,7 +146,7 @@ test('a retained project picker hides unverified Playable totals without clearin
   await tap(ready());
   await render(inactive);
   assert.equal(ready().getAttribute('aria-label'), 'Playable');
-  assert.equal(ready().textContent, '');
+  assert.equal(ready().textContent, 'Playable');
   assert.ok(!id('select.Asteroid'));
   await tap(ready());
   assert.ok(id('select.Asteroid'));
@@ -350,7 +351,7 @@ for (const [offer, section, name, other] of [
     if (section === 'played') await tap('cards.side.board');
     await tap('details.' + name);
     const label = section === 'played' ? 'Use action' : 'Play card';
-    assert.equal(text(id('card.start')), label);
+    assert.equal(text(id('card.start')), section === 'played' ? 'Review action' : 'Review payment');
     const route = cardShortcut({...view, waitingFor}, section, name, {});
     assert.equal(route?.label, label);
     assert.equal(route?.draft.index, 1);

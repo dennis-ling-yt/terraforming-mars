@@ -172,7 +172,7 @@ test('missing evidence restores the printed label and a verified empty placement
   assert.ok(result());
   await refresh({...view, placements: undefined});
   assert.match(text(id('turn.actions')), /D6 · Land · Plant/);
-  assert.equal(native(id('turn.actions').firstElementChild!).style.lineHeight, 18);
+  assert.equal(native(id('turn.actions').firstElementChild!).style.lineHeight, 18 * (screen.width / 440));
   assert.doesNotMatch(text(id('turn.actions')), /Now|At scoring|Luna/);
   assert.equal(native(id('map.18')).style.opacity, 0.35);
   offer.tileType = 10;
@@ -455,17 +455,20 @@ test('complete claimed volcanic prints and terrain fit beside the seat, check an
   }
 });
 
-test('a longer enlarged 440 result also ends on a whole line', async t => {
-  Object.assign(screen, {width: 440, height: 956, fontScale: 23 / 17});
-  const {view} = game();
-  const {tap, layout, result} = await mount(t, view);
-  await layout();
-  await tap('map.26');
-  const row = result().firstElementChild!;
-  const gap = native(row).style.rowGap;
-  const pitch = native(row.firstElementChild!).style.lineHeight * screen.fontScale + gap;
-  assert.ok(Math.abs(native(result()).style.maxHeight + gap - 6 * pitch) < 1);
-});
+for (const [width, height, fontScale] of [[440, 956, 23 / 17], [375, 667, 1.6]]) {
+  test('a longer enlarged result ends on a whole line at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {view} = game();
+    const {tap, layout, result} = await mount(t, view);
+    await layout();
+    await tap('map.26');
+    const row = result().firstElementChild!;
+    const gap = native(row).style.rowGap;
+    const pitch = native(row.firstElementChild!).style.lineHeight * screen.fontScale + gap;
+    const lines = Math.floor((height * 0.2 + gap) / pitch);
+    assert.ok(Math.abs(native(result()).style.maxHeight + gap - lines * pitch) < 1);
+  });
+}
 
 test('the occupied Capital clears its seat and the top of the picker hex before and after contributing', async t => {
   const {view, offer, spaces} = game();
@@ -510,7 +513,7 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
 });
 
 for (const [width, height, fontScale, visible, full, minimum] of [
-  [375, 667, 23 / 17, 130, 202, 76],
+  [375, 667, 23 / 17, 112, 202, 76],
   [440, 956, 1.8, 153, 300, 149],
 ]) {
   test('only overflowing enlarged results clear the preceding line through Zoom and Fit at ' + width, async t => {

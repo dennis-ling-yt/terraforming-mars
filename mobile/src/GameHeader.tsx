@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Text, View} from './Phone';
+import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -18,6 +19,7 @@ type Props = {
   onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
   stepBack?: StepBack;
   draftRoster?: boolean;
+  roster?: boolean;
   actionMenu?: boolean;
   navigationKey?: string;
   lastStep?: PressGuard;
@@ -26,7 +28,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, select, draftRoster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export function GameHeader({title, view, player, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
@@ -52,7 +54,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const vp = own && Number.isFinite(own.total) ? own.total : '?';
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
   const drafting = draftRoster || !!draftPrompt(view);
-  const crowded = !!own && (drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
+  const crowded = !!own && (roster || drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
 
   // A second score line would push the first action below the fold on short phones.
   const inlineScore = crowded && actionMenu && height / fontScale < 250;
@@ -65,11 +67,11 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded || drafting;
   const widePhone = width >= 411;
-  const wide = widePhone && viewport >= 276 && !compact;
+  const wide = viewport >= 276 * scale && !compact;
   const draftSize = [viewport, scale, fontScale, crowded, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
   const draft = drafting && !tight && reduced !== draftSize;
-  const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head * scale}];
+  const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head}];
   const sizing = React.useMemo(() => ({tight, crowded, wide, draft, inlineScore, scale, fontScale, delayed: !!retry}),
     [tight, crowded, wide, draft, inlineScore, scale, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
@@ -143,13 +145,13 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   function stat(key: string, value: string, label: string, target?: string, complete?: boolean) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0}
-        accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3 * scale}, pages?.styles[key]]}
+        accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3}, pages?.styles[key]]}
         {...remember(key)}>
-        {target && <BoardIcon name={key} size={draft ? 18 * scale : tight ? 12 : 15} />}
+        {target && <BoardIcon name={key} size={(draft ? 18 : tight ? 12 : 15) * scale} />}
         <Text style={valueStyle}>{value}</Text>
-        {target && <Text style={[s.target, wide && {fontSize: size.small}, draft && {fontSize: size.body * scale},
+        {target && <Text style={[s.target, wide && {fontSize: size.small}, draft && {fontSize: size.body},
           complete && {color: c.mint}]}>/{target}</Text>}
-        {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={draft ? 15 * scale : tight ? 10 : 12} />}
+        {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={(draft ? 15 : tight ? 10 : 12) * scale} />}
       </View>
     );
   }
@@ -179,7 +181,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
     <>
       <View style={[s.toolbar, {paddingLeft: leading}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon="chevron-back" disabled={busy}
+          : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
             onPressIn={event => {contact.start = pressContact(event);}}
             onPress={event => {
               const time = pressTime(event);
@@ -202,19 +204,19 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
             style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
             contentContainerStyle={[s.stats, {gap, paddingRight}]}>
             {!retry && identity}
-            <View style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
+            <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
               {retry && <Control onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
                 {...remember('retry')} style={[s.retry, {maxWidth: page || undefined, marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
                 <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
                 <Ionicons name="refresh" size={17} color={c.warning}/>
               </Control>}
-              <View style={[s.stats, {gap}]} testID="game.globals"
+              <MeasuredRow style={[s.stats, {gap}]} testID="game.globals"
                 {...retry && remember('globals')}>
                 {track('temperature', '°', ' degrees Celsius')}
                 {track('oxygenLevel', '%', ' percent oxygen')}
                 {track('oceans', '', ' oceans')}
-              </View>
-            </View>
+              </MeasuredRow>
+            </MeasuredRow>
             {!!retry && identity}
           </ScrollView>
           {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
@@ -226,7 +228,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
       </View>
-      {!draftRoster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
+      {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
       {stock && <View onTouchStart={keepTouch} testID="game.stock" style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
         <Inventory key={boardKey(stock)} player={stock} rival={!viewerSeat(view, stock)} changes={changes} />
       </View>}

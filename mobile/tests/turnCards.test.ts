@@ -285,9 +285,9 @@ for (const stage of [false, true]) {
     await resize(40);
     const late = finish!;
     await resize(60);
-    finish!();
+    await act(async () => finish!());
     assert.deepEqual(offsets, [238]);
-    late();
+    await act(async () => late());
     assert.deepEqual(offsets, [238]);
     assert.deepEqual(moves, []);
   });
@@ -302,6 +302,35 @@ test('cancelling a staged optional card guards the newly exposed empty answer', 
   assert.deepEqual(moves, []);
   await press();
   assert.deepEqual(moves, [{type: 'card', cards: []}]);
+});
+
+test('a nested discard names the cost before the reveal and keeps Back distinct from Cancel', async t => {
+  const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play',
+    cards: [{name: 'Mars University', calculatedCost: 0, stage: true}]};
+  const discard: Prompt = {type: 'or', title: 'Use Mars University?', buttonLabel: 'Choose', options: [
+    {...pick, title: 'Select a card to discard', buttonLabel: 'Discard', cards: cards('Mine', 'Birds')},
+    {type: 'option', title: 'Skip', buttonLabel: 'Skip'},
+  ]};
+  const {tap, press, id, text, moves} = await turn(t, project, async actions =>
+    actions.length === 1 ? {prompt: discard} : {boundary: 'draw'});
+  await tap('select.Mars University');
+  await press();
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to payment');
+  await tap('option.0');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
+  await tap('select.Mine');
+  await press('stage.next');
+  assert.match(text(id('stage.screen')), /Preview.*Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
+  assert.deepEqual(order(id('stage.screen')), ['Mars University', 'Mine']);
+  assert.equal(text(id('stage.confirm')), 'Confirm and draw');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to cards');
+  await press('stage.back');
+  assert.equal(checked(id('select.Mine')), true);
+  await press('stage.back');
+  assert.ok(id('option.0') && !id('select.Mine'));
+  await press('stage.cancel');
+  assert.ok(!id('stage.screen'));
+  assert.deepEqual(moves, []);
 });
 
 test('staged action and target stay inspectable on review and recover after a failed preview', async t => {

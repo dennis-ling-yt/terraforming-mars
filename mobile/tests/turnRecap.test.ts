@@ -63,6 +63,7 @@ test('Recap guards against a repeat on exposed controls after reflow or navigati
   const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
   const touch = (timestamp: number) => ({nativeEvent: {pageX: 170, pageY: 300, timestamp}});
   let clock = 0;
+  assert.equal(native(id('recap.expand')).style.paddingHorizontal ?? 0, 0);
   for (const name of ['recap.expand', 'recap.expand', 'recap.toggle', 'recap.toggle', 'recap.all']) {
     clock += 600;
     await act(() => Reflect.get(native(id(name)), 'onPress')(touch(clock)));

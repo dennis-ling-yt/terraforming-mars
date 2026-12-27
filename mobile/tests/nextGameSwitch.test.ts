@@ -63,7 +63,7 @@ function tap(t: TestContext) {
     assert.equal(calls.length, 1);
     const call = calls.shift()!;
     assert.equal(call.url, endpoint + (id ? '/view' : '/home'));
-    assert.deepEqual(JSON.parse(String(call.init.body)), id ? {id} : {});
+    assert.deepEqual(JSON.parse(String(call.init.body)), id ? {id, supportsStackRanking: true} : {});
     assert.equal(new Headers(call.init.headers).get('Authorization'), 'Bearer local');
     call.reply(data, status);
     await settle();

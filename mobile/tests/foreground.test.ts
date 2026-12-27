@@ -42,7 +42,7 @@ const mocks: Record<string, string> = {
     export const View = p => p.children, Text = View, ScrollView = View,
       KeyboardAvoidingView = View, Modal = p => p.visible && p.children,
       ActivityIndicator = () => null, TextInput = ActivityIndicator;
-    export const StyleSheet = {}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
+    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo-status-bar': 'export const StatusBar = () => null',
@@ -75,7 +75,7 @@ const hooks = registerHooks({
     if (Object.hasOwn(mocks, name)) {
       return {shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(mocks[name])};
     }
-    if (name === './Activity') return next('./Activity.tsx', context);
+    if (name === './Phone' || name === './Activity' || name === './DraftOptions') return next(name + '.tsx', context);
     return next(name.startsWith('./') && !name.includes('.', 2) ? name + '.ts' : name, context);
   },
   load(url, context, next) {

@@ -218,7 +218,7 @@ export const CardFace = React.memo(function CardFace({newUntil, resources, bonus
   const measureHeader = info.face?.req || info.type === 'prelude' || info.type === 'corporation';
   const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
-    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View testID="card.face" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Header key={measureHeader ? labelKey : undefined} newUntil={newUntil} labelKey={labelKey}
         reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} onTagsLayout={onTagsLayout} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}

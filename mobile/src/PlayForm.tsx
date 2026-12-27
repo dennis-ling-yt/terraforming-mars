@@ -1,9 +1,10 @@
 import React from 'react';
-import {AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
+import {PhoneScale, Text, View} from './Phone';
+import {AccessibilityInfo, Platform, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
-import {keepTouch, useTurnPress} from './gameSwipes';
+import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
 import {Covered, type StepBack} from './navigation';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -164,6 +165,7 @@ type Props = {
   opening?: boolean;
   openingPrice?: number;
   returnTo?: StepBack;
+  disabled?: boolean;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   onCardSpace?: (height: number) => void;
@@ -199,8 +201,10 @@ function branch({view, draft, onChange}: Props, prompt: Prompt, index: number): 
   };
 }
 
-function cancelChoice({returnTo, onChange}: Props) {
-  return returnTo ?? {label: 'Cancel', back: () => onChange({})};
+function cancelChoice({prompt, draft, returnTo, onChange}: Props) {
+  const goal = draft.index === undefined ? undefined : prompt.options?.[draft.index]?.goal;
+  const label = !goal ? 'Cancel' : goal.action === 'Fund' ? 'Back to awards' : 'Back to milestones';
+  return returnTo ?? {label, back: () => onChange({})};
 }
 
 function changeProject(onChange: Props['onChange']) {
@@ -254,7 +258,7 @@ export function MoveActions({action, sheet, busy, paused, clearance, children, d
   );
 }
 
-type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
+type PaymentProps = Props & {hideBack?: boolean; cancel?: () => void; card?: Card; covers?: boolean; issue?: string};
 
 export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string, picker?: Prompt, space?: number) {
   const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
@@ -346,7 +350,7 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
   return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack, cancel, disabled: locked}: PaymentProps) {
   const change = returnTo ?? changeProject(onChange);
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
@@ -379,6 +383,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const held = React.useRef<string>(undefined);
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = React.useContext(Covered);
+  const visit = usePressVisit(card?.name, covered || open || locked || hideBack);
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {
@@ -482,7 +487,10 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
           </View>
         ))}
       </View>
-      {card && !hideBack && <Revision label={change.label} testID="payment.change" onPress={change.back} />}
+      {card && !hideBack && <View style={s.changes}>
+        <Revision label={change.label} testID="payment.change" disabled={locked} visit={visit} onPress={change.back} />
+        {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={visit} onPress={cancel} />}
+      </View>}
       {summary}
       {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
         advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
@@ -558,13 +566,14 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
   }
 }
 
-export function ChosenAction({option, view, onChange, label = 'Cancel', pickerHeading}: {
-  label?: string; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
+export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
+  label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
+  const visit = usePressVisit(option, React.useContext(Covered) || disabled);
   const title = optionLabel(option, view);
   const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
   return (
-    <Revision ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{title}</Text>
     </Revision>
   );
@@ -575,6 +584,7 @@ export default function PlayForm(props: Props) {
   const advice = React.useContext(ProjectAdvice);
 
   // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
+  const scale = React.useContext(PhoneScale);
   const singleColumn = useWindowDimensions().fontScale > 1.5;
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
@@ -588,6 +598,7 @@ export default function PlayForm(props: Props) {
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
+        disabled={props.disabled}
         placement={props.placement}
       />
     );
@@ -602,7 +613,8 @@ export default function PlayForm(props: Props) {
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view} onChange={cancel.back} label={cancel.label} />
+                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view}
+                  disabled={props.disabled} onChange={cancel.back} label={cancel.label} />
               )}
               {!!loss && <Text style={s.link}>{loss}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
@@ -639,7 +651,7 @@ export default function PlayForm(props: Props) {
               <Control key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
                 disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
-                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: end ? c.bg : c.panel}]}
+                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
                 onPress={guardNextPress(() => {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
@@ -668,7 +680,7 @@ export default function PlayForm(props: Props) {
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
                 accessibilityHint={loss}
                 onPress={guardNextPress(() => onChange({...draft, index}))}
-                style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
+                style={[s.choice, symbol && s.action, action === 'pass' && s.pass]}
               >
                 {symbol && (
                   <View accessible={false} style={s.symbol}>
@@ -699,7 +711,7 @@ export default function PlayForm(props: Props) {
           const next = choices[i + 1]?.action;
           const paired = !singleColumn && next && next !== 'pass';
           const centered = !singleColumn && !paired && action === 'end';
-          lines.push(<View key={'row.' + index} style={[s.tileRow, centered && s.loneEnd]}>
+          lines.push(<View key={'row.' + index} style={[s.tileRow, centered && {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap * scale / 4}]}>
             {rows[i]}
             {paired ? rows[i + 1] : !singleColumn && !centered && <View style={s.tile} />}
           </View>);
@@ -899,6 +911,7 @@ const s = StyleSheet.create({
   controls: {paddingHorizontal: layout.gutter, paddingTop: 4, gap: layout.gap},
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  changes: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
   stack: {gap: 10},
   card: {
     gap: layout.small,
@@ -924,7 +937,6 @@ const s = StyleSheet.create({
   },
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
-  loneEnd: {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap / 4},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, opacity: 1, borderWidth: 0, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
@@ -937,7 +949,6 @@ const s = StyleSheet.create({
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
   symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center'},
   pass: {backgroundColor: c.passSurface},
-  end: {backgroundColor: c.bg},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
   name: type.strong,
   warning: {fontSize: size.small, lineHeight: 20, color: c.warning},

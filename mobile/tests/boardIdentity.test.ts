@@ -56,34 +56,37 @@ test('same-color boards keep distinct stock, owner controls and scroll positions
   function board(title: string, total: number) {
     const boards = [...main.querySelectorAll<HTMLElement>('[data-id="board.red"]')].filter(el => !el.closest('[hidden]'));
     assert.equal(boards.length, 1);
-    assert.ok(text(boards[0]).includes(title) && text(boards[0]).includes(total + ' VP'));
-    assert.equal(!!id('cards.side.hand'), title === 'My board');
+    assert.ok(text(id('players.switcher')).includes(title) && text(boards[0]).includes(total + ' VP'));
+    assert.ok(!id('cards.side.hand') && !id('cards.side.board'));
     assert.doesNotMatch(text(), /915/);
     return boards[0];
   }
-  const seat = (name: string) => get('[data-id="seat.red"][aria-label^="' + name + '"]');
+  const seat = async (name: string) => {
+    await tap('players.all');
+    await tap(get('[data-id="comparison.row.red"][aria-label^="' + name + '"]'));
+  };
   const scroll = (list: HTMLElement, y: number) => act(() => {
     Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});
   });
   await tap(get('[aria-label^="#1  luna, Seat 1"]'));
   const other = board('luna', 56);
-  assert.ok(get('[aria-label="luna, Seat 1, Resources"]'));
+  assert.ok(get('[aria-label^="luna, Megacredits, stock 11"]'));
   assert.ok(get('[aria-label*="stock 11,"]'));
   await scroll(other, 85);
-  await tap(seat('sol (you), Seat 1'));
-  const self = board('My board', 47);
-  assert.ok(!get('[aria-label="luna, Seat 1, Resources"]'));
+  await seat('sol (you), Seat 1');
+  const self = board('You', 47);
+  assert.ok(id('board.stock.red').closest('[hidden]'));
   await scroll(self, 36);
   for (const [list, name, y] of [[other, 'luna', 85], [self, 'sol', 36]] as const) {
     const restore = t.mock.fn();
     Object.assign(list, {scrollTo: restore});
     await scroll(list, 0);
-    await tap(seat(name));
+    await seat(name);
     assert.deepEqual(restore.mock.calls.map(call => call.arguments), [[{y, animated: false}]]);
   }
   await tap('tab.0');
   await tap(get('[aria-label^="#2  sol (you), Seat 1"]'));
-  board('My board', 47);
+  board('You', 47);
 });
 
 for (const missing of [true, false]) {
@@ -360,6 +363,8 @@ for (const width of [375, 440]) {
     await tap('seat.green');
     await scroll(0);
     await render(play({...view, players: view.players.slice(0, 1)}));
+    assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
+    await tap('tab.2');
     assert.equal(id('cards.scroll'), hand);
     assert.ok(!hand.closest('[hidden]') && id('details.Research'));
     assert.deepEqual(restore.mock.calls.at(-1)?.arguments, [{y: 73, animated: false}]);

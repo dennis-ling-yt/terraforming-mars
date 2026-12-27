@@ -2,6 +2,7 @@ import type {Home, Table} from './client.ts';
 import {difficulties, type Difficulty} from './computers.ts';
 import {seatNumber, viewerSeat, type Card, type PlayerView, type Prompt} from './game.ts';
 import {lobbyGroup, usernameState} from './lobby.ts';
+import {currentRankPack} from './turnDraft.ts';
 
 const phases = new Set(['initial_drafting', 'research', 'drafting', 'preludes', 'ceos', 'action',
   'production', 'solar', 'intergeneration']);
@@ -49,16 +50,17 @@ function owner(view: PlayerView, account: string, allowEnd = false) {
     p.needsToResearch === thisPlayer.needsToResearch && p.needsToDraft === thisPlayer.needsToDraft);
 }
 
-function validStructure(prompt: Prompt): boolean {
+function validStructure(prompt: Prompt, view?: PlayerView): boolean {
   if (!prompt || (typeof prompt.title !== 'string' &&
       !(present(prompt.title?.message) && Array.isArray(prompt.title.data)))) return false;
   switch (prompt.type) {
     case 'initialCards': case 'and': case 'or':
-      return Array.isArray(prompt.options) && prompt.options.length > 0 && prompt.options.every(validStructure);
+      return Array.isArray(prompt.options) && prompt.options.length > 0 && prompt.options.every(child => validStructure(child));
     case 'card': case 'projectCard': {
       const {min = 1, max = 1, cards} = prompt;
       return validCards(cards) && Number.isSafeInteger(min) && Number.isSafeInteger(max) && min >= 0 && min <= max;
     }
+    case 'rankPack': return !!view && currentRankPack(view);
     case 'space': return Array.isArray(prompt.spaces) && prompt.spaces.length > 0 && prompt.spaces.every(present);
     case 'player': return Array.isArray(prompt.players) && prompt.players.length > 0 && prompt.players.every(present);
     case 'resource': return Array.isArray(prompt.include) && prompt.include.length > 0 && prompt.include.every(present);
@@ -83,14 +85,15 @@ function available(prompt: Prompt): boolean {
   return true;
 }
 
-function validPrompt(prompt: Prompt) {
-  return validStructure(prompt) && available(prompt);
+function validPrompt(view: PlayerView) {
+  const prompt = view.waitingFor;
+  return !!prompt && validStructure(prompt, view) && available(prompt);
 }
 
 function owesChoice(view: PlayerView, account: string) {
   const prompt = view?.waitingFor;
   return owner(view, account) && present(view.requestId) && prompt !== undefined &&
-    validPrompt(prompt) && (prompt.optional === undefined || prompt.optional === false);
+    validPrompt(view) && (prompt.optional === undefined || prompt.optional === false);
 }
 
 function waiting(view: PlayerView, account: string) {
@@ -121,7 +124,7 @@ export function sourceUpdate(previous: PlayerView, next: PlayerView, account: st
   if (!owner(next, account, true) || !sameSeats(previous, next)) return false;
   if (next.computerStatus !== undefined && next.computerStatus !== 'playing' && next.computerStatus !== 'paused') return false;
   return next.waitingFor === undefined ? next.requestId === undefined :
-    present(next.requestId) && validPrompt(next.waitingFor);
+    present(next.requestId) && validPrompt(next);
 }
 
 export function confirmedWait(before: PlayerView, after: PlayerView, account: string, requestId?: string) {

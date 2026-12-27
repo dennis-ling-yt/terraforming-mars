@@ -52,7 +52,8 @@ for (const [count, speech, detail] of [
     assert.ok(spoken(hand).includes('Playable. ' + speech));
     assert.match(spoken(hand), /5 megacredits.*8 megacredits/);
     assert.equal(hand.getAttribute('aria-label')!.split(speech).length, 2);
-    assert.equal(text(id('card.hint')), 'Gain ' + count);
+    assert.equal(text(id('card.hint')), '+' + count);
+    assert.ok(id('card.result').querySelector('[data-art="megacredits"]'));
     assert.equal(native(hand).accessibilityHint, 'Open card details');
     assert.doesNotMatch(text(), /Ready|If played now|less|payment/);
     assert.equal(!!get('[data-id="card.triangle"]'), !count);
@@ -443,11 +444,14 @@ test('a narrow selected warning keeps the lens and line still with a readable bo
   const {render, id, text} = await draw(t, row(false));
   const height = native(id('card.picker')).style.height;
   const lens = id('details.' + media);
-  assert.equal(text(id('card.hint')), 'Gain 0');
+  assert.equal(text(id('card.hint')), '+0');
+  assert.ok(id('card.triangle'));
   await render(row(true));
   assert.equal(native(id('card.picker')).style.height, height);
   assert.ok(id('details.' + media) === lens);
   assert.equal(text(id('card.picker')), 'Selected');
+  assert.equal(text(id('card.result')), '+0');
+  assert.ok(id('card.triangle'));
   await render(h(CardHintLine, {width: 110, selected: true, picker: true}));
   assert.ok(native(id('card.picker').firstElementChild!).style.width >= 60);
 });
@@ -506,4 +510,41 @@ test('wrapped Still needed reasons share their leading edge', async t => {
   assert.equal(reasons.children.length, 2);
   assert.equal(native(reasons).style.justifyContent, 'flex-start');
   assert.equal(native(reasons).style.flexWrap, 'wrap');
+});
+
+test('conflicting payouts never appear in the card, inspection sheet or payment reader', async t => {
+  const {view, choice} = offer(3);
+  choice.facts = offer(1).choice.facts;
+  const {tap, id, get, text} = await draw(t, play(view));
+  await tap('tab.2');
+  assert.ok(!id('card.result'));
+  await tap('details.Media Archives');
+  const check = () => {
+    assert.match(text(get('aside')), /Play price5 M€/);
+    assert.match(text(id('reader.face')), /Gain 1 M€ for each event/);
+    assert.doesNotMatch(text(id('reader.summary')), /Current value|You gain|Gain [13]|[13] events? played/);
+    assert.doesNotMatch(spoken(get('aside [data-role="header"]')), /Current value|You gain|Gain [13] M€ now|[13] events? played/);
+  };
+  check();
+  await tap(get('[aria-label="Close details"]'));
+  await tap('tab.0');
+  await tap('option.0');
+  assert.ok(!id('card.result'));
+  await tap('select.Media Archives');
+  await tap('payment.details');
+  check();
+});
+
+test('unsupported result units, timing and malformed values never reach a stamp or reader', async t => {
+  const {id, text, render, tap, get} = await draw(t, null);
+  for (const invalid of [{unit: 'unknown'}, {when: 'unknown'}, {amount: 1.2}, {when: 'points'}, {count: -1},
+    {when: 'copy', limit: 'yes'}, {basis: 123, count: 1}]) {
+    const result = {when: 'play', amount: 37, unit: 'megacredits', ...invalid};
+    const card = {name: 'Toll Station', facts: {result}} as Card;
+    await render(h(CardRow, {card}));
+    assert.ok(!id('card.result'));
+    await tap('details.Toll Station');
+    assert.doesNotMatch(text(get('aside')) + spoken(get('aside [data-role="header"]')), /37/);
+    await tap(get('[aria-label="Close details"]'));
+  }
 });

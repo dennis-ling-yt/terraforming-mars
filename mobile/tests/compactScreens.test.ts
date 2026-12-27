@@ -210,3 +210,30 @@ test('board search clears the floating tabs after the keyboard shortens the view
   await tap('filters.done');
   assert.equal(shown, undefined);
 });
+
+test('compact Turn keeps labels and opens sorting beside a persistent search', async t => {
+  screen.width = 320;
+  const cards = [{name: 'Mine'}, {name: 'AI Central'}];
+  const prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards};
+  const owner = {...view.thisPlayer, isActive: true};
+  const table = {...view, thisPlayer: owner, players: [owner], requestId: 'projects', cardsInHand: cards, waitingFor: {
+    type: 'or', title: 'Take your first action', buttonLabel: 'Take action', options: [prompt],
+  }};
+  const {tap, id, text} = await draw(t, h(CardList, {mode: 'picker', view: table, prompt, cards, pinned: true,
+    selected: [], warnings: () => null, onChange() { assert.fail('Unexpected selection'); }}));
+  assert.equal(text(id('filters.tagLabel')), 'Tags');
+  assert.equal(text(id('filters.ready')), 'Playable2');
+  assert.match(id('filters.search').getAttribute('aria-label')!, /Search and sort/);
+  assert.ok(!id('filters.sort'));
+  await tap('filters.search');
+  assert.equal(id('filters.sort').parentElement, id('filters.query').parentElement);
+  await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('mine'));
+  await tap('filters.sort');
+  await tap('filters.order.name');
+  assert.equal(text(id('filters.count')), '1 of 2 projects');
+  assert.ok(id('select.Mine') && !id('select.AI Central'));
+  await tap('filters.remove.query');
+  await tap('filters.search');
+  assert.match(id('filters.sort').getAttribute('aria-label')!, /Name A to Z/);
+  assert.ok(id('select.AI Central').compareDocumentPosition(id('select.Mine')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+});

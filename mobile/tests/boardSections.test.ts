@@ -56,14 +56,14 @@ test('a short rival board fits the filters and the last public card at large typ
   await tap('tab.2');
   await tap('seat.green');
   const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
-  assert.ok(id('cards.seats').parentElement!.nextElementSibling === id('game.stock'));
+  const margin = native(id('players.switcher')).style.marginBottom ?? 0;
 
-  // Frame 20 ends the stock at 204 pt. The measured 391 pt included 10 pt of top padding.
-  const gap = native(id('game.stock')).style.marginVertical + content.paddingTop;
-  const available = 667 - 204 - gap - content.paddingBottom + (20 - 8);
-  assert.ok(available >= 391 - 10);
+  const height = native(id('players.all')).style.minHeight;
+  assert.ok(height >= 44);
+  const available = 667 - 155 - height - margin - content.paddingBottom + (20 - 8);
+  assert.ok(available >= 391);
   assert.ok(content.paddingBottom > 20 + 62);
-  assert.equal(gap, 8);
+  assert.equal(margin + (content.paddingTop ?? 0), 8);
 });
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
@@ -81,7 +81,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await tap('seat.green');
       scroll(119);
       assert.deepEqual(offsets, []);
-      await tap('seat.red');
+      await tap('tab.2');
       assert.ok(list === id(name));
       assert.deepEqual(offsets, [152]);
       scroll(170);
@@ -111,8 +111,10 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(get('aside')), /Play price18 M€.*CrediCor after payment/);
     await tap('seat.green');
     assert.ok(!get('aside') && !id('cards.side.hand') && hand.closest('[aria-hidden="true"]'));
-    assert.doesNotMatch(text(), /Loan|Drafted|Preludes|AI CENTRAL|Play price|after payment/i);
-    await tap('seat.red');
+    assert.doesNotMatch(text(), /Loan|Drafted|AI CENTRAL|Play price|after payment/i);
+    assert.match(text(id('board.opening')), /PhoboLog · 2 Preludes/);
+    assert.ok(!text().includes('Preludes · 1'));
+    await tap('tab.2');
     assert.equal(id('cards.scroll'), hand);
     assert.ok(Reflect.get(native(tool(hand, 'tag.science')), 'accessibilityState').selected);
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
@@ -171,10 +173,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('compare.energyProduction');
     assert.match(label(get('aside [data-id^="player."]')), /Northern_Observatory_2.*Energy production 4/);
     await tap('player.green');
-    const stock = () => label(get('[aria-label^="Titanium, stock"]'));
+    const stock = () => label(id('game.stock').querySelector('[aria-label^="Titanium, stock"]')!);
+    assert.equal(label(id('board.stock.green').querySelector('[aria-label*="Titanium, stock"]')!),
+      'Northern_Observatory_2, Titanium, stock 10, production +0, worth 4 megacredits each');
     assert.equal(main.querySelectorAll('[data-id="game.stock"]').length, 1);
-    assert.equal(stock(), 'Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.match(text(), /Northern_Observatory_2.*Resources.*1 in hand.*VP hidden/);
+    assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
+    assert.match(text(), /Northern_Observatory_2.*1 in hand/);
+    assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.doesNotMatch(text(), /39 VP|AI CENTRAL|Earth Catapult|Play price|Drafted|My board/);
     const board = id('board.green');
     assert.deepEqual(names(cell(id('details.PhoboLog')).parentElement!), ['PhoboLog', 'Biofuels', 'Power Generation']);
@@ -198,7 +203,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await act(() => measure(fish, native(fish).style.width, 220));
     assert.deepEqual(offsets, [135]);
     await tap(get('[aria-label="Close details"]'));
-    await tap('seat.red');
+    await tap('tab.2');
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     assert.match(text(), /My board.*Played · 2/);
     await tap('seat.green');
@@ -208,12 +213,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(!get('aside') && !id('board.green'));
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await render(play(fresh));
+    await tap('tab.2');
     await tap('seat.green');
     assert.ok(!get('aside') && !tool(id('board.green'), 'remove.query'));
   });
 }
 
-for (const [section, name, action] of [['hand', 'AI Central', 'Play card'], ['board', 'Fish', 'Use action']]) {
+for (const [section, name, action] of [['hand', 'AI Central', 'Review payment'], ['board', 'Fish', 'Review action']]) {
   test(section + ' permits entry only while the offered decision is current', async t => {
     const view = actions();
     const {tap, id, get, text, render} = await draw(t, play(view));
@@ -378,17 +384,20 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.deepEqual(previews, [[project], actionsToConfirm]);
     const saves = save.mock.callCount();
     await tap('tab.2');
-    await tap('seat.green');
     const stale = Reflect.get(native(id('seat.red')), 'onPress');
+    await tap('seat.green');
     const fresh = structuredClone(view);
     fresh.players[1].megacredits = 51;
     fresh.players.reverse();
     await render(play(fresh, options));
     await act(() => stale());
-    assert.match(text(id('game.stock')), /Northern_Observatory_2.*51/);
+    assert.match(text(id('board.stock.green')), /51/);
     assert.ok(id('cards.scroll').closest('[aria-hidden="true"]'));
-    await tap('board.compare');
-    await tap('player.red');
+    await tap('players.all');
+    await tap('comparison.row.red');
+    assert.ok(id('board.red'));
+    await tap('tab.2');
+    await tap('cards.side.board');
     assert.match(text(), /My board/);
     assert.match(label(id('seat.red')), /Northern_Observatory \(you\).*Showing resources/);
     await tap('tab.0');
@@ -469,5 +478,5 @@ test('a corporation action, a spent action and replacing a project use the offer
   assert.ok(!tool(rival, 'actions') && !tool(rival, 'ready'));
   await tap(rival.querySelector<HTMLElement>('[data-id="details.Fish"]')!);
   assert.ok(!id('card.start'));
-  assert.doesNotMatch(get('aside').outerHTML, /Action ready|Use action|Play price|Resume/);
+  assert.doesNotMatch(get('aside').outerHTML, /Action ready|Review action|Use action|Play price|Resume/);
 });

@@ -118,7 +118,7 @@ for (const width of [375, 440]) {
     assert.ok(overlay && panel.contains(overlay));
     assert.equal(text(overlay), 'Mars is terraformed!');
     assert.equal(overlay.getAttribute('aria-label'), text(overlay));
-    assert.equal(native(overlay.querySelector('span')!).style.fontSize, 22);
+    assert.equal(native(overlay.querySelector('span')!).style.fontSize, 22 * (width / 440));
     assert.equal(native(panel).style.overflow, 'hidden');
     assert.equal(native(overlay).style.position, 'absolute');
     assert.equal(native(overlay).style.inset, 0);

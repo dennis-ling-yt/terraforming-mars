@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Text, View} from './Phone';
+import {StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, playerColors, size, type} from './design';
 import {Control, Tool} from './UI';

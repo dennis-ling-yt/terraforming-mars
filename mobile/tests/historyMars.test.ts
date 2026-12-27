@@ -567,20 +567,20 @@ test('returning from History keeps a single row readable without waiting for idl
   await tap('tab.3');
   await tap('tab.2');
   const hand = id('cards.hand');
-  assert.match(text(hand), /Gain 0/);
+  assert.match(text(hand), /\+0/);
   const art = Array.from(hand.querySelectorAll('[data-art]')).filter(node => Reflect.get(native(node), 'onLoadStart'));
   const [image] = art;
   await act(() => Reflect.get(native(image), 'onLoadStart')());
-  assert.doesNotMatch(text(hand), /Gain 0/);
+  assert.doesNotMatch(text(hand), /\+0/);
   await act(() => art.forEach(node => Reflect.get(native(node), 'onLoadEnd')()));
-  assert.match(text(hand), /Gain 0/);
+  assert.match(text(hand), /\+0/);
   const lens = id('details.Media Archives');
   screen.fontScale = 1.8;
   await render(play(view));
   assert.equal(id('details.Media Archives'), lens);
   await act(() => hand.querySelectorAll('[data-id^="details."]').forEach(node =>
     measure(node.parentElement!.parentElement!.parentElement!, 343, 180)));
-  assert.match(text(hand), /Gain 0/);
+  assert.match(text(hand), /\+0/);
 });
 
 test('Awards shows a shared price only when the available funding choices agree', async t => {

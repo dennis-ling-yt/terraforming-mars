@@ -117,7 +117,7 @@ for (const width of [375, 440]) {
     assert.deepEqual(names(), ['Sol', 'Nova', 'Luna', 'lunar_cartographer', 'Iris']);
     assert.equal(view.players[0].color, 'green');
     assert.equal(native(id('comparison.red.name').firstElementChild!).style.backgroundColor, playerColors.red);
-    assert.equal(Reflect.get(native(id('comparison.blue.name').querySelector('span')!), 'numberOfLines'), undefined);
+    assert.equal(Reflect.get(native(id('comparison.blue.name').querySelector('span')!), 'numberOfLines'), 1);
     assert.ok(get('[data-icon="swap-horizontal"]'));
     assert.ok(!scroll.contains(id('comparison.labels')));
     assert.ok(native(id('comparison.labels')).style.width >= 100);

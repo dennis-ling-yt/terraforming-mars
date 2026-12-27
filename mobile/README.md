@@ -124,7 +124,7 @@ Tap a rival’s name in Cards to open their board in Players. Your resources sta
 
 When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. The raised check marks a selection. Tap the magnifier to read the rules without changing your choice. Blocked cards still open for inspection. Confirm the move separately.
 
-In Stack Ranking, rank all four cards in each pack and lock it to continue. You can rank the next pack without waiting for other players. Purchases wait until the draft resolves. Use an updated client for Stack Ranking.
+In Stack Ranking, rank every card in a pack and lock it to continue. You can rank the next pack without waiting for other players. Purchases wait until the draft resolves. Use an updated client for Stack Ranking.
 
 During a signed-in session, returning to the same draft decision restores the unsubmitted pick or partial ranking. The app checks the seat, table, generation, request and offered cards before restoring a ranking. Signing out clears saved picks.
 

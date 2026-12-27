@@ -1,5 +1,6 @@
 import React from 'react';
-import {Platform, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Text, View} from './Phone';
+import {Platform, StyleSheet, useWindowDimensions} from 'react-native';
 import {boardIcons, c, layout, resources, size, type} from './design';
 import type {Game} from './game';
 import {GameIcon} from './GameIcon';

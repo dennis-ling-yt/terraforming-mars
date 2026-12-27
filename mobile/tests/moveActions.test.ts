@@ -5,6 +5,7 @@ import {draw, measure, native, screen} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 import {c, layout} from '../src/design.ts';
+import {SessionDrafts} from '../src/turnDraft.ts';
 
 const {decide} = await import('../src/decisions.ts');
 const {Keyboard} = await import('react-native');
@@ -337,6 +338,42 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(moves.length, 0);
   });
 }
+
+test('a goal launched on Mars returns there after restoring the same turn', async t => {
+  const memory = new SessionDrafts();
+  const goal = {action: 'Claim', cost: 8, description: 'Mayor'};
+  const state = {...view, game: {...view.game,
+    milestones: [{name: 'Mayor', scores: [{color: 'blue', score: 3, claimable: true}]}], awards: []},
+    waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: '', options: [
+      {type: 'or', title: 'Claim a milestone', buttonLabel: '', options: [
+        {type: 'option', title: 'Mayor', buttonLabel: 'Claim', goal},
+      ]},
+    ]},
+  } as PlayerView;
+  const page = (key: number) => h(PlaySession, {
+    key, view: state, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
+    initial: memory.restore('one', state), save: value => memory.save('one', state, value),
+    onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
+    onPreview: async () => assert.fail(), onSubmit: () => assert.fail(),
+  });
+  const {main, id, tap, text, render} = await draw(t, page(1));
+  await tap('tab.1');
+  await tap('goal.Mayor');
+  await tap('goal.review.Mayor');
+  assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
+  await tap('tab.2');
+  await render(page(2));
+  assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
+  const [cancel, back] = main.querySelectorAll<HTMLElement>('[data-id="choice.change"]');
+  assert.equal(back.getAttribute('aria-label'), 'Mayor · 8 M€, Back to milestones');
+  assert.equal(cancel.getAttribute('aria-label'), 'Claim a milestone, Back to Mars');
+  await tap(back);
+  assert.ok(id('option.0') && Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+  await tap('option.0');
+  await tap(main.querySelector<HTMLElement>('[data-id="choice.change"]')!);
+  assert.equal(Reflect.get(native(id('tab.1')), 'accessibilityState').selected, true);
+  assert.deepEqual(memory.restore('one', state), {step: 0, draft: {}});
+});
 
 test('ordinary actions keep their meaning, selection limits and Cancel', async t => {
   const menu = (buttonLabel: string) => ({type: 'or', title: 'Take your first action', buttonLabel: 'Choose',

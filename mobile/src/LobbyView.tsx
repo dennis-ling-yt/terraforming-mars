@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {Clipboard, Platform, Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {Clipboard, Platform} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Control, styles as s, c, Banner, Button} from './UI';
+import {Control, styles as s, c, Button} from './UI';
 import {layout} from './design';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
@@ -43,12 +44,26 @@ export function CopyButton({label, value, context}: {label: string; value: strin
   );
 }
 
+function LobbyAction({id, label, icon, busy, press}: {
+  id: string; label: string; icon: React.ComponentProps<typeof Ionicons>['name']; busy: boolean; press: () => void;
+}) {
+  const color = busy ? c.muted : c.mint;
+  return (
+    <Control accessibilityRole="button" accessibilityLabel={label} testID={id} disabled={busy} onPress={guardNextPress(press)}
+      style={[s.row, {gap: 6, flexShrink: 1}]}>
+      <Ionicons name={icon} size={21} color={color} />
+      <Text style={[s.head, {color, flexShrink: 1}]}>{label}</Text>
+    </Control>
+  );
+}
+
 export function Lobby({
-  home, open, create, busy, retry, children, seats, invitation: joining,
+  home, open, create, join, busy, retry, children, seats, invitation: joining,
 }: {
   home: Home;
   open: (table: Table) => void;
   create: () => void;
+  join?: () => void;
   busy: boolean;
   retry: () => void;
   children?: React.ReactNode;
@@ -61,36 +76,22 @@ export function Lobby({
   const empty = !sections.length && !joining;
   return (
     <>
-      {!empty ? (
-        <View style={[s.row, {flexWrap: 'wrap'}]}>
-          <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
-          <Control
-            accessibilityRole="button"
-            accessibilityLabel="New game"
-            testID="lobby.create"
-            disabled={busy}
-            onPress={create}
-            style={[s.controlRow, {gap: 4, flexShrink: 1}]}
-          >
-            <Ionicons name="add-circle-outline" size={21} color={c.mint} />
-            <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
-          </Control>
+      <View>
+        <Text style={s.title}>My games</Text>
+        <View style={[s.row, {flexWrap: 'wrap', columnGap: layout.gutter, rowGap: 0}]}>
+          <LobbyAction id="lobby.create" label="New game" icon="add-circle-outline" busy={busy} press={create} />
+          {join && !joining && <LobbyAction id="lobby.link" label="Join with a link" icon="link-outline" busy={busy} press={join} />}
         </View>
-      ) : (
-        <Banner title="My games" tag={home.name} />
-      )}
+      </View>
       {children}
       {empty && (
-        <>
-          <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
-          <View style={s.panel}>
-            <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
-            <Text style={s.head}>Your first game</Text>
-            <Text style={s.muted}>
-              Play against a computer, invite a friend, or share {home.name} to join their game.
-            </Text>
-          </View>
-        </>
+        <View style={s.panel}>
+          <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
+          <Text style={s.head}>Your first game</Text>
+          <Text style={s.muted}>
+            Play against a computer, invite a friend, or share {home.name} to join their game.
+          </Text>
+        </View>
       )}
       {sections.map(({label, rows}) => {
         const collapsible = label === 'Finished';

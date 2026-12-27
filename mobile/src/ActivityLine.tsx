@@ -1,5 +1,6 @@
 import React from 'react';
-import {Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {} from 'react-native';
 import {guardNextPress} from './turnDraft';
 import {Control, styles as s, c} from './UI';
 import {layout} from './design';
@@ -15,7 +16,7 @@ import {tileNames} from './presentation';
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
 const target = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small, flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost}: {name: string; cost?: number}) {
+function CardLink({name, cost, leading}: {name: string; cost?: number; leading: boolean}) {
   const covered = React.useContext(Covered);
   const [open, setOpen] = useSheet(name);
   const trigger = useDetailFocus(open);
@@ -28,7 +29,7 @@ function CardLink({name, cost}: {name: string; cost?: number}) {
         onPress={guardNextPress(() => setOpen(true))}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
-        style={target}
+        style={[target, leading && {paddingLeft: 0}]}
       >
         <Text style={s.text}>
           <Text style={link}>{label}</Text>
@@ -62,7 +63,7 @@ function PlacementLink({tile, open, actor, disabled}: Placement & {disabled: boo
   );
 }
 
-export default function ActivityLine({entry, placement, visible}: {entry: ActivityEntry; placement?: Placement; visible: boolean}) {
+export default function ActivityLine({entry, placement, visible, recap}: {recap?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean}) {
   const covered = React.useContext(Covered) || !visible;
   const parts = entry.parts?.map(p => p.text).join('') === entry.text ? entry.parts : undefined;
   const paid = entry.history?.paid;
@@ -79,13 +80,14 @@ export default function ActivityLine({entry, placement, visible}: {entry: Activi
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
-      return <CardLink key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
+      return <CardLink leading={!!recap && i === 0} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
+    const showIcon = icon && Object.hasOwn(boardArt, icon) && !(recap && icon === 'megacredits' && text.includes('M€'));
     return (
       <Text pointerEvents="none" key={i} style={s.text}>
-        {icon && Object.hasOwn(boardArt, icon) && <BoardIcon name={icon} size={16} />}
-        {icon && Object.hasOwn(boardArt, icon) ? ' ' : ''}
+        {showIcon && <BoardIcon name={icon} size={16} />}
+        {showIcon ? ' ' : ''}
         {text}
       </Text>
     );

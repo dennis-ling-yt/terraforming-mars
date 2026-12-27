@@ -1,5 +1,6 @@
 import React from 'react';
-import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
+import {Text, View} from './Phone';
+import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {keepTouch, useTap} from './gameSwipes';

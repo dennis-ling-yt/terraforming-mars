@@ -1,5 +1,6 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
+import {Text, View} from './Phone';
+import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
@@ -153,7 +154,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               const changed = date !== previousDay || at !== previousTime;
               previousDay = date;
               previousTime = at;
-              return <View key={index} style={{gap: 2}}>
+              return <View key={results.length - index} style={{gap: 2}}>
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
                 <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />

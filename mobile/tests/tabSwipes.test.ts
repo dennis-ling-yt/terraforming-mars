@@ -45,7 +45,7 @@ async function game(t: TestContext, waitingFor = menu) {
   const view = {
     thisPlayer: player, color: player.color, players: [player, {...player, color: 'red', name: 'Luna'}], requestId: 'one',
     cardsInHand: [mine], draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [], waitingFor,
-    game: {phase: 'action', generation: 2, gameOptions: {boardName: 'Tharsis', showVP: 'yours'}, passedPlayers: [],
+    game: {phase: waitingFor.type === 'rankPack' ? 'drafting' : 'action', generation: 2, gameOptions: {boardName: 'Tharsis', showVP: 'yours'}, passedPlayers: [],
       temperature: -30, oxygenLevel: 0, oceans: 0, milestones: [], awards: [],
       spaces: [{id: '36', a9: 'E8', spaceType: 'land', bonus: []}]},
   } as unknown as PlayerView;
@@ -109,6 +109,13 @@ async function game(t: TestContext, waitingFor = menu) {
   return {...ui, page, view, root, tab, save, history, start, swipe};
 }
 
+test('a drag across the ranking lock stays inside the controls', async t => {
+  const {swipe, id, tab} = await game(t, {type: 'rankPack', title: 'Rank', buttonLabel: 'Lock pack',
+    generation: 2, index: 0, total: 3, cards: [mine, {name: 'Fish'}]});
+  await swipe(id('ranking.lock'), -100, false);
+  tab(0);
+});
+
 for (const [width, height] of [[375, 667], [440, 956]]) {
   test('pages and bar move one tab only on release and keep the form at ' + width, async t => {
     Object.assign(screen, {width, height});
@@ -127,12 +134,18 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     tab(2);
     assert.equal(history.mock.callCount(), 0);
     await drag.end(-120, true);
+    tab(4);
+    assert.equal(history.mock.callCount(), 0);
+    assert.ok(id('board.red'));
+    await swipe(id('board.red'), -100);
     tab(3);
     assert.match(text(), /Past turns/);
     await swipe(id('tab.0'), -110);
     tab(3);
     assert.equal(history.mock.callCount(), 1);
     await swipe(id('history'), 100);
+    tab(4);
+    await swipe(id('board.red'), 100);
     tab(2);
     assert.equal(hand, id('cards.scroll'));
     await swipe(id('tab.3'), 100);
@@ -180,6 +193,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await swipe(id('board.red'), -100);
     tab(3);
     await swipe(id('history'), 100);
+    tab(4);
+    await swipe(id('board.red'), 100);
     tab(2);
     assert.ok(selected(hand()));
     assert.equal(save.mock.callCount(), 0);

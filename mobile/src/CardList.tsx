@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {StyleSheet, View as MeasuredRow} from 'react-native';
 import {CardFilters} from './CardFilters';
 import {defaults, filterCards, handDefaults, toggleTag, type Filters} from './filterCards';
 import {cardRoute, type Route} from './moveFlow';
@@ -15,11 +16,11 @@ import {layout, type} from './design';
 import type {TimedFeedback} from './moveFeedback';
 import {viewerSeat, type Card, type PlayerView, type Prompt, type PublicPlayer} from './game';
 
-export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
+export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string; openingCollapsed?: boolean};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
-    player?: PublicPlayer; boardState?: BoardState; feedback?: TimedFeedback}
+    player?: PublicPlayer; roster?: boolean; boardState?: BoardState; feedback?: TimedFeedback}
   | {mode: 'picker'; onCardSpace?: (height: number) => void; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
@@ -72,6 +73,7 @@ function List(props: Props) {
   const advice = React.useContext(ProjectAdvice);
   const turnProjects = prompt && prompt === turnOptions(view)?.find(isProjectPicker) ? prompt.cards : undefined;
   const currentOffer = !!advice && (!turnProjects || hasActiveTurn(view));
+  const roster = props.mode === 'played' && props.roster;
   const boardState = props.mode === 'played' ? props.boardState : undefined;
   const hand = picker?.pinned ? handOrder(view, picker.prompt, cards) : undefined;
   const [handOffer] = useState(!!hand && !!picker?.handByType);
@@ -120,7 +122,11 @@ function List(props: Props) {
   function shortcut(name: string) {
     if (rival || props.mode === 'picker' || !props.onChoose) return;
     const choice = cardRoute(view, props.mode, name, props.draft);
-    if (choice) return {label: choice.label, onPress: () => props.onChoose?.(choice.route)};
+    if (!choice) return;
+    const {route} = choice;
+    const label = route.resume ? choice.label : route.conflict ? 'Review replacement' :
+      route.from === 'hand' ? 'Review payment' : 'Review action';
+    return {label, onPress: () => props.onChoose?.(route)};
   }
   function cardRow({card, row, status, check}: typeof items[number]) {
     const selected = !!picker?.selected.includes(card.name);
@@ -151,8 +157,8 @@ function List(props: Props) {
         <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau controls={controls} memory={rival ? boardState : undefined} player={board} cards={rows} own={!rival}
-          grouped={rival && result.sort === 'original'} separateOpening={result.sort === 'original'}
+        <Tableau controls={controls} roster={roster} filtered={result.filtered} memory={boardState} player={board} cards={rows} own={!rival}
+          grouped={rival && result.sort === 'original'} separateOpening={roster || result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
@@ -191,9 +197,9 @@ export function CardRows({rows, payment, flow, scroll, feedback, onCardSpace}: {
     cards.splice((Math.floor(chosen / paymentGroup) + 1) * paymentGroup, 0, <View key="payment" style={s.payment}>{payment}</View>);
   }
   return (
-    <View onLayout={grid.onLayout} style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
+    <MeasuredRow onLayout={grid.onLayout} style={[s.cards, {gap}, pair && {justifyContent: 'center'}]}>
       {cards}
-    </View>
+    </MeasuredRow>
   );
 }
 

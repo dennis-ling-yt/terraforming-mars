@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle} from 'react-native';
+import {Text, View} from './Phone';
+import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
@@ -10,7 +11,7 @@ import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
-import {resources, c, display, type, layout, phoneScale, size} from './design';
+import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 import type {TimedFeedback} from './moveFeedback';
@@ -43,7 +44,8 @@ export function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
 
-export function opponentName({name}: PublicPlayer) {
+export function opponentName(player: PublicPlayer) {
+  const name = seatName(player);
   return name.trim().toLowerCase() === 'you' ? `Player “${name}”` : name;
 }
 
@@ -111,19 +113,19 @@ export function Seats({view, player, select, crowded, draft}: {
     return labels + (tr.length + (vp?.length ?? 0)) * 8.5;
   }));
   const largeScore = scoreWidth * size.body / size.small;
-  const wide = width >= 411 && (largeScore * fontScale + 2) * count <= available + 2;
-  const ordered = draft?.ordered;
   const ratio = phoneScale(width);
+  const wide = (largeScore * ratio * fontScale + 2) * count <= available + 2;
+  const ordered = draft?.ordered;
   const scale = ratio * fontScale;
   const ring = ringSize * scale;
-  const rating = ordered ? {...type.head, fontSize: size.head * ratio, lineHeight: type.head.lineHeight * ratio} :
+  const rating = ordered ? type.head :
     {...display, fontSize: wide ? size.body : size.small};
   const index = player ? players.findIndex(p => p.color === player.color && p.name === player.name) : -1;
   const target = ordered && draft.recipient ? players.indexOf(draft.recipient) : -1;
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
-  const cell = Math.max(layout.tap, ordered ? ring + 12 : 12 + 40 * fontScale,
-    scoreWidth * rating.fontSize / size.small * fontScale);
+  const score = scoreWidth * rating.fontSize / size.small * scale;
+  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 12 + 40 * scale);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
@@ -152,6 +154,58 @@ export function Seats({view, player, select, crowded, draft}: {
     reveal(focus >= 0 ? focus : index);
   }, [roster, index, stride, excess, visible, overflow, Cell]);
   if (!count) return null;
+  function button(i: number) {
+    const {seat, own, tr, vp} = seats[i];
+    const key = boardKey(seat);
+    const unique = boardSeat(view, key);
+    const selected = !!unique && !ordered && index === i;
+    const number = seatNumber(seat.color);
+    const name = ordered && !own ? opponentName(seat) : seatName(seat);
+    const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
+    const emphasis = ordered && own && {color: c.cyan};
+
+    // Only two wide letters may fit before the ellipsis.
+    const similar = !ordered && !own && (seat.name?.toLowerCase().startsWith('you') || seats.some(other => other.seat !== seat && !other.own &&
+      other.seat.name?.slice(0, 2).toLowerCase() === seat.name?.slice(0, 2).toLowerCase()));
+    const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
+    const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+      vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
+    return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
+      accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
+      accessibilityHint={select && !own ? 'Open board in Players' : undefined}
+      onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
+      {...select && {'aria-selected': selected, disabled: !unique, accessibilityState: {selected, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
+        if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
+      }}}
+      style={[ordered ? s.draftSeat : s.seat, seatSize]}>
+      {ordered ? <>
+        <View testID={'draft.ring.' + seat.color} style={{width: ring, height: ring, borderRadius: ring / 2,
+          borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
+          <Text style={[s.name, {fontWeight: '800', fontSize: size.body}]}>{i + 1}</Text>
+        </View>
+        {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
+          style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
+          color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
+        <Text style={[s.name, {fontSize: size.body, lineHeight: 19, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
+          {own ? 'You' : name}
+        </Text>
+      </> : <>
+        {selected && <View testID="game.underline" pointerEvents="none" style={s.underline} />}
+        {i > 0 && <View style={s.divider} />}
+        <View style={s.identity}>
+          <SeatMark color={seat.color} />
+          <Text style={[s.name, selected && s.current]} numberOfLines={1}>
+            {own ? 'You' : (similar && number ? number + ' ' : '') + name}
+          </Text>
+        </View>
+      </>}
+      {paired ? <Text style={[rating, !ordered && s.scores, emphasis]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
+        <View style={[s.row, !ordered && s.scores, {gap: vp && stride - minimum >= 12 ? 16 : 4}]}>
+          <Text style={[rating, emphasis]}>{tr} TR</Text>
+          {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
+        </View>}
+    </Cell>;
+  }
   return (
     <View style={[s.seats, draft && {marginHorizontal: 0}]} onTouchStart={keepTouch}>
       {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth}]}>
@@ -160,56 +214,7 @@ export function Seats({view, player, select, crowded, draft}: {
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={flexible ? {gap, width: '100%'} : {gap}} keyboardShouldPersistTaps="handled">
-        {seats.map(({seat, own, tr, vp}, i) => {
-          const key = boardKey(seat);
-          const unique = boardSeat(view, key);
-          const selected = !!unique && !ordered && index === i;
-          const number = seatNumber(seat.color);
-          const name = ordered && !own ? opponentName(seat) : seatName(seat);
-          const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
-          const emphasis = ordered && own && {color: c.cyan};
-
-          // Only two wide letters may fit before the ellipsis.
-          const similar = !ordered && !own && (seat.name?.toLowerCase().startsWith('you') || seats.some(other => other.seat !== seat && !other.own &&
-            other.seat.name?.slice(0, 2).toLowerCase() === seat.name?.slice(0, 2).toLowerCase()));
-          const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
-          const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
-            vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
-          return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
-            accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
-            onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
-            {...select && {'aria-selected': selected, disabled: !unique, accessibilityState: {selected, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
-              if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
-            }}}
-            style={[ordered ? s.draftSeat : s.seat, seatSize]}>
-            {ordered ? <>
-              <View testID={'draft.ring.' + seat.color} style={{width: ring, height: ring, borderRadius: ring / 2,
-                borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
-                <Text style={[s.name, {fontWeight: '800', fontSize: size.body * ratio}]}>{i + 1}</Text>
-              </View>
-              {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
-                style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
-                color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
-              <Text style={[s.name, {fontSize: size.body * ratio, lineHeight: 19 * ratio, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
-                {own ? 'You' : name}
-              </Text>
-            </> : <>
-              {selected && <View testID="game.underline" pointerEvents="none" style={s.underline} />}
-              {i > 0 && <View style={s.divider} />}
-              <View style={s.identity}>
-                <SeatMark color={seat.color} />
-                <Text style={[s.name, selected && s.current]} numberOfLines={1}>
-                  {own ? 'You' : (similar && number ? number + ' ' : '') + name}
-                </Text>
-              </View>
-            </>}
-            {paired ? <Text style={[rating, !ordered && s.scores, emphasis]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
-              <View style={[s.row, !ordered && s.scores, {gap: vp && stride - minimum >= 12 ? 16 : 4}]}>
-                <Text style={[rating, emphasis]}>{tr} TR</Text>
-                {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
-              </View>}
-          </Cell>;
-        })}
+        {seats.map((_, i) => button(i))}
       </ScrollView>
       {overflow && <View testID="cards.overflow" aria-hidden>
         <Ionicons name="swap-horizontal" color={c.muted} size={16} allowFontScaling={false} />
@@ -367,12 +372,12 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   }};
 }
 
-export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
+export function Inventory({player, rival, owner, changes}: {player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const scale = phoneScale(width);
   const iconSize = 22 * scale * Math.max(1, fontScale);
-  const number = {...display, lineHeight: 22 * scale};
+  const number = {...display, lineHeight: 22};
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
   const items = balances(player);
@@ -497,22 +502,22 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
             const color = productionColor(production);
             const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
               (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
-            return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+            return <View key={key} testID={'stock.' + key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
                 const target = web && Reflect.get(event.nativeEvent, 'target');
                 const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
               }}
               accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
-              accessibilityLabel={description}>
+              accessibilityLabel={owner ? owner + ', ' + description : description}>
               {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
                 style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
               <View style={s.symbol}>
                 <BoardIcon name={icon} size={iconSize} />
-                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: size.metalRate * scale, lineHeight: 13 * scale}]}>×{worth ?? '?'}</Text>}
+                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: size.metalRate, lineHeight: 13}]}>×{worth ?? '?'}</Text>}
               </View>
-              <Text style={[number, {fontSize: size.stock * scale}]}>{amount ?? '?'}</Text>
-              <Text style={[number, {fontSize: size.metric * scale, color}]}>{production ?? '?'}</Text>
+              <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
+              <Text style={[number, {fontSize: size.metric, color}]}>{production ?? '?'}</Text>
             </View>;
           })}
         </ScrollView>
@@ -561,7 +566,9 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   );
 }
 
-export function BoardSummary({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
+export function BoardSummary({view, player, select, roster = false}: {
+  view: PlayerView; player: PublicPlayer; select: SelectPlayer; roster?: boolean;
+}) {
   const seated = viewerSeat(view);
   const own = viewerSeat(view, player);
   const ended = view.game.phase === 'end';
@@ -573,39 +580,82 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
   const summary = !ended && points && scoreKeys.filter(key => points[key]).map(key =>
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
-  const title = own ? 'My board' : player.name;
-  const {fontScale} = useWindowDimensions();
+  const title = own ? (roster ? 'You' : 'My board') : opponentName(player);
+  const {width, fontScale} = useWindowDimensions();
   const large = !own && fontScale > 1.2;
+  const counts = roster ? Object.entries(player.tags ?? {}).filter(([, count]) => count > 0) : [];
+  const wrapTags = counts.length > 4 || fontScale > 1 || !!points;
+  const tagCounts = counts.length > 0 && (
+    <View testID="board.counts" style={[s.counts, !wrapTags && s.inlineCounts]}>
+      {counts.map(([name, count]) => (
+        <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count}
+          style={s.tagCount}>
+          <BoardIcon name={'tag-' + name} size={18 * Math.max(1, fontScale)} />
+          <Text style={type.strong}>{count}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  const rating = <View accessible accessibilityLabel={title + ', ' + player.terraformRating + ' TR'}
+    style={[s.row, roster && s.rating]}>
+    <BoardIcon name="tr" size={20} />
+    <Text style={type.strong}>{player.terraformRating} TR</Text>
+  </View>;
+  const compactScore = !!points && fontScale <= 1;
+  const hand = <Text style={[type.small, s.inHand, compactScore && s.withScore]}>
+    {[state, player.cardsInHandNbr + ' in hand'].filter(Boolean).join(compactScore && width < layout.compact ? '\n' : ' · ')}
+  </Text>;
+  const score = points && !ended ? (
+    <Control testID="score.summary" accessibilityRole="button"
+      accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
+      accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary, roster && s.rosterScore]}>
+      <Text style={s.points}>{points.total} VP</Text>
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
+    </Control>
+  ) : (points || !roster || ended) && <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : ended ? 'VP unavailable' : 'VP hidden'}</Text>;
   return (
     <View onTouchStart={keepTouch}>
-      <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
-        <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
-        <Control ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
-          onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
-          <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
-          <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
-        </Control>
-      </View>
-      <View style={[s.row, {flexWrap: 'wrap'}]}>
-        <BoardIcon name="tr" size={20} />
-        <Text style={type.strong}>{player.terraformRating} TR</Text>
-        <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
-        {points && !ended ? (
-          <Control testID="score.summary" accessibilityRole="button"
-            accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
-            accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)} style={[s.row, s.summary]}>
-            <Text style={s.points}>{points.total} VP</Text>
-            <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
+      {roster ? (
+        <View testID="board.summary" style={s.boardStock}>
+          <View style={s.metrics}>
+            <View style={[s.row, s.metricRow]}>
+              {rating}
+              {!wrapTags && tagCounts}
+              {fontScale <= 1 && hand}
+              {score}
+            </View>
+            {fontScale > 1 && hand}
+            {wrapTags && tagCounts}
+          </View>
+          {!own && <>
+            <View style={s.rule} />
+            <View testID={'board.stock.' + player.color} onTouchStart={keepTouch}>
+              <Inventory player={player} rival={false} owner={title} />
+            </View>
+          </>}
+        </View>
+      ) : <>
+        <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
+          <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
+          <Control ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
+            onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
+            <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
+            <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
           </Control>
-        ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : ended ? 'VP unavailable' : 'VP hidden'}</Text>}
-      </View>
-      {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
+        </View>
+        <View style={[s.row, {flexWrap: 'wrap'}]}>
+          {rating}
+          <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
+          {score}
+        </View>
+        {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
+      </>}
       {points && ended && !scoreBreakdown(points) ? <Text style={s.body}>Breakdown unavailable</Text> :
         points && (ended || expanded) && <View style={s.panel}>
           <Text style={type.strong}>Score breakdown</Text>
           {scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}
         </View>}
-      {comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
+      {!roster && comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
         {close => <Players view={view} select={(next, event) => close(event, () => select(next))} />}
       </FilterSheet>}
     </View>
@@ -754,6 +804,7 @@ function PlayerRows({view, rows, metric, select}: {
               <Text style={[s.grow, s.strong]}>{place}{title}</Text>
               {scores}
             </>}
+            {open && <Ionicons name="chevron-forward" color={c.muted} size={16} />}
           </Control>
         );
       })}
@@ -797,7 +848,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
       <PlayerRows view={view} rows={rows} select={mine ? (player, event) => guardNextPress(() => onPlayers(player))(event) : undefined} />
       <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
-      <Button soft icon="people-outline" label="View players" disabled={!mine} onPress={guardNextPress(() => mine && onPlayers())} />
+      <Button scaled soft icon="people-outline" label="View players" disabled={!mine} onPress={guardNextPress(() => mine && onPlayers())} />
     </View>
   );
 }
@@ -807,17 +858,18 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
   onRematch: () => void;
   view: PlayerView; onCards: () => void; onMars: () => void; onActivity: () => void; onPlayers: (player?: PublicPlayer) => void;
 }) {
+  const scale = phoneScale(useWindowDimensions().width);
   if (view.game.phase === 'end') return <Results view={view} onPlayers={onPlayers} onRematch={onRematch} />;
   return (
-    <View style={s.section}>
-      <View style={s.panel}>
-        <Ionicons name="time-outline" color={c.mint} size={30} />
+    <View style={{gap: 12}}>
+      <View style={[s.panel, {padding: 14 * scale, gap: 8}]}>
+        <Ionicons name="time-outline" color={c.mint} size={30 * scale} />
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
       {children}
-      <Button soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
-      <Button soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
-      <Button soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
+      <Button scaled soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
+      <Button scaled soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
+      <Button scaled soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
     </View>
   );
 }
@@ -844,6 +896,17 @@ const s = StyleSheet.create({
   section: {gap: 12},
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
+  boardStock: {paddingVertical: 6, gap: 4, borderRadius: layout.radius, backgroundColor: c.panel},
+  metrics: {paddingHorizontal: layout.gap, gap: 4},
+  metricRow: {flexWrap: 'wrap', rowGap: 4},
+  rating: {gap: 4},
+  counts: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 7, rowGap: 4, maxWidth: '100%'},
+  inlineCounts: {borderLeftWidth: 1, borderColor: c.line, paddingLeft: layout.gap},
+  tagCount: {flexDirection: 'row', alignItems: 'center', gap: 2},
+  inHand: {marginLeft: 'auto', color: c.body},
+  withScore: {flex: 1, textAlign: 'center'},
+  rosterScore: {paddingHorizontal: 5, gap: 3},
+  rule: {marginHorizontal: layout.gap, borderTopWidth: 1, borderColor: c.line},
   value: {maxWidth: '42%', textAlign: 'right'},
   menu: {paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
   groups: {gap: layout.gutter},

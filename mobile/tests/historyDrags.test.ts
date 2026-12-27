@@ -70,7 +70,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       const entry = native(id('history.entry'));
       const target = get(`[aria-label="${label}"]`);
       await drag(target, true);
-      assert.equal(Reflect.get(native(id('tab.2')), 'accessibilityState').selected, true);
+      assert.equal(Reflect.get(native(id('tab.4')), 'accessibilityState').selected, true);
       assert.ok(!id(opened));
       await tap('tab.3');
       assert.equal(id('history.entries'), list);

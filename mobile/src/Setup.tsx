@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {Text, View} from './Phone';
 import * as Native from 'react-native';
-import {Platform, Text, View} from 'react-native';
+import {Platform} from 'react-native';
 import {uuid} from 'expo';
 import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,7 +14,7 @@ import type {Difficulty} from './computers';
 
 type Api = <T>(path: string, body?: object) => Promise<T>;
 type Run = (job: () => Promise<void>) => Promise<void>;
-export type Setup = {friends: string[]; computers: Difficulty[]; open: number; draft: boolean; showVP: 'all' | 'yours'};
+export type Setup = {friends: string[]; computers: Difficulty[]; open: number; draft: boolean | 'stack'; showVP: 'all' | 'yours'};
 type Attempt = Setup & {title: string; requestId: string; automatic?: boolean};
 type Props = {home: Home; busy: boolean; run: Run; api: Api; reload: () => Promise<void>};
 
@@ -157,6 +158,9 @@ export function useCreation({
       const latest = await readHome();
       if ((form.open && !latest.supportsLinks) || (form.computers.length && !latest.supportsComputers)) {
         throw Error('These seats are unavailable. Review the players.');
+      }
+      if (form.draft === 'stack' && !latest.supportsStackRanking) {
+        throw Error('Stack Ranking is unavailable. Refresh and try again.');
       }
       const fresh = frequentFriends(latest.games, home.name);
       const lost = verified.current.filter(name => !fresh.includes(name));
@@ -450,6 +454,7 @@ export function OpenGame({game, home, busy, run, api, reload}: Props & {game: Pe
       </View>
       <Text style={s.muted}>
         {localDate(game.createdAt, true)} · {game.count} players
+        {host && game.draft === 'stack' && ' · Stack Ranking'}
         {host && typeof game.draft === 'boolean' && (game.draft ? ' · Draft on' : ' · Draft off')}
       </Text>
       {frozen ? (

@@ -4,7 +4,7 @@ import {needsAction} from '../server/turns.mjs';
 import type {Home, Table} from '../src/client.ts';
 import type {PlayerView, Prompt, PublicPlayer} from '../src/game.ts';
 import {lobbySections} from '../src/lobby.ts';
-import {confirmedWait, nextGames, readyDestination, stillWaiting} from '../src/nextGame.ts';
+import {confirmedWait, nextGames, readyDestination, sourceUpdate, stillWaiting} from '../src/nextGame.ts';
 
 const account = 'sol';
 const action = {type: 'option', title: 'Pass', buttonLabel: 'Confirm'};
@@ -14,7 +14,7 @@ const luna = {name: 'luna', color: 'green', isActive: false, tableau: []};
 const cpu = {name: 'Atlas · Easy CPU', color: 'red', isActive: true, tableau: [], computer: 'easy' as const};
 const visitor = {...sol, color: 'green', isActive: false, needsToResearch: true};
 
-type Player = Pick<PublicPlayer, 'name' | 'color' | 'isActive' | 'needsToResearch'>;
+type Player = Pick<PublicPlayer, 'name' | 'color' | 'isActive' | 'needsToResearch' | 'needsToDraft'>;
 function view(players: Player[], phase: string, waitingFor?: Prompt): PlayerView {
   const self = players.find(p => p.name === account)!;
   return {
@@ -226,4 +226,22 @@ test('the destination must match its own lobby seat and roster in any order', ()
   for (const patch of [{joined: false}, {offline: true}, {turn: false}, {phase: 'end'}]) {
     assert.equal(readyDestination({...solo, ...patch}, other, account), false);
   }
+});
+
+test('a ranked pack is an owed choice until every pack is locked', () => {
+  const pack = {type: 'rankPack', title: 'Rank your top pick first', buttonLabel: 'Lock pack',
+    index: 0, total: 1, generation: 2, cards: [{name: 'Mine'}, {name: 'Fish'}]};
+  const ranking = view([cpu, {...visitor, needsToDraft: true}], 'drafting', pack);
+  const locked = view([cpu, {...visitor, needsToDraft: false}], 'drafting');
+  const row = {...solo, phase: 'drafting'};
+  assert.ok(readyDestination(row, ranking, account));
+  const mismatched = {...ranking, waitingFor: {...pack, generation: 3}};
+  assert.equal(readyDestination(row, mismatched, account), false);
+  assert.equal(sourceUpdate(locked, mismatched, account), false);
+  assert.ok(sourceUpdate(locked, ranking, account));
+  assert.ok(confirmedWait(ranking, locked, account, ranking.requestId));
+  assert.equal(confirmedWait(ranking, view([cpu, {...visitor, needsToDraft: true}], 'drafting'), account, ranking.requestId), false);
+  for (const patch of [
+    {cards: []}, {cards: undefined}, {cards: [{name: 'Mine'}, {name: 'Mine'}]}, {index: 1}, {total: undefined}, {generation: undefined},
+  ]) assert.equal(readyDestination(row, {...ranking, waitingFor: {...pack, ...patch}}, account), false);
 });

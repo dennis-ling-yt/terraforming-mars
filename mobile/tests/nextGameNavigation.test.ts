@@ -12,8 +12,8 @@ const third = {...next, id: 'three', title: 'Third'};
 const several = {...home, games: [here, next, third]};
 const stages = [
   {name: 'first lobby', path: '/home', body: {}, data: home},
-  {name: 'destination', path: '/view', body: {id: next.id}, data: destination},
-  {name: 'source', path: '/view', body: {id: here.id}, data: waiting},
+  {name: 'destination', path: '/view', body: {id: next.id, supportsStackRanking: true}, data: destination},
+  {name: 'source', path: '/view', body: {id: here.id, supportsStackRanking: true}, data: waiting},
   {name: 'final lobby', path: '/home', body: {}, data: home},
 ];
 
@@ -88,7 +88,7 @@ for (const [index, stage] of stages.entries()) {
     usable();
     await press(button('Retry'));
     if (source) {
-      assert.deepEqual(recovery.body, {id: here.id});
+      assert.deepEqual(recovery.body, {id: here.id, supportsStackRanking: true});
       assert.ok(recovery.signal.aborted);
       await reply('/view', waiting);
       watch();
@@ -254,7 +254,7 @@ test('a delayed Retry from the previous visit cannot run after repeated read fai
   await run(retained);
   assert.equal(calls.length, 0);
   await press(button('Updates delayed. Retry'));
-  assert.deepEqual(take('/view').body, {id: next.id});
+  assert.deepEqual(take('/view').body, {id: next.id, supportsStackRanking: true});
 });
 
 test('overlapping alerts supersede a tap and open only the latest requested table', async t => {
@@ -266,7 +266,7 @@ test('overlapping alerts supersede a tap and open only the latest requested tabl
   assert.ok(pending.signal.aborted);
   await run(() => take('/home').reply(home));
   const view = take('/view');
-  assert.deepEqual(view.body, {id: here.id});
+  assert.deepEqual(view.body, {id: here.id, supportsStackRanking: true});
   await run(() => view.reply(waiting));
   watch();
   await run(() => pending.reply(home));
@@ -473,7 +473,7 @@ for (const [index, lobby, games, count] of [
     assert.ok(resumed.signal.aborted);
     await reply('/home', replacement);
     const view = take('/view');
-    assert.deepEqual(view.body, {id: third.id});
+    assert.deepEqual(view.body, {id: third.id, supportsStackRanking: true});
     await run(() => view.reply(destination));
     await reply('/view', waiting);
     await reply('/home', replacement);
@@ -495,7 +495,7 @@ test('an immediate source refresh preserves the reorder instruction until a new 
   assert.deepEqual(announcements, [label]);
   await press(button('Next game'));
   await reply('/home', replacement);
-  assert.deepEqual(take('/view').body, {id: third.id});
+  assert.deepEqual(take('/view').body, {id: third.id, supportsStackRanking: true});
 });
 
 for (const reason of ['empty', 'blocked']) {
@@ -554,7 +554,7 @@ for (const retry of [false, true]) {
     await reply('/home', {...home, games: [{...here, turn: true}, next]});
     assert.ok(check.signal.aborted);
     const update = take('/view');
-    assert.deepEqual(update.body, {id: here.id});
+    assert.deepEqual(update.body, {id: here.id, supportsStackRanking: true});
     await run(() => update.reply(before));
     watch(before.marker);
     assert.ok(id('turn.submit') && !id('next.row'));
@@ -644,7 +644,7 @@ for (const index of [0, 2, 3]) {
       await run(() => pending.reply({...home, games: [{...here, turn: true}, third]}));
       source = take('/view');
     }
-    assert.deepEqual(source.body, {id: here.id});
+    assert.deepEqual(source.body, {id: here.id, supportsStackRanking: true});
     assert.doesNotMatch(main.innerHTML, /terra|Second|Gain plants|Take plants/);
     await run(() => source.reply({...before, marker: '9:2:v2', requestId: 'renewed'}));
     watch('9:2:v2');
@@ -667,7 +667,7 @@ for (const lost of [true, false]) {
       await run(() => move.reply({}, 409));
     }
     const recovery = take('/view');
-    assert.deepEqual(recovery.body, {id: here.id});
+    assert.deepEqual(recovery.body, {id: here.id, supportsStackRanking: true});
     await run(() => recovery.reply(waiting));
     if (lost) await run(() => move.reply(waiting));
     assert.match(text(), /decision changed/);

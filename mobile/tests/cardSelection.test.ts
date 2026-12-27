@@ -207,3 +207,21 @@ test('played cards retain production, output, resources and action status', asyn
   assert.match(text(fish), /7Used/);
   assert.match(id('details.Fish').getAttribute('aria-label')!, /Used this generation/);
 });
+
+test('card rows use the spacing reserved by the grid at 375', async t => {
+  const {PhoneScale} = await import('../src/Phone.tsx');
+  const {CardRows} = await import('../src/CardList.tsx');
+  const rows = ['Fish', 'Mine', 'Birds', 'AI Central'].map(name => ({card: {name}}));
+  const {main} = await draw(t, h(PhoneScale, {value: 375 / 440}, h(CardRows, {rows, flow: 'rows'})));
+  assert.equal(native(main.firstElementChild!).style.gap, cardGrid(375, 1, rows.length).gap);
+});
+
+test('payment warnings follow interface sizing outside the reader', async t => {
+  const {PhoneScale} = await import('../src/Phone.tsx');
+  const {Consequence} = await import('../src/CardHintLine.tsx');
+  const scale = 375 / 440;
+  const {id} = await draw(t, h(PhoneScale, {value: scale}, h(Consequence, {result: warning.consequence!})));
+  const label = native(id('card.triangle').nextElementSibling!).style;
+  assert.equal(label.fontSize, 15 * scale);
+  assert.equal(label.lineHeight, 22 * scale);
+});

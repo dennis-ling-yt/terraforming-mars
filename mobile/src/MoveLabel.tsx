@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Platform, Text, View} from 'react-native';
+import {Text, View} from './Phone';
+import {Platform} from 'react-native';
 import {c, display, size} from './design';
 
 export const naturalWidth = Platform.OS === 'web' ? {width: 'max-content'} as object : undefined;

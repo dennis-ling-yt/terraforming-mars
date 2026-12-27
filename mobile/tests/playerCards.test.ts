@@ -50,12 +50,11 @@ function props(element: Element) {
 }
 const label = (node: Element) => node.getAttribute('aria-label')!;
 
-test('one comparison above stock on every tab, only uncovered Cards can select a seat', async t => {
+test('one header roster, only uncovered Cards can select a seat', async t => {
   const view = game();
   const {id, main, tap, render, text} = await draw(t, play(view));
-  const row = id('cards.seats');
   const check = (interactive: boolean, owner = 'blue') => {
-    assert.ok(id('cards.seats') === row);
+    const row = id('cards.seats');
     assert.equal(main.querySelectorAll('[data-id^="seat."]').length, 5);
     assert.ok(row.parentElement!.nextElementSibling === id('game.stock'));
     assert.ok(!row.closest('[aria-hidden="true"]') && !id('cards.scroll').contains(row));
@@ -82,13 +81,15 @@ test('one comparison above stock on every tab, only uncovered Cards can select a
   check(true);
   const stale = Reflect.get(native(id('seat.green')), 'onPress');
   await tap('seat.red');
-  check(true, 'red');
+  assert.ok(!id('cards.seats') && id('players.switcher'));
   await render(play(view, {covered: true}));
-  check(false, 'red');
+  assert.ok(id('players.switcher').closest('[aria-hidden="true"]'));
   await act(() => {stale();});
-  assert.match(text(id('game.stock')), /lunar_cartographer/);
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(id('game.stock')), /^25-2/);
   await render(play(view));
-  check(true, 'red');
+  await tap('tab.2');
+  check(true);
   for (const tab of [1, 3, 0]) {
     await tap('tab.' + tab);
     check(false);
@@ -106,6 +107,8 @@ test('only the owner score follows inspection, public scores disappear again aft
   const {id, tap, text, render} = await draw(t, play(view));
   await tap('tab.2');
   await tap('seat.red');
+  assert.doesNotMatch(text(), /712|813/);
+  await tap('tab.2');
   const row = () => text(id('cards.seats'));
   const spoken = () => ['blue', 'red'].map(color => label(id('seat.' + color))).join();
   assert.match(row(), /You20 TR0 VP/);
@@ -141,9 +144,11 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   assert.deepEqual(['red', 'yellow', 'green'].map(color => text(id('seat.' + color)).split(' ')[0]), ['1', '3', '2']);
   await tap('tab.2');
   await tap('seat.green');
+  assert.ok(id('board.green'));
+  await tap('tab.2');
   assert.match(text(id('seat.blue')), /^You20/);
   assert.match(text(id('seat.green')), /^2 you23/);
-  assert.match(label(id('seat.green')), /^you, Seat 2, .*Showing resources/);
+  assert.match(label(id('seat.green')), /^you, Seat 2, /);
   assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
 });
 
@@ -240,7 +245,7 @@ test('a second tap cannot select the player exposed by recentering the row', asy
   assert.ok(id('cards.overflow'));
   const event = (pageX: number, ms: number) => ({nativeEvent: {pageX, pageY: 103, timestamp: 8900 + ms}});
   await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 0)));
-  assert.ok(props(id('seat.yellow')).accessibilityState.selected);
+  assert.ok(id('board.yellow') && props(id('tab.4')).accessibilityState.selected);
   const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
   assert.ok(blocked(event(283, 105)));
   assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
@@ -344,55 +349,62 @@ for (const width of [375, 440]) {
     await tap('seat.red');
     assert.ok(!id('cards.side.hand') && !id('cards.side.board'));
     assert.doesNotMatch(text(), /AI CENTRAL|source blue|source red|33 VP|My board/);
-    assert.match(text(), /lunar_cartographer.*Compare.*21 TR.*2 in hand.*VP hidden/);
-    assert.ok(id('details.Fish'));
-    assert.equal(text(id('seat.blue')), 'You20 TR');
+    assert.match(text(), /lunar_cartographer.*21 TR.*2 in hand/);
+    assert.ok(id('details.Fish') && !id('board.red').querySelector('[data-id="score.summary"]'));
+    assert.ok(props(id('tab.4')).accessibilityState.selected);
     assert.equal(text(id('game.ownScore')), 'You32 VP');
+    assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
+    await tap('tab.2');
+    assert.equal(text(id('seat.blue')), 'You20 TR');
     assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR/);
     assert.doesNotMatch(label(id('seat.blue')), /victory points/);
-    assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
-    await tap('seat.blue');
     assert.ok(props(id('cards.side.board')).accessibilityState.selected);
     assert.match(text(), /source blue/);
   });
 }
 
-test('the only stock panel follows a public board, changes rates on refresh and clears a lost seat', async t => {
+test('own stock stays pinned and public balances update separately and clear on a lost seat', async t => {
   const view = game();
   const {main, id, tap, render, text} = await draw(t, play(view));
   const stock = () => text(id('game.stock'));
+  const own = /25-2×22\+0×33\+1/;
   await tap('tab.2');
-  assert.match(stock(), /25-2×22\+0×33\+1/);
+  assert.match(stock(), own);
   await tap('seat.red');
-  assert.match(stock(), /lunar_cartographer.*Resources.*26-1×32\+0×43\+1/);
-  assert.equal(main.querySelectorAll('[aria-label*=", stock "]').length, 6);
-  assert.ok(id('game.stock').querySelector('[aria-label*="Steel, stock 2, production +0"]'));
+  const balances = () => id('board.stock.red');
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(balances()), /26-1×32\+0×43\+1/);
+  assert.equal(main.querySelectorAll('[aria-label*=", stock "]').length, 12);
+  assert.ok(balances().querySelector('[aria-label*="Steel, stock 2, production +0"]'));
   const fresh = structuredClone(view);
   fresh.players[1].steelValue = 4;
   fresh.players[1].megacredits = 104;
   fresh.players[1].heatProduction = -5;
   await render(play(fresh));
-  assert.match(stock(), /104-1×4.*0-5/);
+  assert.match(text(balances()), /104-1×4.*0-5/);
+  assert.match(stock(), own);
   const partial = structuredClone(fresh);
   Reflect.deleteProperty(partial.players[1], 'steelValue');
   Reflect.deleteProperty(partial.players[1], 'steelProduction');
   Reflect.deleteProperty(partial.players[1], 'megacredits');
   await render(play(partial));
-  assert.doesNotMatch(stock(), /25|×2|undefined|NaN/);
-  assert.ok(id('game.stock').querySelector('[aria-label*="Steel, stock 2, production unavailable"]'));
-  await tap('seat.yellow');
-  assert.match(stock(), /lunar_cartography.*27\+0/);
+  assert.doesNotMatch(text(balances()), /25|×2|undefined|NaN/);
+  assert.ok(balances().querySelector('[aria-label*="Steel, stock 2, production unavailable"]'));
+  await tap('players.menu');
+  await tap('players.switch.yellow');
+  assert.match(text(id('players.menu')), /lunar_cartography/);
+  assert.match(text(id('board.stock.yellow')), /27\+0/);
   const changed = structuredClone(view);
   changed.players[2].name = 'Another';
   await render(play(changed));
-  assert.ok(props(id('seat.blue')).accessibilityState.selected);
-  assert.match(stock(), /25-2/);
+  assert.ok(props(id('players.all')).accessibilityState.selected);
+  assert.match(stock(), own);
   await render(play(view));
-  assert.ok(props(id('seat.blue')).accessibilityState.selected);
-  await tap('seat.red');
+  assert.ok(props(id('players.all')).accessibilityState.selected);
+  await tap('comparison.row.red');
   await render(play({...view, players: view.players.filter(p => p.color !== 'red')}));
-  assert.match(stock(), /25-2/);
-  assert.ok(!id('details.Fish'));
+  assert.match(stock(), own);
+  assert.ok(!id('details.Fish') && !balances());
 });
 
 test('Cards opens even on an empty deal from the tab and waiting shortcut, then shows draft and Preludes', async t => {
@@ -409,7 +421,7 @@ test('Cards opens even on an empty deal from the tab and waiting shortcut, then 
   assert.match(text(), /Hand · 0Board · 0/);
   await tap('seat.red');
   assert.ok(id('details.Fish'));
-  await tap('seat.blue');
+  await tap('tab.2');
   await render(play({...view, preludeCardsInHand: [{name: 'Donation'}], draftedCards: [{name: 'Flooding'}]}));
   assert.match(text(), /Preludes.*Drafted/);
   assert.doesNotMatch(text(), /No cards yet/);
@@ -427,14 +439,16 @@ test('boards retain filters, discount sources and permitted scores without borro
   assert.match(label(id('details.Mine')), /Current comparison 2/);
   assert.doesNotMatch(label(id('details.Fish')), /Action ready/);
   await tap('details.Fish');
-  assert.doesNotMatch(text(get('aside')), /Use action/);
+  assert.doesNotMatch(text(get('aside')), /Use action|Review action/);
   await tap(get('[aria-label="Close details"]'));
   await tap(get('[data-id="board.red"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('fish'));
   await tap('filters.done');
-  await tap('seat.yellow');
+  await tap('players.menu');
+  await tap('players.switch.yellow');
   assert.match(text(), /BIRDS/i);
-  await tap('seat.red');
+  await tap('players.menu');
+  await tap('players.switch.red');
   assert.match(text(), /1 of 2 board cards/);
   const all = structuredClone(view);
   all.requestId = 'next';
@@ -453,7 +467,7 @@ test('Compare ranks visible metrics and opens the corresponding board, Results s
   const view = game();
   const {id, get, render, tap, text} = await draw(t, play(view));
   await tap('tab.2');
-  await tap('seat.red');
+  await tap('cards.side.board');
   await tap('board.compare');
   await tap('players.compare');
   assert.ok(!id('compare.vp'));
@@ -465,18 +479,23 @@ test('Compare ranks visible metrics and opens the corresponding board, Results s
   assert.match(order()[0], /Sol/);
   await tap('player.green');
   assert.ok(!get('aside'));
-  assert.match(text(id('game.stock')), /Iris/);
+  assert.match(text(id('players.menu')), /Iris/);
+  assert.match(text(id('game.stock')), /25-2/);
   await tap('tab.0');
   const end = structuredClone(view);
   end.game.phase = 'end';
   await render(play(end));
   await tap(get('[aria-label="View players"]'));
-  assert.match(text(), /My board.*Score breakdown/);
-  await tap('seat.green');
+  assert.ok(id('comparison.sort.vp'));
+  await tap('comparison.row.blue');
+  assert.match(text(), /You.*32 VP.*Score breakdown/);
+  await tap('players.menu');
+  await tap('players.switch.green');
   assert.match(text(), /35 VP.*Score breakdown/);
   await tap('tab.0');
   await tap('player.red');
-  assert.match(text(id('game.stock')), /lunar_cartographer/);
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(id('game.stock')), /25-2/);
 });
 
 test('renewing the turn retains a rival reader and tab, leaving or changing identities restores self', async t => {
@@ -494,7 +513,8 @@ test('renewing the turn retains a rival reader and tab, leaving or changing iden
   assert.equal(text(get('aside')), reader);
   assert.equal(text(id('tab.0')), 'Turn');
   assert.match(label(id('tab.0')), /your turn/i);
-  assert.match(text(id('game.stock')), /lunar_cartographer/);
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(id('game.stock')), /25-2/);
   await tap(get('[aria-label="Close details"]'));
   for (const tab of ['tab.0', 'tab.1', 'tab.3']) {
     await tap(tab);
@@ -532,7 +552,7 @@ test('large seat names scroll to the selected and keyboard focused seats', async
   assert.ok(id('cards.overflow'));
   assert.match(text(id('seat.black')), /24 \/ 123456/);
   assert.ok(native(id('seat.black')).style.width >= 150);
-  await tap('seat.black');
+  props(id('seat.black')).onFocus({currentTarget: id('seat.black')});
   assert.ok(positions.at(-1)! > 0);
   const first = id('seat.blue');
   props(first).onFocus({currentTarget: first});
@@ -542,10 +562,12 @@ test('large seat names scroll to the selected and keyboard focused seats', async
   assert.equal(positions.at(-1), 0);
   await render(play({...view, players: view.players.slice().reverse()}));
   assert.ok(positions.at(-1)! > 0);
-  assert.ok(props(id('seat.black')).accessibilityState.selected);
-  await tap('seat.green');
+  assert.ok(props(id('seat.blue')).accessibilityState.selected);
+  props(id('seat.green')).onFocus({currentTarget: id('seat.green')});
   const stride = native(id('seat.green')).style.width + 2;
-  assert.equal(positions.at(-1), stride, 'a new selection takes precedence over earlier focus');
+  assert.equal(positions.at(-1), stride);
+  await tap('seat.green');
+  assert.match(text(id('players.menu')), /Iris/);
 });
 
 test('wide stats keep their units, score separation and checks for each target independently', async t => {
@@ -635,15 +657,15 @@ test('wide phones use the extra room for scores and progress without hiding any 
 test('private scores separate only when the scaled seat has room', async t => {
   const {id, render} = await draw(t, play(game()));
   for (const [width, fontScale, seats, gap] of [[375, 1, 2, 16], [440, 1, 2, 16], [375, 1.6, 2, 16], [440, 1.6, 2, 16],
-    [405.9, 1, 4, 4], [406.1, 1, 4, 16], [411.4286, 1, 4, 4], [440, 1.1, 4, 16], [440, 1.118, 4, 4]]) {
+    [375, 1, 3, 16], [375, 1, 4, 4], [411.4286, 1, 4, 4], [440, 1.1, 4, 16], [440, 1.118, 4, 4]]) {
     Object.assign(screen, {width, fontScale});
     const view = game();
     view.players = view.players.slice(0, seats);
     await render(play(view));
     const cell = id('seat.blue');
-    assert.equal(native(cell.lastElementChild!).style.gap, gap, width + ' at ' + fontScale);
+    assert.equal(native(cell.lastElementChild!).style.gap, gap * (width / 440), width + ' at ' + fontScale);
     assert.equal(native(cell).style.width, (width - 30) / seats - 2);
-    assert.equal(native(id('seat.red').lastElementChild!).style.gap, 4);
+    assert.equal(native(id('seat.red').lastElementChild!).style.gap, 4 * (width / 440));
     assert.ok(!id('cards.overflow'));
   }
 });
@@ -667,13 +689,13 @@ for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55]
       return sum + Math.ceil((value + 0.282 + unit) * native(node).style.fontSize * scale * 2) / 2;
     }, native(row).style.gap);
     assert.ok(used + 1 <= native(seat).style.width);
-    assert.equal(native(row).style.gap, 4);
+    assert.equal(native(row).style.gap, 4 * (width / 440));
     assert.ok(!id('cards.overflow'));
   });
 }
 
 test('swiping seats leaves only the stock owner underlined', async t => {
-  screen.fontScale = 1.6;
+  screen.fontScale = 2;
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.2');
   assert.ok(id('cards.overflow'));
@@ -688,7 +710,7 @@ test('progress uses the measured space beside Games on a 414 pt phone', async t 
   Object.assign(view.game, {generation: 15, temperature: 8, oxygenLevel: 14, oceans: 9});
   const {id} = await draw(t, play(view));
   await act(() => measure(id('game.stats').parentElement!, 264, 44));
-  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, size.small);
+  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, size.body * (screen.width / 440));
   assert.ok(!id('game.overflow'));
 });
 
@@ -901,18 +923,21 @@ test('the owner action shortcut keeps the original choice and a new decision cle
   await render(play({...view, requestId: 'changed'}));
   assert.ok(!id('card.start'));
   await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
-  assert.match(text(), /Use action/);
+  assert.match(text(), /Review action/);
   assert.doesNotMatch(text(), /Resume Fish/);
 });
 
-test('Compare opens the owner board from a rival even if the owner previously viewed Hand', async t => {
+test('All opens the owner board without changing the previous Hand in Cards', async t => {
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.2');
   await tap('seat.red');
-  await tap('board.compare');
-  await tap('player.blue');
-  assert.ok(props(id('cards.side.board')).accessibilityState.selected);
+  await tap('players.all');
+  await tap('comparison.row.blue');
+  assert.ok(props(id('tab.4')).accessibilityState.selected);
+  assert.ok(id('board.blue') && id('details.Mine') && !id('board.stock.blue'));
   assert.match(text(id('game.stock')), /25-2/);
+  await tap('tab.2');
+  assert.ok(props(id('cards.side.hand')).accessibilityState.selected);
 });
 
 test('a vanished public board loses its reader and filters, including on a renewed decision', async t => {
@@ -929,7 +954,7 @@ test('a vanished public board loses its reader and filters, including on a renew
   assert.ok(!get('aside'));
   assert.match(text(id('game.stock')), /25-2/);
   await render(play(view));
-  await tap('seat.red');
+  await tap('comparison.row.red');
   assert.ok(!get('aside'));
   assert.ok(!id('filters.remove.query'));
 });
@@ -940,12 +965,18 @@ test('two public boards restore their own scroll offsets after the turn remounts
   const seats = [['red', 'Fish', 170], ['yellow', 'Birds', 125]] as const;
   await tap('tab.2');
   for (const [seat, , y] of seats) {
-    await tap('seat.' + seat);
+    if (id('players.menu')) {
+      await tap('players.menu');
+      await tap('players.switch.' + seat);
+    } else await tap('seat.' + seat);
     props(id('board.' + seat)).onScroll({nativeEvent: {contentOffset: {y}}});
   }
   await render(play({...view, requestId: 'next'}));
   for (const [seat, name, y] of seats) {
-    await tap('seat.' + seat);
+    if (id('players.menu')) {
+      await tap('players.menu');
+      await tap('players.switch.' + seat);
+    } else await tap('seat.' + seat);
     const offsets: number[] = [];
     const scroll = id('board.' + seat);
     Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
@@ -954,6 +985,41 @@ test('two public boards restore their own scroll offsets after the turn remounts
     await act(() => measure(cell, native(cell).style.width, 210));
     assert.deepEqual(offsets, [y]);
   }
+});
+
+test('Players opens public boards, preserves the hand, and returns to the roster after a renewed turn', async t => {
+  const view = game();
+  const {id, get, render, tap, text} = await draw(t, play(view));
+  assert.equal(text(id('game.tabs')), 'TurnMarsCardsPlayersOverview');
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="filters.search"]'));
+  await act(() => props(id('filters.query')).onChangeText('central'));
+  await tap('filters.done');
+  await tap('tab.4');
+  await tap('players.menu');
+  assert.match(label(id('players.switch.red')), /lunar_cartographer.*21 TR/);
+  assert.doesNotMatch(text(), /33 VP/);
+  await tap('players.switch.red');
+  assert.ok(props(id('tab.4')).accessibilityState.selected);
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(id('game.stock')), /25-2/);
+  assert.match(text(), /21 TR.*2 in hand/);
+  assert.doesNotMatch(text(), /33 VP/);
+  await tap('details.Fish');
+  assert.doesNotMatch(text(get('aside')), /Use action|Review action/);
+  await tap(get('[aria-label="Close details"]'));
+  await render(play({...view, requestId:'next', waitingFor:{type:'option', title:'New turn', buttonLabel:'Pass'}}));
+  assert.match(label(id('tab.0')), /your turn/i);
+  assert.match(text(id('players.menu')), /lunar_cartographer/);
+  assert.match(text(id('game.stock')), /25-2/);
+  await tap('players.all');
+  assert.match(text(id('game.stock')), /25-2/);
+  await tap('comparison.row.blue');
+  assert.match(text(), /You.*20 TR/);
+  await tap('tab.2');
+  assert.ok(props(id('cards.side.hand')).accessibilityState.selected);
+  assert.ok(id('filters.remove.query'));
+  assert.equal(text(get('[aria-label="Edit search central"]')), '“central”');
 });
 
 for (const width of [375, 440]) {

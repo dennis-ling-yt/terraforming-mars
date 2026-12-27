@@ -1,8 +1,9 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Text, View} from './Phone';
+import {AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {c, display, layout, playerColors, size, type} from './design';
+import {c, display, layout, phoneScale, playerColors, size, type} from './design';
 import {BoardIcon} from './GameIcon';
 import {keepTouch} from './gameSwipes';
 import {Control, Backdrop, Tool} from './UI';
@@ -104,7 +105,7 @@ function Scores({data}: {data: Review}) {
         {!!n && <Text style={type.label}>{n} {n === 1 ? 'generation' : 'generations'}</Text>}
         <Text style={type.title} numberOfLines={winners.length ? undefined : 2} adjustsFontSizeToFit={!winners.length}>{title}</Text>
       </View>
-      {!!winners.length && <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />}
+      {!!winners.length && <Ionicons name="trophy" size={32 * phoneScale(width)} color={c.gold} aria-hidden accessible={false} />}
     </View>
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, grid ?? {flexDirection: 'row'}]}>

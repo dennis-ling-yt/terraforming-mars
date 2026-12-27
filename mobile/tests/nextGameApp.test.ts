@@ -38,7 +38,7 @@ for (const feedback of [false, true]) {
     await press(go);
     assert.ok(watch.signal.aborted);
     for (const [path, body, data] of [
-      ['/home', {}, home], ['/view', {id: next.id}, destination], ['/view', {id: here.id}, waiting], ['/home', {}, home],
+      ['/home', {}, home], ['/view', {id: next.id, supportsStackRanking: true}, destination], ['/view', {id: here.id, supportsStackRanking: true}, waiting], ['/home', {}, home],
     ] as const) {
       assert.equal(calls.length, 1);
       assert.deepEqual(calls[0].body, body);

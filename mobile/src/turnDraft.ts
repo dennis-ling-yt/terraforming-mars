@@ -7,7 +7,7 @@ import {availablePick, draftPrompt} from './turnGuide.ts';
 import {hasRequest, viewerSeat, type PlayerView, type Prompt} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
-export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
+export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; fromMars?: boolean; plan?: Plan};
 
 export function tableKey(service: string, account: string, table: string) {
   return JSON.stringify([service, account, table]);
@@ -15,6 +15,24 @@ export function tableKey(service: string, account: string, table: string) {
 
 export function hasActiveTurn(view: PlayerView) {
   return hasRequest(view) && view.game.phase === 'action' && view.thisPlayer.isActive === true && viewerSeat(view);
+}
+
+/** Whether a prompt from the server is a complete pack that can be ranked. */
+export function validPack({type, index = -1, total = 0, generation, cards}: Prompt) {
+  return type === 'rankPack' && Number.isSafeInteger(generation) && Number.isSafeInteger(index) && Number.isSafeInteger(total) &&
+    index >= 0 && index < total && Array.isArray(cards) && cards.length >= 1 && cards.length <= 4 &&
+    cards.every(card => typeof card?.name === 'string' && !!card.name.trim() && !card.isDisabled) && new Set(cards.map(card => card.name)).size === cards.length;
+}
+
+// The seat, generation and pack position must still describe the same active decision.
+export function currentRankPack(view: PlayerView) {
+  const {waitingFor: prompt, game, thisPlayer} = view;
+  return !!prompt && validPack(prompt) && hasRequest(view) && viewerSeat(view) && thisPlayer.needsToDraft !== false &&
+    game.phase === 'drafting' && prompt.generation === game.generation && game.generation >= 2;
+}
+
+export function validRanking(prompt: Prompt, order: string[]) {
+  return new Set(order).size === order.length && order.every(name => availablePick(prompt, name));
 }
 
 // Projected effects can refresh without changing the offer.
@@ -33,10 +51,11 @@ export function decisionKey(view: PlayerView) {
   const {requestId, color, thisPlayer, game, waitingFor} = view;
   if (waitingFor?.type === 'initialCards') return turnKey(view);
 
-  const draft = draftPrompt(view);
+  const draft = waitingFor?.type === 'rankPack' ? waitingFor : draftPrompt(view);
   if (draft) {
     const picks = view.draftedCards?.map(card => card.name);
     const decision = [requestId, color, thisPlayer.name, game.phase, game.generation, picks, cardTerms(draft)];
+    if (draft.type === 'rankPack') decision.push(currentRankPack(view) ? 'active' : 'inactive');
 
     // A rebuilt prompt can reorder fields. The order of the pack and picks identifies the round.
     return JSON.stringify(decision, (_, value) => {
@@ -135,8 +154,9 @@ export function pressStart(event: GestureResponderEvent, start?: ReturnType<type
 export const pressGuard = new PressGuard();
 
 // Opening a game or choosing an action can put a confirmation under the same finger.
-export function guardNextPress(choose: () => void) {
+export function guardNextPress(choose: () => void, visit?: {live: boolean}) {
   return (event: GestureResponderEvent) => {
+    if (visit && !visit.live) return;
     pressGuard.record(pressTime(event), event.nativeEvent);
     choose();
   };
@@ -175,6 +195,10 @@ export class SessionDrafts {
 
   private key(view: PlayerView, value: TurnDraft) {
     if (!view.waitingFor || !hasRequest(view) || !viewerSeat(view)) return;
+    if (view.waitingFor.type === 'rankPack') {
+      const names = value.draft.cards;
+      if (!currentRankPack(view) || !names?.length || !validRanking(view.waitingFor, names)) return;
+    }
     const prompt = draftPrompt(view);
     if (prompt) {
       if (!Number.isSafeInteger(view.game.generation) || !view.draftedCards?.every(card => card.name)) return;
