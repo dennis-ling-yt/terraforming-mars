@@ -33,8 +33,14 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
       if (visit.live) start.current = {...pressContact(event), visit};
     },
     onPressOut() {
+      const contact = start.current;
+      if (!contact?.keyboard) return;
+
       // Enter can click repeatedly before keyup. Space clicks once after release.
-      if (start.current?.enter) start.current = undefined;
+      if (contact.enter) start.current = undefined;
+      else setTimeout(() => {
+        if (start.current === contact) start.current = undefined;
+      }, 0);
     },
     onPress(event: GestureResponderEvent) {
       if (!visit.live) return;

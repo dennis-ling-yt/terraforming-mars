@@ -126,8 +126,8 @@ export function pressContact(event: GestureResponderEvent) {
 }
 
 // Web clicks lack touch history. An accessibility click can follow a cancelled press.
-export function pointerPress({nativeEvent: touch}: GestureResponderEvent) {
-  return touch.pageX !== undefined && !('detail' in touch && touch.detail === 0);
+export function pointerPress({nativeEvent: touch, touchHistory}: GestureResponderEvent) {
+  return !!touchHistory?.touchBank[touch.identifier] || (touch.pageX !== undefined && !('detail' in touch && touch.detail === 0));
 }
 
 export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {

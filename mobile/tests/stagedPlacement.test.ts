@@ -173,6 +173,45 @@ test('a cancelled touch before leaving Turn does not consume the next assistive 
   assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
 });
 
+test('a held touch without coordinates cannot confirm a replacement space', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, press, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const current = () => native(id('turn.submit'));
+  time += 600;
+  const startTimeStamp = time;
+  Reflect.get(current(), 'onPressIn')({nativeEvent: {timestamp: time, identifier: 0}});
+  await tap('map.34');
+  time += 600;
+  await act(async () => {
+    Reflect.get(current(), 'onPress')({nativeEvent: {timestamp: time, identifier: 0}, touchHistory: {touchBank: [{startTimeStamp}]}});
+  });
+  assert.equal(submit.mock.callCount(), 0);
+  await press('turn.submit');
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('34'));
+});
+
+test('a canceled Space press leaves the next assistive click available after returning', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const button = native(id('turn.submit'));
+  Reflect.get(button, 'onPressIn')({nativeEvent: {timeStamp: time, key: ' '}});
+  await tap('tab.1');
+  Reflect.get(button, 'onPressOut')({nativeEvent: {timeStamp: time, key: ' '}});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await tap('tab.0');
+  time += 600;
+  await act(async () => {
+    Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timeStamp: time, detail: 0}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
+});
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});
