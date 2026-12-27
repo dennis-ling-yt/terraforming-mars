@@ -381,3 +381,29 @@ test('Turn and Replace omit an ambiguous funding quote, including the accessible
     assert.equal(cardRoute({...view, waitingFor}, 'hand', 'Titanium Mine', {index: 0})?.route.conflict, title);
   }
 });
+
+test('the 375 pt conversion row has room for the full stock at default size', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1});
+  const {id, text} = await draw(t, page(menu([claim, plants('8'), pass])));
+  const tile = id('option.1');
+  assert.equal(text(tile), 'Use 8 of 11 plantsPlace greenery');
+  assert.equal(value(tile), 'Use 8 of 11 plants');
+  const {borderWidth, paddingHorizontal} = native(tile).style;
+  const row = native(tile.parentElement!).style;
+  const column = (screen.width - 2 * layout.gutter - row.gap) / 2;
+  const top = native(tile.firstElementChild!).style;
+  const icon = native(tile.querySelector('[data-art]')!).style;
+
+  // The 13 pt semibold stock with tabular digits measures 115.2 pt in Core Text.
+  assert.ok(column - 2 * (borderWidth + paddingHorizontal) - icon.width - top.gap >= 116);
+});
+
+test('an unpaired End Turn has an equal flex column beside it', async t => {
+  const {id} = await draw(t, page(menu([standard, projects, option('End Turn'), pass])));
+  const end = id('option.2');
+  const spare = end.nextElementSibling;
+  assert.ok(spare);
+  for (const key of ['flex', 'minWidth', 'paddingHorizontal']) {
+    assert.equal(native(spare).style[key], native(end).style[key], key);
+  }
+});
