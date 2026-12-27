@@ -3,6 +3,7 @@ import {Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View} from '
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {Covered, FilterFocus, useDetailFocus} from './CardRow';
+import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Glass, GlassControl} from './Glass';
 import {FilterSheet, type Close} from './FilterSheet';
@@ -197,7 +198,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View>
-      {editing && <Glass style={[s.row, s.search]}>
+      {editing && <Glass style={[s.row, s.search]} onTouchStart={keepTouch}>
         <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
           value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
           autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"

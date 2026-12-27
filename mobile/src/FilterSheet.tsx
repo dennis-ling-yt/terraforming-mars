@@ -3,6 +3,8 @@ import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, Sty
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {Glass} from './Glass';
+import {keepTouch, useTap} from './gameSwipes';
+import {SheetVisibility} from './navigation';
 import {Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 
@@ -29,6 +31,7 @@ type SheetProps = {
 export function BottomSheet({label, heading, onClose, closeID, topGap = layout.gap, header, children, footer}: SheetProps) {
   const {top, bottom} = useSafeAreaInsets();
   const parent = React.useContext(Nested);
+  const visibility = React.useContext(SheetVisibility);
   const nested = React.useRef(false);
   const closed = React.useRef(false);
   const start = React.useRef({x: 0, y: 0});
@@ -36,11 +39,13 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     Keyboard.dismiss();
     closed.current = false;
     if (parent) parent.current = true;
+    else visibility?.(true);
     return () => {
       closed.current = true;
       if (parent) parent.current = false;
+      else visibility?.(false);
     };
-  }, [parent]);
+  }, [parent, visibility]);
 
   function close(event?: GestureResponderEvent, action?: () => void) {
     if (nested.current || closed.current) return;
@@ -52,13 +57,14 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     action?.();
   }
 
+  const dismiss = useTap(close);
   return (
     <Modal visible transparent onShow={() => {
       if (!nested.current && !closed.current) focusOn(heading.current);
     }} onRequestClose={() => close()}>
-      <View accessibilityViewIsModal style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
+      <View accessibilityViewIsModal onTouchStart={keepTouch} style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
         onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
         <Glass style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
           <View style={s.head} onStartShouldSetResponder={() => true}
             onResponderGrant={({nativeEvent: {pageX = 0, pageY}}) => {start.current = {x: pageX, y: pageY};}}

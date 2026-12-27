@@ -9,13 +9,30 @@ import {Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory, useRowFocus} from './Players';
 import {Glass, GlassControl} from './Glass';
+import {PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
+import {keepTouch} from './gameSwipes';
+import type {StepBack} from './navigation';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
+  stepBack?: StepBack;
+  navigationKey?: string;
+  lastStep?: PressGuard;
 };
 
-export function GameHeader({title, view, player, onBack, retry, busy, updating}: Props) {
+const gamesWidth = 58;
+
+export function GameHeader({title, view, player, onBack, stepBack, navigationKey, lastStep, retry, busy, updating}: Props) {
   const {game, thisPlayer} = view;
+  const [guard] = useState(() => lastStep ?? new PressGuard());
+  const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
+
+  // Releases from a previous step must never reach either of the new controls.
+  const contact = React.useMemo<{live: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
+  React.useLayoutEffect(() => {
+    contact.live = !busy && !updating;
+    return () => {contact.live = false;};
+  }, [contact, busy, updating]);
   const {width, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
   const delayed = useState<Record<string, number>>({});
@@ -23,7 +40,9 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   const stats = React.useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const [content, setContent] = useState(0);
   const [retryContent, setRetryContent] = useState(0);
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
+  const nested = stepBack && !updating;
+  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap -
+    (nested ? gamesWidth + layout.gap : 0);
   const {row, focus} = useRowFocus(viewport);
   const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
@@ -91,9 +110,20 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   </>;
   return (
     <>
-      <View style={s.toolbar}>
+      <View style={s.toolbar} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
+          : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon="chevron-back" disabled={busy}
+            onPressIn={event => {contact.start = pressContact(event);}}
+            onPress={event => {
+              const time = pressTime(event);
+              const blocked = guard.recent(pressStart(event, contact.start));
+              contact.start = undefined;
+              if (!contact.live || blocked) return;
+              if (!stepBack) return onBack();
+              guard.record(time);
+              pressGuard.record(time, event.nativeEvent, 'action');
+              stepBack.back();
+            }} />}
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
           style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
           snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
@@ -116,8 +146,12 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
         {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
           <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
         </View>}
+        {nested && <GlassControl key={'games/' + key} accessibilityRole="button" accessibilityLabel="Back to games"
+          disabled={busy} onPress={() => {if (contact.live) onBack();}} style={s.games}>
+          <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
+        </GlassControl>}
       </View>
-      <Glass testID="game.stock" style={s.stock}>
+      <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
         <Inventory key={player.color} player={player} rival={player.color !== view.color} />
       </Glass>
     </>
@@ -125,6 +159,7 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
 }
 
 const s = StyleSheet.create({
+  games: {width: gamesWidth, height: layout.tap, alignItems: 'center', justifyContent: 'center'},
   toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
   retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},

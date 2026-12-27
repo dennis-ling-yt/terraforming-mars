@@ -1,6 +1,7 @@
 import React, {useSyncExternalStore} from 'react';
 import * as RN from 'react-native';
 import type {ViewProps} from 'react-native';
+import {GameSwipes, useTap} from './gameSwipes';
 import {c, layout} from './design';
 
 const {AccessibilityInfo, Platform, Pressable, StyleSheet, View} = RN;
@@ -19,7 +20,7 @@ const listeners = new Set<() => void>();
 let allowed = false;
 let disconnect: (() => void) | undefined;
 
-function preference(event: 'reduceTransparencyChanged' | 'darkerSystemColorsChanged' | 'reduceMotionChanged',
+export function preference(event: 'screenReaderChanged' | 'reduceTransparencyChanged' | 'darkerSystemColorsChanged' | 'reduceMotionChanged',
   read: () => Promise<boolean>, update: (value: boolean) => void) {
   if (typeof read !== 'function') return;
   let active = true;
@@ -130,22 +131,84 @@ export function Glass({style, children, clear, ...props}: ViewProps & {clear?: b
   );
 }
 
-function SlidingTab({x, style, children}: Pick<ViewProps, 'style' | 'children'> & {x: number}) {
+function SlidingTab({index, count, step, style, children}: Pick<ViewProps, 'style' | 'children'> & {
+  index: number; count: number; step: number;
+}) {
+  const swipes = React.useContext(GameSwipes);
+  const x = index * step;
   const [position] = React.useState(() => new RN.Animated.Value(x));
   const target = React.useRef(x);
   React.useLayoutEffect(() => {
-    if (target.current === x) return;
-    target.current = x;
+    let slide: RN.Animated.CompositeAnimation | undefined;
+    let drag: {from?: number; distance: number; last?: number} | undefined;
+    function settle() {
+      const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
+      slide = next;
+      next.start(() => {
+        if (slide === next) slide = undefined;
+      });
+    }
+    function follow() {
+      if (drag?.from === undefined) return;
+      const left = Math.min(drag.from, Math.max(0, x - step));
+      const right = Math.max(drag.from, Math.min((count - 1) * step, x + step));
+      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
+      if (next === (drag.last ?? drag.from)) return;
+      drag.last = next;
+      position.setValue(next);
+    }
+    if (target.current !== x) {
+      target.current = x;
+      settle();
+    }
+    if (swipes) swipes.glass = {
+      move(distance) {
+        if (drag) {
+          drag.distance = distance;
+        } else {
+          const running = slide;
+          running?.stop();
+          slide = undefined;
+          if (running && typeof position.stopAnimation === 'function') {
+            const pending = {distance};
+            drag = pending;
 
-    // Reuse the native value so an interrupted slide starts at its last frame.
-    const slide = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
-    slide.start();
-    return () => slide.stop();
-  }, [position, x]);
+            // A native frame can arrive after release or during a different drag.
+            position.stopAnimation(from => {
+              if (drag !== pending) return;
+              drag.from = from;
+              follow();
+            });
+            return;
+          }
+          drag = {from: x, distance};
+        }
+        follow();
+      },
+      finish(changing) {
+        if (!drag) return;
+        drag = undefined;
+        if (!changing) settle();
+      },
+      snap() {
+        if (!drag && !slide) return;
+        drag = undefined;
+        slide?.stop();
+        slide = undefined;
+        position.setValue(x);
+      },
+    };
+    return () => {
+      drag = undefined;
+      slide?.stop();
+      if (swipes) swipes.glass = undefined;
+    };
+  }, [position, x, step, count, swipes]);
   return <RN.Animated.View style={[style, {transform: [{translateX: position}]}]}>{children}</RN.Animated.View>;
 }
 
 export function TabSelector({index, count, inset}: {index: number; count: number; inset: number}) {
+  const swipes = React.useContext(GameSwipes);
   const [width, setWidth] = React.useState(0);
   const [motion, setMotion] = React.useState(false);
   React.useEffect(() => {
@@ -157,9 +220,13 @@ export function TabSelector({index, count, inset}: {index: number; count: number
   const layer = useMaterial(slot, c.revisionSurface);
   return (
     <View pointerEvents="none" aria-hidden style={{position: 'absolute', inset}}
-      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      onLayout={event => {
+        const next = event.nativeEvent.layout.width;
+        if (next !== width) swipes?.interrupt();
+        setWidth(next);
+      }}>
       {layer && motion && width > 0 ?
-        <SlidingTab key={width} x={width * index / count} style={slot}>{layer}</SlidingTab> :
+        <SlidingTab key={width} index={index} count={count} step={width / count} style={slot}>{layer}</SlidingTab> :
         <View style={[slot, {left: `${100 * index / count}%`, backgroundColor: layer ? 'transparent' : c.revisionSurface}]}>
           {layer}
         </View>}
@@ -170,14 +237,15 @@ export function TabSelector({index, count, inset}: {index: number; count: number
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'children' | 'style'> &
   Pick<ViewProps, 'children' | 'style'> & {surface?: string; glassInset?: number};
 
-export function GlassControl({style, children, glassInset = 0, surface = c.panel, disabled = false, accessibilityState, ...props}: ControlProps) {
+export function GlassControl({style, children, glassInset = 0, surface = c.panel, disabled = false, accessibilityState, onPress, ...props}: ControlProps) {
+  const press = useTap(onPress);
   const selected = accessibilityState?.selected || accessibilityState?.checked === true || props['aria-checked'] === true;
   const color = disabled ? c.raised : selected ? c.revisionSurface : accessibilityState?.expanded ? c.raised : surface;
   const [highlight, setHighlight] = React.useState(false);
   const layer = useMaterial(style, color, false, glassInset);
   const surfaceStyle = {backgroundColor: layer ? 'transparent' : color, borderColor: layer ? c.glassEdge : c.controlEdge};
   return (
-    <Pressable {...props} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}
+    <Pressable {...props} onPress={press} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}
       onPressIn={glassInset ? event => {
         setHighlight(true);
         props.onPressIn?.(event);

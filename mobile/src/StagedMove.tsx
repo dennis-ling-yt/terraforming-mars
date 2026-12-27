@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {directorPreview} from './director';
 import {CardRows, choiceCard} from './CardList';
@@ -7,7 +7,8 @@ import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProje
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {MoveActions, offerDetails, Payment} from './PlayForm';
+import PlayForm, {activeChoice, MoveActions, offerDetails, Payment} from './PlayForm';
+import {type StepBack, useStepBack} from './navigation';
 import {describe} from './PlayMap';
 import {guardNextPress} from './turnDraft';
 import {Button, Revision} from './UI';
@@ -23,6 +24,7 @@ type Props = {
   recover: (error: unknown) => PreviewRecovery;
   refresh: () => Promise<void>;
   preview: (actions: Action[]) => Promise<Preview>;
+  abandonPreview?: React.Ref<() => void>;
   update: (plan?: Plan) => void;
   cancel: () => void;
   submit: (action: Action, title: string) => void;
@@ -71,7 +73,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
-export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
+export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, abandonPreview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
@@ -112,25 +114,42 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const read = React.useRef(preview);
   const save = React.useRef(update);
   const failure = React.useRef(recover);
+  const abandon = React.useRef<() => void>(undefined);
+  React.useImperativeHandle(abandonPreview, () => () => abandon.current?.(), []);
   failure.current = recover;
   read.current = preview;
   save.current = update;
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!pending) return;
     let abandoned = false;
+    abandon.current = () => { abandoned = true; };
     setError(undefined);
     read.current(plan.actions).then(result => {
       if (abandoned) return;
       if (!result || typeof result !== 'object') throw new Error('Invalid preview');
       save.current({...plan, steps: [...plan.steps, {...result, draft: {}}]});
     }).catch(reason => { if (!abandoned) setError(failure.current(reason)); });
-    return () => { abandoned = true; };
+    return abandon.current;
   }, [pending, plan, retry]);
-  const back = () => {
-    setError(undefined);
-    if (pending) update(plan.steps.length ? {...plan, actions: plan.actions.slice(0, -1)} : undefined);
-    else update(previousStep(plan));
+  const stageBack: StepBack = {
+    label: project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back',
+    back: () => {
+      abandon.current?.();
+      setError(undefined);
+      if (project) update(revisePlan(plan, {}));
+      else if (pending) update(plan.steps.length ? {...plan, actions: plan.actions.slice(0, -1)} : undefined);
+      else update(previousStep(plan));
+    },
   };
+  const form = prompt && {
+    view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => update(revisePlan(plan, draft)),
+    returnTo: prompt.type === 'or' ? {
+      label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+      back: () => update(revisePlan(plan, {})),
+    } : undefined,
+  };
+  const step = (form && !project ? activeChoice(form).stepBack : undefined) ?? stageBack;
+  useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
   const question = messageText(prompt?.title, projected).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
@@ -147,15 +166,17 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   const previous = plan.steps.slice(0, pending ? plan.steps.length : -1);
   return <View style={s.full} testID="stage.screen">
-    <ScrollView key={plan.actions.length} testID="stage.scroll" style={{flex: 1}} ref={scroller}
+    <ScrollView key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
       onLayout={e => setViewport(e.nativeEvent.layout.height)}
       onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={s.body}>
       <View style={s.line}>
-        <Revision testID="stage.back" onPress={project ? () => update(revisePlan(plan, {})) : back} disabled={busy}
-          label={project ? 'Back to projects' : plan.actions.length === 1 ? (payment.length ? 'Back to payment' : 'Back to cards') : 'Back'} />
-        <Revision testID="stage.cancel" label="Cancel move" onPress={cancel} disabled={busy} />
+        <Revision testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
+        <Revision testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
+          abandon.current?.();
+          cancel();
+        }} />
       </View>
       <Text accessibilityRole="header" style={type.heading}>{title}</Text>
       <Text style={type.small}>Preview · No move submitted</Text>
@@ -190,7 +211,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         {(error === 'refresh' || error === 'signin') &&
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
-      {prompt && <>
+      {form && <>
         <Text style={type.strong}>{question}</Text>
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
@@ -199,17 +220,11 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         <Covered value={covered || !!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
-              <PlayForm view={projected} prompt={prompt} draft={last.draft} pinned={prompt.type === 'projectCard'}
-                scroll={scroll} returnTo={prompt.type === 'or' ? {
-                  label: title === 'Robinson Industries' ? 'Change production' : 'Change choice',
-                  back: () => update(revisePlan(plan, {})),
-                } : undefined}
-                onChange={draft => update(revisePlan(plan, draft))} />
+              <PlayForm {...form} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
           </ChosenCard>
         </Covered>
-        {project && <Payment view={projected} prompt={prompt} draft={last.draft} card={project} issue={decision?.issue}
-          hideBack onChange={draft => update(revisePlan(plan, draft))} />}
+        {project && <Payment {...form} card={project} issue={decision?.issue} hideBack />}
         {!!space && <Text style={type.body}>{describe(space, projected)}</Text>}
         {!project && !!decision?.issue && <Text style={s.warning}>{decision.issue}</Text>}
       </>}

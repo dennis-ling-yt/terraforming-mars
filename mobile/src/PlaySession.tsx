@@ -1,16 +1,20 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, View} from 'react-native';
+import * as RN from 'react-native';
+import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
-import {GlassVisible} from './Glass.tsx';
-import {decisionKey, draftPrompt, hasSeat, pressGuard, tableKey} from './turnDraft';
+import {SheetVisibility} from './navigation';
+import {GlassVisible, preference} from './Glass.tsx';
+import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
 
+const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
+
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> & {
+type Props = Omit<PlayProps, Navigation | 'sheet'> & Partial<Pick<PlayProps, Navigation>> & {
   history?: (route: {visible: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
@@ -26,7 +30,7 @@ export default function PlaySession({service, account, table, ...props}: Props &
 function Session(props: Props) {
   const [filters, change] = useState(handDefaults);
   const anchor = React.useRef<GridAnchor>({offset: 0});
-  const browsing = React.useRef<Browsing>({boards: new Map()});
+  const browsing = React.useRef<Browsing>({boards: new Map(), lastStep: new PressGuard()});
   const decision = decisionKey(props.view);
   const drafting = !!draftPrompt(props.view);
   const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting});
@@ -40,6 +44,7 @@ function Session(props: Props) {
   }
   const [top, setTop] = useState(0);
   const [clearance, setClearance] = useState(0);
+  const [sheet, setSheet] = useState(false);
   const [history, setHistory] = useState<boolean>();
   const [placement, setPlacement] = useState<PlacementLink>();
   const {game} = props.view;
@@ -49,7 +54,53 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
+  const {width, height, fontScale} = useWindowDimensions();
+  const [swipes] = useState(() => {
+    if (Platform.isTV) return;
+    if (Platform.OS === 'ios' && !Platform.isPad && !Platform.isVision && !Platform.isMacCatalyst) return new Swipes();
+    if (Platform.OS === 'android' && Math.min(width, height) < 600) return new Swipes();
+  });
+  React.useLayoutEffect(() => {
+    if (swipes) swipes.windowWidth = width;
+  }, [swipes, width]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    swipes.blocked = !!props.covered || props.busy || sheet;
+
+    // Closing a sheet or changing the header can be part of a committed tab switch.
+    return swipes.cancel;
+  }, [swipes, props.covered, props.busy, sheet, top, clearance]);
+  React.useLayoutEffect(() => swipes?.interrupt, [swipes, props.covered, props.busy, decision, width, height, fontScale]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    const reader = preference('screenReaderChanged', AccessibilityInfo?.isScreenReaderEnabled, enabled => {
+      swipes.interrupt();
+      swipes.reader = enabled !== false;
+    });
+    if (!reader) return;
+    swipes.active = !AppState || AppState.currentState === 'active';
+    const state = AppState?.addEventListener?.('change', value => {
+      swipes.interrupt();
+      swipes.active = value === 'active';
+    });
+
+    // A change can interrupt a drag even on phones without animated glass.
+    const changes = ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged'] as const;
+    const subscriptions = changes.map(name => {
+      try {
+        return AccessibilityInfo?.addEventListener?.(name, swipes.interrupt);
+      } catch {
+        return undefined;
+      }
+    });
+    return () => {
+      state?.remove();
+      reader();
+      subscriptions.forEach(subscription => subscription?.remove());
+    };
+  }, [swipes]);
+  const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
+  return <SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
     {history !== undefined && props.history && (
       <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
@@ -59,7 +110,7 @@ function Session(props: Props) {
         </GlassVisible>
       </View>
     )}
-    <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} sheet={sheet} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);
@@ -69,5 +120,5 @@ function Session(props: Props) {
         if (visible) props.onActivity?.();
         setHistory(visible);
       }} />
-  </View>;
+  </View></GameSwipes></SheetVisibility>;
 }

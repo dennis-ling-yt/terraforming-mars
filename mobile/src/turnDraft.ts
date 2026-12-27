@@ -57,9 +57,9 @@ export class PressGuard {
   private point?: Point;
   private scope: 'action' | 'target' = 'target';
 
-  accept(touch = performance.now(), point?: Point) {
+  accept(touch = performance.now(), point?: Point, start = touch) {
     const differentTarget = this.scope === 'target' && point && this.distance(point) > layout.tap / 2;
-    if (this.recent(touch) && !differentTarget) return false;
+    if (this.recent(start) && !differentTarget) return false;
     this.record(touch, point, 'action');
     return true;
   }
@@ -76,18 +76,32 @@ export class PressGuard {
     return !!this.point && this.recent(pressTime(event)) && this.distance(event.nativeEvent) <= layout.tap / 2;
   };
 
-  private distance({pageX, pageY}: Point) {
-    return this.point ? Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) : 0;
+  recent(touch = performance.now()) {
+    return touch - this.last < 350;
   }
 
-  private recent(touch = performance.now()) {
-    return touch - this.last < 350;
+  private distance({pageX, pageY}: Point) {
+    return this.point ? Math.hypot(pageX - this.point.pageX, pageY - this.point.pageY) : 0;
   }
 }
 
 // Browsers spell the time of a press differently.
 export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; timeStamp?: number}}) {
   return nativeEvent.timestamp ?? nativeEvent.timeStamp;
+}
+
+// Pressability fires press-in again when the finger returns to the button.
+export function pressContact(event: GestureResponderEvent) {
+  return {time: pressTime(event), keyboard: 'key' in event.nativeEvent};
+}
+
+export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {
+  const touch = event.nativeEvent;
+
+  // Web clicks lack touch history. An accessibility click can follow a cancelled press.
+  const pointer = touch.pageX !== undefined && !('detail' in touch && touch.detail === 0);
+  const began = pointer || start?.keyboard ? start?.time : undefined;
+  return event.touchHistory?.touchBank[touch.identifier]?.startTimeStamp ?? began ?? pressTime(event);
 }
 
 // Shared by the submit button and the card details, whose buttons sit over it. Kept across

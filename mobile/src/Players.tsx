@@ -3,6 +3,7 @@ import {ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureRes
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
+import {keepTouch} from './gameSwipes';
 import {Button} from './UI';
 import {GlassControl} from './Glass';
 import {FilterSheet} from './FilterSheet';
@@ -36,7 +37,7 @@ export function Seats({view, player, select}: {view: PlayerView; player: PublicP
   };
   React.useLayoutEffect(() => reveal(index), [index, stride, count, visible, overflow]);
   return (
-    <View style={s.seats}>
+    <View style={s.seats} onTouchStart={keepTouch}>
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false}
         snapToInterval={overflow ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
@@ -246,7 +247,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
   const {fontScale} = useWindowDimensions();
   const large = player.color !== view.color && fontScale > 1.2;
   return (
-    <View>
+    <View onTouchStart={keepTouch}>
       <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
         <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
         <GlassControl ref={trigger} testID="board.compare" glassInset={3} accessibilityRole="button" accessibilityLabel="Compare players"
@@ -398,7 +399,7 @@ function PlayerRows({view, rows, metric, select}: {
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <GlassControl key={player.color} testID={'player.' + player.color} accessibilityRole="button"
+          <GlassControl onTouchStart={keepTouch} key={player.color} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
             disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={event => select?.(player, event)}>
