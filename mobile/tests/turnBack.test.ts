@@ -102,7 +102,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap(row);
     await tap(get('[aria-label^="Increase Steel"]'));
     const exit = get('[aria-label="Back to games"]');
-    assert.equal(native(exit).style.width, 58);
+    assert.equal(native(exit).style.minWidth, 58);
     assert.equal(native(exit).style.height, 44);
     assert.equal(exits(), 0);
     await tap(exit);
