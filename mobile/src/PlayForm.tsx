@@ -219,15 +219,17 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+export function MoveActions({action, sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+  action?: object; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
+  const inactive = React.useContext(Covered) || sheet || busy || disabled || !label;
   const submit = useTurnPress((event, began) => {
-    if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
-  }, undefined, React.useContext(Covered));
+    if (pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
+  }, action, inactive);
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}

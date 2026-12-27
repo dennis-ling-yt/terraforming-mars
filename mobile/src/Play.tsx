@@ -740,7 +740,8 @@ function Turn({resultLine, clearance, view, hand, refresh, refreshing, active, s
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
-      <MoveActions busy={busy} paused={paused || drafting && (measured !== display || preparing)} clearance={opening ? 0 : clearance} onHeight={setFooter}
+      <MoveActions action={turn} sheet={sheet} busy={busy} paused={paused || drafting && (measured !== display || preparing)}
+        clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});

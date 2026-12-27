@@ -234,7 +234,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         <Changes before={view} after={projected} />
       </View>}
     </ScrollView>
-    <MoveActions staged busy={busy} paused={paused} clearance={clearance} decision={decision}
+    <MoveActions staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));

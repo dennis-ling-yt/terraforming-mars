@@ -106,6 +106,73 @@ for (const staged of [false, true]) {
   });
 }
 
+for (const staged of [false, true]) {
+  test((staged ? 'Back from confirmation' : 'changing the space') + ' retires a saved placement submission', async t => {
+    const {prompt, placements} = ocean();
+    const {start, layout, tap, press, label, read, submit, id} = await game(t,
+      staged ? [ocean(), {}, {}] : [], staged ? {} : {waitingFor: prompt, placements});
+    if (staged) await start();
+    await layout();
+    await tap('map.33');
+    if (staged) await press('stage.next');
+    const button = staged ? 'stage.confirm' : 'turn.submit';
+    const saved = Reflect.get(native(id(button)), 'onPress');
+    if (staged) {
+      await tap('stage.back');
+      await layout();
+    }
+    await tap('map.34');
+    assert.match(label(), /E6.*plants/);
+    time += 600;
+    await act(async () => {
+      saved({nativeEvent: {timestamp: time, accessibilityActionName: 'activate'}});
+    });
+    assert.equal(submit.mock.callCount(), 0);
+    assert.equal(read.mock.callCount(), staged ? 2 : 0);
+    if (staged) await press('stage.next');
+    await press(button);
+    assert.equal(submit.mock.callCount(), 1);
+    assert.deepEqual(submit.mock.calls[0].arguments[0], staged ? {type: 'staged', actions: [card, space('34')]} : space('34'));
+  });
+}
+
+test('an unrelated render keeps a valid press but opening the reader retires it', async t => {
+  const {tap, get, id, submit, page, render} = await game(t, [], {
+    waitingFor: {type: 'card', title: 'Choose a card', buttonLabel: 'Choose', min: 1, max: 1, cards: [{name: 'Fish'}]},
+  });
+  await tap('select.Fish');
+  const current = () => Reflect.get(native(id('turn.submit')), 'onPress');
+  const saved = current();
+  await tap('details.Fish');
+  await tap(get('[aria-label="Close details"]'));
+  time += 600;
+  await act(async () => {saved({nativeEvent: {timestamp: time, accessibilityActionName: 'activate'}});});
+  assert.equal(submit.mock.callCount(), 0);
+  const valid = current();
+  await render(page({title: 'Renamed'}));
+  time += 600;
+  await act(async () => {valid({nativeEvent: {timestamp: time, accessibilityActionName: 'activate'}});});
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], {type: 'card', cards: ['Fish']});
+});
+
+test('a cancelled touch before leaving Turn does not consume the next assistive activation', async t => {
+  const {prompt, placements} = ocean();
+  const {layout, tap, id, submit} = await game(t, [], {waitingFor: prompt, placements});
+  await layout();
+  await tap('map.33');
+  const button = native(id('turn.submit'));
+  Reflect.get(button, 'onPressIn')({nativeEvent: {timestamp: time, pageX: 85, pageY: 520}});
+  await tap('tab.1');
+  await tap('tab.0');
+  time += 600;
+  await act(async () => {
+    Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: time, accessibilityActionName: 'activate'}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], space('33'));
+});
+
 for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
   test('Great Aquifer revises both oceans and submits only the final sequence at ' + width, async t => {
     Object.assign(screen, {width, height});

@@ -125,12 +125,14 @@ export function pressContact(event: GestureResponderEvent) {
   return {time: pressTime(event), keyboard: key !== undefined, enter: key === 'Enter'};
 }
 
+// Web clicks lack touch history. An accessibility click can follow a cancelled press.
+export function pointerPress({nativeEvent: touch}: GestureResponderEvent) {
+  return touch.pageX !== undefined && !('detail' in touch && touch.detail === 0);
+}
+
 export function pressStart(event: GestureResponderEvent, start?: ReturnType<typeof pressContact>) {
   const touch = event.nativeEvent;
-
-  // Web clicks lack touch history. An accessibility click can follow a cancelled press.
-  const pointer = touch.pageX !== undefined && !('detail' in touch && touch.detail === 0);
-  const began = pointer || start?.keyboard ? start?.time : undefined;
+  const began = pointerPress(event) || start?.keyboard ? start?.time : undefined;
   return event.touchHistory?.touchBank[touch.identifier]?.startTimeStamp ?? began ?? pressTime(event);
 }
 

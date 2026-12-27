@@ -1,6 +1,6 @@
 import React from 'react';
 import type {GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
-import {pressContact, pressGuard, pressStart} from './turnDraft.ts';
+import {pointerPress, pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
 
@@ -40,7 +40,7 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
       if (!visit.live) return;
       const contact = start.current;
       if (!contact?.enter) start.current = undefined;
-      if (contact && contact.visit !== visit) return;
+      if (contact && contact.visit !== visit && (contact.keyboard || !event || pointerPress(event))) return;
       press?.(event, event && pressStart(event, contact));
     },
   };
