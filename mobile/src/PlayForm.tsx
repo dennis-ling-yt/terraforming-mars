@@ -202,12 +202,13 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
+  const empty = !staged && label === undefined && !React.Children.toArray(children).length;
   const start = React.useRef<ReturnType<typeof pressContact>>(undefined);
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
-      contentContainerStyle={s.controls}>
+      contentContainerStyle={empty ? {...s.controls, paddingTop: 0} : s.controls}>
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}

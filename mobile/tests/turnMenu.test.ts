@@ -381,3 +381,25 @@ test('Turn and Replace omit an ambiguous funding quote, including the accessible
     assert.equal(cardRoute({...view, waitingFor}, 'hand', 'Titanium Mine', {index: 0})?.route.conflict, title);
   }
 });
+
+test('only an empty Turn menu drops the top inset while keeping tab clearance', async t => {
+  const root = menu([projects, pass]);
+  const {render, id, tap, text} = await draw(t, page(root));
+  const dock = () => native(id('turn.actions'));
+  const padding = () => Reflect.get(dock(), 'contentContainerStyle').paddingTop;
+  const clearance = dock().style.marginBottom;
+  assert.ok(clearance > 0);
+  assert.equal(padding(), 0);
+  await render(page(root, view, {notice: 'Reconnected'}));
+  assert.equal(text(id('turn.actions')), 'Reconnected');
+  assert.equal(padding(), 4);
+  assert.equal(dock().style.marginBottom, clearance);
+  await render(page(root));
+  await tap('option.0');
+  assert.ok(id('turn.submit'));
+  assert.equal(padding(), 4);
+  assert.equal(dock().style.marginBottom, clearance);
+  const {MoveActions} = await import('../src/PlayForm.tsx');
+  await render(h(MoveActions, {staged: true, busy: true, clearance, onPress: assert.fail}));
+  assert.equal(Reflect.get(native(id('stage.actions')), 'contentContainerStyle').paddingTop, 4);
+});
