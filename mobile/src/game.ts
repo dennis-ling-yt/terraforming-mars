@@ -176,6 +176,7 @@ export type PublicPlayer = Units & {
   terraformRating: number;
   lastCardPlayed?: string;
   tags: Record<string, number>;
+  victoryPointsByGeneration?: number[];
   victoryPointsBreakdown: Record<
     'total' | 'terraformRating' | 'milestones' | 'awards' | 'greenery' | 'city' | 'victoryPoints',
     number
@@ -219,6 +220,7 @@ export type Game = {
   name: string;
   phase: string;
   generation: number;
+  globalsPerGeneration?: {temperature: number; oxygen: number; oceans: number}[];
   step: number;
   expectedPurgeTimeMs: number;
   gameOptions: GameOptions;

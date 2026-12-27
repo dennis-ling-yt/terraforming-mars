@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import React, {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
+import type {PlayerView, PublicPlayer} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const {AccessibilityInfo} = await import('react-native');
+
+function game(n = 3) {
+  const players = ['blue', 'red', 'yellow', 'green', 'black'].slice(0, n).map((color, i) => ({
+    name: ['Sol', 'Nova', 'Fern', 'Lunar Expedition', 'Orion'][i], color, tableau: [], tags: {},
+    megacredits: 30 + i, terraformRating: 30, cardsInHandNbr: 0,
+    victoryPointsBreakdown: {total: 42 + i, terraformRating: 30, milestones: 5, awards: 0, greenery: 5,
+      city: 3, victoryPoints: i - 1},
+    victoryPointsByGeneration: [22, 30 - i, 42 + i],
+  } as unknown as PublicPlayer));
+  return {players, thisPlayer: players[0], color: 'blue', cardsInHand: [{name: 'Private card'}],
+    preludeCardsInHand: [], draftedCards: [], dealtProjectCards: [], game: {phase: 'end', generation: 3,
+      gameOptions: {showVP: 'yours'}, temperature: 8, oxygenLevel: 14, oceans: 9, spaces: [], passedPlayers: [],
+      milestones: [], awards: [], globalsPerGeneration: [
+        {temperature: -12, oxygen: 8, oceans: 2}, {temperature: 6, oxygen: 14, oceans: 9},
+        {temperature: 8, oxygen: 14, oceans: 9},
+      ]},
+  } as unknown as PlayerView;
+}
+
+function play(view: PlayerView, overrides: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
+  return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test game', busy: false,
+    onBack() {}, onRematch() {}, save() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
+    onPreview: () => assert.fail(), onSubmit: () => assert.fail('review submitted a move'), ...overrides});
+}
+
+test('finished and reopened games offer the review, preserving Rematch and the original results', async t => {
+  const view = game();
+  const rematch = t.mock.fn();
+  const focused: Element[] = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
+  const {id, tap, get, text, render} = await draw(t, play({...view, game: {...view.game, phase: 'production'}}));
+  assert.ok(!id('review.open'));
+  for (const initial of [true, false]) {
+    if (!initial) await render(null);
+    await render(play(view, {onRematch: rematch}));
+    const trigger = id('review.open');
+    await tap(trigger);
+    assert.match(text(id('review.scores')), /Fern wins by 1 VP/);
+    assert.match(text(id('review.scores')), /Terraform rating.*Milestones.*Awards.*Greenery.*Cities.*Cards.*Total/);
+    assert.doesNotMatch(text(get('aside')), /Private card/);
+    assert.match(text(id('review.yellow')), /Fern.*Seat 3.*#1/);
+    assert.match(text(id('review.blue')), /Sol.*Seat 4.*#3/);
+    assert.ok(!id('review.pace'));
+    await tap('review.tab.pace');
+    await tap('review.close');
+    assert.ok(!get('aside') && trigger.isConnected);
+    await act(() => new Promise(resolve => setTimeout(resolve, 650)));
+    assert.ok(focused.includes(trigger));
+    await tap(trigger);
+    assert.ok(id('review.scores'));
+    await tap('review.close');
+    await tap(get('[aria-label="Rematch"]'));
+  }
+  assert.equal(rematch.mock.callCount(), 2);
+});
+
+test('generation selection sets all four readings together and persists across tabs and a same-seat refresh', async t => {
+  const view = game();
+  const {tap, text, id, render, get} = await draw(t, play(view));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  const pace = () => text(id('review.pace'));
+  assert.match(pace(), /Generation 3.*Final.*Fern.*44.*Nova.*43.*Sol.*42.*8°C.*14%.*9 \/ 9/);
+  assert.match(pace(), /projected awards.*final greenery/i);
+  assert.ok(Reflect.get(native(id('review.next')), 'disabled'));
+  await tap('review.previous');
+  assert.match(pace(), /Generation 2.*Fern.*28.*Nova.*29.*Sol.*30.*6°C.*14%.*9 \/ 9/);
+  await tap('review.tab.scores');
+  await tap('review.tab.pace');
+  const next = structuredClone(view);
+  next.players[0].victoryPointsByGeneration![1] = 31;
+  await render(play(next));
+  assert.match(pace(), /Generation 2.*Sol.*31/);
+  await tap('review.generation');
+  await tap(get('[aria-label="Go to generation 1"]'));
+  assert.match(pace(), /Generation 1.*Fern.*22.*Nova.*22.*Sol.*22.*-12°C.*8%.*2 \/ 9/);
+  assert.ok(Reflect.get(native(id('review.previous')), 'disabled'));
+  await tap('review.next');
+  assert.match(pace(), /Generation 2/);
+});
+
+test('a restored partial log leaves breaks in the chart and shows no invented moments', async t => {
+  const view = game();
+  view.players[0].victoryPointsByGeneration![1] = NaN;
+  delete view.game.globalsPerGeneration;
+  const {id, tap, text, render} = await draw(t, play(view));
+  await tap('review.open');
+  assert.doesNotMatch(text(id('review.scores')), /Key moments/);
+  await tap('review.tab.pace');
+  await act(() => measure(id('review.chart.yellow'), 255, 114));
+  assert.ok(!id('review.line.blue.1') && !id('review.line.blue.2'));
+  assert.ok(id('review.point.blue.0') && id('review.line.red.1'));
+  await tap('review.previous');
+  assert.match(text(id('review.pace')), /Sol.*Unavailable.*Temperature.*Unavailable/i);
+  const old = structuredClone(view);
+  for (const p of old.players) delete p.victoryPointsByGeneration;
+  await render(play(old));
+  assert.match(text(id('review.pace')), /history.*unavailable/i);
+  assert.ok(!id('review.generation'));
+  await tap('review.tab.scores');
+  assert.match(text(id('review.scores')), /Fern wins/);
+});
+
+test('the modal is scoped to the finished seat, table and account', async t => {
+  const v = game();
+  const {render, tap, get, id} = await draw(t, null);
+  for (const page of [play(v, {account: 'other'}), play(v, {table: 'other'}),
+    play({...v, color: 'red', thisPlayer: v.players[1]}), play({...v, game: {...v.game, phase: 'action'}})]) {
+    await render(play(v));
+    await tap('review.open');
+    await render(page);
+    assert.ok(!get('aside'));
+  }
+  await render(play({...v, thisPlayer: {...v.thisPlayer, name: 'Other'}}));
+  assert.ok(!id('review.open'));
+});
+
+for (const width of [375, 440]) {
+  test('five player results keep labeled scores reachable at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const view = game(5);
+    const {tap, id, text, render} = await draw(t, play(view));
+    await tap('review.open');
+    assert.ok(Reflect.get(native(id('review.columns')), 'horizontal'));
+    assert.ok(!id('review.columns').contains(id('review.labels')));
+    assert.match(text(id('review.green')), /Lunar Expedition/);
+    const next = structuredClone(view);
+    next.players[3].victoryPointsBreakdown.city++;
+    screen.fontScale = 1.8;
+    await render(play(next));
+    assert.ok(!id('review.columns'));
+    assert.match(text(id('review.green')), /Breakdown unavailable.*45/);
+    assert.match(text(id('review.blue')), /Terraform rating.*30.*Cards.*-1.*42/);
+  });
+}
