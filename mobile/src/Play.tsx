@@ -15,7 +15,7 @@ import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveF
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, Waiting} from './Players';
+import {boardKey, BoardSummary, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -87,10 +87,6 @@ type Browse = {
   view: PlayerView; player: PublicPlayer; select: (player: PublicPlayer) => void;
   draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
 };
-
-function boardKey(player: PublicPlayer) {
-  return player.color + ':' + player.name;
-}
 
 function useCardScroll(visible: boolean, anchor: GridAnchor) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);

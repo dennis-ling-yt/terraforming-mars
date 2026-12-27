@@ -9,6 +9,7 @@ import type {PlayerView, PublicPlayer} from '../src/game.ts';
 
 const {nameWidths} = createRequire(import.meta.url)('../scripts/face.cjs');
 const {GameHeader} = await import('../src/GameHeader.tsx');
+const {Players} = await import('../src/Players.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {AccessibilityInfo} = await import('react-native');
 
@@ -179,9 +180,74 @@ test('same-color replacements never receive private scores, resources or ownersh
       assert.match(text(seat), /20 \/ 817/);
       assert.match(label(seat), /817 victory points/);
     }
+    await tap('cards.side.board');
+    assert.ok(!id('score.summary') && !text().includes('915'));
+    await tap('board.compare');
+    assert.doesNotMatch(label(id('player.blue')), /915|\(you\)/);
+    assert.ok(props(id('player.blue')).accessibilityState.disabled);
+    await tap('filters.close');
   }
+  await tap('tab.0');
+  assert.doesNotMatch(text(), /You finished|You tied|\(you\)|915/);
+  assert.match(label(id('player.blue')), /Replacement.*817 VP/);
   await render(play({...game(), players: []}));
   assert.ok(!id('game.stock') && !id('cards.seats'));
+});
+
+test('Compare never labels a replacement as the owner or sorts by the former private score', async t => {
+  const view = game();
+  view.thisPlayer = structuredClone(view.thisPlayer);
+  view.thisPlayer.victoryPointsBreakdown.total = 915;
+  view.players[0].name = 'Replacement';
+  view.players[0].victoryPointsBreakdown.total = 8;
+  view.game.gameOptions.showVP = 'all';
+  const {id, tap, text, render, main} = await draw(t, h(Players, {view}));
+  const first = id('player.blue');
+  assert.doesNotMatch(text() + label(first), /915|\(you\)/);
+  await tap('players.compare');
+  await tap('compare.vp');
+  const rows = Array.from(main.querySelectorAll('[data-id^="player."]'));
+  assert.ok(rows.at(-1) === first);
+  assert.match(label(first), /Victory points 8$/);
+  view.players[0].name = 'New name';
+  await render(h(Players, {view}));
+  assert.ok(!first.isConnected, 'a pending press must not transfer to a replacement');
+});
+
+test('a second tap cannot select the player exposed by recentering the row', async t => {
+  screen.fontScale = 1.6;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  const {id, tap, main} = await draw(t, play(view));
+  await tap('tab.2');
+  assert.ok(id('cards.overflow'));
+  const event = (pageX: number, ms: number) => ({nativeEvent: {pageX, pageY: 103, timestamp: 8900 + ms}});
+  await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 0)));
+  assert.ok(props(id('seat.yellow')).accessibilityState.selected);
+  const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
+  assert.ok(blocked(event(283, 105)));
+  assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
+});
+
+test('a renamed rival or a change of row role cannot inherit keyboard focus', async t => {
+  screen.fontScale = 1.6;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('tab.2');
+  let x = 0;
+  Object.assign(id('cards.seats'), {scrollTo: (position: {x: number}) => {x = position.x;}});
+  const focus = () => props(id('seat.black')).onFocus({currentTarget: id('seat.black')});
+  focus();
+  assert.ok(x > 0);
+  const next = structuredClone(view);
+  next.players[4].name = 'New rival';
+  await render(play(next));
+  assert.equal(x, 0);
+  focus();
+  assert.ok(x > 0);
+  await tap('tab.0');
+  assert.equal(x, 0);
 });
 
 for (const width of [375, 440]) {

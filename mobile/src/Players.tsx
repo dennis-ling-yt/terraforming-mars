@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {guardNextPress} from './turnDraft';
+import {guardNextPress, hasSeat} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
 import {Button} from './UI';
 import {GlassControl} from './Glass';
@@ -14,6 +14,20 @@ import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints
 import {balances} from './inventory';
 
 type SelectPlayer = (player: PublicPlayer) => void;
+
+export function boardKey(player: PublicPlayer) {
+  return player.color + ':' + player.name;
+}
+
+function scoresPublic({game}: PlayerView) {
+  return game.phase === 'end' || game.gameOptions.showVP === 'all';
+}
+
+// A reassigned color no longer identifies the owner of the private score.
+function rosterPoints(view: PlayerView, player: PublicPlayer) {
+  if (player.color !== view.color || hasSeat(view)) return visiblePoints(view, player);
+  if (scoresPublic(view)) return player.victoryPointsBreakdown;
+}
 
 function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
@@ -32,14 +46,12 @@ export function Seats({view, player, select, crowded}: {
   }, [select]);
 
   const {game, players} = view;
-  const paired = game.phase === 'end' || game.gameOptions.showVP === 'all';
+  const paired = scoresPublic(view);
   const count = players.length;
   const seats = players.map(seat => {
     const own = !!player && seat.color === view.color;
     const show = paired || (own && !crowded && game.gameOptions.showVP === 'yours');
-
-    // visiblePoints uses the private total for a matching color even if that seat has changed hands.
-    const points = show ? (player ? visiblePoints(view, seat) : seat.victoryPointsBreakdown) : undefined;
+    const points = show && rosterPoints(view, seat);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
     return {seat, own, tr, vp: show ? vp : undefined};
@@ -60,15 +72,16 @@ export function Seats({view, player, select, crowded}: {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
     if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
   };
+  const Cell = select ? Pressable : View;
   React.useLayoutEffect(() => {
     focused.current = undefined;
-  }, [player?.color, player?.name]);
+  }, [player?.color, player?.name, Cell]);
   React.useLayoutEffect(() => {
-    const focus = players.findIndex(p => p.color === focused.current);
+    const focus = players.findIndex(p => boardKey(p) === focused.current);
+    if (focus < 0) focused.current = undefined;
     reveal(focus >= 0 ? focus : index);
-  }, [players, index, stride, count, visible, overflow]);
+  }, [players, index, stride, count, visible, overflow, Cell]);
   if (!count) return null;
-  const Cell = select ? Pressable : View;
   return (
     <View style={s.seats}>
       {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth}]}>
@@ -88,11 +101,11 @@ export function Seats({view, player, select, crowded}: {
           const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
           const label = [name, 'Seat ' + number, status, tr === '?' ? 'TR unavailable' : tr + ' TR',
             vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
-          return <Cell testID={'seat.' + seat.color} key={seat.color + ':' + seat.name} accessible focusable tabIndex={0}
+          return <Cell testID={'seat.' + seat.color} key={boardKey(seat)} accessible focusable tabIndex={0}
             accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
-            onFocus={() => {focused.current = seat.color; reveal(i);}} onBlur={() => {focused.current = undefined;}}
-            {...select && {accessibilityState: {selected}, onPress: () => {
-              if (active.current === select) select(seat);
+            onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
+            {...select && {accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
+              if (active.current === select) guardNextPress(() => select(seat))(event);
             }}}
             style={[s.seat, {width: stride - 2}, selected && s.selected]}>
             {i > 0 && <View style={s.divider} />}
@@ -292,7 +305,9 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
 }
 
 export function BoardSummary({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
-  const points = visiblePoints(view, player);
+  const seated = hasSeat(view);
+  const own = seated && player.color === view.color;
+  const points = seated ? visiblePoints(view, player) : undefined;
   const [expanded, setExpanded] = useState(false);
   const [comparing, compare] = useSheet();
   const trigger = useDetailFocus(comparing);
@@ -301,9 +316,9 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
   const summary = points && keys.filter(key => points[key]).map(key =>
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
-  const title = player.color === view.color ? 'My board' : player.name;
+  const title = own ? 'My board' : player.name;
   const {fontScale} = useWindowDimensions();
-  const large = player.color !== view.color && fontScale > 1.2;
+  const large = !own && fontScale > 1.2;
   return (
     <View>
       <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
@@ -365,13 +380,13 @@ const productionKeys = {
 const resourceKeys = Object.keys(resources) as (keyof Units)[];
 
 function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
-  return metric === 'vp' ? visiblePoints(view, player)?.total : player[metric];
+  return metric === 'vp' ? rosterPoints(view, player)?.total : player[metric];
 }
 
 type SelectRow = (player: PublicPlayer, event: GestureResponderEvent) => void;
 export function Players({view, select}: {view: PlayerView; select?: SelectRow}) {
   const [selected, setMetric] = useState<Metric>();
-  const showVP = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
+  const showVP = scoresPublic(view);
   const metric = selected === 'vp' && !showVP ? undefined : selected;
   const rows = view.players.map(player => ({player}));
   if (metric) rows.sort((a, b) => (metricValue(metric, view, b.player) ?? 0) - (metricValue(metric, view, a.player) ?? 0));
@@ -447,20 +462,23 @@ type Row = {player: PublicPlayer; rank?: number; shared?: boolean};
 function PlayerRows({view, rows, metric, select}: {
   view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
 }) {
+  if (!rows.length) return null;
+  const seated = hasSeat(view);
+  const open = seated ? select : undefined;
   return (
     <>
       {rows.map(({player, rank, shared}) => {
-        const title = player.name + (player.color === view.color ? ' (you)' : '');
+        const title = player.name + (seated && player.color === view.color ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
         const state = playerState(view, player);
-        const vp = visiblePoints(view, player)?.total;
+        const vp = rosterPoints(view, player)?.total;
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <GlassControl key={player.color} testID={'player.' + player.color} accessibilityRole="button"
+          <GlassControl key={boardKey(player)} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
-            disabled={!select} accessibilityHint={select && "Open board"} style={[s.row, s.compact]} onPress={event => select?.(player, event)}>
+            disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark color={player.color} />
             <Text style={[s.grow, s.strong]}>{place}{title}</Text>
             {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
@@ -476,20 +494,20 @@ function PlayerRows({view, rows, metric, select}: {
 function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (player?: PublicPlayer) => void; onRematch: () => void}) {
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
-  const mine = rows.find(row => row.player.color === view.color);
-  if (!mine) return null;
+  const mine = hasSeat(view) && rows.find(row => row.player.color === view.color);
+  if (!winners.length) return null;
   const title = winners.map(row => row.player.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>
         <Text style={type.label} testID="scores.final">Final scores</Text>
         <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total} VP</Text>
-        <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>
+        {mine && <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>}
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
-      <PlayerRows view={view} rows={rows} select={(player, event) => guardNextPress(() => onPlayers(player))(event)} />
+      <PlayerRows view={view} rows={rows} select={mine ? (player, event) => guardNextPress(() => onPlayers(player))(event) : undefined} />
       <Button icon="repeat-outline" label="Rematch" onPress={onRematch} />
-      <Button soft icon="people-outline" label="View players" onPress={guardNextPress(() => onPlayers())} />
+      {mine && <Button soft icon="people-outline" label="View players" onPress={guardNextPress(() => onPlayers())} />}
     </View>
   );
 }
