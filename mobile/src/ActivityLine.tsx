@@ -3,7 +3,7 @@ import {Text, View} from 'react-native';
 import {guardNextPress} from './turnDraft';
 import {styles as s, c} from './UI';
 import {layout} from './design';
-import {GlassControl} from './Glass';
+import {GlassControl, GlassVisible} from './Glass';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, Covered, useDetailFocus, useSheet} from './CardRow';
 import {BoardIcon} from './GameIcon';
@@ -14,6 +14,11 @@ import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
 const target = {paddingHorizontal: 2 * layout.small, flexShrink: 1, justifyContent: 'center'} as const;
+
+function CardLinks({visible, children}: React.PropsWithChildren<{visible: boolean}>) {
+  const shown = React.useContext(GlassVisible);
+  return <Covered value={!shown || !visible}>{children}</Covered>;
+}
 
 function CardLink({name, cost}: {name: string; cost?: number}) {
   const [open, setOpen] = useSheet(name);
@@ -91,9 +96,9 @@ export default function ActivityLine({entry, placement, visible}: {entry: Activi
   return (
     <>
       {cardIndex >= 0 ? (
-        <Covered value={!visible}>
+        <CardLinks visible={visible}>
           <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
-        </Covered>
+        </CardLinks>
       ) : (
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}

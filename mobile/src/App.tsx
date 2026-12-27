@@ -510,6 +510,7 @@ function AppContent() {
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, setView] = useState<PlayerView>();
+  const names = React.useMemo(() => Object.fromEntries((view?.players ?? []).map(p => [p.color, p.name])), [view?.players]);
   const [operation, setOperation] = useState<Operation | undefined>('read'),
     [error, setError] = useState(''),
     [pending, setPending] = useState('');
@@ -1066,8 +1067,8 @@ function AppContent() {
             delayed={delayed}
             title={gameLabel(game, home.name)}
             history={route => <Activity {...route} id={game.id} token={token} spaces={view.game.spaces}
-              names={Object.fromEntries((view.players ?? []).map(p => [p.color, p.name]))}
-              generation={view.game.generation} revision={view.marker ?? view}
+              names={names}
+              generation={view.game.generation} revision={view.marker || view}
               foreground={foreground && !busy} expired={expired} />}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
