@@ -15,14 +15,14 @@ const hooks = registerHooks({
 const {default: Activity} = await import('../src/Activity.tsx');
 hooks.deregister();
 
-const overview = (generation: number) => ({
+const historyTab = (generation: number) => ({
   thisPlayer: {color: 'red', name: 'Sol'}, color: 'red',
   players: [{color: 'red', name: 'Sol'}, {color: 'blue', name: 'Luna'}],
   game: {generation, phase: 'action', gameOptions: {}},
 } as PlayerView);
 
 const props = {
-  visible: true, foreground: true, id: 'one', token: 'local', view: overview(1), revision: '1:2',
+  visible: true, foreground: true, id: 'one', token: 'local', view: historyTab(1), revision: '1:2',
   clearance: 0, names: {}, spaces: [], locate() {}, expired: () => assert.fail('unexpected expiry'),
 };
 const row = (text: string) => ({text, timestamp: 1, private: true});
@@ -41,9 +41,9 @@ test('History reuses loaded rows on return and reads a changed marker only when 
   assert.equal(reads, 1);
   await render(h(Activity, changed));
   assert.match(text(), /event 2/);
-  await render(h(Activity, {...changed, view: overview(2)}));
+  await render(h(Activity, {...changed, view: historyTab(2)}));
   assert.match(text(), /event 3/);
-  await render(h(Activity, {...changed, view: overview(2), revision: '3:2'}));
+  await render(h(Activity, {...changed, view: historyTab(2), revision: '3:2'}));
   assert.equal(reads, 3);
   assert.equal(id('history.entries'), list);
 });

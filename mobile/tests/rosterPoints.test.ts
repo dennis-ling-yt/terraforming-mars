@@ -6,7 +6,7 @@ import type {PlayerView} from '../src/game.ts';
 
 const {BoardSummary, Waiting} = await import('../src/Players.tsx');
 const {GameHeader} = await import('../src/GameHeader.tsx');
-const {PlayerComparison} = await import('../src/PlayerComparison.tsx');
+const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 const {default: ReviewSheet} = await import('../src/ReviewSheet.tsx');
 
 test('My board uses the public final score after reopening and never falls back to private points', async t => {
@@ -91,15 +91,16 @@ for (const width of [375, 440]) {
       players: [player, {...player, name: 'Fern', color: 'green', victoryPointsBreakdown: {total: 42}}],
       game: {phase: 'action', gameOptions: {showVP: 'yours'}, passedPlayers: []},
     } as unknown as PlayerView;
-    const {id, text, render, get} = await draw(t, null);
+    const {id, text, render} = await draw(t, null);
     async function check(total: 'Hidden' | 'unavailable' | '47', source = view) {
       await render(h(GameHeader, {view: source, player: source.thisPlayer, title: 'Test', busy: false, onBack() {}}));
       const label = id('seat.blue').getAttribute('aria-label')!;
       if (total === 'Hidden') assert.doesNotMatch(label, /victory points|915|47/);
       else assert.match(label, total === '47' ? /47 victory points/ : /victory points unavailable/);
       assert.doesNotMatch(text(), /47\.5|915/);
-      await render(h(PlayerComparison, {view: source}));
-      const cell = get('[aria-label="Luna, Victory points, ' + total + '"]');
+      await render(h(AllPlayers, {view: source, select() {}}));
+      const cell = id('comparison.blue.vp');
+      assert.ok(id('comparison.row.blue').getAttribute('aria-label')!.includes('Victory points ' + total));
       assert.equal(text(cell), total === 'unavailable' ? '?' : total);
     }
 

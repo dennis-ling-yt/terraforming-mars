@@ -101,7 +101,7 @@ const tabs = [
   [1, 'Mars', 'planet-outline'],
   [2, 'Cards', 'albums-outline'],
   [4, 'Players', 'people-outline'],
-  [3, 'Overview', 'stats-chart-outline'],
+  [3, 'History', 'time-outline'],
 ] as const;
 
 function useTabMotion(index: number, step: number) {

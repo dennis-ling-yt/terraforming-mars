@@ -115,8 +115,8 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     assert.equal(slides[2].to, 3 * step);
     slides[2].frame(1);
     levelTabs(frame);
-    const overview = drag(81);
-    await overview.end(81);
+    const historyTab = drag(81);
+    await historyTab.end(81);
     selected(3);
     assert.equal(history.mock.callCount(), 1);
     assert.equal(slides.length, 4);

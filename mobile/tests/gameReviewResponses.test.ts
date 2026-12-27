@@ -129,7 +129,7 @@ test('long response values fit a single grid line and focusing the last value re
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
 const {Waiting, BoardSummary} = await import('../src/Players.tsx');
-const {PlayerComparison} = await import('../src/PlayerComparison.tsx');
+const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 
 function results(view: PlayerView) {
   return h(Waiting, {view, onCards() {}, onMars() {}, onActivity() {}, onPlayers() {}, onRematch() {}});
@@ -155,8 +155,9 @@ test('incomplete VP cannot award a place by cash or announce a winner on any fin
   assert.match(text(id('player.yellow')), /48 VP/);
   await render(h(BoardSummary, {view, player: fern, select() {}}));
   assert.match(text(), /VP unavailable/);
-  await render(h(PlayerComparison, {view}));
-  assert.equal(text(get('[aria-label="Fern, Victory points, unavailable"]')), '?');
+  await render(h(AllPlayers, {view, select() {}}));
+  assert.equal(text(id('comparison.green.vp')), '?');
+  assert.match(id('comparison.row.green').getAttribute('aria-label')!, /Victory points unavailable/);
   const own = {...view, thisPlayer: {...view.thisPlayer, ...fern}, color: fern.color};
   await render(h(GameHeader, {view: own, player: fern, title: 'Results', busy: false, onBack() {}}));
   assert.doesNotMatch(text(), /undefined VP|NaN VP/);

@@ -8,7 +8,6 @@ import {retryDelay} from './updates';
 import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, type} from './design';
 import {Covered} from './navigation';
-import {PlayerComparison} from './PlayerComparison';
 import {groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
@@ -181,69 +180,66 @@ export default function Activity({view, direct, revision, foreground, visible, c
   const picker = useRef<React.ComponentRef<typeof View>>(null);
   const focusPicker = useRef(false);
   const [viewport, setViewport] = useState(0);
-  const [heading, setHeading] = useState({y: 0, height: 0});
-  const [menuOffset, setMenuOffset] = useState<number>();
-  const menu = menuOffset !== undefined;
+  const [headingHeight, setHeadingHeight] = useState(0);
+  const [menu, setMenu] = useState(false);
   const [anchor, setAnchor] = useState(false);
   const offset = useRef(0);
   const [first, setFirst] = useState(Infinity);
   const content = useRef(0);
   const pending = useRef(false);
 
-  function scroll(y: number) {
+  function scrollToTop() {
     setAnchor(false);
-    offset.current = y;
-    list.current?.scrollTo({y, animated: false});
+    offset.current = 0;
+    list.current?.scrollTo({y: 0, animated: false});
   }
   function followLink() {
-    if (!pending.current || !viewport || !heading.height || content.current + 1 < viewport + heading.y) return;
+    if (!pending.current || !viewport || !headingHeight || content.current + 1 < viewport) return;
     pending.current = false;
-    scroll(heading.y);
+    scrollToTop();
     if (title.current) AccessibilityInfo.sendAccessibilityEvent?.(title.current, 'focus');
   }
   useLayoutEffect(() => {
     pending.current = !!direct && visible;
-    if (pending.current) setMenuOffset(undefined);
+    if (pending.current) setMenu(false);
     followLink();
   }, [direct, visible]);
-  useLayoutEffect(followLink, [viewport, heading]);
+  useLayoutEffect(followLink, [viewport, headingHeight]);
 
   useLayoutEffect(() => {
     setFirst(Infinity);
     setAnchor(false);
-    setMenuOffset(undefined);
-    if (offset.current > heading.y) scroll(heading.y);
+    setMenu(false);
+    if (offset.current > 0) scrollToTop();
   }, [current]);
 
   function jump(value: number) {
     focusPicker.current = value !== current;
-    if (menu && menuOffset < heading.y) scroll(menuOffset);
-    setMenuOffset(undefined);
+    setMenu(false);
     setSelected(value);
   }
   function toggle() {
     if (menu) return jump(current);
-    setMenuOffset(offset.current);
-    if (offset.current < heading.y) scroll(heading.y);
+    setMenu(true);
   }
 
   function updateAnchor() {
-    if (!menu) setAnchor(offset.current > heading.y && offset.current + heading.height >= first);
+    if (!menu) setAnchor(offset.current > 0 && offset.current + headingHeight >= first);
   }
-  useLayoutEffect(updateAnchor, [first, heading, menu]);
+  useLayoutEffect(updateAnchor, [first, headingHeight, menu]);
 
   // Fabric can reuse a stale frame when anchoring is reenabled. Keep an immovable first child
-  // for top reads. With the sticky header ordered last, child four can be the second event.
-  const position = {minIndexForVisible: anchor ? 4 : 0};
+  // for top reads. With the sticky header ordered last, child three can be the second event.
+  const position = {minIndexForVisible: anchor ? 3 : 0};
 
   // Cancel the picker height in the sticky header so Fabric never shifts the anchored events.
-  const menuHeight = Math.max(0, viewport - clearance - heading.height);
+  const menuHeight = Math.max(0, viewport - clearance - headingHeight);
   return (
     <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
-      scrollEnabled={!menu} stickyHeaderIndices={[2]} scrollEventThrottle={16}
+      scrollEnabled={!menu} stickyHeaderIndices={[1]} scrollEventThrottle={16}
       maintainVisibleContentPosition={position}
       contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, gap: layout.gap,
-        minHeight: viewport + heading.y}}
+        minHeight: viewport}}
       onLayout={event => {
         setViewport(event.nativeEvent.layout.height);
         setSelected(current);
@@ -259,14 +255,10 @@ export default function Activity({view, direct, revision, foreground, visible, c
       }}>
       <View testID="history.top" collapsable={false} pointerEvents="none" aria-hidden
         style={{position: 'absolute', top: 0, bottom: 0, left: 0, width: 1}} />
-      <View aria-hidden={menu} pointerEvents={menu ? 'none' : 'auto'} collapsable={false}>
-        <PlayerComparison view={view} />
-      </View>
 
       {/* A previous sticky translation can survive a nonanimated scroll to a shorter log on iOS. */}
       <View key={current} testID="history.controls" accessibilityViewIsModal={menu} style={menu && {marginBottom: -menuHeight}} onLayout={event => {
-        const {y, height} = event.nativeEvent.layout;
-        if (!menu) setHeading({y, height});
+        if (!menu) setHeadingHeight(event.nativeEvent.layout.height);
         if (focusPicker.current && visible && picker.current) AccessibilityInfo.sendAccessibilityEvent?.(picker.current, 'focus');
         focusPicker.current = false;
       }}>

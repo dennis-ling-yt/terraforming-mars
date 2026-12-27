@@ -91,6 +91,8 @@ final class MarsUITests: XCTestCase {
         tap("players.all")
         find("comparison.overview")
         find("comparison.sort.tr")
+        find("comparison.resources")
+        find("comparison.tags")
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'comparison.row.'"))
         for name in ["sol", "luna"] {
             XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.exists,
@@ -99,6 +101,7 @@ final class MarsUITests: XCTestCase {
     }
 
     private func openHistory() {
+        XCTAssertEqual(find("tab.3").label, "History")
         tap("tab.3")
         find("history.entries")
     }

@@ -115,25 +115,25 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     const {id, tap, render, bar, frame, resize, position, selected, text} = await mount(t);
     selected(0);
     assert.equal(native(bar()).style.bottom, 20);
-    const overview = id('tab.3');
+    const historyTab = id('tab.3');
     await resize(room);
     assert.equal(position(), 0);
     assert.equal(slides.length, 0);
     const stats = native(id('game.stats'));
-    await act(() => Reflect.get(native(overview), 'onFocus')());
+    await act(() => Reflect.get(native(historyTab), 'onFocus')());
     assert.ok(native(id('game.stats')) === stats);
-    const label = () => native(overview.querySelector('span')!).style;
+    const label = () => native(historyTab.querySelector('span')!).style;
     assert.equal(label().textDecorationLine, 'underline');
-    assert.equal(native(overview).style.opacity ?? 1, 1);
+    assert.equal(native(historyTab).style.opacity ?? 1, 1);
     device.pressed = 'tab.3';
     await tap('tab.3');
     selected(3);
     assert.match(text(), /History entries/);
-    assert.equal(overview.getAttribute('aria-label'), 'Overview');
-    assert.ok(native(overview).style.opacity < 1);
+    assert.equal(historyTab.getAttribute('aria-label'), 'History');
+    assert.ok(native(historyTab).style.opacity < 1);
     device.pressed = '';
-    await act(() => Reflect.get(native(overview), 'onBlur')());
-    assert.equal(native(overview).style.opacity ?? 1, 1);
+    await act(() => Reflect.get(native(historyTab), 'onBlur')());
+    assert.equal(native(historyTab).style.opacity ?? 1, 1);
     assert.equal(label().textDecorationLine, undefined);
     const first = slides[0];
     assert.equal(first.to, room * 4 / 5);
@@ -152,7 +152,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.ok(reversed !== undefined && reversed < midway && reversed > room / 5);
     await tap('tab.2');
     selected(2);
-    assert.equal(id('tab.3'), overview);
+    assert.equal(id('tab.3'), historyTab);
     assert.equal(slides[2].from, reversed);
     for (const slide of slides.toReversed()) slide.frame(1);
     assert.equal(position(), room * 2 / 5);
@@ -304,13 +304,13 @@ test('search hides the bar without letting a hidden tab take over', async t => {
 });
 
 for (const width of [375, 440]) {
-  test('game captions grow together up to the Overview width at ' + width, async t => {
+  test('game captions grow together up to the History width at ' + width, async t => {
     Object.assign(screen, {width, fontScale: 1});
     const {id, tap, render, selected, frame} = await mount(t);
     for (const fontScale of [1, 1.35, 2.643, 3.571]) {
       screen.fontScale = fontScale;
       await render(play());
-      for (const [index, name] of ['Turn', 'Mars', 'Cards', 'Players', 'Overview'].entries()) {
+      for (const [index, name] of ['Turn', 'Mars', 'Cards', 'Players', 'History'].entries()) {
         const i = [0, 1, 2, 4, 3][index];
         await tap('tab.' + i);
         selected(i);

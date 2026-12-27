@@ -992,7 +992,7 @@ test('two public boards restore their own scroll offsets after the turn remounts
 test('Players opens public boards, preserves the hand, and returns to the roster after a renewed turn', async t => {
   const view = game();
   const {id, get, render, tap, text} = await draw(t, play(view));
-  assert.equal(text(id('game.tabs')), 'TurnMarsCardsPlayersOverview');
+  assert.equal(text(id('game.tabs')), 'TurnMarsCardsPlayersHistory');
   await tap('tab.2');
   await tap(get('[data-id="cards.hand"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('central'));

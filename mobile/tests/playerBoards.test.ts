@@ -35,15 +35,25 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   let picked: PublicPlayer | undefined;
   const {main, id, tap, text} = await draw(t, h(AllPlayers, {view, select: p => {picked = p;}}));
   const seats = view.players.map(p => p.color);
-  assert.deepEqual(order(main), seats);
+  assert.deepEqual(order(main), [...seats, ...seats]);
   assert.match(label(id('comparison.row.blue')), /Luna.*Active.*Cards in hand 3.*Projects played 1/);
   assert.match(text(id('comparison.row.black')), /NovaPassed/);
   await tap('comparison.sort.tr');
   assert.equal(order(main)[0], 'black');
   await tap('comparison.reset');
-  assert.deepEqual(order(main), seats);
-  await tap('comparison.stock');
+  assert.deepEqual(order(main), [...seats, ...seats]);
+  await tap('comparison.resources');
+  assert.ok(!id('comparison.stock') && !id('comparison.production'));
+  assert.equal(text(id('comparison.yellow.steel')), '10+5');
+  const checked = (basis: string) => Reflect.get(native(id('comparison.by.' + basis)), 'accessibilityState').checked;
+  assert.ok(!checked('stock') && !checked('production'));
+  await tap('comparison.by.production');
+  assert.ok(checked('production'));
+  assert.equal(order(main)[0], 'red');
+  assert.match(text(), /Sorted by M€ production/);
+  await tap('comparison.by.stock');
   await tap('comparison.sort.steel');
+  assert.ok(checked('stock'));
   const steel = ['yellow', 'red', 'green', 'black', 'blue'];
   assert.deepEqual(order(main), [...steel, ...steel]);
   for (const button of main.querySelectorAll('[data-id^="comparison.sort."]')) {
@@ -51,14 +61,18 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   }
   await tap('comparison.row.yellow');
   assert.equal(picked, view.players[4]);
-  await tap('comparison.production');
-  assert.deepEqual(order(main), [...seats, ...seats]);
-  assert.match(text(), /M€ production excludes TR/);
-  assert.match(label(id('comparison.row.yellow')), /M€ production -1.*Steel production \+5/);
-  await tap('comparison.sort.steel');
+  await tap('comparison.by.production');
   assert.equal(order(main)[0], 'black');
+  assert.equal(text(id('comparison.yellow.steel')), '10+5');
+  await tap('comparison.by.stock');
+  assert.deepEqual(order(main), [...steel, ...steel]);
+  await tap('comparison.by.production');
+  assert.equal(order(main)[0], 'black');
+  assert.match(text(), /M€ production excludes TR/);
+  assert.match(label(id('comparison.row.yellow')), /Megacredits, stock 38, production -1.*Steel, stock 10, production \+5/);
   await tap('comparison.sort.steel');
   assert.deepEqual(order(main), [...seats, ...seats]);
+  assert.ok(!checked('stock') && !checked('production'));
   assert.deepEqual(view.players.map(p => p.color), seats);
 });
 
@@ -90,7 +104,11 @@ test('private scores are absent from headers, player labels, and sort order afte
   assert.match(label(id('comparison.row.yellow')), /Victory points 44/);
   await render(page('yours'));
   assert.deepEqual(order(main), view.players.map(p => p.color));
-  assert.doesNotMatch(main.innerHTML, /comparison.sort.vp|Victory points|44 VP/);
+  assert.match(label(id('comparison.row.red')), /Victory points 40/);
+  assert.match(label(id('comparison.row.yellow')), /Victory points Hidden/);
+  assert.doesNotMatch(main.innerHTML, /Victory points 4[1-4]|44 VP/);
+  await tap('comparison.sort.vp');
+  assert.deepEqual(order(main), view.players.map(p => p.color));
   await render(page('yours', 'end'));
   assert.ok(id('comparison.sort.vp'));
   assert.match(label(id('comparison.row.yellow')), /Victory points 44/);
@@ -100,7 +118,8 @@ test('a rival named You stays distinct from the owner in All and in the switcher
   const view = game();
   view.players[1].name = 'You';
   const {id, text, render, tap} = await draw(t, h(AllPlayers, {view, select() {}}));
-  assert.match(text(id('comparison.row.blue')), /Player “You”/);
+  assert.match(text(id('comparison.row.blue')), /^4 You/);
+  assert.match(label(id('comparison.row.blue')), /Player “You”/);
   await render(h(PlayerSwitcher, {view, select() {}}));
   await tap('players.menu');
   assert.match(text(id('players.switch.blue')), /Player “You”/);
@@ -170,7 +189,7 @@ test('a renewed decision preserves All, and hidden comparison controls cannot ch
   const {tap, id, main, render} = await draw(t, session(view));
   await tap('tab.4');
   await tap('players.all');
-  await tap('comparison.stock');
+  await tap('comparison.resources');
   await tap('comparison.sort.steel');
   const comparison = id('comparison');
   await render(session({...view, requestId: 'next'}));
@@ -215,7 +234,7 @@ test('Players opens a rival, keeps personal stock, and restores each search thro
   assert.ok(luna('filters.remove.query') && luna('details.Fish') && !luna('details.Mine'));
   assert.match(text(), /Luna.*29 TR/);
   await tap('players.all');
-  assert.ok(!id('comparison.sort.vp'));
+  assert.equal(Reflect.get(native(id('comparison.sort.vp')), 'disabled'), true);
   await tap('comparison.row.green');
   assert.ok(id('details.Birds'));
 });
@@ -235,7 +254,7 @@ test('a half-ranked pack survives browsing long-name seats and comparing all pla
   await tap('players.switch.green');
   assert.ok(id('details.Birds'));
   await tap('players.all');
-  await tap('comparison.stock');
+  await tap('comparison.resources');
   await tap('comparison.sort.steel');
   await tap('tab.0');
   assert.match(text(), /2 of 4 ranked/);
@@ -336,7 +355,7 @@ test('the same long name can fit alone or need a menu in a crowded row', async t
 });
 
 for (const width of [375, 440]) {
-  test('Cards and Overview share a single line for long player names at ' + width, async t => {
+  test('Cards and History share a single line for long player names at ' + width, async t => {
     screen.width = width;
     const view = game();
     view.players[1].name = 'alexandramontgomery';
@@ -353,9 +372,9 @@ for (const width of [375, 440]) {
       }
       return native(cell).style.width;
     });
-    const overview = seats();
+    const history = seats();
     await render(row(true));
-    assert.deepEqual(seats(), overview);
+    assert.deepEqual(seats(), history);
   });
 }
 
@@ -413,10 +432,10 @@ test('comparison reserves the player column after sizing every numeric header an
   for (const [width, fontScale, across] of [[320, 1, 3], [375, 1, 6], [393, 1, 6], [440, 1, 6], [393, 1.5, 3], [393, 2, 2]]) {
     Object.assign(screen, {width, fontScale});
     await render(page());
-    for (const mode of ['overview', 'stock', 'production', 'tags']) {
+    for (const mode of ['overview', 'resources', 'tags']) {
       await tap('comparison.' + mode);
-      const count = mode === 'overview' ? 4 : mode === 'tags' ? 12 : 6;
-      const groupSize = mode === 'overview' && fontScale === 1 ? 4 : across;
+      const count = mode === 'overview' ? 5 : mode === 'tags' ? 12 : 6;
+      const groupSize = Math.min(count, across);
       const groups = Math.ceil(count / groupSize);
       for (let i = 0; i < groups; i++) {
         const suffix = i ? '.' + i : '';
@@ -436,7 +455,8 @@ test('comparison reserves the player column after sizing every numeric header an
           remaining -= style.width;
         }
         assert.ok(remaining >= 72, mode + ' leaves too little room for the name');
-        if (width === 393 && fontScale === 1 && groupSize === 6) assert.equal(remaining, 97);
+        if (width === 393 && fontScale === 1 && mode === 'tags') assert.equal(remaining, 97);
+        assert.notEqual(id('comparison.blue.name' + suffix).textContent, id('comparison.green.name' + suffix).textContent);
       }
       assert.ok(!id('comparison.reset.' + groups));
     }
@@ -454,7 +474,7 @@ for (const width of [375, 440]) {
     for (let visit = 0; visit < 2; visit++) {
       await openBoard(tap, 'blue');
       await tap('players.all');
-      await tap('comparison.stock');
+      await tap('comparison.resources');
       await tap('comparison.sort.steel');
       await tap('comparison.row.red');
       assert.equal(id('board.red'), board);
@@ -514,9 +534,10 @@ test('All keeps player names on one line with the complete label on each row', a
   const view = table();
   view.players[1].name = 'alexandramontgomery';
   const {tap, id} = await draw(t, h(AllPlayers, {view, select() {}}));
-  await tap('comparison.stock');
+  await tap('comparison.resources');
   const row = id('comparison.row.blue');
   assert.match(label(row), /alexandramontgomery/);
-  const name = Array.from(row.querySelectorAll('span')).find(el => el.textContent === 'alexandramontgomery')!;
+  const name = id('comparison.blue.name');
+  assert.match(name.textContent!, /^ale.*…$/);
   assert.equal(Reflect.get(native(name), 'numberOfLines'), 1);
 });
