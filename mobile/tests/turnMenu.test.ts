@@ -160,6 +160,16 @@ test('zero is browsable, an incomplete quote or claim group has no total', async
   assert.equal(value(id('option.2')), undefined);
 });
 
+test('incomplete conversion targets and malformed claim groups fall back without a count', async t => {
+  const broken = {...claim, options: [mayor, null!]};
+  const {id, text} = await draw(t, page(menu([{...plants('7'), spaces: []}, {...plants('8'), spaces: undefined}, broken, pass])));
+  for (const i of [0, 1, 2]) assert.equal(value(id('option.' + i)), undefined);
+  assert.equal(text(id('option.0')), 'Convert 7 plants into greenery');
+  assert.equal(text(id('option.2')), 'Claim a milestone');
+  assert.equal(Reflect.get(native(id('option.2')), 'disabled'), true);
+  assert.ok(id('option.3'));
+});
+
 test('only a deliberate tap prepares the sole available action, with inspection, undo and one guarded confirmation', async t => {
   const moves: Action[] = [];
   const cards = [{name: 'Birds'}, {name: 'Predators', isDisabled: true}, {name: 'Space Elevator'}];

@@ -426,6 +426,7 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(alert.firstMatch.waitForExistence(timeout: 10), "Missing session expiration notice")
         XCTAssertEqual(find("auth.submit").label, "Sign in")
         XCTAssertFalse(control("turn.submit").exists)
+        XCTAssertFalse(control("option.0").exists)
         capture("Expired session")
         let name = seat == 0 ? "sol" : "luna"
         authenticate(name)

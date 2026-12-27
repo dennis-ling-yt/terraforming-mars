@@ -276,7 +276,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
     case 'claim':
     case 'fund': {
       const kind = action === 'claim' ? 'Claim' : 'Fund';
-      if (!options?.length || !options.every(item => item.type === 'option' && typeof item.title === 'string' &&
+      if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
         item.title.trim() && item.goal?.action === kind && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
       if (action === 'claim') return {title: 'Claim milestone', value: options.length + ' available'};
       const cost = options[0].goal?.cost;
@@ -284,6 +284,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
       return;
     }
     case 'plants': {
+      if (!option.spaces?.length) return;
       const spend = Number(/^Convert ([1-9]\d*) plants into greenery$/.exec(messageText(option.title, view))?.[1]);
       if (Number.isSafeInteger(spend) && Number.isSafeInteger(player.plants) && player.plants >= spend) {
         return {title: 'Place greenery', value: `Use ${spend} of ${player.plants} plants`};
@@ -351,6 +352,7 @@ export default function PlayForm(props: Props) {
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
+          const missingChoice = menu && option.type === 'or' && option.options?.some(item => !item);
           if (menu && action) {
             const pass = action === 'pass';
             const end = action === 'end';
@@ -362,6 +364,7 @@ export default function PlayForm(props: Props) {
             const symbol = <GameIcon name={icon} color={color} size={pass ? 19 : 21} />;
             return (
               <GlassControl key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
+                disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
                 surface={pass ? c.passSurface : end ? c.bg : c.panel}
                 style={pass ? s.turnPass : [s.tile, end && s.end]}
@@ -388,6 +391,7 @@ export default function PlayForm(props: Props) {
               <GlassControl
                 accessibilityRole="button"
                 testID={`option.${index}`}
+                disabled={missingChoice}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
                 accessibilityHint={lossPreview(option, view)}
                 onPress={guardNextPress(() => onChange({...draft, index}))}
