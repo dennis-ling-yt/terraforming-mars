@@ -153,6 +153,7 @@ type Props = {
   returnTo?: StepBack;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
+  pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
   mapMode?: MapModeProps;
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
@@ -475,10 +476,13 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
   }
 }
 
-export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
+export function ChosenAction({option, view, onChange, label = 'Cancel', pickerHeading}: {
+  label?: string; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
+}) {
   const title = optionLabel(option, view);
+  const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
   return (
-    <Revision label={label} accessibilityLabel={title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
+    <Revision ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{title}</Text>
     </Revision>
   );
@@ -514,7 +518,7 @@ export default function PlayForm(props: Props) {
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction option={options[index]} view={view} onChange={cancel.back} label={cancel.label} />
+                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view} onChange={cancel.back} label={cancel.label} />
               )}
               {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}

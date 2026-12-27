@@ -9,7 +9,7 @@ import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
-import {printedTags, turnOptions} from './cardGuide';
+import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
@@ -620,6 +620,9 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   }, [decision, drafting, anchor]);
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
+  const projectTitle = useRef<React.ComponentRef<typeof View>>(null);
+  const pickerHeading = !turn.from && !project && draft.index !== undefined && isProjectPicker(choice.prompt) &&
+    turnOptions(view)?.[draft.index] === choice.prompt ? projectTitle : undefined;
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
   React.useEffect(() => {
@@ -627,7 +630,8 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
     if (Platform.OS !== 'ios' || !active || swapped && !titledPayment || announced.current === decision) return;
     const frame = requestAnimationFrame(() => {
       announced.current = decision;
-      if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+      const target = projectTitle.current ?? heading.current;
+      if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
     });
     return () => cancelAnimationFrame(frame);
   }, [active, swapped, titledPayment, unconfirmed, decision]);
@@ -654,7 +658,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   const body = (
     <>
       {(!!chosen || mapPinned) && <View style={s.pinned}>
-        {!!chosen && <ChosenAction option={chosen} view={view} label={cancel.label} onChange={cancel.back} />}
+        {!!chosen && <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} label={cancel.label} onChange={cancel.back} />}
         {mapPinned && <MapMode list={mapList} onChange={changeMapList} />}
       </View>}
       <View style={s.grow}>
@@ -684,11 +688,11 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
                   <>
-                    {!titledPayment && question}
+                    {!titledPayment && !pickerHeading && question}
                     <Recap view={view} recap={recap} hidden={payable} onActivity={onActivity} />
                     <View ref={form} collapsable={false}>
                       <GridPending value={drafting ? setPreparing : undefined}>
-                        <PlayForm partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
+                        <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} returnTo={cancel}
                           mapMode={{list: mapList, onChange: changeMapList, fixed: mapPinned}} />
                       </GridPending>

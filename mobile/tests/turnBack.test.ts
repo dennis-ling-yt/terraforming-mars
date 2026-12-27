@@ -415,3 +415,28 @@ test('a header step guards the restored submit button even away from the arrow',
   assert.ok(!id('stage.screen') && id('payment.change'));
   assert.equal(exits(), 0);
 });
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('Turn keeps one project heading and restores spoken context at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const {AccessibilityInfo} = await import('react-native');
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    const title = width === 375 ? 'Take your first action' : 'Take your next action';
+    const {id, tap, text, render, page, restore, back} = await game(t, {...actions, title});
+    assert.ok(text(id('turn.scroll')).includes(title));
+    await tap('option.0');
+    assert.ok(!text(id('turn.scroll')).includes(title));
+    assert.equal(text(id('choice.change')), 'Play project cardCancel');
+    assert.equal(label(id('choice.change')), title + '. Play project card, Cancel');
+    assert.equal(id('turn.scroll').contains(id('choice.change')), width === 375);
+    await render(null);
+    await render(page({initial: restore()}));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('choice.change'));
+    await back('Back to actions');
+    assert.ok(text(id('turn.scroll')).includes(title));
+    await tap('option.2');
+    assert.ok(text(id('turn.scroll')).includes(title));
+    assert.equal(label(id('choice.change')), 'Standard projects, Cancel');
+  });
+}
