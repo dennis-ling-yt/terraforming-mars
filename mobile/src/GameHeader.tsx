@@ -92,7 +92,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const spread = !tight && (!crowded || (widePhone && fontScale <= 1));
   const spacing = draft ? room / (keys.length - 1) : spread && viewport > fullWidth - 1 ?
     Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
-  const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
+  const minimumGap = crowded && !retry && fontScale > 2.5 ? 12 : 4;
+  const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing));
   const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
@@ -233,7 +234,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           {table?.open && <Control accessible={false} onPress={table.toggle} style={StyleSheet.absoluteFill} />}
         </MeasuredRow>
         {nested && <Control key={'games/' + key} accessibilityRole="button" accessibilityLabel="Back to games"
-          disabled={busy} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}} style={s.games}>
+          disabled={busy} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}}
+          style={[s.games, {maxWidth: Math.max(gamesWidth, width / 4)}]}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
       </View>
