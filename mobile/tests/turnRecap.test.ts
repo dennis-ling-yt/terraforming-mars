@@ -337,3 +337,19 @@ test('History is named and the summary adds generation context only beyond this 
   await render(play(game(many, true)));
   assert.match(text(id('recap.panel')), /Generation 2 to Generation 3/);
 });
+
+test('a card action starts a new group after the preceding result', async t => {
+  const action = row('Luna used Fish', {actor: 'green', kind: 'action', history: second});
+  const {id} = await draw(t, play(game([plays[0], plays[1], action])));
+  const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.ok(!native(lines[1]).style.marginTop);
+  assert.ok(native(lines[2]).style.marginTop > 0);
+});
+
+test('History has its visible name and a prior generation stays identifiable', async t => {
+  const past = game([...plays, row('Afterwards')]);
+  past.game.generation = 3;
+  const {id, text} = await draw(t, play(past));
+  assert.match(text(id('recap.panel')), /Generation 2/);
+  assert.match(id('recap.all').getAttribute('aria-label')!, /^History/);
+});

@@ -154,7 +154,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.mint}]}>{[label, title].filter(Boolean).join(' · ')}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
       </Pressable>
-      {onActivity && <Pressable testID="recap.all" accessibilityRole="button" accessibilityLabel="View all activity"
+      {onActivity && <Pressable testID="recap.all" accessibilityRole="button" accessibilityLabel="History, view all activity"
         onPress={guardNextPress(onActivity)} style={{minWidth: layout.tap, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center'}}>
         <Text style={[type.strong, {color: c.mint, textDecorationLine: 'underline'}]}>History</Text>
       </Pressable>}
@@ -173,7 +173,7 @@ export default function TurnRecap({view, hand, mode, setMode, locate, onActivity
         const tile = id ? view.game.spaces.find(space => space.id === id)?.tileType : undefined;
         const actor = entry.actor && entry.history?.actor === entry.actor ? players.find(p => p.color === entry.actor)?.name : undefined;
         const compact = !long && actors.length === 1 && actors[0] === entry.actor && !!entry.kind && !!entry.history?.turn;
-        const separate = !long && i > 0 && (entry.kind === 'card' || entry.kind === 'standard');
+        const separate = !long && i > 0 && (entry.kind === 'card' || entry.kind === 'standard' || entry.kind === 'action');
         return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} compact={compact}
           viewer={entry.change?.from === color ? thisPlayer.name : undefined} separate={separate} tile={tile} locate={locate} />;
       })}
