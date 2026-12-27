@@ -52,20 +52,7 @@ jobs:
         working-directory: mobile
         run: |
           npm run typecheck
-          # The signing fixtures ask OpenSSL to reopen /dev/stdin. Node supplies a
-          # socket on Linux. Forward those same bytes over a pipe only for npm test.
-          mkdir "$RUNNER_TEMP/test-bin"
-          cat > "$RUNNER_TEMP/test-bin/openssl" <<'SH'
-          #!/usr/bin/env bash
-          set -o pipefail
-          if [[ " $* " == *" -key /dev/stdin "* ]]; then
-            cat | /usr/bin/openssl "$@"
-          else
-            exec /usr/bin/openssl "$@"
-          fi
-          SH
-          chmod 755 "$RUNNER_TEMP/test-bin/openssl"
-          PATH="$RUNNER_TEMP/test-bin:$PATH" npm test
+          npm test
           npm run test:cards
           npm run test:integration
           npm run test:multiplayer
