@@ -303,3 +303,71 @@ test('private cities share one line per owner in the result and speech', async t
     }
   }
 });
+
+test('a compact enlarged result stops after complete lines above the action', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 23 / 17});
+  const {view} = game();
+  const {tap, layout, result, id, label} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  const row = result().firstElementChild!;
+  const line = native(row.firstElementChild!).style.lineHeight * screen.fontScale;
+  const gap = native(row).style.rowGap;
+  const limit = native(result()).style.maxHeight;
+  assert.ok(limit >= 5 * line + 3 * gap && limit <= 5 * line + 4 * gap + 2);
+  assert.ok(limit <= screen.height * 0.2);
+  assert.match(label(), /city C5.*city E7/);
+  assert.equal(result().nextElementSibling, id('turn.submit'));
+});
+
+test('both seat rims clear the diagonal of the next highlighted hex at Fit and Zoom', async t => {
+  const {view} = game();
+  const {tap, id, layout, get} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  for (const size of [38, 56]) {
+    for (const key of ['18', '35']) {
+      const cell = id('map.' + key);
+      const {width, height} = native(cell).style;
+      const seat = native(cell.lastElementChild!).style;
+      const radius = seat.width / 2;
+      const tip = (width - 1) / Math.sqrt(3) - height / 2;
+      const clearance = (seat.left + radius + Math.sqrt(3) * (seat.bottom + radius - tip)) / 2 - radius;
+      assert.equal(width, size);
+      assert.equal(radius, 6.5);
+      assert.ok(clearance >= 0.5, 'full rim visible on ' + key + ' at ' + size);
+    }
+    if (size === 38) await tap(get('[aria-label="Zoom"]'));
+  }
+});
+
+test('only verified solar rows describe printed symbols without promising a draw', async t => {
+  const {view, offer, spaces} = game();
+  view.game.phase = 'solar';
+  spaces[1].spaceType = spaces[2].spaceType = 'ocean';
+  spaces[2].bonus = [3];
+  Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {}, '26': {}}});
+  const {id, tap, text, refresh, label} = await mount(t, view);
+  await tap('map.list');
+  await tap('list.25');
+  for (const key of ['25', '26']) assert.equal(text(id('list.' + key)), id('list.' + key).getAttribute('aria-label'));
+  assert.equal(text(id('list.25')), 'D5 · Ocean reserve · 2 plants printed');
+  assert.equal(text(id('list.26')), 'D6 · Ocean reserve · 1 card printed');
+  assert.match(label(), /No placement income/);
+  delete offer.targets['26'];
+  await refresh({...view});
+  assert.equal(text(id('list.26')), 'D6 · Ocean reserve · Draw 1 card');
+  await refresh({...view, placements: undefined});
+  assert.equal(text(id('list.25')), 'D5 · Ocean reserve · 2 plants');
+});
+
+test('the selected List radio has a straight underline and a check', async t => {
+  const {view} = game();
+  const {tap, id} = await mount(t, view);
+  await tap('map.list');
+  await tap('list.25');
+  const row = id('list.25');
+  assert.ok(state(row).checked && row.querySelector('[data-icon="checkmark-circle"]'));
+  assert.equal(native(row).style.borderBottomWidth, 2);
+  assert.equal(native(row).style.borderRadius, 0);
+});

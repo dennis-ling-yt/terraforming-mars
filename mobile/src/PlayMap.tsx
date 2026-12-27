@@ -84,18 +84,19 @@ export function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
 
-export function describe(space: Space, view: PlayerView) {
+export function describe(space: Space, view: PlayerView, printedOnly = false) {
   const name = terrain(space);
   const type = space.tileType;
   const owner = namedPlayerByColor(view, space.color)?.name ?? space.color;
   const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
     const count = space.bonus.filter((item) => item === b).length;
     const name = bonuses[b] ?? 'Bonus';
-    if (name === 'Card') return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
-    if (count === 1) return name;
-    return `${count} ${name === 'Plant' ? 'plants' : name.toLowerCase()}`;
+    if (name === 'Card' && !printedOnly) return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
+    if (count === 1 && !printedOnly) return name;
+    const plural = count > 1 && (name === 'Plant' || name === 'Card');
+    return count + ' ' + name.toLowerCase() + (plural ? 's' : '');
   }).join(' + ') : '';
-  return [location(space), name, owner, bonus].filter(Boolean).join(' · ');
+  return [location(space), name, owner, printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
 }
 
 export function PlacementResult({view, selection, active}: {
@@ -172,27 +173,36 @@ export function PlacementResult({view, selection, active}: {
   if (!preview) {
     return <Text onLayout={measure} style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
   }
+
+  // Keep complete lines above the action when the compact picker wraps.
+  const compact = height < 700 && fontScale > 1.2;
+  const result = compact ? {...s.result, lineHeight: 18} : s.result;
+  const wrap = compact ? {...s.wrap, rowGap: 2} : s.wrap;
+  const gap = wrap.rowGap;
+  const pitch = result.lineHeight * fontScale + gap;
+  const limit = height * 0.2;
+  const maxHeight = compact ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
   return (
     <ScrollView key={label} onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
-      scrollsToTop={false} nestedScrollEnabled style={{maxHeight: height * 0.2, flexGrow: 0}} contentContainerStyle={{gap: 3}}>
-      <View style={[s.wrap, {justifyContent: 'space-between'}]}>
-        <Text style={[s.result, {color: c.minimum}]}>{where}</Text>
-        {!!now && <View style={s.wrap}>
-          <Text style={[s.result, {color: c.mint}]}>{now}</Text>
+      scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap}}>
+      <View style={[wrap, {justifyContent: 'space-between'}]}>
+        <Text style={[result, {color: c.minimum}]}>{where}</Text>
+        {!!now && <View style={wrap}>
+          <Text style={[result, {color: c.mint}]}>{now}</Text>
           {gains.map(gain => <View key={gain.icon} style={s.gain}>
             <GameIcon name={gain.icon} size={size} color={c.white} />
-            <Text style={s.result}>{gain.text}</Text>
+            <Text style={result}>{gain.text}</Text>
           </View>)}
           {!!cash && <View style={s.gain}>
             <GameIcon name={boardIcons.ocean} size={size} color={c.white} />
-            <Text style={s.result}>{cash}{oceanSites}</Text>
+            <Text style={result}>{cash}{oceanSites}</Text>
           </View>}
         </View>}
       </View>
-      {!!scores && <Text style={s.result}><Text style={{color: c.gold}}>At scoring  </Text>{scores}</Text>}
+      {!!scores && <Text style={result}><Text style={{color: c.gold}}>At scoring  </Text>{scores}</Text>}
       {relations.map(({item, text}) => <View key={item.id} style={s.gain}>
         {item.tileType !== undefined && tileIcon(item.tileType, size)}
-        <Text style={[s.result, {color: c.revision}]}>{text}</Text>
+        <Text style={[result, {color: c.revision}]}>{text}</Text>
       </View>)}
     </ScrollView>
   );
@@ -324,6 +334,7 @@ type Props = {
   allowed?: readonly string[];
   selected?: string;
   contributors?: string[];
+  printedOnly?: (id: string) => boolean;
   pinned?: boolean;
   mode?: MapModeProps;
   onPick?: (id: string) => void;
@@ -348,7 +359,7 @@ export function MapMode({list, onChange}: MapModeProps) {
   );
 }
 
-export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, onPick, pinned, mode}: Props) {
+export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned, mode}: Props) {
   const swipes = React.useContext(GameSwipes);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
@@ -469,7 +480,8 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         <Hex size={active || contributes ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
         {marker(space, active || contributes ? size-7 : size, onPick ? size : undefined)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
-        {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
+        {/* The next row paints its upper tip over the lower left corner. */}
+        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
           {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
         </View>}
       </Pressable>
@@ -500,12 +512,12 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
           {legal.map((space) => {
             const active = reveal === space.id;
             const fresh = placed?.includes(space);
-            const label = describe(space, view);
+            const label = describe(space, view, printedOnly?.(space.id));
             return (
               <Control key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
                 ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={fresh ? label + ', Just placed' : label} onPress={guardNextPress(() => inspect(space))}
                 style={[s.space, s.line, {gap: 10, minHeight: 52, borderWidth: 1, borderColor: fresh ? c.gold : 'transparent'},
-                  fresh && {borderBottomColor: c.gold}]}>
+                  onPick && {borderRadius: 0}, fresh && {borderBottomColor: c.gold}]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
                 <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
