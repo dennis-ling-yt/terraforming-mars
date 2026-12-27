@@ -16,6 +16,7 @@ import {MoveLabel} from './MoveLabel';
 import type {TimedFeedback} from './moveFeedback';
 import {GlassControl} from './Glass';
 import {signed} from './turnGuide';
+import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
 import {placementTarget, tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type, type GameGlyph} from './design';
@@ -103,12 +104,11 @@ export function PlacementResult({view, selection}: {
   const {space, preview} = selection;
   const {fontScale, height} = useWindowDimensions();
   const size = Math.round(16 * fontScale);
-  const name = (color: string) => view.players.find(player => player.color === color)?.name ?? color;
   function sites(ids: string[]) {
     return ids.map(id => view.game.spaces.find(item => item.id === id)).filter(item => !!item);
   }
   function neighbor(item: Space) {
-    const owner = item.color === view.color ? 'your ' : item.color ? name(item.color) + '’s ' : '';
+    const owner = item.color === view.color ? 'your ' : item.color ? scoreName(view, item.color) + '’s ' : '';
     const tile = item.tileType === 2 || item.tileType === 0 ? terrain(item).toLowerCase() : terrain(item);
     return owner + tile + ' ' + location(item);
   }
@@ -124,12 +124,12 @@ export function PlacementResult({view, selection}: {
   const oceanSites = income && sites(income.oceans).map(location).join(', ');
   const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
   const now = income && (gains.length || cash) ?
-    (income.color === view.color ? 'Now' : 'Now for ' + name(income.color)) + ', before costs' :
+    (income.color === view.color ? 'Now' : 'Now for ' + scoreName(view, income.color)) + ', before costs' :
     preview && !income ? 'No placement income' : '';
   const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
   const scores = preview?.scores.map(({color, category, sources}, i) => {
     const first = preview.scores[i - 1]?.color !== color;
-    const owner = color !== view.color ? name(color) + ' ' : showOwner && first ? 'You ' : '';
+    const owner = color !== view.color ? scoreName(view, color) + ' ' : showOwner && first ? 'You ' : '';
     const points = owner + signed(sources.length) + ' VP ' + category;
     if (category === 'greenery') return points;
     const neighbors = sites(sources);
@@ -396,15 +396,20 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       const fits = !zoom && !list && y + h <= mapTop + viewport.height;
       scroll.scrollTo({y: fits ? mapTop : Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
     });
+    return () => { current = false; };
+  }, [reveal, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref, viewport?.anchor]);
+  React.useEffect(() => {
+    if (!reveal || !viewport || !zoom || list) return;
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
-    if (zoom && row && board) target.current?.measureLayout(board, (x, _, w) => {
+    let current = true;
+    if (row && board) target.current?.measureLayout(board, (x, _, w) => {
       if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
     });
     return () => { current = false; };
-  }, [reveal, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref, viewport?.anchor]);
+  }, [reveal, width, zoom, list, viewport?.ref]);
   function cell(space: Space) {
-    const active = onPick ? focus?.id === space.id : highlight === space.id;
+    const active = reveal === space.id;
     const fresh = placed?.includes(space);
     const contributes = onPick && !active && contributors?.includes(space.id);
     const seat = seatNumber(space.color);
@@ -460,7 +465,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
           {!onPick && <GlassControl style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></GlassControl>}
           <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
-            const active = onPick ? focus?.id === space.id : highlight === space.id;
+            const active = reveal === space.id;
             const fresh = placed?.includes(space);
             const label = describe(space, view);
             return (

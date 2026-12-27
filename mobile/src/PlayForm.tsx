@@ -806,9 +806,9 @@ export default function PlayForm(props: Props) {
               {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
             mode={props.mapMode}
             onPick={value => {
-              const answer = {value};
+              const answer = draft.value === value ? draft : {value};
               props.placement?.focus(answer);
-              onChange(answer);
+              if (answer !== draft) onChange(answer);
             }}
           />
         );

@@ -302,3 +302,23 @@ test('a staged board cannot restore a missing live seat or target', () => {
   assert.equal(select(), undefined);
   assert.equal(decide(project(), prompt, draft).response, undefined);
 });
+
+test('a projected target absent from the current board stays unavailable without placement facts', () => {
+  const {view, prompt, spaces} = table();
+  const plan: Plan = {name: 'Tile', actions: [response], steps: [{draft, prompt, spaces: [...spaces]}]};
+  view.game = {...view.game, spaces: spaces.slice(1)};
+  assert.equal(decide(projectedView(view, plan), prompt, draft).response, undefined);
+});
+
+test('a contributor cannot be several rows or columns away on the printed map', () => {
+  const {view, prompt, spaces, target} = table();
+  const select = () => placementSelection(view, prompt, draft)?.preview;
+  spaces.push({id: '04', a9: 'A2', spaceType: 'ocean', bonus: [], tileType: 1});
+  target.oceans = ['04'];
+  assert.equal(select(), undefined);
+  spaces[5].a9 = 'D1';
+  assert.equal(select(), undefined);
+  spaces[0].a9 = 'H6';
+  spaces[5].a9 = 'J5';
+  assert.deepEqual(select()?.contributors, ['04']);
+});

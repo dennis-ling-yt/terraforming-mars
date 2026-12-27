@@ -198,7 +198,8 @@ export type Space = {
   tileType?: number;
   highlight?: 'noctis' | 'volcanic';
 };
-export type PlacementScores = Partial<Record<'greenery' | 'city' | 'Capital' | 'Commercial District', string[]>>;
+export const placementCategories = ['greenery', 'city', 'Capital', 'Commercial District'] as const;
+export type PlacementScores = Partial<Record<typeof placementCategories[number], string[]>>;
 export type PlacementOffer = {
   path: number[];
   spaces: string[];

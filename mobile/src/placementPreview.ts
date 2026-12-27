@@ -1,11 +1,10 @@
 import {decide, type Draft} from './decisions.ts';
-import type {PlacementOffer, PlacementScores, PlayerView, Prompt, Space} from './game.ts';
+import {placementCategories, type PlacementOffer, type PlacementScores, type PlayerView, type Prompt, type Space} from './game.ts';
 import {tileNames} from './presentation.ts';
 import {visiblePoints} from './standings.ts';
 import {hasSeat} from './turnDraft.ts';
 
 const units = ['titanium', 'steel', 'plants', 'cards'] as const;
-const categories = ['greenery', 'city', 'Capital', 'Commercial District'] as const;
 type Score = {color: string; category: keyof PlacementScores; sources: string[]};
 
 function sameOrder<T>(values: T[] | undefined, expected: T[]) {
@@ -47,6 +46,11 @@ function previewFor(view: PlayerView, offer: PlacementOffer, space: Space) {
     const source = board.get(id);
     if (!source || space.id === id || space.spaceType === 'colony' || source.spaceType === 'colony' ||
         'coOwner' in source || 'cube' in source) return;
+    if (space.a9 && source.a9) {
+      const rows = 'ABCDEFGHJ';
+      if (Math.abs(rows.indexOf(space.a9[0]) - rows.indexOf(source.a9[0])) > 1 ||
+          Math.abs(Number(space.a9[1]) - Number(source.a9[1])) > 1) return;
+    }
     if (source.tileType === 1 ? source.color !== undefined : !source.color || !seats.has(source.color)) return;
     return source;
   }
@@ -88,7 +92,7 @@ function previewFor(view: PlayerView, offer: PlacementOffer, space: Space) {
     if (!visiblePoints(view, player)) continue;
     const owner = player.color;
     const points = owner === view.color ? target.own : target.rivals?.[owner];
-    for (const category of categories) {
+    for (const category of placementCategories) {
       const sources = points?.[category];
       if (unique(sources) && sources.length && sources.every(id => supports(id, category, owner))) {
         scores.push({color: owner, category, sources});

@@ -102,6 +102,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(label(), d6);
     assert.equal(speak.mock.callCount(), 1);
     assert.equal(speak.mock.calls[0].arguments[0], d6);
+    await tap('list.26');
+    assert.equal(save.mock.callCount(), 1);
     await tap('list.25');
     assert.deepEqual(radios().map(node => state(node).checked), [true, false]);
     assert.match(label(), /D5 · Land.*2 plants/);

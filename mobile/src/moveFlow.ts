@@ -70,8 +70,9 @@ export function queueStep(plan: Plan, response: Action, summary?: string): Plan 
 export function projectedView(view: PlayerView, plan: Plan) {
   const {prompt, player, spaces, placements, boundary} = plan.steps[plan.steps.length - 1];
   const thisPlayer = {...view.thisPlayer, ...player};
+
   // An old step cannot restore spaces removed by a newer table view.
-  const live = spaces && placements && new Set(view.game.spaces.map(space => space.id));
+  const live = spaces && prompt && new Set(view.game.spaces.map(space => space.id));
   const game = spaces ? {...view.game, spaces: live && spaces.some(s => !live.has(s.id))
     ? spaces.filter(s => live.has(s.id)) : spaces} : view.game;
   return {...view, thisPlayer, waitingFor: prompt, game,
