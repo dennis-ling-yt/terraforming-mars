@@ -418,7 +418,9 @@ test('only incomplete choice labels use the disabled color', async t => {
     const label = Array.from(button.querySelectorAll('span')).find(node => node.textContent === button.getAttribute('aria-label'));
     assert.ok(label);
     assert.equal(Reflect.get(native(button), 'disabled'), i < 3);
-    assert.equal(Reflect.get(native(label).style, 'color') === c.muted, i < 3);
+    const color = native(label).style.color;
+    if (i < 3) assert.equal(color, c.muted);
+    else assert.notEqual(color, c.muted);
   }
 });
 
