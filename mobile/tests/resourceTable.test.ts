@@ -198,7 +198,10 @@ for (const width of [375, 440]) {
       const container = native(pair).style;
       assert.equal(container.width, i ? 49 : 58);
       assert.equal(native(pair.firstElementChild!).style.textAlign, 'right');
-      assert.equal(native(pair.firstElementChild!).style.width + container.gap, i ? 32 : 40);
+      const amount = native(pair.firstElementChild!).style;
+      const start = amount.marginLeft + amount.width + container.gap;
+      if (i === 5) assert.ok(start <= 32);
+      else assert.equal(start, i ? 32 : 40);
       assert.equal(native(pair.lastElementChild!).style.textAlign, 'left');
     }
     assert.ok(native(id('stock.dismiss')).style.backgroundColor);
@@ -218,4 +221,59 @@ test('short lowercase names fit the five-seat Mars header at enlarged text', asy
   await tap('game.scales');
   assert.match(text(id('seat.blue')), /terra/);
   assert.match(text(id('seat.yellow')), /atlas/);
+});
+
+for (const width of [375, 440]) {
+  test('two-digit Heat and production stay inside the gutter and clear of Energy at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const view = fixture(5);
+    Object.assign(view.thisPlayer, {heat: 1, heatProduction: 1});
+    Object.assign(view.players[1], {energy: 14, energyProduction: 12, heat: 14, heatProduction: 12});
+    const {id, tap, text} = await draw(t, play(view));
+    const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
+    const widths = width === 375 ? [55, 46, 47, 46, 46, 36] : [65, 55, 56, 55, 55, 42];
+    await act(() => {
+      measure(cells[0].parentElement!.parentElement!, width - 32, 35);
+      cells.forEach((cell, i) => {
+        measure(cell, widths[i], 35);
+        measure(cell.lastElementChild!, i === 5 ? 13 : 18, 20);
+      });
+    });
+    await tap('game.stock');
+    const row = id('stock.row.blue').lastElementChild!;
+    const heat = row.lastElementChild!;
+    const energy = heat.previousElementSibling!;
+    const space = (width - 32 - widths.reduce((a, b) => a + b)) / 5;
+    const rateStart = (cell: Element) => {
+      const amount = native(cell.firstElementChild!).style;
+      return (amount.marginLeft ?? 0) + amount.width + native(cell).style.gap;
+    };
+    assert.equal(heat.textContent, '14+12');
+    assert.equal(native(heat).style.width, widths[5]);
+    const reserved = width === 375 ? 24 : 28;
+    assert.ok(rateStart(heat) + reserved <= widths[5]);
+    const heatLeft = native(heat.firstElementChild!).style.marginLeft ?? 0;
+    assert.ok(widths[4] + space + heatLeft >= rateStart(energy) + reserved + 4);
+    assert.equal(id('game.stock').querySelector('[data-id="stock.heat"]'), cells[5]);
+  });
+}
+
+test('wide rival totals cannot push the first column off the left of a compact heading', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1});
+  const view = fixture(2);
+  Object.assign(view.players[1], {megacredits: 1234, megacreditProduction: 15,
+    steel: 123, steelProduction: 15, titanium: 123, titaniumProduction: 15, plants: 123, plantProduction: 15,
+    energy: 123, energyProduction: 15, heat: 123, heatProduction: 15});
+  const {id, tap} = await draw(t, play(view));
+  const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
+  await act(() => {
+    measure(cells[0].parentElement!.parentElement!, 343, 35);
+    cells.forEach(cell => {
+      measure(cell, 46, 35);
+      measure(cell.lastElementChild!, 17, 20);
+    });
+  });
+  await tap('game.stock');
+  const first = id('stock.row.blue').lastElementChild!.firstElementChild!;
+  assert.ok((native(first.firstElementChild!).style.marginLeft ?? 0) >= 0);
 });
