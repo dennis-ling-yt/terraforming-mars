@@ -855,6 +855,7 @@ export default function Play(props: Props) {
     setTab(0);
   };
   const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
+  const abandonPreview = useRef<() => void>(null);
   const [stepBack, publishBack] = useState<StepBack>();
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
@@ -904,6 +905,7 @@ export default function Play(props: Props) {
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
         <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
         <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
+          abandonPreview.current?.();
           update({step: 0, draft: replace.draft, from: replace.from});
           resumeTurn(event);
         }} />
@@ -921,7 +923,7 @@ export default function Play(props: Props) {
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
-                  recover={props.onPreviewFailure} refresh={props.onRefresh}
+                  recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
                   update={plan => update({...turn, plan})} cancel={cancelPlan}
                   submit={props.onSubmit} notice={props.notice} />}
                 {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}

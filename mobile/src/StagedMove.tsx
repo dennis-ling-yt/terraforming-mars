@@ -24,6 +24,7 @@ type Props = {
   recover: (error: unknown) => PreviewRecovery;
   refresh: () => Promise<void>;
   preview: (actions: Action[]) => Promise<Preview>;
+  abandonPreview?: React.Ref<() => void>;
   update: (plan?: Plan) => void;
   cancel: () => void;
   submit: (action: Action, title: string) => void;
@@ -72,7 +73,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 
 // A request here can only ask for a disposable preview. The real move is
 // submitted once from the final page through the normal lost-reply guard.
-export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, recover, refresh, update, cancel, submit}: Props) {
+export function StagedMove({plan, draft, view, busy, paused, clearance, notice, preview, abandonPreview, recover, refresh, update, cancel, submit}: Props) {
   const [error, setError] = useState<PreviewRecovery>();
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
@@ -114,6 +115,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const save = React.useRef(update);
   const failure = React.useRef(recover);
   const abandon = React.useRef<() => void>(undefined);
+  React.useImperativeHandle(abandonPreview, () => () => abandon.current?.(), []);
   failure.current = recover;
   read.current = preview;
   save.current = update;
