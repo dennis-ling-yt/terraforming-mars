@@ -62,6 +62,7 @@ test('a later refund stays separate from the discounted purchase and cash left',
   const body = text(id('payment.scroll'));
   assert.match(body, /Was 11 M€.*3 M€ off/);
   assert.match(body, /Standard Technology.*\+3 M€ after payment/);
+  assert.ok(id('payment.scroll').querySelector('[data-icon="return-down-back"]'));
   assert.match(body, /Pay 8 M€\s*12 M€ left/);
   assert.doesNotMatch(body, /Use \d+ (steel|titanium)/);
 });
@@ -92,6 +93,20 @@ test('City spends only cash and Continue previews the placement once', async t =
   assert.match(text(id('stage.scroll')), /Place the city/);
   assert.deepEqual(previews, [[{type: 'projectCard', card: 'City', payment: {...emptyPayment(), megacredits: 25}}]]);
   assert.deepEqual(moves, []);
+});
+
+test('an amount-only cash fee needs no empty panel or second title on a staged step', async t => {
+  Object.assign(screen, {width: 440, height: 956});
+  const prompt = {...fee, title: 'Pay 5 M€', paymentOptions: {}};
+  const {id, render, tap, text} = await draw(t, play(prompt, []));
+  assert.ok(!id('turn.actions').querySelector(':scope > div:empty'));
+  const page = play({...elevator, cards: [{name: 'Mine', calculatedCost: 4, stage: true}]}, []);
+  await render(cloneElement(page, {onPreview: async () => ({prompt, player: {megacredits: 20}})}));
+  await tap('select.Mine');
+  await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+  const stage = text(id('stage.scroll'));
+  assert.equal(stage.split('Pay 5 M€').length, 2);
+  assert.match(stage, /Cash 5 M€.*15 M€ left/);
 });
 
 test('a staged fee and project use each preview balance and retry only the failed step', async t => {
@@ -130,7 +145,8 @@ test('a staged fee and project use each preview balance and retry only the faile
   assert.deepEqual(previews[2], previews[1]);
   await tap('select.AI Central');
   assert.ok(!stage().querySelector('[data-id="payment.change"]'));
-  assert.match(text(stage()), /AI Central · Pay 18 M€.*Add 7 M€ to pay/);
+  assert.match(text(stage()), /AI Central.*Add 7 M€ to pay/);
+  assert.equal(stage().querySelector('[data-id="payment.details"]')?.getAttribute('aria-label'), 'AI Central · Pay 18 M€');
   assert.ok(button(id('stage.next')).disabled);
   await tap(stage().querySelector<HTMLElement>('[aria-label="Use 4 steel"]')!);
   assert.match(text(stage()), /0 of 4 left.*Pay 10 M€.*1 M€ left/);
@@ -151,6 +167,25 @@ const choice: Prompt = {type: 'or', title: 'Choose an effect', buttonLabel: 'Cho
   options: [{...fee, sourceCard: 'Mine'}, {type: 'option', title: 'Skip', buttonLabel: 'Skip'}]};
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('an amount-only question appears once and keeps the source and changing cash at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    const question = {...fee, title: 'Pay 5 M€', sourceCard: 'Mine'};
+    const {get, tap, text, render} = await draw(t, play(question, []));
+    assert.equal(text().split('Pay 5 M€').length, 2);
+    assert.match(text(), /Mine.*Pay 5 M€.*Cash 5 M€.*19 M€ left/);
+    await tap(get('[aria-label="Use 2 steel"]'));
+    assert.match(text(), /Pay 5 M€.*Cash 1 M€.*23 M€ left/);
+    assert.equal(native(get('[aria-label="From your balance · 1 of 24 M€"]')).accessibilityHint, 'Price 5 megacredits');
+    await render(play({...choice, options: [question, choice.options![1]]}, []));
+    await tap('option.0');
+    assert.equal(text().split('Pay 5 M€').length, 2);
+    assert.match(text(), /Cash 5 M€.*19 M€ left/);
+    await render(play({type: 'and', title: 'Choose both', buttonLabel: 'Save',
+      options: [question, {type: 'option', title: 'Continue', buttonLabel: 'Continue'}]}, [], {...player, megacredits: 1}));
+    assert.match(text(), /Add 4 M€ to pay/);
+    assert.equal(text().split('Pay 5 M€').length, 2);
+  });
+
   test('large text keeps AI Central in one aligned row at ' + width, async t => {
     Object.assign(screen, {width, height, fontScale: 1.35});
     const card = {name: 'AI Central', calculatedCost: 18, rebates: [{name: 'CrediCor', amount: 4}]};
