@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
 import {draw, native, screen} from './draw.ts';
-import {layout} from '../src/design.ts';
+import {c, layout} from '../src/design.ts';
 import type {Action, PlayerView, Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -380,6 +380,65 @@ test('Turn and Replace omit an ambiguous funding quote, including the accessible
     assert.equal(id('option.0').getAttribute('aria-label'), title);
     assert.equal(cardRoute({...view, waitingFor}, 'hand', 'Titanium Mine', {index: 0})?.route.conflict, title);
   }
+});
+
+test('the 375 pt conversion row has room for the full stock at default size', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1});
+  const {id, text} = await draw(t, page(menu([claim, plants('8'), pass])));
+  const tile = id('option.1');
+  assert.equal(text(tile), 'Use 8 of 11 plantsPlace greenery');
+  assert.equal(value(tile), 'Use 8 of 11 plants');
+  const {borderWidth, paddingHorizontal} = native(tile).style;
+  const row = native(tile.parentElement!).style;
+  const column = (screen.width - 2 * layout.gutter - row.gap) / 2;
+  const top = native(tile.firstElementChild!).style;
+  const icon = native(tile.querySelector('[data-art]')!).style;
+
+  // The 13 pt semibold stock with tabular digits measures 115.2 pt in Core Text.
+  assert.ok(column - 2 * (borderWidth + paddingHorizontal) - icon.width - top.gap >= 116);
+});
+
+test('an unpaired End Turn has an equal flex column beside it', async t => {
+  const {id} = await draw(t, page(menu([standard, projects, option('End Turn'), pass])));
+  const end = id('option.2');
+  const spare = end.nextElementSibling;
+  assert.ok(spare);
+  for (const key of ['flex', 'minWidth', 'paddingHorizontal']) {
+    assert.equal(native(spare).style[key], native(end).style[key], key);
+  }
+});
+
+test('only incomplete choice labels use the disabled color', async t => {
+  const {id} = await draw(t, page(menu([
+    {...action, cards: [...action.cards!, null!]}, {...projects, cards: [null!, ...projects.cards!]},
+    {...claim, options: [null!]}, {...standard, cards: [{name: 'Greenery', isDisabled: true}]}, pass,
+  ])));
+  for (const i of [0, 1, 2, 3, 4]) {
+    const button = id('option.' + i);
+    const label = Array.from(button.querySelectorAll('span')).find(node => node.textContent === button.getAttribute('aria-label'));
+    assert.ok(label);
+    assert.equal(Reflect.get(native(button), 'disabled'), i < 3);
+    const color = native(label).style.color;
+    if (i < 3) assert.equal(color, c.muted);
+    else assert.notEqual(color, c.muted);
+  }
+});
+
+test('the unavailable project artwork dims with its label', async t => {
+  const {id, render} = await draw(t, page(menu([{...projects, cards: [null!]}, pass])));
+  const art = () => native(id('option.0').querySelector('[data-art]')!.parentElement!).style;
+  assert.equal(art().opacity, 0.68);
+  await render(page(menu([projects, pass])));
+  assert.equal(art().opacity, undefined);
+});
+
+test('only an incomplete Sell patents offer dims the coin', async t => {
+  const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand} as const;
+  const {id, render} = await draw(t, page(menu([sell, pass])));
+  const coin = () => native(id('option.0').querySelector('[data-art]')!.parentElement!).style;
+  assert.equal(coin().opacity, undefined);
+  await render(page(menu([{...sell, cards: [null!]}, pass])));
+  assert.equal(coin().opacity, 0.68);
 });
 
 test('only an empty Turn menu drops the top inset while keeping tab clearance', async t => {
