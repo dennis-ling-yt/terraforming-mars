@@ -357,7 +357,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {tap, id, get, render, text} = await draw(t, play(view, options));
     let time = Date.now();
     const press = (name: string) => act(async () => {
-      time += 500;
+      time = Math.max(time, Date.now()) + 500;
       Reflect.get(native(id(name)), 'onPress')({nativeEvent: {timestamp: time}});
     });
     await tap('option.1');
