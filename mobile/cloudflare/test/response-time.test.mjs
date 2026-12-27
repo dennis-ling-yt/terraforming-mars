@@ -133,7 +133,7 @@ test('the final answer and reopened views expose only validated human pairs in g
     await at(160, {meta: {...meta, ...patch}});
     privateOnly(await view(0));
   }
-  for (const patch of [{computer: 'easy'}, {joined: false}, {pending: 'stale'}]) {
+  for (const patch of [{computer: 'easy'}, {joined: false}, {joined: 'false'}, {pending: 'stale'}]) {
     const copy = structuredClone(meta);
     Object.assign(copy.players[0], patch);
     await at(170, {meta: copy});

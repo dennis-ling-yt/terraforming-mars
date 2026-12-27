@@ -17,7 +17,7 @@ function changeMarker(revision, {players, computerStatus, phase}) {
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
 
 function validResponseTime({computer, joined, pending, responseTime: time}) {
-  if (computer || !nonnegative(time?.elapsedMs) || !nonnegative(time.responses)) return false;
+  if (computer || typeof joined !== 'boolean' || !nonnegative(time?.elapsedMs) || !nonnegative(time.responses)) return false;
   if (pending !== null && (typeof pending !== 'string' || !pending)) return false;
   if (!joined && (time.elapsedMs || time.responses)) return false;
   return joined && pending ? nonnegative(time.startedAt) : time.startedAt === undefined;
@@ -64,7 +64,8 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
-function boardSummary(table, views, prior, answered, now) {
+function boardSummary(table, views, prior, answered) {
+  const now = Date.now();
   table.phase = views[0].game.phase;
   table.generation = views[0].game.generation;
   const active = views[0].players.find(p => p.isActive);
@@ -119,20 +120,20 @@ export class Table extends DurableObject {
     return JSON.parse(this.sql.exec('SELECT meta FROM game WHERE id=1').one().meta);
   }
 
-  plan(table, actor, now = Date.now()) {
+  plan(table, actor) {
     // Reconcile against no recipients to discard any existing jobs, including
     // reminders. Keep computer continuation alarms independent of alerts.
-    if (solo(table)) return reconcile(table.jobs, [], now, this.live);
+    if (solo(table)) return reconcile(table.jobs, [], Date.now(), this.live);
     const seats = table.players.filter(p => !p.computer).map(p => ({
       ...p.profile, name: p.name, joined: p.joined, muted: p.muted,
       requestId: p.pending, suppressInitial: p.name === actor,
     }));
-    return reconcile(table.jobs, seats, now, this.live);
+    return reconcile(table.jobs, seats, Date.now(), this.live);
   }
 
-  async persist(table, state, actor, now = Date.now()) {
+  async persist(table, state, actor) {
     if (this.live) checkProgress(table);
-    const {jobs, due, sent} = this.plan(table, actor, now);
+    const {jobs, due, sent} = this.plan(table, actor);
     table.jobs = jobs;
     for (const {name, kind, at} of this.live ? [] : sent) {
       const player = table.players.find(p => p.name === name);
@@ -148,7 +149,7 @@ export class Table extends DurableObject {
     } else {
       this.sql.exec('UPDATE game SET meta=? WHERE id=1', meta);
     }
-    if (table.computerStatus === 'playing') await this.ctx.storage.setAlarm(now);
+    if (table.computerStatus === 'playing') await this.ctx.storage.setAlarm(Date.now());
     else if (due === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(due);
   }
@@ -162,10 +163,9 @@ export class Table extends DurableObject {
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
     const {views, log} = inspect(next.state,true);
-    const now = Date.now();
-    boardSummary(table, views, prior, move?.seat, now);
+    boardSummary(table, views, prior, move?.seat);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
-    await this.persist(table, next.state, actor, now);
+    await this.persist(table, next.state, actor);
     return {views, log, revision: next.state.revision};
   }
 
@@ -255,10 +255,9 @@ export class Table extends DurableObject {
         return summary(table, seat);
       }
       if (path === '/join') {
-        const now = Date.now();
-        if (!seat.joined) seat.responseTime = responseTimeFor(seat, seat.pending, false, now);
+        if (!seat.joined) seat.responseTime = responseTimeFor(seat, seat.pending, false, Date.now());
         seat.joined = true;
-        await this.persist(table, undefined, undefined, now);
+        await this.persist(table);
         return {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
