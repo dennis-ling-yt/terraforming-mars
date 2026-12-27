@@ -4,17 +4,18 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
-import {limits, marsComplete} from './turnGuide';
+import {limits} from './turnGuide';
 import {Tool} from './UI';
 import {visiblePoints} from './standings';
-import {Inventory, useRowFocus} from './Players';
+import {Inventory, Seats, useRowFocus} from './Players';
 import {Glass, GlassControl} from './Glass';
-import {PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
+import {hasSeat, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 
 type Props = {
-  title: string; view: PlayerView; player: PublicPlayer; onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
+  title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
+  onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
   stepBack?: StepBack;
   navigationKey?: string;
   lastStep?: PressGuard;
@@ -22,7 +23,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, player, onBack, stepBack, navigationKey, lastStep, retry, busy, updating}: Props) {
+export function GameHeader({title, view, player, select, onBack, stepBack, navigationKey, lastStep, retry, busy, updating}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const key = [navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
@@ -33,6 +34,8 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
     contact.live = !busy && !updating;
     return () => {contact.live = false;};
   }, [contact, busy, updating]);
+  const stock = hasSeat(view) ? player : undefined;
+  const nested = stepBack && !updating;
   const {width, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
   const delayed = useState<Record<string, number>>({});
@@ -40,32 +43,51 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
   const stats = React.useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const [content, setContent] = useState(0);
   const [retryContent, setRetryContent] = useState(0);
-  const nested = stepBack && !updating;
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap -
+  const container = React.useRef<React.ComponentRef<typeof View>>(null);
+  const expected = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap -
     (nested ? gamesWidth + layout.gap : 0);
-  const {row, focus} = useRowFocus(viewport);
-  const vp = visiblePoints(view, thisPlayer)?.total;
-  const compact = width / fontScale < 411;
-  const tight = width / fontScale < 330 || (compact && game.generation >= 10) || !!retry;
-  const paddingHorizontal = tight ? 6 : compact ? 8 : 10;
-  const keys = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
-  if (vp !== undefined) keys.push('vp');
+  const frame = React.useMemo(() => ({expected}), [expected]);
+  const [available, setAvailable] = useState({frame, width: expected});
+  const viewport = available.frame === frame ? available.width : expected;
+  const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
+  const vp = own && Number.isFinite(own.total) ? own.total : '?';
+  const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
+  const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
+  const tight = viewport / fontScale < 260 || !!retry;
+  const compact = tight || crowded;
+  const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
+  if (crowded) keys.push('ownScore');
 
-  // Measure the groups without their gaps so a spacing change never feeds back into the next measurement.
-  const room = viewport - 4 * paddingHorizontal - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
+  // Measure the entire strip before reserving space for the overflow arrow.
+  const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
   const measured = keys.every(key => widths[key]);
   const gap = retry || !measured ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
-  const pill = [s.line, {paddingHorizontal, gap}];
   const indicator = 14;
-  const fits = measured && widths.retry + keys.length * gap <= room;
-  const overflow = retry ? !fits : content > viewport + 1;
-  const page = fits ? 0 : viewport - layout.gap - indicator;
+  const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
+  const fits = measured && widths.retry + gap + retryStats <= viewport;
+  const overflow = retry ? !fits : measured ? room < (keys.length - 1) * gap : content > viewport;
+  const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
+  const {row, reveal} = useRowFocus(page || viewport);
+  const focused = React.useRef<string | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    focused.current = undefined;
+  }, [!!retry]);
+  React.useLayoutEffect(() => {
+    const target = focused.current && stats.current[focused.current];
+    if (target) reveal(target);
+  }, [page, viewport, widths]);
   const end = retryContent - page;
-  const twoPages = retry && page > 0 && end > 0 && end <= page && room >= viewport - page + (keys.length - 1) * gap;
+  const twoPages = retry && page > 0 && end > 0 && end <= page + gap && retryStats <= page;
 
-  // If the two groups cannot fit together, reveal the whole pill on the next swipe.
+  // Keep Retry first and move the whole group to the next page if it would be cut off.
   const separate = page > 0 && widths.retry + gap + widths.globals > page;
+
   // A new pack remounts the header. Read the natural sizes before its first frame.
+  React.useLayoutEffect(() => {
+    const space = container.current?.getBoundingClientRect?.().width;
+    const width = space || frame.expected;
+    setAvailable(prev => prev.frame === frame && prev.width === width ? prev : {frame, width});
+  }, [frame]);
   React.useLayoutEffect(() => {
     if (measured) return;
     const sizes: Record<string, number> = {};
@@ -78,18 +100,27 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
   });
   const remember = (key: string) => ({
     ref: (node: React.ComponentRef<typeof View> | null) => {stats.current[key] = node;},
+    ...key !== 'globals' && {
+      onFocus: () => {
+        focused.current = key;
+        const target = stats.current[key];
+        if (target) reveal(target);
+      },
+      onBlur: () => {focused.current = undefined;},
+    },
     onLayout: (event: LayoutChangeEvent) => {
       const width = event.nativeEvent.layout.width;
       measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
     },
   });
-  function stat(key: string, value: string, label: string, icon?: string, complete?: boolean) {
+  function stat(key: string, value: string, label: string, target?: string, complete?: boolean) {
     return (
-      <View testID={'game.' + key} accessible focusable tabIndex={0} onFocus={focus}
+      <View testID={'game.' + key} accessible focusable tabIndex={0}
         accessibilityLabel={label + (complete ? ', complete' : '')} style={s.pair}
         {...remember(key)}>
-        {icon && <BoardIcon name={icon} size={tight ? 12 : 15} />}
-        <Text style={[s.value, key === 'vp' && {color: c.gold}]}>{value}</Text>
+        {target && <BoardIcon name={key} size={tight ? 12 : 15} />}
+        <Text style={s.value}>{value}</Text>
+        {target && <Text style={[s.target, complete && {color: c.mint}]}>/{target}</Text>}
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={tight ? 10 : 12} />}
       </View>
     );
@@ -97,16 +128,21 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
   function track(key: keyof typeof limits, suffix: string, unit: string) {
     const value = game[key];
     const icon = key === 'oxygenLevel' ? 'oxygen' : key;
-    if (!Number.isFinite(value)) return stat(icon, '?', icon + ' unavailable', icon);
-    return stat(icon, value + suffix, value + unit, icon, value >= limits[key]);
+    const target = limits[key];
+    const known = Number.isFinite(value);
+    const label = known ? (key === 'oceans' ? value + ' of ' + target + unit : value + unit + ', target ' + target + unit) :
+      icon + ' unavailable, target ' + target + unit;
+    return stat(icon, known ? value + suffix : '?', label, target + suffix, known && value >= target);
   }
-  const tr = thisPlayer.terraformRating;
+  const generation = Number.isFinite(game.generation) ? game.generation : undefined;
   const identity = <>
-    {stat('phase', (compact ? 'G' : 'Gen ') + game.generation, title + ', Generation ' + game.generation)}
-    <View style={pill}>
-      {stat('tr', tr + (compact ? '' : ' TR'), 'Your terraform rating ' + tr, 'tr')}
-      {vp !== undefined && stat('vp', vp + ' VP', 'Your score, ' + vp + ' victory points')}
-    </View>
+    {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
+    {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
+      accessibilityLabel={'Your score, ' + (vp === '?' ? 'victory points unavailable' : vp + ' victory points')}
+      style={{alignItems: 'center'}} {...remember('ownScore')}>
+      <Text style={s.value}>You</Text>
+      <Text style={[s.value, {color: c.gold}]}>{vp} VP</Text>
+    </View>}
   </>;
   return (
     <>
@@ -124,36 +160,44 @@ export function GameHeader({title, view, player, onBack, stepBack, navigationKey
               pressGuard.record(time, event.nativeEvent, 'action');
               stepBack.back();
             }} />}
-        <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-          style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
-          snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
-          {!retry && identity}
-          <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-            {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
-              {...remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
-              <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
-              <Ionicons name="refresh" size={17} color={c.warning}/>
-            </GlassControl>}
-            <View style={[pill, marsComplete(game) && s.complete]} testID="game.globals"
-              {...retry && remember('globals')}>
-              {track('temperature', '°', ' degrees Celsius')}
-              {track('oxygenLevel', '%', ' percent oxygen')}
-              {track('oceans', '/' + limits.oceans, ' of ' + limits.oceans + ' oceans')}
+        <View ref={container} style={s.viewport} onLayout={event => {
+          const width = event.nativeEvent.layout.width;
+
+          // The previous toolbar can report its width after Games appears or disappears.
+          setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
+        }}>
+          <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
+            style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
+            snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
+            {!retry && identity}
+            <View style={[s.stats, {gap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
+              {retry && <GlassControl onPress={retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"
+                {...remember('retry')} style={[s.retry, {marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
+                <Text accessibilityLiveRegion="polite" style={{color:c.warning,fontSize:size.small}}>Updates delayed</Text>
+                <Ionicons name="refresh" size={17} color={c.warning}/>
+              </GlassControl>}
+              <View style={[s.stats, {gap}]} testID="game.globals"
+                {...retry && remember('globals')}>
+                {track('temperature', '°', ' degrees Celsius')}
+                {track('oxygenLevel', '%', ' percent oxygen')}
+                {track('oceans', '', ' oceans')}
+              </View>
             </View>
-          </View>
-          {!!retry && identity}
-        </ScrollView>
-        {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
-          <Ionicons name="swap-horizontal" color={c.muted} size={indicator} />
-        </View>}
+            {!!retry && identity}
+          </ScrollView>
+          {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
+            <Ionicons name="swap-horizontal" color={c.muted} size={indicator} allowFontScaling={false} />
+          </View>}
+        </View>
         {nested && <GlassControl key={'games/' + key} accessibilityRole="button" accessibilityLabel="Back to games"
           disabled={busy} onPress={() => {if (contact.live) onBack();}} style={s.games}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </GlassControl>}
       </View>
-      <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
-        <Inventory key={player.color} player={player} rival={player.color !== view.color} />
-      </Glass>
+      <Seats view={view} player={stock} select={stock && select} crowded={crowded} />
+      {stock && <Glass onTouchStart={keepTouch} testID="game.stock" style={s.stock}>
+        <Inventory key={stock.color} player={stock} rival={stock.color !== view.color} />
+      </Glass>}
     </>
   );
 }
@@ -163,9 +207,9 @@ const s = StyleSheet.create({
   toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
   retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
-  line: {flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, paddingVertical: 6, borderRadius: 18},
+  viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
-  complete: {backgroundColor: c.selected},
+  target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
   stock: {marginHorizontal: layout.gutter, marginVertical: 6, paddingVertical: 6},
 });

@@ -46,7 +46,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       const {id, press, read, saved} = await pending(t);
       const payment = saved()?.draft;
       await act(async () => {
-        press(target === 'header' ? id('game.stats').previousElementSibling! : id(target));
+        press(target === 'header' ? id('game.stats').parentElement!.previousElementSibling! : id(target));
         assert.equal(saved()?.plan, undefined);
         read.resolve({});
       });

@@ -182,6 +182,46 @@ async function app(t: TestContext) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test(`a rival board retry keeps the owner's draft at ${width}, scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const saved = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, tap, id, get, open, press, pull, selected, submit} = await app(t);
+    const round = (state: PlayerView) => ({...state, draftedCards: [{name: 'Mine'}, {name: 'Acquired Company'}],
+      waitingFor: {...state.waitingFor!, cards: state.waitingFor!.cards!.slice(2)}});
+    server.next = round(view);
+    await open();
+    await tap('select.Windmills');
+    const [key, actor, turn] = saved.mock.calls[0].arguments;
+    assert.deepEqual(JSON.parse(key).slice(1), ['sol', 'one']);
+    assert.deepEqual([actor.requestId, actor.color, actor.thisPlayer.name], ['pick', 'red', 'Player 0']);
+    assert.deepEqual(turn, pick('Windmills'));
+    await tap('tab.2');
+    for (const {name} of server.next.draftedCards!) {
+      await tap(get('[data-id="cards.scroll"] [data-id="details.' + name + '"]'));
+      assert.ok(id('reader.face') && !id('card.start'));
+      await press('Close details');
+    }
+    await tap('seat.blue');
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('board.blue');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    server.hold = undefined;
+    server.next = round(refreshed);
+    await press('Updates delayed. Retry');
+    assert.match(id('seat.blue').getAttribute('aria-label')!, /Showing resources/);
+    await tap('board.compare');
+    await tap('player.red');
+    assert.ok(Reflect.get(native(id('cards.side.board')), 'accessibilityState').selected);
+    await tap('tab.0');
+    await tap('details.Fish');
+    await press('Close details');
+    selected('Windmills');
+    assert.equal(saved.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Windmills']}}]);
+  });
+
   test('a double tap reopening a game cannot submit the restored draft at ' + width + ', scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {server, tap, get, id, open, back, selected, submit} = await app(t);
@@ -275,7 +315,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const original = proto.getBoundingClientRect;
     t.after(() => {proto.getBoundingClientRect = original;});
     proto.getBoundingClientRect = function() {
-      return {width: this.dataset.id === 'game.globals' ? 139 : 36};
+      const stat = width === 375 ? 36 : 48;
+      return {width: this.dataset.id === 'game.globals' ? 3 * stat + 20 : stat};
     };
     const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
     const previous = buttons.getBoundingClientRect;
@@ -288,7 +329,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const page = native(id('game.globals').parentElement!).style.minWidth;
     assert.equal(margin, width === 375 ? page - 142 : 0);
     const row = id('game.stats');
-    const end = width === 375 ? 243 : 157;
+    const end = width === 375 ? 4 + 128 + 4 + 36 : 4 + 48;
     const report = Reflect.get(native(row), 'onContentSizeChange');
     await act(() => report(page + end, 44));
     assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, end]);
@@ -300,12 +341,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(screen, {width, height, fontScale: 1});
     const {id, open, server, pull, press} = await app(t);
     await open();
-    const stats = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+    const stats = ['phase', 'temperature', 'oxygen', 'oceans'];
     await act(() => {
       for (const [i, key] of stats.entries()) {
-        measure(id('game.' + key), [18, 38, 44, 36, 55][i], 18);
+        measure(id('game.' + key), [18, 44, 36, 55][i], 18);
       }
-      if (id('game.vp')) measure(id('game.vp'), 38, 18);
+      assert.equal(id('seat.red').textContent, 'You26 TR');
       Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
     });
     const gap = native(id('game.globals')).style.gap;

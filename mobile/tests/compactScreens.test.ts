@@ -26,7 +26,7 @@ test('selection divider spans the face while the lens keeps its independent targ
   assert.equal(native(id('details.ThorGate')).style.width, layout.tap);
 });
 
-test('a delayed read gives Retry and global values a complete first page before the scores', async t => {
+test('a delayed read gives Retry and global values a complete first page before generation', async t => {
   const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
   const first = id('game.globals').parentElement!;
   assert.ok(!first.contains(id('game.phase')));
@@ -35,12 +35,69 @@ test('a delayed read gives Retry and global values a complete first page before 
   const retry = get('[aria-label="Updates delayed. Retry"]');
   await act(() => {
     measure(retry, 124, 44);
-    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
+    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
     measure(id('game.globals'), 156, 30);
   });
   assert.equal(native(retry).style.marginRight + 124, native(first).style.minWidth);
   await act(() => measure(id('game.globals'), 119, 30));
   assert.equal(native(retry).style.marginRight, 0);
+});
+
+test('a full second page snaps even when the gap after Retry lies between pages', async t => {
+  const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
+  const row = id('game.stats');
+  const retry = get('[aria-label="Updates delayed. Retry"]');
+  const globals = id('game.globals');
+  await act(() => {
+    measure(retry, 142, 44);
+    measure(id('game.phase'), 25, 18);
+    for (const key of ['temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 76, 18);
+    measure(globals, 238, 18);
+  });
+  const page = native(globals.parentElement!).style.minWidth;
+  const gap = native(globals).style.gap;
+  const total = 142 + native(retry).style.marginRight + gap + 238 + gap + 25;
+  assert.equal(page, 269);
+  await act(() => Reflect.get(native(row), 'onContentSizeChange')(total, 44));
+  assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, total - page]);
+});
+
+test('Retry stays first and shares a page only with the entire measured group', async t => {
+  screen.width = 440;
+  let attempts = 0;
+  const header = (updating: boolean) => h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: updating,
+    updating, onBack() {}, retry() { attempts++; }});
+  const {id, get, main, render, tap, text} = await draw(t, header(false));
+  const retry = get('[aria-label="Updates delayed. Retry"]');
+  const row = id('game.stats');
+  const first = id('game.globals').parentElement!;
+  assert.equal(first.firstElementChild, retry);
+  assert.equal(text(id('game.globals')), '-30°/8°0%/14%0/9');
+  await act(() => {
+    measure(row.parentElement!, 225, 44);
+    measure(retry, 124, 44);
+    measure(id('game.globals'), 174, 24);
+    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [32, 61, 64, 41][i], 24));
+  });
+  assert.equal(native(first).style.minWidth, 203);
+  assert.equal(native(retry).style.marginRight, 203 - 124);
+  const positions: number[] = [];
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
+  Object.assign(retry, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(0, 0, 124)});
+  Reflect.get(native(retry), 'onFocus')({currentTarget: retry});
+  assert.equal(positions.at(-1), 0);
+  await act(() => measure(row.parentElement!, 324, 44));
+  assert.equal(native(first).style.minWidth, 302);
+  assert.equal(native(retry).style.marginRight, 0);
+  assert.ok(id('game.overflow'));
+  await act(() => measure(row.parentElement!, 338, 44));
+  assert.ok(!id('game.overflow'));
+  await tap(retry);
+  assert.equal(attempts, 1);
+  await render(header(true));
+  assert.equal(main.querySelectorAll('[aria-label="Updating game"]').length, 1);
+  await tap(retry);
+  assert.equal(attempts, 1);
 });
 
 test('an unfiltered board puts tools beside the totals without repeating the board count', async t => {
@@ -63,8 +120,9 @@ test('a wide delayed header keeps the generation and rating on screen', async t 
   await act(() => {
     measure(get('[aria-label="Updates delayed. Retry"]'), 124, 44);
     measure(id('game.globals'), 156, 30);
-    for (const key of ['phase', 'tr', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
+    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 45, 24);
   });
+  assert.equal(id('seat.red').textContent, 'You20 TR');
   assert.ok(!native(id('game.globals').parentElement!).style.minWidth);
 });
 

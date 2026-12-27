@@ -194,7 +194,9 @@ test('the premeasured Hand mounts native glass only when the controls become vis
     await tap('tab.2');
     assert.equal(id('cards.scroll'), list);
     checkMaterial(id('cards.side.hand'));
-    checkMaterial(id('seat.blue'));
+    assert.ok(!id('seat.blue').querySelector('[data-glass]'));
+    assert.equal(native(id('seat.blue')).style.borderBottomColor, c.warning);
+    checkMaterial(id('game.stock'));
     checkMaterial(id('filters.ready'));
     await tap('tab.0');
   }

@@ -43,7 +43,7 @@ async function game(t: TestContext, waitingFor: Prompt, extra: Partial<Component
   });
   const ui = await draw(t, page());
   const arrow = (expected: string) => {
-    const button = ui.id('game.stats').previousElementSibling as HTMLElement;
+    const button = ui.id('game.stats').parentElement!.previousElementSibling as HTMLElement;
     assert.equal(label(button), expected);
     assert.equal(native(button).style.width, 44);
     return button;

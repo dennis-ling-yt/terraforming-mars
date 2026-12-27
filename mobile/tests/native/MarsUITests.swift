@@ -456,21 +456,20 @@ final class MarsUITests: XCTestCase {
         continueAfterFailure = false
         try lobby(seat, title: "Orbital exchange", alerts: alerts)
         if seat == 0 && !returning {
-            find("game.tr")
-            find("game.vp")
+            let owner = find("seat.red").label
+            XCTAssertTrue(owner.contains("sol (you), Seat 1") && owner.contains(" TR"))
+            XCTAssertTrue(owner.contains("victory points") || control("game.ownScore").label.contains("victory points"))
+            XCTAssertTrue(find("seat.green").label.contains("luna, Seat 2"))
             find("game.stock")
-            tap("Game menu")
-            tap("opening.browse.0")
+            tap("tab.1")
             let before = try progress().viewReads?["sol"] ?? 0
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
             start.press(forDuration: 0.1, thenDragTo: end)
             _ = try until("pull to refresh Mars", seconds: 10) { ($0.viewReads?["sol"] ?? 0) > before }
-            tap("Game menu")
-            XCTAssertEqual(find("game.menu.title").label, "Orbital exchange")
-            tap("game.activity")
-            find("Close activity")
-            tap("Close activity")
+            XCTAssertTrue(find("game.phase").label.contains("Orbital exchange"))
+            tap("tab.3")
+            find("history.entries")
             tap("tab.0")
         }
         var previous = -1

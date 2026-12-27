@@ -169,7 +169,7 @@ for (const width of [375, 440]) {
     const list = id('cards.scroll');
     assert.ok(list && list.closest('[aria-hidden="true"]'));
     assert.equal(Reflect.get(native(list.closest('[aria-hidden="true"]')!), 'pointerEvents'), 'none');
-    assert.ok(list.contains(id('cards.side.board')) && list.contains(id('cards.seats')));
+    assert.ok(list.contains(id('cards.side.board')) && !list.contains(id('cards.seats')));
     const {art, layout} = grid(id('cards.hand'));
     await act(() => {
       names.forEach((_, i) => layout(i, 140 + i));
@@ -184,24 +184,25 @@ for (const width of [375, 440]) {
     assert.ok(list.closest('[hidden]'));
     await tap('cards.side.hand');
     assert.equal(id('cards.scroll'), list);
-    assert.ok(list.contains(id('cards.seats')));
+    assert.ok(!list.contains(id('cards.seats')));
+    assert.ok(list.contains(id('cards.side.board')));
   });
 
-  test('a short overflowing Hand can scroll both control rows clear of the grid at ' + width, async t => {
+  test('a short overflowing Hand can scroll the side controls clear of the grid at ' + width, async t => {
     screen.width = width;
     const {id, tap} = await draw(t, play());
     await tap('tab.2');
     const list = id('cards.scroll');
     const inset = () => Reflect.get(native(list), 'contentContainerStyle').paddingBottom;
     const clearance = inset();
-    const height = width === 375 ? 542 : 789;
+    const height = width === 375 ? 496 : 743;
     const layout = (body: number) => act(() => {
       measure(list, width, height);
-      const layout = {y: 110, width, height: body};
+      const layout = {y: 64, width, height: body};
       native(id('cards.body')).onLayout({nativeEvent: {layout}});
     });
-    await layout(410);
-    assert.equal(inset(), width === 375 ? height - 410 : clearance);
+    await layout(380);
+    assert.equal(inset(), width === 375 ? height - 380 : clearance);
     await layout(774);
     assert.equal(inset(), clearance);
     await layout(150);

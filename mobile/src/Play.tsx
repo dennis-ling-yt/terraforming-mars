@@ -17,7 +17,7 @@ import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveF
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, Seats, Waiting} from './Players';
+import {boardKey, BoardSummary, Waiting} from './Players';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -92,10 +92,6 @@ type Browse = {
   draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
 };
 
-function boardKey(player: PublicPlayer) {
-  return player.color + ':' + player.name;
-}
-
 function useCardScroll(visible: boolean, anchor: GridAnchor) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [minHeight, setSearchHeight] = useState(0);
@@ -129,13 +125,13 @@ function Board({view, player, select, active, refresh, draft, onChoose, boards, 
   if (!visited) setVisited(true);
   const own = player.color === view.color;
 
-  // Let the space under the seats scroll away with the rival summary.
+  // Let the space under the stock scroll away with the rival summary.
   const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
   return (
     <Layer hidden={!visible}>
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + player.color, active && visible, {onScroll})}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {minHeight, paddingTop: own ? 0 : 10, paddingBottom: inset}]}>
+        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {minHeight, paddingTop: own ? 0 : 2, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} select={select} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} draft={draft}
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own ? onChoose : undefined} boardState={state} />
@@ -166,7 +162,7 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   const [height, setHeight] = useState(0);
   const [body, setBody] = useState({y: 0, height: 0});
 
-  // If the cards fit alone, let both rows of controls scroll completely out of view.
+  // If the cards fit alone, let the side controls scroll completely out of view.
   const inset = body.y + body.height + props.clearance > height ?
     Math.max(props.clearance, height - body.height) : props.clearance;
   const opening = openingLocked(view);
@@ -179,20 +175,17 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
     setSide(board ? 'board' : 'hand');
   };
   const pair = useSwipePair(side === 'board', changeSide);
-  const controls = (
-    <>
-      <Seats view={view} player={player} select={select} />
-      {own && <View style={s.sides} {...pair}>
-        {sides.map(([key, label, count]) => (
-          <GlassControl key={key} testID={'cards.side.' + key} accessibilityRole="tab"
-            accessibilityState={{selected: key === side}} aria-selected={key === side}
-            style={s.side}
-            onPress={() => changeSide(key === 'board')}>
-            <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
-          </GlassControl>
-        ))}
-      </View>}
-    </>
+  const controls = own && (
+    <View style={s.sides} {...pair}>
+      {sides.map(([key, label, count]) => (
+        <GlassControl key={key} testID={'cards.side.' + key} accessibilityRole="tab"
+          accessibilityState={{selected: key === side}} aria-selected={key === side}
+          style={s.side}
+          onPress={() => changeSide(key === 'board')}>
+          <Text style={[type.strong, key !== side && {color: c.muted}]}>{label} · {count}</Text>
+        </GlassControl>
+      ))}
+    </View>
   );
   return (
     <>
@@ -819,7 +812,8 @@ export default function Play(props: Props) {
     };
   };
   const paused = !!(props.delayed || props.refreshing || pulling || (ready && !props.busy));
-  const current = !props.delayed && !props.confirmMove && hasSeat(view);
+  const seated = hasSeat(view);
+  const current = !props.delayed && !props.confirmMove && seated;
   const projects = React.useMemo(() => currentProjects(view, current), [view, current]);
 
   const map = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -870,6 +864,7 @@ export default function Play(props: Props) {
   const [stepBack, publishBack] = useState<StepBack>();
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
+  const cardsActive = tab === 2 && !props.covered && !replace;
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
@@ -910,7 +905,8 @@ export default function Play(props: Props) {
     <View style={s.screen} pointerEvents="box-none">
       <GameHeader retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
-        view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer} />
+        view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
+        select={cardsActive && seated ? select : undefined} />
       {replace && <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
         <Text style={s.heading}>Replace {replace.conflict}?</Text>
         <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
@@ -943,7 +939,7 @@ export default function Play(props: Props) {
               <>
                 {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
-                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={tab === i} /> : (
+                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}

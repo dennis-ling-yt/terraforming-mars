@@ -135,7 +135,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.1');
     assert.equal(native(id('game.stats')).style.flex, 1);
     assert.equal(Reflect.get(native(id('game.stats')), 'horizontal'), true);
-    assert.match(text(id('game.stats')), /G(en )?11.*22.*24 VP.*8°.*14%.*6\/9/);
+    assert.match(text(id('game.stats')), /G(en )?11.*8°.*14%.*6\/9/);
+    assert.equal(text(id('seat.blue')), 'You22 TR24 VP');
     assert.match(text(id('mars.scroll')), /Oceans 6 \/ 9.*Tharsis.*Milestones.*Mayor.*Awards/);
     assert.ok(!id('tracks.complete'));
     await tap('goal.Mayor');
@@ -201,7 +202,7 @@ test('History only offers adjacent generations and keeps the live header while b
   await tap(get('[aria-label="Go to generation 3"]'));
   assert.ok(previous() && !next());
   await tap(previous());
-  assert.equal(text(id('game.phase')), 'G3');
+  assert.equal(text(id('game.phase')), 'Gen 3');
   assert.match(text(), /History.*Generation 2/);
   assert.deepEqual(reads, [1, 2, 3, 2]);
 });

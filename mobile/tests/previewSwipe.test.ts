@@ -27,7 +27,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       onBack: () => assert.fail(), save() {}, onSubmit: () => assert.fail(), onRematch() {}, async onRefresh() {},
       onPreview: preview, onPreviewFailure: () => assert.fail(), history: ({visible}) => visible && 'Past turns',
     }));
-    const arrow = () => id('game.stats').previousElementSibling!.getAttribute('aria-label');
+    const arrow = () => id('game.stats').parentElement!.previousElementSibling!.getAttribute('aria-label');
     await tap('select.Mine');
     await tap(get('[aria-label^="Increase Steel"]'));
     let time = Date.now() + 500;
