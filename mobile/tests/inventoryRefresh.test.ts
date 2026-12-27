@@ -155,3 +155,32 @@ test('Energy highlight ends at the next page and a roomy strip needs no cue', as
   assert.equal(row.nextElementSibling, null);
   assert.equal(inset(), -2);
 });
+
+test('375 XXXL keeps four balances until Energy and its gap fit the remaining 61 pt', async t => {
+  const widths = [74, 60, 61.5, 61.5, 61.5, 47.5];
+  const {row, cells, event, positions} = await strip(t, widths);
+  await act(() => measure(row.parentElement!, 343, 60));
+  const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
+  const page = 343 - 16;
+  const space = page - widths.slice(0, 4).reduce((a, b) => a + b) - 3 * gap;
+  assert.equal(space, 61);
+  assert.equal(widths[4] + gap, 64.5);
+  assert.equal(native(cells[0]).style.marginLeft, 58);
+  Object.assign(row, {getInnerViewRef: () => row});
+  let x = 58;
+  for (const [i, cell] of cells.entries()) {
+    const start = x;
+    if (i === 4) assert.equal(start, page);
+    assert.ok(start + widths[i] <= (i < 4 ? page : 439));
+    Object.assign(cell, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(start, 0, widths[i])});
+    x += widths[i] + native(cell).style.marginRight + (i === 5 ? 0 : gap);
+  }
+  assert.equal(x - page, 135);
+  assert.deepEqual(positions, []);
+  await act(() => event('onMomentumScrollEnd', x - page, x));
+  await act(() => Reflect.get(native(cells[0]), 'onFocus')({currentTarget: cells[0]}));
+  assert.deepEqual(positions, [0]);
+  await act(() => measure(cells[4], space - gap, 40));
+  assert.equal(native(cells[0]).style.marginLeft, 0);
+  assert.equal(native(cells[4]).style.marginRight + gap, 0);
+});
