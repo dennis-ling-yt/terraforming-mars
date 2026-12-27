@@ -19,7 +19,7 @@ function menu(view, name, type = 'projectCard') {
   const index = view.waitingFor.options.findIndex(o => o.type === type &&
     (type !== 'card' || o.selectBlueCardAction) && o.cards.some(c => c.name === name && !c.isDisabled));
   assert.ok(index >= 0, 'Unavailable ' + name);
-  return {index, children: {[index]: {cards: [name]}}};
+  return {index, children: {[index]: {cards: [name], counts: {}}}};
 }
 
 async function table(t, title) {

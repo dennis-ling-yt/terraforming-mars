@@ -159,7 +159,7 @@ for (const draft of [false, true]) {
       assert.ok(checked(ui, 'Mine'));
       assert.ok(!checked(ui, 'Birds'));
     } else {
-      assert.match(ui.text(), /Pay 8 M€/);
+      assert.match(ui.text(), /Pay 8\u00a0M€/);
     }
     const buttonNow = id('turn.submit');
     assert.ok(!Reflect.get(native(buttonNow), 'disabled'));

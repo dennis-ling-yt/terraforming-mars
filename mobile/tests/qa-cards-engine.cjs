@@ -76,8 +76,8 @@ function answer(o, player) {
     case 'space': return {value: o.spaces[0]};
     case 'player': return {value: o.players.find(color => color !== player.color) ?? o.players[0]};
     case 'resource': return {value: o.include[0]};
+    case 'payment': return {counts: {}};
     case 'amount':
-    case 'payment':
     case 'option': return {};
     default: assert.fail('unexpected follow-up ' + o.type + ' ' + messageText(o.title));
   }
