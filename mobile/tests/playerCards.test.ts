@@ -686,6 +686,25 @@ test('an oversized seat can be freely panned and its score is centered on focus'
   assert.equal(x, 2 * stride + (stride - room) / 2);
 });
 
+test('full-width progress leaves about half a gap after the last target', async t => {
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  const {id, render} = await draw(t, play(view));
+  for (const width of [375, 440]) {
+    screen.width = width;
+    await render(play(view));
+    const sizes = width === 375 ? [34, 57, 65.5, 54.5] : [39.3, 63, 72.7, 57.7];
+    await act(() => {
+      measure(id('game.stats').parentElement!, width - 84, 44);
+      ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 20));
+    });
+    const gap = native(id('game.globals')).style.gap;
+    const trailing = width - 84 - sizes.reduce((a, b) => a + b) - 3 * gap;
+    assert.ok(trailing >= gap / 2 && trailing <= gap * 2 / 3);
+    assert.ok(!id('game.overflow'));
+  }
+});
+
 test('entering a narrower step measures compact values before spacing the first frame', async t => {
   const view = game();
   view.game.gameOptions.showVP = 'none';

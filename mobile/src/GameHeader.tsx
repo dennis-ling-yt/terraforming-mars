@@ -28,7 +28,8 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const [retryContent, setRetryContent] = useState(0);
   const container = React.useRef<React.ComponentRef<typeof View>>(null);
   const [available, setAvailable] = useState(0);
-  const viewport = available || Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
+  const fullWidth = Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
+  const viewport = available || fullWidth;
   const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
   const vp = own && Number.isFinite(own.total) ? own.total : '?';
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
@@ -42,7 +43,11 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   // Measure the entire strip before reserving space for the overflow arrow.
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
   const measured = keys.every(key => widths[key]);
-  const gap = retry || !measured ? 4 : Math.max(4, Math.min(16, Math.floor(room / (keys.length - 1))));
+
+  // Leave half a gap after the last target when the whole toolbar is available.
+  const spacing = !compact && viewport >= fullWidth ?
+    Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
+  const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
   const fits = measured && widths.retry + gap + retryStats <= viewport;
