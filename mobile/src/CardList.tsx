@@ -11,13 +11,14 @@ import {actionStatus, isProjectPicker, nextCards, openingTypes, projectCheck, tu
 import {cardInfo} from './cards';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
+import type {TimedFeedback} from './moveFeedback';
 import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
-    player?: PublicPlayer; boardState?: BoardState}
+    player?: PublicPlayer; boardState?: BoardState; feedback?: TimedFeedback}
   | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
@@ -141,14 +142,15 @@ function List(props: Props) {
           grouped={rival && result.sort === 'original'} separateOpening={result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
-        <CardRows flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
+        <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
           payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
       )}
     </View>
   );
 }
 
-export function CardRows({rows, payment, flow, scroll}: {
+export function CardRows({rows, payment, flow, scroll, feedback}: {
+  feedback?: TimedFeedback;
   rows: Array<React.ComponentProps<typeof CardRow>>;
   payment?: React.ReactNode;
   flow?: 'columns' | 'shortest' | 'rows';
@@ -157,6 +159,7 @@ export function CardRows({rows, payment, flow, scroll}: {
   const grid = useCardGrid(rows.length, !!payment && !flow);
   const {paymentGroup, width, gap, measurements} = grid;
   const cards = rows.map(props => <CardRow key={props.card.name} {...props}
+    newUntil={feedback?.hand?.includes(props.card.name) ? feedback.expiresAt : undefined}
     measurements={measurements} width={width} />);
   const opening = !flow && rows.every(({card}) => openingTypes.includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {

@@ -77,14 +77,14 @@ const tabs = [
   ['Cards', 'albums-outline'],
   ['History', 'time-outline'],
 ] as const;
-function Cards({cards, title}: {cards: Card[]; title: string}) {
+function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
   if (!cards.length) return null;
   return (
     <View style={s.stack}>
       <Text accessibilityRole="header" style={s.heading}>
         {title} · {cards.length}
       </Text>
-      <CardRows rows={cards.map(card => ({card}))} />
+      <CardRows feedback={feedback} rows={cards.map(card => ({card}))} />
     </View>
   );
 }
@@ -148,7 +148,8 @@ function handSize(view: PlayerView) {
   return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
 }
 
-function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
+function PlayerCards({side, setSide, browsing, back, feedback, ...props}: Browse & {
+  feedback?: TimedFeedback;
   browsing?: Props['hand'];
   side: 'board' | 'hand';
   setSide: (side: 'board' | 'hand') => void;
@@ -201,8 +202,8 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {showHand && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
-              <Cards cards={view.preludeCardsInHand} title="Preludes" />
-              <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing}
+              <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
+              <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}
                 scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight, setSearchHeight}} draft={draft} onChoose={onChoose} />
               <Cards cards={view.draftedCards ?? []} title="Drafted" />
               {!hand && (opening ? <>
@@ -222,7 +223,8 @@ function PlayerCards({side, setSide, browsing, back, ...props}: Browse & {
   );
 }
 
-function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset}: {
+function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback}: {
+  feedback?: TimedFeedback;
   offset: React.RefObject<number>;
   reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
   view: PlayerView; onChoose?: (draft: Draft) => void;
@@ -230,7 +232,7 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset}: {
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
-      <PlayMap view={view} highlight={highlight} dismiss={dismiss} viewport={viewport} />
+      <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view} onChoose={onChoose} />
     </View>
   );
@@ -1057,6 +1059,7 @@ export default function Play(props: Props) {
             ) : (
               <>
                 {i === 2 ? <PlayerCards clearance={listInset} noticeHeight={listInset - clearance} side={side} setSide={setSide} view={view} browsing={hand}
+                  feedback={cardsActive && side === 'hand' ? feedback : undefined}
                   player={viewed ?? view.thisPlayer} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
                   <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
@@ -1077,7 +1080,7 @@ export default function Play(props: Props) {
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
                       onPlayers={showBoard} onActivity={() => setTab(3)} />
-                      : <Mars offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                      : <Mars feedback={tab === 1 ? feedback : undefined} offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
                   </ScrollView>
                 )}

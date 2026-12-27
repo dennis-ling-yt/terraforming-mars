@@ -26,6 +26,7 @@ type Props = {
   measurements?: CardSize;
   played?: boolean;
   selected?: boolean;
+  newUntil?: number;
   owner?: string;
   onPress?: () => void;
   limit?: boolean;
@@ -233,6 +234,7 @@ export function CardRow(props: Props) {
   const inspectCard = useTap(guardNextPress(show));
   const activate = useTap(guardNextPress(choose ? onPress : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
+  const fresh = props.newUntil !== undefined && props.newUntil > Date.now();
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
   const inspect = onPress && (
     <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
@@ -242,7 +244,7 @@ export function CardRow(props: Props) {
     </Pressable>
   );
   return (
-    <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
+    <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View>
         {inspect}
@@ -251,7 +253,7 @@ export function CardRow(props: Props) {
           ref={onPress ? undefined : trigger}
           testID={onPress ? `select.${card.name}` : `details.${card.name}`}
           accessibilityState={choose ? {checked: !!selected} : undefined}
-          accessibilityLabel={action}
+          accessibilityLabel={fresh ? action + ', New in Hand' : action}
           accessibilityLabelledBy={choose ? control : undefined}
           accessibilityHint={choose ? undefined : hint}
           onPress={activate}
@@ -263,7 +265,7 @@ export function CardRow(props: Props) {
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
-          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+          <CardFace newUntil={fresh ? props.newUntil : undefined} resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
           <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice} conditions={props.conditions} />
