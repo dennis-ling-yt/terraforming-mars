@@ -921,11 +921,14 @@ function AppContent() {
     let timer: ReturnType<typeof setTimeout>;
     let displayed: NextGameOffer | undefined;
 
-    function publish(row?: NextGameOffer) {
+    function scheduleCount() {
       clearTimeout(timer);
+      timer = setTimeout(() => void count(), 90000);
+    }
+    function publish(row?: NextGameOffer) {
       displayed = row;
       setOffer(row);
-      timer = setTimeout(() => void count(), 90000);
+      scheduleCount();
     }
     function checkingGames(tapped: boolean) {
       clearTimeout(timer);
@@ -985,7 +988,7 @@ function AppContent() {
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
       }
       if (renew) retry();
-      else publish();
+      else scheduleCount();
     }
     async function verify(first: string, renew: () => void) {
       try {
@@ -1281,7 +1284,7 @@ function AppContent() {
           <PlaySession
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
-            nextGame={eligible ? offer : undefined}
+            nextGame={eligible ? offer : waiting ? recount(offer) : undefined}
             switching={operation === 'switch'}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
