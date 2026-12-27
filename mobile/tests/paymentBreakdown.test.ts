@@ -325,6 +325,19 @@ test('a non-whole metal rate offers no shortcut', async t => {
   assert.doesNotMatch(text(id('payment.scroll')), /Use .*steel/);
 });
 
+test('stacked controls reserve the same two lines across a digit change', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 3});
+  const {id, get, tap} = await draw(t, play({...fee, amount: 28}, [], {...player, steel: 14}));
+  const plus = get('[aria-label^="Increase Steel"]');
+  for (let i = 0; i < 4; i++) await tap(plus);
+  for (const remaining of [10, 9]) {
+    const label = Array.from(id('payment.scroll').querySelectorAll('span'))
+      .find(node => node.textContent === remaining + ' of 14 left')!;
+    assert.equal(native(label).style.minHeight, 108);
+    if (remaining === 10) await tap(plus);
+  }
+});
+
 test('a zero quote shows the full balance without offering resources', async t => {
   const {id, tap, text} = await draw(t, play({...elevator, cards: [{name: 'Space Elevator', calculatedCost: 0}]}, []));
   await tap('select.Space Elevator');

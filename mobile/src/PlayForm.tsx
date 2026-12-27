@@ -123,7 +123,9 @@ function Counter({
             {icon}
             <Text style={[type.head, s.grow]}>{method.label}</Text>
           </View>
-          <Text style={type.small}>{remaining} of {method.max} left</Text>
+          <Text style={[type.small, stacked && method.max >= 10 && {minHeight: 2 * type.small.lineHeight * fontScale}]}>
+            {remaining} of {method.max} left
+          </Text>
           {reserved > 0 && <Text style={type.small}>{reserved} reserved</Text>}
         </View>
         {!stacked && controls}
