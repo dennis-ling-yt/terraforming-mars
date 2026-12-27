@@ -316,7 +316,11 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     if (ready) move(pages?.targets[key] ?? 0);
     else if (node) reveal(node);
   }
+  function nearest(stops: number[], x: number) {
+    return stops.reduce((a, b) => Math.abs(a - x) <= Math.abs(b - x) ? a : b);
+  }
   const previousEnd = React.useRef(end);
+  const coastingFrom = React.useRef<number | undefined>(undefined);
   const target = focused.current && pages?.targets[focused.current.key];
   React.useLayoutEffect(() => {
     // A new item is still being measured. Keep the old offset until the stops settle.
@@ -325,7 +329,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     else if (stops && end && offset.current) {
       const x = offset.current;
       const last = previousEnd.current;
-      const next = last && x >= last - 1 ? end : stops.reduce((a, b) => Math.abs(a - x) <= Math.abs(b - x) ? a : b);
+      const next = last && x >= last - 1 ? end : nearest(stops, x);
 
       // A shrinking cell can clamp the scroll position before its margins catch up.
       if (next !== x || next === end) move(next);
@@ -342,6 +346,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   const blur = () => {focused.current = undefined;};
   const reset = () => {
     blur();
+    coastingFrom.current = undefined;
     offset.current = 0;
   };
   return {focus, blur, reset, scroll: {
@@ -350,7 +355,16 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
 
     // Native snapping owns the row until the finger lifts or momentum finishes.
     onScrollBeginDrag: reset, onScrollEndDrag: remember,
-    onMomentumScrollBegin: reset, onMomentumScrollEnd: remember,
+    onMomentumScrollBegin: () => {reset(); coastingFrom.current = end;},
+    onMomentumScrollEnd: (event: Parameters<typeof remember>[0]) => {
+      remember(event);
+      const last = coastingFrom.current;
+      coastingFrom.current = undefined;
+      if (!last || !end || !stops || last === end) return;
+      const x = offset.current;
+      const next = x >= last - 1 ? end : nearest(stops, x);
+      if (Math.abs(next - x) > 1) move(next);
+    },
   }};
 }
 

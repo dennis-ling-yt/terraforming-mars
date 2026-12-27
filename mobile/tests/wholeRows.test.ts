@@ -398,6 +398,17 @@ for (const mode of ['hand', 'picker', 'header'] as const) {
     await send('onScrollEndDrag', end());
     await sizeLast(original);
     assert.deepEqual(positions, [end()]);
+    if (!header) {
+      positions.length = 0;
+      const oldEnd = end();
+      await send('onScrollBeginDrag', 0);
+      await send('onScrollEndDrag', 30);
+      await send('onMomentumScrollBegin', 30);
+      await sizeLast(original + 8);
+      assert.deepEqual(positions, []);
+      await send('onMomentumScrollEnd', oldEnd);
+      assert.deepEqual(positions, [end()]);
+    }
     if (header) await act(() => Reflect.get(native(row), 'onContentSizeChange')(end() + page, 44));
     const {stops, visible} = checkStops(row, cells, widths, page, 4);
     for (const i of [0, 4]) {
