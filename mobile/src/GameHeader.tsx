@@ -56,7 +56,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
     if (target) reveal(target);
   }, [page, viewport, widths]);
   const end = retryContent - page;
-  const twoPages = retry && page > 0 && end > 0 && end <= page && retryStats <= page;
+  const twoPages = retry && page > 0 && end > 0 && end <= page + gap && retryStats <= page;
 
   // Keep Retry first and move the whole group to the next page if it would be cut off.
   const separate = page > 0 && widths.retry + gap + widths.globals > page;

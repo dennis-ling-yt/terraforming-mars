@@ -43,6 +43,25 @@ test('a delayed read gives Retry and global values a complete first page before 
   assert.equal(native(retry).style.marginRight, 0);
 });
 
+test('a full second page snaps even when the gap after Retry lies between pages', async t => {
+  const {id, get} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, onBack() {}, retry() {}}));
+  const row = id('game.stats');
+  const retry = get('[aria-label="Updates delayed. Retry"]');
+  const globals = id('game.globals');
+  await act(() => {
+    measure(retry, 142, 44);
+    measure(id('game.phase'), 25, 18);
+    for (const key of ['temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 76, 18);
+    measure(globals, 238, 18);
+  });
+  const page = native(globals.parentElement!).style.minWidth;
+  const gap = native(globals).style.gap;
+  const total = 142 + native(retry).style.marginRight + gap + 238 + gap + 25;
+  assert.equal(page, 269);
+  await act(() => Reflect.get(native(row), 'onContentSizeChange')(total, 44));
+  assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, total - page]);
+});
+
 test('Retry stays first and shares a page only with the entire measured group', async t => {
   screen.width = 440;
   let attempts = 0;
