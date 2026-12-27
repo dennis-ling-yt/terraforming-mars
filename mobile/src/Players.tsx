@@ -334,11 +334,12 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
 export function BoardSummary({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
   const seated = hasSeat(view);
   const own = seated && player.color === view.color;
-  const points = seated ? visiblePoints(view, player) : undefined;
+  const ended = view.game.phase === 'end';
+  const matches = ended ? view.players.filter(p => p.color === player.color && p.name === player.name) : [player];
+  const points = seated && matches.length === 1 ? visiblePoints(view, matches[0]) : undefined;
   const [expanded, setExpanded] = useState(false);
   const [comparing, compare] = useSheet();
   const trigger = useDetailFocus(comparing);
-  const ended = view.game.phase === 'end';
   const keys = Object.keys(categories) as Array<keyof typeof categories>;
   const summary = points && keys.filter(key => points[key]).map(key =>
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');

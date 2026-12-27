@@ -8,6 +8,29 @@ const {BoardSummary, Waiting} = await import('../src/Players.tsx');
 const {GameHeader} = await import('../src/GameHeader.tsx');
 const {PlayerComparison} = await import('../src/PlayerComparison.tsx');
 
+test('My board uses the public final score after reopening and never falls back to private points', async t => {
+  const seat = {name: 'Luna', color: 'blue', terraformRating: 26, cardsInHandNbr: 2};
+  const points = {total: 47, terraformRating: 26, milestones: 0, awards: 0, greenery: 0, city: 0, victoryPoints: 21};
+  const player = {...seat, victoryPointsBreakdown: {...points, total: 915}};
+  const view = {color: 'blue', players: [seat], thisPlayer: player,
+    game: {phase: 'action', gameOptions: {showVP: 'yours'}, passedPlayers: []}} as unknown as PlayerView;
+  const board = () => h(BoardSummary, {view, player: view.thisPlayer, select() {}});
+  const {render, text} = await draw(t, board());
+  assert.match(text(), /My board.*915 VP/);
+  view.game.phase = 'end';
+  await render(board());
+  assert.match(text(), /VP unavailable/);
+  assert.doesNotMatch(text(), /915|Score breakdown/);
+  await render(null);
+  view.players[0].victoryPointsBreakdown = points;
+  await render(board());
+  assert.match(text(), /My board.*47 VP.*Score breakdown.*21 VP/);
+  assert.doesNotMatch(text(), /915/);
+  view.players[0].name = 'Fern';
+  await render(board());
+  assert.doesNotMatch(text(), /My board|47 VP|915|Score breakdown/);
+});
+
 for (const width of [375, 440]) {
   test('a reassigned seat shows only valid public totals at ' + width, async t => {
     screen.width = width;
