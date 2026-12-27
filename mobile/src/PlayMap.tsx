@@ -147,13 +147,10 @@ function tone(space: Space) {
 // The upper and lower tips are decorative and extend outside the hit area.
 function Hex({size, color}: {size: number; color: string}) {
   const width = size - 3;
-  const tip = width / Math.sqrt(12);
-  const edge = {borderLeftWidth: width / 2, borderRightWidth: width / 2, borderColor: 'transparent'};
   return (
     <View pointerEvents="none" style={s.center}>
-      <View style={[edge, {borderBottomWidth: tip, borderBottomColor: color}]} />
-      <View style={{width, height: 2 * tip, backgroundColor: color}} />
-      <View style={[edge, {borderTopWidth: tip, borderTopColor: color}]} />
+      <Image source={require('./art/hex.png')} accessible={false} resizeMode="stretch"
+        style={{width, height: 2 * width / Math.sqrt(3), tintColor: color}} />
     </View>
   );
 }

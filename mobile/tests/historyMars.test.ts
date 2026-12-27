@@ -104,7 +104,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await act(() => measure(scroll, width, height - 140));
     assert.equal(offsets.at(-1), 220, 'land on the map with the scales above the viewport');
     assert.ok(state(id('map.36')).selected && !state(id('map.35')).selected);
-    assert.equal(native(id('map.36').firstElementChild!.children[1]).style.backgroundColor, c.minimum);
+    assert.equal(native(id('map.36').firstElementChild!.firstElementChild!).style.tintColor, c.minimum);
     await tap('map.36');
     const sheet = get('aside');
     assert.match(text(sheet), /Tharsis · E8.*City.*Sol.*Placed byResearch Outpost/);

@@ -183,7 +183,7 @@ test('Mars marks stay behind seats and preserve zoom, List and offsets through e
   await render(play());
   assert.match(label(tile), /Seat .*C1.*City.*Just placed/);
   assert.match(label(id('map.15')), /Greenery.*Just placed/);
-  assert.equal(native(tile.firstElementChild!.children[1]).style.backgroundColor, c.gold);
+  assert.equal(native(tile.firstElementChild!.firstElementChild!).style.tintColor, c.gold);
   assert.equal(tile.lastElementChild?.textContent, String(label(tile).match(/Seat (\d+)/)?.[1]));
   assert.deepEqual(native(tile).style, bounds);
   assert.ok(!state(tile).selected && get('[aria-label="Fit"]') && !get('[aria-label="Clear highlight"]'));
@@ -225,7 +225,7 @@ test('History and legal selections take precedence over passive placement marks'
   assert.doesNotMatch(label(id('map.14')), /Just placed/);
   await tap(get('#city'));
   assert.ok(state(id('map.14')).selected);
-  assert.equal(native(id('map.14').firstElementChild!.children[1]).style.backgroundColor, c.minimum);
+  assert.equal(native(id('map.14').firstElementChild!.firstElementChild!).style.tintColor, c.minimum);
   assert.doesNotMatch(label(id('map.14')), /Just placed/);
   const pick = t.mock.fn();
   await render(h(PlayMap, {view, allowed: ['14', '15'], selected: '14', onPick: pick, feedback}));

@@ -160,14 +160,14 @@ test('terrain leaves bonuses visible, distinguishes filled oceans and keeps plac
   const view = game();
   const {get, id, tap, text} = await draw(t, h(PlayMap, {view}));
   await act(() => measure(id('map.board'), 343, 400));
-  const color = (key: string) => native(id('map.' + key).firstElementChild!.children[1]).style.backgroundColor;
+  const color = (key: string) => native(id('map.' + key).firstElementChild!.firstElementChild!).style.tintColor;
   assert.equal(color('0'), c.land);
   assert.ok(parseInt(c.land.slice(-2), 16) >= 190);
   assert.equal(id('map.0').querySelectorAll('[data-art="plants"]').length, 2);
   assert.equal(color('1'), c.oceanReserve);
   assert.ok(id('map.1').querySelector('[data-art="steel"]'));
   assert.equal(color('2'), c.ocean);
-  assert.ok(native(id('map.2').querySelector('i')!).style.width > native(id('map.1').querySelector('i')!).style.width);
+  assert.ok(native(id('map.2').querySelector('[data-art="oceans"]')!).style.width > native(id('map.1').querySelector('[data-art="oceans"]')!).style.width);
   assert.match(id('map.c01').getAttribute('aria-label')!, /Ganymede Colony.*Off Mars/);
   await tap('map.c02');
   assert.match(text(get('aside')), /Phobos Space Haven.*Source not recorded.*no adjacent spaces/);
@@ -181,3 +181,43 @@ test('terrain leaves bonuses visible, distinguishes filled oceans and keeps plac
   await tap('map.0');
   assert.doesNotMatch(text(get('aside')), /Placed by|Source not recorded/);
 });
+
+for (const [width, scale] of [[375, 2], [440, 3]]) {
+  test('one continuous hex covers land, outlines, zoom and tile details at ' + scale + 'x', async t => {
+    Object.assign(screen, {width, fontScale: scale === 2 ? 1 : 1.35});
+    const view = game();
+    const feedback = {resources: {}, placements: [{id: '3', event: 'placed'}], expiresAt: Date.now() + 3000};
+    const {get, id, tap, render} = await draw(t, h(PlayMap, {view, feedback}));
+    await act(() => measure(id('map.board'), width - 32, 400));
+    const size = Math.floor((width - 32) / 9);
+    const mask = '[data-art="./art/hex.png"]';
+    function check(node: Element, w: number, color: string) {
+      assert.ok(node?.matches(mask));
+      assert.equal(node.parentElement!.childElementCount, 1);
+      assert.equal(Reflect.get(native(node.parentElement!), 'pointerEvents'), 'none');
+      assert.equal(Reflect.get(native(node), 'resizeMode'), 'stretch');
+      const style = native(node).style;
+      assert.equal(style.tintColor, color);
+      assert.equal(style.width, w);
+      assert.ok(Math.abs(style.height - w * 4 / Math.sqrt(12)) < 0.001);
+      assert.ok(!Number.isInteger(style.height * scale));
+    }
+    const land = id('map.5');
+    assert.equal(native(land).style.width, size);
+    assert.equal(native(land).style.height, Math.ceil(size * 0.866));
+    check(land.querySelector(mask)!, size - 3, c.land);
+    const city = () => id('map.3').querySelectorAll(mask);
+    assert.equal(city().length, 2);
+    check(city()[0], size - 1, c.gold);
+    check(city()[1], size - 6, c.city);
+    await tap(get('[aria-label="Zoom"]'));
+    check(city()[0], 55, c.gold);
+    check(city()[1], 50, c.city);
+    await tap('map.3');
+    check(get('aside ' + mask), 67, c.city);
+    await tap(get('[aria-label="Close tile"]'));
+    await render(h(PlayMap, {view, highlight: '3'}));
+    check(city()[0], size - 1, c.minimum);
+    check(city()[1], size - 8, c.city);
+  });
+}
