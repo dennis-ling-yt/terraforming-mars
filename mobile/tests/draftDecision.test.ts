@@ -7,6 +7,7 @@ import type {PlayerView, Prompt} from '../src/game.ts';
 import {attemptedMove, moveUpdate} from '../src/lobby.ts';
 import {decisionKey} from '../src/turnDraft.ts';
 
+const {styles} = await import('../src/UI.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const players = ['red', 'blue', 'green', 'yellow', 'black'].map((color, i) => ({
   name: 'Player ' + (i + 1), color, tags: {}, tableau: [], needsToDraft: true, cardCost: 3,
@@ -347,5 +348,125 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
     assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
     assert.ok(id('turn.scroll').contains(id('cards.seats')));
     assert.equal(id('draft.ring.red').textContent, '1');
+  }
+});
+
+test('G2 puts a bare Back, the private score and three tracks above a flat Draft action', async t => {
+  await bundledArt(t);
+  Object.assign(screen, {width: 440, height: 956});
+  const submit = t.mock.fn();
+  const back = t.mock.fn();
+  const table = structuredClone(offer({cards: cards.slice(2)}));
+  table.game.gameOptions.showVP = 'yours';
+  table.draftedCards = [{name: 'Mine'}, {name: 'Acquired Company'}];
+  table.players[1].name = 'atlas';
+  Object.assign(table.thisPlayer, {terraformRating: 26, victoryPointsBreakdown: {total: 26},
+    megacredits: 38, steel: 2, titanium: 0, plants: 0, energy: 0, heat: 1, steelValue: 2, titaniumValue: 3,
+    megacreditProduction: 0, steelProduction: 0, titaniumProduction: 0, plantProduction: 0, energyProduction: 0, heatProduction: 1});
+  const page = cloneElement(play(table), {onSubmit: submit, onBack: back});
+  const {id, get, tap, render, text} = await draw(t, page);
+  const arrow = get('[aria-label="Back to games"]');
+  assert.ok(arrow.querySelector('[data-icon="chevron-back"]'));
+  const button = native(arrow).style;
+  assert.deepEqual([button.width, button.height, button.backgroundColor, button.borderWidth], [44, 44, undefined, undefined]);
+  assert.equal(styles.page.backgroundColor, '#04060a');
+  assert.equal(text(id('game.stats')), 'G2You26 VP-14°/8°0%/14%9/9');
+  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, 16);
+  const tracks = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
+  assert.deepEqual(tracks.map(key => id('game.' + key).getAttribute('aria-label')), [
+    'Test, Generation 2', 'Your score, 26 victory points', '-14 degrees Celsius, target 8 degrees Celsius',
+    '0 percent oxygen, target 14 percent oxygen', '9 of 9 oceans, complete',
+  ]);
+  assert.ok(id('game.oceans').querySelector('[data-icon="checkmark-circle"]'));
+  const stock = id('game.stock');
+  assert.deepEqual(Array.from(stock.querySelectorAll('[aria-label*=", stock "]'), node => node.textContent),
+    ['38+0', '×22+0', '×30+0', '0+0', '0+0', '1+1']);
+  const heading = get('[aria-label="Keep 1 card. Pass to atlas"]');
+  assert.equal(native(heading).style.fontFamily, 'Prototype');
+  assert.equal(native(heading).style.fontSize, 28);
+  assert.equal(native(heading.parentElement!).style.flexWrap, 'wrap');
+  assert.equal(native(heading.nextElementSibling!).style.fontFamily, undefined);
+  const reference = id('draft.reference');
+  const gap = native(reference.parentElement!).style.gap;
+  const drafted = reference.querySelector('[data-role="header"]')!;
+  assert.equal(gap, 22);
+  assert.equal(native(drafted).style.fontSize, 22);
+  const content = Object.assign({}, ...Reflect.get(native(id('turn.scroll')), 'contentContainerStyle'));
+  assert.equal(content.padding, 16);
+  for (const name of ['Windmills', 'Designed Microorganisms', 'Mine', 'Acquired Company']) {
+    const face = id('details.' + name).parentElement!.parentElement!;
+    assert.equal(native(face).style.width, 200);
+    assert.equal(native(face.parentElement!.parentElement!).style.gap, 8);
+  }
+
+  // Use the reference safe inset and measured Windmills height. The harness supplies no native layout.
+  const strip = native(stock).style;
+  const steel = stock.querySelector('[aria-label^="Steel,"]')!.firstElementChild!;
+  const stockHeight = strip.paddingTop + strip.paddingBottom + strip.borderTopWidth + strip.borderBottomWidth +
+    native(steel.firstElementChild!).style.height + native(steel.lastElementChild!).style.lineHeight;
+  const ring = id('draft.ring.red');
+  const name = native(ring.parentElement!.querySelectorAll('span')[1]).style;
+  const rating = native(ring.parentElement!.querySelectorAll('span')[2]).style;
+  const ringTop = 62 + button.height + 2 * native(arrow.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
+    stockHeight + content.padding + native(heading).style.lineHeight + gap;
+  const offerTop = ringTop + native(ring).style.height + name.marginTop + name.lineHeight + rating.lineHeight + gap;
+  assert.equal(offerTop, 345);
+  assert.ok(Math.abs(offerTop + 464 / 3 + gap + native(drafted).style.lineHeight + native(drafted.parentElement!).style.gap - 562) < 1);
+  const action = id('turn.submit');
+  const state = () => Reflect.get(native(action), 'accessibilityState');
+  assert.equal(text(action), 'Choose card');
+  assert.ok(state().disabled);
+  const faded = native(action).style.backgroundColor;
+  assert.equal(native(id('turn.actions')).style.backgroundColor, undefined);
+  await tap(action);
+  await tap('select.Windmills');
+  assert.equal(text(action), 'Draft');
+  assert.ok(!state().disabled);
+  assert.notEqual(native(action).style.backgroundColor, faded);
+  assert.equal(native(action).style.backgroundColor, '#69d6ff');
+  assert.equal(native(action).style.minHeight, 54);
+  assert.equal(native(action).style.borderRadius, 8);
+  await render(cloneElement(page, {busy: true}));
+  assert.ok(state().busy && state().disabled && action.querySelector('b'));
+  await tap(action);
+  assert.equal(submit.mock.callCount(), 0);
+  await render(page);
+  const press = Reflect.get(native(action), 'onPress');
+  const timestamp = Date.now() + 1000;
+  await act(() => {
+    press({nativeEvent: {timestamp}});
+    press({nativeEvent: {timestamp: timestamp + 10}});
+  });
+  assert.equal(submit.mock.callCount(), 1);
+  assert.deepEqual(submit.mock.calls[0].arguments[0], {type: 'card', cards: ['Windmills']});
+  await tap(get('[aria-label="Back to games"]'));
+  assert.equal(back.mock.callCount(), 1);
+});
+
+test('draft score policies and focused tracks survive a crowded header', async t => {
+  await bundledArt(t);
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+  const game = structuredClone(view);
+  for (const player of game.players) Object.assign(player, {victoryPointsBreakdown: {total: player === game.thisPlayer ? 26 : 91}});
+  game.game.gameOptions.showVP = 'yours';
+  const {id, render, get} = await draw(t, play(game));
+  assert.ok(!get('[aria-label*="91 victory points"]'));
+  const row = id('game.stats');
+  const target = id('game.oceans');
+  const scroll = t.mock.fn();
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo: scroll});
+  Object.assign(target, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(380, 0, 80)});
+  await act(() => {
+    measure(row.parentElement!, 290, 52);
+    for (const key of ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 80, 36);
+  });
+  assert.ok(id('game.overflow'));
+  Reflect.get(native(target), 'onFocus')();
+  assert.ok(scroll.mock.calls.at(-1)?.arguments[0].x >= 460 - 268);
+  for (const showVP of ['all', 'none'] as const) {
+    await render(play({...game, game: {...game.game, gameOptions: {...game.game.gameOptions, showVP}}}));
+    assert.ok(!id('game.ownScore'));
+    assert.equal(!!get('[aria-label*="91 victory points"]'), showVP === 'all');
+    assert.equal(!!get('[aria-label*="26 victory points"]'), showVP === 'all');
   }
 });

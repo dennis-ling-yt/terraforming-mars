@@ -271,3 +271,60 @@ test('a pinned choice keeps the full result gap above expanded payment', async t
   assert.ok(id('choice.change') && id('payment.scroll'));
   assert.equal(native(id('move.line')).style.height, 22);
 });
+
+for (const width of [375, 440]) {
+  test('simultaneous balance highlights leave space after Energy +7 without shifting cells at ' + width, async t => {
+    screen.width = width;
+    t.mock.timers.enable({apis: ['Date'], now: 1000});
+    const player = {...view.thisPlayer, energy: 6, energyProduction: 7, heat: 30, plants: 18, steel: 6, steelProduction: 4};
+    const props = {view: {...view, thisPlayer: player, players: [player, view.players[1]]}};
+    const {id, render, tap} = await draw(t, play(undefined, props));
+    const items = () => Array.from(id('game.stock').querySelectorAll('[aria-label*=", stock "]'));
+    const cells = items();
+    const row = cells[0].parentElement!;
+    const scroll = t.mock.fn();
+    Object.assign(row, {scrollTo: scroll});
+    await act(() => {
+      measure(row.parentElement!, width - 32, 36);
+      cells.forEach(cell => measure(cell, 72, 36));
+    });
+    assert.ok(Reflect.get(native(row), 'pagingEnabled'));
+    const geometry = () => items().map(cell => {
+      const {backgroundColor, ...bounds} = native(cell).style;
+      return [bounds, ...Array.from(cell.querySelectorAll('i,span'), node => native(node).style)];
+    });
+    const before = geometry();
+    const resources = Object.fromEntries(['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat'].map(key => [key, {stock: 1}]));
+    const changed = play({resources, expiresAt: 4000}, props);
+    await render(changed);
+    assert.equal(cells[4].textContent, '6+7');
+    for (const [i, cell] of items().entries()) {
+      assert.equal(cell, cells[i]);
+      assert.ok(native(cell).style.backgroundColor);
+      assert.equal(native(cell).style.paddingRight, 2);
+      assert.ok(Reflect.get(native(cell), 'focusable'));
+      assert.match(cell.getAttribute('aria-label')!, /change in stock \+1/);
+    }
+    assert.deepEqual(geometry(), before);
+    assert.equal(scroll.mock.callCount(), 0);
+    await tap('tab.2');
+    await tap('seat.red');
+    assert.ok(items().every(cell => !native(cell).style.backgroundColor && !cell.getAttribute('aria-label')?.includes('change in')));
+    await tap('seat.blue');
+    assert.ok(items().every(cell => native(cell).style.backgroundColor));
+    const energy = items()[4];
+    const restoredRow = energy.parentElement!;
+    await act(() => {
+      measure(restoredRow.parentElement!, width - 32, 36);
+      items().forEach(cell => measure(cell, 51, 36));
+    });
+    const restored = geometry();
+    assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
+    t.mock.timers.tick(3000);
+    await render(play({resources, expiresAt: 4000}, props));
+    assert.ok(items().every(cell => !native(cell).style.backgroundColor && !cell.getAttribute('aria-label')?.includes('change in')));
+    assert.equal(items()[4], energy);
+    assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
+    assert.deepEqual(geometry(), restored);
+  });
+}

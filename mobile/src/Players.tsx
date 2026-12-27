@@ -11,7 +11,7 @@ import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
-import {resources, c, display, type, layout, size} from './design';
+import {resources, c, display, type, layout, phoneScale, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
 import type {TimedFeedback} from './moveFeedback';
@@ -115,10 +115,11 @@ export function Seats({view, player, select, crowded, draft}: {
   const largeScore = scoreWidth * size.body / size.small;
   const wide = width >= 411 && (largeScore * fontScale + 2) * count <= available + 2;
   const ordered = draft?.ordered;
-  const ratio = Math.min(1, Math.max(0.85, width / 440));
+  const ratio = phoneScale(width);
   const scale = ratio * fontScale;
   const ring = ringSize * scale;
-  const rating = {...display, fontSize: ordered ? size.head * ratio : wide ? size.body : size.small};
+  const rating = ordered ? {...type.head, fontSize: size.head * ratio, lineHeight: type.head.lineHeight * ratio} :
+    {...display, fontSize: wide ? size.body : size.small};
   const index = players.findIndex(p => p.color === player?.color && p.name === player.name);
   const target = ordered && draft.recipient ? players.indexOf(draft.recipient) : -1;
   const direction = passDirection(index, target, count);
@@ -184,7 +185,7 @@ export function Seats({view, player, select, crowded, draft}: {
               </View>
               {direction && i < count - 1 && <PassArrow index={i} scale={scale} gap={gap} direction={direction}
                 outgoing={Math.abs(target - index) === 1 && i === Math.min(index, target)} />}
-              <Text style={[s.name, {fontSize: size.body * ratio, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
+              <Text style={[s.name, {fontSize: size.body * ratio, lineHeight: 19 * ratio, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
                 {own ? 'You' : name}
               </Text>
             </> : <>
@@ -267,7 +268,9 @@ function balanceMargins(widths: number[], viewport: number, gap: number) {
 export function Inventory({player, rival, changes}: {player: PublicPlayer; rival: boolean; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>}) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
-  const iconSize = (compact ? 18 : 22) * Math.max(1, fontScale);
+  const scale = phoneScale(width);
+  const iconSize = 22 * scale * Math.max(1, fontScale);
+  const number = {...display, lineHeight: 22 * scale};
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
   const items = balances(player);
@@ -345,10 +348,10 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
               accessibilityLabel={description}>
               <View style={s.symbol}>
                 <BoardIcon name={icon} size={iconSize} />
-                {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize / 3}]}>×{worth ?? '?'}</Text>}
+                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: 12 * scale, lineHeight: 13 * scale}]}>×{worth ?? '?'}</Text>}
               </View>
-              <Text style={[display, {fontSize: compact ? size.small : size.head}]}>{amount ?? '?'}</Text>
-              <Text style={[display, {fontSize: compact ? size.caption : size.small, color}]}>{production ?? '?'}</Text>
+              <Text style={[number, {fontSize: 18 * scale}]}>{amount ?? '?'}</Text>
+              <Text style={[number, {fontSize: size.metric * scale, color}]}>{production ?? '?'}</Text>
             </View>;
           })}
         </ScrollView>
@@ -678,11 +681,12 @@ const s = StyleSheet.create({
   strong: type.strong,
   body: type.body,
   mint: {...display, fontSize: size.small, color: c.mint},
-  strip: {flexDirection: 'row', alignItems: 'center', marginHorizontal: layout.gap, minHeight: 27},
+  strip: {flexDirection: 'row', alignItems: 'center', minHeight: 27},
   inventory: {flexDirection: 'row', flexGrow: 1, justifyContent: 'space-between', gap: 4},
-  changed: {backgroundColor: c.gold + '33', borderRadius: layout.small},
-  unit: {flexDirection: 'row', gap: 2, alignItems: 'center'},
-  symbol: {alignSelf: 'stretch', alignItems: 'center'},
-  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,
-    fontWeight: '700', borderRadius: 3, overflow: 'hidden'},
+  changed: {backgroundColor: c.gold + '33'},
+
+  // Reserve the highlight's trailing space even after it expires so page stops stay put.
+  unit: {flexDirection: 'row', gap: 2, alignItems: 'flex-start', paddingRight: 2, borderRadius: 3},
+  symbol: {alignItems: 'center'},
+  rate: {color: c.white, textAlign: 'center', fontWeight: '700'},
 });

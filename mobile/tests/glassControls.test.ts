@@ -110,7 +110,8 @@ test('one pair of listeners gates every surface, ignores late reads and resets a
   assert.ok(!get('[data-glass]'));
   await change(events[1], false);
   for (const event of events) {
-    assert.equal(main.querySelectorAll('[data-glass]').length, 3);
+    assert.equal(main.querySelectorAll('[data-glass]').length, 2);
+    assert.ok(!get('button [data-glass]'));
     await change(event, true);
     assert.ok(!get('[data-glass]'));
     await change(event, false);
@@ -151,7 +152,7 @@ for (const [i, reader] of readers.entries()) {
     await change(events[i], false);
     assert.ok(get('[data-glass]'));
     await render(h(Glass, {}, h(Tool, {label: 'Back', icon: 'chevron-back', onPress() {}})));
-    checkMaterial(get('button'));
+    assert.ok(!get('button [data-glass]'));
     await change(events[1 - i], true);
     assert.ok(!get('[data-glass]'));
   });
@@ -197,21 +198,25 @@ test('the premeasured Hand mounts native glass only when the controls become vis
     assert.ok(!id('seat.blue').querySelector('[data-glass]'));
     assert.equal(id('game.underline').parentElement, id('seat.blue'));
     assert.equal(native(id('game.underline')).style.backgroundColor, c.warning);
-    checkMaterial(id('game.stock'));
+    assert.ok(!id('game.stock').querySelector('[data-glass]'));
     checkMaterial(id('filters.ready'));
     await tap('tab.0');
   }
 });
 
-test('pressing or disabling a toolbar icon never dims its material', async t => {
+test('pressed and disabled toolbar icons retain bare, separate targets', async t => {
   const back = (disabled: boolean) => h(Tool, {icon: 'chevron-back', label: 'Back', onPress() {}, disabled});
   touch.pressed = true;
   const {get, render} = await draw(t, back(false));
   await allowGlass();
-  checkMaterial(get('button'));
+  const button = get('button');
+  assert.ok(!get('[data-glass]'));
+  assert.ok(native(button).style.opacity < 1);
   touch.pressed = false;
   await render(back(true));
-  checkMaterial(get('button'));
+  assert.ok(state(button).disabled);
+  assert.equal(native(button).style.backgroundColor, undefined);
+  assert.equal(native(button).style.width, layout.tap);
 });
 
 for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.8], [440, 1.8]]) {
@@ -226,7 +231,9 @@ for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.8], [440, 1.8]]) {
     await allowGlass();
     const action = id('action');
     const back = get('[aria-label="Back"]');
-    assert.notEqual(checkMaterial(action), checkMaterial(id('copy')));
+    assert.equal(native(action).style.backgroundColor, c.cyan);
+    assert.notEqual(native(id('copy')).style.backgroundColor, c.cyan);
+    assert.ok(!get('[data-glass]'));
     assert.equal(id('copy').getAttribute('aria-label'), 'Copy invitation');
     assert.deepEqual(Reflect.get(native(id('copy')), 'accessibilityValue'), {text: 'Copied'});
     const controls = [action, back];
@@ -234,7 +241,7 @@ for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.8], [440, 1.8]]) {
     touch.pressed = true;
     await render(buttons());
     for (const [i, node] of controls.entries()) {
-      checkMaterial(node);
+      assert.ok(!node.querySelector('[data-glass]'));
       assert.equal(node.dataset.role, 'button');
       assert.ok(native(node).style.minHeight >= layout.tap);
       assert.notDeepEqual(native(node).style, resting[i]);
@@ -244,17 +251,15 @@ for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.8], [440, 1.8]]) {
     await render(buttons(true));
     for (const node of controls) {
       assert.ok(state(node).disabled);
-      checkMaterial(node);
+      assert.ok(!node.querySelector('[data-glass]'));
       await tap(node);
     }
     assert.deepEqual(actions, ['retry', 'back']);
-    await change(events[0], true);
     assert.equal(native(action).style.backgroundColor, c.raised);
     await render(buttons());
-    assert.equal(native(action).style.backgroundColor, c.primary);
-    await change(events[0], false);
+    assert.equal(native(action).style.backgroundColor, c.cyan);
     assert.equal(action, id('action'));
-    checkMaterial(action);
+    assert.ok(!action.querySelector('[data-glass]'));
   });
 }
 
@@ -272,7 +277,7 @@ test('toolbar selections stay distinct and return focus to the same control', as
   checkMaterial(trigger);
   await tap(trigger);
   assert.notEqual(Reflect.get(native(get('aside')), 'animationType'), 'fade');
-  checkMaterial(id('filters.close'));
+  assert.ok(!id('filters.close').querySelector('[data-glass]'));
   assert.ok(state(trigger).expanded);
   const tag = id('filters.tag.animal');
   const unselected = checkMaterial(tag);

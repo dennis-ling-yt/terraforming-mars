@@ -73,7 +73,7 @@ function line(items: Element[]) {
     assert.ok(style.gap > unit.gap);
     const [symbol, stock, production] = item.children;
     assert.ok(native(production).style.fontSize < native(stock).style.fontSize);
-    width += native(symbol.querySelector('i')!).style.width + unit.gap * 2;
+    width += unit.paddingRight + native(symbol.querySelector('i')!).style.width + unit.gap * 2;
     for (const text of [stock, production]) {
       const p = props(text);
       assert.equal(p.style.fontFamily, display.fontFamily);
@@ -85,7 +85,13 @@ function line(items: Element[]) {
     }
   }
   const panel = native(row.closest('[data-id="game.stock"]')!).style;
-  const available = screen.width - 2 * (panel.marginHorizontal + panel.borderWidth + native(row.parentElement!).style.marginHorizontal);
+  assert.equal(panel.backgroundColor, undefined);
+  assert.equal(panel.borderWidth, undefined);
+  assert.equal(panel.borderTopWidth, 1);
+  assert.equal(panel.borderBottomWidth, 1);
+  const available = screen.width - 2 * panel.marginHorizontal;
+  assert.equal(available, screen.width - 32);
+  assert.equal(native(row.parentElement!).style.marginHorizontal, undefined);
   return {row, width, available};
 }
 
@@ -165,7 +171,10 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       for (const item of [items[1], items[2]]) {
         const badge = item.firstElementChild!.querySelector('span')!;
         assert.notEqual(props(badge).allowFontScaling, false);
-        assert.equal(native(badge).style.backgroundColor, c.multiplier);
+        assert.equal(native(badge).style.backgroundColor, undefined);
+        assert.ok((native(badge).style.marginTop ?? 0) >= 0);
+        assert.equal(native(badge.parentElement!).style.alignItems, 'center');
+        assert.equal(native(item).style.alignItems, 'flex-start');
       }
       const {row, width: used, available} = line(items);
       assert.ok(used <= available, used + ' exceeds ' + available);

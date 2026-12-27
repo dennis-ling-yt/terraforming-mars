@@ -212,7 +212,7 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       style={[s.actions, {marginBottom: clearance}]}
       contentContainerStyle={empty ? {...s.controls, paddingTop: 0} : s.controls}>
       {children}
-      {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+      {label && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
         onPressIn={event => {start.current = pressContact(event);}}
         onPress={event => {

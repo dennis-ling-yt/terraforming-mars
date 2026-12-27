@@ -27,7 +27,7 @@ import {CardList, CardRows, type BoardState, type HandFilters} from './CardList'
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Revision, styles} from './UI';
-import {c, display, resources, size, type, layout} from './design';
+import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
@@ -83,11 +83,12 @@ const tabs = [
   ['Overview', 'stats-chart-outline'],
 ] as const;
 function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
+  const scale = phoneScale(useWindowDimensions().width);
   if (!cards.length) return null;
   return (
-    <View style={s.stack}>
-      <Text accessibilityRole="header" style={s.heading}>
-        {title} · {cards.length}
+    <View style={{gap: 13 * scale}}>
+      <Text accessibilityRole="header" style={[display, {fontSize: size.completion * scale, lineHeight: 28 * scale}]}>
+        {title}<Text style={{color: c.muted}}> · {cards.length}</Text>
       </Text>
       <CardRows feedback={feedback} rows={cards.map(card => ({card}))} />
     </View>
@@ -636,6 +637,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
     });
     return () => cancelAnimationFrame(frame);
   }, [active, swapped, titledPayment, unconfirmed, decision]);
+  const scale = phoneScale(width);
   const offer = drafting ? draftOffer(view, prompt) : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const question = (
@@ -643,8 +645,9 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
       {offer ? <View style={{gap: 4}}>
         <View style={s.draftRow}>
-          <Text ref={heading} accessible accessibilityRole="header" style={s.heading} accessibilityLabel={offer.label}>{offer.quantity}</Text>
-          {offer.pass && <Text aria-hidden style={[s.strong, {color: c.body, maxWidth: '100%'}]}>
+          <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={offer.label}
+            style={[type.title, {fontSize: size.title * scale, lineHeight: 34 * scale}]}>{offer.quantity}</Text>
+          {offer.pass && <Text aria-hidden style={{fontWeight: '700', fontSize: size.head * scale, color: c.muted, maxWidth: '100%'}}>
             Pass to <Text style={{color: draftColor(offer.pass)}}>{opponentName(offer.pass)}</Text>
           </Text>}
         </View>
@@ -684,7 +687,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 10} : s.section}>
+              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22 * scale} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (

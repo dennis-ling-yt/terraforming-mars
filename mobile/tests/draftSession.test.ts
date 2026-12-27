@@ -878,7 +878,7 @@ for (const count of [1, 2]) {
 
 test('G2 passes to atlas above both pairs and submits Windmills only after confirmation', async t => {
   Object.assign(screen, {width: 440, height: 956, fontScale: 1});
-  const {server, id, open, tap, text, press, notify, selected, submit} = await app(t);
+  const {server, id, get, open, tap, text, press, notify, selected, submit} = await app(t);
   const colors = ['green', 'yellow', 'blue', 'black', 'red'];
   const names = ['alexandramontgomery', 'terra', 'ares', 'sol', 'atlas'];
   const players = colors.map((color, i) => ({...view.players[i], name: names[i], color,
@@ -889,6 +889,7 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
       cards: [{name: 'Windmills'}, {name: 'Designed Microorganisms'}]}};
   await open();
   const turn = id('turn.scroll');
+  assert.ok(!get('[data-art="backdrop"]'));
   assert.match(text(turn), /^Keep 1 cardPass to atlas/);
   assert.equal(turn.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to atlas');
   assert.equal(text(id('game.ownScore')), 'You26 VP');

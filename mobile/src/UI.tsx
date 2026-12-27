@@ -1,10 +1,11 @@
 import React from 'react';
-import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, Pressable, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {c, layout, size, type} from './design';
+import {c, layout, phoneScale, size, type} from './design';
 import {Glass, GlassControl} from './Glass';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
+import {useTap} from './gameSwipes';
 import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
@@ -27,6 +28,7 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 51,
+    borderRadius: layout.gap,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -90,6 +92,15 @@ export function Banner({title, tag}: {title: string; tag: string}) {
     </View>
   );
 }
+type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style'> & {style?: React.ComponentProps<typeof View>['style']};
+
+export function Control({style, disabled = false, accessibilityState, onPress, ...props}: ControlProps) {
+  const press = useTap(onPress);
+  return <Pressable {...props} disabled={disabled} onPress={press}
+    accessibilityState={{...accessibilityState, disabled}}
+    style={({pressed}) => [{minHeight: layout.tap, minWidth: layout.tap}, style, pressed && !disabled && {opacity: 0.65}]} />;
+}
+
 export function Button({
   testID,
   accessibilityLabel,
@@ -98,6 +109,7 @@ export function Button({
   icon,
   onPressIn,
   onPress,
+  move = false,
   soft = false,
   busy = false,
   disabled = false,
@@ -109,13 +121,16 @@ export function Button({
   icon?: Icon;
   onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
+  move?: boolean;
   soft?: boolean;
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const color = disabled ? c.muted : c.white;
+  const scale = phoneScale(useWindowDimensions().width);
+  const color = disabled || busy ? c.muted : soft ? c.white : c.ink;
+  const backgroundColor = disabled || busy ? c.raised : soft ? c.line : c.cyan;
   return (
-    <GlassControl
+    <Control
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityValue={feedback ? {text: feedback} : undefined}
@@ -124,11 +139,11 @@ export function Button({
       onPressIn={onPressIn}
       onPress={onPress}
       testID={testID}
-      style={s.button}
-      surface={soft ? c.line : c.primary}
+      style={[s.button, {backgroundColor}, move && {minHeight: 54 * scale}]}
     >
       {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
-      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}}>
+      <Text style={[type.strong, move && {fontSize: size.heading * scale, lineHeight: 26 * scale},
+        {color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}]}>
         {label}
       </Text>
       {busy && <ActivityIndicator style={StyleSheet.absoluteFill} color={c.white} />}
@@ -138,7 +153,7 @@ export function Button({
           <Text accessibilityLiveRegion="polite" style={[type.strong, {color, flexShrink: 1}]}>{feedback}</Text>
         </View>
       )}
-    </GlassControl>
+    </Control>
   );
 }
 export function Tool({
@@ -156,18 +171,19 @@ export function Tool({
   onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
 }) {
+  const scale = phoneScale(useWindowDimensions().width);
   return (
-    <GlassControl
+    <Control
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
       disabled={disabled}
       onPressIn={onPressIn}
       onPress={onPress}
-      style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}
+      style={[s.icon, {width: layout.tap, height: layout.tap}]}
     >
-      <Ionicons size={21} name={icon} color={disabled ? c.muted : c.white} />
-    </GlassControl>
+      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled ? c.muted : c.white} />
+    </Control>
   );
 }
 export function Field({label, trailing, ...props}: React.ComponentProps<typeof TextInput> & {label: string; trailing?: React.ReactNode}) {

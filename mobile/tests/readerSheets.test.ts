@@ -87,7 +87,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const close = id('filters.close');
     assert.ok(close.querySelector('[data-icon="close"]'));
     assert.equal(close.getAttribute('aria-label'), 'Close Standard projects');
-    assert.equal(native(close).style.borderRadius, layout.tap / 2);
+    assert.equal(native(close).style.backgroundColor, undefined);
+    assert.ok(!close.querySelector('[data-glass]'));
+    assert.equal(native(close).style.height, layout.tap);
     assert.equal(native(close).style.width, layout.tap);
     const base = panel(reference);
     await tap('details.Power Plant:SP');

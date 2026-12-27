@@ -20,8 +20,7 @@ export const c = {
   cardCheck: '#005445',
   selectedText: '#004c3f',
   caution: '#603306',
-  multiplier: '#384657d9',
-  bg: '#070b12',
+  bg: '#04060a',
   panel: '#1a2230',
   stripe: '#ffffff08',
   raised: '#283242',
@@ -81,6 +80,10 @@ export const playerColors: Record<string, string> = {
 };
 
 export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
+export function phoneScale(width: number) {
+  return Math.min(1, Math.max(0.85, width / 440));
+}
+
 export const size = {
   title: 28, completion: 22, heading: 20, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
   small: 13, caption: 11, compact: 10, fine: 9,
