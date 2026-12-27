@@ -240,7 +240,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));
       }}>
       {notice}
-      {placement.selection && <PlacementResult view={projected} selection={placement.selection} />}
+      {placement.selection && <PlacementResult active={placement.active} view={projected} selection={placement.selection} />}
     </MoveActions>
   </View>;
 }

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {seatNumber, type PlayerView, type Space} from './game';
@@ -98,7 +98,8 @@ export function describe(space: Space, view: PlayerView) {
   return [location(space), name, owner, bonus].filter(Boolean).join(' · ');
 }
 
-export function PlacementResult({view, selection}: {
+export function PlacementResult({view, selection, active}: {
+  active: boolean;
   view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
 }) {
   const {space, preview} = selection;
@@ -149,14 +150,25 @@ export function PlacementResult({view, selection}: {
   const label = [where, now, ...gains.map(gain => gain.speech),
     cash && income && cash + oceans(income.oceans.length) + oceanSites,
     scores && 'At scoring ' + scores, ...relations.map(row => row.text)].filter(Boolean).join('. ');
+  const spoken = React.useRef<string>(undefined);
   React.useEffect(() => {
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility?.(label);
-  }, [label]);
+    if (active && Platform.OS === 'ios' && spoken.current !== label) {
+      spoken.current = label;
+      AccessibilityInfo.announceForAccessibility?.(label);
+    }
+  }, [active, label]);
+
+  // Resizing the footer during an iOS refresh interrupts the bounce.
+  const reserved = React.useRef(0);
+  const measure = (event: LayoutChangeEvent) => {
+    reserved.current = event.nativeEvent.layout.height;
+  };
+  if (!active) return <View style={{height: reserved.current}} />;
   if (!preview) {
-    return <Text style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
+    return <Text onLayout={measure} style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
   }
   return (
-    <ScrollView key={label} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
+    <ScrollView key={label} onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
       scrollsToTop={false} nestedScrollEnabled style={{maxHeight: height * 0.2, flexGrow: 0}} contentContainerStyle={{gap: 3}}>
       <View style={[s.wrap, {justifyContent: 'space-between'}]}>
         <Text style={[s.result, {color: c.minimum}]}>{where}</Text>
@@ -371,6 +383,8 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const pan = React.useRef(0);
+  React.useLayoutEffect(() => { pan.current = 0; }, [zoom, list]);
   const reveal = onPick ? focus?.id : highlight;
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
     if (reveal === space.id) target.current = node;
@@ -404,10 +418,12 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const board = row?.getInnerViewRef?.();
     let current = true;
     if (row && board) target.current?.measureLayout(board, (x, _, w) => {
-      if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
+      if (current && (highlight || x < pan.current || x + w > pan.current + width)) {
+        row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
+      }
     });
     return () => { current = false; };
-  }, [reveal, width, zoom, list, viewport?.ref]);
+  }, [reveal, highlight, width, zoom, list, viewport?.ref]);
   function cell(space: Space) {
     const active = reveal === space.id;
     const fresh = placed?.includes(space);
@@ -507,6 +523,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
           </View>
           {size > 3 && (
             <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
+              onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
               contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
               <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
                 <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>

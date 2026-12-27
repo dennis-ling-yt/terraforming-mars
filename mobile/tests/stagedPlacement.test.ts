@@ -359,3 +359,64 @@ for (const boundary of ['draw', 'handoff'] as const) {
     assert.equal(submit.mock.callCount(), 0);
   });
 }
+
+test('pulling and refreshing keep the result height, reading position and announcement stable', async t => {
+  const {prompt, placements} = ocean();
+  const {id, page, render, label, result, speak, tap} = await game(t, [], {waitingFor: prompt, placements});
+  await tap('map.list');
+  await tap('list.34');
+  const selected = label();
+  const list = id('turn.scroll');
+  const scrollTo = t.mock.fn();
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo});
+  Object.assign(id('list.34'), {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(0, 400, 343, 52)});
+  const event = (key: string, y: number) => Reflect.get(native(list), key)({nativeEvent: {contentOffset: {y}}});
+  await act(() => {
+    measure(list, 375, 220);
+    measure(result(), 343, 80);
+  });
+  scrollTo.mock.resetCalls();
+  await act(() => {
+    event('onScrollBeginDrag', 0);
+    event('onScroll', -110);
+  });
+  assert.equal(label(), selected);
+  assert.ok(state(id('turn.submit')).disabled);
+  await act(() => {
+    event('onScroll', -10);
+    event('onScrollEndDrag', -10);
+    event('onScroll', 0);
+  });
+  for (const props of [{refreshing: true}, {busy: true}, {delayed: true}, {covered: true}]) {
+    await render(page(props));
+    assert.equal(label(), '');
+    assert.equal(native(id('turn.submit').previousElementSibling!).style.height, 80);
+    await render(page());
+    assert.equal(label(), selected);
+  }
+  assert.equal(speak.mock.callCount(), 1);
+  assert.equal(scrollTo.mock.callCount(), 0);
+});
+
+test('zoom leaves a fully visible pick in place after horizontal pan', async t => {
+  const {prompt, placements} = ocean();
+  const {id, get, layout, tap} = await game(t, [], {waitingFor: prompt, placements});
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  await layout();
+  await tap(get('[aria-label="Zoom"]'));
+  const list = id('turn.scroll');
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo() {}});
+  await act(() => measure(list, 375, 220));
+  const row = id('map.34').parentElement!.parentElement!.parentElement!;
+  const scrollTo = t.mock.fn();
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo});
+  const setBounds = (key: string, x: number) =>
+    Object.assign(id(key), {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(x, 50, 56, 49)});
+  setBounds('map.34', 350);
+  setBounds('map.33', 80);
+  await act(() => Reflect.get(native(row), 'onScroll')?.({nativeEvent: {contentOffset: {x: 100}}}));
+  await tap('map.34');
+  assert.equal(scrollTo.mock.callCount(), 0);
+  await tap('map.33');
+  assert.equal(scrollTo.mock.callCount(), 1);
+});

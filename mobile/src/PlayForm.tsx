@@ -175,9 +175,9 @@ export function usePlacement(view: PlayerView, prompt: Prompt | undefined, draft
       });
     }
   }
-  if (active && prompt) visit(prompt, draft);
+  if (prompt) visit(prompt, draft);
   const selection = picker && placementSelection(view, picker.prompt, picker.draft);
-  return {focus, prompt: picker?.prompt, selection};
+  return {active, focus, prompt: picker?.prompt, selection};
 }
 
 function branch({view, draft, onChange}: Props, prompt: Prompt, index: number): Props {
@@ -801,7 +801,7 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned || !!props.placement}
-            contributors={placement?.selection?.preview?.contributors}
+            contributors={placement?.active ? placement.selection?.preview?.contributors : undefined}
             viewport={placement?.selection?.preview && props.scroll ?
               {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
             mode={props.mapMode}

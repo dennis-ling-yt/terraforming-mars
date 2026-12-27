@@ -496,8 +496,8 @@ function DraftOrder({view}: {view: PlayerView}) {
   );
 }
 
-function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
-  Pick<Props, 'view' | 'hand' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
+function Turn({resultLine, clearance, view, hand, refresh, refreshing, active, sheet, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
+  Pick<Props, 'view' | 'hand' | 'refreshing' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
     resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
@@ -569,7 +569,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice
     setMapList(list);
     if (mapPinned) toForm();
   };
-  const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !paused && !busy);
+  const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
   const count = prompt.options?.length ?? 0;
@@ -777,7 +777,7 @@ function Turn({resultLine, clearance, view, hand, refresh, active, sheet, notice
         {review && (
           <Revision testID="opening.back" label={editOpening.label} onPress={editOpening.back} disabled={busy} />
         )}
-        {placement.selection && <PlacementResult view={view} selection={placement.selection} />}
+        {placement.selection && <PlacementResult active={placement.active} view={view} selection={placement.selection} />}
       </MoveActions>
       {!(expandedPayment ? paymentScrolled : listScrolled) && resultLine?.(expandedPayment && !chosen && !mapPinned)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
@@ -1077,7 +1077,7 @@ export default function Play(props: Props) {
             {i === 0 && view.waitingFor ? (
               <PublishBack value={publishBack}>
                 <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  <Turn {...props} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
+                  <Turn {...props} refreshing={!!(props.refreshing || pulling)} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} refresh={refresh} active={tab === i && !turn.plan && !props.confirmMove && !props.covered} prompt={view.waitingFor} turn={turn} update={update} />
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
