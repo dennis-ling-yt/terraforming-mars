@@ -150,3 +150,16 @@ for (const width of [375, 440]) {
     assert.equal(gap(), width === 375 ? 26 : 34);
   });
 }
+
+test('Games leaves room for its label at large text without shrinking the target', async t => {
+  screen.width = 375;
+  screen.fontScale = 1.35;
+  const {get, text} = await draw(t, h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
+    stepBack: {label: 'Back to standard projects', back() {}},
+  }));
+  const games = get('[aria-label="Back to games"]');
+  assert.equal(text(games), 'Games');
+  const {width, height, paddingHorizontal} = native(games).style;
+  assert.deepEqual([width, height, paddingHorizontal], [58, 44, 4]);
+});

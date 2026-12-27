@@ -211,7 +211,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
 }
 
 const s = StyleSheet.create({
-  games: {width: gamesWidth, height: layout.tap, alignItems: 'center', justifyContent: 'center'},
+  games: {width: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {paddingHorizontal: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
   retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
