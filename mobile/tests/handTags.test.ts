@@ -184,11 +184,11 @@ test('a wrapped header can hide and retrieve a selected project without changing
   assert.match(text(), /Selected outside these filters/);
   assert.ok(state(id('select.Mine')).checked);
   assert.equal(main.querySelectorAll('[data-id="payment.details"]').length, 1);
-  assert.match(text(), /2 M€ from resources.*Pay 2 M€/);
+  assert.match(text(), /2 M€ from steel.*Pay 2 M€/);
   const [building] = await targets(list, 'Mine');
   await tap(building);
   assert.doesNotMatch(text(), /Selected outside these filters/);
-  assert.match(text(), /2 M€ from resources.*Pay 2 M€/);
+  assert.match(text(), /2 M€ from steel.*Pay 2 M€/);
   await tap('filters.tag.building');
   await tap('select.Mine');
   assert.ok(!id('payment.details') && !id('details.Mine'));

@@ -167,7 +167,7 @@ test('waiting refreshes, then a new prompt retains disclosure and freezes its sn
   assert.ok(payment);
   await render(play(structuredClone(next)));
   assert.equal(id('payment.details'), payment);
-  assert.match(text(), /2 M€ from resources/);
+  assert.match(text(), /2 M€ from steel/);
   assert.doesNotMatch(text(), /Fresh choice|Later/);
   await render(play({...next, requestId: 'second'}));
   assert.match(text(), /Later/);
