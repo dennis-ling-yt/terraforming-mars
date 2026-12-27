@@ -175,15 +175,16 @@ export function PlacementResult({view, selection, active}: {
   }
 
   // Keep complete lines above the action when the compact picker wraps.
-  const compact = height < 700 && fontScale > 1.2;
+  const enlarged = fontScale > 1.2;
+  const compact = height < 700 && enlarged;
   const result = compact ? {...s.result, lineHeight: 18} : s.result;
   const wrap = compact ? {...s.wrap, rowGap: 2} : s.wrap;
   const gap = wrap.rowGap;
   const pitch = result.lineHeight * fontScale + gap;
   const limit = height * 0.2;
-  const maxHeight = fontScale > 1.2 ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
+  const maxHeight = enlarged ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
   return (
-    <ResultScroll key={label} label={label} measure={measure} compact={compact} maxHeight={maxHeight} gap={gap}>
+    <ResultScroll key={label} label={label} measure={measure} enlarged={enlarged} maxHeight={maxHeight} gap={gap}>
       <View style={[wrap, {justifyContent: 'space-between'}]}>
         <Text style={[result, {color: c.minimum}]}>{where}</Text>
         {!!now && <View style={wrap}>
@@ -207,17 +208,17 @@ export function PlacementResult({view, selection, active}: {
   );
 }
 
-function ResultScroll({label, measure, compact, maxHeight, gap, children}: React.PropsWithChildren<{
-  label: string; measure: (event: LayoutChangeEvent) => void; compact: boolean; maxHeight: number; gap: number;
+function ResultScroll({label, measure, enlarged, maxHeight, gap, children}: React.PropsWithChildren<{
+  label: string; measure: (event: LayoutChangeEvent) => void; enlarged: boolean; maxHeight: number; gap: number;
 }>) {
   const [content, setContent] = useState(0);
 
-  // Allow a point for scroll rounding beyond the five-pixel ocean tip at 2x.
-  const paddingBottom = compact && content > Math.ceil(maxHeight) ? 3.5 : 0;
+  // Clear the preceding line at the end, including the ocean tip and scroll rounding.
+  const paddingBottom = enlarged && content > Math.ceil(maxHeight) ? 3.5 : 0;
   return (
     <ScrollView onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
       scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap, paddingBottom}}
-      onContentSizeChange={compact ? (_, height) => setContent(height - paddingBottom) : undefined}>
+      onContentSizeChange={enlarged ? (_, height) => setContent(height - paddingBottom) : undefined}>
       {children}
     </ScrollView>
   );
@@ -307,14 +308,22 @@ function tone(space: Space) {
   }
 }
 
+function hexSize(size: number) {
+  const width = size - 3;
+  return {width, height: 2 * width / Math.sqrt(3)};
+}
+
+function hexTip(size: number, height: number) {
+  return Math.ceil((hexSize(size + 2).height - height) / 2);
+}
+
 // The hit area is rectangular so neighboring rows have no overlapping taps.
 // The upper and lower tips are decorative and extend outside the hit area.
 function Hex({size, color}: {size: number; color: string}) {
-  const width = size - 3;
   return (
     <View pointerEvents="none" style={s.center}>
       <Image source={require('./art/hex.png')} accessible={false} resizeMode="stretch"
-        style={{width, height: 2 * width / Math.sqrt(3), tintColor: color}} />
+        style={{...hexSize(size), tintColor: color}} />
     </View>
   );
 }
@@ -423,6 +432,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const land = spaces.filter((space) => space.spaceType !== 'colony');
   const orbit = spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
+  const cellHeight = Math.ceil(size * 0.866);
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pan = React.useRef(0);
@@ -442,6 +452,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const offset = viewport.anchor?.offset;
     target.current?.measureLayout(content, (_, y, _width, h) => {
       if (!current || offset !== viewport.anchor?.offset) return;
+      const tip = hexTip(size, h);
       if (offset !== undefined) {
         const before = previous.current;
         previous.current = {reveal, size, width, zoom, height: viewport.height};
@@ -450,14 +461,14 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         if (before.height && before.reveal === reveal && before.size === size && before.width === width &&
             before.zoom === zoom &&
             (offset < 0 || before.height <= viewport.height || y >= offset + before.height || y + h <= offset)) return;
-        if (y < offset || y + h > offset + viewport.height) {
+        if (y - tip < offset || y + h + tip > offset + viewport.height) {
           scroll.scrollTo({y: Math.max(0, y - (viewport.height - h) / 2), animated: false});
         }
         return;
       }
 
       // Keep the wrapped toolbar above the highlighted hex when both fit.
-      const fits = !zoom && y + h <= mapTop + viewport.height;
+      const fits = !zoom && y + h + tip <= mapTop + viewport.height;
       scroll.scrollTo({y: fits ? mapTop : Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
     });
     return () => { current = false; };
@@ -498,7 +509,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
           s.hex,
-          {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? 0.6 : disabled && !contributes ? 0.35 : 1},
+          {width: size, height: cellHeight, opacity: pressed ? 0.6 : disabled && !contributes ? 0.35 : 1},
         ]}
       >
         {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
@@ -554,7 +565,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       {size > 3 && (
         <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
           onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
-          contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
+          contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: Math.max(6, hexTip(size, cellHeight))}]}>
           <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
             <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>
               <Image source={boardArt.mars} resizeMode="stretch" accessible={false}

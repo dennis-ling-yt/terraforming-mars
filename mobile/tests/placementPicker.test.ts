@@ -252,6 +252,32 @@ test('a public rival listed first cannot take credit for the active seat’s gre
   assert.match(label(), /Luna \+1 VP city E7 · You \+1 VP greenery/);
 });
 
+for (const mode of ['Fit', 'Zoom']) {
+  for (const edge of ['top', 'bottom']) {
+    test(mode + ' reveals the selected ' + edge + ' tip when the button already fits', async t => {
+      Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+      const {view} = game();
+      const {id, get, tap, layout} = await mount(t, view);
+      await layout();
+      if (mode === 'Zoom') await tap(get('[aria-label="Zoom"]'));
+      const scroll = id('turn.scroll');
+      const offsets: number[] = [];
+      Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+      await act(() => measure(scroll, 375, 220));
+      await act(() => Reflect.get(native(scroll), 'onScroll')({nativeEvent: {contentOffset: {y: 100}}}));
+      const cell = id('map.26');
+      const {width, height} = native(cell).style;
+      const top = edge === 'top' ? 101 : 319 - height;
+      Object.assign(cell, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, top, width, height)});
+      await tap('map.26');
+      const half = native(cell.firstElementChild!.firstElementChild!).style.height / 2;
+      const center = top + height / 2;
+      assert.ok(half > height / 2);
+      assert.ok(offsets.some(y => y <= center - half && y + 220 >= center + half));
+    });
+  }
+}
+
 test('a tall result scrolls independently and the selected hex stays above the confirmation', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
   const {view} = game();
@@ -483,42 +509,46 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
   }
 });
 
-test('only an overflowing compact result clears the ocean tip through Zoom and Fit', async t => {
-  Object.assign(screen, {width: 375, height: 667, fontScale: 23 / 17});
-  const {view, spaces, target} = game();
-  view.players[1].name = 'LongPlayerName99';
-  spaces[1] = {id: '25', a9: 'D5', spaceType: 'land', bonus: [], tileType: 2, color: 'green'};
-  target.affected = ['35', '25'];
-  const {tap, get, layout, id, result, label} = await mount(t, view);
-  await layout();
-  await tap('map.26');
-  const padding = () => Reflect.get(native(result()), 'contentContainerStyle').paddingBottom ?? 0;
-  const content = async (height: number) => {
-    const change = Reflect.get(native(result()), 'onContentSizeChange');
-    if (change) await act(() => change(343, height));
-  };
-  const limit = native(result()).style.maxHeight;
-  assert.equal(Math.round(limit), 130);
-  for (const scale of ['Zoom', 'Fit']) {
-    await tap(get('[aria-label="' + scale + '"]'));
+for (const [width, height, fontScale, visible, full, minimum] of [
+  [375, 667, 23 / 17, 130, 202, 76],
+  [440, 956, 1.8, 153, 300, 149],
+]) {
+  test('only overflowing enlarged results clear the preceding line through Zoom and Fit at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {view, spaces, target} = game();
+    view.players[1].name = 'LongPlayerName999999';
+    spaces[1] = {id: '25', a9: 'D5', spaceType: 'land', bonus: [], tileType: 2, color: 'green'};
+    target.affected = ['35', '25'];
+    const {tap, get, layout, id, result, label} = await mount(t, view);
+    await layout();
+    await tap('map.26');
+    const padding = () => Reflect.get(native(result()), 'contentContainerStyle').paddingBottom ?? 0;
+    const content = async (height: number) => {
+      const change = Reflect.get(native(result()), 'onContentSizeChange');
+      if (change) await act(() => change(width - 32, height));
+    };
+    const limit = native(result()).style.maxHeight;
+    assert.equal(Math.round(limit), visible);
+    for (const scale of ['Zoom', 'Fit']) {
+      await tap(get('[aria-label="' + scale + '"]'));
 
-    assert.equal(padding(), scale === 'Fit' ? 3.5 : 0);
-    await content(130 + padding());
-    assert.equal(padding(), 0);
+      assert.equal(padding(), scale === 'Fit' ? 3.5 : 0);
+      await content(visible + padding());
+      assert.equal(padding(), 0);
 
-    // At 2x the faint bottom row of the ocean needs a full 76 pt of scroll after rounding.
-    await content(202);
-    assert.ok(Math.round(202 + padding()) - 130 >= 76);
-    await content(204);
-    assert.equal(padding(), 3.5);
-    await content(204 + padding());
-    assert.equal(padding(), 3.5);
-    assert.equal(native(result()).style.maxHeight, limit);
-    assert.match(label(), /E6.*C5.*cities E7 and D5/);
-    assert.ok(!state(id('turn.submit')).disabled);
-    assert.ok(state(id('map.26')).selected);
-  }
-});
+      // At 2x, the compact ocean and the large scoring text both leave ink above the next line.
+      await content(full);
+      assert.ok(Math.round(full + padding()) - visible >= minimum);
+      assert.equal(padding(), 3.5);
+      await content(full + padding());
+      assert.equal(padding(), 3.5);
+      assert.equal(native(result()).style.maxHeight, limit);
+      assert.match(label(), /E6.*C5.*cities E7 and D5/);
+      assert.ok(!state(id('turn.submit')).disabled);
+      assert.ok(state(id('map.26')).selected);
+    }
+  });
+}
 
 test('owned special tiles clear the picker seat without moving ordinary or unowned artwork', async t => {
   const {default: PlayMap} = await import('../src/PlayMap.tsx');

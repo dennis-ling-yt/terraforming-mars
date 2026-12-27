@@ -268,6 +268,22 @@ test('a missing source cannot open a reader, even when a matching project is in 
   assert.ok(!get('aside') && !state(id('map.36')).selected);
 });
 
+test('History keeps the highlighted tip clear of the tab bar when only the button fits', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  log(t, [placed]);
+  const {id, get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  await tap(get('[aria-label="Show city on Mars"]'));
+  const scroll = id('mars.scroll');
+  const offsets: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  const cell = id('map.36');
+  Object.assign(cell, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(190, 222, 38, 33)});
+  await act(() => measure(scroll, 375, 350));
+  const half = native(cell.firstElementChild!.firstElementChild!).style.height / 2;
+  assert.ok(offsets.at(-1)! + 350 - 94 >= 222 + 33 / 2 + half);
+});
+
 test('the zoomed board opens the linked tile and returns from its Standard project', async t => {
   const view = game();
   view.game.spaces[36].placement = {event: tile.event, source: 'City'};
@@ -364,6 +380,34 @@ test('every Tharsis space has a named button in Fit and Zoom without placement f
   }
 });
 
+test('the first and last row highlights fit inside the board through rotation', async t => {
+  const view = game();
+  view.waitingFor = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['0', '60']};
+  const {id, get, tap, render} = await draw(t, play(view));
+  for (const [width, height, padding] of [[375, 667, 6], [440, 667, 6], [440, 956, 10], [667, 375, 8], [375, 667, 6]]) {
+    Object.assign(screen, {width, height, fontScale: 1.8});
+    await render(play(view));
+    await act(() => measure(id('map.board'), Math.min(width, layout.maxWidth) - 32, 400));
+    for (const zoom of [false, true]) {
+      if (zoom) await tap(get('[aria-label="Zoom"]'));
+      const row = native(id('map.board').lastElementChild!);
+      const {paddingVertical} = Object.assign({}, ...Reflect.get(row, 'contentContainerStyle'));
+      const size = zoom ? 56 : Math.min(56, Math.floor((width - 32) / 9));
+      for (const key of ['map.0', 'map.60']) {
+        await tap(key);
+        const cell = id(key);
+        assert.ok(state(cell).selected);
+        assert.equal(native(cell).style.width, size);
+        assert.equal(native(cell).style.height, Math.ceil(size * 0.866));
+        const ink = native(cell.firstElementChild!.firstElementChild!).style.height;
+        assert.ok(ink <= native(cell).style.height + paddingVertical * 2, key + ' at ' + width);
+      }
+      assert.equal(paddingVertical, zoom ? 10 : padding);
+    }
+    await tap(get('[aria-label="Fit"]'));
+  }
+});
+
 test('a pick without placement facts stays visible through zoom and lost height', async t => {
   const view = game();
   view.waitingFor = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
@@ -389,8 +433,8 @@ test('a pick without placement facts stays visible through zoom and lost height'
   });
   await tap('map.60');
   vertical.mock.resetCalls();
-  await act(() => measure(scroll, 375, 225));
-  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 300 && y + 225 >= 333));
+  await act(() => measure(scroll, 375, 334));
+  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 295 && y + 334 >= 338));
   await tap('map.37');
   horizontal.mock.resetCalls();
   await tap(get('[aria-label="Zoom"]'));
@@ -398,12 +442,14 @@ test('a pick without placement facts stays visible through zoom and lost height'
   assert.ok(state(id('map.37')).selected);
 });
 
-test('zoom reveals the selected edge on a second map without moving the focused result', async t => {
+test('resizing a second map pans to the selected edge without scrolling the focused map', async t => {
   const view = game();
   const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
   view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
   const {id, tap, text} = await draw(t, play(view));
   const scroll = id('turn.scroll');
+  const vertical = t.mock.fn();
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: vertical});
   const [first, second] = scroll.querySelectorAll<HTMLElement>('[data-id="map.board"]');
   await act(() => {
     for (const board of [first, second]) measure(board, 343, 400);
@@ -416,10 +462,13 @@ test('zoom reveals the selected edge on a second map without moving the focused 
   Object.assign(row, {getInnerViewRef: () => row, scrollTo: pan});
   Object.assign(edge, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(448, 600, 56, 49)});
   await tap(edge);
+  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 592 && y + 225 >= 657));
   await tap(first.querySelector<HTMLElement>('[data-id="map.60"]')!);
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
   pan.mock.resetCalls();
+  vertical.mock.resetCalls();
   await act(() => measure(second, 320, 400));
+  assert.equal(vertical.mock.callCount(), 0);
   assert.ok(pan.mock.calls.some(({arguments: [{x}]}) => x <= 448 && x + 320 >= 504));
   assert.ok(state(edge).selected);
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
