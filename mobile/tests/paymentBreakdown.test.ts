@@ -150,7 +150,8 @@ test('a staged fee and project use each preview balance and retry only the faile
   await press('turn.submit');
   assert.ok(id('turn.submit').closest('[aria-hidden="true"]'));
   assert.ok(!stage().querySelector('[data-id="payment.details"]'));
-  assert.match(text(id('stage.actions')), /Pay 9 M€.*11 M€ left/);
+  assert.match(text(id('stage.actions')), /Pay 12 M€.*8 M€ left/);
+  assert.equal(text(stage().querySelector<HTMLElement>('[data-id="payment.split.1"]')!), '3 heat + 9 M€');
   await clearPayment(stage());
   for (let i = 0; i < 3; i++) await tap(stage().querySelector<HTMLElement>('[aria-label^="Increase Heat"]')!);
   assert.match(text(stage()), /Pay 4 M€.*Pay the fee.*Mine.*Cost 12 M€.*0 of 3 left/);

@@ -400,7 +400,7 @@ final class MarsUITests: XCTestCase {
     }
 
     private func stageDirectorPurchase() {
-        tap("payment.split.1")
+        checkPayment("From your balance · 12 of 20 M€", remaining: "8 M€ left", button: "stage.next")
         tap("payment.custom")
         for _ in 0..<3 { counter("Increase Heat") }
         checkPayment("From your balance · 9 of 20 M€", remaining: "11 M€ left", button: "stage.next")
