@@ -59,9 +59,11 @@ export function Seats({view, player, select, crowded}: {
   const keyWidth = paired ? 46 * fontScale : 0;
   const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
 
-  // Allow for the widest Prototype digits and the separator, even for unusually long totals.
-  const digits = Math.max(0, ...seats.map(({tr, vp}) => tr.length + (paired ? vp?.length ?? 0 : 0)));
-  const scoreWidth = paired ? 15 + digits * 8.5 : 23 + digits * 8.5;
+  // Reserve both units and the gap when only the owner's seat includes VP.
+  const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) => {
+    const labels = paired ? 15 : vp ? 46 : 23;
+    return labels + (tr.length + (vp?.length ?? 0)) * 8.5;
+  }));
   const largeScore = scoreWidth * size.body / size.small;
   const wide = width >= 411 && (largeScore * fontScale + 2) * count <= available + 2;
   const rating = {...display, fontSize: wide ? size.body : size.small};
@@ -92,7 +94,7 @@ export function Seats({view, player, select, crowded}: {
       {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth}]}>
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
-      <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} style={s.grow}
+      <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap: 2}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {

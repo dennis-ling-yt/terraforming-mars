@@ -628,22 +628,36 @@ test('wide phones use the extra room for scores and progress without hiding any 
   assert.ok(!id('cards.overflow'));
 });
 
-test('the last seat fits both of your scores at the next text size', async t => {
-  screen.width = 428;
-  screen.fontScale = 1.118;
-  const view = game();
-  view.players = [...view.players.slice(1, 4), view.thisPlayer];
-  view.thisPlayer.terraformRating = 48;
-  view.thisPlayer.victoryPointsBreakdown.total = 88;
-  const {id, text} = await draw(t, play(view));
-  const seat = id('seat.blue');
-  const row = seat.lastElementChild!;
-  assert.equal(row.textContent, '48 TR88 VP');
-  const used = Array.from(row.children).reduce((sum, node) => {
-    const [value, unit] = nameWidths(node.textContent);
-    return sum + (value + 0.3 + unit) * native(node).style.fontSize * screen.fontScale;
-  }, native(row).style.gap);
-  assert.ok(used <= native(seat).style.width);
+for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55], [420, 1, 48, 104], [420, 1, 55, 155], [420, 1, 55, 555]]) {
+  test(`the last seat fits ${tr} TR and ${vp} VP at ${width} pt`, async t => {
+    screen.width = width;
+    screen.fontScale = scale;
+    const view = game();
+    view.players = [...view.players.slice(1, 4), view.thisPlayer];
+    view.thisPlayer.terraformRating = tr;
+    view.thisPlayer.victoryPointsBreakdown.total = vp;
+    const {id} = await draw(t, play(view));
+    const seat = id('seat.blue');
+    const row = seat.lastElementChild!;
+    assert.equal(row.textContent, tr + ' TR' + vp + ' VP');
+
+    // Prototype's space advances 282 units per 1000. Round each label up to a half point.
+    const used = Array.from(row.children).reduce((sum, node) => {
+      const [value, unit] = nameWidths(node.textContent);
+      return sum + Math.ceil((value + 0.282 + unit) * native(node).style.fontSize * scale * 2) / 2;
+    }, native(row).style.gap);
+    assert.ok(used + 1 <= native(seat).style.width);
+    assert.ok(!id('cards.overflow'));
+  });
+}
+
+test('swiping seats leaves only the stock owner underlined', async t => {
+  screen.fontScale = 1.6;
+  const {id, tap} = await draw(t, play(game()));
+  await tap('tab.2');
+  assert.ok(id('cards.overflow'));
+  assert.equal(Reflect.get(native(id('cards.seats')), 'showsHorizontalScrollIndicator'), false);
+  assert.ok(id('seat.blue').contains(id('game.underline')));
 });
 
 test('progress uses the measured space beside Games on a 414 pt phone', async t => {
