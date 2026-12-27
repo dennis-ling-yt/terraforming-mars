@@ -14,6 +14,27 @@ function changeMarker(revision, {players, computerStatus, phase}) {
   return revision + ':' + players.filter(seat => seat.joined).length + (computerStatus ? ':' + computerStatus : '') + menu;
 }
 
+const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
+
+function validResponseTime({computer, joined, pending, responseTime: time}) {
+  if (computer || !nonnegative(time?.elapsedMs) || !nonnegative(time.responses)) return false;
+  if (pending !== null && (typeof pending !== 'string' || !pending)) return false;
+  if (!joined && (time.elapsedMs || time.responses)) return false;
+  return joined && pending ? nonnegative(time.startedAt) : time.startedAt === undefined;
+}
+
+function responseTimeFor(seat, waiting, answered, now) {
+  if (!validResponseTime(seat)) return;
+  let {elapsedMs, responses, startedAt} = seat.responseTime;
+  if (startedAt !== undefined) {
+    if (now < startedAt) return;
+    if (answered) responses++;
+    if (!waiting) elapsedMs += now - startedAt;
+  }
+  if (!nonnegative(elapsedMs) || !nonnegative(responses)) return;
+  return waiting ? {elapsedMs, responses, startedAt: startedAt ?? now} : {elapsedMs, responses};
+}
+
 // Never send the internal engine IDs or the other seats' private views to a phone.
 function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, revision) {
   const {players: seats, computerStatus} = table;
@@ -28,11 +49,22 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
   // Match the lobby's invitation status. A turn owner can differ from the
   // player answering a card, so keep the pending decision metadata private.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
+  const visible = players.map(strip);
+  if (game.phase === 'end' && table.phase === 'end' && table.responseRevision === revision) {
+    for (const player of visible) {
+      const matches = seats.filter(p => p.name === player.name);
+      if (matches.length !== 1 || visible.filter(p => p.name === player.name).length !== 1) continue;
+      const [owner] = matches;
+      if (!owner.joined || owner.pending !== null || !validResponseTime(owner)) continue;
+      const {elapsedMs, responses} = owner.responseTime;
+      player.responseSummary = {elapsedMs, responses};
+    }
+  }
   return {...rest, marker: changeMarker(revision, table), computerStatus, invitedNames,
-    game: board, players: players.map(strip), thisPlayer: strip(thisPlayer)};
+    game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
-function boardSummary(table, views) {
+function boardSummary(table, views, prior, answered, now) {
   table.phase = views[0].game.phase;
   table.generation = views[0].game.generation;
   const active = views[0].players.find(p => p.isActive);
@@ -40,7 +72,14 @@ function boardSummary(table, views) {
   table.waiting = table.phase === 'action' && waiting.length === 1 && waiting[0].color === active?.color &&
     !table.players.find(p => p.name === active.name)?.computer ? active.name : undefined;
   table.players.forEach((player, i) => {
-    player.pending = needsAction(views[i]) ? views[i].requestId : null;
+    const pending = needsAction(views[i]) ? views[i].requestId : null;
+    if (table.responseRevision === undefined || prior.saved.players[i]?.name !== player.name ||
+        (player.pending !== null && player.pending !== prior.requestIds[i])) {
+      delete player.responseTime;
+    } else if (!player.computer) {
+      player.responseTime = responseTimeFor(player, player.joined && pending, player === answered, now);
+    }
+    player.pending = pending;
   });
 }
 
@@ -80,20 +119,20 @@ export class Table extends DurableObject {
     return JSON.parse(this.sql.exec('SELECT meta FROM game WHERE id=1').one().meta);
   }
 
-  plan(table, actor) {
+  plan(table, actor, now = Date.now()) {
     // Reconcile against no recipients to discard any existing jobs, including
     // reminders. Keep computer continuation alarms independent of alerts.
-    if (solo(table)) return reconcile(table.jobs, [], Date.now(), this.live);
+    if (solo(table)) return reconcile(table.jobs, [], now, this.live);
     const seats = table.players.filter(p => !p.computer).map(p => ({
       ...p.profile, name: p.name, joined: p.joined, muted: p.muted,
       requestId: p.pending, suppressInitial: p.name === actor,
     }));
-    return reconcile(table.jobs, seats, Date.now(), this.live);
+    return reconcile(table.jobs, seats, now, this.live);
   }
 
-  async persist(table, state, actor) {
+  async persist(table, state, actor, now = Date.now()) {
     if (this.live) checkProgress(table);
-    const {jobs, due, sent} = this.plan(table, actor);
+    const {jobs, due, sent} = this.plan(table, actor, now);
     table.jobs = jobs;
     for (const {name, kind, at} of this.live ? [] : sent) {
       const player = table.players.find(p => p.name === name);
@@ -109,18 +148,24 @@ export class Table extends DurableObject {
     } else {
       this.sql.exec('UPDATE game SET meta=? WHERE id=1', meta);
     }
-    if (table.computerStatus === 'playing') await this.ctx.storage.setAlarm(Date.now());
+    if (table.computerStatus === 'playing') await this.ctx.storage.setAlarm(now);
     else if (due === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(due);
   }
 
-  async progress(table, state, actor) {
+  async progress(table, state, actor, move) {
+    const prior = move?.prior ?? state;
+
+    // An older writer may have advanced the game without recording its waits.
+    if (table.responseRevision !== prior.revision) delete table.responseRevision;
     const next = advance(state, table.players);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
     const {views, log} = inspect(next.state,true);
-    boardSummary(table, views);
-    await this.persist(table, next.state, actor);
+    const now = Date.now();
+    boardSummary(table, views, prior, move?.seat, now);
+    if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
+    await this.persist(table, next.state, actor, now);
     return {views, log, revision: next.state.revision};
   }
 
@@ -131,11 +176,12 @@ export class Table extends DurableObject {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
       const invites = profiles.map((p, inviteIndex) => ({
         ...p, inviteIndex, joined: inviteIndex === 0 || !!p.computer || claims.includes(p.name), muted: false, alerts: [],
+        pending: null, ...(!p.computer && {responseTime: {elapsedMs: 0, responses: 0}}),
       }));
       // Shuffle once, before dealing. All private views and computer turns use this order.
       const players = this.constructor.seatOrder(invites);
-      const table = {id, title, players, jobs: []};
       const state = create(players.map(p => p.name), draft, showVP);
+      const table = {id, title, players, jobs: [], responseRevision: state.revision};
       // A link game starts while its host can be away.
       await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined));
       return {};
@@ -209,8 +255,10 @@ export class Table extends DurableObject {
         return summary(table, seat);
       }
       if (path === '/join') {
+        const now = Date.now();
+        if (!seat.joined) seat.responseTime = responseTimeFor(seat, seat.pending, false, now);
         seat.joined = true;
-        await this.persist(table);
+        await this.persist(table, undefined, undefined, now);
         return {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
@@ -232,9 +280,11 @@ export class Table extends DurableObject {
       }
       if (path === '/move' || path === '/retry-computer') {
         let next = state;
+        let move;
         if (path === '/move') {
           check(state.requestIds[index] && state.requestIds[index] === body.requestId,
             'This turn has changed. Refresh to continue.', 409);
+          move = {prior: state, seat};
           next = play(state, index, body.action);
           // Keep computer actions in the existing recap, including after a lost response.
           seat.lastMoveLogLength = next.saved.gameLog.length + next.tail.reduce((n, event) => n + event.times.length, 0);
@@ -243,7 +293,7 @@ export class Table extends DurableObject {
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const {views, log, revision} = await this.progress(table, next, name);
+        const {views, log, revision} = await this.progress(table, next, name, move);
         return publicView(views[index], log, seat, table, revision);
       }
       const {views, log} = inspect(state,true);
