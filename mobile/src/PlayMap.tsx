@@ -572,7 +572,7 @@ const s = StyleSheet.create({
     borderColor: 'white',
     borderWidth: 1,
   },
-  check: {position: 'absolute', right: 0, top: -2, width: 14, height: 14, borderRadius: layout.small,
+  check: {position: 'absolute', right: 0, top: 2, width: 12, height: 12, borderRadius: layout.small,
     backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
   seat: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
