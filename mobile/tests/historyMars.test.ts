@@ -447,3 +447,23 @@ for (const [action, name, cost] of [['Claim', 'Mayor', 8], ['Fund', 'Banker', 20
     assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'or', index: 1, response: {type: 'option'}}}]);
   });
 }
+
+test('a duplicate or invalid funding offer cannot set a section price from the other award', async t => {
+  const view = game();
+  view.game.awards.unshift({name: 'Landlord', scores: []});
+  const fund = (title: string, cost: number) => ({type: 'option', title, buttonLabel: 'Fund',
+    goal: {action: 'Fund' as const, cost, description: title}});
+  const page = (duplicate: boolean) => {
+    const entries = duplicate ? [fund('Landlord', 8), fund('Landlord', 8)] : [fund('Landlord', 1.5)];
+    const options = [{type: 'or', title: 'Fund an award', buttonLabel: '', options: [...entries, fund('Banker', 14)]}];
+    return play({...view, waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: '', options}});
+  };
+  const {id, tap, render, text} = await draw(t, page(true));
+  await tap('tab.1');
+  await tap('goal.Banker');
+  for (const duplicate of [true, false]) {
+    await render(page(duplicate));
+    assert.doesNotMatch(text(id('mars.scroll')), /slots left · Fund/);
+    assert.match(text(id('goal.review.Banker')), /14 M€/);
+  }
+});

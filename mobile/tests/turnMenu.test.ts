@@ -364,3 +364,20 @@ test('advice changes in a partial project offer do not drop a different action',
   await render(page(refreshed));
   assert.ok(id('select.Space Elevator') && checked(id('select.Space Elevator')));
 });
+
+test('Turn and Replace omit an ambiguous funding quote, including the accessible name', async t => {
+  const {cardRoute} = await import('../src/moveFlow.ts');
+  const landlord = fund.options![0];
+  const banker = {...landlord, title: 'Banker', goal: {...landlord.goal!, cost: 14}};
+  const fractional = {...landlord, goal: {...landlord.goal!, cost: 1.5}};
+  const {id, text, render} = await draw(t, page(menu([pass])));
+  for (const options of [[landlord, landlord, banker], [fractional, banker], [fractional], [null!, banker]]) {
+    const price = options.length === 1 ? 1.5 : 14;
+    const waitingFor = menu([{...fund, title: 'Fund an award (' + price + ' M€)', options}, projects]);
+    await render(page(waitingFor));
+    const title = options[0] ? 'Fund an award' : 'Fund an award (14 M€)';
+    assert.equal(text(id('option.0')), title);
+    assert.equal(id('option.0').getAttribute('aria-label'), title);
+    assert.equal(cardRoute({...view, waitingFor}, 'hand', 'Titanium Mine', {index: 0})?.route.conflict, title);
+  }
+});

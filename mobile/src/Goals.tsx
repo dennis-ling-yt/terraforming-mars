@@ -6,7 +6,8 @@ import {GlassControl} from './Glass';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
-import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName} from './goalRules';
+import {turnOptions} from './cardGuide';
+import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName, sharedGoalCost} from './goalRules';
 import {guardNextPress} from './turnDraft';
 
 type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
@@ -95,8 +96,8 @@ export function Goals(props: Props & {
         const claim = action === 'Claim';
         const goals = claim ? game.milestones : game.awards;
         const left = remaining(game, action);
-        const quotes = goals.map(goal => goalChoice(props.view, action, goal)).filter(choice => choice !== undefined);
-        const quote = quotes.every(choice => choice.cost === quotes[0].cost) ? quotes[0] : undefined;
+        const cost = goals.some(goal => goalChoice(props.view, action, goal))
+          ? sharedGoalCost(turnOptions(props.view), action) : undefined;
         return (
           <View key={action} style={s.section} onLayout={event => {
             const box = event.nativeEvent.layout;
@@ -108,7 +109,7 @@ export function Goals(props: Props & {
           }}>
             <View style={s.row}>
               <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
-              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{quote && ' · '+action+' '+quote.cost+' M€'}</Text>}
+              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{cost !== undefined && ' · '+action+' '+cost+' M€'}</Text>}
             </View>
             <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>
             <View style={s.panel}>

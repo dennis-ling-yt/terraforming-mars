@@ -52,6 +52,31 @@ export function remaining(game: Game, action: GoalAction) {
   return Math.max(0, slots[action] - goals.filter(g => g.playerName || g.color).length);
 }
 
+// Check the original offers before a shortcut can hide an invalid or ambiguous price.
+export function sharedGoalCost(options: Prompt[] | undefined, action: GoalAction) {
+  let cost: number | undefined;
+  const names = new Set<string>();
+  for (const group of options ?? []) {
+    if (group?.type !== 'or' || !group.options?.some(item => item?.goal?.action === action)) continue;
+    for (const item of group.options) {
+      if (!item) continue;
+      if (item.type !== 'option' || item.goal?.action !== action || typeof item.title !== 'string' ||
+        !item.title.trim() || names.has(item.title) || !Number.isSafeInteger(item.goal.cost) ||
+        item.goal.cost < 0 || (cost !== undefined && cost !== item.goal.cost)) return;
+      names.add(item.title);
+      cost = item.goal.cost;
+    }
+  }
+  return cost;
+}
+
+export function fundingTitle(options: Prompt[] | undefined, option: Prompt, title: string) {
+  if (option.type !== 'or' || !options?.includes(option)) return title;
+  if (!title.startsWith('Fund an award (') || !title.endsWith(' M€)')) return title;
+  const cost = sharedGoalCost(options, 'Fund');
+  return cost !== undefined && title === `Fund an award (${cost} M€)` ? title : 'Fund an award';
+}
+
 // Follow the server's original indexes, even if the menu uses a different order.
 // Never build a command here. The standard Turn confirmation owns that step.
 export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {

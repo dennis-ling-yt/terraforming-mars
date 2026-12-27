@@ -1,4 +1,5 @@
 import {cardShortcut, type CardSection} from './cardGuide.ts';
+import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
 import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
 
@@ -24,7 +25,7 @@ export type Route = {from: CardSection; name: string; draft: Draft; conflict?: s
 export function selectedAction(prompt: Prompt, draft: Draft) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
-    return draft.children?.[draft.index]?.cards?.[0] || messageText(option.title);
+    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, messageText(option.title));
   }
   return draft.cards?.[0] || messageText(prompt.title);
 }
