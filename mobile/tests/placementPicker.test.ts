@@ -371,3 +371,94 @@ test('the selected List radio has a straight underline and a check', async t => 
   assert.equal(native(row).style.borderBottomWidth, 2);
   assert.equal(native(row).style.borderRadius, 0);
 });
+
+test('Map and List name suppressed prints without changing seated contributors or legacy draws', async t => {
+  const {view, offer, spaces} = game();
+  spaces[0].tileType = 3;
+  spaces[1].spaceType = spaces[2].spaceType = 'ocean';
+  spaces[2].bonus = offer.targets['26'].bonus = [3];
+  const {id, layout, tap, refresh} = await mount(t, view);
+  await layout();
+  const name = (key: string) => id(key).getAttribute('aria-label');
+  assert.equal(name('map.26'), 'D6 · Ocean reserve · Draw 1 card');
+  view.game.phase = 'solar';
+  Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'25': {}, '26': {own: {Capital: ['18']}}}});
+  await refresh({...view});
+  await tap('map.26');
+  assert.equal(name('map.26'), 'D6 · Ocean reserve · 1 card printed');
+  assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants printed');
+  assert.equal(name('map.18'), 'Seat 1, C5 · Capital · Sol, Contributes');
+  assert.ok(state(id('map.26')).selected);
+  const labels = [name('map.25'), name('map.26')];
+  await tap('map.list');
+  assert.deepEqual([name('list.25'), name('list.26')], labels);
+  await tap('map.show');
+  await refresh({...view, placements: undefined});
+  assert.equal(name('map.26'), 'D6 · Ocean reserve · Draw 1 card');
+});
+
+test('claim badges stay clear of the centers of volcanic and single prints', async t => {
+  screen.width = 390;
+  const {view, spaces} = game();
+  Object.assign(spaces[1], {a9: 'D1', color: 'red', highlight: 'volcanic', bonus: [2, 0]});
+  spaces[2].color = 'red';
+  const {id, layout} = await mount(t, view);
+  await layout();
+  for (const key of ['25', '26']) {
+    const cell = id('map.' + key);
+    const {width, height} = native(cell).style;
+    const {left, bottom, width: diameter} = native(cell.lastElementChild!).style;
+    const icon = cell.querySelector('[data-art="plants"]')!;
+    const offset = native(icon.parentElement!).style;
+    const x = width / 2 + (offset.left ?? 0) - (key === '25' ? native(icon).style.width / 2 : 0);
+    const y = height / 2 + (offset.top ?? (key === '25' ? 7.5 : 0));
+    assert.ok(Math.hypot(x - left - diameter / 2, height - bottom - diameter / 2 - y) > diameter / 2);
+    if (key === '26') {
+      assert.ok(y + native(icon).style.height / 2 < height - bottom - diameter);
+      assert.ok(x + native(icon).style.width / 2 < width - 12);
+    }
+  }
+});
+
+test('complete claimed volcanic prints and terrain fit beside the seat, check and following tip', async t => {
+  const {view, spaces} = game();
+  Object.assign(spaces[1], {a9: 'D1', color: 'red', highlight: 'volcanic', bonus: [2, 0]});
+  Object.assign(spaces[2], {a9: 'E1', color: 'red', highlight: 'volcanic', bonus: [2, 2]});
+  const {id, tap, layout, get} = await mount(t, view);
+  for (const width of [320, 375, 390, 440, 536]) {
+    screen.width = width;
+    await layout();
+    if (width === 536) await tap(get('[aria-label="Zoom"]'));
+    for (const key of ['25', '26']) {
+      await tap('map.' + key);
+      const cell = id('map.' + key);
+      const {width: w, height: h} = native(cell).style;
+      const seat = native(cell.lastElementChild!).style;
+      const check = native(cell.querySelector('[data-icon="checkmark"]')!.parentElement!).style;
+      const icons = cell.querySelectorAll('i');
+      const terrain = icons[icons.length - 3];
+      const print = icons[icons.length - 1];
+      const {left, top} = native(print.parentElement!).style;
+      const side = native(print).style.width;
+      assert.ok(w / 2 + left + side < w - check.width);
+      assert.ok(h / 2 + top + side / 2 < h - seat.height);
+      const mark = native(terrain.parentElement!).style;
+      const size = native(terrain).style.width;
+      assert.ok(mark.left > seat.left + seat.width && mark.top > check.top + check.height);
+      assert.ok(mark.top > h / 2 + top + side / 2);
+      assert.ok(mark.top + size < 1.5 * h - (mark.left + size - 1) / Math.sqrt(3));
+    }
+  }
+});
+
+test('a longer enlarged 440 result also ends on a whole line', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 23 / 17});
+  const {view} = game();
+  const {tap, layout, result} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  const row = result().firstElementChild!;
+  const gap = native(row).style.rowGap;
+  const pitch = native(row.firstElementChild!).style.lineHeight * screen.fontScale + gap;
+  assert.ok(Math.abs(native(result()).style.maxHeight + gap - 6 * pitch) < 1);
+});

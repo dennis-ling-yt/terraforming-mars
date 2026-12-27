@@ -181,7 +181,7 @@ export function PlacementResult({view, selection, active}: {
   const gap = wrap.rowGap;
   const pitch = result.lineHeight * fontScale + gap;
   const limit = height * 0.2;
-  const maxHeight = compact ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
+  const maxHeight = fontScale > 1.2 ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
   return (
     <ScrollView key={label} onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
       scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap}}>
@@ -222,14 +222,29 @@ function marker(space: Space, size: number, pickerSize?: number) {
   const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
   if (!terrain && !space.bonus.length) return null;
 
-  // Keep both prints stationary when the check appears. A claim occupies the lower left.
-  const pair = pickerSize !== undefined && pickerSize < 44 && !terrain && space.bonus.length === 2;
-  const narrow = pair && pickerSize < 38;
-  const print = narrow ? 8 : space.bonus.length === 1 && !terrain ? 15 : 10;
-  const offset = pair && (space.color ? {left: narrow ? -5 : -4, top: narrow ? -4 : -2.5} : {top: narrow ? 5 : 3.5});
+  // Claims and checks leave the upper left and lower right free for printed artwork.
+  const volcanic = pickerSize && space.color && terrain === boardIcons.volcanic ? pickerSize : 0;
+  const single = !terrain && space.bonus.length === 1;
+  const narrow = pickerSize !== undefined && pickerSize < 38;
+  let print = single ? 15 : 10;
+  let offset;
+  if (volcanic || (pickerSize !== undefined && pickerSize < 44 && !terrain && space.bonus.length === 2)) {
+    print = narrow ? 8 : 10;
+    offset = space.color ? {left: narrow ? -5 : -4, top: narrow ? -4 : -2.5} : {top: narrow ? 5 : 3.5};
+  } else if (single && pickerSize !== undefined && pickerSize < 48) {
+    if (space.color) {
+      print = narrow ? 10 : 13;
+      offset = {left: -4, top: narrow ? -6 : -4};
+    } else if (pickerSize < 41) {
+      offset = {left: pickerSize / 2 - 20.5};
+    }
+  }
   return (
-    <View style={{alignItems: 'center'}}>
-      {terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
+    <View style={volcanic ? s.center : {alignItems: 'center'}}>
+      {volcanic ? <View style={{position: 'absolute', left: volcanic / 4 + 10,
+        top: Math.ceil(volcanic * 0.866) / 2 + (narrow ? 1 : 3.5)}}>
+        <GameIcon name={boardIcons.volcanic} size={Math.floor(volcanic * 0.28)} color={c.white} />
+      </View> : terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
         terrain ? <GameIcon name={terrain} size={space.bonus.length ? 15 : 18} color={c.white} /> : null}
       <View style={[s.line, offset]}>
         {space.bonus.map((b, i) => (
@@ -452,6 +467,9 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     });
     return () => { current = false; };
   }, [reveal, highlight, width, zoom, list, viewport?.ref]);
+  function spaceLabel(space: Space) {
+    return describe(space, view, !!space.bonus.length && enabled(space) && printedOnly?.(space.id));
+  }
   function cell(space: Space) {
     const active = reveal === space.id;
     const fresh = placed?.includes(space);
@@ -467,7 +485,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
-        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + describe(space, view) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
+        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
         accessibilityState={{selected: active, disabled}}
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
@@ -512,7 +530,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
           {legal.map((space) => {
             const active = reveal === space.id;
             const fresh = placed?.includes(space);
-            const label = describe(space, view, printedOnly?.(space.id));
+            const label = spaceLabel(space);
             return (
               <Control key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
                 ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={fresh ? label + ', Just placed' : label} onPress={guardNextPress(() => inspect(space))}
@@ -537,7 +555,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
               </View>
             </View> : <Text style={[s.body, {flex: 1, minWidth: 60}, compact && {lineHeight: 16}]} accessibilityLiveRegion="polite">
               {onPick && focus && !pinned
-                ? describe(focus, view)
+                ? spaceLabel(focus)
                 : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>}
             {highlight && <Control style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
