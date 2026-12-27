@@ -194,14 +194,17 @@ test('same-color replacements never receive private scores, resources or ownersh
       assert.match(text(seat), /20 \/ 817/);
       assert.match(label(seat), /817 victory points/);
     }
+    assert.match(text(), /Hand unavailable/);
+    assert.ok(!id('cards.hand') && !id('details.AI Central'));
     await tap('cards.side.board');
+    assert.ok(id('board.red') && !id('card.start'));
     assert.ok(!id('score.summary') && !text().includes('915'));
     await tap('board.compare');
     assert.doesNotMatch(label(id('player.blue')), /915|\(you\)/);
     assert.ok(props(id('player.blue')).accessibilityState.disabled);
     await tap('filters.close');
   }
-  await tap('tab.0');
+  await tap('cards.return');
   assert.doesNotMatch(text(), /You finished|You tied|\(you\)|915/);
   assert.match(label(id('player.blue')), /Replacement.*817 VP/);
   await render(play({...game(), players: []}));
@@ -879,6 +882,7 @@ test('only observed completion announces, once across remounts and tab changes, 
 
 test('the owner action shortcut keeps the original choice and a new decision clears the old draft', async t => {
   const view = game();
+  view.requestId = 'fish';
   view.thisPlayer.tableau = [{name: 'Fish'}];
   view.waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
     options: [{type: 'option', title: 'Pass for this generation', buttonLabel: 'Pass'},

@@ -232,11 +232,17 @@ for (const [section, name, action] of [['hand', 'AI Central', 'Play card'], ['bo
   test(section + ' cannot start a move when the viewer no longer has a seat', async t => {
     const view = actions();
     view.players = view.players.slice(1);
-    const {tap, id} = await draw(t, play(view));
+    const {tap, id, text} = await draw(t, play(view));
     await tap('tab.2');
-    if (section === 'board') await tap('cards.side.board');
-    assert.doesNotMatch(label(id('details.' + name)), /Action ready|Playable/);
-    await tap('details.' + name);
+    assert.match(text(), /Hand unavailable/);
+    assert.ok(!id('cards.hand') && !id('details.AI Central'));
+    if (section === 'hand') return;
+    await tap('cards.side.board');
+    const board = id('board.green');
+    assert.ok(names(board).includes('Biofuels'));
+    const fish = board.querySelector<HTMLElement>('[data-id="details.Fish"]')!;
+    assert.doesNotMatch(label(fish), /Action ready|Playable/);
+    await tap(fish);
     assert.ok(!id('card.start'));
   });
 }

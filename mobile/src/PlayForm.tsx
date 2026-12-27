@@ -242,17 +242,27 @@ export function MoveActions({action, sheet, busy, paused, clearance, children, d
 
 type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
 
-export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0) {
+export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string) {
   const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
   const [edge, setEdge] = React.useState(0);
+
+  // A staged picker and its payment share the viewport but can deliver events after Back.
+  const visit = React.useMemo(() => ({live: false}), [bounds, page]);
+  React.useLayoutEffect(() => {
+    visit.live = true;
+    return () => {visit.live = false;};
+  }, [visit]);
   React.useLayoutEffect(() => setEdge(0), [bounds]);
-  function update() {
+  function update(field: keyof typeof bounds, value: number) {
+    if (!visit.live) return false;
+    bounds[field] = value;
     setEdge(bounds.content - padding > bounds.height + Math.max(0, bounds.offset) ? bounds.height : 0);
+    return true;
   }
   return {
-    layout(height: number) {bounds.height = height; update();},
-    content(_: number, height: number) {bounds.content = height; update();},
-    scroll(y: number) {bounds.offset = y; update();},
+    layout: (height: number) => update('height', height),
+    content: (_: number, height: number) => update('content', height),
+    scroll: (y: number) => update('offset', y),
     cue: (testID: string) => edge > inset && <View testID={testID} aria-hidden accessible={false} pointerEvents="none"
       style={{position: 'absolute', top: edge - inset - layout.gutter, right: 0}}>
       <Ionicons name="chevron-down" size={layout.gutter} color={c.cyan} allowFontScaling={false} />

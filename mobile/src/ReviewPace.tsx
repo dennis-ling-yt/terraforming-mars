@@ -7,7 +7,7 @@ import {BoardIcon} from './GameIcon';
 import {focusOn} from './FilterSheet';
 import type {Review, Series} from './gameReview';
 
-type Line = Series & {key: string; color: string; shape: number};
+type Line = Series & {key: string; rowKey?: string; color: string; shape: number};
 const marks = ['ellipse', 'square', 'triangle', 'diamond', 'star'] as const;
 const colors = {temperature: c.hot, oxygen: c.revision, oceans: playerColors.blue};
 
@@ -40,7 +40,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
       </View>)}
       {width > 0 && <>
         <View testID={'review.highlight.' + lines[0].key} style={[s.highlight, {left: x(current - 1) - 8}]} />
-        {lines.map(line => <React.Fragment key={line.key}>
+        {lines.map(line => <React.Fragment key={line.rowKey ?? line.key}>
           {line.values.map((value, i) => {
             if (value === undefined) return null;
             const previous = line.values[i - 1];
@@ -118,7 +118,7 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
         <Text style={type.label}>{final ? 'Final' : 'End of gen ' + current}</Text>
       </View>
       <View style={[s.row, {flexWrap: 'wrap'}]}>
-        {lines.map(line => <View key={line.key} accessible accessibilityLabel={line.name + ', ' + reading(line, ' VP')}
+        {lines.map(line => <View key={line.rowKey} accessible accessibilityLabel={line.name + ', ' + reading(line, ' VP')}
           style={[s.row, {flexShrink: 1}]}>
           <Point line={line} />
           <Text style={[type.body, {flexShrink: 1}]}>{line.name} <Text style={type.head}>{reading(line)}</Text></Text>

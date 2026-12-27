@@ -1,4 +1,4 @@
-import type {Game, PlayerView, Prompt} from './game.ts';
+import {viewerSeat, type Game, type PlayerView, type Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
 import {turnOptions} from './cardGuide.ts';
 import {limits} from './turnGuide.ts';
@@ -81,7 +81,8 @@ export function fundingTitle(options: Prompt[] | undefined, option: Prompt, titl
 // Never build a command here. The standard Turn confirmation owns that step.
 export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {
   const options = turnOptions(view);
-  if (goal.playerName || goal.color || !remaining(view.game, action) || !view.requestId ||
+  if (!uniqueViewer(view) || goal.scores.filter(entry => entry.color === view.color).length > 1 ||
+      goal.playerName || goal.color || !remaining(view.game, action) || !view.requestId ||
       view.game.phase !== 'action' || !options || view.waitingFor?.optional) return;
   let choice: {cost: number; draft: Draft} | undefined;
   for (const [index, group] of options.entries()) {
@@ -95,15 +96,28 @@ export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {
   return choice;
 }
 
-export function scoreName(view: PlayerView, color: string) {
-  return color === view.color ? 'You' : view.players.find(p => p.color === color)?.name ?? color;
+function uniqueViewer(view: PlayerView) {
+  return viewerSeat(view) && view.players.filter(p => p.color === view.color).length === 1;
+}
+
+export function scoreName(view: PlayerView, color: string, goal?: Goal) {
+  const players = view.players.filter(p => p.color === color);
+  if (players.length !== 1 || goal && goal.scores.filter(score => score.color === color).length > 1) return color;
+  return viewerSeat(view, players[0]) ? 'You' : players[0].name;
+}
+
+export function viewerProgress(view: PlayerView, goal: Goal) {
+  const scores = goal.scores.filter(score => score.color === view.color);
+  if (scores.length === 1 && uniqueViewer(view)) return scores[0];
 }
 
 export function awardStanding(view: PlayerView, goal: Goal) {
-  const mine = goal.scores.find(score => score.color === view.color);
-  if (!mine || goal.scores.length !== view.players.length) return;
+  const mine = viewerProgress(view, goal);
+  if (!mine || goal.scores.length !== view.players.length ||
+      new Set(view.players.map(p => p.color)).size !== view.players.length ||
+      !view.players.every(p => goal.scores.filter(score => score.color === p.color).length === 1)) return;
   const high = Math.max(...goal.scores.map(score => score.score));
   const leaders = goal.scores.filter(score => score.score === high);
-  const label = leaders.length > 1 ? leaders.length + ' tied' : scoreName(view, leaders[0].color);
+  const label = leaders.length > 1 ? leaders.length + ' tied' : scoreName(view, leaders[0].color, goal);
   return mine.score + '  /  ' + label + ' · ' + high;
 }

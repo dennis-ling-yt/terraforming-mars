@@ -16,6 +16,7 @@ const {default: Activity} = await import('../src/Activity.tsx');
 hooks.deregister();
 
 const overview = (generation: number) => ({
+  thisPlayer: {color: 'red', name: 'Sol'}, color: 'red',
   players: [{color: 'red', name: 'Sol'}, {color: 'blue', name: 'Luna'}],
   game: {generation, phase: 'action', gameOptions: {}},
 } as PlayerView);
@@ -156,12 +157,15 @@ test('private History never crosses a table, account, seat or signed-in session 
   } as unknown as PlayerView;
   const pending: Array<(response: Response) => void> = [];
   t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => pending.push(resolve)));
-  const session = (account: string, table: string, seat: number, token: string) => h(PlaySession, {
-    view: {...view, color: players[seat].color, thisPlayer: view.players[seat]}, account, table, service: 'local',
-    title: 'Game', busy: false, onBack() {}, onRematch() {}, save() {}, async onRefresh() {},
-    onSubmit: () => assert.fail(), onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...props, ...route, id: table, token}),
-  });
+  const session = (account: string, table: string, seat: number, token: string) => {
+    const current = {...view, color: players[seat].color, thisPlayer: view.players[seat]};
+    return h(PlaySession, {
+      view: current, account, table, service: 'local',
+      title: 'Game', busy: false, onBack() {}, onRematch() {}, save() {}, async onRefresh() {},
+      onSubmit: () => assert.fail(), onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
+      history: route => h(Activity, {...props, ...route, view: current, id: table, token}),
+    });
+  };
   const {render, main, tap, id} = await draw(t, null);
   let n = 0;
   for (const page of [session('sol', 'one', 0, 'a'), session('sol', 'two', 0, 'a'),

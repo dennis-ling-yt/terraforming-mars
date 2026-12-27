@@ -1,6 +1,5 @@
-import {seatNumber, type PlayerView} from './game.ts';
+import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView} from './game.ts';
 import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
-import {hasSeat} from './turnDraft.ts';
 import {limits} from './turnGuide.ts';
 
 export type Series = {values: (number | undefined)[]; total: number | undefined};
@@ -75,18 +74,20 @@ function leadChange(rows: (Series & {name: string})[], n: number): Moment | unde
 
 export function review(view: PlayerView) {
   const {game} = view;
-  if (game.phase !== 'end' || !hasSeat(view) || view.players.length < 2) return;
+  if (game.phase !== 'end' || !viewerSeat(view) || view.players.length < 2) return;
   const n = Number.isSafeInteger(game.generation) && game.generation > 0 ? game.generation : 0;
-  const standings = finalRanking(view).map(row => {
+  const standings = finalRanking(view).map((row, index) => {
     const {player} = row;
-    if (!view.players.some(other => other !== player && other.name === player.name)) return {...row, header: player.name};
-    return {...row, header: player.name, player: {...player, name: player.name + ' (Seat ' + seatNumber(player.color) + ')'}};
+    const key = boardKey(player);
+    const rowKey = boardSeat(view, key) ? key : String(index);
+    if (!view.players.some(other => other !== player && other.name === player.name)) return {...row, rowKey, header: player.name};
+    return {...row, rowKey, header: player.name, player: {...player, name: player.name + ' (Seat ' + seatNumber(player.color) + ')'}};
   });
-  const rows = standings.map(({player, rank, shared, header}) => {
+  const rows = standings.map(({player, rank, shared, header, rowKey}) => {
     const {name, color} = player;
     const points = visiblePoints(view, player);
     const total = points?.total;
-    return {name, header, color, rank, shared, seat: seatNumber(color), total,
+    return {rowKey, name, header, color, rank, shared, seat: seatNumber(color), total,
       computer: player.computer, responseValues: responseValues(player),
       scores: points && scoreBreakdown(points), values: samples(player.victoryPointsByGeneration, n, total)};
   });

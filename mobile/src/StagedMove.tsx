@@ -88,19 +88,9 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
-  const overflow = usePaymentOverflow(plan.actions.length, layout.gutter);
   const scroll = {ref: scroller, anchor, clearance: 0};
   const target = prompt?.type === 'card' && prompt.max === 1 ? last.draft.cards?.[0] : undefined;
   const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
-  React.useLayoutEffect(() => {
-    if (paying) anchor.projects = anchor.offset;
-    const y = paying ? 0 : anchor.projects;
-    if (y !== anchor.offset) {
-      anchor.offset = y;
-      overflow.scroll(y);
-      scroller.current?.scrollTo({y, animated: false});
-    }
-  }, [anchor, paying]);
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
   const boundary = last?.boundary;
   const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && !paused && !busy && !boundary);
@@ -153,6 +143,16 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
     } : undefined,
   };
   const choice = form && !project ? activeChoice(form) : undefined;
+  const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path);
+  React.useLayoutEffect(() => {
+    if (paying) anchor.projects = anchor.offset;
+    const y = paying ? 0 : anchor.projects;
+    if (y !== anchor.offset) {
+      anchor.offset = y;
+      overflow.scroll(y);
+      scroller.current?.scrollTo({y, animated: false});
+    }
+  }, [anchor, paying]);
   const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
@@ -173,13 +173,13 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   return <View style={s.full} testID="stage.screen">
     <ScrollView key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
       onLayout={e => {
-        setViewport(e.nativeEvent.layout.height);
-        overflow.layout(e.nativeEvent.layout.height);
+        const {height} = e.nativeEvent.layout;
+        if (overflow.layout(height)) setViewport(height);
       }}
       onContentSizeChange={overflow.content}
       onScroll={e => {
-        anchor.offset = e.nativeEvent.contentOffset.y;
-        overflow.scroll(anchor.offset);
+        const {y} = e.nativeEvent.contentOffset;
+        if (overflow.scroll(y)) anchor.offset = y;
       }} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={[s.body, paying && {gap: layout.gap}]}>

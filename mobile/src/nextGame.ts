@@ -1,8 +1,7 @@
 import type {Home, Table} from './client.ts';
 import {difficulties, type Difficulty} from './computers.ts';
-import {seatNumber, type Card, type PlayerView, type Prompt} from './game.ts';
+import {seatNumber, viewerSeat, type Card, type PlayerView, type Prompt} from './game.ts';
 import {lobbyGroup, usernameState} from './lobby.ts';
-import {hasSeat} from './turnDraft.ts';
 
 const phases = new Set(['initial_drafting', 'research', 'drafting', 'preludes', 'ceos', 'action',
   'production', 'solar', 'intergeneration']);
@@ -41,7 +40,7 @@ function owner(view: PlayerView, account: string, allowEnd = false) {
       ![view.cardsInHand, view.preludeCardsInHand, view.dealtProjectCards, view.dealtPreludeCards,
         view.dealtCorporationCards, view.draftedCards, view.thisPlayer?.tableau].every(validCards)) return false;
   const {players, thisPlayer, color, invitedNames} = view;
-  if (!validRoster(players, account) || thisPlayer?.name !== account || !hasSeat(view)) return false;
+  if (!validRoster(players, account) || thisPlayer?.name !== account || !viewerSeat(view)) return false;
   if (invitedNames !== undefined && (!Array.isArray(invitedNames) || invitedNames.includes(account) ||
       !invitedNames.every(name => players.some(p => p.name === name)))) return false;
   if (!players.every(p => seatNumber(p.color) && typeof p.isActive === 'boolean' && validCards(p.tableau)) ||

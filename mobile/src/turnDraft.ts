@@ -3,7 +3,7 @@ import {needsPreview, type Plan} from './moveFlow.ts';
 import {layout} from './design.ts';
 import {isProjectPicker, turnOptions, type CardSection} from './cardGuide.ts';
 import type {Draft} from './decisions.ts';
-import type {PlayerView, Prompt} from './game.ts';
+import {hasRequest, viewerSeat, type PlayerView, type Prompt} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
 export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
@@ -12,12 +12,8 @@ export function tableKey(service: string, account: string, table: string) {
   return JSON.stringify([service, account, table]);
 }
 
-export function hasSeat({players, color, thisPlayer}: PlayerView) {
-  return thisPlayer.color === color && players?.some(player => player.color === color && player.name === thisPlayer.name);
-}
-
 export function hasActiveTurn(view: PlayerView) {
-  return !!view.requestId && view.game.phase === 'action' && view.thisPlayer.isActive === true && hasSeat(view);
+  return hasRequest(view) && view.game.phase === 'action' && view.thisPlayer.isActive === true && viewerSeat(view);
 }
 
 export function draftPrompt({game, waitingFor}: PlayerView) {
@@ -185,10 +181,10 @@ export class SessionDrafts {
   }
 
   private key(view: PlayerView, value: TurnDraft) {
-    if (!view.waitingFor || !view.requestId) return;
+    if (!view.waitingFor || !hasRequest(view) || !viewerSeat(view)) return;
     const prompt = draftPrompt(view);
     if (prompt) {
-      if (!hasSeat(view) || !Number.isSafeInteger(view.game.generation) || !view.draftedCards?.every(card => card.name)) return;
+      if (!Number.isSafeInteger(view.game.generation) || !view.draftedCards?.every(card => card.name)) return;
       const {min = 1, max = 1} = prompt;
       if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || min > max) return;
       const names = value.draft.cards;

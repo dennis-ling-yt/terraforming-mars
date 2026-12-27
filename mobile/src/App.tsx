@@ -28,7 +28,7 @@ import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
-import type {PlayerView} from './game';
+import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
@@ -41,6 +41,7 @@ import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
+import {Covered} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
@@ -476,10 +477,10 @@ function PilotAlerts({
   );
 }
 
-function RetryComputer({busy, retry}: {busy: boolean; retry: () => void}) {
+function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; retry: () => void}) {
   const activate = useTurnPress((event, began) => {
-    if (!busy && pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
-  });
+    if (pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
+  }, view, React.useContext(Covered) || busy);
   return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
 }
 
@@ -555,7 +556,9 @@ function AppContent() {
   const activePeriod = useRef<symbol | undefined>(undefined);
   const source = React.useMemo(() => ({delayed, waiting: !!wait}), [endpoint, token, home?.name, screen, game, view, delayed, wait]);
   const live = useRef<typeof source | undefined>(undefined);
-  useLayoutEffect(() => {
+
+  // A restored plan reads its preview in a child layout effect, before the parent starts watching.
+  React.useInsertionEffect(() => {
     live.current = source;
     return () => {live.current = undefined;};
   }, [source]);
@@ -609,8 +612,10 @@ function AppContent() {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
     setUnconfirmed('');
-    if (prior) {
-      setError('');
+    if (prior) setError('');
+    if (!viewerSeat(next)) {
+      setNotice(undefined);
+    } else if (prior) {
       setNotice({decision: decisionKey(next), message: moveUpdate(prior, next, 'History')});
     } else if (game?.id === id && view?.waitingFor?.type === 'initialCards' &&
         next.waitingFor?.type === 'initialCards' && decisionKey(view) !== decisionKey(next)) {
@@ -1288,10 +1293,10 @@ function AppContent() {
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
-              {view.computerStatus === 'paused' && (
+              {view.computerStatus === 'paused' && viewerSeat(view) && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <RetryComputer busy={busy} retry={() => run(async () => {
+                  <RetryComputer view={view} busy={busy} retry={() => run(async () => {
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
                     showView(game.id, next);
                   })} />
@@ -1304,12 +1309,13 @@ function AppContent() {
               if (live.current === source) await refresh();
             }}
             onPreviewFailure={error => {
-              const recovery = previewRecovery(error instanceof RequestFailure ? error.status : undefined);
+              const recovery = previewRecovery(error instanceof RequestFailure || error instanceof StaleTurnError ? error.status : undefined);
               if (recovery === 'signin' && error instanceof RequestFailure) expired(error);
               if (recovery === 'refresh') void refresh();
               return recovery;
             }}
-            onPreview={actions => api('/preview', {id: game.id, requestId: view.requestId, actions})}
+            onPreview={actions => live.current === source && hasRequest(view) && viewerSeat(view) ?
+              api('/preview', {id: game.id, requestId: view.requestId, actions}) : Promise.reject(new StaleTurnError())}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
             title={gameLabel(game, home.name)}
@@ -1320,14 +1326,14 @@ function AppContent() {
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}
             save={value => {
-              if (live.current === source) drafts.save(tableKey(endpoint, home.name, game.id), view, value);
+              if (live.current === source && viewerSeat(view)) drafts.save(tableKey(endpoint, home.name, game.id), view, value);
             }}
             view={view}
             feedback={feedback}
             busy={busy}
             refreshing={operation === 'read' || operation === 'alert'}
             onSubmit={(action, title, accepted) => {
-              if (live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
+              if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async () => {
                 const period = activePeriod.current;
                 const prior = interruption.current;

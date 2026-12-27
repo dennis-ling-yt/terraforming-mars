@@ -58,7 +58,8 @@ test.after(() => hooks.deregister());
 test('a notification waits for setup recovery and the opened game points to History after a move conflict', async t => {
   const home = {name: 'sol', games: [{id: 'one', joined: true, title: 'Mars', names: []}],
     beta: true, pushAvailable: true, automaticTitles: true};
-  const view = {color: 'red', thisPlayer: {name: 'sol'}, requestId: 'first', game: {generation: 1}, waitingFor: {type: 'card'}};
+  const view = {color: 'red', thisPlayer: {name: 'sol', color: 'red'}, players: [{name: 'sol', color: 'red'}],
+    requestId: 'first', game: {generation: 1}, waitingFor: {type: 'card'}};
   const setup = Promise.withResolvers<Response>();
   let reads = 0;
   let moved = false;

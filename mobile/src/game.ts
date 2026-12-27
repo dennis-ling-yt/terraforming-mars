@@ -326,6 +326,25 @@ export class StaleTurnError extends GameError {
   }
 }
 
+export function hasRequest(view: PlayerView) {
+  return typeof view.requestId === 'string' && !!view.requestId.trim();
+}
+
+export function boardKey(player: Pick<PublicPlayer, 'color' | 'name'>) {
+  return player.color + ':' + player.name;
+}
+
+export function boardSeat(view: PlayerView, key: string) {
+  const matches = view.players?.filter(player => boardKey(player) === key);
+  const seat = matches?.length === 1 ? matches[0] : undefined;
+  return seat?.color && seat.name?.trim() ? seat : undefined;
+}
+
+export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPlayer) {
+  return !!player && player.color === view.color && view.thisPlayer?.color === view.color && player.name === view.thisPlayer.name &&
+    !!boardSeat(view, boardKey(player));
+}
+
 // Unlike turn order, the seat assigned at creation never rotates.
 const colors = ['red', 'green', 'yellow', 'blue', 'black'];
 export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;

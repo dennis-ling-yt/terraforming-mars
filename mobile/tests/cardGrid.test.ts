@@ -301,7 +301,7 @@ test('Playable first pauses in Hand order and resumes unless the user changed it
 });
 
 test('switching service, account, table or seat discards private choices even on return', async t => {
-  const {render, tap, id} = await draw(t, await session(game()));
+  const {render, tap, id, text, get} = await draw(t, await session(game()));
   for (const key of ['service', 'account', 'table', 'color', 'name', 'lost seat', 'logout']) {
     await tap('tab.2');
     await tap('filters.sort');
@@ -315,7 +315,12 @@ test('switching service, account, table or seat discards private choices even on
     else {
       await render(await session(next, {...identity, [key]: 'different'}));
       await tap('tab.2');
-      assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research', 'Fish', 'AI Central', 'Flooding']);
+      if (key === 'lost seat') {
+        assert.match(text(), /Cards unavailable/);
+        assert.ok(!id('cards.hand') && !get('[aria-label*="AI Central"]'));
+        await tap('cards.return');
+        assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+      } else assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research', 'Fish', 'AI Central', 'Flooding']);
     }
     await render(await session(game()));
     await tap('tab.2');

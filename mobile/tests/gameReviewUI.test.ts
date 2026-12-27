@@ -243,6 +243,7 @@ test('a staged preview at the end of terraforming cannot open the finished game 
   const finished = game();
   const view = structuredClone(finished);
   view.game.phase = 'action';
+  view.requestId = 'predators';
   view.thisPlayer.tableau = [{name: 'Predators'}];
   view.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Select', min: 1, max: 1,
     selectBlueCardAction: true, cards: [{name: 'Predators', stage: true}]};

@@ -10,7 +10,7 @@ import {Covered} from './navigation';
 import {PlayerComparison} from './PlayerComparison';
 import {groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
-import type {ActivityEntry, PlayerView, Space} from './game';
+import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
 
 const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
@@ -33,17 +33,19 @@ type Props = Targets & {
 
 type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   generation: number;
+  viewer?: string;
   live: boolean;
   firstBottom: (value: number) => void;
 };
 
-function Log({id, token, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
+function Log({id, token, viewer, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
   const covered = React.useContext(Covered);
   const [log, setLog] = useState<{
-    id: string; token: string; marker?: string; entries?: ActivityEntry[]; error?: boolean;
-  }>({id, token});
-  const [attempt, setAttempt] = useState(0);
-  if (log.id !== id || log.token !== token) setLog({id, token});
+    id: string; token: string; viewer?: string; attempt?: number; marker?: string; entries?: ActivityEntry[]; error?: boolean;
+  }>({id, token, viewer});
+  const attempt = log.attempt ?? 0;
+  if (log.id !== id || log.token !== token) setLog({id, token, viewer});
+  else if (log.viewer !== viewer) setLog({id, token, viewer, entries: log.entries?.filter(entry => entry.private === false)});
 
   // A view object triggers refresh on older servers but cannot certify an unchanged log.
   const current = !!log.marker && log.marker === revision;
@@ -57,11 +59,12 @@ function Log({id, token, generation, live, revision, foreground, visible, expire
       try {
         const entries = await request<ActivityEntry[]>(token, '/activity', {id, generation}, signal);
         if (signal.aborted) return;
-        setLog({id, token, entries, marker: typeof revision === 'string' ? revision : undefined});
+        setLog({id, token, viewer, attempt, entries: viewer ? entries : entries.filter(entry => entry.private === false),
+          marker: typeof revision === 'string' ? revision : undefined});
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
-        setLog(previous => ({id, token, entries: previous.entries, error: true}));
+        setLog(previous => ({id, token, viewer, attempt, entries: previous.entries, error: true}));
         timer = setTimeout(load, retryDelay(failures++));
       }
     }
@@ -70,21 +73,20 @@ function Log({id, token, generation, live, revision, foreground, visible, expire
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, generation, live, revision, current, foreground, expired, attempt]);
+  }, [id, token, viewer, generation, live, revision, current, foreground, expired, attempt]);
 
   const retry = log.error && (
     <LogPart style={s.panel}>
       <Text style={s.muted} accessibilityRole="alert">Couldn’t load history.</Text>
       <Button soft label="Retry" icon="refresh" onPress={() => {
-        setLog({...log, error: false});
-        setAttempt(attempt + 1);
+        setLog(current => current === log ? {...current, error: false, attempt: attempt + 1} : current);
       }} />
     </LogPart>
   );
   if (!log.entries) return retry || <LogPart><ActivityIndicator color={c.mint} /></LogPart>;
   if (!log.entries.length) return retry || <LogPart><Text style={s.muted}>No activity yet.</Text></LogPart>;
   return <>{retry}<Covered value={covered || !visible}>
-    <Entries {...targets} entries={log.entries} year={new Date().getFullYear()} />
+    <Entries key={viewer} {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </Covered></>;
 }
 
@@ -293,7 +295,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
         </ScrollView>}
       </View>
       <Picking value={menu}>
-        <Log {...props} key={current} visible={visible && !menu} generation={current}
+        <Log {...props} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
           firstBottom={setFirst} revision={current === generation ? revision : undefined} />
       </Picking>

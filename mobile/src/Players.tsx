@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
 import {Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {guardNextPress, hasSeat} from './turnDraft';
-import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
+import {guardNextPress} from './turnDraft';
+import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {GameSwipes, keepTouch} from './gameSwipes';
 import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
@@ -20,17 +20,8 @@ const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
 
 type SelectPlayer = (player: PublicPlayer) => void;
 
-export function boardKey(player: PublicPlayer) {
-  return player.color + ':' + player.name;
-}
-
 function scoresPublic({game}: PlayerView) {
   return game.phase === 'end' || game.gameOptions.showVP === 'all';
-}
-
-export function viewerSeat(view: PlayerView, player: PublicPlayer) {
-  return !!player.color && !!player.name?.trim() && player.color === view.color && player.name === view.thisPlayer.name &&
-    view.thisPlayer.color === view.color && view.players.filter(p => p.color === player.color && p.name === player.name).length === 1;
 }
 
 export function seatName(player: PublicPlayer) {
@@ -166,7 +157,9 @@ export function Seats({view, player, select, crowded, draft}: {
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
         contentContainerStyle={{gap}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {
-          const selected = !ordered && index === i;
+          const key = boardKey(seat);
+          const unique = boardSeat(view, key);
+          const selected = !!unique && !ordered && index === i;
           const number = seatNumber(seat.color);
           const name = ordered && !own ? opponentName(seat) : seatName(seat);
           const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
@@ -178,11 +171,11 @@ export function Seats({view, player, select, crowded, draft}: {
           const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
           const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
             vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points'), selected && 'Showing resources'];
-          return <Cell testID={'seat.' + seat.color} key={draft && !ordered ? i : boardKey(seat)} accessible focusable tabIndex={0}
+          return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
             accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
             onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
-            {...select && {'aria-selected': selected, accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
-              if (active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
+            {...select && {'aria-selected': selected, disabled: !unique, accessibilityState: {selected, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
+              if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
             }}}
             style={[ordered ? s.draftSeat : s.seat, {width: stride - gap}]}>
             {ordered ? <>
@@ -544,11 +537,11 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
 }
 
 export function BoardSummary({view, player, select}: {view: PlayerView; player: PublicPlayer; select: SelectPlayer}) {
-  const seated = hasSeat(view);
+  const seated = viewerSeat(view);
   const own = viewerSeat(view, player);
   const ended = view.game.phase === 'end';
-  const matches = ended ? view.players.filter(p => p.color === player.color && p.name === player.name) : [player];
-  const points = seated && matches.length === 1 ? rosterPoints(view, matches[0]) : undefined;
+  const publicSeat = boardSeat(view, boardKey(player));
+  const points = seated && publicSeat ? rosterPoints(view, ended ? publicSeat : player) : undefined;
   const [expanded, setExpanded] = useState(false);
   const [comparing, compare] = useSheet();
   const trigger = useDetailFocus(comparing);
@@ -703,11 +696,13 @@ function PlayerRows({view, rows, metric, select}: {
   view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
 }) {
   if (!rows.length) return null;
-  const seated = hasSeat(view);
-  const open = seated ? select : undefined;
+  const seated = viewerSeat(view);
   return (
     <>
-      {rows.map(({player, rank, shared}) => {
+      {rows.map(({player, rank, shared}, index) => {
+        const key = boardKey(player);
+        const unique = boardSeat(view, key);
+        const open = seated && unique ? select : undefined;
         const title = seatName(player) + (viewerSeat(view, player) ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
         const state = playerState(view, player);
@@ -715,7 +710,7 @@ function PlayerRows({view, rows, metric, select}: {
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
         return (
-          <Control onTouchStart={keepTouch} key={boardKey(player)} testID={'player.' + player.color} accessibilityRole="button"
+          <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
@@ -736,7 +731,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   const trigger = useDetailFocus(reviewing);
   const rows = finalRanking(view);
   const winners = rows.filter(row => row.rank === 1);
-  const mine = hasSeat(view) && rows.find(row => row.player.color === view.color);
+  const mine = rows.find(row => viewerSeat(view, row.player));
   const canReview = rows.length > 1 && !!mine;
   const visibility = React.useContext(SheetVisibility);
   React.useLayoutEffect(() => {

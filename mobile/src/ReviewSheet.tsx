@@ -47,7 +47,7 @@ function Scores({data}: {data: Review}) {
       <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({name, header, color, seat, rank, shared, scores, total, computer, responseValues}) => {
+  const columns = rows.map(({rowKey, name, header, color, seat, rank, shared, scores, total, computer, responseValues}) => {
     const rankLabel = rank === undefined ? undefined : (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     function reading(i: number) {
@@ -58,7 +58,7 @@ function Scores({data}: {data: Review}) {
       const value = i === totalIndex ? total : scores?.[i];
       return value == null ? unavailable : {value, spoken: value + (i === totalIndex ? '' : ' VP')};
     }
-    return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
+    return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
@@ -111,7 +111,7 @@ function Scores({data}: {data: Review}) {
       </ScrollView>
     </View>}
     {!stacked && rows.filter(r => !r.scores).map(r =>
-      <Text key={r.color} style={type.body}>{r.name} · Breakdown unavailable</Text>)}
+      <Text key={r.rowKey} style={type.body}>{r.name} · Breakdown unavailable</Text>)}
     {showResponses && <Text style={type.body}>Total time includes time away while a choice was due. Waits can overlap. Each required confirmation counts once.</Text>}
     {!!moments.length && <Text style={type.heading} accessibilityRole="header">Key moments</Text>}
     {moments.map((moment, i) => <View key={i} style={[s.row, {alignItems: 'flex-start', flexWrap: 'wrap'}]}>

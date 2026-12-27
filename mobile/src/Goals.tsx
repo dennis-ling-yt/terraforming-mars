@@ -6,7 +6,7 @@ import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {turnOptions} from './cardGuide';
-import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName, sharedGoalCost} from './goalRules';
+import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
 import {guardNextPress} from './turnDraft';
 
 type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
@@ -17,8 +17,8 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const [expanded, setExpanded] = useState(false);
   const {game} = view;
   const claim = action === 'Claim';
-  const owner = goal.playerName ?? (goal.color && scoreName(view, goal.color));
-  const mine = goal.scores.find(score => score.color === view.color);
+  const owner = goal.playerName ?? (goal.color && scoreName(view, goal.color, goal));
+  const mine = claim ? viewerProgress(view, goal) : undefined;
   const met = claim && !owner && mine?.claimable;
   const target = milestoneTarget(game, goal.name);
   const estimate = !claim && goal.scores.length > 0 && isProjected(game, goal.name);
@@ -55,9 +55,9 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           {!!owner && <Text style={s.met}>{claim ? 'Claimed' : 'Funded'} by {owner}</Text>}
           {estimate && <Text style={type.small}>{goal.name === 'Thermalist'
             ? 'Includes stored energy and heat production.' : 'Includes production.'}</Text>}
-          {standings.map(entry => (
-            <View style={s.row} key={entry.color}>
-              <Text style={[type.body, s.grow]}>{scoreName(view, entry.color)}</Text>
+          {standings.map((entry, i) => (
+            <View style={s.row} key={entry.color + i}>
+              <Text style={[type.body, s.grow]}>{scoreName(view, entry.color, goal)}</Text>
               <Text style={type.body}>{entry.score}{entry.claimable && ' ✓ Met'}</Text>
             </View>
           ))}
@@ -110,7 +110,8 @@ export function Goals(props: Props & {
               <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
               {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{cost !== undefined && ' · '+action+' '+cost+' M€'}</Text>}
             </View>
-            <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>
+            {(claim || goals.some(goal => awardStanding(props.view, goal))) &&
+              <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>}
             <View style={s.panel}>
               {goals.map(goal => <GoalRow key={goal.name} {...props} action={action} goal={goal} />)}
             </View>

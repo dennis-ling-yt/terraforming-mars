@@ -5,7 +5,7 @@ import {PressGuard, pressTime, SessionDrafts} from '../src/turnDraft.ts';
 
 const player = {name: 'Alex', color: 'red', cardCost: 3};
 const view = {
-  color: 'red', thisPlayer: player, requestId: 'turn-1',
+  color: 'red', thisPlayer: player, players: [player], requestId: 'turn-1',
   waitingFor: {type: 'initialCards', options: [{type: 'card', cards: [{name: 'Loan'}]}]},
 } as unknown as PlayerView;
 const value = {step: 1, draft: {children: {0: {cards: ['Loan']}}}};

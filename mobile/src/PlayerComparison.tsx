@@ -2,11 +2,11 @@ import React from 'react';
 import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, resources, size, type} from './design';
-import {seatNumber, type PlayerView, type PublicPlayer} from './game';
+import {boardKey, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {keepTouch} from './gameSwipes';
 import {balances} from './inventory';
-import {boardKey, productionColor, rosterPoints, SeatMark, seatName, viewerSeat} from './Players';
+import {productionColor, rosterPoints, SeatMark, seatName} from './Players';
 
 type Cell = {
   key: string;

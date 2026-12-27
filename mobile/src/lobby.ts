@@ -1,5 +1,5 @@
 import type {Home, Table} from './client.ts';
-import type {PlayerView} from './game.ts';
+import {viewerSeat, type PlayerView} from './game.ts';
 import {decisionKey} from './turnDraft.ts';
 
 export const usernameHint = 'Use 3–20 characters. Letters A–Z, numbers and underscores only.';
@@ -58,7 +58,7 @@ export function attemptedMove(view: PlayerView, title: string) {
 }
 
 export function moveUpdate(attempt: ReturnType<typeof attemptedMove>, next: PlayerView, logTitle = 'Activity') {
-  if (attempt.seat !== next.color || attempt.player !== next.thisPlayer.name) return '';
+  if (!viewerSeat(next) || attempt.seat !== next.color || attempt.player !== next.thisPlayer.name) return '';
   const same = !!next.waitingFor && decisionKey(next) === attempt.key;
   return same
     ? '“' + attempt.title + '” is still pending. Review before retrying.'

@@ -1,7 +1,6 @@
-import type {Action, PlayerView, Units} from './game.ts';
+import {viewerSeat, type Action, type PlayerView, type Units} from './game.ts';
 import {productionRates} from './inventory.ts';
 import {placementTarget, type PlacementLink} from './presentation.ts';
-import {hasSeat} from './turnDraft.ts';
 
 export type MoveFeedback = {
   resources: Partial<Record<keyof Units, {stock?: number; production?: number}>>;
@@ -30,7 +29,7 @@ function ownerRevision(view: PlayerView, account: string) {
     if (!nonempty(player?.name) || !nonempty(player.color)) return;
     if (player.color === color || player.name.trim().toLowerCase() === name) matches++;
   }
-  if (matches !== 1 || !hasSeat(view)) return;
+  if (matches !== 1 || !viewerSeat(view)) return;
   if (waitingFor === undefined) {
     if (requestId !== undefined) return;
   } else if (!nonempty(requestId) || !choices.has(waitingFor?.type)) return;

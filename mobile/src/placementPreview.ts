@@ -1,8 +1,7 @@
 import {decide, type Draft} from './decisions.ts';
-import {placementCategories, type PlacementOffer, type PlacementScores, type PlayerView, type Prompt, type Space} from './game.ts';
+import {placementCategories, viewerSeat, type PlacementOffer, type PlacementScores, type PlayerView, type Prompt, type Space} from './game.ts';
 import {tileNames} from './presentation.ts';
 import {visiblePoints} from './standings.ts';
-import {hasSeat} from './turnDraft.ts';
 
 const units = ['titanium', 'steel', 'plants', 'cards'] as const;
 type Score = {color: string; category: keyof PlacementScores; sources: string[]};
@@ -116,7 +115,7 @@ export function placementSelection(view: PlayerView, prompt: Prompt, draft: Draf
   if (!space) return;
 
   if (!Array.isArray(view.placements) || !unique(prompt.spaces) || !view.requestId ||
-      view.thisPlayer.isActive !== true || !hasSeat(view) || view.game.gameOptions.boardName !== 'Tharsis' ||
+      view.thisPlayer.isActive !== true || !viewerSeat(view) || view.game.gameOptions.boardName !== 'Tharsis' ||
       !['action', 'preludes', 'production', 'solar'].includes(view.game.phase)) return {space, preview: undefined};
 
   const offers = view.placements.filter(offer => offer && matches(view.waitingFor, offer.path, prompt));

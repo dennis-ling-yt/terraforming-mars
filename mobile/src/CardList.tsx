@@ -13,7 +13,7 @@ import {hasActiveTurn} from './turnDraft';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
 import type {TimedFeedback} from './moveFeedback';
-import type {Card, PlayerView, Prompt, PublicPlayer} from './game';
+import {viewerSeat, type Card, type PlayerView, type Prompt, type PublicPlayer} from './game';
 
 export type BoardState = {anchor: GridAnchor; filters?: Filters; reader?: string};
 export type HandFilters = {filters: Filters; change: (next: Filters) => void};
@@ -43,7 +43,7 @@ export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
     card, played: !!owner || target, useAction: prompt.selectBlueCardAction,
     purchaseCost: prompt.max === 0 || card.isDisabled ? undefined : prompt.purchaseCost,
     owner: !prompt.showOwner ? undefined : !owner ? 'Owner unknown'
-      : owner.color === view.color ? 'Your card' : 'Owned by ' + owner.name,
+      : viewerSeat(view, owner) ? 'Your card' : 'Owned by ' + owner.name,
   };
 }
 
@@ -64,7 +64,7 @@ function handOrder(view: PlayerView, prompt: Prompt, cards: Card[]) {
 function List(props: Props) {
   const {view, cards, mode} = props;
   const board = props.mode === 'played' ? props.player ?? view.thisPlayer : undefined;
-  const rival = !!board && board.color !== view.color;
+  const rival = !!board && !viewerSeat(view, board);
   const picker = props.mode === 'picker' ? props : undefined;
   const prompt = picker?.prompt;
   const max = prompt?.max ?? 1;

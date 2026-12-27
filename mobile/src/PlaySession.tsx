@@ -4,12 +4,12 @@ import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {TabViewport} from './TabViewport.tsx';
 import {Covered, preference, SheetVisibility} from './navigation';
-import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
+import {decisionKey, draftPrompt, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
 import {marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
-import type {PlayerView} from './game';
+import {viewerSeat, type PlayerView} from './game';
 
 type Mode = 'summary' | 'all' | 'closed';
 
@@ -43,8 +43,13 @@ export default function PlaySession({service, account, table, ...props}: Props &
   service: string; account: string; table: string;
 }) {
   const {color, thisPlayer} = props.view;
-  const identity = [tableKey(service, account, table), color, thisPlayer.name, hasSeat(props.view)];
+  const identity = [tableKey(service, account, table), color, thisPlayer.name, viewerSeat(props.view)];
   return <Session key={JSON.stringify(identity)} {...props} />;
+}
+
+function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) {
+  const covered = React.useContext(Covered);
+  return <Covered value={covered || sheet}>{children}</Covered>;
 }
 
 function Session(props: Props) {
@@ -135,6 +140,7 @@ function Session(props: Props) {
       </View>
     )}
     <Play key={prior.key} {...props} sheet={sheet} recap={recap} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+      notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {

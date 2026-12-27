@@ -92,7 +92,8 @@ test.after(() => hooks.deregister());
 const games = ['one', 'two'].map(id => ({id, joined: true, title: id, names: []}));
 const home = {name: 'sol', games, pilot: true, marker: 'lobby'};
 function view(marker: string, generation = 1) {
-  return {marker, color: 'red', requestId: 'choice', thisPlayer: {name: 'sol'},
+  return {marker, color: 'red', requestId: 'choice', thisPlayer: {name: 'sol', color: 'red'},
+    players: [{name: 'sol', color: 'red'}],
     game: {generation, phase: 'action'}, waitingFor: {type: 'card'}};
 }
 

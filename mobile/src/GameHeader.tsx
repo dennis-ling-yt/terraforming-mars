@@ -2,13 +2,13 @@ import React, {useState} from 'react';
 import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
-import type {PlayerView, PublicPlayer} from './game';
+import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory, rowPages, Seats, useRowStops} from './Players';
-import {hasSeat, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
+import {PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import type {TimedFeedback} from './moveFeedback';
@@ -37,7 +37,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
     contact.live = !busy && !updating;
     return () => {contact.live = false;};
   }, [contact, busy, updating]);
-  const stock = hasSeat(view) ? player : undefined;
+  const stock = viewerSeat(view) ? player : undefined;
   const nested = stepBack && !updating;
   const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
@@ -226,7 +226,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
       </View>
       {!draftRoster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
       {stock && <View onTouchStart={keepTouch} testID="game.stock" style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
-        <Inventory key={stock.color} player={stock} rival={stock.color !== view.color} changes={changes} />
+        <Inventory key={boardKey(stock)} player={stock} rival={!viewerSeat(view, stock)} changes={changes} />
       </View>}
     </>
   );
