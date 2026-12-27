@@ -251,3 +251,34 @@ test('the glass skips repeated frames at its limits and follows a reversal', asy
   assert.equal(writes.mock.callCount(), 2);
   touch.cancel();
 });
+
+for (const route of ['card', 'rival']) {
+  test('the tab slide finishes after leaving a ' + route + ' on Cards', async t => {
+    const {page, render, tap, id, selected, resize} = await mount(t);
+    const {props} = page();
+    const player = {...props.view.thisPlayer, isActive: true, megacredits: 25};
+    const cards = [{name: 'Mine', calculatedCost: 4}];
+    const view = {...props.view, thisPlayer: player, players: [player, {...player, name: 'Luna', color: 'red'}],
+      cardsInHand: cards, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose', options: [
+        {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards},
+      ]}} as PlayerView;
+    await render(h(PlaySession, {...props, view, save() {}}));
+    await resize(333);
+    await tap('tab.2');
+    slides.at(-1)!.frame(1);
+    if (route === 'card') {
+      await tap('details.Mine');
+      await tap('card.start');
+      selected(0);
+    } else {
+      await tap('seat.red');
+      await tap('tab.1');
+      selected(1);
+      const body = id('game.tabs').previousElementSibling!;
+      const layout = {x: 0, y: 125, width: 375, height: 542};
+      await act(() => native(body).onLayout({nativeEvent: {layout}}));
+    }
+    assert.equal(slides.length, 2);
+    assert.equal(slides[1].stopped, false);
+  });
+}

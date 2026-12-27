@@ -66,8 +66,11 @@ function Session(props: Props) {
   React.useLayoutEffect(() => {
     if (!swipes) return;
     swipes.blocked = !!props.covered || props.busy || sheet;
-    return swipes.interrupt;
-  }, [swipes, props.covered, props.busy, sheet, decision, width, height, fontScale, top, clearance]);
+
+    // Closing a sheet or changing the header can be part of a committed tab switch.
+    return swipes.cancel;
+  }, [swipes, props.covered, props.busy, sheet, top, clearance]);
+  React.useLayoutEffect(() => swipes?.interrupt, [swipes, props.covered, props.busy, decision, width, height, fontScale]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
     const reader = preference('screenReaderChanged', AccessibilityInfo?.isScreenReaderEnabled, enabled => {
