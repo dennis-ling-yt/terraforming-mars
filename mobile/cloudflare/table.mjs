@@ -23,8 +23,17 @@ function validResponseTime({computer, joined, pending, responseTime: time}) {
   return joined && pending ? nonnegative(time.startedAt) : time.startedAt === undefined;
 }
 
+function trackedSeats({players, responseRevision}, eligible) {
+  if (!nonnegative(responseRevision)) return new Set();
+  const seats = players.filter((p, i) => validResponseTime(p) && p.responseTime.responses <= responseRevision &&
+    eligible(p, i));
+
+  // Each answer commits at least one command. Staged answers can commit several.
+  const responses = seats.reduce((n, p) => n + p.responseTime.responses, 0);
+  return new Set(responses <= responseRevision ? seats : []);
+}
+
 function responseTimeFor(seat, waiting, answered, now) {
-  if (!validResponseTime(seat)) return;
   let {elapsedMs, responses, startedAt} = seat.responseTime;
   if (startedAt !== undefined) {
     if (now < startedAt) return;
@@ -51,11 +60,11 @@ function publicView({id, game, players, thisPlayer, ...rest}, log, seat, table, 
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
   const visible = players.map(strip);
   if (game.phase === 'end' && table.phase === 'end' && table.responseRevision === revision) {
+    const tracked = trackedSeats(table, p => p.joined && p.pending === null &&
+      seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
     for (const player of visible) {
-      const matches = seats.filter(p => p.name === player.name);
-      if (matches.length !== 1 || visible.filter(p => p.name === player.name).length !== 1) continue;
-      const [owner] = matches;
-      if (!owner.joined || owner.pending !== null || !validResponseTime(owner)) continue;
+      const owner = seats.find(p => p.name === player.name);
+      if (!tracked.has(owner)) continue;
       const {elapsedMs, responses} = owner.responseTime;
       player.responseSummary = {elapsedMs, responses};
     }
@@ -72,12 +81,14 @@ function boardSummary(table, views, prior, answered) {
   const waiting = views.filter(needsAction);
   table.waiting = table.phase === 'action' && waiting.length === 1 && waiting[0].color === active?.color &&
     !table.players.find(p => p.name === active.name)?.computer ? active.name : undefined;
+  const tracked = trackedSeats(table, (p, i) => prior.saved.players[i]?.name === p.name &&
+    (p.pending === null || p.pending === prior.requestIds[i]) &&
+    responseTimeFor(p, false, false, now));
   table.players.forEach((player, i) => {
     const pending = needsAction(views[i]) ? views[i].requestId : null;
-    if (table.responseRevision === undefined || prior.saved.players[i]?.name !== player.name ||
-        (player.pending !== null && player.pending !== prior.requestIds[i])) {
+    if (!tracked.has(player)) {
       delete player.responseTime;
-    } else if (!player.computer) {
+    } else {
       player.responseTime = responseTimeFor(player, player.joined && pending, player === answered, now);
     }
     player.pending = pending;
@@ -255,7 +266,9 @@ export class Table extends DurableObject {
         return summary(table, seat);
       }
       if (path === '/join') {
-        if (!seat.joined) seat.responseTime = responseTimeFor(seat, seat.pending, false, Date.now());
+        if (!seat.joined) {
+          seat.responseTime = validResponseTime(seat) ? responseTimeFor(seat, seat.pending, false, Date.now()) : undefined;
+        }
         seat.joined = true;
         await this.persist(table);
         return {};
