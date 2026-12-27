@@ -8,9 +8,7 @@ import type {TurnDraft} from '../src/turnDraft.ts';
 
 const {AccessibilityInfo, Platform, StyleSheet} = await import('react-native');
 const listeners = new Map<string, Set<(value: boolean) => void>>();
-const settings: Array<(value: boolean) => void> = [];
-const readSetting = () => new Promise<boolean>(resolve => settings.push(resolve));
-test.afterEach(() => { settings.length = 0; });
+const readSetting = test.mock.fn(async () => false);
 Object.assign(Platform, {Version: '26.0'});
 Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat())});
 Object.assign(AccessibilityInfo, {
@@ -190,20 +188,23 @@ test('the top sheet takes focus and a downward swipe dismisses only that sheet',
   assert.match(text(), /48 M€ left/);
 });
 
-test('the opening covers the safe area while the floating tabs clear the last card and respond to contrast', async t => {
+test('the opening covers the safe area while bare tabs clear the last card across contrast changes', async t => {
   const {get, id, tap} = await draw(t, play(game()));
   const panel = id('opening.panel');
   const bar = id('game.tabs');
   assert.ok(panel.contains(id('turn.submit')) && panel.contains(id('opening.browse.2')));
-  assert.equal(native(panel).style.backgroundColor, c.panel);
+  assert.equal(native(panel).style.backgroundColor, c.bg);
   assert.equal(native(panel).style.paddingHorizontal, layout.gutter);
   assert.equal(native(bar).style.left, layout.gutter);
   assert.equal(native(bar).style.right, layout.gutter);
   assert.equal(native(bar).style.bottom, 20);
-  assert.equal(native(bar).style.backgroundColor, c.panel);
-  await act(async () => settings.forEach(resolve => resolve(false)));
-  assert.ok(bar.querySelector('[data-glass="clear"]'));
-  assert.equal(native(bar).style.backgroundColor, 'transparent');
+  const bare = () => {
+    assert.equal(native(bar).style.backgroundColor ?? 'transparent', 'transparent');
+    assert.ok(!get('[data-glass]'));
+    assert.equal(bar.children.length, 4);
+  };
+  bare();
+  assert.equal(readSetting.mock.callCount(), 0);
   assert.notEqual(native(bar).style.overflow, 'hidden');
   await act(() => measure(bar, 343, 89));
   assert.ok(native(panel).style.paddingBottom >= 109);
@@ -211,13 +212,12 @@ test('the opening covers the safe area while the floating tabs clear the last ca
   assert.ok(panel.closest('[hidden]'));
   assert.equal(StyleSheet.flatten(props(id('cards.scroll')).contentContainerStyle)?.paddingBottom,
     native(panel).style.paddingBottom);
-  assert.ok(get('[data-glass="clear"]'));
+  bare();
   for (const key of ['reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
     await act(() => listeners.get(key)?.forEach(fn => fn(true)));
-    assert.equal(native(bar).style.backgroundColor, c.panel);
-    assert.ok(!get('[data-glass="clear"]'));
+    bare();
     await act(() => listeners.get(key)?.forEach(fn => fn(false)));
-    assert.ok(get('[data-glass="clear"]'));
+    bare();
   }
 });
 

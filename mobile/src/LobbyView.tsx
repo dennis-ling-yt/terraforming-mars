@@ -1,8 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {Clipboard, Platform, Text, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {styles as s, c, Banner, Button} from './UI';
-import {GlassControl} from './Glass';
+import {Control, styles as s, c, Banner, Button} from './UI';
+import {layout} from './design';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
 import {invitation, lobbySections, pendingPlayers} from './lobby';
@@ -64,7 +64,7 @@ export function Lobby({
       {!empty ? (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
-          <GlassControl
+          <Control
             accessibilityRole="button"
             accessibilityLabel="New game"
             testID="lobby.create"
@@ -74,7 +74,7 @@ export function Lobby({
           >
             <Ionicons name="add-circle-outline" size={21} color={c.mint} />
             <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
-          </GlassControl>
+          </Control>
         </View>
       ) : (
         <Banner title="My games" tag={home.name} />
@@ -100,13 +100,13 @@ export function Lobby({
         return (
           <View key={label} style={{gap: 9}}>
             {collapsible ? (
-              <GlassControl
+              <Control
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
                 style={s.controlRow} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
-              </GlassControl>
+              </Control>
             ) : (
               <Text accessibilityRole="header" style={[s.label, ready && {color: c.hot}]}>{heading}</Text>
             )}
@@ -146,15 +146,15 @@ export function Lobby({
               }
               return (
                 <View key={g.id}>
-                  <GlassControl
+                  <Control
                     testID="lobby.open" accessibilityRole="button"
                     accessibilityLabel={['Open ' + title, label, info, roster].filter(Boolean).join(', ')}
                     disabled={busy} onPress={openGame}
-                    style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot}]}
+                    style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot, borderWidth: 1, borderRadius: layout.radius}]}
                   >
                     {details}
                     <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
-                  </GlassControl>
+                  </Control>
                   {pending.length > 0 && (
                     <View style={{gap: 10, padding: 16}}>
                       <Text style={[s.muted, {color: c.mint}]}>

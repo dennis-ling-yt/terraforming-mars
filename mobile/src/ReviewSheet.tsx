@@ -3,10 +3,9 @@ import {AccessibilityInfo, Modal, ScrollView, StyleSheet, Text, useWindowDimensi
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, playerColors, size, type} from './design';
-import {GlassControl} from './Glass';
 import {BoardIcon} from './GameIcon';
 import {keepTouch} from './gameSwipes';
-import {Backdrop, Tool} from './UI';
+import {Control, Backdrop, Tool} from './UI';
 import {categories} from './standings';
 import {useRowFocus} from './Players';
 import {review, type Review} from './gameReview';
@@ -145,16 +144,16 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
         </View>
         <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
       </View>
-      <View style={s.tabs}>
+      <View style={s.row}>
         {['Scores', 'Pace'].map(label => {
           const key = label.toLowerCase();
-          const active = tab === key;
-          return <GlassControl key={key} testID={'review.tab.' + key} accessibilityRole="tab" accessibilityLabel={label}
-            accessibilityState={{selected: active}} onPress={() => select(key)}
-            style={[s.row, {flex: 1, justifyContent: 'center', borderRadius: 24}]}>
-            <Ionicons name={key === 'scores' ? 'bar-chart-outline' : 'trending-up'} color={c.white} size={18} />
-            <Text style={[type.head, {flexShrink: 1}]}>{label}</Text>
-          </GlassControl>;
+          const color = tab === key ? c.cyan : c.muted;
+          return <Control key={key} testID={'review.tab.' + key} accessibilityRole="tab" accessibilityLabel={label}
+            accessibilityState={{selected: tab === key}} onPress={() => select(key)}
+            style={[s.row, {flex: 1, justifyContent: 'center'}]}>
+            <Ionicons name={key === 'scores' ? 'bar-chart-outline' : 'trending-up'} color={color} size={18} />
+            <Text style={[type.head, {color, flexShrink: 1}]}>{label}</Text>
+          </Control>;
         })}
       </View>
       <ScrollView key={tab} contentContainerStyle={{paddingBottom: bottom + layout.gutter}}>
@@ -168,7 +167,6 @@ const s = StyleSheet.create({
   sheet: {flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.gutter, gap: 12, width: '100%',
     maxWidth: layout.maxWidth, alignSelf: 'center'},
   fittedTitle: {...display, fontSize: size.title},
-  tabs: {flexDirection: 'row', padding: 3, backgroundColor: c.panel, borderRadius: 28},
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   row: {flexDirection: 'row', gap: 6, alignItems: 'center'},

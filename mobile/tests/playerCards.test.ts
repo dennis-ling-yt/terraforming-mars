@@ -951,3 +951,89 @@ test('two public boards restore their own scroll offsets after the turn remounts
     assert.deepEqual(offsets, [y]);
   }
 });
+
+for (const width of [375, 440]) {
+  test('only a measured tight private score gets a rule on each tab at ' + width, async t => {
+    const view = game();
+    view.thisPlayer.victoryPointsBreakdown.total = 55;
+    Object.assign(screen, {width, fontScale: 1.35});
+    const {id, main, tap, render, text} = await draw(t, play(view));
+    const rule = () => id('game.scoreRule');
+    const stats = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
+    const sizeStats = (sizes: number[], height: number) => act(() => {
+      sizes.forEach((size, i) => measure(id('game.' + stats[i]), size, height));
+    });
+    await sizeStats([16, 50, 70, 78], 37);
+    assert.ok(!rule());
+    await sizeStats([16, 50, 70, 78, width - 84 - 214 - 28], 37);
+    for (const tab of [0, 2, 1, 3]) {
+      await tap('tab.' + tab);
+      assert.equal(native(id('game.globals')).style.gap, 7);
+      assert.equal(main.querySelectorAll('[data-id="game.scoreRule"]').length, 1);
+      assert.equal(rule().parentElement, id('game.ownScore'));
+      const {left, position, backgroundColor, width: stroke, height, maxHeight} = native(rule()).style;
+      assert.deepEqual([position, backgroundColor, stroke, height, maxHeight], ['absolute', c.line, 0.7, 32, '100%']);
+      assert.equal(91 + left + stroke / 2, 87.5);
+      assert.equal(Reflect.get(native(rule()), 'pointerEvents'), 'none');
+      assert.equal(rule().getAttribute('aria-hidden'), 'true');
+      assert.equal(text(id('game.ownScore')), 'You55 VP');
+    }
+    await sizeStats([16, 50, 70, 78, width - 84 - 214 - 32], 37);
+    assert.equal(native(id('game.globals')).style.gap, 8);
+    assert.ok(!rule());
+    screen.fontScale = 1;
+    await render(play(view));
+    await sizeStats([16, 36, 57, 65, 54], 31);
+    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 28 : 15);
+    assert.ok(!rule());
+    await act(() => measure(id('game.stats').parentElement!, 225, 44));
+    assert.equal(native(id('game.globals')).style.gap, 4);
+    assert.ok(rule() && id('game.overflow'));
+    assert.equal(native(rule()).style.left, -2.35);
+    for (const showVP of ['all', 'none'] as const) {
+      view.game.gameOptions.showVP = showVP;
+      await render(play(view));
+      assert.ok(!rule() && !id('game.ownScore'));
+    }
+  });
+}
+
+test('opening, picking and paying keep the rule between generation and the private score', async t => {
+  const view = game();
+  view.game.phase = 'research';
+  view.game.generation = 1;
+  view.waitingFor = {type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
+    {type: 'card', title: 'Corporation', buttonLabel: 'Choose', cards: [{name: 'ThorGate'}], min: 1, max: 1},
+    {type: 'card', title: 'Projects', buttonLabel: 'Choose', cards: [{name: 'Mine'}], min: 0, max: 1},
+  ]};
+  const {id, tap, render, text} = await draw(t, play(view));
+  async function check(viewport: number) {
+    for (const gap of [4, 7]) {
+      await act(() => {
+        measure(id('game.stats').parentElement!, viewport, 44);
+        const sizes = [16, 36, 50, 56, viewport - 158 - 4 * gap];
+        ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 31));
+      });
+      assert.equal(native(id('game.globals')).style.gap, gap);
+      const rule = native(id('game.scoreRule')).style;
+      assert.equal(rule.left + rule.width / 2, -gap / 2);
+      assert.equal(rule.maxHeight, '100%');
+      assert.equal(text(id('game.ownScore')), 'You32 VP');
+    }
+  }
+  assert.ok(id('opening.panel'));
+  await check(291);
+  for (const [name, cost] of [['Mine', 4], ['City', 25]] as const) {
+    const card = {name, calculatedCost: cost, stage: true};
+    await render(play({...view, requestId: name, game: {...view.game, phase: 'action'}, waitingFor: {
+      type: 'projectCard', title: name === 'Mine' ? 'Play project card' : 'Standard projects', buttonLabel: 'Play', cards: [card],
+    }}));
+    await check(291);
+    await tap('select.' + name);
+    assert.ok(id('payment.scroll'));
+    await check(225);
+    assert.match(text(id('turn.actions')), /Continue/);
+    await tap('payment.change');
+    assert.ok(!id('payment.scroll'));
+  }
+});

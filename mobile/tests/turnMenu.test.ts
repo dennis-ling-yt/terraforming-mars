@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
 import type {Action, PlayerView, Prompt} from '../src/game.ts';
 
@@ -97,7 +97,8 @@ test('next action uses current stock even at the caps and distinguishes End Turn
     plants('7')], 'Take your next action'), state));
   assert.equal(text(id('option.3')), 'Use 7 of 11 plantsPlace greenery');
   assert.equal(text(id('option.2')), 'Use 8 of 9 heatConvert heat');
-  assert.match(text(id('option.1')), /Ends this turn only/);
+  assert.equal(text(id('option.1')), 'Act again laterEnd Turn');
+  assert.equal(value(id('option.1')), 'Ends this turn only.');
   for (const i of [1, 2, 3]) assert.equal(id('option.' + i).parentElement!.childElementCount, 1);
   assert.equal(text(id('option.0')), 'Pass for this generation');
   assert.ok(!id('turn.submit'));
@@ -398,15 +399,155 @@ test('the 375 pt conversion row has room for the full stock at default size', as
   assert.ok(column - 2 * (borderWidth + paddingHorizontal) - icon.width - top.gap >= 116);
 });
 
-test('an unpaired End Turn has an equal flex column beside it', async t => {
-  const {id} = await draw(t, page(menu([standard, projects, option('End Turn'), pass])));
-  const end = id('option.2');
-  const spare = end.nextElementSibling;
-  assert.ok(spare);
-  for (const key of ['flex', 'minWidth', 'paddingHorizontal']) {
-    assert.equal(native(spare).style[key], native(end).style[key], key);
-  }
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('End Turn keeps its place and tile width before the full Pass row at ' + width, async t => {
+    const end = option('End Turn');
+    const root = (paired: boolean) => menu([pass, end, standard, ...(paired ? [] : [projects])], 'Take your next action');
+    const {id, render, text} = await draw(t, page(root(false)));
+    for (const fontScale of [1, 1.353, 1.786, 3.571]) {
+      Object.assign(screen, {width, height, fontScale});
+      for (const paired of [false, true]) {
+        await render(page(root(paired)));
+        const tile = id('option.1');
+        const row = tile.parentElement!;
+        const other = id('option.2').parentElement!;
+        assert.equal(tile.getAttribute('aria-label'), 'End Turn');
+        assert.equal(text(tile), 'Act again laterEnd Turn');
+        assert.equal(value(tile), 'Ends this turn only.');
+        assert.equal(row.nextElementSibling, id('option.0'));
+        assert.equal(text(id('option.0')), pass.title);
+        assert.equal(native(id('option.0')).style.width, undefined);
+        assert.equal(native(tile).style.flex, native(id('option.2')).style.flex);
+        if (fontScale > 1.5) {
+          assert.equal(row.childElementCount, 1);
+          assert.equal(native(row).style.width, undefined);
+        } else if (paired) {
+          assert.equal(row, other);
+          assert.equal(tile.previousElementSibling, id('option.2'));
+        } else {
+          assert.equal(other.nextElementSibling, row);
+          assert.equal(row.childElementCount, 1);
+          const style = native(row).style;
+          assert.equal(style.alignSelf, 'center');
+          assert.equal(style.width, '50%');
+          const room = width - 2 * layout.gutter;
+          assert.equal(room / 2 - 2 * style.paddingHorizontal, (room - native(other).style.gap) / 2);
+        }
+      }
+    }
+  });
+}
+
+test('nested End Turn keeps the spoken consequence and the shorter visible explanation', async t => {
+  const nested = menu([pass, option('End Turn')], 'Take your next action');
+  const {id, text, tap} = await draw(t, page(menu([nested])));
+  await tap('option.0');
+  assert.equal(text(id('option.1')), 'End TurnAct again later');
+  assert.equal(id('option.1').getAttribute('aria-label'), 'End Turn. Ends this turn only.');
+  assert.equal(text(id('option.0')), pass.title);
 });
+
+for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], [440, 956, 3.571], [440, 956, 1.786]]) {
+  test(`Turn reveals an action before scrolling and fits the last label at ${width}, scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const card = {name: 'Power Infrastructure'};
+    const players = ['blue', 'green', 'red', 'yellow', 'black'].map((color, i) => ({
+      ...view.thisPlayer, color, name: i ? color : player.name, terraformRating: 35, tableau: [card],
+      victoryPointsBreakdown: {...view.thisPlayer.victoryPointsBreakdown, total: 22},
+    }));
+    const state = {...view, players, thisPlayer: players[0], recap: {sinceMove: true, entries: []},
+      game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'yours'}}};
+    const root = menu([pass, standard, {...action, cards: [card]}, heat, plants('8'), claim]);
+    const {id, text, get, render} = await draw(t, page(root, state));
+    const list = id('turn.scroll');
+    const first = id('option.5');
+    const last = id('option.0');
+    const heading = get('[data-id="turn.scroll"] [data-role="header"]');
+    assert.equal(text(heading), 'First action');
+    assert.equal(heading.getAttribute('aria-label'), root.title);
+    assert.ok(last.compareDocumentPosition(id('recap.toggle')) & 4);
+    assert.deepEqual(Array.from(list.querySelectorAll('[data-id^="option."]'), b => b.getAttribute('aria-label')),
+      ['Claim milestone', 'Place greenery', 'Raise temperature', 'Use Power Infrastructure', 'Standard projects', pass.title]);
+    assert.equal(value(id('option.4')), 'Use 8 of 11 plants');
+    assert.equal(value(id('option.3')), 'Use 8 of 9 heat');
+    assert.equal(native(first).style.flexDirection, 'column-reverse');
+    const line = (node: Element) => Math.ceil(native(node).style.lineHeight * fontScale);
+    const padding = Object.assign({}, ...Reflect.get(native(list), 'contentContainerStyle'));
+
+    // The 375 pt capture measured 55 pt per score line and 115.5 pt for seats at maximum text.
+    const score = native(id('game.ownScore')).style;
+    const stock = native(id('game.stock')).style;
+    const metal = get('[aria-label^="Steel, stock"]');
+    const icon = metal.firstElementChild!;
+    const stockHeight = native(icon.firstElementChild!).style.height + line(icon.lastElementChild!) +
+      stock.paddingTop + stock.paddingBottom + 2 * stock.marginVertical + stock.borderTopWidth + stock.borderBottomWidth;
+    await act(() => measure(id('game.tabs'), width, native(id('tab.0')).style.minHeight));
+    const viewport = height - 20 - 8 - (Object.is(score.flexDirection, 'row') ? 55 : 110) - 116 -
+      stockHeight - native(id('turn.actions')).style.marginBottom;
+    await act(() => measure(list, width, viewport));
+    const start = padding.padding + line(heading) + native(heading.parentElement!).style.gap + native(first).style.paddingVertical;
+    assert.ok(viewport >= start + 2 * line(first.lastElementChild!), 'first action visible');
+    for (const button of list.querySelectorAll('[data-id^="option."]')) {
+      assert.ok(native(button).style.minHeight >= layout.tap);
+      const name = Array.from(button.querySelectorAll('span')).find(n => n.textContent === button.getAttribute('aria-label'))!;
+      assert.equal(Reflect.get(native(name), 'numberOfLines'), undefined);
+      assert.equal(Reflect.get(native(name), 'maxFontSizeMultiplier'), undefined);
+      assert.notEqual(Reflect.get(native(name), 'allowFontScaling'), false);
+      assert.ok(2 * line(name) + 2 * native(button).style.paddingVertical <= viewport);
+    }
+    assert.equal(last.childElementCount, 1);
+
+    // Prototype's "Pass for this" is 299.5 pt at maximum text. "generation" fits the second line.
+    assert.ok(width - 2 * (layout.gutter + native(last).style.paddingHorizontal) >= 300);
+    assert.ok(2 * line(last.firstElementChild!) + 2 * native(last).style.paddingVertical + padding.paddingBottom <= viewport);
+    await render(page({...root, title: 'Take your next action'}, {...state, recap: undefined}));
+    assert.equal(text(get('[data-id="turn.scroll"] [data-role="header"]')), 'Next action');
+    assert.ok(!id('recap.toggle'));
+    assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 22 victory points');
+    await render(page(root, view));
+    assert.ok(!id('game.ownScore'));
+    assert.equal(native(id('game.stats').parentElement!.parentElement!).style.paddingLeft, layout.gutter);
+  });
+}
+
+for (const [index, label] of [[0, pass.title], [1, 'End this turn'], [3, heat.title]] as const) {
+  test('scrolling across actions cannot select or confirm ' + label, async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: 3.571});
+    const moves: Action[] = [];
+    const save = t.mock.fn();
+    const root = menu([pass, option('End Turn'), standard, heat], 'Take your next action');
+    const {main, id, text} = await draw(t, page(root, view, {save, onSubmit: move => moves.push(move)}));
+    const gesture = native(main.firstElementChild!);
+    const touch = (timestamp: number, pageY: number, up = false) => {
+      const point = {identifier: 1, pageX: 140, pageY, timestamp};
+      return {nativeEvent: {...point, touches: up ? [] : [point]}};
+    };
+    const list = native(id('turn.scroll'));
+    const name = 'option.' + index;
+    await act(() => {
+      Reflect.get(gesture, 'onTouchStartCapture')(touch(1000, 500));
+      Reflect.get(list, 'onScrollBeginDrag')();
+      Reflect.get(gesture, 'onTouchMoveCapture')(touch(1050, 370));
+      const scroll = {nativeEvent: {contentOffset: {y: 130}}};
+      Reflect.get(list, 'onScroll')(scroll);
+      Reflect.get(list, 'onScrollEndDrag')(scroll);
+      const up = touch(1100, 370, true);
+      Reflect.get(gesture, 'onTouchEndCapture')(up);
+      Reflect.get(native(id(name)), 'onPress')(up);
+    });
+    assert.equal(save.mock.callCount(), 0);
+    assert.ok(!id('turn.submit'));
+    const press = (target: string, timestamp: number) => act(() =>
+      Reflect.get(native(id(target)), 'onPress')({nativeEvent: {timestamp}}));
+    await press(name, 1600);
+    assert.equal(text(id('turn.submit')), label);
+    assert.equal(id('turn.submit').getAttribute('aria-label'), label);
+    await press('turn.submit', 1620);
+    assert.deepEqual(moves, []);
+    await press('turn.submit', 2100);
+    assert.deepEqual(moves, [{type: 'or', index, response: {type: 'option'}}]);
+  });
+}
 
 test('only incomplete choice labels use the disabled color', async t => {
   const {id} = await draw(t, page(menu([
@@ -461,6 +602,17 @@ test('only an empty Turn menu drops the top inset while keeping tab clearance', 
   const {MoveActions} = await import('../src/PlayForm.tsx');
   await render(h(MoveActions, {staged: true, busy: true, clearance, onPress: assert.fail}));
   assert.equal(Reflect.get(native(id('stage.actions')), 'contentContainerStyle').paddingTop, 4);
+});
+
+test('disabled Turn tiles preserve the icon and label contrast', async t => {
+  const {id} = await draw(t, page(menu([{...action, cards: [null!]}, {...projects, cards: [null!]}])));
+  for (const index of [0, 1]) {
+    const tile = id('option.' + index);
+    assert.ok(Reflect.get(native(tile), 'disabled'));
+    assert.equal(native(tile).style.opacity ?? 1, 1);
+    assert.equal(native(tile.lastElementChild!).style.color, c.muted);
+    assert.equal(native(tile.firstElementChild!).style.opacity ?? 1, index === 0 ? 1 : 0.68);
+  }
 });
 
 test('an incomplete card action keeps its muted bolt at full opacity', async t => {

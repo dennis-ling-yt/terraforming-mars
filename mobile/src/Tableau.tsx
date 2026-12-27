@@ -1,6 +1,7 @@
 import React, {useContext, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {CardDetails, CardRow, Covered} from './CardRow';
+import {CardDetails, CardRow} from './CardRow';
+import {Covered} from './navigation';
 import {Mosaic, useCardGrid, type GridScroll} from './Mosaic';
 import {byType, openingTypes, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';

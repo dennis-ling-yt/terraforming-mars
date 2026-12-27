@@ -11,10 +11,9 @@ import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {boardArt} from './boardArt';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
-import {Button} from './UI';
+import {Control, Button} from './UI';
 import {MoveLabel} from './MoveLabel';
 import type {TimedFeedback} from './moveFeedback';
-import {GlassControl} from './Glass';
 import {signed} from './turnGuide';
 import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
@@ -246,13 +245,10 @@ function tone(space: Space) {
 // The upper and lower tips are decorative and extend outside the hit area.
 function Hex({size, color}: {size: number; color: string}) {
   const width = size - 3;
-  const tip = width / Math.sqrt(12);
-  const edge = {borderLeftWidth: width / 2, borderRightWidth: width / 2, borderColor: 'transparent'};
   return (
     <View pointerEvents="none" style={s.center}>
-      <View style={[edge, {borderBottomWidth: tip, borderBottomColor: color}]} />
-      <View style={{width, height: 2 * tip, backgroundColor: color}} />
-      <View style={[edge, {borderTopWidth: tip, borderTopColor: color}]} />
+      <Image source={require('./art/hex.png')} accessible={false} resizeMode="stretch"
+        style={{width, height: 2 * width / Math.sqrt(3), tintColor: color}} />
     </View>
   );
 }
@@ -286,7 +282,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
           <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
         </View>
         {space.tileType !== undefined && (link ?
-          <GlassControl ref={sourceTrigger} accessibilityRole="button"
+          <Control ref={sourceTrigger} accessibilityRole="button"
             accessibilityLabel={'Placed by ' + name + (standard ? ', Standard project' : '')}
             onPress={guardNextPress(() => setReader(true))} style={[s.line, {padding: 8, gap: 6}]}>
             <Text style={type.body}>Placed by</Text>
@@ -294,7 +290,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
               {name}{standard && ' · Standard project'}
             </Text>
             <Ionicons name="chevron-forward" color={c.revision} size={16}/>
-          </GlassControl> :
+          </Control> :
           <View style={[s.line, {gap: 6}]}>
             <Text style={type.body}>Placed by</Text>
             <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.muted}]}>{source || 'Source not recorded'}</Text>
@@ -330,12 +326,12 @@ export function MapMode({list, onChange}: MapModeProps) {
   return (
     <View style={[s.line, {gap: 8}]} {...pair}>
       {['Map', 'List'].map((label, i) => (
-        <GlassControl key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab" accessibilityLabel={label}
+        <Control key={label} testID={i ? 'map.list' : 'map.show'} accessibilityRole="tab" accessibilityLabel={label}
           accessibilityState={{selected: list === !!i}} onPress={() => onChange(!!i)}
           style={s.mode}>
-          <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.hot : c.muted} />
-          <Text style={[s.link, {color: list === !!i ? c.hot : c.muted}]}>{label}</Text>
-        </GlassControl>
+          <Ionicons name={i ? 'list' : 'map-outline'} size={17} color={list === !!i ? c.cyan : c.muted} />
+          <Text style={[s.link, {color: list === !!i ? c.cyan : c.muted}]}>{label}</Text>
+        </Control>
       ))}
     </View>
   );
@@ -486,20 +482,21 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       {onPick && !fixed && <MapMode list={list} onChange={onChange} />}
       {list ? (
         <>
-          {!onPick && <GlassControl style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></GlassControl>}
+          {!onPick && <Control style={s.zoom} accessibilityRole="button" onPress={() => setOwnList(false)}><Text style={s.link}>Back to map</Text></Control>}
           <Text style={s.body}>{onPick ? legal.length + ' available · Choose a space' : 'Inspect a space'}</Text>
           {legal.map((space) => {
             const active = reveal === space.id;
             const fresh = placed?.includes(space);
             const label = describe(space, view);
             return (
-              <GlassControl key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
+              <Control key={space.id} accessibilityRole={onPick ? 'radio' : 'button'} accessibilityState={onPick ? {checked: active} : {selected: active}}
                 ref={spaceRef(space)} testID={`list.${space.id}`} accessibilityLabel={fresh ? label + ', Just placed' : label} onPress={guardNextPress(() => inspect(space))}
-                style={[s.space, s.line, {gap: 10, minHeight: 52}, fresh && {borderColor: c.gold}]}>
+                style={[s.space, s.line, {gap: 10, minHeight: 52, borderWidth: 1, borderColor: fresh ? c.gold : 'transparent'},
+                  fresh && {borderBottomColor: c.gold}]}>
                 <Text style={[s.body, {flex: 1, color: c.white}]}>{label}</Text>
                 <Ionicons aria-hidden name={!onPick ? 'chevron-forward' : active ? 'checkmark-circle' : 'ellipse-outline'} size={22}
                   color={active ? c.hot : c.muted} />
-              </GlassControl>
+              </Control>
             );
           })}
         </>
@@ -518,16 +515,16 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
                 ? describe(focus, view)
                 : onPick ? `${legal.length} available · Tap to select a space` : view.game.gameOptions.boardName}
             </Text>}
-            {highlight && <GlassControl glassInset={3} style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
+            {highlight && <Control style={s.zoom} accessibilityRole="button" accessibilityLabel="Clear highlight" onPress={dismiss}>
               <Text style={s.link}>Clear highlight</Text>
-            </GlassControl>}
-            {!onPick && <GlassControl glassInset={highlight ? 3 : 0} accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
+            </Control>}
+            {!onPick && <Control accessibilityRole="button" accessibilityLabel="List" onPress={() => setOwnList(true)} style={s.zoom}>
               <Ionicons name="list" size={17} color={c.mint} /><Text style={s.link}>List</Text>
-            </GlassControl>}
-            <GlassControl glassInset={highlight ? 3 : 0} accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
+            </Control>}
+            <Control accessibilityRole="button" accessibilityLabel={zoom ? 'Fit' : 'Zoom'} onPress={() => setZoom(!zoom)} style={s.zoom}>
               <Ionicons name={zoom ? 'contract' : 'expand'} size={17} color={c.mint} />
               <Text style={s.link}>{zoom ? 'Fit' : 'Zoom'}</Text>
-            </GlassControl>
+            </Control>
           </View>
           {size > 3 && (
             <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
@@ -578,8 +575,8 @@ const s = StyleSheet.create({
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},
-  mode: {flex: 1, padding: 12, borderRadius: layout.radius, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
+  mode: {flex: 1, padding: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center'},
   link: {fontSize: textSize.small, fontWeight: '700', color: c.mint},
-  zoom: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8},
+  zoom: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3},
   space: {padding: 12, borderRadius: layout.radius},
 });

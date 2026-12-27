@@ -11,6 +11,11 @@ const owner = {name: 'Sol', color: 'blue', terraformRating: 20, tableau: [], tag
   megacredits: 8, megacreditProduction: 1, steel: 8, steelValue: 2, steelProduction: 0,
   titanium: 3, titaniumProduction: 0, titaniumValue: 3, plants: 3, plantProduction: 0,
   energy: 0, energyProduction: 0, heat: 3, heatProduction: 6};
+function highlighted(cell: Element) {
+  const layer = cell.querySelector('[data-id="stock.highlight"]');
+  return layer && native(layer).style.backgroundColor;
+}
+
 const placement = {id: '14', event: '1:8:14'};
 const view = {color: owner.color, thisPlayer: owner, players: [owner, {...owner, name: 'Luna', color: 'red'}],
   cardsInHand: [], preludeCardsInHand: [], requestId: 'next', waitingFor: {type: 'option', title: 'Take your next action', buttonLabel: 'Continue'},
@@ -35,7 +40,7 @@ for (const width of [375, 440]) {
     Object.assign(row, {scrollTo: scroll});
     await render(play(city, {onSubmit: submit}));
     assert.match(money.getAttribute('aria-label')!, /stock 8, production \+1.*stock −25, production \+1/);
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     assert.equal(main.querySelectorAll('[aria-label*="change"]').length, 1);
     const line = id('move.line');
     const totals = id('move.resources');
@@ -93,10 +98,10 @@ for (const width of [375, 440]) {
       stale({nativeEvent: {layout: {width: 144, height: 16}}});
     });
     assert.equal(text(id('move.line')), '');
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     assert.match(money.getAttribute('aria-label')!, /stock −25/);
     await render(play());
-    assert.ok(!native(money).style.backgroundColor);
+    assert.ok(!highlighted(money));
     assert.ok(!id('move.line'));
     assert.equal(money.parentElement, row);
   });
@@ -163,7 +168,7 @@ test('a late timeout cannot keep changes on a remeasured total', async t => {
   t.mock.timers.tick(3000);
   await act(() => measure(money, 64, 22));
   assert.doesNotMatch(money.getAttribute('aria-label')!, /change in/);
-  assert.ok(!native(money).style.backgroundColor);
+  assert.ok(!highlighted(money));
 });
 
 test('payment and the retained project list have independent scroll positions', async t => {
@@ -221,7 +226,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(text(line()), '');
     const money = get('[aria-label^="Megacredits, stock"]');
     assert.match(money.getAttribute('aria-label')!, /stock −25, production \+1/);
-    assert.ok(native(money).style.backgroundColor);
+    assert.ok(highlighted(money));
     await tap(get('[aria-label="Back to projects"]'));
     assert.equal(native(line()).style.height, 22);
     assert.equal(text(line()), '');
@@ -271,3 +276,105 @@ test('a pinned choice keeps the full result gap above expanded payment', async t
   assert.ok(id('choice.change') && id('payment.scroll'));
   assert.equal(native(id('move.line')).style.height, 22);
 });
+
+for (const width of [375, 440]) {
+  test('simultaneous balance highlights leave space after Energy +7 without shifting cells at ' + width, async t => {
+    screen.width = width;
+    t.mock.timers.enable({apis: ['Date'], now: 1000});
+    const player = {...view.thisPlayer, energy: 6, energyProduction: 7, heat: 30, plants: 18, steel: 6, steelProduction: 4};
+    const props = {view: {...view, thisPlayer: player, players: [player, view.players[1]]}};
+    const {id, render, tap} = await draw(t, play(undefined, props));
+    const items = () => Array.from(id('game.stock').querySelectorAll('[aria-label*=", stock "]'));
+    const cells = items();
+    const row = cells[0].parentElement!;
+    const scroll = t.mock.fn();
+    Object.assign(row, {scrollTo: scroll});
+    await act(() => {
+      measure(row.parentElement!, width - 32, 36);
+      cells.forEach(cell => measure(cell, 72, 36));
+    });
+    assert.ok(Reflect.get(native(row), 'pagingEnabled'));
+    const geometry = () => items().map(cell => {
+      return [native(cell).style, ...Array.from(cell.querySelectorAll('i,span'), node => native(node).style)];
+    });
+    const before = geometry();
+    const resources = Object.fromEntries(['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat'].map(key => [key, {stock: 1}]));
+    const changed = play({resources, expiresAt: 4000}, props);
+    await render(changed);
+    assert.equal(cells[4].textContent, '6+7');
+    for (const [i, cell] of items().entries()) {
+      assert.equal(cell, cells[i]);
+      assert.ok(highlighted(cell));
+      assert.equal(native(cell).style.paddingRight ?? 0, 0);
+      const layer = native(cell.querySelector('[data-id="stock.highlight"]')!);
+      assert.equal(Reflect.get(layer, 'pointerEvents'), 'none');
+      assert.equal(layer.style.position, 'absolute');
+      assert.equal(layer.style.right, -2);
+      assert.ok(Reflect.get(native(cell), 'focusable'));
+      assert.match(cell.getAttribute('aria-label')!, /change in stock \+1/);
+    }
+    assert.deepEqual(geometry(), before);
+    assert.equal(scroll.mock.callCount(), 0);
+    await tap('tab.2');
+    await tap('seat.red');
+    assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
+    await tap('seat.blue');
+    assert.ok(items().every(cell => highlighted(cell)));
+    const energy = items()[4];
+    const restoredRow = energy.parentElement!;
+    await act(() => {
+      measure(restoredRow.parentElement!, width - 32, 36);
+      items().forEach(cell => measure(cell, 51, 36));
+    });
+    const restored = geometry();
+    assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
+    t.mock.timers.tick(3000);
+    await render(play({resources, expiresAt: 4000}, props));
+    assert.ok(items().every(cell => !highlighted(cell) && !cell.getAttribute('aria-label')?.includes('change in')));
+    assert.equal(items()[4], energy);
+    assert.equal(Reflect.get(native(restoredRow), 'scrollEnabled'), false);
+    assert.deepEqual(geometry(), restored);
+  });
+}
+
+for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('waiting centers the result without moving controls or clipping larger text at ' + width, async t => {
+    Object.assign(screen, {width, height});
+    t.mock.timers.enable({apis: ['Date'], now: 1000});
+    const waiting = {view: {...view, waitingFor: undefined}};
+    const feedback = {...city, expiresAt: 4000};
+    const {id, get, render, text} = await draw(t, play(undefined, waiting));
+    const controls = () => ['game.stock', 'game.tabs'].map(key => native(id(key)).style);
+    const before = controls();
+    await render(play(feedback, waiting));
+    const line = () => id('move.line');
+    const size = (height: number) => act(() => {
+      measure(line(), width - 48, 22);
+      measure(id('move.resources'), 144, height);
+      measure(id('move.tiles'), 80, height);
+    });
+    await size(18);
+    assert.match(text(line()), /City at C1/);
+    assert.equal(native(line()).style.top, -6);
+    assert.equal(native(line()).style.height, 22);
+    for (const key of ['move.resources', 'move.tiles']) {
+      assert.deepEqual(native(id(key)).style.transform, [{translateY: -1}]);
+    }
+    await size(22);
+    assert.match(text(line()), /City at C1/);
+    assert.ok(!native(id('move.tiles')).style.transform);
+    await size(23);
+    assert.equal(text(line()), '');
+    assert.deepEqual(controls(), before);
+    const list = get('[data-icon="time-outline"]').parentElement!.parentElement!.parentElement!;
+    const scroll = (y: number) => act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+    await scroll(12);
+    assert.ok(!line());
+    await scroll(0);
+    assert.ok(line());
+    t.mock.timers.tick(3000);
+    await render(play(feedback, waiting));
+    assert.ok(!line());
+    assert.deepEqual(controls(), before);
+  });
+}

@@ -761,3 +761,32 @@ test('only a generation change clears the sticky translation from the previous l
   assert.ok(id('history.entries') === list);
   assert.ok(get('[aria-label="Generation 3"]'));
 });
+
+test('History keeps card and placement links bare and returns focus only to visible actions', async t => {
+  log(t);
+  const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+  const {id, get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const card = get('[aria-label="Research Outpost, 16 megacredits"]');
+  const city = get('[aria-label="Show city on Mars"]');
+  for (const link of [card, city]) {
+    assert.equal(link.dataset.role, 'link');
+    assert.ok(native(link).style.minWidth >= 44 && native(link).style.minHeight >= 44);
+    assert.equal(native(link).style.backgroundColor, undefined);
+    assert.equal(native(link).style.borderWidth, undefined);
+    assert.ok(Array.from(link.querySelectorAll('span')).some(text => Object.is(native(text).style.textDecorationLine, 'underline')));
+  }
+  await tap(card);
+  await tap(get('[aria-label="Close details"]'));
+  await act(() => t.mock.timers.tick(600));
+  assert.equal(focus.mock.calls.at(-1)?.arguments[0], card);
+  await tap(card);
+  await tap(get('[aria-label="Close details"]'));
+  focus.mock.resetCalls();
+  await tap('tab.2');
+  await act(() => t.mock.timers.tick(600));
+  assert.ok(!focus.mock.calls.some(call => Object.is(call.arguments[0], card)));
+  await tap(city);
+  assert.ok(state(id('tab.2'))?.selected && !id('reader.face'));
+});

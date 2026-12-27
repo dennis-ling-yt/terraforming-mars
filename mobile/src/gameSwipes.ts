@@ -9,8 +9,8 @@ function movedFrom(start: NativeTouchEvent, touch: NativeTouchEvent) {
 }
 
 type Route = {index: number; count: number; select: (index: number) => void; pair?: string};
-type GlassMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
-type Drag = {start: NativeTouchEvent; route: Route; width: number; glass?: GlassMotion; state: 'waiting' | 'requested' | 'claimed'};
+type TabMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
+type Drag = {start: NativeTouchEvent; route: Route; width: number; motion?: TabMotion; state: 'waiting' | 'requested' | 'claimed'};
 
 export const GameSwipes = React.createContext<Swipes | undefined>(undefined);
 
@@ -122,7 +122,7 @@ export function useSwipePair(second: boolean, select: (second: boolean) => void)
 
 export class Swipes {
   page?: Route;
-  glass?: GlassMotion;
+  motion?: TabMotion;
   active = true;
   blocked = false;
   reader = true;
@@ -143,20 +143,20 @@ export class Swipes {
 
   interrupt = () => {
     this.drag = undefined;
-    this.glass?.snap();
+    this.motion?.snap();
   };
 
   finish(changing: boolean) {
     const drag = this.drag;
     this.drag = undefined;
-    drag?.glass?.finish(changing);
+    drag?.motion?.finish(changing);
   }
 
   begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width?: number) => {
     if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
         start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.windowWidth - 24) return;
     this.drag = {start, route, width: width || this.pageWidth || this.windowWidth,
-      state: 'waiting', glass: route === this.page ? this.glass : undefined};
+      state: 'waiting', motion: route === this.page ? this.motion : undefined};
   };
 
   // A button can still receive a press after a drag inside its bounds.
@@ -222,14 +222,14 @@ export class Swipes {
       const drag = this.drag;
       if (drag?.state !== 'requested' || !this.matches(nativeEvent, drag)) return;
       drag.state = 'claimed';
-      drag.glass?.move(drag.start.pageX - nativeEvent.pageX);
+      drag.motion?.move(drag.start.pageX - nativeEvent.pageX);
     },
     onResponderReject: this.cancel,
     onResponderTerminate: this.cancel,
     onResponderMove: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
       if (drag?.state === 'claimed' && this.matches(nativeEvent, drag)) {
-        drag.glass?.move(drag.start.pageX - nativeEvent.pageX);
+        drag.motion?.move(drag.start.pageX - nativeEvent.pageX);
       }
     },
     onResponderRelease: ({nativeEvent}: GestureResponderEvent) => {

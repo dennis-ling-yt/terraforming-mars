@@ -3,31 +3,10 @@ import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {frames, levelTabs, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
-const {AccessibilityInfo, Platform, StyleSheet, View} = await import('react-native');
-const frames: Array<() => void> = [];
-class Value {
-  current: number;
-  constructor(value: number) {this.current = value;}
-  setValue(value: number) {this.current = value;}
-  stopAnimation(read: (value: number) => void) {
-    const frame = this.current;
-    frames.push(() => read(frame));
-  }
-}
-const slides: Array<{from: number; to: number; stopped: boolean; frame: (progress: number) => void}> = [];
-function timing(value: Value, {toValue, useNativeDriver}: {toValue: number; useNativeDriver: boolean}) {
-  assert.ok(useNativeDriver);
-  const from = value.current;
-  let done: ((result: {finished: boolean}) => void) | undefined;
-  const slide = {from, to: toValue, stopped: false, frame(progress: number) {
-    if (slide.stopped) return;
-    value.setValue(from + (toValue - from) * progress);
-    if (progress === 1) done?.({finished: true});
-  }};
-  return {start(callback: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
-}
+const {AccessibilityInfo, View} = await import('react-native');
 Object.assign(globalThis, {animation: {Value, View, timing}});
 const hooks = registerHooks({
   resolve(name, context, next) {
@@ -37,16 +16,6 @@ const hooks = registerHooks({
   },
 });
 test.after(() => hooks.deregister());
-const load = globalThis.require;
-Object.assign(globalThis, {require(name: string) {
-  if (name === 'expo') return {requireOptionalNativeModule: () => true};
-  if (name === 'expo-glass-effect') return {
-    isGlassEffectAPIAvailable: () => true, isLiquidGlassAvailable: () => true, GlassView: View,
-  };
-  return load(name);
-}});
-Object.assign(Platform, {Version: '26.1'});
-Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat(5))});
 const events = new Map<string, Set<(value: boolean) => void>>();
 const change = (name: string, value: boolean) => act(() => events.get(name)!.forEach(fn => fn(value)));
 Object.assign(AccessibilityInfo, {
@@ -77,11 +46,11 @@ async function mount(t: TestContext, width = 375, room = 333) {
     onBack: () => assert.fail(), onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(),
     onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(), save: () => assert.fail()});
   const ui = await draw(t, page());
-  const track = () => ui.id('tab.0').previousElementSibling!;
+  const track = () => ui.id('game.tabs');
   const resize = (width: number) => act(() => measure(track(), width, 52));
   await resize(room);
-  const style = () => native(track().firstElementChild!).style;
-  const position = () => (style() as {transform?: Array<{translateX: Value}>}).transform?.[0].translateX.current;
+  const frame = (i: number) => tabFrame(ui.id, i);
+  const position = () => frame(0).position;
   const selected = (i: number) => assert.ok(Reflect.get(native(ui.id('tab.' + i)), 'accessibilityState').selected);
   let time = 0;
   function drag(distance: number, surface = ui.main.firstElementChild!) {
@@ -100,21 +69,26 @@ async function mount(t: TestContext, width = 375, room = 333) {
     return {move, end: (dx: number) => act(() => Reflect.get(root, 'onResponderRelease')(event(dx, true))),
       cancel: () => Reflect.get(root, 'onResponderTerminate')()};
   }
-  return {...ui, page, history, resize, style, position, selected, drag};
+  return {...ui, page, history, resize, frame, position, selected, drag};
 }
 
 for (const [width, room] of [[375, 333], [440, 374.5]]) {
-  test('glass follows signed travel within one slot and History opens only on release at ' + width, async t => {
-    const {id, tap, drag, position, history, selected, text} = await mount(t, width, room);
+  test('icon and caption follow signed travel within one slot and History opens only on release at ' + width, async t => {
+    const {id, tap, drag, frame, position, history, selected, text} = await mount(t, width, room);
     const step = room / 4;
     await tap('tab.2');
     slides[0].frame(1);
     const cards = native(id('cards.scroll'));
+    levelTabs(frame);
     const touch = drag(24, id('game.tabs'));
+    assert.ok(frame(2).lift < frame(3).lift && frame(3).lift < 0);
+    assert.equal(frame(1).lift, 0);
     assert.equal(position(), 2 * step + 24);
     touch.move(130);
     assert.equal(position(), 3 * step);
+    levelTabs(frame);
     touch.move(-120);
+    levelTabs(frame);
     assert.equal(position(), step);
     touch.move(32);
     assert.equal(position(), 2 * step + 32);
@@ -125,7 +99,12 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await touch.end(32);
     assert.equal(slides[1].from, 2 * step + 32);
     assert.equal(slides[1].to, 2 * step);
+    const returning = frame(3).lift;
+    assert.ok(returning < 0);
+    slides[1].frame(0.5);
+    assert.ok(frame(3).lift > returning && frame(3).lift < 0);
     slides[1].frame(1);
+    levelTabs(frame);
     const commit = drag(81);
     selected(2);
     await commit.end(81);
@@ -149,7 +128,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
 }
 
 test('a drag interrupts a tap and a return slide at their live frames, ignoring late reads', async t => {
-  const {tap, drag, position, selected} = await mount(t, 375, 320);
+  const {tap, drag, position, selected, frame} = await mount(t, 375, 320);
   await tap('tab.2');
   slides[0].frame(0.8);
   const first = drag(18);
@@ -177,6 +156,7 @@ test('a drag interrupts a tap and a return slide at their live frames, ignoring 
   frames.shift()!();
   await third.end(-90);
   selected(0);
+  levelTabs(frame);
   assert.equal(position(), 0);
 });
 
@@ -215,9 +195,9 @@ test('a refused History release and a new track width settle on Cards', async t 
   assert.equal(history.mock.callCount(), 0);
 });
 
-for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged']) {
-  test(event + ' discards the pending frame and leaves static navigation usable', async t => {
-    const {drag, tap, position, selected, style} = await mount(t, 375, 320);
+for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
+  test(event + ' discards the pending frame and leaves navigation usable', async t => {
+    const {drag, tap, position, selected, frame} = await mount(t, 375, 320);
     await tap('tab.1');
     slides[0].frame(0.75);
     const interrupted = drag(40);
@@ -225,18 +205,20 @@ for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged']) {
     frames.shift()!();
     await interrupted.end(90);
     selected(1);
-    assert.equal(style().left, '25%');
+    const reduced = event === 'reduceMotionChanged';
+    assert.equal(position(), reduced ? undefined : 80);
+    levelTabs(frame);
     const next = drag(90);
-    assert.equal(style().left, '25%');
+    assert.equal(position(), reduced ? undefined : 160);
     await next.end(90);
     selected(2);
-    assert.equal(style().left, '50%');
+    levelTabs(frame);
     await change(event, false);
     assert.equal(position(), 160);
   });
 }
 
-test('the glass skips repeated frames at its limits and follows a reversal', async t => {
+test('the tab animation skips repeated frames at its limits and follows a reversal', async t => {
   const {drag, position} = await mount(t, 375, 320);
   const writes = t.mock.method(Value.prototype, 'setValue');
   const touch = drag(-80);
@@ -274,7 +256,7 @@ for (const route of ['card', 'rival']) {
       await tap('seat.red');
       await tap('tab.1');
       selected(1);
-      const body = id('game.tabs').previousElementSibling!;
+      const body = id('mars.scroll').closest('[aria-hidden="false"]')!.parentElement!;
       const layout = {x: 0, y: 125, width: 375, height: 542};
       await act(() => native(body).onLayout({nativeEvent: {layout}}));
     }

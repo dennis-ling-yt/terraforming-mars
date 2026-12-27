@@ -42,6 +42,7 @@ const modules: Record<string, string> = {
       register = async () => {}, listen = fn => {ui.notify = fn; return () => {};}, watchDevice = () => () => {};
   `,
   './UI': `
+    export {Pressable as Control} from 'react-native';
     export const styles = {}, c = {}, Tool = p => {ui.tools.set(p.label, p.onPress); return null;},
       Revision = Tool, Button = Tool, Backdrop = Tool, Banner = Tool, Field = Tool, Toggle = Tool;
   `,

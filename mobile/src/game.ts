@@ -99,15 +99,15 @@ export type Message = {message: string; data: {type: number; value: string | num
 type Roster = Pick<PlayerView, 'color'> & {players: Pick<PublicPlayer, 'color' | 'name'>[]};
 export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
-  if (!msg) return '';
-  if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data[0]?.value) === '1') {
+  if (typeof msg?.message !== 'string') return '';
+  if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data?.[0]?.value) === '1') {
     return 'Gain 1 standard resource';
   }
 
   // The Director preview relies on the original message key.
   const title = msg.message.replace(/^Would you like pay /, 'Would you like to pay ');
   return title.replace(/\$\{(\d+)\}/g, (token, index) => {
-    const item = msg.data[Number(index)];
+    const item = msg.data?.[Number(index)];
     const value = item?.value;
     // Only LogMessageDataType.PLAYER encodes a player as a color.
     if (item?.type === 2 && roster) {

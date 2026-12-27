@@ -5,8 +5,7 @@ import {uuid} from 'expo';
 import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {endpoint, RequestFailure, type Home, type PendingGame} from './client';
-import {Button, c, Field, styles as s, Tool} from './UI';
-import {GlassControl} from './Glass.tsx';
+import {Control, Button, c, Field, styles as s, Tool} from './UI';
 import {localDate} from './localDate.ts';
 import {friendFields} from './lobby';
 import {canRetryCreation, frequentFriends, savedFriends} from './friends';
@@ -264,13 +263,13 @@ export function FriendChoices({
             {Array.from(shown).map(n => {
               const picked = selected?.includes(n);
               return (
-                <GlassControl
+                <Control
                   key={n}
                   accessibilityRole="checkbox"
                   accessibilityState={{checked: picked}}
                   disabled={busy || (full && !picked)}
                   onPress={() => toggle(n)}
-                  style={[s.row, {maxWidth: '100%', paddingHorizontal: 10, gap: 5, borderRadius: 24}]}
+                  style={[s.row, {maxWidth: '100%', paddingHorizontal: 10, gap: 5}]}
                 >
                   <Ionicons
                     name={picked ? 'checkmark-circle' : 'add-circle-outline'}
@@ -278,7 +277,7 @@ export function FriendChoices({
                     color={picked ? c.mint : c.white}
                   />
                   <Text style={[s.text, {flexShrink: 1}]}>{n}</Text>
-                </GlassControl>
+                </Control>
               );
             })}
           </View>
@@ -288,11 +287,11 @@ export function FriendChoices({
             <Text style={s.muted}>New usernames are checked when creating the game.</Text>
           )}
           {!full && (
-            <GlassControl style={s.controlRow} accessibilityRole="button" accessibilityLabel="Add by username"
+            <Control style={s.controlRow} accessibilityRole="button" accessibilityLabel="Add by username"
               accessibilityState={{expanded: editing}} onPress={() => setEditing(!editing)}>
               <Text style={[s.text, {color: c.mint, flex: 1}]}>Add by username</Text>
               <Ionicons name={editing ? 'chevron-up' : 'person-add-outline'} size={19} color={c.mint} />
-            </GlassControl>
+            </Control>
           )}
         </>
       ) : (

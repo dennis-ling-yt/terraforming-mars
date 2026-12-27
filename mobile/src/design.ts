@@ -9,28 +9,24 @@ export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | keyof Units | 
 export const boardIcons = {volcanic: 'volcano', ocean: 'oceans', card: 'cards'} as const;
 
 export const c = {
-  glassEdge: '#d8ecff45',
   controlEdge: '#899ab0',
-  glassTint: '#13233755',
-  clearGlassTint: '#09182938',
-  clearGlassShade: '#06112485',
   lens: '#fff2',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
   cardCheck: '#005445',
   selectedText: '#004c3f',
   caution: '#603306',
-  multiplier: '#384657d9',
-  bg: '#070b12',
+  bg: '#04060a',
   panel: '#1a2230',
   stripe: '#ffffff08',
   raised: '#283242',
   line: '#39465a',
   muted: '#b2bfd2',
+  cyan: '#69d6ff',
+  passArrow: '#a4b3c4',
   body: '#d6deea',
   white: '#ffffff',
   hot: '#ff9886',
-  primary: '#b94026',
   mint: '#91e9ae',
   blocked: '#ff9e90',
   revision: '#c6deff',
@@ -44,9 +40,7 @@ export const c = {
   error: '#542832',
   switchOn: '#318955',
   switchOff: '#68788e',
-  passBorder: '#ae614c',
   passSurface: '#392423',
-  endBorder: '#68788e',
   price: '#423121',
   cardText: '#30353d',
   cardLine: '#8693a6',
@@ -79,9 +73,13 @@ export const playerColors: Record<string, string> = {
 };
 
 export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
+export function phoneScale(width: number) {
+  return Math.min(1, Math.max(0.85, width / 440));
+}
+
 export const size = {
-  title: 28, completion: 22, heading: 20, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
-  small: 13, caption: 11, compact: 10, fine: 9,
+  title: 28, completion: 22, heading: 20, stock: 18, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
+  small: 13, metalRate: 12, caption: 11, compact: 10, fine: 9,
 };
 export const display = {fontFamily: 'Prototype', color: c.white};
 export const type = {

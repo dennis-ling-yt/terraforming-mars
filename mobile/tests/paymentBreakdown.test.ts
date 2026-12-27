@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, cloneElement, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -486,4 +486,111 @@ test('only the active staged project payment uses tighter spacing through edits 
   await tap('stage.back');
   assert.equal(gap(), 12);
   assert.deepEqual(moves, []);
+});
+
+for (const [width, fontScale] of [[375, 1], [440, 1.35], [375, 2]]) {
+  test('Titanium clears minus and payment scrolls independently of Back and confirmation at ' + width + '/' + fontScale, async t => {
+    Object.assign(screen, {width, height: 667, fontScale});
+    const moves: unknown[] = [];
+    const {id, get, tap, text} = await draw(t, play(elevator, moves));
+    await tap('select.Space Elevator');
+    const list = id('payment.scroll');
+    const minus = get('[aria-label^="Decrease Titanium"]');
+    const plus = get('[aria-label^="Increase Titanium"]');
+    const titanium = get('[aria-label^="Titanium, 4 of 4"]');
+    const method = titanium.parentElement!.parentElement!;
+    assert.ok(method.contains(minus) && method.contains(plus));
+    assert.ok(!native(method).style.borderBottomWidth);
+    if (titanium.parentElement === minus.parentElement) {
+      assert.ok(native(titanium).style.marginRight >= 6);
+    } else {
+      assert.ok(native(method).style.gap >= 4);
+    }
+    for (const target of [minus, plus, id('payment.change')]) {
+      assert.ok(native(target).style.minHeight >= 44 && native(target).style.minWidth >= 44);
+    }
+    assert.ok(button(minus).disabled);
+    await tap(plus);
+    assert.ok(!button(minus).disabled && !button(id('turn.submit')).disabled);
+    assert.match(text(), /Pay 24 M€.*0 M€ left/);
+    await act(() => {
+      measure(list, width, 175);
+      Reflect.get(native(list), 'onContentSizeChange')(width, 450);
+    });
+    assert.ok(id('payment.more') && !list.contains(id('turn.submit')));
+    assert.ok(get('[aria-label="Back to projects"]') && list.contains(id('payment.change')));
+    await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 275}}}));
+    assert.ok(!id('payment.more'));
+    await tap('payment.change');
+    assert.ok(id('select.Space Elevator') && !id('payment.scroll'));
+    assert.deepEqual(moves, []);
+  });
+}
+
+for (const project of [true, false]) {
+  test('short staged ' + (project ? 'Mine' : 'fee') + ' signals hidden cash only while more remains below', async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+    const moves: unknown[] = [];
+    const page = play({type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+      cards: [{name: 'Ecology Experts', stage: true}]}, moves);
+    const prompt = project ? {...elevator, cards: [{name: 'Mine', calculatedCost: 4}]} : fee;
+    const {id, tap, text} = await draw(t, cloneElement(page, {
+      onPreview: async () => ({prompt, player: {megacredits: 20, steel: 4}}),
+    }));
+    await tap('select.Ecology Experts');
+    await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+    const list = id('stage.scroll');
+    const scrollTo = t.mock.fn();
+    Object.assign(list, {scrollTo});
+    await act(() => measure(list, 375, 215));
+    if (project) await tap('select.Mine');
+    const content = (height: number) => act(() => {Reflect.get(native(list), 'onContentSizeChange')(375, height);});
+    const scroll = (y: number) => act(() => {Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});});
+    await content(210);
+    assert.ok(!id('stage.more'));
+    await content(470);
+    const cue = id('stage.more');
+    assert.ok(cue?.querySelector('[data-icon="chevron-down"]'));
+    assert.equal(Reflect.get(native(cue), 'pointerEvents'), 'none');
+    assert.equal(cue.getAttribute('aria-hidden'), 'true');
+    assert.ok(!list.contains(cue) && !list.contains(id('stage.next')));
+    assert.ok(!button(id('stage.next')).disabled);
+    await scroll(255);
+    assert.ok(!id('stage.more'));
+    assert.match(text(list), project ? /Pay 4 M€.*16 M€ left/ : /Pay 5 M€.*15 M€ left/);
+    await scroll(20);
+    assert.ok(id('stage.more'));
+    await act(() => measure(list, 375, 480));
+    assert.ok(!id('stage.more'));
+    await act(() => measure(list, 375, 215));
+    await tap('stage.back');
+    assert.ok(!id('stage.more') && !id('payment.details'));
+    if (project) assert.deepEqual(scrollTo.mock.calls[0].arguments, [{y: 0, animated: false}]);
+    assert.deepEqual(moves, []);
+  });
+}
+
+test('the next fee starts at the top even when the previous preview was scrolled to its end', async t => {
+  const page = play({...elevator, cards: [{name: 'Mine', calculatedCost: 4, stage: true}]}, []);
+  const {id, tap} = await draw(t, cloneElement(page, {
+    onPreview: async () => ({prompt: fee, player: {megacredits: 20}}),
+  }));
+  let timestamp = Date.now();
+  const press = (name: string) => act(async () => {
+    timestamp += 500;
+    button(id(name)).onPress({nativeEvent: {timestamp}});
+  });
+  await tap('select.Mine');
+  for (const name of ['turn.submit', 'stage.next']) {
+    await press(name);
+    const list = id('stage.scroll');
+    assert.ok(!id('stage.more'));
+    await act(() => {
+      measure(list, 375, 215);
+      Reflect.get(native(list), 'onContentSizeChange')(375, 475);
+    });
+    assert.ok(id('stage.more'));
+    await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 260}}}));
+    assert.ok(!id('stage.more'));
+  }
 });

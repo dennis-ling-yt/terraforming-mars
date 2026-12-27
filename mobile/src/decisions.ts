@@ -1,3 +1,4 @@
+import {availablePick, draftPrompt} from './turnDraft.ts';
 import {directorPreview} from './director.ts';
 import {isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
@@ -147,7 +148,8 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         return {pending: true};
       if (cards.length < min) return {needsCard: true};
       if (cards.length > max || new Set(cards).size !== cards.length ||
-          !cards.every(name => !spentAction(view, prompt, name) && prompt.cards?.some(c => c.name === name && !c.isDisabled)))
+          !cards.every(name => !spentAction(view, prompt, name) && (draftPrompt(view) === prompt ?
+            availablePick(prompt, name) : prompt.cards?.some(c => c.name === name && !c.isDisabled))))
         return {needsCard: true, issue: 'Choose an available card.'};
       return {response: {type, cards}};
     case 'projectCard':
