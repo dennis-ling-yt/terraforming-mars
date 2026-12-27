@@ -853,14 +853,17 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
 
 const minimumRowHeight = 51;
 
-function NextGame({offer: {message, action, announce}, bottom, measure}: {
-  offer: NextGameOffer; bottom: number; measure: (height: number) => void;
+function NextGame({offer: {message, action, announce}, bottom, height, measure}: {
+  offer: NextGameOffer; bottom: number; height: number; measure: (height: number) => void;
 }) {
   const activate = useTurnPress(action?.press, action, React.useContext(Covered));
   React.useEffect(() => {
     if (announce && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
   }, [message, announce]);
-  return <View testID="next.row" style={[s.next, {bottom}]} onLayout={event => measure(event.nativeEvent.layout.height)}>
+
+  // A shorter progress message would let iOS clamp the list before the next result.
+  const minHeight = action && !action.press ? height : minimumRowHeight;
+  return <View testID="next.row" style={[s.next, {bottom, minHeight}]} onLayout={event => measure(event.nativeEvent.layout.height)}>
     <Text accessible accessibilityLabel={message} accessibilityLiveRegion="polite"
       style={[type.head, {flex: 1}]}>{message}</Text>
     {action && <GlassControl accessibilityRole="button" accessibilityLabel={action.label} surface={c.primary}
@@ -1176,7 +1179,7 @@ export default function Play(props: Props) {
         ))}</ProjectAdvice>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
-      {offer && <NextGame offer={offer} bottom={clearance} measure={setNextHeight} />}
+      {offer && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
       <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
         style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
           if (swipes) {
@@ -1229,7 +1232,7 @@ const s = StyleSheet.create({
   draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
-  next: {position: 'absolute', left: layout.gutter, right: layout.gutter, minHeight: minimumRowHeight,
+  next: {position: 'absolute', left: layout.gutter, right: layout.gutter,
     flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
   tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},
