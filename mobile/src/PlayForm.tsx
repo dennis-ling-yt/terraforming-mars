@@ -206,6 +206,14 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
   const start = React.useRef<ReturnType<typeof pressContact>>(undefined);
+  const covered = React.useContext(Covered);
+
+  // Hidden tabs stay mounted. Retire their callbacks but keep the start time of a held key.
+  const visit = React.useMemo(() => ({live: false}), [covered]);
+  React.useLayoutEffect(() => {
+    visit.live = !covered;
+    return () => {visit.live = false;};
+  }, [visit, covered]);
   return (
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
@@ -214,8 +222,9 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
       {children}
       {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
-        onPressIn={event => {start.current = pressContact(event);}}
+        onPressIn={event => {if (visit.live) start.current = pressContact(event);}}
         onPress={event => {
+          if (!visit.live) return;
           const began = pressStart(event, start.current);
           start.current = undefined;
           if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
