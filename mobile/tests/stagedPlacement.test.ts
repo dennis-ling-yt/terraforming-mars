@@ -744,11 +744,12 @@ for (const kind of ['solar', 'missing', 'draw']) {
 }
 
 test('nested solar B6 stays printed during refresh in both picker modes', async t => {
-  const {view, start, tap, id, layout, label, page, render, speak} = await game(t, [{
+  const pending = Promise.withResolvers<Preview>();
+  const {view, start, tap, id, layout, label, page, render, speak, press, text, read, submit} = await game(t, [{
     prompt: {type: 'or', title: 'World Government', buttonLabel: 'Select',
       options: [{type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'}, solarPick]},
     placements: [{...solarOffer, path: [1]}],
-  }], {waitingFor: {type: 'card', title: 'Use action', buttonLabel: 'Select', min: 1, max: 1, cards: [{name: advisor, stage: true}]}});
+  }, pending.promise], {waitingFor: {type: 'card', title: 'Use action', buttonLabel: 'Select', min: 1, max: 1, cards: [{name: advisor, stage: true}]}});
   view.game.spaces = [b6];
   await start(advisor);
   await tap('option.1');
@@ -763,4 +764,40 @@ test('nested solar B6 stays printed during refresh in both picker modes', async 
     }
   }
   assert.equal(speak.mock.callCount(), 1);
+  await press('stage.next');
+  const checking = text(id('stage.scroll'));
+  assert.ok(!id('stage.confirm'));
+  await act(async () => pending.resolve({}));
+  const confirmation = text(id('stage.scroll'));
+  const expected = 'B6 · Ocean reserve · 2 cards printed';
+  assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
+  assert.deepEqual(read.mock.calls[1].arguments[0], [
+    {type: 'card', cards: [advisor]}, {type: 'or', index: 1, response: space('13')},
+  ]);
+  assert.equal(text(id('stage.confirm')), 'Confirm ' + advisor);
+  await tap('stage.back');
+  await tap('map.list');
+  assert.ok(state(id('list.13')).checked);
+  assert.equal(text(id('list.13')), expected);
+  assert.equal(read.mock.callCount(), 2);
+  assert.equal(submit.mock.callCount(), 0);
 });
+
+for (const type of ['and', 'or'] as const) {
+  test(type.toUpperCase() + ' keeps its ordinary recap without a single verified suppressed space', async t => {
+    const {view, start, tap, press, id, layout, text} = await game(t, [{
+      prompt: {type, title: 'Choose', buttonLabel: 'Select', options: [
+        solarPick, {type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'},
+      ]},
+      placements: type === 'and' ? [{...solarOffer, path: [0]}] : undefined,
+    }, {}]);
+    view.game.spaces = [b6];
+    await start();
+    if (type === 'or') await tap('option.0');
+    await layout();
+    await tap('map.13');
+    await press('stage.next');
+    assert.ok(id('stage.confirm'));
+    assert.ok(text(id('stage.scroll')).endsWith(type === 'and' ? 'Place · Raise' : 'Place'));
+  });
+}

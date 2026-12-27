@@ -175,12 +175,13 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   }, [anchor, paying]);
   const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
-  const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
   const effect = placement.selection?.preview;
+  const printedOnly = !!effect && !effect.income;
+  const space = choice?.prompt.type === 'space' && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
   const question = messageText(prompt?.title, projected).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
-    : space ? describe(space, projected, !!effect && !effect.income)
+    : space ? describe(space, projected, printedOnly)
     : prompt.type === 'card' ? last.draft.cards?.join(', ') || 'None'
     : buttonTitle(prompt, last.draft, projected)));
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
