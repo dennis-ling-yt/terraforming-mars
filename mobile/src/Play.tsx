@@ -379,6 +379,7 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view}
         onChoose={onChoose && (draft => {if (visit.live) onChoose(draft);})} />
       {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
+        focusOffset={Platform.OS === 'web' ? 2 : undefined}
         disabled={blocked}
         style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && !covered && !sheet && !paused && {opacity: 1}]}
         {...projects}

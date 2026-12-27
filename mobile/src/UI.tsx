@@ -95,8 +95,9 @@ export function Banner({title, tag}: {title: string; tag: string}) {
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
   Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean};
 
-export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, ...props}: ControlProps & {
+export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, focusOffset = -2, ...props}: ControlProps & {
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
+  focusOffset?: number;
 }) {
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
@@ -123,7 +124,7 @@ export function Control({children, style, disabled = false, accessibilityState, 
         {borderBottomWidth: 2, borderBottomColor: selected === true ? c.cyan : 'transparent'},
       disabled && {opacity: 0.7},
       style,
-      focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: -2},
+      focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: focusOffset},
       pressed && !disabled && !pressCanceled && {opacity: 0.65},
     ]}>
     {typeof children === 'function' ? children(focused) : children}

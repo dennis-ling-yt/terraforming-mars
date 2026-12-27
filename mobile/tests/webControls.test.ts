@@ -147,3 +147,18 @@ test('Place returns at normal brightness if Space was released while updates wer
   assert.equal(opacity(), normal);
   assert.equal(submit.mock.callCount(), 0);
 });
+
+test('an outside focus ring leaves the link text and default control outline alone', async t => {
+  const {get} = await draw(t, h(Fragment, {},
+    h(Control, {accessibilityRole: 'link', accessibilityLabel: 'Standard projects', focusOffset: 2}),
+    h(Control, {accessibilityRole: 'link', accessibilityLabel: 'View all activity'})));
+  const projects = get('[aria-label="Standard projects"]');
+  const activity = get('[aria-label="View all activity"]');
+  const offset = (element: HTMLElement) => window.getComputedStyle(element).outlineOffset;
+  const resting = offset(projects);
+  await act(() => projects.focus());
+  assert.equal(offset(projects), '2px');
+  await act(() => activity.focus());
+  assert.equal(offset(projects), resting);
+  assert.equal(offset(activity), '-2px');
+});
