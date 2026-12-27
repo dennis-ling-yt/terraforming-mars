@@ -318,6 +318,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
   const advice = React.useContext(ProjectAdvice);
+  const singleColumn = useTallSummary();
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {
@@ -431,10 +432,10 @@ export default function PlayForm(props: Props) {
             continue;
           }
           const next = choices[i + 1]?.action;
-          const paired = next && next !== 'pass';
+          const paired = !singleColumn && next && next !== 'pass';
           lines.push(<View key={'row.' + index} style={s.tileRow}>
             {rows[i]}
-            {paired ? rows[i + 1] : <View style={s.tile} />}
+            {paired ? rows[i + 1] : !singleColumn && <View style={s.tile} />}
           </View>);
           if (paired) i++;
         }

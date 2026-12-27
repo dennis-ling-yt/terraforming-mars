@@ -76,8 +76,7 @@ test('next action uses current stock even at the caps and distinguishes End Turn
   assert.equal(text(id('option.3')), 'Use 7 of 11 plantsPlace greenery');
   assert.equal(text(id('option.2')), 'Use 8 of 9 heatConvert heat');
   assert.match(text(id('option.1')), /Ends this turn only/);
-  const end = id('option.1');
-  assert.equal(native(end).style.paddingHorizontal, native(end.nextElementSibling!).style.paddingHorizontal);
+  for (const i of [1, 2, 3]) assert.equal(id('option.' + i).parentElement!.childElementCount, 1);
   assert.equal(text(id('option.0')), 'Pass for this generation');
   assert.ok(!id('turn.submit'));
   await tap('option.2');
@@ -142,6 +141,7 @@ test('zero is browsable, an incomplete quote or claim group has no total', async
   const zero = {...standard, cards: [{name: 'Greenery', isDisabled: true}]};
   const {id, render, tap, text} = await draw(t, page(menu([zero])));
   assert.equal(value(id('option.0')), '0 available');
+  assert.equal(native(id('option.0')).style.paddingHorizontal, native(id('option.0').nextElementSibling!).style.paddingHorizontal);
   await tap('option.0');
   assert.equal(id('select.Greenery').dataset.role, 'button');
   for (const calculatedCost of [undefined, -1, 1.5, Infinity]) {
