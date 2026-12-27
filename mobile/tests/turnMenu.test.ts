@@ -173,6 +173,19 @@ test('incomplete conversion targets and malformed claim groups fall back without
   assert.ok(id('option.3'));
 });
 
+test('a missing action or standard card leaves Pass available without advertising a partial total', async t => {
+  const {id, text, tap} = await draw(t, page(menu([
+    {...action, cards: [...action.cards!, null!]}, {...standard, cards: [null!, ...standard.cards!]}, pass,
+  ])));
+  for (const i of [0, 1]) {
+    assert.equal(Reflect.get(native(id('option.' + i)), 'disabled'), true);
+    assert.equal(value(id('option.' + i)), undefined);
+  }
+  assert.equal(text(id('option.0')), action.title);
+  await tap('option.2');
+  assert.ok(id('turn.submit'));
+});
+
 test('only a deliberate tap prepares the sole available action, with inspection, undo and one guarded confirmation', async t => {
   const moves: Action[] = [];
   const cards = [{name: 'Birds'}, {name: 'Predators', isDisabled: true}, {name: 'Space Elevator'}];

@@ -356,12 +356,14 @@ export default function PlayForm(props: Props) {
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
-          const missingChoice = menu && option.type === 'or' && option.options?.some(item => !item);
+          const missingChoice = menu && (option.cards?.some(card => !card) ||
+            (option.type === 'or' && option.options?.some(item => !item)));
           if (menu && action) {
             const pass = action === 'pass';
             const end = action === 'end';
             const {icon, color} = turnSymbols[action];
-            const detail = current ? turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
+            const detail = current && !missingChoice ?
+              turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
             const title = detail?.title ?? optionLabel(option, view);
             const value = end ? 'Ends this turn only.' : detail?.value;
             const select = detail?.select;
