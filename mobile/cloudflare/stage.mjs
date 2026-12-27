@@ -9,6 +9,7 @@ import {Server} from '../../src/server/models/ServerModel.ts';
 import {isDirectorOffer} from '../src/decisions.ts';
 import {phonePrompt} from '../server/turns.mjs';
 import {explainPrompt} from './card-values.mjs';
+import {projectPlacements} from './placements.mjs';
 import {check} from './protocol.mjs';
 
 const limit = 16;
@@ -182,7 +183,11 @@ export function previewSteps(game, seatIndex, actions) {
       }
     }
   }
-  if (result.prompt && actions.length === limit) return {boundary: 'handoff'};
+  if (result.prompt) {
+    if (actions.length === limit) return {boundary: 'handoff'};
+    const placements = projectPlacements(actor, result.prompt);
+    if (placements) result.placements = placements;
+  }
   return result;
 }
 
