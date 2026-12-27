@@ -229,7 +229,7 @@ export function CardRow(props: Props) {
   const measureTags = React.useCallback((event: LayoutChangeEvent) => {
     setMeasured({width, strip: event.nativeEvent.layout});
   }, [width]);
-  const strip = measured?.width === width ? measured.strip : undefined;
+  const strip = measured && Math.abs(measured.width - width) < 1 ? measured.strip : undefined;
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const read = guardNextPress(show);
@@ -246,7 +246,7 @@ export function CardRow(props: Props) {
   return (
     <LinearGradient colors={plate.body} style={[s.box, {width}, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View pointerEvents={tags?.length && !strip ? 'none' : 'auto'}>
+      <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {inspect}
         <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -265,7 +265,7 @@ export function CardRow(props: Props) {
           style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
-          <CardFace key={tags?.length ? width : undefined} resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+          <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
             onTagsLayout={onTag && measureTags}
             reduced={reduced} effect={effect} measurements={measurements} form="column"
             width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />

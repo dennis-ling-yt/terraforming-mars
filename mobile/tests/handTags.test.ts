@@ -218,9 +218,9 @@ test('a tag tap cannot reach the card during the first layout or after resizing'
   for (const width of [375, 440]) {
     screen.width = width;
     await render(play(structuredClone(view)));
-    assert.equal(Reflect.get(native(row()), 'pointerEvents'), 'none');
+    assert.equal(Reflect.get(native(row()), 'onStartShouldSetResponderCapture')(), true);
     assert.ok(!row().querySelector('[data-id="card.tagStrip"]'));
     await targets(id('cards.hand'), 'Asteroid');
-    assert.notEqual(Reflect.get(native(row()), 'pointerEvents'), 'none');
+    assert.equal(Reflect.get(native(row()), 'onStartShouldSetResponderCapture'), undefined);
   }
 });
