@@ -765,6 +765,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
     ? choice.prompt.cards?.find(card => card.name === choice.draft.cards?.[0]) : undefined);
   const loss = lossPreview(choice.prompt, view);
   const compound = choice.prompt.type === 'and' ? choice.prompt.options : undefined;
+  const showIssue = !!result.issue && !paying && !over;
   const quantity = pairedAmount(choice.prompt, choice.draft);
   const swapped = expandedPayment;
   const [listScrolled, setListScrolled] = useState(false);
@@ -913,6 +914,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
       <MoveActions action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
+        flushTop={height < 700 && fontScale > 1.5 && !!compound && showIssue && !!placement.selection}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
@@ -956,7 +958,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
             <Text style={[s.strong,{color:c.revision,flexShrink:1}]}>Standard projects</Text>
           </Control>
         </View>}
-        {!!result.issue && !paying && !over && (
+        {showIssue && (
           <Text accessibilityLiveRegion="polite" style={s.small}>
             {result.issue}
           </Text>

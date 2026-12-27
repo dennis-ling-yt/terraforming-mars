@@ -474,6 +474,29 @@ test('resizing a second map pans to the selected edge without scrolling the focu
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
 });
 
+for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 1.35, 4], [375, 667, 1.8, 0], [440, 956, 1.8, 4]]) {
+  test(`compound space hint and selection leave room for the action at ${width} × ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const view = game();
+    const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+    view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+    const {id, tap, text} = await draw(t, play(view));
+    const boards = id('turn.scroll').querySelectorAll<HTMLElement>('[data-id="map.board"]');
+    await act(() => boards.forEach(board => measure(board, width - 2 * layout.gutter, 400)));
+    const actions = id('turn.actions');
+    const top = () => Reflect.get(native(actions), 'contentContainerStyle').paddingTop;
+    assert.equal(top(), 4);
+    await tap(boards[0].querySelector<HTMLElement>('[data-id="map.60"]')!);
+    assert.match(text(actions), /Choose an available space.*60 · Ocean reserve/);
+    assert.ok(state(id('turn.submit')).disabled);
+    assert.equal(top(), padding);
+    await tap(boards[1].querySelector<HTMLElement>('[data-id="map.37"]')!);
+    assert.equal(top(), 4);
+    assert.ok(!state(id('turn.submit')).disabled);
+    assert.equal(label(id('turn.submit')), 'Claim · Claim');
+  });
+}
+
 test('refocusing a selected space in the first map reveals its clipped tip', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1});
   const view = game();

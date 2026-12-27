@@ -229,10 +229,10 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({action, sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+export function MoveActions({action, sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
   action?: object; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
@@ -244,7 +244,7 @@ export function MoveActions({action, sheet, busy, paused, clearance, children, d
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
-      contentContainerStyle={empty ? {...s.controls, paddingTop: 0} : s.controls}>
+      contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
       {children}
       {label && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
         label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
