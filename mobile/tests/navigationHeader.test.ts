@@ -31,7 +31,7 @@ for (const [width, root, nested] of [[375, 291, 225], [440, 356, 290]]) {
     const prior = report();
     await render(header(true));
     assert.equal(native(get('[aria-label="Back to standard projects"]')).style.width, 44);
-    assert.equal(native(get('[aria-label="Back to games"]')).style.width, 58);
+    assert.equal(native(get('[aria-label="Back to games"]')).style.minWidth, 58);
     assert.equal(text(id('game.phase')), width === 375 ? 'G3' : 'Gen 3');
     await render(header(true, true));
     assert.equal(viewport(), nested);
@@ -160,6 +160,26 @@ test('Games leaves room for its label at large text without shrinking the target
   }));
   const games = get('[aria-label="Back to games"]');
   assert.equal(text(games), 'Games');
-  const {width, height, paddingHorizontal} = native(games).style;
-  assert.deepEqual([width, height, paddingHorizontal], [58, 44, 4]);
+  const {width, minWidth, height, paddingHorizontal} = native(games).style;
+  assert.deepEqual([width, minWidth, height, paddingHorizontal], [undefined, 58, 44, 4]);
+});
+
+test('the prior Games size cannot widen the stats row after enlarging text at the same width', async t => {
+  screen.width = 440;
+  const nested = () => h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
+    stepBack: {label: 'Back to projects', back() {}},
+  });
+  const {id, render} = await draw(t, nested());
+  const container = () => id('game.stats').parentElement!;
+  const old = native(container()).onLayout;
+  screen.fontScale = 1.6;
+  await render(nested());
+  await act(() => {
+    measure(container(), 263, 44);
+    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [45, 72, 83, 52][i], 20));
+  });
+  assert.ok(id('game.overflow'));
+  await act(() => old({nativeEvent: {layout: {width: 290, height: 44}}}));
+  assert.ok(id('game.overflow'));
 });

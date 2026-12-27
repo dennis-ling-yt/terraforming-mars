@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {assertProtectedRow} from './protectedRow.ts';
-import {layout, size} from '../src/design.ts';
+import {c, layout, size} from '../src/design.ts';
 import {defaults, filterCards} from '../src/filterCards.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -426,5 +426,32 @@ for (const mode of ['hand', 'picker', 'header'] as const) {
       await act(() => Reflect.get(native(cells[i]), 'onFocus')({currentTarget: cells[i]}));
       assert.ok(visible[stops.indexOf(positions.at(-1)!)]?.[i]);
     }
+  });
+}
+
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440, 956, 1], [440, 956, 1.35]]) {
+  test('Draft keeps the top line still on Cards at ' + width + ' scale ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const active = {...view, waitingFor: {type: 'card' as const, title: 'Draft', buttonLabel: 'Draft'}};
+    const header = (draftRoster: boolean) => h(GameHeader, {
+      title: 'Test', player: active.thisPlayer, view: active, busy: false, draftRoster, onBack() {}, select() {},
+    });
+    const {id, render, text} = await draw(t, header(true));
+    const geometry = () => {
+      const toolbar = native(id('game.stats').parentElement!.parentElement!).style;
+      return [toolbar.paddingLeft, toolbar.paddingVertical, ...trackRow(id).map(cell => native(cell.querySelector('span')!).style.fontSize)];
+    };
+    const first = geometry();
+    assert.deepEqual(first.slice(0, 2), [4, 0]);
+    assert.ok(!id('cards.seats'));
+    await render(header(false));
+    assert.deepEqual(geometry(), first);
+    assert.equal(native(id('game.underline')).style.backgroundColor, c.cyan);
+    assert.ok(id('seat.red').contains(id('game.underline')));
+    assert.match(text(id('seat.red')), /You/);
+    assert.match(text(id('game.ownScore')), /26 VP/);
+    await render(header(true));
+    assert.deepEqual(geometry(), first);
+    assert.ok(!id('cards.seats'));
   });
 }

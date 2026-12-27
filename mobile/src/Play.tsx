@@ -9,7 +9,7 @@ import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActio
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
-import {draftPrompt, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
+import {hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
@@ -33,7 +33,7 @@ import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, playerTargets, resourceChoice, amount} from './decisions';
-import {completeOffer, isStandardPicker, signed, singleCardChoice} from './turnGuide';
+import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, PlacementResult, MapMode} from './PlayMap';
 
@@ -380,7 +380,8 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view}
         onChoose={onChoose && (draft => {if (visit.live) onChoose(draft);})} />
       {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
-        disabled={blocked} style={{alignSelf: 'flex-start', justifyContent: 'center'}}
+        disabled={blocked}
+        style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && !covered && !sheet && !paused && {opacity: 1}]}
         onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}>
         <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
       </Control>}
@@ -643,7 +644,9 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
   return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + opponentName(pass), note].filter(Boolean).join('. ')};
 }
 
-function DraftOrder({view, active, recipient}: {view: PlayerView; active: boolean; recipient?: PublicPlayer}) {
+function DraftOrder({view, active, recipient, ref}: {
+  view: PlayerView; active: boolean; recipient?: PublicPlayer; ref: React.RefObject<React.ComponentRef<typeof View> | null>;
+}) {
   // Keep the hidden Turn list tall enough that iOS won't clamp its scroll position.
   const height = useRef(0);
   if (!active) return <View style={{height: height.current}} />;
@@ -652,7 +655,7 @@ function DraftOrder({view, active, recipient}: {view: PlayerView; active: boolea
   const ordered = Number.isSafeInteger(game.generation) && game.generation >= 2 && seated &&
     players.length >= 2 && players.length <= 5 && players.every(player => distinctPlayer(players, player));
   return (
-    <View onLayout={event => {height.current = event.nativeEvent.layout.height;}}>
+    <View ref={ref} onLayout={event => {height.current = event.nativeEvent.layout.height;}}>
       <Seats view={view} player={seated ? view.thisPlayer : undefined} crowded draft={{ordered, recipient}} />
     </View>
   );
@@ -783,7 +786,9 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
-  const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, active && !swapped && !review, drafting ? draft.cards : budget?.name);
+  const order = useRef<React.ComponentRef<typeof View>>(null);
+  const {chosen: chosenCard, setViewport, room, revealHeight} = useChosenCard(scroll, active && !swapped && !review,
+    drafting ? draft.cards : budget?.name, order, form);
   React.useLayoutEffect(() => {
     if (drafting && anchor.offset > 0) {
       anchor.offset = 0;
@@ -863,7 +868,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
             setListScrolled(y !== 0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, {minHeight}]}
+            contentContainerStyle={[...content, {minHeight: Math.max(minHeight, revealHeight)}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             style={s.grow}>
@@ -874,7 +879,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                 ) : (
                   <>
                     {!titledPayment && !pickerHeading && question}
-                    {drafting && <DraftOrder view={view} active={active} recipient={offer?.pass} />}
+                    {drafting && <DraftOrder ref={order} view={view} active={active} recipient={offer?.pass} />}
                     {!stackedMenu && recapPanel}
                     <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
@@ -1212,6 +1217,8 @@ export default function Play(props: Props) {
     setActive(i);
   };
   const [reading, setReading] = useState(false);
+  const webScroll = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => () => clearTimeout(webScroll.current), []);
   const scrolling = useRef<'drag' | 'momentum' | 'caught' | undefined>(undefined);
   const [mapHeight, setMapHeight] = useState(0);
   const highlight = props.placement && placementTarget(view.game.spaces, props.placement);
@@ -1226,8 +1233,9 @@ export default function Play(props: Props) {
     const space = view.game.spaces.find(space => space.id === highlight);
     if (space) AccessibilityInfo.announceForAccessibility?.(describe(space,view));
   }, [props.placement, highlight, tab]);
+  const promptVisit = usePressVisit(props.decision, !seated);
   const update = (next: TurnDraft) => {
-    if (!seated) return;
+    if (!promptVisit.live) return;
     setTurn(next);
     if (hasRequest(view)) props.save(next);
   };
@@ -1353,7 +1361,16 @@ export default function Play(props: Props) {
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                     {...refresh('tab' + i, tab === i, i === 1 ? {
-                      onScroll: e => {offset.current = e.nativeEvent.contentOffset.y;},
+                      onScroll: e => {
+                        offset.current = e.nativeEvent.contentOffset.y;
+
+                        // Web scroll views omit drag and momentum events.
+                        if (Platform.OS === 'web') {
+                          setReading(true);
+                          clearTimeout(webScroll.current);
+                          webScroll.current = setTimeout(() => setReading(false), 120);
+                        }
+                      },
                       onScrollBeginDrag: () => {
                         scrolling.current = scrolling.current === 'momentum' ? 'caught' : 'drag';
                         setReading(true);
@@ -1420,7 +1437,7 @@ export default function Play(props: Props) {
           accessibilityState={{selected}} disabled={disabled}
           onPress={() => setTab(i)}
           style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
-          {focused => <TabContent style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
+          {focused => <TabContent pointerEvents="none" style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={captionScale}
               style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'},
@@ -1456,7 +1473,7 @@ const s = StyleSheet.create({
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row'},
   tab: {flex: 1, justifyContent: 'center'},
-  tabContent: {alignItems: 'center'},
+  tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,

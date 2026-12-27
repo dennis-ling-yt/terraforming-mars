@@ -21,7 +21,7 @@ export function keepTouch(event: GestureResponderEvent) {
   protectedStarts.add(event.nativeEvent);
 }
 
-export function usePressVisit(action?: object, covered = false) {
+export function usePressVisit(action?: object | string, covered = false) {
   const visit = React.useMemo(() => ({live: false}), [covered, action]);
   React.useLayoutEffect(() => {
     visit.live = !covered;

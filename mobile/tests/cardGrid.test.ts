@@ -391,3 +391,44 @@ test('filtered hands rebalance by count when switching back to By type', async t
   assert.deepEqual(positions.map(p => p.top), [0, 200, 0, 118]);
   assert.deepEqual(positions.map(p => p.left), [0, 0, 175.5, 175.5]);
 });
+
+for (const [drafted, preludes, suffix] of [
+  [2, 0, ' · 2 drafted'],
+  [0, 1, ' · 1 Prelude'],
+  [1, 2, ' · 1 drafted · 2 Preludes'],
+] as const) {
+  test('filtered Hand accounts for its separate groups' + suffix, async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+    const view = game();
+    view.draftedCards = cards(['Windmills', 'Asteroid'].slice(0, drafted));
+    view.preludeCardsInHand = cards(['Great Aquifer', 'Donation'].slice(0, preludes));
+    const {id, tap, text} = await draw(t, h(Play, play(view)));
+    await tap('tab.2');
+    await tap('filters.tag.animal');
+    const total = 'Hand · ' + (5 + drafted + preludes);
+    assert.equal(text(id('cards.side.hand')), total);
+    const count = id('filters.count');
+    assert.equal(text(count), '1 of 5 projects' + suffix);
+    assert.equal(count.getAttribute('aria-label'), 'Hand, 1 of 5 projects' + suffix);
+    await tap('filters.search');
+    await act(() => props(id('filters.query')).onChangeText('none'));
+    assert.equal(text(id('filters.count')), '0 of 5 projects' + suffix);
+    await tap('filters.done');
+    await tap('filters.clear');
+    assert.equal(text(id('cards.side.hand')), total);
+    assert.equal(text(id('filters.count')), '5 projects');
+  });
+}
+
+test('a single project picker counts only the offered project across search', async t => {
+  const view = game(['Mine']);
+  view.draftedCards = cards(['Windmills']);
+  view.preludeCardsInHand = cards(['Donation']);
+  const prompt = view.waitingFor!.options![0];
+  const {id, tap, text} = await draw(t, h(CardList, {view, mode: 'picker', prompt, cards: prompt.cards!,
+    onChange: () => assert.fail(), warnings: () => null, selected: []}));
+  assert.equal(id('filters.count').getAttribute('aria-label'), 'Play project card, 1 of 1 project');
+  await tap('filters.search');
+  await act(() => props(id('filters.query')).onChangeText('absent'));
+  assert.equal(text(id('filters.count')), '0 of 1 project');
+});

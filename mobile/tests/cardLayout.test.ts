@@ -641,3 +641,136 @@ test('a missing cell callback uses late native bounds before exposing a row', as
   assert.deepEqual(positions()[1], [0, 106]);
   assert.equal(native(list).style.height, 326);
 });
+
+for (const width of [375, 440]) {
+  test('a late grid callback cannot block a restored pick after reflow and reentry at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const moves: unknown[] = [];
+    const page = play(view, input => moves.push(input));
+    const restored = () => h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Windmills']}}});
+    const {id, tap, render} = await draw(t, restored());
+    const enabled = () => !Reflect.get(native(id('turn.submit')), 'disabled');
+    const first = grid(id('cards.picker'));
+    const delayed = native(first.list).onLayout;
+    const layout = (width: number) => ({nativeEvent: {layout: {width: width - 32, height: 288}}});
+    waiting(first.list);
+    await first.finish(pack.map(() => 140));
+    assert.ok(enabled());
+    await act(() => delayed(layout(width)));
+    assert.ok(enabled(), 'late measurement after initial cleanup');
+    const rotated = width === 375 ? 440 : 375;
+    await act(() => delayed(layout(rotated)));
+    waiting(first.list);
+    assert.ok(!enabled());
+    const pending = native(first.list).onLayout;
+    await first.finish(pack.map(() => 160));
+    await act(() => pending(layout(rotated)));
+    assert.ok(enabled(), 'late measurement after reflow');
+    await render(null);
+    screen.width = rotated;
+    await render(restored());
+    const again = grid(id('cards.picker'));
+    await act(() => pending(layout(width)));
+    waiting(again.list);
+    assert.ok(!enabled());
+    const reopened = native(again.list).onLayout;
+    await again.finish(pack.map(() => 160));
+    await act(() => reopened(layout(rotated)));
+    assert.ok(enabled() && props(id('select.Windmills')).accessibilityState.checked);
+    assert.deepEqual(moves, []);
+    await tap('turn.submit');
+    assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
+  });
+}
+
+test('an outgoing grid resize cannot block a fresh single-card pack', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+  const offer = {type: 'card' as const, min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+  const {id, tap, render} = await draw(t, play({...view, waitingFor: offer}));
+  const first = grid(id('cards.picker'));
+  await first.finish(pack.map(() => 140));
+  assert.ok(!first.list.hidden);
+  const next = play({...view, requestId: 'new', waitingFor: {...offer, cards: [{name: 'Asteroid'}]}});
+  await act(() => {
+    measure(first.list, 408, 288);
+    return render(next);
+  });
+  await tap('select.Asteroid');
+  assert.ok(props(id('select.Asteroid')).accessibilityState.checked);
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+});
+
+for (const [initial, rotated] of [[408, 343], [343, 408]]) {
+  test('a queued web width cannot resize a settled Draft grid from ' + initial, async t => {
+    const {Platform} = await import('react-native');
+    t.mock.property(Platform, 'OS', 'web');
+    Object.assign(screen, {width: initial + 32, fontScale: 1});
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const moves: unknown[] = [];
+    const page = play(view, input => moves.push(input));
+    const {id, tap} = await draw(t, h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Windmills']}}}));
+    const {list, cells, finish} = grid(id('cards.picker'));
+    let live = initial;
+    Object.assign(list, {getBoundingClientRect: () => ({width: live})});
+    await finish(pack.map(() => 140));
+    for (const width of [rotated, initial]) {
+      const previous = live;
+      const delayed = native(list).onLayout;
+      live = width;
+      await act(() => measure(list, width, 288));
+      waiting(list);
+      assert.ok(Reflect.get(native(id('turn.submit')), 'disabled'));
+      await finish(pack.map(() => 160));
+      await act(() => delayed({nativeEvent: {layout: {width: previous, height: 288}}}));
+      assert.equal(native(cells[0]).style.width, (width - 8) / 2);
+      assert.ok(!list.hidden && props(id('select.Windmills')).accessibilityState.checked);
+      assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+    }
+    assert.deepEqual(moves, []);
+    await tap('turn.submit');
+    assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
+  });
+}
+
+for (const [retained, request] of [['Mine', 'second'], ['Birds', 'second'], ['Birds', 'first']]) {
+  test('a retained Draft pick cannot edit a replacement pack using ' + retained + ' on request ' + request, async t => {
+    const moves: unknown[] = [];
+    const save = t.mock.fn();
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    function pack(requestId: string, names: string[]) {
+      const view = game();
+      view.requestId = requestId;
+      view.game.phase = 'drafting';
+      view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: names.map(name => ({name}))};
+      return h(PlaySession, {...play(view, input => moves.push([requestId, input])).props, save});
+    }
+    const {id, render, tap} = await draw(t, pack('first', ['Birds', 'Mine']));
+    const old = Reflect.get(native(id('select.' + retained)), 'onPress');
+    await render(pack(request, ['Birds', 'Fish']));
+    await tap('select.Birds');
+    await tap('select.Fish');
+    assert.ok(props(id('select.Fish')).accessibilityState.checked);
+    const saves = save.mock.callCount();
+    await act(() => old({nativeEvent: {timestamp: Date.now()}}));
+    assert.equal(save.mock.callCount(), saves);
+    assert.ok(props(id('select.Fish')).accessibilityState.checked);
+    assert.ok(!props(id('select.Birds')).accessibilityState.checked);
+    assert.deepEqual(moves, []);
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [[request, {type: 'card', cards: ['Fish']}]]);
+  });
+}

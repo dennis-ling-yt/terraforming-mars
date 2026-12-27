@@ -133,6 +133,10 @@ export function Seats({view, player, select, crowded, draft}: {
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
+
+  // Let a long opponent name use space beside You when the browser enlarges text.
+  const flexible = Platform.OS === 'web' && !ordered && !overflow && count === 2;
+  const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
     if (overflow) row.current?.scrollTo?.({x: start * stride + excess / 2, animated: false});
@@ -155,7 +159,7 @@ export function Seats({view, player, select, crowded, draft}: {
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
         snapToInterval={overflow && !excess ? stride : undefined} decelerationRate="fast"
-        contentContainerStyle={{gap}} keyboardShouldPersistTaps="handled">
+        contentContainerStyle={flexible ? {gap, width: '100%'} : {gap}} keyboardShouldPersistTaps="handled">
         {seats.map(({seat, own, tr, vp}, i) => {
           const key = boardKey(seat);
           const unique = boardSeat(view, key);
@@ -177,7 +181,7 @@ export function Seats({view, player, select, crowded, draft}: {
             {...select && {'aria-selected': selected, disabled: !unique, accessibilityState: {selected, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
               if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
             }}}
-            style={[ordered ? s.draftSeat : s.seat, {width: stride - gap}]}>
+            style={[ordered ? s.draftSeat : s.seat, seatSize]}>
             {ordered ? <>
               <View testID={'draft.ring.' + seat.color} style={{width: ring, height: ring, borderRadius: ring / 2,
                 borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
@@ -233,7 +237,7 @@ export function useRowFocus(viewport: number, paged = false, onReveal?: (x: numb
   return {row, focus, reveal};
 }
 
-function pageMargins(widths: number[], viewport: number, gap: number) {
+function pageMargins(widths: number[], viewport: number, gap: number, keepGap = false) {
   let remaining = viewport;
   let split = -1;
   let previous = -1;
@@ -256,11 +260,12 @@ function pageMargins(widths: number[], viewport: number, gap: number) {
   }
   let leading = 0;
   if (first <= split) {
-    // Put unused room at the outer edges, never between two visible items.
+    // Preserve the final stop when the first page starts at the gutter.
     const spare = Math.max(0, margins[split]);
-    if (previous < 0) leading = spare;
+    if (keepGap) margins[0] += spare;
+    else if (previous < 0) leading = spare;
     else margins[previous] += spare;
-    margins[split] -= spare;
+    margins[split] = keepGap ? 0 : margins[split] - spare;
     margins[widths.length - 1] = remaining;
   }
   return {leading, margins};
@@ -377,14 +382,32 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
   const gap = s.inventory.gap;
   const units = widths.reduce((sum, w) => sum + w);
   const gaps = items.length - 1;
-  const spacing = compact && fontScale > 1 && units + gaps * gap > available ? 3 : gap;
+  const crowded = compact && fontScale > 1 && units + gaps * gap > available;
+  const room = available - size.head - (units - widths[gaps]);
+  const web = Platform.OS === 'web';
+  const base = crowded ? 3 : gap;
+
+  // Spread the first page from the gutter without displacing a sixth balance that fits.
+  const pack = measured && (web || fontScale > 1) && units + gaps * base > available;
+  const count = room >= 8 ? 5 : 4;
+  const spare = count === 5 ? room : room + widths[4];
+  const trailing = available - size.head - units + widths[0] + (count === 4 ? widths[1] : 0);
+  const shared = trailing >= 2 * (count - 1) ? Math.min(spare, trailing) : spare;
+  const even = Math.floor(shared / (count - 1));
+  const spread = pack && even >= 2 && (even !== base || spare > count * base);
+  const spacing = spread ? even : base;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
 
-  const pages = paged && pageMargins(widths, viewport, spacing);
+  const pages = paged && pageMargins(widths, viewport, spacing, spread);
   const end = pages ? natural + pages.leading + pages.margins.reduce((sum, margin) => sum + margin, 0) - viewport : 0;
+
+  // WebKit scrolls to a whole CSS pixel even when the first visible item starts between pixels.
+  if (web && pages && pages.margins[gaps] >= end % 1) {
+    pages.margins[gaps] -= end % 1;
+  }
   const limit = pages ? end : Math.max(0, natural - viewport);
   const trackChange = overflow && measured && deltas && Object.keys(deltas).length === 1;
   const [offset, setOffset] = useState(0);
@@ -438,7 +461,7 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
     if (size) setAvailable(size);
     const cells = row.current?.getInnerViewRef?.()?.children;
     if (!cells?.length) return;
-    const sizes = Array.from(cells, cell => cell.getBoundingClientRect().width);
+    const sizes = Array.from(cells, cell => (web && paged ? cell.firstElementChild ?? cell : cell).getBoundingClientRect().width);
     if (sizes.length === items.length && sizes.every(Boolean)) setWidths(sizes);
   }, [width, fontScale, row, items.length]);
   return (
@@ -472,10 +495,12 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
               description += ', change in ' + details.join(', ');
             }
             const color = productionColor(production);
-            const clearance = (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
+            const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
+              (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
             return <View key={key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
               onLayout={event => {
-                const w = event.nativeEvent.layout.width;
+                const target = web && Reflect.get(event.nativeEvent, 'target');
+                const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
                 setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
               }}
               accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
@@ -797,13 +822,13 @@ const s = StyleSheet.create({
   seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
     paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
-  identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
+  identity: {maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
-  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.warning},
+  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.cyan},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
-  current: {color: c.warning, fontWeight: '700'},
+  current: {color: c.cyan, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
   compare: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},

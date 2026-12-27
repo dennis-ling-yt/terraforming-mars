@@ -176,7 +176,8 @@ export const ChosenCard = React.createContext<{
   ref: React.RefObject<React.ComponentRef<typeof View> | null>; pick?: string;
 } | undefined>(undefined);
 
-export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[]) {
+export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[],
+  order?: React.RefObject<React.ComponentRef<typeof View> | null>, form?: React.RefObject<React.ComponentRef<typeof View> | null>) {
   // A restored draft can list picks in a different order from the grid.
   const latest = Array.isArray(selection) ? selection.at(-1) : undefined;
   const pick = typeof selection === 'string' ? selection : latest;
@@ -184,9 +185,16 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   const [viewport, setViewport] = useState(0);
   const room = Math.max(0, viewport - clearance);
   const previous = React.useRef({room, pick});
+  const [aligned, setAligned] = useState<{y: number; offset: number; pick?: string; animated: boolean}>();
+  React.useLayoutEffect(() => {
+    if (aligned && aligned.pick === pick && anchor.offset === aligned.offset) {
+      ref.current?.scrollTo({y: aligned.y, animated: aligned.animated});
+    }
+  }, [aligned, anchor, ref, pick]);
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = {room, pick};
+    if (pick !== before.pick) setAligned(undefined);
     const card = chosen.current;
     const list = ref.current;
     if (!active || !card || !list || room <= 0) return;
@@ -194,29 +202,47 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
     const content = list.getInnerViewRef?.();
     if (!content) return;
     let current = true;
-    card.measureLayout(content, (_, top, _width, height) => {
-      if (!current || chosen.current !== card || ref.current !== list) return;
-      const bottom = top + height;
 
-      // A pull temporarily moves the list below its resting edge.
-      const offset = Math.max(0, anchor.offset);
+    // A pull temporarily moves the list below its resting edge.
+    const offset = Math.max(0, anchor.offset);
+    card.measureLayout(content, (_, top, _width, height) => {
+      if (!current || chosen.current !== card || ref.current !== list || anchor.offset !== offset) return;
+      const bottom = top + height;
       const seen = top < offset + (before.room || room) && bottom > offset;
       if ((!seen && (before.room || !pick)) || bottom + layout.gap <= offset + room) return;
-      const y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      const nearest = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      let y = nearest;
+
+      // An automatic reveal can leave half a heading or rating above the offer.
+      const seats = order?.current?.getBoundingClientRect?.();
+      if (y > 0 && seats?.height) {
+        const origin = content.getBoundingClientRect().top;
+        const start = seats.top - origin - layout.gap;
+        const end = seats.bottom - origin + layout.gap;
+        const fitsOrder = bottom + layout.gutter <= start + room;
+        y = Math.min(top - layout.gap, fitsOrder ? start : Math.max(y, end));
+
+        const offer = form?.current?.getBoundingClientRect?.();
+        if (offer?.height && y > offer.top - origin) y = top - layout.gap;
+      }
       const reveal = (reduced: boolean) => {
-        if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
+        if (!current || chosen.current !== card || ref.current !== list || anchor.offset !== offset) return;
+
+        // Commit the extra scroll space before moving past a short pack's natural limit.
+        if (y > nearest) setAligned({y, offset, pick, animated: reduced === false});
+        else list.scrollTo({y, animated: reduced === false});
       };
       const read = AccessibilityInfo?.isReduceMotionEnabled;
       if ((pick || clearance) && typeof read === 'function') {
         void Promise.resolve().then(read).then(reveal, () => reveal(true));
       } else {
-        list.scrollTo({y, animated: false});
+        reveal(true);
       }
     });
     return () => { current = false; };
-  }, [active, anchor, ref, room, pick, clearance]);
+  }, [active, anchor, ref, room, pick, clearance, order, form, viewport]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport, room};
+  return {chosen: target, setViewport, room, revealHeight: aligned && aligned.pick === pick ? aligned.y + viewport + layout.gap : 0};
 }
 
 function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {

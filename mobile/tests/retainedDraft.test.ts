@@ -136,3 +136,124 @@ for (const first of ['offer', 'reference']) {
     assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
   });
 }
+
+for (const [top, expected] of [[230, 64], [343, 166]]) {
+  test('restoring a pick clears the partial Draft heading or rating at ' + top, async t => {
+    const {id, tap} = await draw(t, page({}, ['Mine']));
+    const list = id('turn.scroll');
+    const slot = id('cards.seats').parentElement!.parentElement!;
+    const marker = id('select.Mine').parentElement!.previousElementSibling!;
+    const offsets: number[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+    Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200)});
+    await act(() => measure(list, 375, 401));
+    assert.deepEqual(offsets, [expected]);
+    await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 9}}}));
+    await tap('tab.2');
+    await tap('tab.0');
+    assert.deepEqual(offsets, [expected]);
+  });
+}
+
+test('a tap after a small pan clears the rating only when the pick needs more space', async t => {
+  const {id, tap} = await draw(t, page({}));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    getBoundingClientRect: () => ({top: -9})});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 63, bottom: 149, height: 86})});
+  let top = 195;
+  const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, top, 167, 200);
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+  await act(() => measure(list, 375, 401));
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 9}}}));
+  await tap('select.Birds');
+  assert.deepEqual(offsets, []);
+  top = 343;
+  await tap('select.Mine');
+  assert.deepEqual(offsets, [166]);
+});
+
+test('a restored second row clears clipped card titles even in a pack with no Drafted group', async t => {
+  const {id, tap} = await draw(t, page({}, ['Mine']));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const marker = id('select.Mine').parentElement!.previousElementSibling!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+  Object.assign(slot.nextElementSibling!, {getBoundingClientRect: () => ({top: 174, height: 408})});
+  Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 382, 167, 200)});
+  await act(() => measure(list, 375, 401));
+  assert.deepEqual(offsets, [374]);
+  const height = () => Reflect.get(native(list), 'contentContainerStyle').at(-1).minHeight;
+  assert.ok(height() >= 374 + 401 + 8);
+  await act(() => measure(list, 375, 409));
+  assert.ok(height() >= 374 + 409);
+  assert.deepEqual(offsets, [374]);
+  await tap('select.Mine');
+  assert.equal(height(), 0);
+});
+
+for (const [room, expected] of [[480, 166], [540, 64]]) {
+  test('the last pick can clear the order or heading before the natural scroll limit at ' + room, async t => {
+    const {AccessibilityInfo} = await import('react-native');
+    Object.assign(AccessibilityInfo, {isReduceMotionEnabled: () => false});
+    t.after(() => {Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');});
+    const {id} = await draw(t, page({}, ['Mine']));
+    const list = id('turn.scroll');
+    const slot = id('cards.seats').parentElement!.parentElement!;
+    const marker = id('select.Mine').parentElement!.previousElementSibling!;
+    const moves: unknown[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: (move: {y: number; animated: boolean}) => {
+      const height = Reflect.get(native(list), 'contentContainerStyle').at(-1).minHeight;
+      moves.push({...move, y: Math.min(move.y, Math.max(height, 598) - room)});
+    }});
+    Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+    Object.assign(slot.nextElementSibling!, {getBoundingClientRect: () => ({top: 174, height: 408})});
+    Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 382, 167, 200)});
+    await act(() => measure(list, 375, room));
+    assert.deepEqual(moves, [{y: expected, animated: true}]);
+  });
+}
+
+test('a lower Draft pick leaves the bottom inset when the full player row would squeeze it out', async t => {
+  const {id, tap} = await draw(t, page({}));
+  const list = id('turn.scroll');
+  const slot = id('cards.seats').parentElement!.parentElement!;
+  const offsets: number[] = [];
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y),
+    getBoundingClientRect: () => ({top: -32})});
+  Object.assign(slot, {getBoundingClientRect: () => ({top: 94, bottom: 177, height: 83})});
+  const measureCard = (_: Element, done: (...values: number[]) => void) => done(0, 409, 164, 195);
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureCard}, 'measureLayout', measureCard);
+  await act(() => measure(list, 375, 500));
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 32}}}));
+  await tap('select.Mine');
+  assert.deepEqual(offsets, [217]);
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 132}}}));
+  await tap('tab.2');
+  await tap('tab.0');
+  assert.deepEqual(offsets, [217]);
+});
+
+test('manual scrolling cancels a pending restored card measurement', async t => {
+  const {id} = await draw(t, page({}, ['Mine']));
+  const list = id('turn.scroll');
+  const marker = id('select.Mine').parentElement!.previousElementSibling!;
+  const offsets: number[] = [];
+  let finish!: () => void;
+  Object.assign(list, {getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => {
+    finish = () => done(0, 382, 167, 200);
+  }});
+  await act(() => measure(list, 375, 401));
+  await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y: 32}}}));
+  await act(() => finish());
+  assert.deepEqual(offsets, []);
+  await act(() => measure(list, 375, 380));
+  await act(() => finish());
+  assert.deepEqual(offsets, [210]);
+});

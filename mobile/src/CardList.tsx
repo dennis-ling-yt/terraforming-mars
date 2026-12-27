@@ -133,8 +133,12 @@ function List(props: Props) {
       onPress: picker ? () => picker.onChange(nextCards(picker.selected, card, max)) : undefined,
     };
   }
+  const drafted = view.draftedCards?.length;
+  const preludes = view.preludeCardsInHand?.length;
+  const groups = mode === 'hand' && result.filtered ?
+    (drafted ? ' · ' + drafted + ' drafted' : '') + (preludes ? ' · ' + preludes + (preludes === 1 ? ' Prelude' : ' Preludes') : '') : '';
   const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    scroll={props.scroll} handOffer={handOffer}
+    scroll={props.scroll} handOffer={handOffer} groupsLabel={groups}
     {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>

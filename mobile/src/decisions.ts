@@ -1,6 +1,5 @@
-import {availablePick, draftPrompt} from './turnDraft.ts';
 import {directorPreview} from './director.ts';
-import {isStandardPicker, turnAction} from './turnGuide.ts';
+import {availablePick, draftPrompt, isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
 import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
@@ -54,8 +53,9 @@ export function selectedProject(prompt: Prompt, draft: Draft) {
 }
 
 export function spentAction(view: PlayerView, prompt: Prompt, name: string) {
+  if (!prompt.selectBlueCardAction) return false;
   const actions = view.thisPlayer.actionsThisGeneration;
-  return prompt.selectBlueCardAction && Array.isArray(actions) && actions.includes(name);
+  return Array.isArray(actions) && actions.includes(name);
 }
 
 // Apply optional resources first, then fill the remainder with M€. Preserve

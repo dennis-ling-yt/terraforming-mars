@@ -1,10 +1,10 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
-import {limits} from './turnGuide';
+import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {visiblePoints} from './standings';
 import {Inventory, rowPages, Seats, useRowStops} from './Players';
@@ -51,23 +51,24 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
   const vp = own && Number.isFinite(own.total) ? own.total : '?';
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
-  const crowded = !!own && (draftRoster || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
+  const drafting = draftRoster || !!draftPrompt(view);
+  const crowded = !!own && (drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
 
   // A second score line would push the first action below the fold on short phones.
   const inlineScore = crowded && actionMenu && height / fontScale < 250;
-  const leading = draftRoster || inlineScore ? 4 : layout.gutter;
+  const leading = drafting || inlineScore ? 4 : layout.gutter;
   const fullWidth = Math.min(width, layout.maxWidth) - leading - layout.gutter - layout.tap - layout.gap;
   const expected = fullWidth - (nested ? gamesWidth + layout.gap : 0);
   const frame = React.useMemo(() => ({expected}), [expected]);
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || crowded || draftRoster;
+  const compact = tight || crowded || drafting;
   const widePhone = width >= 411;
   const wide = widePhone && viewport >= 276 && !compact;
   const draftSize = [viewport, scale, fontScale, crowded, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
-  const draft = draftRoster && !tight && reduced !== draftSize;
+  const draft = drafting && !tight && reduced !== draftSize;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head * scale}];
   const sizing = React.useMemo(() => ({tight, crowded, wide, draft, inlineScore, scale, fontScale, delayed: !!retry}),
     [tight, crowded, wide, draft, inlineScore, scale, fontScale, !!retry]);
@@ -85,7 +86,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   const spacing = draft ? room / (keys.length - 1) : spread && viewport > fullWidth - 1 ?
     Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
   const gap = retry || !measured ? 4 : Math.max(4, Math.floor(spacing));
-  const retryGap = retry && draftRoster ? 12 : gap;
+  const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
@@ -176,7 +177,7 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
   </>;
   return (
     <>
-      <View style={[s.toolbar, {paddingLeft: leading}, draftRoster && {paddingVertical: 0}]} onTouchStart={keepTouch}>
+      <View style={[s.toolbar, {paddingLeft: leading}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon="chevron-back" disabled={busy}
             onPressIn={event => {contact.start = pressContact(event);}}
@@ -193,7 +194,8 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
         <View ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
-          // The previous toolbar can report its width after Games appears or disappears.
+          // Games can change width at the same screen size.
+          if (currentSizing.current.fontScale !== fontScale) return;
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
@@ -233,10 +235,10 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
 }
 
 const s = StyleSheet.create({
-  games: {width: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
+  games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {paddingRight: layout.gutter, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   stats: {flexDirection: 'row', alignItems: 'center'},
-  retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
+  retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
   rule: {position: 'absolute', width: 0.7, height: 32, maxHeight: '100%', backgroundColor: c.line},

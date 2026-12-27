@@ -24,6 +24,7 @@ type Props = {
   change: (next: Filters) => void;
   result: ReturnType<typeof filterCards>;
   total: number;
+  groupsLabel?: string;
   choices: string[];
   eligible: boolean;
   actions: boolean;
@@ -72,7 +73,7 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
   </View>;
 }
 
-export function CardFilters({mode, filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
+export function CardFilters({mode, groupsLabel = '', filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
@@ -150,10 +151,10 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = panel === 'tags' ? result.preview(pending) : 0;
-  const unit = hand && total === 1 ? 'project' : noun;
+  const unit = !board && total === 1 ? 'project' : noun;
   const count = <Text style={[type.small, !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
-    accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
-    {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}
+    accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit + groupsLabel}>
+    {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}{groupsLabel}
   </Text>;
   function close() {
     Keyboard.dismiss();

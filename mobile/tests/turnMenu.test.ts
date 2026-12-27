@@ -665,7 +665,10 @@ for (const width of [375, 440]) {
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
     await render(mixed(11));
     let time = Date.now();
-    const confirm = () => act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: time += 500}}));
+    const confirm = () => act(() => {
+      time = Math.max(time, Date.now()) + 500;
+      Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: time}});
+    });
     await tap('option.6');
     await tap('select.Asteroid:SP');
     assert.equal(id('select.Asteroid:SP').dataset.role, 'button');
