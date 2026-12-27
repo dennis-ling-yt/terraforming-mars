@@ -440,3 +440,11 @@ test('only an incomplete Sell patents offer dims the coin', async t => {
   await render(page(menu([{...sell, cards: [null!]}, pass])));
   assert.equal(coin().opacity, 0.68);
 });
+
+test('an incomplete card action keeps its muted bolt at full opacity', async t => {
+  const {id} = await draw(t, page(menu([{...action, cards: [null!]}, pass])));
+  const bolt = id('option.0').querySelector('[data-icon="flash"]');
+  assert.ok(bolt);
+  assert.equal(bolt.getAttribute('data-color'), c.muted);
+  assert.equal(native(bolt.parentElement!).style.opacity, undefined);
+});
