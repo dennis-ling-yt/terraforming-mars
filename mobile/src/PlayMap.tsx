@@ -183,8 +183,7 @@ export function PlacementResult({view, selection, active}: {
   const limit = height * 0.2;
   const maxHeight = fontScale > 1.2 ? Math.max(1, Math.floor((limit + gap) / pitch)) * pitch - gap : limit;
   return (
-    <ScrollView key={label} onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
-      scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap}}>
+    <ResultScroll key={label} label={label} measure={measure} compact={compact} maxHeight={maxHeight} gap={gap}>
       <View style={[wrap, {justifyContent: 'space-between'}]}>
         <Text style={[result, {color: c.minimum}]}>{where}</Text>
         {!!now && <View style={wrap}>
@@ -204,6 +203,22 @@ export function PlacementResult({view, selection, active}: {
         {item.tileType !== undefined && tileIcon(item.tileType, size)}
         <Text style={[result, {color: c.revision}]}>{text}</Text>
       </View>)}
+    </ResultScroll>
+  );
+}
+
+function ResultScroll({label, measure, compact, maxHeight, gap, children}: React.PropsWithChildren<{
+  label: string; measure: (event: LayoutChangeEvent) => void; compact: boolean; maxHeight: number; gap: number;
+}>) {
+  const [content, setContent] = useState(0);
+
+  // Five pixels of the preceding ocean icon remain at the compact scroll end on a 2x display.
+  const paddingBottom = compact && content > Math.ceil(maxHeight) ? 2.5 : 0;
+  return (
+    <ScrollView onLayout={measure} testID="placement.result" accessible accessibilityLabel={label} accessibilityLiveRegion="polite"
+      scrollsToTop={false} nestedScrollEnabled style={{maxHeight, flexGrow: 0}} contentContainerStyle={{gap, paddingBottom}}
+      onContentSizeChange={compact ? (_, height) => setContent(height - paddingBottom) : undefined}>
+      {children}
     </ScrollView>
   );
 }

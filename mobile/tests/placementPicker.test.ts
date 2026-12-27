@@ -502,3 +502,35 @@ test('the occupied Capital clears its seat and the top of the picker hex before 
     }
   }
 });
+
+test('only an overflowing compact result clears the ocean tip at the end in Map and List', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 23 / 17});
+  const {view, spaces, target} = game();
+  view.players[1].name = 'LongPlayerName99';
+  spaces[1] = {id: '25', a9: 'D5', spaceType: 'land', bonus: [], tileType: 2, color: 'green'};
+  target.affected = ['35', '25'];
+  const {tap, layout, id, result, label} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  const padding = () => Reflect.get(native(result()), 'contentContainerStyle').paddingBottom ?? 0;
+  const content = async (height: number) => {
+    const change = Reflect.get(native(result()), 'onContentSizeChange');
+    if (change) await act(() => change(343, height));
+  };
+  const limit = native(result()).style.maxHeight;
+  assert.equal(Math.round(limit), 130);
+  for (const mode of ['map', 'list']) {
+    if (mode === 'list') await tap('map.list');
+    assert.equal(padding(), mode === 'list' ? 2.5 : 0);
+    await content(130 + padding());
+    assert.equal(padding(), 0);
+    await content(204);
+    assert.equal(padding(), 2.5);
+    await content(204 + padding());
+    assert.equal(padding(), 2.5);
+    assert.equal(native(result()).style.maxHeight, limit);
+    assert.match(label(), /E6.*C5.*cities E7 and D5/);
+    assert.ok(!state(id('turn.submit')).disabled);
+    assert.ok(mode === 'map' ? state(id('map.26')).selected : state(id('list.26')).checked);
+  }
+});
