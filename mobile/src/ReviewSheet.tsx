@@ -35,8 +35,8 @@ function Scores({data}: {data: Review}) {
   const overflow = visible < rows.length;
   const {row, focus} = useRowFocus(viewport);
   const winners = rows.filter(r => r.rank === 1);
-  const margin = rows[0].total - rows[1].total;
-  const title = winners.map(r => r.name).join(', ') +
+  const margin = rows[0].total !== undefined && rows[1].total !== undefined ? rows[0].total - rows[1].total : 0;
+  const title = !winners.length ? 'Ranking unavailable' : winners.map(r => r.name).join(', ') +
     (winners.length > 1 ? ' tie for first' : ' wins' + (margin > 0 ? ' by ' + margin + ' VP' : ''));
   const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === totalIndex && s.total];
   function label(i: number) {
@@ -48,7 +48,7 @@ function Scores({data}: {data: Review}) {
     </View>;
   }
   const columns = rows.map(({name, header, color, seat, rank, shared, scores, total, computer, responseValues}) => {
-    const rankLabel = (shared ? 'Tied #' : '#') + rank;
+    const rankLabel = rank === undefined ? undefined : (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     function reading(i: number) {
       if (i > totalIndex) {
@@ -59,14 +59,14 @@ function Scores({data}: {data: Review}) {
       return value == null ? unavailable : {value, spoken: value + (i === totalIndex ? '' : ' VP')};
     }
     return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
-      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].join(', ')}
+      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
           <Text style={type.small}>Seat {seat}</Text>
         </View>
-        <Text style={type.small}>{rankLabel}</Text>
+        {rankLabel && <Text style={type.small}>{rankLabel}</Text>}
       </View>
       {labels.map((metric, i) => {
         const final = i === totalIndex;
@@ -91,7 +91,7 @@ function Scores({data}: {data: Review}) {
         {!!n && <Text style={type.label}>{n} {n === 1 ? 'generation' : 'generations'}</Text>}
         <Text style={type.title}>{title}</Text>
       </View>
-      <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />
+      {!!winners.length && <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />}
     </View>
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>

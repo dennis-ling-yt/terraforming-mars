@@ -272,7 +272,7 @@ export function BoardSummary({view, player, select}: {view: PlayerView; player: 
             <Text style={s.points}>{points.total} VP</Text>
             <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.head} color={c.gold} />
           </GlassControl>
-        ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : 'VP hidden'}</Text>}
+        ) : <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : ended ? 'VP unavailable' : 'VP hidden'}</Text>}
       </View>
       {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
       {points && (ended || expanded) && <View style={s.panel}>
@@ -443,8 +443,9 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         {canReview && reviewing && <React.Suspense fallback={null}>
           <ReviewSheet view={view} close={() => showReview(false)} />
         </React.Suspense>}
-        <Text style={type.heading}>{title} · {winners[0].player.victoryPointsBreakdown.total}{'\u00a0VP'}</Text>
-        <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>
+        <Text style={type.heading}>{winners.length ? title + ' · ' + winners[0].player.victoryPointsBreakdown.total + '\u00a0VP' :
+          'Ranking unavailable'}</Text>
+        {mine.rank !== undefined && <Text style={s.mint}>{mine.shared ? 'You tied for #' : 'You finished #'}{mine.rank} of {rows.length}</Text>}
       </View>
       {tiebreaks(rows).map(note => <Text key={note} style={type.body}>{note}</Text>)}
       <PlayerRows view={view} rows={rows} select={onPlayers} />
