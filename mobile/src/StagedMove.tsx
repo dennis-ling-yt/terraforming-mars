@@ -7,7 +7,7 @@ import {buttonTitle, child, decide, isDirectorOffer, offeredCards, selectedProje
 import {c, layout, resources, type} from './design';
 import {messageText, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {activeChoice, MoveActions, offerDetails, Payment} from './PlayForm';
+import PlayForm, {activeChoice, MoveActions, offerDetails, Payment, usePaymentOverflow} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {describe} from './PlayMap';
 import {guardNextPress} from './turnDraft';
@@ -87,6 +87,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
+  const overflow = usePaymentOverflow(plan.actions.length, layout.gutter);
   const scroll = {ref: scroller, anchor, clearance: 0};
   const target = prompt?.type === 'card' && prompt.max === 1 ? last.draft.cards?.[0] : undefined;
   const {chosen: chosenCard, setViewport} = useChosenCard(scroll, !covered && !paying, target);
@@ -95,6 +96,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
     const y = paying ? 0 : anchor.projects;
     if (y !== anchor.offset) {
       anchor.offset = y;
+      overflow.scroll(y);
       scroller.current?.scrollTo({y, animated: false});
     }
   }, [anchor, paying]);
@@ -148,7 +150,8 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
       back: () => update(revisePlan(plan, {})),
     } : undefined,
   };
-  const step = (form && !project ? activeChoice(form).stepBack : undefined) ?? stageBack;
+  const choice = form && !project ? activeChoice(form) : undefined;
+  const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const space = prompt?.type === 'space' && projected.game.spaces.find(p => p.id === last.draft.value);
   const question = messageText(prompt?.title, projected).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
@@ -167,8 +170,15 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
   const previous = plan.steps.slice(0, pending ? plan.steps.length : -1);
   return <View style={s.full} testID="stage.screen">
     <ScrollView key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
-      onLayout={e => setViewport(e.nativeEvent.layout.height)}
-      onScroll={e => {anchor.offset = e.nativeEvent.contentOffset.y;}} scrollEventThrottle={16}
+      onLayout={e => {
+        setViewport(e.nativeEvent.layout.height);
+        overflow.layout(e.nativeEvent.layout.height);
+      }}
+      onContentSizeChange={overflow.content}
+      onScroll={e => {
+        anchor.offset = e.nativeEvent.contentOffset.y;
+        overflow.scroll(anchor.offset);
+      }} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={[s.body, paying && {gap: layout.gap}]}>
       <View style={s.line}>
@@ -233,6 +243,7 @@ export function StagedMove({plan, draft, view, busy, paused, clearance, notice, 
         <Changes before={view} after={projected} />
       </View>}
     </ScrollView>
+    {(paying || choice?.project || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
     <MoveActions staged busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);

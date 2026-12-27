@@ -109,13 +109,13 @@ function Counter({
       {controls}
     </View>
   );
-  const stacked = width - 2 * layout.gutter < 250 * fontScale;
+  const stacked = width - 2 * layout.gutter < (method.key === 'titanium' ? 300 : 250) * fontScale;
   const remaining = method.max - count;
   const paid = count * method.rate;
   return (
     <View onTouchStart={keepTouch} style={s.method}>
       <View style={s.methodLine}>
-        <View style={s.grow} accessible accessibilityLiveRegion="polite"
+        <View style={[s.grow, {marginRight: layout.gap}]} accessible accessibilityLiveRegion="polite"
           accessibilityLabel={`${method.label}, ${remaining} of ${method.max} usable units left` + (reserved ? `, ${reserved} reserved` : '')}>
           <View style={[s.row, {gap: 4}]}>
             {icon}
@@ -222,6 +222,24 @@ export function MoveActions({busy, paused, clearance, children, decision, label,
 }
 
 type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
+
+export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0) {
+  const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
+  const [edge, setEdge] = React.useState(0);
+  React.useLayoutEffect(() => setEdge(0), [bounds]);
+  function update() {
+    setEdge(bounds.content - padding > bounds.height + Math.max(0, bounds.offset) ? bounds.height : 0);
+  }
+  return {
+    layout(height: number) {bounds.height = height; update();},
+    content(_: number, height: number) {bounds.content = height; update();},
+    scroll(y: number) {bounds.offset = y; update();},
+    cue: (testID: string) => edge > inset && <View testID={testID} aria-hidden accessible={false} pointerEvents="none"
+      style={{position: 'absolute', top: edge - inset - layout.gutter, right: 0}}>
+      <Ionicons name="chevron-down" size={layout.gutter} color={c.cyan} allowFontScaling={false} />
+    </View>,
+  };
+}
 
 /** True when the payment summary needs two lines for each part. */
 export function useTallSummary() {
@@ -368,7 +386,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
         {reserved > 0 && <Text style={type.small} accessibilityLabel={`${available} of ${credits(balance)} available`}>
           {available} of {balance} M€ available
         </Text>}
-        {!!methods.length && <View>
+        {!!methods.length && <View style={{gap: layout.small}}>
           {methods.map(method => (
             <Counter key={method.key} resource={method.key} method={method}
               reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
@@ -804,14 +822,12 @@ const s = StyleSheet.create({
     gap: layout.small,
     backgroundColor: c.panel,
     borderRadius: layout.radius,
-    borderColor: c.line,
-    borderWidth: 1,
     paddingVertical: layout.small,
     paddingHorizontal: 10,
   },
   balance: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
-    borderTopColor: c.line, borderTopWidth: 1, paddingTop: 6, columnGap: layout.gap},
-  method: {paddingVertical: 1, gap: 4, borderBottomColor: c.line, borderBottomWidth: 1},
+    columnGap: layout.gap},
+  method: {gap: 4},
   methodLine: {flexDirection: 'row', alignItems: 'center'},
   credit: {color: c.mint, textAlign: 'right', fontVariant: ['tabular-nums']},
   fill: {borderRadius: layout.radius, justifyContent: 'center', padding: 5},

@@ -162,7 +162,9 @@ export function GameHeader({title, view, player, select, draftRoster, actionMenu
     {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
     {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
       accessibilityLabel={'Your score, ' + (vp === '?' ? 'victory points unavailable' : vp + ' victory points')}
-      style={[{alignItems: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
+      style={[{alignItems: 'center', justifyContent: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
+      {measured && gap <= 7 && <View testID="game.scoreRule" aria-hidden accessible={false} pointerEvents="none"
+        style={[s.rule, {left: -(gap + s.rule.width) / 2}]} />}
       <Text style={valueStyle}>You</Text>
       <Text style={[valueStyle, {color: c.gold}]}>{vp} VP</Text>
     </View>}
@@ -232,6 +234,7 @@ const s = StyleSheet.create({
   retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
+  rule: {position: 'absolute', width: 0.7, height: 32, maxHeight: '100%', backgroundColor: c.line},
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
   large: {fontSize: size.body},
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},

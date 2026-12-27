@@ -6,7 +6,7 @@ import {seatNumber, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {keepTouch} from './gameSwipes';
 import {balances} from './inventory';
-import {productionColor, rosterPoints, SeatMark, useRowFocus} from './Players';
+import {productionColor, rosterPoints, SeatMark} from './Players';
 import {hasSeat} from './turnDraft';
 
 type Cell = {
@@ -41,35 +41,50 @@ export function PlayerComparison({view}: {view: PlayerView}) {
   const compact = width < 411;
   const seats = [...view.players].sort((a, b) => seatNumber(a.color) - seatNumber(b.color))
     .map(player => ({player, cells: metrics(view, player)}));
-  const labels = 10 + 100 * scale;
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labels;
+  const labels = Math.max(120, 10 + 100 * scale);
+  const [measured, setMeasured] = React.useState(0);
+  const available = measured || Math.min(width, layout.maxWidth) - 2 * layout.gutter;
+  const viewport = available - labels;
 
   // Leave room for a name beside the seat mark and for the widest stock and signed rate.
   const words = seats.flatMap(({player}) => player.name.split(/\s+/));
   const nameWidth = 24 + 9 * Math.min(12, Math.max(...words.map(word => word.length)));
-  const minimum = scale * Math.max(72, nameWidth, ...seats.flatMap(({cells}) => cells.map(({amount, production}) =>
+  const valueWidth = scale * Math.max(72, ...seats.flatMap(({cells}) => cells.map(({amount, production}) =>
     12 * String(amount ?? '?').length + 10 * (production?.length ?? 0) + 12)));
+  const minimum = Math.max(scale * nameWidth, valueWidth);
   const stacked = fontScale >= 1.5 || viewport < minimum;
-  const overflow = !stacked && minimum * seats.length > viewport;
-  const {row, focus} = useRowFocus(viewport);
+  const visible = Math.max(1, Math.min(seats.length, Math.floor(viewport / minimum)));
+  const column = viewport / visible;
+  const overflow = !stacked && visible < seats.length;
+  const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focused = React.useRef(0);
+  const reveal = () => {
+    if (!overflow) return;
+    const start = Math.max(0, Math.min(focused.current - Math.floor(visible / 2), seats.length - visible));
+    row.current?.scrollTo?.({x: start * column, animated: false});
+  };
+  React.useLayoutEffect(reveal, [column, visible, seats.length, overflow]);
   if (!seats.length) return <View />;
-  const column = Math.max(minimum, viewport / seats.length);
   const heading = [s.heading, {minHeight: (compact ? 34 : 39) * scale}];
   const generation = <Text style={type.small} accessibilityLabel={'Current generation ' + view.game.generation}>
     Gen {view.game.generation}
   </Text>;
   const rowStyle = (cell: Cell, index: number) => [s.row, {minHeight: (compact ? 27 : 31) * scale},
     index % 2 === 0 && s.stripe, cell.key === 'cards' && s.divider];
-  const metric = (cell: Cell) => <View style={s.metric} aria-hidden>
+  const metric = (cell: Cell) => <View style={[s.metric, stacked && {width: labels}]} aria-hidden>
     {cell.key !== 'vp' && <BoardIcon name={cell.key} size={17 * scale} />}
     <Text style={s.label}>{cell.label}</Text>
   </View>;
-  const columns = seats.map(({player, cells}) => {
+  const columns = seats.map(({player, cells}, i) => {
     const id = 'comparison.' + player.color;
+    const focus = () => {
+      focused.current = i;
+      reveal();
+    };
     return <View key={player.color} testID={id} style={stacked ? s.panel : {width: column}}>
       <View testID={id + '.name'} style={[heading, s.name]} accessible accessibilityRole="header"
         accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color)}
-        focusable tabIndex={0} onFocus={overflow ? focus : undefined}>
+        focusable tabIndex={0} onFocus={focus}>
         <SeatMark color={player.color} />
         <Text style={s.player}>{player.name}</Text>
       </View>
@@ -82,9 +97,9 @@ export function PlayerComparison({view}: {view: PlayerView}) {
         const color = productionColor(production);
         return <View key={key} testID={id + '.' + key} style={[...rowStyle(cell, index), stacked && s.stacked]}
           accessible accessibilityRole="text" accessibilityLabel={[player.name, cell.spoken, description].join(', ')}
-          focusable tabIndex={0} onFocus={overflow ? focus : undefined}>
+          focusable tabIndex={0} onFocus={focus}>
           {stacked && metric(cell)}
-          <View style={s.pair}>
+          <View style={[s.pair, stacked && {flexBasis: valueWidth, flexGrow: 1, justifyContent: 'center'}]}>
             <Text style={hidden ? type.small : [s.amount, key === 'vp' && {color: c.gold}]}>{value ?? '?'}</Text>
             {resource && <Text style={[s.production, {color}]}>{production ?? '?'}</Text>}
           </View>
@@ -92,7 +107,8 @@ export function PlayerComparison({view}: {view: PlayerView}) {
       })}
     </View>;
   });
-  return <View testID="comparison.table" onTouchStart={keepTouch} style={{gap: layout.gap}}>
+  return <View testID="comparison.table" onTouchStart={keepTouch} style={{gap: layout.gap}}
+    onLayout={event => setMeasured(event.nativeEvent.layout.width)}>
     <View style={s.title}>
       <Text accessibilityRole="header" style={type.heading}>Players</Text>
       <Text style={type.small}>Stock and production</Text>
@@ -108,6 +124,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
           <View key={cell.key} style={[...rowStyle(cell, index), s.pinned]}>{metric(cell)}</View>)}
       </View>
       <ScrollView ref={row} testID="comparison.scroll" horizontal scrollsToTop={false} scrollEnabled={overflow}
+        snapToInterval={overflow ? column : undefined} decelerationRate="fast"
         showsHorizontalScrollIndicator={false} style={{flexGrow: 0}}>
         {columns}
       </ScrollView>
@@ -128,8 +145,8 @@ const s = StyleSheet.create({
   stacked: {justifyContent: 'space-between', flexWrap: 'wrap', paddingHorizontal: 10, gap: 4},
   stripe: {backgroundColor: c.stripe},
   divider: {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line},
-  metric: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  label: {color: c.body, fontSize: size.metric},
+  metric: {flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%'},
+  label: {color: c.body, fontSize: size.metric, flexShrink: 1},
   pair: {flexDirection: 'row', alignItems: 'center', gap: 3},
   amount: {...display, fontSize: size.amount},
   production: {...display, fontSize: size.small},

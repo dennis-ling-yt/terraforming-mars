@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
-import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, usePaymentOverflow, useTallSummary} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
@@ -714,6 +714,8 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
     turnOptions(view)?.[draft.index] === choice.prompt ? projectTitle : undefined;
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
+  const showPayment = expandedPayment && !unconfirmed;
+  const paymentOverflow = usePaymentOverflow(showPayment, s.content.paddingBottom, covered);
   React.useEffect(() => {
     if (unconfirmed) announced.current = null;
     if (Platform.OS !== 'ios' || !active || swapped && !titledPayment || announced.current === decision) return;
@@ -806,13 +808,19 @@ function Turn({resultLine, clearance, view, hand, refresh, active, notice, delay
           </ScrollView>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {expandedPayment && !unconfirmed && <ScrollView testID="payment.scroll" {...refresh('payment', active, {
-          onScroll: e => setPaymentScrolled(e.nativeEvent.contentOffset.y !== 0),
-        })} style={StyleSheet.absoluteFill}
+        {showPayment && <ScrollView testID="payment.scroll" {...refresh('payment', active, {
+          onScroll: e => {
+            const y = e.nativeEvent.contentOffset.y;
+            setPaymentScrolled(y !== 0);
+            paymentOverflow.scroll(y);
+          },
+        })} style={StyleSheet.absoluteFill} onLayout={e => paymentOverflow.layout(e.nativeEvent.layout.height)}
+          onContentSizeChange={paymentOverflow.content}
           contentContainerStyle={[s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}
+        {showPayment && paymentOverflow.cue('payment.more')}
         {overlay && <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled" style={[s.dock, {bottom: 0, maxHeight: '75%'}]}
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}

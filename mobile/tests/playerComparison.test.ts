@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
-import {createElement as h} from 'react';
+import {act, createElement as h} from 'react';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
 import {c, playerColors} from '../src/design.ts';
-import {draw, native, screen} from './draw.ts';
+import {draw, measure, native, screen} from './draw.ts';
 
 const {PlayerComparison} = await import('../src/PlayerComparison.tsx');
 
@@ -209,3 +209,47 @@ test('the widest player name has room for a whole word beside the seat mark', as
   assert.ok(native(id('comparison.blue')).style.width >= 100);
   assert.equal(text(id('comparison.blue.name')), 'Moonlit Expedition');
 });
+
+for (const [width, fontScale, room, visible] of [[375, 1.35, 337, 1], [440, 1, 401, 2]]) {
+  test('measured Overview fits whole columns at both ends and after focus at ' + width, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game(5);
+    view.game.gameOptions.showVP = 'yours';
+    const {id, get, main, render} = await draw(t, comparison(view));
+    const table = id('comparison.table');
+    const scroll = id('comparison.scroll');
+    const offsets: number[] = [];
+    Object.assign(scroll, {scrollTo: ({x}: {x: number}) => offsets.push(x)});
+    const resize = (w: number) => act(() => measure(table, w, 400));
+    await resize(room);
+    const viewport = room - native(id('comparison.labels')).style.width;
+    const column = viewport / visible;
+    assert.equal(Reflect.get(native(scroll), 'snapToInterval'), column);
+    assert.ok(!scroll.contains(id('comparison.labels')) && get('[data-icon="swap-horizontal"]'));
+    const end = (5 - visible) * column;
+    for (const [i, seat] of ['red', 'green', 'yellow', 'blue', 'black'].entries()) {
+      assert.equal(native(id('comparison.' + seat)).style.width, column);
+      const cell = id('comparison.' + seat + (i % 2 ? '.name' : '.steel'));
+      Reflect.get(native(cell), 'onFocus')({currentTarget: cell});
+      const x = offsets.at(-1)!;
+      assert.equal(x % column, 0);
+      assert.ok(x >= 0 && x <= end && x <= i * column && x + viewport >= (i + 1) * column);
+      if (i === 0 || i === 4) assert.equal(x, i === 0 ? 0 : end);
+    }
+    await resize(room - 10);
+    assert.equal(offsets.at(-1), (5 - visible) * (viewport - 10) / visible);
+    await render(comparison({...view, color: 'green', thisPlayer: view.players[1]}));
+    assert.equal(label(id('comparison.green.vp')), 'Nova, Victory points, 751');
+    assert.equal(label(id('comparison.red.vp')), 'Sol, Victory points, Hidden');
+    assert.doesNotMatch(main.innerHTML, /750|752|753|754/);
+    await resize(240);
+    assert.ok(!id('comparison.scroll'));
+    for (const key of ['vp', 'steel', 'megacredits']) {
+      const pair = native(id('comparison.green.' + key).lastElementChild!).style;
+      assert.equal(pair.justifyContent, 'center');
+      assert.equal(pair.flexGrow, 1);
+    }
+    await resize(room);
+    assert.ok(id('comparison.scroll'));
+  });
+}
