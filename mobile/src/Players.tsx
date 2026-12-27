@@ -108,7 +108,8 @@ export function Seats({view, player, select, crowded}: {
             {...select && {accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
               if (active.current === select) guardNextPress(() => select(seat))(event);
             }}}
-            style={[s.seat, {width: stride - 2}, selected && s.selected]}>
+            style={[s.seat, {width: stride - 2}]}>
+            {selected && <View testID="game.underline" pointerEvents="none" style={s.underline} />}
             {i > 0 && <View style={s.divider} />}
             <View style={s.identity}>
               <SeatMark color={seat.color} />
@@ -538,14 +539,14 @@ const s = StyleSheet.create({
   compact: {padding: 8, minHeight: 48, borderRadius: layout.radius},
   seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
   seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
-    borderBottomWidth: 2, borderBottomColor: 'transparent'},
+    paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
   rating: {...display, fontSize: size.small},
   gold: {color: c.gold},
-  selected: {borderBottomColor: c.warning},
+  underline: {position: 'absolute', left: 4, right: 4, bottom: 0, height: 2, backgroundColor: c.warning},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
   current: {color: c.warning, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},

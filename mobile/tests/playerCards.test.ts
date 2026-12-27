@@ -65,7 +65,13 @@ test('one comparison above stock on every tab, only uncovered Cards can select a
       assert.equal(node.dataset.role, interactive ? 'tab' : 'text');
       assert.equal(typeof Reflect.get(native(node), 'onPress'), interactive ? 'function' : 'undefined');
       assert.equal(props(node).accessibilityState?.selected, interactive ? selected : undefined);
-      assert.equal(native(node).style.borderBottomColor, selected ? c.warning : 'transparent');
+      assert.equal(node.contains(id('game.underline')), selected);
+      if (selected) {
+        const bar = native(id('game.underline')).style;
+        assert.deepEqual([bar.position, bar.left, bar.right, bar.bottom, bar.height, bar.backgroundColor],
+          ['absolute', 4, 4, 0, 2, c.warning]);
+        assert.ok(native(node).style.width >= 44);
+      }
       assert.equal(label(node).includes('Showing resources'), selected);
       assert.match(label(node), new RegExp('Seat ' + seatNumber(seat.color) + '.*' + seat.terraformRating + ' TR'));
       assert.equal(native(node).style.minHeight, 44);
@@ -177,7 +183,7 @@ test('same-color replacements never receive private scores, resources or ownersh
     const seat = id('seat.blue');
     assert.equal(seat.dataset.role, 'text');
     assert.equal(props(seat).accessibilityState, undefined);
-    assert.notEqual(native(seat).style.borderBottomColor, c.warning);
+    assert.ok(!id('game.underline'));
     assert.ok(!id('game.stock') && !id('game.ownScore'));
     assert.ok(!main.querySelector('[data-id^="seat."][data-role="tab"]'));
     assert.match(label(seat), /Replacement, Seat 4/);
@@ -607,6 +613,20 @@ test('generation keeps its first label when the short phone reports its width', 
   await act(() => measure(id('game.stats').parentElement!, 291, 44));
   assert.equal(text(id('game.phase')), initial);
   assert.equal(initial, 'Gen 3');
+});
+
+test('entering a narrower step measures compact values before spacing the first frame', async t => {
+  const view = game();
+  view.game.gameOptions.showVP = 'none';
+  const {id} = await draw(t, play(view));
+  const stats = ['phase', 'temperature', 'oxygen', 'oceans'].map(key => id('game.' + key));
+  await act(() => stats.forEach((node, i) => measure(node, [42, 70, 68, 42][i], 20)));
+  stats.forEach((node, i) => {
+    Object.assign(node, {getBoundingClientRect: () => ({width: [17, 62, 65, 36][i]})});
+  });
+  await act(() => measure(id('game.stats').parentElement!, 225, 44));
+  assert.equal(native(id('game.globals')).style.gap, 15);
+  assert.ok(!id('game.overflow'));
 });
 
 test('the measured space between navigation controls determines spacing and overflow at both widths', async t => {
