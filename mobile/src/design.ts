@@ -19,6 +19,13 @@ export const c = {
   selectedCard: '#37e8bd',
   cardCheck: '#005445',
   selectedText: '#004c3f',
+  selectedTab: '#005849',
+  inspectIcon: '#294358',
+  inspectDivider: '#a4acb5',
+  inspectPressed: '#a8bbc7',
+  payoutSurface: '#fff0c7',
+  payoutBorder: '#998046',
+  payoutText: '#483013',
   caution: '#603306',
   multiplier: '#384657d9',
   bg: '#070b12',
@@ -34,6 +41,11 @@ export const c = {
   blocked: '#ff9e90',
   revision: '#c6deff',
   revisionSurface: '#253851',
+  backBorder: '#527194',
+  backText: '#e5f1ff',
+  cancelBorder: '#854c43',
+  cancelSurface: '#402627',
+  cancelText: '#ffb2a4',
   selected: '#16442e',
   ready: '#206038',
   warning: '#ffc294',
@@ -80,15 +92,16 @@ export const playerColors: Record<string, string> = {
 export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
 export const size = {title: 28, completion: 22, heading: 20, head: 16, body: 15, small: 13, caption: 11, compact: 10, fine: 9};
 export const display = {fontFamily: 'Prototype', color: c.white};
+export const uiEmphasis = {fontWeight: '600' as const, color: c.white};
 export const type = {
   title: {...display, fontSize: size.title, lineHeight: 34},
   heading: {...display, fontSize: size.heading, lineHeight: 26},
-  head: {...display, fontSize: size.head, lineHeight: 21},
-  strong: {...display, fontSize: size.body, lineHeight: 20},
+  head: {...uiEmphasis, fontSize: size.head, lineHeight: 21},
+  strong: {...uiEmphasis, fontSize: size.body, lineHeight: 20},
   body: {fontSize: size.body, lineHeight: 22, color: c.body},
   small: {fontSize: size.small, lineHeight: 18, color: c.muted},
   label: {
-    ...display,
+    ...uiEmphasis,
     fontSize: size.caption,
     lineHeight: 16,
     letterSpacing: 1,

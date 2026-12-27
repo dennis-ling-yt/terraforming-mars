@@ -237,7 +237,7 @@ test('own Board can start an action but a matching public card is read only', as
   await tap('tab.2');
   await tap('cards.side.board');
   await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
-  assert.equal(text(id('card.start')), 'Use action');
+  assert.equal(text(id('card.start')), 'Review action');
   await tap(get('[aria-label="Close details"]'));
   await tap('seat.red');
   await tap(get('[data-id="board.red"] [data-id="details.Fish"]'));

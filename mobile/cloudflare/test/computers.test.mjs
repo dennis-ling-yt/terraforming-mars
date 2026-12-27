@@ -161,3 +161,103 @@ test('saved Hard and new Hard use their respective policies after a cold start',
   assert.equal(invalid.status, 'paused');
   assert.equal(invalid.state.revision, 0);
 });
+
+test('Stack Ranking persists independent private locks, resumes, and settles with computers', async t => {
+  const {api, stack} = await group(t, ['west', 'east'], 'worker.mjs');
+  assert.equal((await api(0,'home')).supportsStackRanking,true);
+  const body={title:'Rank', friends:['east'], computers:['hard','easy','normal'], draft:'stack', requestId:randomUUID()};
+  const {id}=await api(0,'create',body);
+  const seatRequest = {id, supportsStackRanking: true};
+  assert.match((await api(1,'join',{id},409)).message, /Update Terraformars/);
+  assert.equal((await api(1,'home')).games.find(game => game.id === id).joined, false);
+  await api(0,'view',{id},409);
+  await api(1,'join',seatRequest);
+  await api(0,'create',{...body, draft:true},409);
+  let locks=0;
+  for (let i=0;i<550;i++) {
+    const views=await Promise.all([0,1].map(s=>api(s,'view',seatRequest)));
+    assert.ok(views.every(v=>v.computerStatus!=='paused'));
+    if(views[0].game.phase==='end'){
+      assert.ok(locks>=6);
+      return;
+    }
+    const s=views.findIndex(v=>v.waitingFor&&!v.waitingFor.optional);
+    if(s<0){assert.equal(views[0].computerStatus,'playing');await delay(50);continue}
+    const v=views[s], p=v.waitingFor, action=engine.choices(v,'normal')[0];
+    const move={id, requestId:v.requestId, action};
+    if (p.type!=='rankPack'){await api(s,'move',move);continue}
+    assert.equal(v.game.phase,'drafting');
+    assert.equal(action.cards.length,p.cards.length);
+    assert.ok(!JSON.stringify(v).includes('"orders"'));
+    if(!locks){
+      assert.equal(s,0);assert.equal(p.index,0);
+      assert.ok(views[1].waitingFor.cards.every(c=>!action.cards.includes(c.name)));
+      await api(s,'move',{...move,action:{...action,cards:action.cards.slice(1)}},400);
+      await api(s,'move',{...move,action:{type:'card',cards:[action.cards[0]]}},400);
+      await api(s,'move',{...move,action:{...action,index:2}},409);
+    }
+    const next=await api(s,'move',move);
+    if(locks===0){
+      await stack.restart();
+      assert.deepEqual((await api(0,'view',seatRequest)).waitingFor,next.waitingFor);
+      assert.equal((await api(1,'view',seatRequest)).requestId,views[1].requestId);
+      await api(s,'move',move,409);
+    }
+    if(p.index+1<p.total){
+      assert.equal(next.waitingFor.index,p.index+1);
+      assert.notEqual(next.requestId,v.requestId);
+    }else if(s===0){
+      assert.ok(!next.waitingFor && !next.requestId);
+      assert.equal((await api(0,'home')).games[0].turn,false);
+      assert.equal((await api(1,'home')).games[0].turn,true);
+    }else{
+      assert.equal(next.game.phase,'research');
+      assert.equal(next.waitingFor.cards.length,p.cards.length);
+    }
+    locks++;
+  }
+  assert.fail('did not finish ranked game');
+});
+
+test('a duel can finish both rankings before a rival joins the draft and preserves the original pass recipient', () => {
+  let state = engine.create(['West','East'],'stack');
+  const seats = [0,1];
+  for (let i=0;i<200 && !state.ballot;i++) {
+    const views = engine.computerViews(state,seats);
+    const seat = views.findIndex(v => v.waitingFor && !v.waitingFor.optional);
+    assert.ok(seat>=0);
+    state = engine.play(state,seat,engine.choices(views[seat],'hard',3)[0]);
+  }
+  assert.ok(state.ballot);
+  const original = engine.inspect(state,true).views;
+  const first = original.map(v=>v.waitingFor.cards.map(c=>c.name));
+  const cold = () => JSON.parse(JSON.stringify(state));
+  for (const i of seats) {
+    for (let index=0;index<2;index++) {
+      const [privateView] = engine.computerViews(cold(),[i]);
+      const p = privateView.waitingFor;
+      assert.equal(p.type,'rankPack');
+      assert.equal(p.total,2);
+      assert.equal(p.index,index);
+      assert.equal(p.title.data[0].value, original[1-i].color);
+      const cards = p.cards.map(c=>c.name);
+      assert.deepEqual(cards, first[(i+index)%2]);
+      state = engine.play(cold(),i,{type:'rankPack',index,generation:p.generation,cards});
+    }
+    if(i===0){
+      const bad=cold();
+      bad.ballot.orders[0][0].pop();
+      assert.throws(()=>engine.inspect(bad,true),{status:503});
+      const [waiting,second]=engine.inspect(cold(),true).views;
+      assert.equal(waiting.waitingFor,undefined);
+      assert.equal(second.requestId,original[1].requestId);
+      assert.deepEqual(second.waitingFor,original[1].waitingFor);
+    }
+  }
+  assert.equal(state.ballot,undefined);
+  const offers=engine.inspect(cold(),true).views;
+  for(const i of seats){
+    assert.equal(offers[i].game.phase,'research');
+    assert.deepEqual(offers[i].waitingFor.cards.map(c=>c.name).sort(),[first[i][0],first[1-i][1],first[i][2],first[1-i][3]].sort());
+  }
+});

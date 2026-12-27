@@ -166,14 +166,14 @@ function strategy(v, level) {
 
 // New games and local matches use the same policy. Saved seats retain their version.
 export function newStrategyVersion(level) {
-  return level === 'hard' ? 2 : 1;
+  return level === 'hard' ? 3 : 1;
 }
 
 // Keep alternate legal candidates for prompts whose constraints can only be
 // checked by the rules engine. Never mutate the game to evaluate a candidate.
 export function choices(v, level, strategyVersion = 1) {
   const base = strategy(v, level);
-  const ai = level === 'hard' && strategyVersion === 2 ? hardStrategy(v, base, adjacent, payment) : base;
+  const ai = level === 'hard' && [2, 3].includes(strategyVersion) ? hardStrategy(v, base, adjacent, payment, strategyVersion) : base;
   const pay = (p, card) => ai.payment ? ai.payment(p, card) : payment(v, p, card);
   function drafts(p) {
     const title = messageText(p.title), options = p.options ?? [];
@@ -201,8 +201,12 @@ export function choices(v, level, strategyVersion = 1) {
       case 'or':
         return ranked([...options.keys()], i => ai.option(p, options[i])).flatMap(index =>
           drafts(options[index]).map(child => ({index, children: {[index]: child}})));
-      case 'projectCard':
-        return ranked(enabled, c => ai.project(c, title === 'Standard projects', p)).map(c => pay(p, c));
+      case 'projectCard': {
+        const score = c => ai.project(c, title === 'Standard projects', p);
+        const projects = ranked(enabled, score);
+        const order = ai.sequence && title === 'Play project card' ? ai.sequence(projects, score) : projects;
+        return order.map(c => pay(p, c));
+      }
       case 'payment': return [pay(p)];
       case 'card': {
         const min = p.min ?? 1, max = Math.min(p.max ?? 1, enabled.length);
@@ -215,6 +219,9 @@ export function choices(v, level, strategyVersion = 1) {
           const cash = Math.floor(Math.max(0, v.thisPlayer.megacredits - reserve) / (p.purchaseCost || 1));
           const good = cards.filter(c => ai.cardScore(c) > (ai.hard ? 1 : -2)).length;
           count = Math.min(max, cash, ai.easy ? 1 : Math.min(3, good));
+          if (ai.purchase && count && v.game.phase === 'research') {
+            count = Math.min(count, ai.purchase(cards, p.purchaseCost, v.thisPlayer.megacredits - reserve));
+          }
         } else if (!discard && !isDirectorOffer(p)) count = max;
         return [...new Set([Math.max(min, count), min])].map(n => ({cards: cards.slice(0, n).map(c => c.name)}));
       }
@@ -236,6 +243,12 @@ export function choices(v, level, strategyVersion = 1) {
       }
       default: return [];
     }
+  }
+  if (v.waitingFor.type === 'rankPack') {
+    const {cards, index, generation} = v.waitingFor;
+    const sorted = cards.map(card => ({name:card.name, score:ai.cardScore(card, v.waitingFor)}))
+      .sort((a,b) => b.score - a.score);
+    return [{type:'rankPack', index, generation, cards:sorted.map(item => item.name)}];
   }
   return drafts(v.waitingFor).map(d => decide(v, v.waitingFor, d).response).filter(Boolean);
 }

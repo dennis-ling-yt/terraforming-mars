@@ -42,3 +42,12 @@ export function shortLine(entry: ActivityEntry, actor?: string): ActivityEntry {
   if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
   return {...entry, text: strip(entry.text), parts: entry.parts?.map((p, i) => (i ? p : {...p, text: strip(p.text)}))};
 }
+
+// Server sequence is authoritative even when multiple effects have the same
+// timestamp. Keep the original action numbers when reading a turn backwards.
+export function newestFirst(entries: ActivityEntry[]) {
+  return groups(entries).map(group => ({
+    ...group,
+    actions: group.actions.slice().reverse().map(events => events.slice().reverse()),
+  }));
+}

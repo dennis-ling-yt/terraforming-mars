@@ -23,7 +23,7 @@ const modules: Record<string, string> = {
         return p.children;
       },
       ActivityIndicator = () => null, RefreshControl = ActivityIndicator, TextInput = ActivityIndicator,
-      Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {}, Keyboard = {}, Linking = {},
+      Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {create: styles => styles}, Keyboard = {}, Linking = {},
       AppState = {currentState:'active', addEventListener: () => ({remove(){}})};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',

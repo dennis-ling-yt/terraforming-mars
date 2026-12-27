@@ -7,7 +7,7 @@ import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl, GlassVisible} from './Glass.tsx';
 import {layout, type} from './design';
-import {groups, shortLine} from './activityGroups';
+import {newestFirst, shortLine} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
@@ -83,7 +83,7 @@ const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-dig
 
 const Entries = React.memo(function Entries({entries, spaces, locate, names, year}: {entries: ActivityEntry[]; year: number} & Targets) {
   const [expanded, setExpanded] = useState<string[]>([]);
-  const turns = groups(entries);
+  const turns = newestFirst(entries);
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
@@ -124,17 +124,18 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
                 <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
               </GlassControl> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+              {/* New entries are prepended. Key by resolution order to keep a linked reader and its focus target mounted. */}
               {actions.map((events, index) => (
-                <View key={index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
+                <View key={actions.length - index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
                   marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
                 }]}>
                   {open && <Text pointerEvents="none" style={type.label}>
-                    {actions.length > 1 ? 'Action ' + (index + 1) : 'In order'}
+                    {actions.length > 1 ? 'Action ' + (actions.length - index) : 'Latest first'}
                   </Text>}
-                  {events.map((event, j) => <View key={j} pointerEvents="box-none">
+                  {events.map((event, j) => <View key={events.length - j} pointerEvents="box-none">
                     {open && time.format(event.timestamp) !== time.format((events[j - 1] ?? latest).timestamp) &&
                       <Text pointerEvents="none" style={type.small}>{time.format(event.timestamp)}</Text>}
-                    {line(open && j === 0 ? event : shortLine(event, actor))}
+                    {line(open ? event : shortLine(event, actor))}
                   </View>)}
                 </View>
               ))}

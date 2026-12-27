@@ -78,10 +78,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol · 2 actions.*Played Earth Catapult.*Gained 4 M€.*Played Research Outpost.*Placed a city.*Gained 2 plants/);
+    assert.match(text(list), /Sol · 2 actions.*Gained 2 plants.*Placed a city.*Played Research Outpost.*Gained 4 M€.*Played Earth Catapult/);
     list.scrollTop = 100;
     await tap(get('[aria-label="Sol · 2 actions"]'));
-    assert.match(text(list), /Action 1.*Sol played Earth Catapult.*Action 2.*Sol played Research Outpost/);
+    assert.match(text(list), /Action 2.*Sol gained 2 plants.*Sol placed a city.*Sol played Research Outpost.*Action 1.*Sol gained 4 M€.*Sol played Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
       assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
@@ -213,11 +213,11 @@ test('a project and the Standard project with the same title have distinct spoke
   const {get, id, tap, text} = await draw(t, play(view));
   await tap('tab.3');
   const links = id('history.entries').querySelectorAll<HTMLElement>('[data-role="link"]');
-  assert.deepEqual(Array.from(links, label), ['Power Plant, 2 megacredits', 'Power Plant, Standard project, 8 megacredits']);
-  for (const [i, price] of [4, 11].entries()) {
+  assert.deepEqual(Array.from(links, label), ['Power Plant, Standard project, 8 megacredits', 'Power Plant, 2 megacredits']);
+  for (const [i, price] of [11, 4].entries()) {
     await tap(links[i]);
     const title = label(id('reader.face').firstElementChild!);
-    assert.equal(title.includes('Standard project'), i === 1);
+    assert.equal(title.includes('Standard project'), i === 0);
     assert.ok(title.includes('Printed price ' + price + ' megacredits'));
     assert.equal(text(id('reader.summary')), '');
     await tap(get('[aria-label="Done"]'));
@@ -377,18 +377,60 @@ test('returning from History keeps a single row readable without waiting for idl
   await tap('tab.3');
   await tap('tab.2');
   const hand = id('cards.hand');
-  assert.match(text(hand), /Gain 0/);
+  const assertPayout = () => {
+    const result = hand.querySelector<HTMLElement>('[data-id="card.result"]')!;
+    assert.equal(text(result), '+0');
+    assert.ok(result.querySelector('[data-art="megacredits"]'));
+  };
+  assertPayout();
   const art = Array.from(hand.querySelectorAll('[data-art]')).filter(node => Reflect.get(native(node), 'onLoadStart'));
   const [image] = art;
   await act(() => Reflect.get(native(image), 'onLoadStart')());
-  assert.doesNotMatch(text(hand), /Gain 0/);
+  assert.ok(!text(hand).includes('+0'));
   await act(() => art.forEach(node => Reflect.get(native(node), 'onLoadEnd')()));
-  assert.match(text(hand), /Gain 0/);
+  assertPayout();
   const lens = id('details.Media Archives');
   screen.fontScale = 1.8;
   await render(play(view));
   assert.equal(id('details.Media Archives'), lens);
   await act(() => hand.querySelectorAll('[data-id^="details."]').forEach(node =>
     measure(node.parentElement!.parentElement!.parentElement!, 343, 180)));
-  assert.match(text(hand), /Gain 0/);
+  assertPayout();
+});
+
+test('a staged placement keeps the visible tile still and reveals only the covered edge', async t => {
+  const {default: PlayMap} = await import('../src/PlayMap.tsx');
+  const view = game();
+  const vertical: number[] = [], horizontal: number[] = [];
+  const scroll = Object.assign(document.createElement('div'), {
+    getInnerViewRef() {return this;},
+    scrollTo({y}: {y: number}) {vertical.push(y);},
+  });
+  const anchor = {offset: 175};
+  const ref = {current: scroll} as unknown as NonNullable<Parameters<typeof PlayMap>[0]['viewport']>['ref'];
+  const page = (height: number, selected?: string) => h(PlayMap, {view, allowed: ['1', '60'], selected,
+    onPick() {}, viewport: {height, ref, anchor}});
+  const {id, tap, get, render} = await draw(t, page(360));
+  await tap(get('[aria-label="Zoom"]'));
+  const strip = id('placement.pan');
+  Object.assign(strip, {getInnerViewRef: () => strip, scrollTo: ({x}: {x: number}) => horizontal.push(x)});
+  Reflect.get(native(strip), 'onScroll')({nativeEvent: {contentOffset: {x: 100}}});
+  const measureTile = function(this: HTMLElement, _parent: Element, done: (x: number, y: number, w: number, h: number) => void) {
+    if (this.dataset.id === 'map.60') done(370, 450, 56, 49);
+    if (this.dataset.id === 'list.60') done(0, 1680, 343, 52);
+  };
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureTile}, 'measureLayout', measureTile);
+  await render(page(360, '60'));
+  assert.deepEqual(vertical, []);
+  assert.deepEqual(horizontal, []);
+  await render(page(250, '60'));
+  assert.deepEqual(vertical, [249]);
+  assert.deepEqual(horizontal, []);
+  assert.ok(get('[aria-label="Fit"]') && !get('[aria-label="Clear highlight"]'));
+  await tap('map.list');
+  assert.equal(vertical.at(-1), 1482);
+  assert.ok(state(id('list.60')).checked);
+  await render(page(250, '0'));
+  assert.ok(!state(id('list.60')).checked);
+  assert.deepEqual(vertical, [249, 1482]);
 });

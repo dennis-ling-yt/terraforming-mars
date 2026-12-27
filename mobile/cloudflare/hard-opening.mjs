@@ -17,13 +17,13 @@ const effects = {
   'Soil Bacteria': 6, 'Research Network': 8, 'Project Eden': -14, 'Floating Trade Hub': 10,
 };
 
-function value(name, cycles) {
+function value(name, cycles, style) {
   const {face = {}} = cardInfo(name);
   let result = powers[name] ?? effects[name] ?? 0;
   for (const key in units) result += count(face.out, key) * units[key] + production(face, key) * cycles * rate[key];
   const tr = ['tr','oceans','temperature','oxygen','greenery'].reduce((n, k) => n + count(face.out, k), 0);
   return result + (cycles + 6) * tr + 4 * count(face.out, 'oceans') + 11 * count(face.out, 'city') +
-    9 * count(face.out, 'greenery') + 3 * count(face.out, 'cards') + 7 * (Number(face.vp) || 0);
+    9 * count(face.out, 'greenery') + 3 * count(face.out, 'cards') + (7 + (style?.points ?? 0)) * (Number(face.vp) || 0);
 }
 
 // Re-evaluate which Prelude to play first after the other player's placements.
@@ -37,16 +37,16 @@ export function preludePriority(name) {
   return cardInfo(name).startingMegaCredits ?? 0;
 }
 
-export function opening(view, prompt, cardScore) {
+export function opening(view, prompt, cardScore, style, combos) {
   const [corporations, preludes, projects] = prompt.options;
   if (prompt.options.length !== 3 || preludes.min !== 2 || preludes.max !== 2) return;
-  const cycles = 8 - view.players.length * 0.55;
+  const cycles = (8 - view.players.length * 0.55) * (style?.engine ?? 1);
   const options = menu => menu.cards.filter(c => !c.isDisabled).map(c => ({
-    name: c.name, info: cardInfo(c.name), value: value(c.name, cycles),
+    name: c.name, info: cardInfo(c.name), value: value(c.name, cycles, style),
   }));
   const corps = options(corporations), starts = options(preludes);
   const cards = projects.cards.filter(c => !c.isDisabled).map(card => ({
-    name: card.name, info: cardInfo(card.name), score: cardScore(card),
+    name: card.name, info: cardInfo(card.name), score: cardScore(card) + 0.5 * (combos?.connections(card,cardInfo(card.name),false,projects.cards) ?? 0),
   }));
   const oceans = view.game.spaces.filter(s => s.spaceType === 'ocean' && s.tileType === undefined)
     .map(s => s.bonus.filter(b => b === 2).length).sort((a,b) => b-a);

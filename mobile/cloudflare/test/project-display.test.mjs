@@ -43,14 +43,23 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
   await tap('tab.2');
   const label = () => find('details.Media Archives').getAttribute('aria-label');
   assert.match(label(), /Playable\. Warning\. No events have been played/);
-  assert.match(text(), /Gain 0/);
+  function expectGross(n) {
+    const stamp = find('details.Media Archives').querySelector('[data-id="card.result"]');
+    assert.equal(text(stamp), '+' + n);
+    assert.ok(stamp.querySelector('[data-art="megacredits"]'));
+  }
+  expectGross(0);
+  assert.ok(find('card.triangle'));
   await render(game(await play(0, 'Mineral Deposit', 5)));
+  expectGross(1);
   assert.match(label(), /One event has been played\. You gain 1 megacredit\./);
   await render(game(await play(0, 'Mine', 4)));
   await tap('details.Media Archives');
   await play(1, 'Release of Inert Gases', 14);
   await render(game(await read(0)));
   assert.doesNotMatch(label() + text(get('aside')), /Playable|You gain|\d+ events? played|Gain \d+ M€ now|If played now/);
+  assert.match(text(get('aside')), /Current value · 2 M€ from 2 events/);
+  expectGross(2);
   await play(1, 'Import of Advanced GHG', 9);
   const active = await read(0);
   await render(game(active));
@@ -58,7 +67,7 @@ test('Media Archives follows the live Worker offer through a handoff and a disco
   const payout = /3 events played Gain 3 M€ now/;
   const speech = () => get('aside [data-role="header"]').getAttribute('aria-label');
   assert.match(label(), gain);
-  assert.match(text(), /Gain 3/);
+  expectGross(3);
   const playable = () => find('filters.ready').getAttribute('aria-label');
   assert.equal(playable(), 'Playable 1');
   await render(game(active, {delayed: true}));

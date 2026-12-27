@@ -6,7 +6,7 @@ import {choices} from './computer.mjs';
 // from the last accepted envelope, exactly like a human submission.
 function answer(state, index, view, seat) {
   // A saved table keeps its original policy through upgrades and restarts.
-  if (seat.strategyVersion !== 1 && !(seat.computer === 'hard' && seat.strategyVersion === 2)) return;
+  if (seat.strategyVersion !== 1 && !(seat.computer === 'hard' && [2, 3].includes(seat.strategyVersion))) return;
   for (const cmd of choices(view, seat.computer, seat.strategyVersion).slice(0, 32)) {
     try {
       return play(state, index, cmd);

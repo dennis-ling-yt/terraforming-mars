@@ -28,10 +28,12 @@ const addr = wifi ? networkInterfaces().en0?.find(a => privateAddress(a.address)
 if (!addr) throw Error('Expected private Wi-Fi on en0');
 const phone = wifi ? process.env.MARS_QA_PHONE_IP : addr;
 if (wifi && (!privateAddress(phone) || phone === addr)) throw Error('Specify the approved iPhone private IPv4 address');
-const stack = await startPilot({entry: recovery ? '../tests/native/wifi-recovery.mjs' : '../tests/native/wifi-worker.mjs'});
+const stack = await startPilot({nativeDeal: recovery ? 'projects' : scenario, entry: recovery ? '../tests/native/wifi-recovery.mjs' : '../tests/native/wifi-worker.mjs'});
 const post = async (path, data, authorization = '') => fetch(stack.url + path, {
   method:'POST', headers:{'Content-Type':'application/json', authorization},
-  body:JSON.stringify(data), redirect:'error', signal:AbortSignal.timeout(10000),
+  body:JSON.stringify(data), redirect:'error',
+  // The change feed can wait 18s. Finish inside the app's 25s request budget.
+  signal:AbortSignal.timeout(path === '/changes' ? 23000 : 10000),
 });
 let guest;
 async function partner(path, data) {
@@ -66,11 +68,11 @@ async function handoff(id) {
   return state;
 }
 
-const routes = new Set(['/home', '/preferences', '/create', '/view', '/preview', '/move', '/activity']);
+const routes = new Set(['/home', '/changes', '/preferences', '/create', '/view', '/preview', '/move', '/activity']);
 if (recovery) routes.add('/login');
 let recoveryStep = 'playing';
 let offlineUntil = 0;
-let host, table, guestJoined = false, done = false;
+let host, table, creationTitle, guestJoined = false, done = false;
 const server = createServer(async (req, res) => {
   const reject = () => {res.writeHead(403); res.end();};
   try {
@@ -123,8 +125,14 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({message:'Temporary outage'}));
       return;
     }
-    if (path === '/create' && (data.title !== title || data.draft || data.friends?.length !== 1 ||
-        data.friends[0] !== 'luna')) return reject();
+    if (path === '/create') {
+      const generated = data.automatic === true && /^Mars [0-9A-F]{6}$/.test(data.title);
+      if ((!generated && data.title !== title) || data.draft || data.open || data.computers?.length ||
+          data.friends?.length !== 1 || data.friends[0] !== 'luna') return reject();
+      creationTitle ??= data.title;
+      if (creationTitle !== data.title) return reject();
+    }
+    if (path === '/changes' && data.id !== undefined && (!table || data.id !== table)) return reject();
     if (['/view', '/activity', '/preview', '/move'].includes(path) && (!table || data.id !== table)) return reject();
     if (['/move', '/preview'].includes(path) && done) return reject();
     // Leave the invitation visible until the host opens the game. The native

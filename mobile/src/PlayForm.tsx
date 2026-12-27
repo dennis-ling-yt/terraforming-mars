@@ -1,7 +1,7 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Button, Revision, styles} from './UI';
+import {Button, CancelLabel, MoveControls, styles} from './UI';
 import {guardNextPress, pressGuard, pressTime} from './turnDraft';
 import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
@@ -53,6 +53,7 @@ function Warnings({codes}: {codes?: string[]}) {
 
 function Counter({
   resource,
+  unit,
   label,
   count,
   min,
@@ -60,6 +61,7 @@ function Counter({
   onChange,
 }: {
   resource?: string;
+  unit?: {rate: number; available: number};
   label: string;
   count: number;
   min: number;
@@ -68,9 +70,14 @@ function Counter({
 }) {
   const item = resource ? resources[resource as Unit] : undefined;
   return (
-    <View style={s.row}>
+    <View style={[s.row, unit && {gap: 5}]}>
       {item && <GameIcon name={item.icon} color={item.color} size={18} />}
-      <Text style={[s.body, s.grow]}>{label}</Text>
+      {unit && item ? (
+        <View style={s.grow}>
+          <Text style={[type.strong, {fontSize: size.small}]}>{item.label} · {unit.rate} M€</Text>
+          <Text style={type.small}>{unit.available} available</Text>
+        </View>
+      ) : <Text style={[s.body, s.grow]}>{label}</Text>}
       <GlassControl
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
@@ -108,7 +115,10 @@ type Props = {
   scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
-  returnTo?: {label: string; back: () => void};
+  returnTo?: {label: string; back: () => void; cancel?: () => void};
+  cancelMove?: () => void;
+  disabled?: boolean;
+  mapViewport?: React.ComponentProps<typeof PlayMap>['viewport'];
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   mapMode?: MapModeProps;
@@ -191,7 +201,7 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
   return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack, disabled}: PaymentProps) {
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
   const trigger = useDetailFocus(open);
@@ -207,35 +217,38 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
   const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
   const cardLabel = card && card.name.replace(/:SP$/, '') + ' · Pay ' + cost + ' M€';
   return (
-    <View style={s.card}>
-      {card ? (
-        <View style={[s.row, {flexWrap: 'wrap'}]}>
-          <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
-            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
-            style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
-            <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
-            <Ionicons name="information-circle-outline" size={20} color={c.mint} />
-          </GlassControl>
-          {!hideBack && <Revision label={returnTo?.label ?? 'Back to projects'} testID="payment.change"
-            onPress={returnTo?.back ?? (() => onChange({cards: []}))} style={{width: '100%'}} />}
-          {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
-        </View>
-      ) : <Text style={s.name}>Pay {cost} M€</Text>}
-      {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
-      {safeguards}
-      {methods.map(({key, label, rate, max}) => (
-        <Counter
-          key={key}
-          resource={key}
-          label={`${label} · ${rate} M€ each · ${max} available`}
-          count={payment[key]}
-          min={0}
-          max={short + payment.megacredits > 0 ? max : payment[key]}
-          onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
-        />
-      ))}
-      {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
-    </View>
+    <>
+      {card && !hideBack && <MoveControls label={returnTo?.label ?? 'Back to projects'} disabled={disabled}
+        back={returnTo?.back ?? (() => onChange({cards: []}))} cancel={returnTo?.cancel} />}
+      <View style={[s.card, card && s.payment]}>
+        {card ? (
+          <View style={[s.row, {flexWrap: 'wrap'}]}>
+            <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
+              accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
+              style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
+              <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
+              <Ionicons name="information-circle-outline" size={20} color={c.mint} />
+            </GlassControl>
+            {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
+          </View>
+        ) : <Text style={s.name}>Pay {cost} M€</Text>}
+        {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
+        {safeguards}
+        {methods.map(({key, label, rate, max}) => (
+          <Counter
+            key={key}
+            resource={key}
+            unit={{rate, available: max}}
+            label={`${label} · ${rate} M€ each · ${max} available`}
+            count={payment[key]}
+            min={0}
+            max={short + payment.megacredits > 0 ? max : payment[key]}
+            onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
+          />
+        ))}
+        {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
+      </View>
+    </>
   );
 }
 
@@ -245,12 +258,32 @@ function optionLabel(option: Prompt, view: PlayerView) {
   return option.goal ? `${title} · ${option.goal.cost} M€` : title;
 }
 
-export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?: string; option: Prompt; view: PlayerView; onChange: () => void}) {
+export function CancelMove({onPress, disabled, label}: {onPress: () => void; disabled?: boolean; label?: string}) {
+  return <Pressable testID="choice.change" accessibilityRole="button" accessibilityLabel={label ?? 'Cancel move'}
+    disabled={disabled} onPress={event => {
+      pressGuard.record(pressTime(event), event.nativeEvent, 'action');
+      onPress();
+    }} style={({pressed}) => [s.cancel, (pressed || disabled) && {opacity: 0.55}]}>
+    <CancelLabel />
+  </Pressable>;
+}
+
+export function ChosenAction({option, view, onChange, label, disabled, cancel}: {
+  label?: string; option: Prompt; view: PlayerView; onChange: () => void; disabled?: boolean; cancel?: () => void;
+}) {
   const title = optionLabel(option, view);
-  return (
-    <Revision label={label} accessibilityLabel={title + ', ' + label} testID="choice.change" style={s.choice} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{title}</Text>
-    </Revision>
+  const heading = <Text accessibilityRole="header" style={[s.grow, s.name]}>{title}</Text>;
+  return label ? (
+    <>
+      <MoveControls label={label} back={onChange} disabled={disabled} cancel={cancel}
+        backID="choice.change" cancelID="choice.cancel" accessibilityLabel={title + ', ' + label} />
+      <Text accessibilityRole="header" style={s.name}>{title}</Text>
+    </>
+  ) : (
+    <View style={s.row}>
+      {heading}
+      <CancelMove onPress={onChange} disabled={disabled} label={title + ', Cancel'} />
+    </View>
   );
 }
 
@@ -268,6 +301,9 @@ export default function PlayForm(props: Props) {
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
+        disabled={props.disabled}
+        cancelMove={prompt.type === 'or' ? props.cancelMove : undefined}
+        mapViewport={prompt.type === 'or' ? props.mapViewport : undefined}
         mapMode={prompt.type === 'or' ? props.mapMode : undefined}
         draft={child(draft, index)}
         onChange={(next) => onChange(withChild(draft, index, next))}
@@ -278,11 +314,17 @@ export default function PlayForm(props: Props) {
     switch (prompt.type) {
       case 'or': {
         const index = draft.index;
-        if (index !== undefined && options[index])
+        if (index !== undefined && options[index]) {
+          const goal = options[index].goal;
+          const destination = goal && props.cancelMove
+            ? goal.action === 'Fund' ? 'Back to awards' : 'Back to milestones'
+            : props.returnTo?.label;
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction option={options[index]} view={view} onChange={props.returnTo?.back ?? (() => onChange({}))} label={props.returnTo?.label ?? 'Cancel'} />
+                <ChosenAction option={options[index]} view={view} disabled={props.disabled}
+                  onChange={props.returnTo?.back ?? (() => onChange({}))} label={destination}
+                  cancel={goal ? props.cancelMove : undefined} />
               )}
               {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
@@ -290,6 +332,7 @@ export default function PlayForm(props: Props) {
               {subform(index)}
             </>
           );
+        }
         const choices = orderedChoices(prompt, view.color);
         return choices.map(({option, index, action, finish, ownLoss}, position) => {
           const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
@@ -479,6 +522,7 @@ export default function PlayForm(props: Props) {
             selected={draft.value}
             pinned={props.pinned}
             mode={props.mapMode}
+            viewport={props.mapViewport}
             onPick={(value) => onChange({value})}
           />
         );
@@ -496,11 +540,13 @@ export default function PlayForm(props: Props) {
 }
 
 const s = StyleSheet.create({
+  cancel: {minHeight: layout.tap, justifyContent: 'center', maxWidth: '58%'},
   actions: {flexGrow: 0, maxHeight: '50%'},
   controls: {paddingHorizontal: layout.gutter, paddingTop: 4, gap: layout.gap},
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
   stack: {gap: 10},
+  payment: {paddingHorizontal: 10, paddingVertical: 2, gap: 3},
   card: {
     gap: 8,
     backgroundColor: c.panel,

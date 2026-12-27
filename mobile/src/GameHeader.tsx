@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {ActivityIndicator, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {c, display, layout, size} from './design';
+import {c, uiEmphasis, layout, size} from './design';
 import type {PlayerView, PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {limits, marsComplete} from './turnGuide';
@@ -28,7 +28,7 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
   const vp = visiblePoints(view, thisPlayer)?.total;
   const compact = width / fontScale < 411;
   const tight = width / fontScale < 330 || (compact && game.generation >= 10) || !!retry;
-  const paddingHorizontal = tight ? 6 : compact ? 8 : 10;
+  const paddingHorizontal = width < 360 ? 2 : tight ? 6 : compact ? 8 : 10;
   const keys = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
   if (vp !== undefined) keys.push('vp');
 
@@ -93,7 +93,7 @@ export function GameHeader({title, view, player, onBack, retry, busy, updating}:
     <>
       <View style={s.toolbar}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
+          : <Tool label="Back to games" icon="home-outline" onPress={onBack} disabled={busy} />}
         <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
           style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
           snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>
@@ -130,7 +130,7 @@ const s = StyleSheet.create({
   retry: {paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   line: {flexDirection: 'row', alignItems: 'center', backgroundColor: c.raised, paddingVertical: 6, borderRadius: 18},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
-  value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
+  value: {...uiEmphasis, fontSize: size.small, fontVariant: ['tabular-nums']},
   complete: {backgroundColor: c.selected},
   stock: {marginHorizontal: layout.gutter, marginVertical: 6, paddingVertical: 6},
 });

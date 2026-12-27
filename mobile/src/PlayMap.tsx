@@ -206,7 +206,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
 
 type Props = {
   highlight?: string;
-  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>};
+  viewport?: {ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; height: number; top?: React.RefObject<number>; anchor?: {offset: number}};
   dismiss?: () => void;
   view: PlayerView;
   allowed?: readonly string[];
@@ -232,6 +232,13 @@ export function MapMode({list, onChange}: MapModeProps) {
       ))}
     </View>
   );
+}
+
+// For a placement, preserve the current view unless the action panel covers the selection.
+function revealEdge(offset: number, extent: number, start: number, length: number) {
+  const visible = Math.max(0, offset);
+  if (start < visible) return Math.max(0, start);
+  if (start + length > visible + extent) return Math.min(start, start + length - extent);
 }
 
 export default function PlayMap({view, highlight, viewport, dismiss, allowed, selected, onPick, pinned, mode}: Props) {
@@ -269,12 +276,15 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const pan = React.useRef(0);
+  React.useLayoutEffect(() => {pan.current = 0;}, [zoom, list]);
+  const scrollTarget = onPick && viewport ? focus?.id : highlight;
   const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
-    if (highlight === space.id) target.current = node;
+    if (scrollTarget === space.id) target.current = node;
     if (inspecting?.id === space.id) trigger.current = node;
   };
   React.useEffect(() => {
-    if (!highlight || !viewport || viewport.height <= 0) return;
+    if (!scrollTarget || !viewport || viewport.height <= 0) return;
     const scroll = viewport.ref.current;
     const content = scroll?.getInnerViewRef?.();
     if (!scroll || !content) return;
@@ -282,6 +292,11 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     target.current?.measureLayout(content, (_, y, _width, h) => {
       if (!current) return;
 
+      if (viewport.anchor) {
+        const next = revealEdge(viewport.anchor.offset, viewport.height, y, h);
+        if (next !== undefined) scroll.scrollTo({y: next, animated: false});
+        return;
+      }
       // Keep the wrapped toolbar above the highlighted hex when both fit.
       const fits = !zoom && !list && y + h <= mapTop + viewport.height;
       scroll.scrollTo({y: fits ? mapTop : Math.max(mapTop, y - (viewport.height - h) / 2), animated: false});
@@ -289,10 +304,12 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
     if (zoom && row && board) target.current?.measureLayout(board, (x, _, w) => {
-      if (current) row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
+      if (!current) return;
+      const next = viewport.anchor ? revealEdge(pan.current, width, x, w) : Math.max(0, x - (width - w) / 2);
+      if (next !== undefined) row.scrollTo({x: next, animated: false});
     });
     return () => { current = false; };
-  }, [highlight, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref]);
+  }, [scrollTarget, size, width, mapTop, zoom, list, viewport?.height, viewport?.ref, viewport?.anchor]);
   function cell(space: Space) {
     const active = onPick ? focus?.id === space.id : highlight === space.id;
     const seat = seatNumber(space.color);
@@ -379,7 +396,8 @@ export default function PlayMap({view, highlight, viewport, dismiss, allowed, se
             </GlassControl>
           </View>
           {size > 3 && (
-            <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
+            <ScrollView key={String(zoom)} testID="placement.pan" ref={horizontal}
+              onScroll={e => {pan.current = e.nativeEvent.contentOffset.x;}} scrollEventThrottle={16} horizontal scrollsToTop={false} scrollEnabled={zoom}
               contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: 6}]}>
               <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
                 <View pointerEvents="none" style={[s.planet,{width:size*8.12,height:size*8.12,borderRadius:size*5}]}>

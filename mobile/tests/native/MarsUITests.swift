@@ -49,7 +49,7 @@ final class MarsUITests: XCTestCase {
     private func tap(_ id: String) {
         let e = find(id)
         XCTAssertTrue(e.isEnabled || e.wait(for: \.isEnabled, toEqual: true, timeout: 6), "Disabled control " + id)
-        if ["turn.submit", "stage.next", "stage.confirm", "stage.back", "stage.cancel", "Settings", "Refresh", "Game menu", "game.refresh", "Back to games"].contains(id) {
+        if ["turn.submit", "stage.next", "stage.confirm", "stage.back", "stage.cancel", "Settings", "Refresh", "tab.0", "tab.1", "tab.3", "tab.4", "players.all", "Back to games"].contains(id) {
             XCTAssertTrue(e.isHittable || e.wait(for: \.isHittable, toEqual: true, timeout: 5),
                           "Unreachable control " + id)
         }
@@ -63,9 +63,39 @@ final class MarsUITests: XCTestCase {
     }
 
     private func refreshGame() {
-        tap("Game menu")
-        tap("game.refresh")
-        XCTAssertTrue(control("game.menu.title").waitForNonExistence(timeout: 5))
+        // Refresh a known vertical scroll surface. The turn may be waiting,
+        // showing a staged choice or already at the next decision.
+        tap("tab.1")
+        pullMars()
+        if control("tab.0").exists { tap("tab.0") }
+    }
+
+    private func pullMars() {
+        let map = find("mars.scroll")
+        let start = map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.17))
+        let end = map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+        start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    private func checkTable(_ name: String) {
+        XCTAssertTrue(find("game.phase").label.hasPrefix(name + ", Generation "))
+    }
+
+    private func comparePlayers() {
+        tap("tab.4")
+        tap("players.all")
+        find("comparison.overview")
+        find("comparison.sort.tr")
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'comparison.row.'"))
+        for name in ["sol", "luna"] {
+            XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.exists,
+                          "Missing player in comparison: " + name)
+        }
+    }
+
+    private func openHistory() {
+        tap("tab.3")
+        find("history.entries")
     }
 
     private func capture(_ name: String) {
@@ -148,7 +178,7 @@ final class MarsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [state], timeout: 8), .completed)
     }
 
-    private func invite(_ title: String = "First landing", alerts: Bool = false) {
+    private func invite(alerts: Bool = false) {
         capture("Lobby before settings")
         tap("Settings")
         capture("After tapping settings")
@@ -165,22 +195,23 @@ final class MarsUITests: XCTestCase {
         tap("Back to games")
 
         tap("lobby.create")
-        tap("field.Game name")
-        enter(title + "\n", into: control("field.Game name"))
-        tap("table.friend")
-        tap("field.Friend 1")
-        enter("luna\n", into: control("field.Friend 1"))
+        tap("Add by username")
+        tap("field.Username")
+        enter("luna\n", into: control("field.Username"))
+        tap("Add to game")
+        find("Players · You, luna")
+        // The arranged native deals use undrafted research packs.
+        tap("No draft")
         tap("table.invite")
-        let lost = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "Could not confirm the change")).firstMatch
-        XCTAssertTrue(lost.waitForExistence(timeout: 10), "Expected an interrupted creation reply")
-        tap("table.invite")
-        find("lobby.open")
-        find("Waiting for @luna to accept.")
+        find("Previous game unconfirmed")
+        tap("Retry original game")
+        let pending = find("lobby.open")
+        XCTAssertTrue(pending.label.hasPrefix("Open Mars "), "Missing generated game name")
+        find("Waiting for luna to accept.")
         capture("Invitation sent")
     }
 
-    private func lobby(_ seat: Int, title: String = "First landing", alerts: Bool = false) throws {
+    private func lobby(_ seat: Int, alerts: Bool = false) throws {
         app.launch()
         let state = try progress()
         if !control("lobby.create").waitForExistence(timeout: 2) {
@@ -189,11 +220,12 @@ final class MarsUITests: XCTestCase {
         }
         if state.status == "register" && seat == 0 {
             _ = try until("second account", seconds: 110) { $0.users == 2 }
-            invite(title, alerts: alerts)
+            invite(alerts: alerts)
         }
         if seat == 1 {
             let now = try until("invitation", seconds: 140) { $0.status != "register" }
-            tap("Refresh")
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.26))
+            start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
             if now.status == "invite" {
                 tap("lobby.join")
             } else {
@@ -304,8 +336,13 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
+    private func checkPreview(_ card: String) {
+        let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", card + " · Preview")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 8), "Missing preview for " + card)
+    }
+
     private func reviewTarget() {
-        find("Asteroid")
+        checkPreview("Asteroid")
         find("Remove 2 plants from luna")
         capture("Asteroid target before payment")
         tap("Skip removal")
@@ -366,7 +403,8 @@ final class MarsUITests: XCTestCase {
         find("recap.toggle")
         capture("Returning turn")
         tap("recap.all")
-        tap("Close activity")
+        find("history.entries")
+        tap("tab.0")
         tap("recap.toggle")
         XCTAssertFalse(control("recap.all").exists)
     }
@@ -454,23 +492,17 @@ final class MarsUITests: XCTestCase {
 
     private func projects(_ seat: Int, returning: Bool = false, alerts: Bool = false) throws {
         continueAfterFailure = false
-        try lobby(seat, title: "Orbital exchange", alerts: alerts)
+        try lobby(seat, alerts: alerts)
         if seat == 0 && !returning {
             find("game.tr")
             find("game.vp")
             find("game.stock")
-            tap("Game menu")
-            tap("opening.browse.0")
+            checkTable("luna")
+            tap("tab.1")
             let before = try progress().viewReads?["sol"] ?? 0
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-            start.press(forDuration: 0.1, thenDragTo: end)
+            pullMars()
             _ = try until("pull to refresh Mars", seconds: 10) { ($0.viewReads?["sol"] ?? 0) > before }
-            tap("Game menu")
-            XCTAssertEqual(find("game.menu.title").label, "Orbital exchange")
-            tap("game.activity")
-            find("Close activity")
-            tap("Close activity")
+            openHistory()
             tap("tab.0")
         }
         var previous = -1
@@ -480,8 +512,7 @@ final class MarsUITests: XCTestCase {
             }
             if state.status == "projectsComplete" {
                 refreshGame()
-                tap("tab.3")
-                find("players.order")
+                comparePlayers()
                 capture("After exchange")
                 // Large text on a small phone makes the board long enough to scroll.
                 if seat == 0 && app.frame.height < 700 { try testCardsKeepPositionAndFilters() }
@@ -494,9 +525,7 @@ final class MarsUITests: XCTestCase {
                 app.terminate()
                 app.launch()
                 find("game.phase")
-                tap("Game menu")
-                XCTAssertEqual(find("game.menu.title").label, "Orbital exchange")
-                tap("game.menu.close")
+                checkTable("luna")
                 capture("Turn from alert")
             } else if returning && revision == 9 {
                 refreshGame()
@@ -544,7 +573,7 @@ final class MarsUITests: XCTestCase {
                 tap("turn.submit")
             case 9:
                 tap("turn.submit")
-                find("Hired Raiders")
+                checkPreview("Hired Raiders")
                 stageTarget("Steal 2 steel from sol")
                 XCTAssertEqual(try progress().revision, 9)
                 tap("stage.confirm")
@@ -559,7 +588,7 @@ final class MarsUITests: XCTestCase {
 
     private func directors(_ seat: Int) throws {
         continueAfterFailure = false
-        try lobby(seat, title: "Directors")
+        try lobby(seat)
         var previous = -1
         for _ in 0..<19 {
             let state = try until("Director action or resource checks", seconds: 100) {
@@ -568,8 +597,7 @@ final class MarsUITests: XCTestCase {
             if state.status == "directorsComplete" {
                 XCTAssertEqual(state.revision, 18)
                 refreshGame()
-                tap("tab.3")
-                find("players.order")
+                comparePlayers()
                 capture("After Directors")
                 return
             }
@@ -676,8 +704,6 @@ final class MarsUITests: XCTestCase {
             authenticate("qa" + UUID().uuidString.prefix(8).lowercased())
         }
         tap("lobby.create")
-        tap("field.Game name")
-        enter("Sunday crew\n", into: control("field.Game name"))
         tap("table.computer")
         tap("Atlas · Hard")
         tap("table.computer")
@@ -709,7 +735,7 @@ final class MarsUITests: XCTestCase {
 
     // One controlled device run. The Mac supplies a disposable guest and
     // checks the committed game state independently after each native move.
-    private func startWiFi(_ title: String) {
+    private func startWiFi() {
         continueAfterFailure = false
         app.activate()
         // Attaching to a running app can preserve a partially filled signup.
@@ -724,23 +750,19 @@ final class MarsUITests: XCTestCase {
         tap("Create a new account")
         XCTAssertFalse(find("auth.submit").isEnabled)
         authenticate("sol")
-        invite(title)
+        invite()
         tap("lobby.open")
         find("game.phase")
     }
 
     func testWiFiOpening() {
-        startWiFi("First landing")
+        startWiFi()
         XCTAssertFalse(find("turn.submit").isEnabled)
         tap("details.CrediCor")
         find("Select card")
         capture("Device corporation details")
         tap("Close details")
-        tap("select.CrediCor")
-        tap("turn.submit")
-        tap("select.Great Aquifer")
-        tap("select.Donation")
-        tap("turn.submit")
+        chooseOpening("CrediCor", "Great Aquifer", "Donation")
         tap("turn.submit")
         capture("Device opening")
         tap("turn.submit")
@@ -775,13 +797,12 @@ final class MarsUITests: XCTestCase {
         tap("tab.1")
         capture("Device board")
         tap("tab.2")
-        tap("tab.3")
-        find("players.order")
+        comparePlayers()
         tap("tab.0")
         submitCard("Great Aquifer")
         XCTAssertTrue(find("map.04").isEnabled)
         XCTAssertTrue(find("map.06").isEnabled)
-        XCTAssertFalse(find("stage.next").isEnabled)
+        XCTAssertFalse(control("stage.next").exists, "An unselected ocean must leave the map unobstructed")
         tap("map.04")
         tap("stage.next")
         XCTAssertTrue(find("map.04").wait(for: \.isEnabled, toEqual: false, timeout: 8))
@@ -792,48 +813,43 @@ final class MarsUITests: XCTestCase {
         find("select.Donation")
         tap("select.Donation")
         tap("turn.submit")
-        tap("Game menu")
-        find("game.refresh")
-        tap("game.activity")
-        find("Close activity")
+        openHistory()
         capture("Device activity")
-        tap("Close activity")
+        tap("tab.0")
     }
 
     private func chooseOpening(_ corporation: String, _ first: String, _ second: String) {
         tap("select." + corporation)
-        tap("turn.submit")
+        XCTAssertFalse(find("turn.submit").isEnabled)
         tap("select." + first)
         XCTAssertFalse(find("turn.submit").isEnabled)
         tap("select." + second)
-        tap("turn.submit")
-        find("Buy project cards")
+        XCTAssertTrue(find("turn.submit").isEnabled)
+        find("Projects")
     }
 
     // The project list must come back where it was, on a real refresh control.
     private func readStandardProjects() {
-        let list = app.scrollViews.containing(NSPredicate(format: "identifier BEGINSWITH 'details.'")).firstMatch
-        let menu = find("Game menu")
+        let list = find("turn.scroll")
+        let book = find("opening.browse.2")
         XCTAssertGreaterThan(list.frame.height, 100)
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'")).element(boundBy: 9)
         let start = card.frame.minY
         list.swipeUp()
         XCTAssertLessThan(card.frame.minY, start, "The cards did not scroll")
-        XCTAssertTrue(menu.isHittable, "Game menu scrolled away")
+        XCTAssertTrue(book.isHittable, "Standard projects scrolled away")
         Thread.sleep(forTimeInterval: 1)
         let cardFrame = card.frame
-        let menuFrame = menu.frame
-        tap("Game menu")
+        let bookFrame = book.frame
         tap("opening.browse.2")
         find("details.Asteroid:SP")
-        XCTAssertFalse(control("turn.submit").exists)
-        XCTAssertEqual(menu.frame, menuFrame)
+        XCTAssertFalse(control("turn.submit").isHittable)
         capture("Standard projects")
-        tap("tab.0")
+        tap("filters.close")
         XCTAssertTrue(find("turn.submit").isEnabled)
+        XCTAssertEqual(book.frame, bookFrame)
         XCTAssertEqual(card.frame, cardFrame)
-        tap("Game menu")
-        tap("opening.browse.0")
+        tap("tab.1")
         find("map.04")
         tap("tab.0")
         XCTAssertEqual(card.frame, cardFrame)
@@ -857,13 +873,14 @@ final class MarsUITests: XCTestCase {
     }
 
     private func inspectLongList() {
+        // Two corporations, four Preludes and ten projects share one list.
         let details = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.'"))
-        XCTAssertEqual(details.count, 10)
-        let last = details.element(boundBy: 9)
-        let first = details.element(boundBy: 0)
+        XCTAssertEqual(details.count, 16)
+        let last = details.element(boundBy: 15)
+        let first = details.element(boundBy: 6)
         let lastID = last.identifier
         XCTAssertTrue(lastID.hasPrefix("details."))
-        let list = app.scrollViews.firstMatch
+        let list = find("turn.scroll")
         XCTAssertTrue(list.exists)
         for _ in 0..<6 {
             if last.isHittable && app.frame.contains(last.frame) { break }
@@ -873,18 +890,27 @@ final class MarsUITests: XCTestCase {
         capture("End of project list")
         last.tap()
         tap("Select card")
-        find("39 M€ after purchases  ·  1 project")
+        find("39 M€ left")
+        find("1 of 10 · 3 M€ each")
         tap("select." + lastID.dropFirst("details.".count))
-        find("42 M€ after purchases  ·  0 projects")
+        find("42 M€ left")
+        find("0 of 10 · 3 M€ each")
+        // Projects now start below the corporation and Preludes. A full
+        // flick can jump past the first project in either direction.
         for _ in 0..<6 {
-            if first.isHittable { break }
-            list.swipeDown()
+            let frame = first.frame
+            if first.isHittable && list.frame.contains(frame) { break }
+            let down = frame.midY < list.frame.midY
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.25 : 0.75))
+            let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.75 : 0.25))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: 300, thenHoldForDuration: 0.2)
         }
-        XCTAssertTrue(first.isHittable)
+        XCTAssertTrue(first.isHittable && list.frame.contains(first.frame))
+        capture("First project after inspection")
     }
 
     private func prepareAsteroid(inspectCards: Bool) {
-        startWiFi("Orbital exchange")
+        startWiFi()
         chooseOpening("Helion", "Supply Drop", "Mohole")
         if inspectCards { inspectLongList() }
         reviewOpening(["Asteroid", "Space Elevator", "Mine"])
@@ -1001,13 +1027,12 @@ final class MarsUITests: XCTestCase {
         find("cards.played")
         find("details.Space Elevator")
         capture("Device inventory after exchange")
-        tap("tab.3")
-        find("players.order")
+        comparePlayers()
         capture("Device turn order after exchange")
     }
 
     func testWiFiDirectorShortfall() {
-        startWiFi("Director shortfall")
+        startWiFi()
         let card = "select.Industrial Complex"
         let warning = "3 M€ short of the 30 M€ needed to play."
         let outcome = "The Prelude will be discarded. Receive 15 M€."
@@ -1039,7 +1064,7 @@ final class MarsUITests: XCTestCase {
     }
 
     func testWiFiDirectors() {
-        startWiFi("Directors")
+        startWiFi()
         chooseOpening("CrediCor", "Focused Organization", "Recession")
         reviewOpening(["Arctic Algae", "Protected Habitats"])
         submitCard("Focused Organization")
@@ -1091,9 +1116,16 @@ final class MarsUITests: XCTestCase {
         let categories = ["Terraform rating", "Milestones", "Awards", "Greenery", "Cities", "Cards"]
         let expected = ["62 VP", "5 VP", "5 VP", "14 VP", "0 VP", "0 VP"]
         let header = find("Score breakdown").frame
+        let tabs = find("tab.2").frame
         let rows = try categories.map { title in
             let labels = app.staticTexts.matching(NSPredicate(format: "label == %@", title))
-            return try XCTUnwrap(labels.allElementsBoundByIndex.first { $0.frame.minY >= header.maxY }, title).frame
+            // The floating Cards tab also matches and can precede its score
+            // row in the accessibility tree. Use visual order inside the board.
+            let candidates = labels.allElementsBoundByIndex.map { $0.frame }
+            let match = candidates.filter { $0.minY >= header.maxY && $0.maxY < tabs.minY }
+                .min { $0.minY < $1.minY }
+            print("Score label \(title) candidates \(candidates)")
+            return try XCTUnwrap(match, title)
         }
         for (above, below) in zip(rows, rows.dropFirst()) {
             XCTAssertLessThanOrEqual(above.maxY, below.minY)
@@ -1123,7 +1155,7 @@ final class MarsUITests: XCTestCase {
     }
 
     func testWiFiScoring() throws {
-        startWiFi("Last generation")
+        startWiFi()
         goal("Fund an award (8 M€)", "Landlord", "Fund")
         XCTAssertTrue(control("choice.change").waitForNonExistence(timeout: 10))
         find("Fund an award (14 M€)")

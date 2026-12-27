@@ -8,7 +8,7 @@ import {Glass, GlassControl} from './Glass';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
-import {c, display, layout, size, tags, type} from './design';
+import {c, uiEmphasis, layout, size, tags, type} from './design';
 
 const groups: Record<CardGroup, string> = {
   all: 'All cards', actions: 'Has action', ready: 'Ready', used: 'Used this generation',
@@ -39,6 +39,8 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
+  const labeled = mode === 'picker';
+  const compact = labeled && width / fontScale < 360;
   const [panel, setPanel] = useState<Panel>();
   const [pending, setPending] = useState<string[]>([]);
   const available = pending.filter(tag => choices.includes(tag));
@@ -112,6 +114,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const preview = panel === 'tags' ? result.preview(pending) : 0;
   const unit = hand && total === 1 ? 'project' : noun;
+  const showCount = mode !== 'picker' || !eligible || filtered || total !== visible.length;
   const count = <Text style={[type.small, board && !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit}>
     {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}
@@ -130,7 +133,8 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
     const disabled = id === 'tags' && !choices.length;
     return <GlassControl ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
       accessibilityLabel={name} disabled={disabled}
-      accessibilityState={{expanded: panel === id, disabled, selected}} style={s.icon}
+      accessibilityState={{expanded: panel === id, disabled, selected}}
+      style={[s.icon, labeled && id === 'tags' && s.tagsButton]}
       onPress={guardNextPress(() => {
         Keyboard.dismiss();
         if (id === 'tags') setPending(filters.tags);
@@ -138,6 +142,7 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
       })}>
       <Ionicons name={id === 'tags' ? 'pricetags-outline' : id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
         size={20} color={disabled ? c.muted : c.revision} />
+      {labeled && id === 'tags' && <Text style={type.strong}>Tags</Text>}
     </GlassControl>;
   }
   function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
@@ -171,15 +176,17 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
   const includeBlocked = !board && eligible && readyOn && byGroup('all') > 0;
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
+  const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const tools = (
-    <View style={s.icons}>
+    <View style={[s.icons, rival && s.rivalTools, labeled && s.pickerTools]}>
       {(hand || !!choices.length) && menu('tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
       {(hand || eligible || readyOn) && <GlassControl testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
-        style={s.icon}
+        style={[s.icon, labeled && s.playableButton]}
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
         <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
           color={unavailable ? c.muted : c.revision} />
+        {labeled && <Text style={type.strong}>Playable</Text>}
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
       </GlassControl>}
       {actions && menu('actions', 'Actions')}
@@ -187,25 +194,27 @@ export function CardFilters({mode, filters, handOffer, change, result, total, ch
         trigger.search.current = node;
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
-        accessibilityLabel={editing ? 'Done' : 'Search ' + title} accessibilityState={{expanded: editing, selected: !!query.trim()}}
+        accessibilityLabel={editing ? 'Done' : (compact && sortable ? 'Search and sort ' : 'Search ') + title}
+        accessibilityState={{expanded: editing, selected: !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
         style={s.icon} onPress={editing ? close : edit}>
         <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
       </GlassControl>
-      {sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order])}
+      {!compact && orderButton}
     </View>
   );
   return (
     <View style={s.wrap}>
-      <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : count}{tools}</View>
-      {editing && <Glass style={[s.row, s.search]}>
+      <View style={s.row} testID={board ? 'board.tags' : undefined}>{board ? totals : showCount && count}{tools}</View>
+      {editing && <Glass style={[s.row, s.search, compact && s.compactSearch]}>
         <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
-          value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
+          value={query} onChangeText={value => change({...filters, query: value})} style={[s.input, compact && {minWidth: 0}]}
           autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
-          placeholder={'Find in ' + title} onSubmitEditing={close} />
+          placeholder={compact ? 'Find a project' : 'Find in ' + title} onSubmitEditing={close} />
         <GlassControl style={s.tool} surface={c.line} accessibilityRole="button" accessibilityLabel="Clear search"
           onPress={() => change({...filters, query: ''})}>
           <Text style={s.text}>Clear</Text>
         </GlassControl>
+        {compact && orderButton}
       </Glass>}
       {board && count}
       {(!!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions') &&
@@ -286,6 +295,10 @@ const s = StyleSheet.create({
   wrap: {gap: layout.gap},
   live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
+  pickerTools: {gap: 6, width: '100%'},
+  tagsButton: {flexGrow: 1, paddingHorizontal: 6, gap: 5},
+  playableButton: {flexGrow: 1.55, paddingHorizontal: 6, gap: 4},
+  rivalTools: {gap: 4},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {borderRadius: layout.small,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
@@ -293,7 +306,8 @@ const s = StyleSheet.create({
   shrink: {flexShrink: 1},
   tool: {maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,
     borderRadius: layout.small, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
-  text: {...display, fontSize: size.small, flexShrink: 1},
+  text: {...uiEmphasis, fontSize: size.small, flexShrink: 1},
+  compactSearch: {flexWrap: 'nowrap'},
   search: {borderRadius: layout.small, borderColor: c.revision},
   input: {...type.body, flex: 1, minHeight: layout.tap, paddingHorizontal: 12},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},

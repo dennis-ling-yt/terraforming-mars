@@ -6,7 +6,7 @@ import type {Draft} from './decisions.ts';
 import type {PlayerView, Prompt} from './game.ts';
 import {turnKey} from './turnKey.ts';
 
-export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; plan?: Plan};
+export type TurnDraft = {step: number; draft: Draft; visited?: number[]; from?: CardSection; fromMars?: boolean; plan?: Plan};
 
 export function tableKey(service: string, account: string, table: string) {
   return JSON.stringify([service, account, table]);
@@ -20,6 +20,24 @@ export function draftPrompt({game, waitingFor}: PlayerView) {
   return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
 }
 
+// A ranked pack is a permutation of a private offer, unlike a single regular draft pick.
+// Seat, generation and pack position must still describe the same active decision.
+export function currentRankPack(view: PlayerView) {
+  const prompt = view.waitingFor;
+  if (prompt?.type !== 'rankPack' || !view.requestId || !hasSeat(view) || view.thisPlayer.needsToDraft === false ||
+    view.game.phase !== 'drafting' || prompt.generation !== view.game.generation ||
+    !Number.isSafeInteger(prompt.generation) || (prompt.generation ?? 0) < 2) return false;
+  const {index = -1, total = 0, cards = []} = prompt;
+  return Number.isSafeInteger(index) && Number.isSafeInteger(total) && index >= 0 && index < total &&
+    cards.length >= 1 && cards.length <= 4 && cards.every(card => !!card.name && !card.isDisabled) &&
+    new Set(cards.map(card => card.name)).size === cards.length;
+}
+
+export function validRanking(prompt: Prompt, order: string[]) {
+  return new Set(order).size === order.length &&
+    order.every(name => prompt.cards?.some(card => card.name === name && !card.isDisabled));
+}
+
 // Projected effects can refresh without changing the offer.
 function cardTerms(prompt: Prompt) {
   return {...prompt, cards: prompt.cards?.map(({facts, increases, ...terms}) => terms)};
@@ -31,10 +49,11 @@ export function decisionKey(view: PlayerView) {
   const {requestId, color, thisPlayer, game, waitingFor} = view;
   if (waitingFor?.type === 'initialCards') return turnKey(view);
 
-  const draft = draftPrompt(view);
+  const draft = waitingFor?.type === 'rankPack' ? waitingFor : draftPrompt(view);
   if (draft) {
     const picks = view.draftedCards?.map(card => card.name);
     const decision = [requestId, color, thisPlayer.name, game.phase, game.generation, picks, cardTerms(draft)];
+    if (draft.type === 'rankPack') decision.push(currentRankPack(view) ? 'active' : 'inactive');
 
     // A rebuilt prompt can reorder fields. The order of the pack and picks identifies the round.
     return JSON.stringify(decision, (_, value) => {
@@ -126,6 +145,10 @@ export class SessionDrafts {
 
   private key(view: PlayerView, value: TurnDraft) {
     if (!view.waitingFor || !view.requestId) return;
+    if (view.waitingFor.type === 'rankPack') {
+      const names = value.draft.cards;
+      if (!currentRankPack(view) || !names?.length || !validRanking(view.waitingFor, names)) return;
+    }
     const prompt = draftPrompt(view);
     if (prompt) {
       if (!hasSeat(view) || !Number.isSafeInteger(view.game.generation) || !view.draftedCards?.every(card => card.name)) return;

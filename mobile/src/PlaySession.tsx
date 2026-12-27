@@ -33,8 +33,8 @@ function Session(props: Props) {
 
   // Keep the browsing surfaces and a returning draft list mounted across decisions.
   if (decision !== prior.decision) {
-    const {tab, side, rival} = browsing.current;
-    const reading = tab === 1 || (tab === 2 && !rival && side === 'hand' && prior.waiting);
+    const {tab, side} = browsing.current;
+    const reading = tab === 1 || (tab === 2 && side === 'hand' && prior.waiting);
     const keep = reading || prior.drafting && drafting;
     setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting});
   }

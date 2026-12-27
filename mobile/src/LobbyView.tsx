@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {Clipboard, Platform, Text, View} from 'react-native';
+import {Clipboard, Platform, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {styles as s, c, Banner, Button} from './UI';
+import {styles as s, c, Button} from './UI';
+import {layout, size, uiEmphasis} from './design';
 import {GlassControl} from './Glass';
 import {localDate} from './localDate.ts';
 import {gameLabel} from './friends';
@@ -44,53 +45,52 @@ export function CopyButton({label, value, context}: {label: string; value: strin
 }
 
 export function Lobby({
-  home, open, create, busy, retry, children, seats, invitation: joining,
+  home, open, create, join, busy, retry, children, seats, invitation: joining,
 }: {
   home: Home;
   open: (table: Table) => void;
   create: () => void;
+  join?: () => void;
   busy: boolean;
   retry: () => void;
   children?: React.ReactNode;
   seats?: (game: PendingGame) => React.ReactNode;
   invitation?:boolean;
 }) {
+  const {width, fontScale} = useWindowDimensions();
+  const room = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / fontScale;
+  const stacked = room < 280;
   const [finished, setFinished] = useState(false);
   const rosters = home.pending ?? [];
   const sections = lobbySections(home.games, rosters.length);
   const empty = !sections.length && !joining;
   return (
     <>
-      {!empty ? (
-        <View style={[s.row, {flexWrap: 'wrap'}]}>
-          <Text style={[s.title, {flexGrow: 1}]}>My games</Text>
-          <GlassControl
-            accessibilityRole="button"
-            accessibilityLabel="New game"
-            testID="lobby.create"
-            disabled={busy}
-            onPress={create}
-            style={[s.controlRow, {gap: 4, flexShrink: 1}]}
-          >
-            <Ionicons name="add-circle-outline" size={21} color={c.mint} />
-            <Text style={[s.head, {color: c.mint, flexShrink: 1}]}>New game</Text>
+      <Text style={s.title}>My games</Text>
+      <View style={[actions.row, !stacked && {flexDirection: 'row'}]}>
+        <GlassControl accessibilityRole="button" accessibilityLabel="New game" testID="lobby.create"
+          disabled={busy} onPress={guardNextPress(create)} style={[actions.item, !stacked && {flex: 1}]}>
+          <Ionicons name="add-circle-outline" size={19} color={busy ? c.muted : c.mint} />
+          <Text style={[actions.label, busy && {color: c.muted}]}>New game</Text>
+        </GlassControl>
+        {join && !joining && <>
+          <View style={[actions.divider, stacked ? {height: 1, width: '90%'} : {width: 1, height: 22}]} />
+          <GlassControl accessibilityRole="button" accessibilityLabel="Join with a link" testID="lobby.link"
+            disabled={busy} onPress={guardNextPress(join)} style={[actions.item, !stacked && {flex: 1.2}]}>
+            <Ionicons name="link-outline" size={19} color={busy ? c.muted : c.mint} />
+            <Text style={[actions.label, busy && {color: c.muted}]}>Join with a link</Text>
           </GlassControl>
-        </View>
-      ) : (
-        <Banner title="My games" tag={home.name} />
-      )}
+        </>}
+      </View>
       {children}
       {empty && (
-        <>
-          <Button testID="lobby.create" label="New game" icon="add-circle-outline" onPress={create} disabled={busy} />
-          <View style={s.panel}>
-            <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
-            <Text style={s.head}>Your first game</Text>
-            <Text style={s.muted}>
-              Play against a computer, invite a friend, or share {home.name} to join their game.
-            </Text>
-          </View>
-        </>
+        <View style={s.panel}>
+          <View aria-hidden><Ionicons name="planet-outline" size={28} color={c.mint} /></View>
+          <Text style={s.head}>Your first game</Text>
+          <Text style={s.muted}>
+            Play against a computer, invite a friend, or share {home.name} to join their game.
+          </Text>
+        </View>
       )}
       {sections.map(({label, rows}) => {
         const collapsible = label === 'Finished';
@@ -172,3 +172,11 @@ export function Lobby({
     </>
   );
 }
+
+const actions = StyleSheet.create({
+  row: {borderWidth: 1, borderRadius: layout.radius, borderColor: c.line, backgroundColor: c.panel, overflow: 'hidden'},
+  item: {flexDirection: 'row', gap: 6, minHeight: 50, paddingVertical: 6, paddingHorizontal: 4, justifyContent: 'center',
+    alignItems: 'center', borderColor: 'transparent', borderRadius: 0},
+  label: {...uiEmphasis, fontSize: size.small, color: c.mint, textAlign: 'center', flexShrink: 1},
+  divider: {backgroundColor: c.line, alignSelf: 'center'},
+});
