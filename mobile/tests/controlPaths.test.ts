@@ -471,3 +471,20 @@ test('same-minute games in different sections have distinct mute switches', asyn
   assert.match(switches.join(' '), /Your move/);
   assert.match(switches.join(' '), /Waiting for players/);
 });
+
+test('Open names the computer once and retains the date, position and own seat', async t => {
+  const opponent = 'Atlas · Normal CPU';
+  const games = ['a', 'b'].map(id => ({
+    ...game, id, automatic: true, title: 'Mars ABCDEF', createdAt: 1234567890000,
+    names: [{name: 'sol', joined: 1}, {name: opponent, joined: 1, computer: 'normal' as const}],
+  }));
+  const {main} = await app(t, {...home, games, automaticTitles: true, pending: []});
+  const rows = main.querySelectorAll('[data-id="lobby.open"]');
+  assert.equal(rows.length, 2);
+  rows.forEach((row, index) => {
+    const label = row.getAttribute('aria-label')!;
+    assert.equal(label.split(opponent).length, 2);
+    assert.match(label, /Open Atlas · Normal CPU, .+?, game [12] of 2, Your move, sol$/);
+    assert.ok(label.includes('game ' + (index + 1) + ' of 2'));
+  });
+});

@@ -120,7 +120,8 @@ export function Lobby({
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
               const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + g.waiting, g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
-              const roster = g.names.map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
+              const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
+                .map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>
                   <Text style={s.head}>{name}</Text>
