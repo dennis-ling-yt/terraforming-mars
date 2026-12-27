@@ -185,9 +185,11 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   const [viewport, setViewport] = useState(0);
   const room = Math.max(0, viewport - clearance);
   const previous = React.useRef({room, pick});
-  const [aligned, setAligned] = useState<{y: number; offset: number; pick: string | undefined}>();
+  const [aligned, setAligned] = useState<{y: number; offset: number; pick?: string; animated: boolean}>();
   React.useLayoutEffect(() => {
-    if (aligned && aligned.pick === pick && anchor.offset === aligned.offset) ref.current?.scrollTo({y: aligned.y, animated: false});
+    if (aligned && aligned.pick === pick && anchor.offset === aligned.offset) {
+      ref.current?.scrollTo({y: aligned.y, animated: aligned.animated});
+    }
   }, [aligned, anchor, ref, pick]);
   React.useLayoutEffect(() => {
     const before = previous.current;
@@ -208,7 +210,8 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
       const offset = Math.max(0, anchor.offset);
       const seen = top < offset + (before.room || room) && bottom > offset;
       if ((!seen && (before.room || !pick)) || bottom + layout.gap <= offset + room) return;
-      let y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      const nearest = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      let y = nearest;
 
       // An automatic reveal can leave half a heading or rating above the offer.
       const seats = order?.current?.getBoundingClientRect?.();
@@ -218,21 +221,21 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
         const end = seats.bottom - origin + layout.gap;
         y = Math.min(top - layout.gap, y <= start ? start : Math.max(y, end));
 
-        // A short pack may need extra scroll space to clear the preceding card titles.
         const offer = form?.current?.getBoundingClientRect?.();
-        if (offer?.height && y > offer.top - origin) {
-          setAligned({y: top - layout.gap, offset, pick});
-          return;
-        }
+        if (offer?.height && y > offer.top - origin) y = top - layout.gap;
       }
       const reveal = (reduced: boolean) => {
-        if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
+        if (!current || chosen.current !== card || ref.current !== list || anchor.offset !== offset) return;
+
+        // Commit the extra scroll space before moving past a short pack's natural limit.
+        if (y > nearest) setAligned({y, offset, pick, animated: reduced === false});
+        else list.scrollTo({y, animated: reduced === false});
       };
       const read = AccessibilityInfo?.isReduceMotionEnabled;
       if ((pick || clearance) && typeof read === 'function') {
         void Promise.resolve().then(read).then(reveal, () => reveal(true));
       } else {
-        list.scrollTo({y, animated: false});
+        reveal(true);
       }
     });
     return () => { current = false; };

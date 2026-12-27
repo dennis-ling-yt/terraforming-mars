@@ -196,3 +196,25 @@ test('a restored second row clears clipped card titles even in a pack with no Dr
   await tap('select.Mine');
   assert.equal(height(), 0);
 });
+
+for (const [room, expected] of [[480, 166], [540, 64]]) {
+  test('the last pick can clear the order or heading before the natural scroll limit at ' + room, async t => {
+    const {AccessibilityInfo} = await import('react-native');
+    Object.assign(AccessibilityInfo, {isReduceMotionEnabled: () => false});
+    t.after(() => {Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');});
+    const {id} = await draw(t, page({}, ['Mine']));
+    const list = id('turn.scroll');
+    const slot = id('cards.seats').parentElement!.parentElement!;
+    const marker = id('select.Mine').parentElement!.previousElementSibling!;
+    const moves: unknown[] = [];
+    Object.assign(list, {getInnerViewRef: () => list, scrollTo: (move: {y: number; animated: boolean}) => {
+      const height = Reflect.get(native(list), 'contentContainerStyle').at(-1).minHeight;
+      moves.push({...move, y: Math.min(move.y, Math.max(height, 598) - room)});
+    }});
+    Object.assign(slot, {getBoundingClientRect: () => ({top: 72, bottom: 158, height: 86})});
+    Object.assign(slot.nextElementSibling!, {getBoundingClientRect: () => ({top: 174, height: 408})});
+    Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 382, 167, 200)});
+    await act(() => measure(list, 375, room));
+    assert.deepEqual(moves, [{y: expected, animated: true}]);
+  });
+}
