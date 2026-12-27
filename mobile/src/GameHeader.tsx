@@ -26,6 +26,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const stats = React.useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const [content, setContent] = useState(0);
   const [retryContent, setRetryContent] = useState(0);
+  const container = React.useRef<React.ComponentRef<typeof View>>(null);
   const [available, setAvailable] = useState(0);
   const viewport = available || Math.min(width, layout.maxWidth) - 2 * layout.gutter - layout.tap - layout.gap;
   const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
@@ -33,7 +34,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || crowded || (!available && width / fontScale < 411);
+  const compact = tight || crowded;
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
   if (crowded) keys.push('ownScore');
 
@@ -62,6 +63,10 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
   const separate = page > 0 && widths.retry + gap + widths.globals > page;
 
   // A new pack remounts the header. Read the natural sizes before its first frame.
+  React.useLayoutEffect(() => {
+    const space = container.current?.getBoundingClientRect?.().width;
+    if (space) setAvailable(space);
+  }, []);
   React.useLayoutEffect(() => {
     if (measured) return;
     const sizes: Record<string, number> = {};
@@ -123,7 +128,7 @@ export function GameHeader({title, view, player, select, onBack, retry, busy, up
       <View style={s.toolbar}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool label="Back to games" icon="chevron-back" onPress={onBack} disabled={busy} />}
-        <View style={s.viewport} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+        <View ref={container} style={s.viewport} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
           <ScrollView testID="game.stats" ref={row} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
             style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
             snapToOffsets={twoPages ? [0, end] : undefined} contentContainerStyle={[s.stats, {gap}]}>

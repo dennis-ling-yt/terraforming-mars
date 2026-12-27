@@ -141,6 +141,14 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
 });
 
+test('a shortened rival name cannot resemble You', async t => {
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  view.players[3].name = 'Youssef';
+  const {id, text} = await draw(t, play(view));
+  assert.match(text(id('seat.green')), /^2 Youssef/);
+});
+
 test('a header with an obsolete owner cannot show that player’s private data', async t => {
   const view = game();
   const owner = view.thisPlayer;
@@ -227,6 +235,19 @@ test('a second tap cannot select the player exposed by recentering the row', asy
   const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
   assert.ok(blocked(event(283, 105)));
   assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
+});
+
+test('a stock refresh leaves a manually scrolled seat row alone', async t => {
+  screen.fontScale = 1.6;
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('tab.2');
+  assert.ok(id('cards.overflow'));
+  Object.assign(id('cards.seats'), {scrollTo: () => assert.fail('Moved the seat row during refresh')});
+  const next = structuredClone(view);
+  next.players[4].steel++;
+  await render(play(next));
 });
 
 test('a renamed rival or a change of row role cannot inherit keyboard focus', async t => {
@@ -576,6 +597,16 @@ test('each global keeps its target through zero, completion and unavailable read
   assert.match(label(id('game.oxygen')), /oxygen unavailable, target 14 percent/i);
   assert.match(label(id('game.oceans')), /oceans unavailable, target 9/i);
   assert.ok(!id('game.globals').querySelector('[data-icon="checkmark-circle"]'));
+});
+
+test('generation keeps its first label when the short phone reports its width', async t => {
+  const view = game();
+  view.game.gameOptions.showVP = 'all';
+  const {id, text} = await draw(t, play(view));
+  const initial = text(id('game.phase'));
+  await act(() => measure(id('game.stats').parentElement!, 291, 44));
+  assert.equal(text(id('game.phase')), initial);
+  assert.equal(initial, 'Gen 3');
 });
 
 test('the measured space between navigation controls determines spacing and overflow at both widths', async t => {

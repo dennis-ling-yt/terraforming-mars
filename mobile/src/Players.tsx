@@ -73,6 +73,7 @@ export function Seats({view, player, select, crowded}: {
     if (overflow) row.current?.scrollTo?.({x: start * stride, animated: false});
   };
   const Cell = select ? Pressable : View;
+  const roster = JSON.stringify(players.map(boardKey));
   React.useLayoutEffect(() => {
     focused.current = undefined;
   }, [player?.color, player?.name, Cell]);
@@ -80,7 +81,7 @@ export function Seats({view, player, select, crowded}: {
     const focus = players.findIndex(p => boardKey(p) === focused.current);
     if (focus < 0) focused.current = undefined;
     reveal(focus >= 0 ? focus : index);
-  }, [players, index, stride, count, visible, overflow, Cell]);
+  }, [roster, index, stride, visible, overflow, Cell]);
   if (!count) return null;
   return (
     <View style={s.seats}>
@@ -96,7 +97,7 @@ export function Seats({view, player, select, crowded}: {
           const name = seat.name + (own ? ' (you)' : '');
 
           // Only two wide letters may fit before the ellipsis.
-          const similar = !own && (seat.name.toLowerCase() === 'you' || seats.some(other => other.seat !== seat && !other.own &&
+          const similar = !own && (seat.name.toLowerCase().startsWith('you') || seats.some(other => other.seat !== seat && !other.own &&
             other.seat.name.slice(0, 2).toLowerCase() === seat.name.slice(0, 2).toLowerCase()));
           const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
           const label = [name, 'Seat ' + number, status, tr === '?' ? 'TR unavailable' : tr + ' TR',

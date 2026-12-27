@@ -202,7 +202,7 @@ test('History only offers adjacent generations and keeps the live header while b
   await tap(get('[aria-label="Go to generation 3"]'));
   assert.ok(previous() && !next());
   await tap(previous());
-  assert.equal(text(id('game.phase')), 'G3');
+  assert.equal(text(id('game.phase')), 'Gen 3');
   assert.match(text(), /History.*Generation 2/);
   assert.deepEqual(reads, [1, 2, 3, 2]);
 });
