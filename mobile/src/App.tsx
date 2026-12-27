@@ -549,7 +549,7 @@ function AppContent() {
   const blocked = React.useMemo(() => new Set<string>(), [endpoint, token, home?.name, game]);
   const [feedback, setFeedback] = useState<TimedFeedback>();
   const activePeriod = useRef<symbol | undefined>(undefined);
-  const source = React.useMemo(() => ({delayed}), [endpoint, token, home?.name, screen, game, view, delayed]);
+  const source = React.useMemo(() => ({delayed, waiting: !!wait}), [endpoint, token, home?.name, screen, game, view, delayed, wait]);
   const live = useRef<typeof source | undefined>(undefined);
   useLayoutEffect(() => {
     live.current = source;
@@ -847,7 +847,8 @@ function AppContent() {
           throw new Error('Couldn’t check this game.');
         }
         if (accept(signal)) {
-          check?.renew?.();
+          if (check?.renew) check.renew();
+          else if (next.waitingFor && (check || live.current?.waiting)) pressGuard.protectDecision();
           showView(id, next, {automatic: true});
         }
         return next.game.phase === 'end' ? null : next.marker;

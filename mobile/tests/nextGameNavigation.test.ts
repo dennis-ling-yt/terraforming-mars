@@ -516,6 +516,33 @@ test('an alert can replace a pending source catch-up without rechecking the wron
   assert.equal(calls.length, 0);
 });
 
+for (const via of ['watch', 'passive count']) {
+  test('a tap aimed at Next game cannot submit a new decision from the ' + via, async t => {
+    let now = 100;
+    t.mock.method(performance, 'now', () => now);
+    const {initial, run, take, reply, watch, id, button, calls, advanceInput} = await confirmed(t);
+    if (via === 'watch') {
+      await reply('/home', home);
+      assert.ok(button('Next game'));
+      await run(() => initial.reply({changed: true}));
+    } else {
+      await reply('/home', {...home, games: [{...here, turn: true}, next]});
+    }
+    now += 1200;
+    const commit = advanceInput(1200);
+    await reply('/view', before);
+    const resumed = watch(before.marker);
+    const submit = Reflect.get(native(id('turn.submit')), 'onPress');
+    const fire = (ms: number) => run(() => submit({nativeEvent: {timestamp: commit + ms, pageX: 300, pageY: 570}}));
+    await fire(349);
+    assert.equal(calls.length, 0);
+    assert.ok(!resumed.signal.aborted);
+    await fire(350);
+    assert.deepEqual(take('/move').body, {id: here.id, requestId: before.requestId, action: {type: 'option'}});
+    assert.equal(calls.length, 0);
+  });
+}
+
 for (const via of ['Next game', 'lobby Retry', 'source Retry']) {
   test('a slow return to the source decision renews the submit guard via ' + via, async t => {
     let now = 10;

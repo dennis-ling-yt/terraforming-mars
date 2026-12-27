@@ -81,11 +81,14 @@ export class PressGuard {
     if (!this.accept(touch, point, start)) return;
     const {offset, point: tap} = this;
     this.switchOffset = offset;
-    return () => {
-      this.record(performance.now() + offset, tap, 'action');
-      this.switched = this.last;
-      this.switchOffset = offset;
-    };
+    return () => this.protectDecision(offset, tap);
+  }
+
+  // A watch can put Submit under a finger already reaching for Next game.
+  protectDecision(offset = this.offset, point = this.point) {
+    this.record(performance.now() + offset, point, 'action');
+    this.switched = this.last;
+    this.switchOffset = offset;
   }
 
   // Counts a press that needs no answer, so the next one can still be its second tap.
