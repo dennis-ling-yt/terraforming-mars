@@ -235,3 +235,19 @@ for (const event of ['reduceMotionChanged', 'reduceTransparencyChanged']) {
     assert.equal(position(), 160);
   });
 }
+
+test('the glass skips repeated frames at its limits and follows a reversal', async t => {
+  const {drag, position} = await mount(t, 375, 320);
+  const writes = t.mock.method(Value.prototype, 'setValue');
+  const touch = drag(-80);
+  touch.move(-100);
+  assert.equal(writes.mock.callCount(), 0);
+  touch.move(90);
+  touch.move(120);
+  assert.equal(position(), 80);
+  assert.equal(writes.mock.callCount(), 1);
+  touch.move(35);
+  assert.equal(position(), 35);
+  assert.equal(writes.mock.callCount(), 2);
+  touch.cancel();
+});

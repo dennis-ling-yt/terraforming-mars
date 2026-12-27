@@ -139,7 +139,7 @@ function SlidingTab({index, count, step, style, children}: Pick<ViewProps, 'styl
   const target = React.useRef(x);
   React.useLayoutEffect(() => {
     let slide: RN.Animated.CompositeAnimation | undefined;
-    let drag: {from?: number; distance: number} | undefined;
+    let drag: {from?: number; distance: number; last?: number} | undefined;
     function settle() {
       const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
       slide = next;
@@ -151,7 +151,10 @@ function SlidingTab({index, count, step, style, children}: Pick<ViewProps, 'styl
       if (drag?.from === undefined) return;
       const left = Math.min(drag.from, Math.max(0, x - step));
       const right = Math.max(drag.from, Math.min((count - 1) * step, x + step));
-      position.setValue(Math.max(left, Math.min(right, drag.from + drag.distance)));
+      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
+      if (next === (drag.last ?? drag.from)) return;
+      drag.last = next;
+      position.setValue(next);
     }
     if (target.current !== x) {
       target.current = x;
@@ -160,7 +163,6 @@ function SlidingTab({index, count, step, style, children}: Pick<ViewProps, 'styl
     if (swipes) swipes.glass = {
       move(distance) {
         if (drag) {
-          if (drag.distance === distance) return;
           drag.distance = distance;
         } else {
           const running = slide;
