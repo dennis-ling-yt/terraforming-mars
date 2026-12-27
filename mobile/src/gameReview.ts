@@ -21,6 +21,30 @@ function samples(values: number[] | undefined, n: number, total: number) {
 
 type Moment = {generation: number; text: string};
 
+function duration(ms: number) {
+  if (ms === 0) return {value: '0s', spoken: '0 seconds'};
+  if (ms < 1000) return {value: '<1s', spoken: 'less than one second'};
+  const units = [
+    {count: Math.floor(ms / 86400000), unit: 'day'},
+    {count: Math.floor(ms / 3600000) % 24, unit: 'hour'},
+    {count: Math.floor(ms / 60000) % 60, unit: 'minute'},
+    {count: Math.floor(ms / 1000) % 60, unit: 'second'},
+  ];
+  const first = units.findIndex(u => u.count > 0);
+  const parts = units.slice(first, first + 2).filter(u => u.count > 0);
+  return {
+    value: parts.map(({count, unit}) => count + unit[0]).join(' '),
+    spoken: parts.map(({count, unit}) => count + ' ' + unit + (count === 1 ? '' : 's')).join(' '),
+  };
+}
+
+function responseValues({computer, responseSummary}: PlayerView['players'][number]) {
+  if (computer || !responseSummary) return;
+  const {elapsedMs, responses} = responseSummary;
+  if (!Number.isSafeInteger(elapsedMs) || elapsedMs < 0 || !Number.isSafeInteger(responses) || responses < 0) return;
+  return [duration(elapsedMs), {value: String(responses), spoken: responses + (responses === 1 ? ' response' : ' responses')}];
+}
+
 function leadChange(rows: (Series & {name: string})[], n: number): Moment | undefined {
   function leader(i: number) {
     let high = -Infinity;
@@ -64,6 +88,7 @@ export function review(view: PlayerView) {
     const scores = keys.map(k => points[k]);
     const complete = scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === points.total;
     return {name, header, color, rank, shared, seat: seatNumber(color), total: points.total,
+      computer: player.computer, responseValues: responseValues(player),
       scores: complete ? scores : undefined, values: samples(player.victoryPointsByGeneration, n, points.total)};
   });
   const snapshots = game.globalsPerGeneration;

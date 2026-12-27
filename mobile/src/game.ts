@@ -1,5 +1,7 @@
 // A small, dependency-free boundary for the uploaded server's guest protocol.
 // Only the gateway needs the guest URLs. A seat ID grants control of that seat.
+import type {Difficulty} from './computers.ts';
+
 export type Seat = {id: string; name: string; color: string};
 export type CreatedGame = {
   id: string;
@@ -260,7 +262,10 @@ export type PlayerView = {
   color: string;
   requestId?: string;
   game: Game;
-  players: PublicPlayer[];
+  players: (PublicPlayer & {
+    computer?: Difficulty;
+    responseSummary?: {elapsedMs: number; responses: number};
+  })[];
   thisPlayer: PublicPlayer;
   waitingFor?: Prompt;
   dealtCorporationCards: Card[];

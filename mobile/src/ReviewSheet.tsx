@@ -14,16 +14,21 @@ import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
 
-const labels = [...Object.values(categories), 'Total VP'];
+const scoreLabels = [...Object.values(categories), 'Total VP'];
+const totalIndex = scoreLabels.length - 1;
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
+const unavailable = {value: '?', spoken: 'Unavailable'};
 
 function Scores({data}: {data: Review}) {
   const {rows, moments, n, notes} = data;
+  const showResponses = rows.some(r => r.responseValues);
+  const labels = showResponses ? [...scoreLabels, 'Time to respond', 'Responses'] : scoreLabels;
   const {width, fontScale} = useWindowDimensions();
   const scale = Math.max(1, fontScale);
   const labelWidth = 136 * scale;
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
-  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length))) * scale;
+  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
+    ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum;
   const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
@@ -33,18 +38,27 @@ function Scores({data}: {data: Review}) {
   const margin = rows[0].total - rows[1].total;
   const title = winners.map(r => r.name).join(', ') +
     (winners.length > 1 ? ' tie for first' : ' wins' + (margin > 0 ? ' by ' + margin + ' VP' : ''));
-  const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === labels.length - 1 && s.total];
+  const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === totalIndex && s.total];
   function label(i: number) {
     const icon = art[i];
     return <View style={[s.row, {paddingLeft: 8, gap: 4}]} aria-hidden={!stacked}>
       {icon === 'flag' || icon === 'trophy' ? <Ionicons name={icon} size={16} color={c.gold} /> :
         icon && <BoardIcon name={icon} size={17} />}
-      <Text style={[i === labels.length - 1 ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
+      <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({name, header, color, seat, rank, shared, scores, total}) => {
+  const columns = rows.map(({name, header, color, seat, rank, shared, scores, total, computer, responseValues}) => {
     const rankLabel = (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
+    function reading(i: number) {
+      if (i > totalIndex) {
+        if (computer) return {value: 'N/A', spoken: 'Not tracked for computers'};
+        return responseValues?.[i - scoreLabels.length] ?? unavailable;
+      }
+      if (i === totalIndex) return {value: total, spoken: String(total)};
+      const value = scores?.[i];
+      return value === undefined ? unavailable : {value, spoken: value + ' VP'};
+    }
     return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
@@ -56,16 +70,18 @@ function Scores({data}: {data: Review}) {
         <Text style={type.small}>{rankLabel}</Text>
       </View>
       {labels.map((metric, i) => {
-        const final = i === labels.length - 1;
-        const value = final ? total : scores?.[i];
-        const spoken = value === undefined ? 'Unavailable' : value + (final ? '' : ' VP');
-        if (stacked && !scores && !final) return i === 0 ?
+        const final = i === totalIndex;
+        const response = i > totalIndex;
+        if (stacked && response && !responseValues) return null;
+        if (stacked && !scores && i < totalIndex) return i === 0 ?
           <Text key={metric} style={type.body}>Breakdown unavailable</Text> : null;
+        const {value, spoken} = reading(i);
         return <View key={metric} style={[...cell(i), stacked && s.stacked]} accessible accessibilityRole="text"
           accessibilityLabel={name + ', ' + metric + ', ' + spoken}
           focusable tabIndex={0} onFocus={reveal}>
           {stacked && label(i)}
-          <Text style={[s.number, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value ?? '?'}</Text>
+          <Text numberOfLines={response ? 1 : undefined} adjustsFontSizeToFit={response}
+            style={[s.number, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value}</Text>
         </View>;
       })}
     </View>;
@@ -97,6 +113,7 @@ function Scores({data}: {data: Review}) {
     </View>}
     {!stacked && rows.filter(r => !r.scores).map(r =>
       <Text key={r.color} style={type.body}>{r.name} · Breakdown unavailable</Text>)}
+    {showResponses && <Text style={type.body}>Total time includes time away while a choice was due. Waits can overlap. Each required confirmation counts once.</Text>}
     {!!moments.length && <Text style={type.heading} accessibilityRole="header">Key moments</Text>}
     {moments.map((moment, i) => <View key={i} style={[s.row, {alignItems: 'flex-start', flexWrap: 'wrap'}]}>
       <Text style={[type.head, {color: c.mint}]}>Gen {moment.generation}</Text>
