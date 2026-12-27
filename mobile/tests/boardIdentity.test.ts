@@ -357,3 +357,49 @@ for (const width of [375, 440]) {
     assert.ok(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked);
   });
 }
+
+for (const width of [375, 440]) {
+  test('a shared pass color leaves the active rival visible and accessible at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956});
+    const view = game();
+    view.game.phase = 'action';
+    view.players[0].isActive = true;
+    view.game.passedPlayers = ['red'];
+    const {get, text, render} = await draw(t, play(view));
+    for (const players of [view.players, [...view.players].reverse()]) {
+      await render(play({...view, players}));
+      assert.match(text(), /luna’s turn/);
+      assert.ok(get('[data-id="seat.red"][aria-label^="luna, Seat 1, Active"]'));
+      assert.ok(!get('[aria-label*="Passed"]'));
+      assert.doesNotMatch(text(), /Passed|915/);
+    }
+    await render(play({...view, players: [view.players[1], {...view.players[0], color: 'blue'}]}));
+    assert.ok(get('[data-id="seat.red"][aria-label*="Passed"]'));
+    assert.ok(get('[data-id="seat.blue"][aria-label*="Active"]'));
+  });
+
+  test('a lone unnamed passed seat keeps its public label at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956});
+    const view = game();
+    view.game.phase = 'action';
+    const [other] = view.players;
+    other.color = 'green';
+    other.name = ' ';
+    other.isActive = true;
+    view.game.passedPlayers = ['green'];
+    const {get, id, text, tap, render} = await draw(t, play(view));
+    assert.ok(get('[data-id="seat.green"][aria-label*="Passed"]'));
+    await tap('tab.2');
+    await tap('cards.side.board');
+    await tap('board.compare');
+    function passed() {
+      assert.match(text(id('player.green')), /Unknown player.*Passed/);
+      assert.match(id('player.green').getAttribute('aria-label')!, /Unknown player.*Passed/);
+    }
+    passed();
+    const next = structuredClone(view);
+    Reflect.deleteProperty(next.players[0], 'name');
+    await render(play(next));
+    passed();
+  });
+}

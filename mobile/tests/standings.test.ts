@@ -221,3 +221,88 @@ test('an ambiguous or empty nested offer has no goal shortcut', () => {
   view.waitingFor!.options = [[null!, claim], [claim]].map(options => ({type: 'or', title: 'Claim', buttonLabel: '', options}));
   assert.equal(goalChoice(view, 'Claim', target), undefined);
 });
+
+for (const [phase, title, fallback] of [
+  ['drafting', 'Drafting · Ben', 'Draft in progress'],
+  ['research', 'Choosing cards · Ben', 'Research in progress'],
+  ['action', 'Ben’s turn', 'Waiting for other players'],
+  ['preludes', 'Ben’s turn', 'Waiting for other players'],
+] as const) {
+  test('waiting identifies a unique rival even with a shared color during ' + phase, () => {
+    const view = fixture();
+    view.game.phase = phase;
+    const [alex, ben] = view.players;
+    Object.assign(ben, {needsToDraft: true, needsToResearch: true, isActive: true});
+    assert.equal(waitingTitle(view), title);
+    ben.color = alex.color;
+    for (const players of [[ben, alex], [alex, ben]]) {
+      view.players = players;
+      assert.equal(waitingTitle(view), title);
+      view.players = [...players, {...ben}];
+      assert.equal(waitingTitle(view), fallback);
+      view.players = [alex, {...ben, name: ' '}];
+      assert.equal(waitingTitle(view), fallback);
+      view.players = players;
+      assert.equal(waitingTitle(view), title);
+    }
+  });
+}
+
+test('a shared pass color does not override an active rival or attribute a pass to the viewer', () => {
+  const view = fixture();
+  const [alex, ben] = view.players;
+  ben.isActive = true;
+  ben.color = alex.color;
+  view.game.passedPlayers = [alex.color];
+  for (const players of [[alex, ben], [ben, alex]]) {
+    view.players = players;
+    assert.equal(playerState(view, alex), '');
+    assert.equal(playerState(view, ben), 'Active');
+    assert.equal(waitingTitle(view), 'Ben’s turn');
+  }
+  ben.color = 'green';
+  assert.equal(playerState(view, alex), 'Passed');
+  assert.equal(waitingTitle(view), 'Ben’s turn');
+  ben.color = alex.color;
+  Reflect.deleteProperty(ben, 'name');
+  assert.equal(playerState(view, ben), 'Active');
+  assert.equal(waitingTitle(view), 'Waiting for other players');
+});
+
+for (const phase of ['action', 'preludes']) {
+  test('only one active seat can name the turn during ' + phase, () => {
+    const view = fixture();
+    view.game.phase = phase;
+    const [alex, ben] = view.players;
+    ben.color = alex.color;
+    ben.isActive = true;
+    view.game.passedPlayers = [alex.color];
+    for (const players of [[ben, alex], [alex, ben]]) {
+      view.players = players;
+      alex.isActive = true;
+      assert.equal(waitingTitle(view), 'Waiting for other players');
+      assert.deepEqual(players.map(player => playerState(view, player)), ['Active', 'Active']);
+      alex.isActive = false;
+      assert.equal(waitingTitle(view), 'Ben’s turn');
+    }
+  });
+}
+
+for (const name of [' ', undefined]) {
+  test('a unique passed color keeps public status for a ' + (name ? 'blank' : 'missing') + ' name', () => {
+    const view = fixture();
+    const [alex, ben] = view.players;
+    if (name) ben.name = name;
+    else Reflect.deleteProperty(ben, 'name');
+    ben.isActive = true;
+    view.game.passedPlayers = [ben.color];
+    assert.equal(playerState(view, ben), 'Passed');
+    assert.equal(waitingTitle(view), 'Waiting for other players');
+    const stale = {...alex, color: ben.color};
+    assert.equal(playerState(view, stale), '');
+    view.players.push(stale);
+    assert.equal(playerState(view, ben), 'Active');
+    assert.equal(playerState(view, stale), '');
+    assert.equal(waitingTitle(view), 'Waiting for other players');
+  });
+}
