@@ -11,7 +11,7 @@ import {playerColor} from './PlayMap';
 import {resources, c, display, type, layout, size} from './design';
 import {categories, finalRanking, playerState, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances} from './inventory';
-import {hasSeat} from './turnDraft';
+import {guardNextPress, hasSeat} from './turnDraft';
 
 const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
 
@@ -434,7 +434,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
           <Text style={type.label} testID="scores.final">Final scores</Text>
           {rows.length > 1 && <GlassControl ref={trigger} testID="review.open" accessibilityRole="button"
-            accessibilityLabel="Game review" onPress={() => showReview(true)} style={[s.row, s.compare]}>
+            accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.compare]}>
             <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
             <Text style={[type.strong, {color: c.revision}]}>Game review</Text>
           </GlassControl>}

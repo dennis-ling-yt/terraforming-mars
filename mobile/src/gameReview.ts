@@ -21,9 +21,7 @@ function samples(values: number[] | undefined, n: number, total: number) {
 
 type Moment = {generation: number; text: string};
 
-function leadChange(rows: (Series & {name: string; seat: number})[], n: number): Moment | undefined {
-  const name = (player: typeof rows[number]) => rows.some(other => other !== player && other.name === player.name) ?
-    player.name + ' (Seat ' + player.seat + ')' : player.name;
+function leadChange(rows: (Series & {name: string})[], n: number): Moment | undefined {
   function leader(i: number) {
     let high = -Infinity;
     let first: typeof rows[number] | undefined;
@@ -44,8 +42,8 @@ function leadChange(rows: (Series & {name: string; seat: number})[], n: number):
     if (ahead && previous && ahead !== previous) {
       const generation = i + 2;
       const timing = generation === n ? 'after final greenery' : 'including any projected awards';
-      return {generation, text: name(ahead) + ' took the lead with ' + ahead.values[i + 1] + ' VP to ' +
-        name(previous) + '’s ' + previous.values[i + 1] + ', ' + timing + '.'};
+      return {generation, text: ahead.name + ' took the lead with ' + ahead.values[i + 1] + ' VP to ' +
+        previous.name + '’s ' + previous.values[i + 1] + ', ' + timing + '.'};
     }
     ahead = previous;
   }
@@ -55,23 +53,27 @@ export function review(view: PlayerView) {
   const {game} = view;
   if (game.phase !== 'end' || !hasSeat(view) || view.players.length < 2) return;
   const n = Number.isSafeInteger(game.generation) && game.generation > 0 ? game.generation : 0;
-  const standings = finalRanking(view);
+  const standings = finalRanking(view).map(row => {
+    const {player} = row;
+    if (!view.players.some(other => other !== player && other.name === player.name)) return {...row, header: player.name};
+    return {...row, header: player.name, player: {...player, name: player.name + ' (Seat ' + seatNumber(player.color) + ')'}};
+  });
   const keys = Object.keys(categories) as Array<keyof typeof categories>;
-  const rows = standings.map(({player, rank, shared}) => {
+  const rows = standings.map(({player, rank, shared, header}) => {
     const {name, color, victoryPointsBreakdown: points} = player;
     const scores = keys.map(k => points[k]);
     const complete = scores.every(Number.isSafeInteger) && scores.reduce((a, b) => a + b, 0) === points.total;
-    return {name, color, rank, shared, seat: seatNumber(color), total: points.total,
+    return {name, header, color, rank, shared, seat: seatNumber(color), total: points.total,
       scores: complete ? scores : undefined, values: samples(player.victoryPointsByGeneration, n, points.total)};
   });
   const snapshots = game.globalsPerGeneration;
   const globals = tracks.map(track => {
     const {key, low, high} = track;
-    const total = game[key === 'oxygen' ? 'oxygenLevel' : key];
-    const values = Array.isArray(snapshots) && snapshots.length === n ? snapshots.map(snapshot => {
-      const v = snapshot?.[key];
-      return v >= low && v <= high && (key !== 'temperature' || v % 2 === 0) ? v : NaN;
-    }) : [];
+    const valid = (v: number) => Number.isSafeInteger(v) && v >= low && v <= high &&
+      (key !== 'temperature' || v % 2 === 0) ? v : NaN;
+    const total = valid(game[key === 'oxygen' ? 'oxygenLevel' : key]);
+    const values = Array.isArray(snapshots) && snapshots.length === n ?
+      snapshots.map(snapshot => valid(snapshot?.[key])) : [];
     return {...track, total, values: samples(values, n, total)};
   });
   const moments: Moment[] = [];

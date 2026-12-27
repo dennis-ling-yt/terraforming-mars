@@ -132,6 +132,14 @@ for (const width of [375, 440]) {
     assert.ok(Reflect.get(native(id('review.columns')), 'horizontal'));
     assert.ok(!id('review.columns').contains(id('review.labels')));
     assert.match(text(id('review.green')), /Lunar Expedition/);
+    const scroller = id('review.columns');
+    const last = id('review.blue').lastElementChild!;
+    const offsets: number[] = [];
+    Object.assign(scroller, {getInnerViewRef: () => scroller, scrollTo: ({x}: {x: number}) => offsets.push(x)});
+    Object.assign(last, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) =>
+      done(4 * 68, 0, 68)});
+    Reflect.get(native(last), 'onFocus')({currentTarget: last});
+    assert.ok(offsets[0] > 0 && offsets[0] + width - 172 >= 5 * 68);
     const next = structuredClone(view);
     next.players[3].victoryPointsBreakdown.city++;
     screen.fontScale = 1.8;
@@ -141,3 +149,70 @@ for (const width of [375, 440]) {
     assert.match(text(id('review.blue')), /Terraform rating.*30.*Cards.*-1.*42/);
   });
 }
+
+test('a surviving global series keeps the generation axis when VP and oceans are missing', async t => {
+  const view = game();
+  for (const player of view.players) delete player.victoryPointsByGeneration;
+  view.game.globalsPerGeneration![2].oceans = 8;
+  const {tap, id} = await draw(t, play(view));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  await act(() => measure(id('review.chart.oxygen'), 240, 42));
+  assert.ok(id('review.chart.oxygen').querySelector('[data-id="review.tick.3"]'));
+});
+
+test('coincident values and shared names keep distinct spoken seats and black keeps a visible outline', async t => {
+  const view = game(5);
+  view.players[0].name = view.players[4].name;
+  const {tap, get, id, text} = await draw(t, play(view));
+  await tap('review.open');
+  assert.match(text(id('review.scores')), /Orion \(Seat 5\) wins/);
+  assert.ok(get('[aria-label="Orion, Seat 5, #1"]'));
+  assert.ok(get('[aria-label="Orion (Seat 4), Total VP, 42"]'));
+  await tap('review.tab.pace');
+  await tap('review.generation');
+  await tap(get('[aria-label="Go to generation 1"]'));
+  for (const seat of [4, 5]) assert.ok(get('[aria-label="Orion (Seat ' + seat + '), 22 VP"]'));
+  assert.ok(id('review.outline.black'));
+});
+
+test('the native sheet returns to the same results on escape and guards the opening touch', async t => {
+  const {id, get, tap} = await draw(t, play(game()));
+  const title = id('scores.final');
+  const focused: Element[] = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
+  const event = {nativeEvent: {pageX: 223, pageY: 128, timestamp: 8000}};
+  await act(() => Reflect.get(native(id('review.open')), 'onPress')(event));
+  const sheet = native(get('aside'));
+  Reflect.get(sheet, 'onShow')();
+  assert.ok(focused.some(node => node.textContent === 'Game review'));
+  const root = native(get('aside').firstElementChild!);
+  const repeat = Reflect.get(root, 'onStartShouldSetResponderCapture');
+  assert.ok(repeat(event));
+  assert.ok(!repeat({nativeEvent: {...event.nativeEvent, pageX: 50}}));
+  await act(() => Reflect.get(root, 'onAccessibilityEscape')());
+  assert.ok(!get('aside') && id('scores.final') === title);
+  await tap('review.open');
+  await act(() => Reflect.get(native(get('aside')), 'onRequestClose')());
+  assert.ok(!get('aside') && id('scores.final') === title);
+});
+
+test('four measured plots keep aligned selection and announce the new generation', async t => {
+  Object.assign(screen, {fontScale: 1, width: 375});
+  const speech: string[] = [];
+  Object.assign(AccessibilityInfo, {announceForAccessibility: (text: string) => speech.push(text)});
+  t.after(() => {Reflect.deleteProperty(AccessibilityInfo, 'announceForAccessibility');});
+  const {id, tap} = await draw(t, play(game()));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  const axes = ['yellow', 'temperature', 'oxygen', 'oceans'];
+  for (const key of axes) await act(() => measure(id('review.chart.' + key), 252, key === 'yellow' ? 114 : 42));
+  for (const key of axes) {
+    for (let i = 0; i < 3; i++) assert.equal(native(id('review.point.' + key + '.' + i)).style.left + 7, i * 126);
+  }
+  assert.equal(native(id('review.point.oxygen.2')).style.top + 7, 0);
+  assert.ok(Math.abs(native(id('review.point.temperature.1')).style.top + 7 - 42 * 2 / 38) < 0.001);
+  await tap('review.previous');
+  for (const key of axes) assert.equal(native(id('review.highlight.' + key)).style.left + 8, 126);
+  assert.deepEqual(speech, ['Generation 2']);
+});

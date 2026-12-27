@@ -12,6 +12,7 @@ import {review, type Review} from './gameReview';
 import type {PlayerView} from './game';
 import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
+import {guardNextPress, pressGuard} from './turnDraft';
 
 const labels = [...Object.values(categories), 'Total VP'];
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
@@ -39,13 +40,13 @@ function Scores({data}: {data: Review}) {
       <Text style={[i === labels.length - 1 ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({name, color, seat, rank, shared, scores, total}) => {
+  const columns = rows.map(({name, header, color, seat, rank, shared, scores, total}) => {
     const rankLabel = (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     return <View key={color} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
-      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[name, 'Seat ' + seat, rankLabel].join(', ')}
+      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
-        <Text style={[type.strong, {textAlign: 'center'}]}>{name}</Text>
+        <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
           <Text style={type.small}>Seat {seat}</Text>
@@ -99,7 +100,7 @@ function Scores({data}: {data: Review}) {
 }
 
 export default function ReviewSheet({view, close}: {view: PlayerView; close: () => void}) {
-  const data = review(view);
+  const data = React.useMemo(() => review(view), [view]);
   const [tab, select] = useState('scores');
   const [selected, set] = useState<number>();
   const title = useRef<React.ComponentRef<typeof View>>(null);
@@ -111,19 +112,20 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
     AccessibilityInfo.announceForAccessibility?.('Generation ' + n);
   }
   return <Modal visible animationType="none" onRequestClose={close} onShow={() => focusOn(title.current)}>
-    <View accessibilityViewIsModal onAccessibilityEscape={close} style={[s.sheet, {paddingTop: top}]}>
+    <View accessibilityViewIsModal onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
+      style={[s.sheet, {paddingTop: top}]}>
       <View style={[s.row, {justifyContent: 'space-between'}]}>
         <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>
           <Text style={type.title}>Game review</Text>
         </View>
-        <Tool testID="review.close" label="Close game review" icon="close" onPress={close} />
+        <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
       </View>
       <View style={s.tabs}>
         {['Scores', 'Pace'].map(label => {
           const key = label.toLowerCase();
           const active = tab === key;
           return <GlassControl key={key} testID={'review.tab.' + key} accessibilityRole="tab" accessibilityLabel={label}
-            accessibilityState={{selected: active}} onPress={() => select(key)} surface={active ? c.line : c.panel}
+            accessibilityState={{selected: active}} onPress={() => select(key)}
             style={[s.row, {flex: 1, justifyContent: 'center', borderRadius: 24}]}>
             <Ionicons name={key === 'scores' ? 'bar-chart-outline' : 'trending-up'} color={c.white} size={18} />
             <Text style={[type.head, {flexShrink: 1}]}>{label}</Text>

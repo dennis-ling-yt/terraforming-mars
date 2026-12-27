@@ -12,7 +12,13 @@ const marks = ['ellipse', 'square', 'triangle', 'diamond', 'star'] as const;
 const colors = {temperature: c.hot, oxygen: c.revision, oceans: playerColors.blue};
 
 function Point({line, selected}: {line: Line; selected?: boolean}) {
-  return <Ionicons name={marks[line.shape]} size={selected ? 13 : 10} color={line.color} allowFontScaling={false} />;
+  const diameter = selected ? 13 : 10;
+  return <View style={{alignItems: 'center', justifyContent: 'center', width: 15, height: 15}}>
+    <View testID={'review.outline.' + line.key} style={{position: 'absolute'}}>
+      <Ionicons name={marks[line.shape]} size={diameter + 3} color={line.key === 'black' ? c.white : c.ink} allowFontScaling={false} />
+    </View>
+    <Ionicons name={marks[line.shape]} size={diameter} color={line.color} allowFontScaling={false} />
+  </View>;
 }
 
 function Chart({lines, low, high, n, current, tall, ticks}: {
@@ -33,7 +39,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
         <Text style={[s.tick, {top: -8 * fontScale, right: '100%', marginRight: 7}]}>{value}</Text>
       </View>)}
       {width > 0 && <>
-        <View style={[s.highlight, {left: x(current - 1) - 8}]} />
+        <View testID={'review.highlight.' + lines[0].key} style={[s.highlight, {left: x(current - 1) - 8}]} />
         {lines.map(line => <React.Fragment key={line.key}>
           {line.values.map((value, i) => {
             if (value === undefined) return null;
@@ -42,7 +48,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
             const length = Math.hypot(step, dy);
             return <React.Fragment key={i}>
               {previous !== undefined && <View testID={'review.line.' + line.key + '.' + i} style={{
-                position: 'absolute', backgroundColor: line.color, height: 2, width: length,
+                position: 'absolute', backgroundColor: line.key === 'black' ? c.metal : line.color, height: 2, width: length,
                 left: x(i) - (step + length) / 2, top: y(value) - dy / 2 - 1,
                 transform: [{rotate: Math.atan2(dy, step) + 'rad'}],
               }} />}
@@ -54,7 +60,7 @@ function Chart({lines, low, high, n, current, tall, ticks}: {
         </React.Fragment>)}
         {ticks && Array.from({length: n}, (_, i) => {
           if (i !== 0 && i !== n - 1 && (i % interval || n - 1 - i < interval)) return null;
-          return <Text key={i} style={[s.tick, {left: x(i) - 15 * fontScale, width: 30 * fontScale, top: height + 9,
+          return <Text key={i} testID={'review.tick.' + (i + 1)} style={[s.tick, {left: x(i) - 15 * fontScale, width: 30 * fontScale, top: height + 9,
             textAlign: 'center', color: i === current - 1 ? c.white : c.muted}]}>{i + 1}</Text>;
         })}
       </>}
@@ -67,10 +73,11 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
   const {n, globals, rows, hasHistory} = data;
   if (!hasHistory) return <Text testID="review.pace" style={type.body}>Generation history is unavailable for this game.</Text>;
   const lines = rows.map((row, shape) => ({...row, shape, key: row.color,
-    color: row.color === 'black' ? c.white : playerColors[row.color]}));
+    color: playerColors[row.color]}));
   const points = lines.flatMap(line => line.values.filter(v => v !== undefined));
   const low = Math.floor(Math.min(...points) / 10) * 10;
   const high = Math.max(low + 10, Math.ceil(Math.max(...points) / 10) * 10);
+  const plotted = globals.map(g => g.values.some(v => v !== undefined));
   const final = current === n;
   function reading(series: Series, unit = '') {
     const sample = series.values[current - 1];
@@ -120,8 +127,8 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
           <View style={s.row}><BoardIcon name={g.key} size={20} /><Text style={type.head}>{g.label}</Text></View>
           <Text style={type.head}>{reading(g, g.unit)}</Text>
         </View>
-        {g.values.some(v => v !== undefined) && <Chart lines={[{...g, color: colors[g.key], shape: 0}]}
-          low={g.low} high={g.high} n={n} current={current} ticks={i === globals.length - 1} />}
+        {plotted[i] && <Chart lines={[{...g, color: colors[g.key], shape: 0}]}
+          low={g.low} high={g.high} n={n} current={current} ticks={i === plotted.lastIndexOf(true)} />}
       </View>)}
     </View>
     <Text style={type.small}>Earlier scores include any projected awards at the end of each generation. Final scores include final greenery.</Text>

@@ -106,3 +106,13 @@ test('seat identity keeps even duplicate display names distinct through a lead c
   assert.deepEqual(result.moments.map(m => m.generation), [2, 4]);
   assert.match(result.moments[0].text, /Seat 3.*Seat 1/);
 });
+
+test('invalid generation counts and impossible final global fallback readings are unavailable', () => {
+  const v = game();
+  for (const n of [-1, 0, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(review({...v, game: {...v.game, generation: n}})!.n, 0);
+  }
+  delete v.game.globalsPerGeneration;
+  Object.assign(v.game, {temperature: 7, oxygenLevel: 15, oceans: 10});
+  assert.ok(review(v)!.globals.every(g => !Number.isFinite(g.total)));
+});
