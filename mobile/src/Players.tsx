@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress, hasSeat} from './turnDraft';
 import {seatNumber, type PlayerView, type PublicPlayer, type Units} from './game';
@@ -60,18 +60,17 @@ function passDirection(from: number, to: number, count: number) {
 
 const ringSize = 27;
 const arrowWidth = 30;
+const arrowThickness = 1.5;
 
-function PassArrow({index, scale, gap, direction, outgoing}: {
-  index: number; scale: number; gap: number; direction: number; outgoing: boolean;
+function Arrow({testID, scale = 1, direction, color, style}: {
+  testID?: string; scale?: number; direction: number; color: string; style: ViewStyle;
 }) {
-  const stroke = {backgroundColor: outgoing ? c.cyan : c.passArrow, height: 1.5 * scale};
-  const width = arrowWidth * scale;
+  const stroke = {backgroundColor: color, height: arrowThickness * scale};
   const head = Math.hypot(6, 5) * scale;
   const angle = Math.atan2(5, 6);
   return (
-    <View testID={'draft.arrow.' + index} aria-hidden pointerEvents="none"
-      style={[stroke, {position: 'absolute', width, right: -(width + gap) / 2,
-        top: (ringSize * scale - stroke.height) / 2, transform: [{scaleX: direction}]}]}>
+    <View testID={testID} aria-hidden pointerEvents="none"
+      style={[stroke, style, {transform: [{scaleX: direction}]}]}>
       {[-1, 1].map(side => <View key={side} style={[stroke, {position: 'absolute', width: head,
         right: 3 * scale - head / 2, top: side * 2.5 * scale, transform: [{rotate: -side * angle + 'rad'}]}]} />)}
     </View>
@@ -182,8 +181,9 @@ export function Seats({view, player, select, crowded, draft}: {
                 borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
                 <Text style={[s.name, {fontWeight: '800', fontSize: size.body * ratio}]}>{i + 1}</Text>
               </View>
-              {direction && i < count - 1 && <PassArrow index={i} scale={scale} gap={gap} direction={direction}
-                outgoing={Math.abs(target - index) === 1 && i === Math.min(index, target)} />}
+              {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
+                style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
+                color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
               <Text style={[s.name, {fontSize: size.body * ratio, lineHeight: 19 * ratio, marginTop: 9 * scale}, emphasis]} numberOfLines={1}>
                 {own ? 'You' : name}
               </Text>
@@ -305,13 +305,13 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
     if (atEnd.current) row.current?.scrollTo({x: end, animated: false});
     setOffset(x => atEnd.current ? end : Math.min(x, limit));
   }, [end, limit, row]);
-  let cue: 'arrow-forward' | 'arrow-back' | undefined;
+  let cue: 1 | -1 | undefined;
   if (overflow && measured && deltas && Object.keys(deltas).length === 1) {
     let left = pages ? pages.leading : 0;
     for (const [i, {key}] of items.entries()) {
       if (deltas[key]) {
-        if (left >= offset + viewport) cue = 'arrow-forward';
-        if (left + widths[i] <= offset) cue = 'arrow-back';
+        if (left >= offset + viewport) cue = 1;
+        if (left + widths[i] <= offset) cue = -1;
         break;
       }
       left += widths[i] + spacing + (pages ? pages.margins[i] : 0);
@@ -376,8 +376,12 @@ export function Inventory({player, rival, changes}: {player: PublicPlayer; rival
             </View>;
           })}
         </ScrollView>
-        {overflow && <Ionicons aria-hidden accessible={false} allowFontScaling={false} name={cue ?? 'swap-horizontal'} color={cue ? c.gold : c.muted}
-          size={size.head} style={{width: size.head}} />}
+        {overflow && (cue ?
+          <View aria-hidden pointerEvents="none" style={{width: size.head, height: size.head, alignItems: 'center', justifyContent: 'center'}}>
+            <Arrow direction={cue} color={c.gold} style={{width: size.head - 2}} />
+          </View> :
+          <Ionicons aria-hidden accessible={false} allowFontScaling={false} name="swap-horizontal" color={c.muted}
+            size={size.head} style={{width: size.head}} />)}
       </View>
     </>
   );

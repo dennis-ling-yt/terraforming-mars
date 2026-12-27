@@ -71,10 +71,30 @@ test('five complete balances keep their Heat stop and point to a hidden change w
     render(h(Inventory, {player: {...player, heat: 6, heatProduction: 6}, rival, changes: {resources, expiresAt: 4000}}));
   const heat = {heat: {stock: 3}};
   const money = {megacredits: {stock: -2}};
-  const icon = (name: string) => {
+  const overflowIcon = () => {
     const cue = row.nextElementSibling!;
-    assert.equal(cue.getAttribute('data-icon'), name);
-    assert.equal(cue.getAttribute('data-color'), name === 'swap-horizontal' ? c.muted : c.gold);
+    assert.equal(cue.getAttribute('data-icon'), 'swap-horizontal');
+    assert.equal(cue.getAttribute('data-color'), c.muted);
+  };
+  const arrow = (direction: 1 | -1) => {
+    const slot = row.nextElementSibling!;
+    assert.equal(slot.getAttribute('aria-hidden'), 'true');
+    assert.equal(Reflect.get(native(slot), 'pointerEvents'), 'none');
+    assert.equal(native(slot).style.width, 16);
+    const shaft = slot.firstElementChild!;
+    const heads = Array.from(shaft.children);
+    assert.deepEqual(native(shaft).style.transform, [{scaleX: direction}]);
+    assert.equal(heads.length, 2);
+    for (const stroke of [shaft, ...heads]) {
+      const style = native(stroke).style;
+      assert.equal(style.backgroundColor, c.gold);
+      assert.ok(style.height > 0 && style.height <= 1.5 && !style.borderRadius);
+    }
+    heads.forEach((head, i) => {
+      const side = i === 0 ? -1 : 1;
+      assert.ok(native(head).style.top * side > 0);
+      assert.deepEqual(native(head).style.transform, [{rotate: -side * Math.atan2(5, 6) + 'rad'}]);
+    });
   };
   function bounds() {
     const gap = Reflect.get(native(row), 'contentContainerStyle').gap;
@@ -96,32 +116,32 @@ test('five complete balances keep their Heat stop and point to a hidden change w
   bounds();
   await show(heat);
   bounds();
-  icon('arrow-forward');
+  arrow(1);
   assert.equal(cells[5].getAttribute('aria-label'), 'Heat, stock 6, production +6, change in stock +3');
   await act(() => event('onScroll', 70, 379));
-  icon('swap-horizontal');
+  overflowIcon();
   await show(money);
-  icon('arrow-back');
+  arrow(-1);
   await act(() => event('onScroll', 0, 379));
-  icon('swap-horizontal');
+  overflowIcon();
   await show({...heat, ...money});
-  icon('swap-horizontal');
+  overflowIcon();
   await show(heat, true);
-  icon('swap-horizontal');
+  overflowIcon();
   assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
   await show(heat);
-  icon('arrow-forward');
+  arrow(1);
   assert.deepEqual(positions, []);
   Object.assign(row, {getInnerViewRef: () => row});
   Object.assign(cells[5], {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(309, 0, 63.5)});
   await act(() => Reflect.get(native(cells[5]), 'onFocus')({currentTarget: cells[5]}));
-  icon('swap-horizontal');
+  overflowIcon();
   await act(() => event('onScroll', 0, 379));
-  icon('arrow-forward');
+  arrow(1);
   t.mock.timers.tick(3000);
   await show(heat);
   bounds();
-  icon('swap-horizontal');
+  overflowIcon();
   assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);
   assert.equal(positions.length, 1);
 });
