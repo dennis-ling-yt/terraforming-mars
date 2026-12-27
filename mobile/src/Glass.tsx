@@ -1,7 +1,7 @@
 import React, {useSyncExternalStore} from 'react';
 import * as RN from 'react-native';
 import type {ViewProps} from 'react-native';
-import {GameSwipes, useTap} from './gameSwipes';
+import {useTap} from './gameSwipes';
 import {c, layout} from './design';
 
 const {AccessibilityInfo, Platform, Pressable, StyleSheet, View} = RN;
@@ -95,141 +95,28 @@ export function useTransparency(available: boolean) {
 // A native effect created under a transparent parent can remain clear after the tab opens.
 export const GlassVisible = React.createContext(true);
 
-function useMaterial(style: ViewProps['style'], color: string, clear = false, vertical = 0) {
+function useMaterial(style: ViewProps['style'], color: string, vertical = 0) {
   const visible = React.useContext(GlassVisible);
   const enabled = useTransparency(!!Native && visible);
   if (!enabled || !Native) return;
   const layer = {position: 'absolute' as const, left: 0, right: 0, top: vertical, bottom: vertical,
     borderRadius: StyleSheet.flatten(style)?.borderRadius ?? layout.tap / 2};
-  return <>
-    <Native
-      accessible={false}
-      pointerEvents="none"
-      colorScheme="dark"
-      glassEffectStyle={clear ? 'clear' : 'regular'}
-      tintColor={clear ? c.clearGlassTint : color === c.panel ? c.glassTint : color + 'cc'}
-      style={layer}
-    />
-    {/* Light card faces scroll behind the clear tabs. */}
-    {clear && <View pointerEvents="none" style={[layer, {backgroundColor: c.clearGlassShade}]} />}
-  </>;
+  return <Native accessible={false} pointerEvents="none" colorScheme="dark" glassEffectStyle="regular"
+    tintColor={color === c.panel ? c.glassTint : color + 'cc'} style={layer} />;
 }
 
-export function Glass({style, children, clear, ...props}: ViewProps & {clear?: boolean}) {
-  const material = useMaterial(style, c.panel, clear);
+export function Glass({style, children, ...props}: ViewProps) {
+  const material = useMaterial(style, c.panel);
   const layer = !props['aria-hidden'] && material;
   return (
     <View {...props} style={[{
       borderRadius: layout.tap / 2,
       borderWidth: 1,
-      borderColor: layer && !clear ? 'transparent' : c.glassEdge,
-      overflow: clear ? 'visible' : 'hidden',
+      borderColor: layer ? 'transparent' : c.glassEdge,
+      overflow: 'hidden',
     }, style, {backgroundColor: layer ? 'transparent' : c.panel}]}>
       {layer}
       {children}
-    </View>
-  );
-}
-
-function SlidingTab({index, count, step, style, children}: Pick<ViewProps, 'style' | 'children'> & {
-  index: number; count: number; step: number;
-}) {
-  const swipes = React.useContext(GameSwipes);
-  const x = index * step;
-  const [position] = React.useState(() => new RN.Animated.Value(x));
-  const target = React.useRef(x);
-  React.useLayoutEffect(() => {
-    let slide: RN.Animated.CompositeAnimation | undefined;
-    let drag: {from?: number; distance: number; last?: number} | undefined;
-    function settle() {
-      const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
-      slide = next;
-      next.start(() => {
-        if (slide === next) slide = undefined;
-      });
-    }
-    function follow() {
-      if (drag?.from === undefined) return;
-      const left = Math.min(drag.from, Math.max(0, x - step));
-      const right = Math.max(drag.from, Math.min((count - 1) * step, x + step));
-      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
-      if (next === (drag.last ?? drag.from)) return;
-      drag.last = next;
-      position.setValue(next);
-    }
-    if (target.current !== x) {
-      target.current = x;
-      settle();
-    }
-    if (swipes) swipes.glass = {
-      move(distance) {
-        if (drag) {
-          drag.distance = distance;
-        } else {
-          const running = slide;
-          running?.stop();
-          slide = undefined;
-          if (running && typeof position.stopAnimation === 'function') {
-            const pending = {distance};
-            drag = pending;
-
-            // A native frame can arrive after release or during a different drag.
-            position.stopAnimation(from => {
-              if (drag !== pending) return;
-              drag.from = from;
-              follow();
-            });
-            return;
-          }
-          drag = {from: x, distance};
-        }
-        follow();
-      },
-      finish(changing) {
-        if (!drag) return;
-        drag = undefined;
-        if (!changing) settle();
-      },
-      snap() {
-        if (!drag && !slide) return;
-        drag = undefined;
-        slide?.stop();
-        slide = undefined;
-        position.setValue(x);
-      },
-    };
-    return () => {
-      drag = undefined;
-      slide?.stop();
-      if (swipes) swipes.glass = undefined;
-    };
-  }, [position, x, step, count, swipes]);
-  return <RN.Animated.View style={[style, {transform: [{translateX: position}]}]}>{children}</RN.Animated.View>;
-}
-
-export function TabSelector({index, count, inset}: {index: number; count: number; inset: number}) {
-  const swipes = React.useContext(GameSwipes);
-  const [width, setWidth] = React.useState(0);
-  const [motion, setMotion] = React.useState(false);
-  React.useEffect(() => {
-    const api = RN.Animated;
-    if (!Native || !api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function') return;
-    return preference('reduceMotionChanged', RN.AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
-  }, []);
-  const slot = {position: 'absolute', top: 0, bottom: 0, width: `${100 / count}%`, borderRadius: 30} as const;
-  const layer = useMaterial(slot, c.revisionSurface);
-  return (
-    <View pointerEvents="none" aria-hidden style={{position: 'absolute', inset}}
-      onLayout={event => {
-        const next = event.nativeEvent.layout.width;
-        if (next !== width) swipes?.interrupt();
-        setWidth(next);
-      }}>
-      {layer && motion && width > 0 ?
-        <SlidingTab key={width} index={index} count={count} step={width / count} style={slot}>{layer}</SlidingTab> :
-        <View style={[slot, {left: `${100 * index / count}%`, backgroundColor: layer ? 'transparent' : c.revisionSurface}]}>
-          {layer}
-        </View>}
     </View>
   );
 }
@@ -242,7 +129,7 @@ export function GlassControl({style, children, glassInset = 0, surface = c.panel
   const selected = accessibilityState?.selected || accessibilityState?.checked === true || props['aria-checked'] === true;
   const color = disabled ? c.raised : selected ? c.revisionSurface : accessibilityState?.expanded ? c.raised : surface;
   const [highlight, setHighlight] = React.useState(false);
-  const layer = useMaterial(style, color, false, glassInset);
+  const layer = useMaterial(style, color, glassInset);
   const surfaceStyle = {backgroundColor: layer ? 'transparent' : color, borderColor: layer ? c.glassEdge : c.controlEdge};
   return (
     <Pressable {...props} onPress={press} disabled={disabled} accessibilityState={{...accessibilityState, disabled}}

@@ -4,27 +4,10 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
+import {slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, Keyboard, Platform, StyleSheet, View} = await import('react-native');
-class Value {
-  current: number;
-  constructor(value: number) {this.current = value;}
-  setValue(value: number) {this.current = value;}
-}
-
-// Hold the native value between frames so another tap can interrupt the slide.
-const slides: Array<{from: number; to: number; stopped: boolean; frame: (progress: number) => void}> = [];
-function timing(value: Value, {toValue, duration, useNativeDriver}: {
-  toValue: number; duration: number; useNativeDriver: boolean;
-}) {
-  assert.ok(useNativeDriver && duration > 0);
-  const from = value.current;
-  const slide = {from, to: toValue, stopped: false, frame(progress: number) {
-    if (!slide.stopped) value.setValue(from + (toValue - from) * progress);
-  }};
-  return {start() {slides.push(slide);}, stop() {slide.stopped = true;}};
-}
 const animated = {Value, View, timing};
 const device = {pressed: '', animation: (_api?: Partial<typeof animated>) => {}};
 Object.assign(globalThis, {device});
@@ -92,64 +75,67 @@ async function mount(t: TestContext) {
   const ui = await draw(t, play());
   const {id} = ui;
   const bar = () => id('game.tabs');
-  const track = () => {
-    const node = bar().querySelector<HTMLElement>('[aria-hidden="true"]');
-    assert.ok(node && node.nextElementSibling === id('tab.0'), 'selector behind the buttons');
-    assert.equal(Reflect.get(native(node), 'pointerEvents'), 'none');
-    assert.equal(native(node).style.inset, native(bar()).style.padding);
-    return node;
-  };
-  const resize = (width: number, height = 52) => act(() => measure(track(), width, height));
-  const selector = () => native(track().firstElementChild!).style;
-  const position = () => {
-    const {transform} = selector() as {transform?: Array<{translateX: Value}>};
-    assert.ok(transform?.[0].translateX instanceof Value);
-    return transform[0].translateX.current;
-  };
+  const resize = (width: number, height = 52) => act(() => measure(bar(), width, height));
+  const frame = (i: number) => tabFrame(id, i);
+  const position = () => frame(0).position;
   const selected = (index: number) => {
+    assert.equal(bar().children.length, 4);
+    assert.ok(!bar().querySelector('[data-glass]'));
     for (const i of [0, 1, 2, 3]) {
       const button = id('tab.' + i);
       assert.equal(button.dataset.role, 'tab');
       assert.equal(Reflect.get(native(button), 'accessibilityState').selected, i === index);
       assert.ok(native(button).style.minHeight >= layout.tap);
       assert.equal(native(button).style.flex, 1);
-      assert.equal(native(button).style.opacity ?? 1, 1);
-      assert.equal(native(button).style.backgroundColor ?? 'transparent', 'transparent');
-      assert.ok(!button.querySelector('[data-glass]'));
+      assert.ok(native(button).style.minWidth >= layout.tap);
+      const label = button.querySelector('span')!;
+      const color = i === index ? c.cyan : c.muted;
+      assert.equal(native(label).style.color, color);
+      assert.equal(button.querySelector('u')?.dataset.color, color);
+      assert.equal(native(label).style.fontWeight, i === index ? '800' : '700');
+      for (const element of [bar(), button, button.firstElementChild!, label]) {
+        const style = native(element).style;
+        assert.equal(style.backgroundColor ?? 'transparent', 'transparent');
+        assert.equal(style.borderWidth ?? 0, 0);
+        assert.equal(style.borderRadius ?? 0, 0);
+        assert.equal(style.textShadowRadius, undefined);
+        assert.equal(style.shadowOpacity, undefined);
+      }
     }
   };
-  return {...ui, bar, track, resize, selector, position, selected};
+  return {...ui, bar, frame, resize, position, selected};
 }
 
 for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8, 313], [440, 1.8, 374.5]]) {
-  test('measured glass reverses from the live frame at ' + width + ' scale ' + fontScale, async t => {
+  test('tab emphasis reverses from the live frame at ' + width + ' scale ' + fontScale, async t => {
     Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale});
-    const {id, tap, render, bar, track, resize, selector, position, selected, text} = await mount(t);
+    const {id, tap, render, bar, frame, resize, position, selected, text} = await mount(t);
     selected(0);
     assert.equal(native(bar()).style.bottom, 20);
-    assert.ok(bar().querySelector('[data-glass="clear"]'));
-    const glass = track().querySelector<HTMLElement>('[data-glass="regular"]');
-    assert.ok(glass && Number.parseInt(glass.dataset.tint!.slice(7), 16) < 255);
-    assert.equal(selector().width, '25%');
-    assert.equal(selector().left, '0%');
+    const overview = id('tab.3');
     await resize(room);
     assert.equal(position(), 0);
     assert.equal(slides.length, 0);
-    const material = track().querySelector('[data-glass]');
-    assert.ok(material);
+    await act(() => Reflect.get(native(overview), 'onFocus')());
+    const label = () => native(overview.querySelector('span')!).style;
+    assert.equal(label().textDecorationLine, 'underline');
+    assert.equal(native(overview).style.opacity ?? 1, 1);
     device.pressed = 'tab.3';
     await tap('tab.3');
     selected(3);
     assert.match(text(), /History entries/);
-    assert.equal(id('tab.3').getAttribute('aria-label'), 'Overview');
-    assert.equal(native(id('tab.3')).style.borderColor, c.white);
-    assert.equal(native(id('tab.3').lastElementChild!).style.color, c.hot);
-    assert.equal(selector().backgroundColor ?? 'transparent', 'transparent');
+    assert.equal(overview.getAttribute('aria-label'), 'Overview');
+    assert.ok(native(overview).style.opacity < 1);
+    device.pressed = '';
+    await act(() => Reflect.get(native(overview), 'onBlur')());
+    assert.equal(native(overview).style.opacity ?? 1, 1);
+    assert.equal(label().textDecorationLine, undefined);
     const first = slides[0];
     assert.equal(first.to, room * 3 / 4);
     first.frame(0.6);
     const midway = position();
-    assert.ok(midway > room / 4 && midway < first.to);
+    assert.ok(frame(2).lift < frame(1).lift);
+    assert.ok(midway !== undefined && midway > room / 4 && midway < first.to);
     await tap('tab.1');
     selected(1);
     assert.ok(first.stopped);
@@ -157,10 +143,11 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(slides[1].to, room / 4);
     slides[1].frame(0.5);
     const reversed = position();
-    assert.ok(reversed < midway && reversed > room / 4);
+    assert.ok(frame(1).lift < frame(2).lift);
+    assert.ok(reversed !== undefined && reversed < midway && reversed > room / 4);
     await tap('tab.2');
     selected(2);
-    assert.equal(track().querySelector('[data-glass]'), material);
+    assert.equal(id('tab.3'), overview);
     assert.equal(slides[2].from, reversed);
     for (const slide of slides.toReversed()) slide.frame(1);
     assert.equal(position(), room / 2);
@@ -174,7 +161,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(position(), 234);
     await render(play('renewed'));
     selected(3);
-    assert.equal(selector().left, '75%');
+    assert.ok(frame(3).lift < 0);
     await resize(312, 72);
     assert.equal(position(), 234);
     assert.equal(slides.length, 4);
@@ -185,62 +172,61 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
   });
 }
 
-test('the first tab change stays static until contrast is known', async t => {
+test('flat tabs animate independently of transparency and contrast preferences', async t => {
   const pending = Promise.withResolvers<boolean>();
   Object.assign(AccessibilityInfo, {isDarkerSystemColorsEnabled: () => pending.promise});
-  const {bar, resize, tap, selected, selector, position} = await mount(t);
+  const {resize, tap, selected, position} = await mount(t);
   await resize(333);
   await tap('tab.3');
   selected(3);
-  assert.ok(!bar().querySelector('[data-glass]'));
-  assert.equal(selector().backgroundColor, c.revisionSurface);
-  assert.equal(selector().left, '75%');
-  await act(() => pending.resolve(false));
+  await act(() => pending.resolve(true));
+  slides[0].frame(1);
   assert.equal(position(), 333 * 3 / 4);
-  assert.equal(slides.length, 0);
 });
 
-for (const event of [motion, 'reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
-  test(event + ' interrupts the selector and resumes at the current tab', async t => {
-    const {track, resize, tap, position, selector} = await mount(t);
-    await resize(340);
-    await tap('tab.3');
-    slides[0].frame(0.5);
-    await change(event);
-    assert.ok(slides[0].stopped);
-    assert.equal(selector().left, '75%');
-    assert.equal(!!track().querySelector('[data-glass]'), event === motion);
-    if (event !== motion) assert.equal(selector().backgroundColor, c.revisionSurface);
-    await tap('tab.1');
-    assert.equal(selector().left, '25%');
-    await change(event, false);
-    assert.equal(position(), 85);
-    assert.equal(slides.length, 1);
-    await tap('tab.0');
-    assert.equal(slides[1].from, 85);
-  });
-}
+test('Reduce Motion interrupts a tap and resumes from the current tab', async t => {
+  const {resize, tap, position, frame, selected} = await mount(t);
+  await resize(340);
+  await tap('tab.3');
+  slides[0].frame(0.5);
+  await change(motion);
+  assert.ok(slides[0].stopped);
+  assert.ok(frame(3).lift < 0);
+  assert.equal(position(), undefined);
+  await tap('tab.1');
+  selected(1);
+  assert.ok(frame(1).lift < 0);
+  await change(motion, false);
+  assert.equal(position(), 85);
+  assert.equal(slides.length, 1);
+  await tap('tab.0');
+  assert.equal(slides[1].from, 85);
+});
 
 test('pending motion preference and a late read cannot override a live reduction', async t => {
   const pending = Promise.withResolvers<boolean>();
   Object.assign(AccessibilityInfo, {isReduceMotionEnabled: () => pending.promise});
-  const {resize, selector, tap, position} = await mount(t);
+  const {resize, frame, tap, position} = await mount(t);
   await resize(340);
   await tap('tab.1');
-  assert.equal(selector().left, '25%');
+  assert.ok(frame(1).lift < 0);
   await change(motion);
   await act(() => pending.resolve(false));
   await tap('tab.2');
-  assert.equal(selector().left, '50%');
+  assert.ok(frame(2).lift < 0);
   assert.equal(slides.length, 0);
   await change(motion, false);
   assert.equal(position(), 170);
 });
 
-for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', 'listener', 'rejected read', 'reduced']) {
-  test('native glass snaps to Cards with motion unavailable, ' + missing, async t => {
+for (const missing of ['Animated', 'View', 'Value', 'timing', 'interpolate', 'motion reader', 'listener', 'rejected read', 'reduced']) {
+  test('selection snaps to Cards with motion unavailable, ' + missing, async t => {
     if (missing === 'Animated') device.animation();
-    else if (missing === 'motion reader') Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');
+    else if (missing === 'interpolate') {
+      const interpolate = Value.prototype.interpolate;
+      Reflect.deleteProperty(Value.prototype, 'interpolate');
+      t.after(() => {Value.prototype.interpolate = interpolate;});
+    } else if (missing === 'motion reader') Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');
     else if (missing === 'listener') {
       const listen = AccessibilityInfo.addEventListener;
       Object.assign(AccessibilityInfo, {addEventListener(event: string, fn: (value: boolean) => void) {
@@ -250,12 +236,11 @@ for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', '
     } else if (missing === 'rejected read') Object.assign(AccessibilityInfo, {isReduceMotionEnabled: async () => {throw Error();}});
     else if (missing === 'reduced') Object.assign(AccessibilityInfo, {isReduceMotionEnabled: async () => true});
     else device.animation({...animated, [missing]: undefined});
-    const {resize, selector, tap, track, selected} = await mount(t);
+    const {resize, frame, tap, selected} = await mount(t);
     await resize(350);
     await tap('tab.2');
     selected(2);
-    assert.ok(track().querySelector('[data-glass="regular"]'));
-    assert.equal(selector().left, '50%');
+    assert.ok(frame(2).lift < 0);
     assert.equal(slides.length, 0);
   });
 }
@@ -277,6 +262,8 @@ test('search hides the bar without letting a hidden tab take over', async t => {
   selected(2);
   assert.equal(position(), 170);
   await render(play('first', true));
+  assert.ok(Reflect.get(native(id('tab.3')), 'accessibilityState').disabled);
+  assert.ok(native(id('tab.3')).style.opacity < 1);
   await tap('tab.3');
   selected(2);
   assert.equal(slides.length, 1);
@@ -297,7 +284,7 @@ for (const [width, limit] of [[375, 19], [440, 23]]) {
         const caption = tab.querySelector('span')!;
         assert.equal(caption.textContent, name);
         const cap = Reflect.get(native(caption), 'maxFontSizeMultiplier') ?? Infinity;
-        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(11 * fontScale, limit));
+        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min((width === 440 ? 14 : 12) * fontScale, limit));
         assert.ok(native(tab).style.minHeight >= (fontScale === 2.643 ? 61.5 : 52));
       }
     }

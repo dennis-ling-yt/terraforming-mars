@@ -425,6 +425,11 @@ test('G2 puts a bare Back, the private score and three tracks above a flat Draft
   assert.notEqual(native(action).style.backgroundColor, faded);
   assert.equal(native(action).style.backgroundColor, '#69d6ff');
   assert.equal(native(action).style.minHeight, 54);
+  assert.equal(id('game.tabs').children.length, 4);
+  assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+  assert.ok(id('tab.0').querySelector('[data-icon="flash"][data-color="#69d6ff"]'));
+  assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 14);
+  assert.equal(native(id('game.tabs')).style.backgroundColor, undefined);
   assert.equal(native(action).style.borderRadius, 8);
   await render(cloneElement(page, {busy: true}));
   assert.ok(state().busy && state().disabled && action.querySelector('b'));

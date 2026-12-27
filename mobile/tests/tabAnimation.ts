@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {native} from './draw.ts';
+
+export const frames: Array<() => void> = [];
+export class Value {
+  current: number;
+  constructor(value: number) {this.current = value;}
+  setValue(value: number) {this.current = value;}
+  interpolate({inputRange, outputRange, extrapolate}: {
+    inputRange: number[]; outputRange: number[]; extrapolate: string;
+  }) {
+    assert.equal(extrapolate, 'clamp');
+    return {value: this, inputRange, outputRange};
+  }
+  stopAnimation(read: (value: number) => void) {
+    const frame = this.current;
+    frames.push(() => read(frame));
+  }
+}
+export const slides: Array<{from: number; to: number; stopped: boolean; frame: (progress: number) => void}> = [];
+export function timing(value: Value, {toValue, duration, useNativeDriver}: {
+  toValue: number; duration: number; useNativeDriver: boolean;
+}) {
+  assert.ok(useNativeDriver && duration > 0);
+  const from = value.current;
+  let done: ((result: {finished: boolean}) => void) | undefined;
+  const slide = {from, to: toValue, stopped: false, frame(progress: number) {
+    if (slide.stopped) return;
+    value.setValue(from + (toValue - from) * progress);
+    if (progress === 1) done?.({finished: true});
+  }};
+  return {start(callback: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
+}
+
+export function tabFrame(id: (name: string) => HTMLElement, index: number) {
+  const tab = id('tab.' + index);
+  const content = tab.firstElementChild!;
+  assert.ok(content.contains(tab.querySelector('span')) && content.contains(tab.querySelector('u')));
+  const {transform} = native(content).style as {transform?: Array<{translateY: number | ReturnType<Value['interpolate']>}>};
+  assert.ok(transform);
+  const lift = transform[0].translateY;
+  if (typeof lift === 'number') return {lift, position: undefined};
+  const {value, inputRange: [left, center, right], outputRange: [low, high, end]} = lift;
+  assert.equal(low, end);
+  const position = value.current;
+  const distance = (position - center) / (position < center ? center - left : right - center);
+  return {position, lift: high + (low - high) * Math.min(1, Math.abs(distance))};
+}

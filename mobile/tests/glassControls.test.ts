@@ -99,7 +99,7 @@ for (const platform of ['web', 'android', 'older', 'installed', 'api', 'liquid']
 test('one pair of listeners gates every surface, ignores late reads and resets after unmount', async t => {
   const pending = readers.map(() => Promise.withResolvers<boolean>());
   readers.forEach((key, i) => Object.assign(AccessibilityInfo, {[key]: () => pending[i].promise}));
-  const group = h(Fragment, {}, h(Glass, {clear: true}), h(Glass, {}), h(Tool, {label: 'Close', icon: 'close', onPress() {}}));
+  const group = h(Fragment, {}, h(Glass, {}), h(Glass, {}), h(Tool, {label: 'Close', icon: 'close', onPress() {}}));
   const {get, main, render} = await draw(t, group);
   for (const event of events) assert.equal(listeners.get(event)?.size, 1);
   assert.ok(!get('[data-glass]'));

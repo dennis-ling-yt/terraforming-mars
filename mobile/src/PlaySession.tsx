@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
+import {TabViewport} from './TabViewport.tsx';
 import {SheetVisibility} from './navigation';
 import {GlassVisible, preference} from './Glass.tsx';
 import {decisionKey, draftPrompt, hasSeat, PressGuard, pressGuard, tableKey} from './turnDraft';
@@ -106,7 +107,7 @@ function Session(props: Props) {
       swipes.active = value === 'active';
     });
 
-    // A change can interrupt a drag even on phones without animated glass.
+    // A change can interrupt a drag even when motion is disabled.
     const changes = ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged'] as const;
     const subscriptions = changes.map(name => {
       try {
@@ -128,7 +129,9 @@ function Session(props: Props) {
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
         <GlassVisible value={history}>
-          {props.history({visible: history, direct, locate: setPlacement, clearance})}
+          <TabViewport clearance={clearance}>
+            {props.history({visible: history, direct, locate: setPlacement, clearance})}
+          </TabViewport>
         </GlassVisible>
       </View>
     )}

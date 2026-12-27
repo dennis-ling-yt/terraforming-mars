@@ -1,10 +1,12 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Keyboard, type LayoutChangeEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import * as RN from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {messageText} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, useTallSummary} from './PlayForm';
+import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, useSwipePair} from './gameSwipes';
 import {PublishBack, type StepBack, useStepBack} from './navigation';
 import {draftPrompt, hasSeat, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -26,15 +28,17 @@ import {boardKey, BoardSummary, draftColor, opponentName, Seats, Waiting} from '
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
-import {Backdrop, Button, Revision, styles} from './UI';
+import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
-import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
+import {GlassControl, GlassVisible, preference} from './Glass';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
 import {isStandardPicker, signed} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, placementCaption, MapMode} from './PlayMap';
+
+const {AccessibilityInfo, ActivityIndicator, Keyboard, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View} = RN;
 
 export type Browsing = {
   tab?: number;
@@ -75,13 +79,97 @@ type Props = {
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
-const tabInset = 4;
 const tabs = [
-  ['Turn', 'flash-outline'],
+  ['Turn', 'flash'],
   ['Mars', 'planet-outline'],
   ['Cards', 'albums-outline'],
   ['Overview', 'stats-chart-outline'],
 ] as const;
+
+function useTabMotion(index: number, step: number) {
+  const swipes = React.useContext(GameSwipes);
+  const [motion, setMotion] = useState(false);
+  React.useEffect(() => {
+    const api = RN.Animated;
+    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' ||
+        typeof api.Value.prototype?.interpolate !== 'function') return;
+    return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
+  }, []);
+  const x = index * step;
+  const position = React.useMemo(() => motion && step > 0 ? new RN.Animated.Value(0) : undefined, [motion, step]);
+  const target = useRef<{position: RN.Animated.Value; x: number}>(undefined);
+  React.useLayoutEffect(() => {
+    if (!position) return;
+    let slide: RN.Animated.CompositeAnimation | undefined;
+    let drag: {from?: number; distance: number; last?: number} | undefined;
+    const settle = () => {
+      const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
+      slide = next;
+      next.start(() => {
+        if (slide === next) slide = undefined;
+      });
+    };
+    const follow = () => {
+      if (drag?.from === undefined) return;
+      const left = Math.min(drag.from, Math.max(0, x - step));
+      const right = Math.max(drag.from, Math.min((tabs.length - 1) * step, x + step));
+      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
+      if (next === (drag.last ?? drag.from)) return;
+      drag.last = next;
+      position.setValue(next);
+    };
+    if (target.current?.position !== position) position.setValue(x);
+    else if (target.current.x !== x) settle();
+    target.current = {position, x};
+    if (swipes) swipes.motion = {
+      move(distance) {
+        if (drag) {
+          drag.distance = distance;
+        } else {
+          const running = slide;
+          running?.stop();
+          slide = undefined;
+          if (running && typeof position.stopAnimation === 'function') {
+            const pending = {distance};
+            drag = pending;
+
+            // A native frame can arrive after release or during a different drag.
+            position.stopAnimation(from => {
+              if (drag !== pending) return;
+              drag.from = from;
+              follow();
+            });
+            return;
+          }
+          drag = {from: x, distance};
+        }
+        follow();
+      },
+      finish(changing) {
+        if (!drag) return;
+        drag = undefined;
+        if (!changing) settle();
+      },
+      snap() {
+        if (!drag && !slide) return;
+        drag = undefined;
+        slide?.stop();
+        slide = undefined;
+        position.setValue(x);
+      },
+    };
+    return () => {
+      drag = undefined;
+      slide?.stop();
+      if (swipes) swipes.motion = undefined;
+    };
+  }, [position, x, step, swipes]);
+  return React.useMemo(() => tabs.map((_, i) => position?.interpolate({
+    inputRange: [(i - 1) * step, i * step, (i + 1) * step],
+    outputRange: [0, -2, 0], extrapolate: 'clamp',
+  })), [position, step]);
+}
+
 function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
   const scale = phoneScale(useWindowDimensions().width);
   if (!cards.length) return null;
@@ -878,7 +966,11 @@ export default function Play(props: Props) {
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
-  const clearance = searching ? layout.gap : bottom + barHeight + 12;
+  const [step, setStep] = useState(0);
+  const [focused, setFocused] = useState<number>();
+  const lift = useTabMotion(tab, searching ? 0 : step);
+  const TabContent = RN.Animated?.View ?? View;
+  const clearance = searching ? layout.gap : bottom + barHeight + tabGap;
   const [noticeHeight, setNoticeHeight] = useState(0);
   const listInset = clearance + (props.notice ? noticeHeight : 0);
   React.useLayoutEffect(() => props.onClearance?.(clearance), [props.onClearance, clearance]);
@@ -1006,12 +1098,11 @@ export default function Play(props: Props) {
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   const {width, fontScale} = useWindowDimensions();
 
-  // Overview takes up to 4.2 em at large sizes. Account for both glass and button borders.
-  const tabWidth = (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + tabInset + 1)) / tabs.length - 2;
-  const captionScale = Math.max(1, Math.floor(tabWidth / 4.2) / size.caption);
-
-  // Keep the target tall enough for the original caption line, icon, gap and borders.
-  const tabHeight = fontScale > captionScale && {minHeight: Math.max(52, 26 + 13.5 * fontScale)};
+  const scale = phoneScale(width);
+  const caption = Math.round(size.metric * scale);
+  const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
+  const captionScale = Math.max(1, Math.floor(tabWidth / 4.4) / caption);
+  const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const turnActive = tab === 0 && !turn.plan && !props.confirmMove && !props.covered && !replace;
@@ -1056,8 +1147,8 @@ export default function Play(props: Props) {
     (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ?
     (compact = false) => <ResultLine compact={compact} key={[width, fontScale, compact, feedback.expiresAt, JSON.stringify(feedback.resources),
       feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
-  return (
-    <View style={s.screen} pointerEvents="box-none">
+  return <>
+    <TabViewport clearance={clearance}>
       <GameHeader changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
         view={view} busy={props.busy || !!props.sheet} title={props.title} onBack={props.onBack} player={viewed ?? view.thisPlayer}
@@ -1130,41 +1221,46 @@ export default function Play(props: Props) {
         ))}</ProjectAdvice>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
-      <Glass clear testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
-        style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
-          if (swipes) {
-            swipes.interrupt();
-            swipes.barWidth = event.nativeEvent.layout.width;
-          }
-          setBarHeight(event.nativeEvent.layout.height);
-        }} onTouchStart={swipes && (event => {
-          keepTouch(event);
-          swipes.begin(event, swipes.page, swipes.barWidth);
-        })}>
-        {!searching && <TabSelector index={tab} count={tabs.length} inset={tabInset} />}
-        {tabs.map(([name, icon], i) => {
-          const selected = !searching && tab === i;
-          const disabled = searching || (i === 3 && props.busy);
-          const color = selected ? c.hot : disabled ? c.muted : c.white;
-          const pending = i === 0 && newTurn;
-          return <Pressable key={name} testID={`tab.${i}`} accessibilityRole="tab"
-            accessibilityLabel={pending ? 'Your turn' : name}
-            accessibilityState={{selected,disabled}} disabled={disabled}
-            onPress={event => {if (!swipes?.dragged(event)) setTab(i);}}
-            style={({pressed}) => [s.tab, tabHeight, pressed && !disabled && {borderColor: c.white}]}>
-            <Ionicons name={icon} size={21} color={color} style={s.tabShadow} />
+    </TabViewport>
+    <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching}
+      style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
+        const {width, height} = event.nativeEvent.layout;
+        if (swipes) {
+          swipes.interrupt();
+          swipes.barWidth = width;
+        }
+        setStep(width / tabs.length);
+        setBarHeight(height);
+      }} onTouchStart={swipes && (event => {
+        keepTouch(event);
+        swipes.begin(event, swipes.page, swipes.barWidth);
+      })}>
+      {tabs.map(([name, icon], i) => {
+        const selected = !searching && tab === i;
+        const disabled = searching || (i === 3 && props.busy);
+        const color = selected ? c.cyan : c.muted;
+        const pending = i === 0 && newTurn;
+        const translateY = lift[i] ?? (selected ? -2 : 0);
+        return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab"
+          accessibilityLabel={pending ? 'Your turn' : name}
+          accessibilityState={{selected}} disabled={disabled}
+          onFocus={() => setFocused(i)} onBlur={() => setFocused(undefined)}
+          onPress={() => setTab(i)}
+          style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
+          <TabContent style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
+            <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={captionScale}
-              style={[s.tabText, s.tabShadow, {color}]}>{name}</Text>
+              style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'},
+                focused === i && {textDecorationLine: 'underline'}]}>{name}</Text>
             {pending && <View style={s.pending} />}
-          </Pressable>;
-        })}
-      </Glass>
+          </TabContent>
+        </Control>;
+      })}
     </View>
-  );
+  </>;
 }
 
 const s = StyleSheet.create({
-  screen: {flex: 1, overflow: 'hidden'},
   result: {position: 'absolute', top: -6, height: layout.gutter + 6, left: layout.gutter + layout.gap,
     right: layout.gutter + layout.gap, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
   group: {position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: layout.gap},
@@ -1184,12 +1280,10 @@ const s = StyleSheet.create({
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
-  tabs: {position:'absolute', left:layout.gutter, right:layout.gutter, flexDirection:'row', padding:tabInset, borderRadius:36},
-  tab: {flex:1, gap:3, alignItems:'center', justifyContent:'center', minHeight:52, borderRadius:30,
-    borderWidth: 1, borderColor: 'transparent'},
-  tabShadow: {textShadowColor: c.ink, textShadowOffset: {width: 0, height: 1}, textShadowRadius: 2},
+  tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row'},
+  tab: {flex: 1, justifyContent: 'center'},
+  tabContent: {alignItems: 'center'},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
-  tabText: {fontSize:size.caption, textAlign:'center'},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
   strong: type.strong,
