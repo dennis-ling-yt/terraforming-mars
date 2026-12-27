@@ -200,6 +200,15 @@ test('incomplete conversion targets and malformed claim groups fall back without
   assert.ok(!id('option.1'));
 });
 
+test('duplicate goal names leave their original choices available without a count or shared quote', async t => {
+  const duplicates = (group: Prompt) => ({...group, options: [group.options![0], group.options![0]]});
+  const {id, tap, text} = await draw(t, page(menu([duplicates(claim), duplicates(fund), pass])));
+  assert.equal(value(id('option.0')), undefined);
+  assert.equal(value(id('option.1')), undefined);
+  await tap('option.0');
+  for (const i of [0, 1]) assert.match(text(id('option.' + i)), /Mayor · 8 M€/);
+});
+
 for (const [group, name] of [[claim, 'Gardener'], [fund, 'Banker']] as const) {
   test('canceling a ' + name + ' shortcut skips missing choices and retains server indexes', async t => {
     const first = group.options![0];
@@ -284,4 +293,57 @@ test('optional, ambiguous, absent, spent, nested and restored actions keep the o
   assert.ok(id('turn.submit'));
   await tap('option.0');
   assert.equal(checked(id('select.Space Elevator')), false);
+});
+
+for (const [offer, section, name, other] of [
+  [action, 'played', 'Space Elevator', 'Predators'],
+  [projects, 'hand', 'Titanium Mine', 'Asteroid'],
+] as const) {
+  test(section + ' rejects partial card offers in either order and preserves inspection', async t => {
+    const {actionStatus, cardShortcut, projectCheck} = await import('../src/cardGuide.ts');
+    const {render, id, tap, get, text} = await draw(t, page(menu([offer, pass])));
+    const cards = offer.cards!;
+    for (const partial of [[...cards, null!], [null!, ...cards]]) {
+      const waitingFor = menu([{...offer, cards: partial}, pass]);
+      const state = {...view, waitingFor};
+      await render(page(waitingFor));
+      assert.equal(Reflect.get(native(id('option.0')), 'disabled'), true);
+      assert.ok(id('option.1'));
+      await tap('tab.2');
+      if (section === 'played') await tap('cards.side.board');
+      const ready = id('cards.' + section).querySelector('[data-id="filters.ready"]');
+      assert.doesNotMatch(ready?.getAttribute('aria-label') ?? '', /\d/);
+      assert.equal(ready?.textContent ?? '', '');
+      for (const title of [name, other]) {
+        if (section === 'played') assert.equal(actionStatus(state, title), undefined);
+        else assert.equal(projectCheck(state, title), undefined);
+        assert.equal(cardShortcut(state, section, title, {}), undefined);
+        await tap('details.' + title);
+        assert.ok(get('aside') && !id('card.start'));
+        await tap(get('[aria-label="Close details"]'));
+      }
+      await tap('tab.0');
+    }
+    const waitingFor = menu([null!, offer, null!, pass]);
+    await render(page(waitingFor));
+    await tap('tab.2');
+    if (section === 'played') await tap('cards.side.board');
+    await tap('details.' + name);
+    const label = section === 'played' ? 'Use action' : 'Play card';
+    assert.equal(text(id('card.start')), label);
+    const route = cardShortcut({...view, waitingFor}, section, name, {});
+    assert.equal(route?.label, label);
+    assert.equal(route?.draft.index, 1);
+  });
+}
+
+test('advice changes in a partial project offer do not drop a different action', async t => {
+  const root = menu([action, {...projects, cards: [null!, {name: 'Titanium Mine'}]}]);
+  const {id, tap, render} = await draw(t, page(root));
+  await tap('option.0');
+  assert.ok(checked(id('select.Space Elevator')));
+  const refreshed = structuredClone(root);
+  refreshed.options![1].cards![1].facts = {};
+  await render(page(refreshed));
+  assert.ok(id('select.Space Elevator') && checked(id('select.Space Elevator')));
 });

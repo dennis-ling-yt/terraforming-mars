@@ -9,7 +9,7 @@ import {GlassControl} from './Glass';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
-import {isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
+import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions} from './cardGuide';
 import {goalDescription} from './goalRules';
 import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {focusOn} from './FilterSheet';
@@ -314,6 +314,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
       const kind = action === 'claim' ? 'Claim' : 'Fund';
       if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
         item.title.trim() && item.goal?.action === kind && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
+      if (new Set(options.map(item => item.title)).size !== options.length) return;
       if (action === 'claim') return {title: 'Claim milestone', value: options.length + ' available'};
       const cost = options[0].goal?.cost;
       if (options.every(item => item.goal?.cost === cost)) return {title: 'Fund an award', value: cost + ' M€'};
@@ -389,7 +390,7 @@ export default function PlayForm(props: Props) {
         const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
         const current = menu && advice && hasActiveTurn(view);
         const rows = choices.map(({option, index, action, finish, ownLoss}, position) => {
-          const missingChoice = menu && (option.cards?.some(card => !card) ||
+          const missingChoice = menu && (hasMissingCards(option) ||
             (option.type === 'or' && !option.options?.some(Boolean)));
           if (menu && action) {
             const pass = action === 'pass';

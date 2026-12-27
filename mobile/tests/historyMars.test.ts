@@ -394,3 +394,30 @@ test('returning from History keeps a single row readable without waiting for idl
     measure(node.parentElement!.parentElement!.parentElement!, 343, 180)));
   assert.match(text(hand), /Gain 0/);
 });
+
+for (const [action, name, cost] of [['Claim', 'Mayor', 8], ['Fund', 'Banker', 20]] as const) {
+  test('Mars and Turn keep the original ' + action + ' choice after a missing first entry', async t => {
+    const view = game();
+    const goal = {type: 'option', title: name, buttonLabel: action, goal: {action, cost, description: name}};
+    view.waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: '', options: [
+      {type: 'option', title: 'Pass for this generation', buttonLabel: ''},
+      {type: 'or', title: action, buttonLabel: '', options: [null!, goal]},
+    ]};
+    const moves: unknown[] = [];
+    const {id, get, tap, text} = await draw(t, h(PlaySession, {...play(view).props, onSubmit: move => moves.push(move)}));
+    assert.ok(id('option.0') && !Reflect.get(native(id('option.1')), 'disabled'));
+    await tap('tab.1');
+    await tap('goal.' + name);
+    assert.ok(text(id('goal.review.' + name)).includes(cost + ' M€'));
+    await tap('goal.review.' + name);
+    const label = action + ' ' + name + ' · ' + cost + ' M€';
+    assert.equal(text(id('turn.submit')), label);
+    await tap(get('[data-id="choice.change"][aria-label^="' + name + '"]'));
+    assert.ok(!id('option.0') && id('option.1'));
+    await tap('option.1');
+    assert.equal(text(id('turn.submit')), label);
+    assert.deepEqual(moves, []);
+    await act(async () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'or', index: 1, response: {type: 'option'}}}]);
+  });
+}

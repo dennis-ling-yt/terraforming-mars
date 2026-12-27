@@ -26,7 +26,11 @@ export function draftPrompt({game, waitingFor}: PlayerView) {
 
 // Projected effects can refresh without changing the offer.
 function cardTerms(prompt: Prompt) {
-  return {...prompt, cards: prompt.cards?.map(({facts, increases, ...terms}) => terms)};
+  return {...prompt, cards: prompt.cards?.map(card => {
+    if (!card) return card;
+    const {facts, increases, ...terms} = card;
+    return terms;
+  })};
 }
 
 // A server can update legal choices in the same request. Opening prompts

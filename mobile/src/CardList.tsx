@@ -7,7 +7,7 @@ import {spentAction, type Draft} from './decisions';
 import {CardRow, FilterFocus, ProjectAdvice} from './CardRow';
 import {openingConditions, offerWarnings} from './cardAdvice';
 import {Tableau} from './Tableau';
-import {actionStatus, isProjectPicker, nextCards, openingTypes, printedTags, projectCheck, turnOptions, type CardSection} from './cardGuide';
+import {actionStatus, hasMissingCards, isProjectPicker, nextCards, openingTypes, printedTags, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
 import {hasActiveTurn} from './turnDraft';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
@@ -96,7 +96,8 @@ function List(props: Props) {
     return {card, info, tags, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
   });
   const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
-  const eligible = actions ? !!turnOptions(view) : projects && items.length > 0 && items.every(item => item.check);
+  const eligible = actions ? !!turnOptions(view)?.every(option => !option?.selectBlueCardAction || !hasMissingCards(option))
+    : projects && items.length > 0 && items.every(item => item.check);
   const choices = [...new Set(items.flatMap(item => item.tags))];
   if (!projects) choices.sort();
   if (local.tags.some(tag => !choices.includes(tag))) {
