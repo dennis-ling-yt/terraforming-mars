@@ -844,7 +844,7 @@ const s = StyleSheet.create({
   tileRow: {flexDirection: 'row', gap: layout.gap},
   loneEnd: {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap / 4},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
-  tile: {flex: 1, minWidth: layout.tap, minHeight: 70, borderWidth: 0, borderRadius: layout.radius,
+  tile: {flex: 1, minWidth: layout.tap, minHeight: 70, opacity: 1, borderWidth: 0, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
   dimIcon: {opacity: 0.68},
   tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},

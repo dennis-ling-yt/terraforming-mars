@@ -604,6 +604,17 @@ test('only an empty Turn menu drops the top inset while keeping tab clearance', 
   assert.equal(Reflect.get(native(id('stage.actions')), 'contentContainerStyle').paddingTop, 4);
 });
 
+test('disabled Turn tiles preserve the icon and label contrast', async t => {
+  const {id} = await draw(t, page(menu([{...action, cards: [null!]}, {...projects, cards: [null!]}])));
+  for (const index of [0, 1]) {
+    const tile = id('option.' + index);
+    assert.ok(Reflect.get(native(tile), 'disabled'));
+    assert.equal(native(tile).style.opacity ?? 1, 1);
+    assert.equal(native(tile.lastElementChild!).style.color, c.muted);
+    assert.equal(native(tile.firstElementChild!).style.opacity ?? 1, index === 0 ? 1 : 0.68);
+  }
+});
+
 test('an incomplete card action keeps its muted bolt at full opacity', async t => {
   const {id} = await draw(t, page(menu([{...action, cards: [null!]}, pass])));
   const bolt = id('option.0').querySelector('[data-icon="flash"]');
