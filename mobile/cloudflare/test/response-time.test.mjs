@@ -122,6 +122,9 @@ test('the final answer and reopened views expose only validated human pairs in g
   const final = await view(0);
   privateOnly(final);
   const action = {type: 'or', index: 1, response: {type: 'option'}};
+  assert.ok(final.waitingFor && !final.waitingFor.optional);
+  const before = (await at(120)).players[0].responseTime;
+  assert.deepEqual(before, {elapsedMs: 50, responses: 3, startedAt: start + 80});
   const end = await api(0, 'move', {id, requestId: final.requestId, action});
   await stack.restart();
   await api(2, 'view', {id}, 404);
@@ -209,18 +212,22 @@ test('claims and host start at publication, invitations wait for join', async t 
 
 test('computer retries and alarms save automatic revisions without answering for a waiting human', async t => {
   const {api, fixture} = await setup(t);
-  for (const {fire, gap} of [{fire: false}, {fire: true}, {fire: true, gap: true}]) {
+  for (const {fire, gap, closed} of [{fire: false}, {fire: true}, {fire: true, gap: true}, {fire: true, closed: true}]) {
     const {id} = await api(0, 'create', {title: 'Paused', friends: [], computers: ['easy']});
     const {marker} = await api(0, 'view', {id});
     const meta = await fixture(id);
     meta.players[1].strategyVersion = 1;
     if (gap) meta.responseRevision = 1;
+    if (closed) {
+      meta.players[0].pending = null;
+      delete meta.players[0].responseTime.startedAt;
+    }
     if (fire) meta.computerStatus = 'playing';
     await fixture(id, {at: start + 20, meta, fire});
     if (!fire) await api(0, 'retry-computer', {id, marker});
     const after = await fixture(id);
     assert.equal(after.responseRevision, gap ? undefined : 1);
-    assert.deepEqual(times(after), [gap ? undefined : {...zero, startedAt: start}, undefined]);
+    assert.deepEqual(times(after), [gap || closed ? undefined : {...zero, startedAt: start}, undefined]);
   }
 });
 
@@ -252,4 +259,41 @@ test('old writers and inconsistent or overflowing records lose tracking without 
     if (patch.host) assert.deepEqual(after.players[1].responseTime, {elapsedMs: 0, responses: 1});
     else assert.equal(after.responseRevision, undefined);
   }
+});
+
+for (const inflated of [false, true]) {
+  test('a missing final greenery wait is excluded before counting ' + (inflated ? 'inflated' : 'ordinary') + ' answers', async t => {
+    const {api, stack, id, at, view} = await projects(t);
+    const meta = await at(120, {final: true});
+    const seat = meta.players[0];
+    seat.pending = null;
+    delete seat.responseTime.startedAt;
+    if (inflated) seat.responseTime.responses = meta.responseRevision;
+    await at(120, {meta});
+    await stack.restart();
+    const {requestId, waitingFor} = await view(0);
+    assert.ok(waitingFor && !waitingFor.optional);
+    const action = {type: 'or', index: 1, response: {type: 'option'}};
+    const end = await api(0, 'move', {id, requestId, action});
+    await stack.restart();
+    for (const result of [end, await view(1), await view(0)]) {
+      assert.equal(result.game.phase, 'end');
+      assert.deepEqual(result.players.map(p => p.responseSummary), [{elapsedMs: 50, responses: 3}, undefined]);
+    }
+  });
+}
+
+test('a concurrent required wait cannot be silently restarted by another seat', async t => {
+  const {api, fixture} = await setup(t);
+  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna']});
+  await api(1, 'join', {id});
+  const meta = await fixture(id);
+  meta.players[1].pending = null;
+  delete meta.players[1].responseTime.startedAt;
+  await fixture(id, {at: start + 23, meta});
+  const views = [await api(0, 'view', {id}), await api(1, 'view', {id})];
+  assert.ok(views.every(v => v.waitingFor && !v.waitingFor.optional));
+  const {response} = projectStep(views, 0);
+  await api(0, 'move', {id, requestId: views[0].requestId, action: response});
+  assert.deepEqual(times(await fixture(id)), [{elapsedMs: 23, responses: 1}, undefined]);
 });
