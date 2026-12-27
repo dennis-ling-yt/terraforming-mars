@@ -325,3 +325,12 @@ for (const width of [375, 440]) {
     assert.equal(text(id('review.generation')), 'Gen 12');
   });
 }
+
+test('a touch starting on the review sheet stays off the game tabs', async t => {
+  const {assertProtectedRow} = await import('./protectedRow.ts');
+  const {tap, get} = await draw(t, play(game(5)));
+  await tap('review.open');
+  assertProtectedRow(get('aside').firstElementChild!);
+  await tap('review.tab.pace');
+  assertProtectedRow(get('aside').firstElementChild!);
+});
