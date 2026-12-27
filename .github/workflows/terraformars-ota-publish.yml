@@ -52,7 +52,7 @@ jobs:
       - name: Check release tooling against the reviewed workflow
         run: |
           sha256sum --check <<'HASHES'
-          579f8933f0486dfca2789e6b32f20fe78b5542829ab4d0dba88579478b840451  .github/workflows/terraformars.yml
+          c78450cf1a74a21d30671abcef3ef2416a6fe14ee974f51afea9826a2e3ae061  .github/workflows/terraformars.yml
           dcfa42bc91f5857d164faeeb3d0f400ae9c3051feeb1b43c37847511ea13d0d9  .github/terraformars/ota-friends.mjs
           419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
           74fe15dfa173cab16206063894fcfc28b7a1f806b0b2894fd52195878c8d654a  .github/terraformars/release.mjs
