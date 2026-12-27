@@ -1,6 +1,7 @@
 import type {Home, Table} from './client.ts';
 import {viewerSeat, type PlayerView} from './game.ts';
 import {decisionKey} from './turnDraft.ts';
+import {draftPrompt} from './turnGuide.ts';
 
 export const usernameHint = 'Use 3–20 characters. Letters A–Z, numbers and underscores only.';
 export const passwordHint = 'Use 12–128 characters.';
@@ -54,13 +55,22 @@ export function canOfferAlerts(home: Home) {
 }
 
 export function attemptedMove(view: PlayerView, title: string) {
-  return {title, seat: view.color, player: view.thisPlayer.name, key: decisionKey(view)};
+  return {title, seat: view.color, player: view.thisPlayer.name, key: decisionKey(view),
+    draft: !!draftPrompt(view), generation: view.game?.generation};
+}
+
+function stillPending(attempt: ReturnType<typeof attemptedMove>, next: PlayerView) {
+  return !!next.waitingFor && decisionKey(next) === attempt.key;
+}
+
+// The Drafted cards belong to the attempted pick's draft only within its generation.
+export function draftChanged(attempt: ReturnType<typeof attemptedMove>, next: PlayerView) {
+  return attempt.draft && attempt.generation === next.game.generation && !stillPending(attempt, next);
 }
 
 export function moveUpdate(attempt: ReturnType<typeof attemptedMove>, next: PlayerView, logTitle = 'Activity') {
   if (!viewerSeat(next) || attempt.seat !== next.color || attempt.player !== next.thisPlayer.name) return '';
-  const same = !!next.waitingFor && decisionKey(next) === attempt.key;
-  return same
-    ? '“' + attempt.title + '” is still pending. Review before retrying.'
+  if (stillPending(attempt, next)) return '“' + attempt.title + '” is still pending. Review before retrying.';
+  return attempt.draft ? 'We couldn’t confirm your draft pick.'
     : '“' + attempt.title + '” · The decision changed. Check ' + logTitle + '.';
 }

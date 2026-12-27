@@ -347,3 +347,58 @@ test('large review text keeps the fitted heading and stacked scores vertically c
   assert.ok(row.style.paddingVertical > 0 && row.style.minHeight === 44);
   assert.equal(title.style.lineHeight, undefined);
 });
+
+test('the black Pace triangle uses one glyph size for both layers in the legend and chart', async t => {
+  const view = game(5);
+  view.players[2].color = 'black';
+  view.players[4].color = 'yellow';
+  const {main, id, tap} = await draw(t, play(view));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  await act(() => measure(id('review.chart.yellow'), 255, 114));
+  const outlines = [...main.querySelectorAll('[data-id="review.outline.black"]')];
+  assert.equal(outlines.length, 4);
+  for (const outline of outlines) {
+    const point = outline.parentElement!;
+    const diameter = point.closest('[data-id="review.point.black.2"]') ? 13 : 10;
+    const border = React.Children.toArray(Reflect.get(native(outline), 'children'));
+    const fill = React.Children.toArray(Reflect.get(native(point), 'children'))[1];
+    assert.equal(border.length, 4);
+    assert.equal(native(point).style.width, 15);
+    assert.equal(native(point).style.height, 15);
+    assert.equal(native(point).style.alignItems, 'center');
+    assert.equal(native(point).style.justifyContent, 'center');
+    const shifts = [];
+    for (const icon of [...border, fill]) {
+      assert.ok(React.isValidElement<{name: string; size: number; style?: {transform?: object[]}}>(icon));
+      assert.equal(icon.props.name, 'triangle');
+      assert.equal(icon.props.size, diameter);
+      if (icon === fill) assert.equal(icon.props.style, undefined);
+      else shifts.push(icon.props.style?.transform);
+    }
+    assert.deepEqual(shifts, [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([translateX, translateY]) =>
+      [{translateX}, {translateY}]));
+  }
+});
+
+for (const [width, fontScale] of [[375, 1], [375, 2.4], [440, 1], [440, 2.4]]) {
+  test('Pace reads each player without decorative outlines at ' + width + ' scale ' + fontScale, async t => {
+    Object.assign(screen, {width, fontScale});
+    const {id, tap} = await draw(t, play(game(5)));
+    await tap('review.open');
+    await tap('review.tab.pace');
+    for (const axis of ['black', 'temperature', 'oxygen', 'oceans']) {
+      await act(() => measure(id('review.chart.' + axis), 252, axis === 'black' ? 114 : 42));
+    }
+    for (const generation of [3, 2]) {
+      if (generation === 2) await tap('review.previous');
+      const labels = [...id('review.pace').querySelectorAll('[aria-label$=" VP"]')];
+      assert.deepEqual(labels.map(el => el.getAttribute('aria-label')), ['Orion', 'Lunar Expedition', 'Fern', 'Nova', 'Sol']
+        .map((name, i) => name + ', ' + (generation === 3 ? 46 - i : 26 + i) + ' VP'));
+      for (const label of labels) assert.equal(label.closest('[aria-hidden="true"]'), null);
+      const outlines = id('review.pace').querySelectorAll('[data-id^="review.outline."]');
+      assert.equal(outlines.length, 5 + 5 * 3 + 3 * 3);
+      for (const outline of outlines) assert.equal(outline.getAttribute('aria-hidden'), 'true');
+    }
+  });
+}

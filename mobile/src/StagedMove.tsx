@@ -158,12 +158,16 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
     } : undefined,
   };
   const choice = form && !project ? activeChoice(form) : undefined;
+  const [spaceBesideCard, setSpaceBesideCard] = useState(0);
+  const picker = choice?.prompt.type === 'projectCard' && !choice.project ? choice.prompt : undefined;
+  const measureCard = choice?.prompt.type === 'projectCard';
   const noTarget = choice?.prompt.type === 'player' && !playerTargets(choice.prompt).length;
   const refreshTarget = useTurnPress(() => {
     update(undefined);
     void refresh();
   }, plan, !noTarget || covered || !!sheet || busy);
-  const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path);
+  const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path,
+    project ? prompt : choice?.project ? choice.prompt : picker, picker ? (decision?.issue ? 0 : spaceBesideCard) : undefined);
   React.useLayoutEffect(() => {
     if (paying) anchor.projects = anchor.offset;
     const y = paying ? 0 : anchor.projects;
@@ -251,7 +255,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         <Covered value={covered || !!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
-              <PlayForm {...form} placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
+              <PlayForm {...form} onCardSpace={measureCard ? setSpaceBesideCard : undefined}
+                placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
           </ChosenCard>
         </Covered>
@@ -263,7 +268,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         <Changes before={view} after={projected} />
       </View>}
     </ScrollView>
-    {(paying || choice?.project || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
+    {(paying || choice?.prompt.type === 'projectCard' || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
     <MoveActions staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);

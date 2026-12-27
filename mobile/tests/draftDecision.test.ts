@@ -90,7 +90,14 @@ test('the same request cannot carry a draft across seats, phases, packs or legal
 test('lobby recovery recognizes an equivalent refresh but distinguishes a new draft request', () => {
   const attempt = attemptedMove(view, 'Draft Birds');
   assert.match(moveUpdate(attempt, reordered), /still pending/);
-  assert.match(moveUpdate(attempt, nextRequest), /decision changed/);
+  assert.equal(moveUpdate(attempt, nextRequest), 'We couldn’t confirm your draft pick.');
+  assert.equal(moveUpdate(attempt, {...nextRequest, waitingFor: undefined}), 'We couldn’t confirm your draft pick.');
+  assert.equal(moveUpdate(attempt, {...nextRequest, color: 'green'}), '');
+});
+
+test('a move outside the draft keeps its own wording when a draft follows, whatever its title', () => {
+  const attempt = attemptedMove({...view, game: {...view.game, phase: 'action'}}, 'Draft');
+  assert.equal(moveUpdate(attempt, view, 'History'), '“Draft” · The decision changed. Check History.');
 });
 
 function play(next: PlayerView) {

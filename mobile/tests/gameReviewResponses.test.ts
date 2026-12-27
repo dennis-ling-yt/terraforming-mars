@@ -6,7 +6,7 @@ import type {PlayerView} from '../src/game.ts';
 import {review} from '../src/gameReview.ts';
 
 const {default: ReviewSheet} = await import('../src/ReviewSheet.tsx');
-const explanation = 'Total time includes time away while a choice was due. Waits can overlap. Each required confirmation counts once.';
+const explanation = 'Time away counts. Times overlap when players choose together. Responses count accepted answers.';
 
 function game() {
   const players = ['blue', 'red', 'yellow', 'green'].map((color, i) => {
@@ -206,4 +206,66 @@ test('a real tie keeps the shared win and the next place on Turn and Scores', as
   assert.match(text(), /Luna, Fern tie for first/);
   assert.ok(get('[aria-label="Fern, Seat 2, Tied #1"]'));
   assert.match(text(), /shares the rank/);
+});
+
+for (const width of [375, 440]) {
+  test('stacked Scores separate labels from values and retain one focus target at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 2.4});
+    const view = game();
+    view.players[0].responseSummary = {elapsedMs: 183729891, responses: 62};
+    view.players[2].victoryPointsBreakdown.city++;
+    const {get, id, text} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    for (const [label, expected] of [
+      ['Terraform rating, 30 VP', 'Terraform rating30'],
+      ['Time to respond, 2 days 3 hours', 'Time to respond2d 3h'],
+      ['Responses, 62 responses', 'Responses62'],
+    ]) {
+      const row = get('[aria-label="Sol, ' + label + '"]');
+      assert.equal(text(row), expected);
+      assert.equal(Reflect.get(native(row), 'tabIndex'), 0);
+      assert.equal(row.querySelector('[aria-label]'), null);
+      assert.ok(native(row).style.columnGap >= 8);
+      assert.ok(native(row.firstElementChild!).style.flex > 0);
+      assert.equal(native(row.lastElementChild!).style.textAlign, 'right');
+      assert.equal(native(row.lastElementChild!).style.marginLeft, 'auto');
+    }
+    const notice = id('review.yellow').children[1];
+    assert.equal(notice.textContent, 'Breakdown unavailable');
+    assert.ok(native(notice).style.paddingHorizontal >= 8);
+  });
+
+  test('only the unavailable ranking fits two lines at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 2.4});
+    const view = game();
+    const {id, render} = await draw(t, null);
+    for (const state of ['winner', 'tie', 'missing']) {
+      if (state === 'tie') view.players[0].victoryPointsBreakdown = {...view.players[2].victoryPointsBreakdown};
+      if (state === 'missing') Object.assign(view.players[2].victoryPointsBreakdown, {total: undefined});
+      await render(h(ReviewSheet, {view: {...view}, close() {}}));
+      const title = id('review.scores').firstElementChild!.firstElementChild!.lastElementChild!;
+      if (state === 'missing') {
+        assert.equal(title.textContent, 'Ranking unavailable');
+        assert.equal(Reflect.get(native(title), 'numberOfLines'), 2);
+        assert.equal(Reflect.get(native(title), 'adjustsFontSizeToFit'), true);
+      } else {
+        assert.match(title.textContent!, state === 'tie' ? /tie for first/ : /wins/);
+        assert.equal(Reflect.get(native(title), 'numberOfLines'), undefined);
+        assert.ok(!Reflect.get(native(title), 'adjustsFontSizeToFit'));
+      }
+    }
+  });
+}
+
+test('one breakdown notice names the missing seats in display order', async t => {
+  const view = game();
+  view.players[1].name = 'Luna';
+  const {get, text, render} = await draw(t, h(ReviewSheet, {view, close() {}}));
+  assert.doesNotMatch(text(), /Breakdown unavailable/);
+  for (const i of [0, 1, 2]) view.players[i].victoryPointsBreakdown.city++;
+  await render(h(ReviewSheet, {view: {...view}, close() {}}));
+  assert.equal(text().split('Breakdown unavailable').length, 2);
+  assert.ok(text().includes('Breakdown unavailable for Luna (Seat 3), Luna (Seat 1) and Sol'));
+  for (const name of ['Luna (Seat 3)', 'Luna (Seat 1)', 'Sol']) {
+    assert.equal(text(get('[aria-label="' + name + ', Cities, Unavailable"]')), '?');
+  }
 });

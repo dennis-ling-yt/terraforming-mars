@@ -720,6 +720,8 @@ type Row = {player: PublicPlayer; rank?: number; shared?: boolean};
 function PlayerRows({view, rows, metric, select}: {
   view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
 }) {
+  const {fontScale} = useWindowDimensions();
+  const stacked = view.game.phase === 'end' && !metric && fontScale > 1.2;
   if (!rows.length) return null;
   const seated = viewerSeat(view);
   return (
@@ -734,16 +736,24 @@ function PlayerRows({view, rows, metric, select}: {
         const vp = rosterPoints(view, player)?.total;
         const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
           view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
+        const scores = <>
+          {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
+          {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
+          {!!value && <Text style={[s.mint, !stacked && s.value]}>{value}</Text>}
+        </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
               metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark color={player.color} />
-            <Text style={[s.grow, s.strong]}>{place}{title}</Text>
-            {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
-            {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
-            {!!value && <Text style={[s.mint, s.value]}>{value}</Text>}
+            {stacked ? <View style={[s.grow, s.stack]}>
+              <Text style={s.strong}>{place}{title}</Text>
+              <View style={[s.row, {flexWrap: 'wrap'}]}>{scores}</View>
+            </View> : <>
+              <Text style={[s.grow, s.strong]}>{place}{title}</Text>
+              {scores}
+            </>}
           </Control>
         );
       })}

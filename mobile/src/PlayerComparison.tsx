@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {type LayoutChangeEvent, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, resources, size, type} from './design';
 import {boardKey, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -55,6 +55,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
   const visible = Math.max(1, Math.min(seats.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
   const overflow = !stacked && visible < seats.length;
+  const [heights, setHeights] = React.useState<Record<string, number>>({});
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const focused = React.useRef(0);
   const reveal = () => {
@@ -68,9 +69,26 @@ export function PlayerComparison({view}: {view: PlayerView}) {
   const generation = <Text style={type.small} accessibilityLabel={'Current generation ' + view.game.generation}>
     Gen {view.game.generation}
   </Text>;
-  const rowStyle = (cell: Cell, index: number) => [s.row, {minHeight: (compact ? 27 : 31) * scale},
-    index % 2 === 0 && s.stripe, cell.key === 'cards' && s.divider];
-  const metric = (cell: Cell) => <View style={[s.metric, stacked && {width: labels}]} aria-hidden>
+
+  // Web text can grow independently of fontScale. Measure the content so rows can also shrink.
+  const align = Platform.OS === 'web' && !stacked;
+  function measure(key: string, column: number) {
+    if (!align) return;
+    const id = key + column;
+    return (event: LayoutChangeEvent) => {
+      const target = Reflect.get(event.nativeEvent, 'target');
+      const height = Math.ceil(target?.getBoundingClientRect?.().height ?? event.nativeEvent.layout.height);
+      setHeights(previous => previous[id] === height ? previous : {...previous, [id]: height});
+    };
+  }
+  const rowStyle = (cell: Cell, index: number) => {
+    const divider = cell.key === 'cards';
+    const natural = align ? Math.max(heights[cell.key + '0'] ?? 0,
+      ...seats.map((_, i) => heights[cell.key + (i + 1)] ?? 0)) : 0;
+    const minHeight = Math.max((compact ? 27 : 31) * scale, natural + (divider ? StyleSheet.hairlineWidth : 0));
+    return [s.row, {minHeight}, index % 2 === 0 && s.stripe, divider && s.divider];
+  };
+  const metric = (cell: Cell) => <View style={[s.metric, stacked && {width: labels}]} aria-hidden onLayout={measure(cell.key, 0)}>
     {cell.key !== 'vp' && <BoardIcon name={cell.key} size={17 * scale} />}
     <Text style={s.label}>{cell.label}</Text>
   </View>;
@@ -86,7 +104,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
         accessibilityLabel={seat ? name + ', Seat ' + seat : name}
         focusable tabIndex={0} onFocus={focus}>
         <SeatMark color={player.color} />
-        <Text style={s.player}>{name}</Text>
+        <Text style={[s.player, Platform.OS === 'web' && {minWidth: 0}]}>{name}</Text>
       </View>
       {cells.map((cell, index) => {
         const {amount, production, key, hidden} = cell;
@@ -99,7 +117,7 @@ export function PlayerComparison({view}: {view: PlayerView}) {
           accessible accessibilityRole="text" accessibilityLabel={[name, cell.spoken, description].join(', ')}
           focusable tabIndex={0} onFocus={focus}>
           {stacked && metric(cell)}
-          <View style={[s.pair, stacked && {flexBasis: valueWidth, flexGrow: 1, justifyContent: 'center'}]}>
+          <View onLayout={measure(key, i + 1)} style={[s.pair, stacked && {flexBasis: valueWidth, flexGrow: 1, justifyContent: 'center'}]}>
             <Text style={hidden ? type.small : [s.amount, key === 'vp' && {color: c.gold}]}>{value ?? '?'}</Text>
             {resource && <Text style={[s.production, {color}]}>{production ?? '?'}</Text>}
           </View>

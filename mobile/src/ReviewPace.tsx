@@ -13,11 +13,17 @@ const colors = {temperature: c.hot, oxygen: c.revision, oceans: playerColors.blu
 
 function Point({line, selected}: {line: Line; selected?: boolean}) {
   const diameter = selected ? 13 : 10;
+  const shape = marks[line.shape];
+  const triangle = shape === 'triangle' && line.key === 'black';
   return <View style={{alignItems: 'center', justifyContent: 'center', width: 15, height: 15}}>
-    <View testID={'review.outline.' + line.key} style={{position: 'absolute'}}>
-      <Ionicons name={marks[line.shape]} size={diameter + 3} color={line.key === 'black' ? c.white : c.ink} allowFontScaling={false} />
+    <View aria-hidden testID={'review.outline.' + line.key} style={triangle ? s.outline :
+      {position: 'absolute', transform: [{scale: (diameter + 3) / diameter}]}}>
+      {triangle ? [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([translateX, translateY], i) =>
+        <Ionicons key={i} name={shape} size={diameter} color={c.white} allowFontScaling={false} accessible={false}
+          style={{position: 'absolute', transform: [{translateX}, {translateY}]}} />) :
+        <Ionicons name={shape} size={diameter} color={line.key === 'black' ? c.white : c.ink} allowFontScaling={false} />}
     </View>
-    <Ionicons name={marks[line.shape]} size={diameter} color={line.color} allowFontScaling={false} />
+    <Ionicons name={shape} size={diameter} color={line.color} allowFontScaling={false} />
   </View>;
 }
 
@@ -145,6 +151,7 @@ const s = StyleSheet.create({
   panel: {padding: 14, backgroundColor: c.panel, borderRadius: layout.radius, gap: 10},
   rule: {position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: c.line},
   tick: {position: 'absolute', fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
+  outline: {...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center'},
   point: {position: 'absolute', width: 14, height: 14, alignItems: 'center', justifyContent: 'center', zIndex: 1},
   highlight: {position: 'absolute', top: -6, bottom: -6, backgroundColor: c.lens, width: 16, borderRadius: 6},
 });

@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, playerColors, size, type} from './design';
@@ -29,10 +29,20 @@ function Scores({data}: {data: Review}) {
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
   const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
-  const stacked = scale >= 1.5 || viewport < minimum;
+  const stacked = scale >= 1.5 || viewport < minimum ||
+    (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
+  const missing = stacked ? [] : rows.filter(r => !r.scores).map(r => r.name);
   const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
   const overflow = visible < rows.length;
+
+  // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
+  const grid = Platform.OS === 'web' && !stacked ? {
+    display: 'grid', gridTemplateColumns: `${labelWidth}px minmax(0, 1fr)`, gridTemplateRows: `repeat(${labels.length + 1}, max-content)`,
+  } as object : undefined;
+  const sharedRows = grid && {display: 'grid', gridTemplateRows: 'subgrid', gridRow: '1 / -1'} as object;
+  const playerGrid = grid && {...sharedRows, gridTemplateColumns: `repeat(${rows.length}, ${column}px)`} as object;
+
   const {row, focus} = useRowFocus(viewport);
   const winners = rows.filter(r => r.rank === 1);
   const margin = rows[0].total !== undefined && rows[1].total !== undefined ? rows[0].total - rows[1].total : 0;
@@ -41,7 +51,7 @@ function Scores({data}: {data: Review}) {
   const cell = (i: number) => [s.cell, {minHeight: 40 * scale}, i === totalIndex && s.total];
   function label(i: number) {
     const icon = art[i];
-    return <View style={[s.row, {paddingLeft: 8, gap: 4}]} aria-hidden={!stacked}>
+    return <View style={[s.row, {paddingLeft: 8, gap: 4}, stacked && {flex: 1, minWidth: 136}]} aria-hidden={!stacked}>
       {icon === 'flag' || icon === 'trophy' ? <Ionicons name={icon} size={16} color={c.gold} /> :
         icon && <BoardIcon name={icon} size={17} />}
       <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
@@ -58,7 +68,7 @@ function Scores({data}: {data: Review}) {
       const value = i === totalIndex ? total : scores?.[i];
       return value == null ? unavailable : {value, spoken: value + (i === totalIndex ? '' : ' VP')};
     }
-    return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {width: column}}>
+    return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
@@ -73,14 +83,14 @@ function Scores({data}: {data: Review}) {
         const response = i > totalIndex;
         if (stacked && response && !responseValues) return null;
         if (stacked && !scores && i < totalIndex) return i === 0 ?
-          <Text key={metric} style={type.body}>Breakdown unavailable</Text> : null;
+          <Text key={metric} style={[type.body, {paddingHorizontal: layout.gap}]}>Breakdown unavailable</Text> : null;
         const {value, spoken} = reading(i);
         return <View key={metric} style={[...cell(i), stacked && s.stacked]} accessible accessibilityRole="text"
           accessibilityLabel={name + ', ' + metric + ', ' + spoken}
           focusable tabIndex={0} onFocus={reveal}>
           {stacked && label(i)}
           <Text numberOfLines={response ? 1 : undefined} adjustsFontSizeToFit={response}
-            style={[s.number, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value}</Text>
+            style={[s.number, stacked && {textAlign: 'right', marginLeft: 'auto'}, final && type.heading, final && rank === 1 && {color: c.mint}]}>{value}</Text>
         </View>;
       })}
     </View>;
@@ -89,13 +99,13 @@ function Scores({data}: {data: Review}) {
     <View style={s.row}>
       <View style={{flex: 1}}>
         {!!n && <Text style={type.label}>{n} {n === 1 ? 'generation' : 'generations'}</Text>}
-        <Text style={type.title}>{title}</Text>
+        <Text style={type.title} numberOfLines={winners.length ? undefined : 2} adjustsFontSizeToFit={!winners.length}>{title}</Text>
       </View>
       {!!winners.length && <Ionicons name="trophy" size={32} color={c.gold} aria-hidden accessible={false} />}
     </View>
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
-    {stacked ? columns : <View style={[s.panel, {flexDirection: 'row'}]}>
-      <View testID="review.labels" style={{width: labelWidth}}>
+    {stacked ? columns : <View style={[s.panel, grid ?? {flexDirection: 'row'}]}>
+      <View testID="review.labels" style={{...sharedRows, width: labelWidth}}>
         <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8, justifyContent: 'center'}]}>
           <Text style={type.strong}>Final VP</Text>
           {overflow && <View style={s.row}>
@@ -106,13 +116,14 @@ function Scores({data}: {data: Review}) {
         {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
       </View>
       <ScrollView horizontal ref={row} testID="review.columns" scrollsToTop={false} scrollEnabled={overflow}
+        style={sharedRows} contentContainerStyle={playerGrid}
         showsHorizontalScrollIndicator={overflow} indicatorStyle="white">
         {columns}
       </ScrollView>
     </View>}
-    {!stacked && rows.filter(r => !r.scores).map(r =>
-      <Text key={r.rowKey} style={type.body}>{r.name} · Breakdown unavailable</Text>)}
-    {showResponses && <Text style={type.body}>Total time includes time away while a choice was due. Waits can overlap. Each required confirmation counts once.</Text>}
+    {missing.length > 0 && <Text style={type.body}>{missing.length === 1 ? missing[0] + ' · Breakdown unavailable' :
+      'Breakdown unavailable for ' + missing.slice(0, -1).join(', ') + ' and ' + missing[missing.length - 1]}</Text>}
+    {showResponses && <Text style={type.body}>Time away counts. Times overlap when players choose together. Responses count accepted answers.</Text>}
     {!!moments.length && <Text style={type.heading} accessibilityRole="header">Key moments</Text>}
     {moments.map((moment, i) => <View key={i} style={[s.row, {alignItems: 'flex-start', flexWrap: 'wrap'}]}>
       <Text style={[type.head, {color: c.mint}]}>Gen {moment.generation}</Text>
@@ -176,6 +187,6 @@ const s = StyleSheet.create({
   number: {...display, fontSize: size.amount, fontVariant: ['tabular-nums']},
   cell: {alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderColor: c.line},
   total: {backgroundColor: c.revisionSurface},
-  stacked: {flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'space-between',
+  stacked: {flexDirection: 'row', columnGap: layout.gap, flexWrap: 'wrap', alignContent: 'center', justifyContent: 'space-between',
     minHeight: layout.tap, paddingVertical: layout.gap, paddingRight: 10},
 });

@@ -10,15 +10,22 @@ export type GridScroll = {
   clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
 };
 
-export function useCardGrid(visible: number, pairedPayment = false) {
+export function useCardGrid(visible: number, pairedPayment = false, onHeight?: (height: number) => void) {
   const {width, fontScale} = useWindowDimensions();
   const [available, setAvailable] = useState<number>();
   const grid = cardGrid(width, fontScale, visible, available);
   const paymentGroup = pairedPayment ? gridSize(width, fontScale, true, available).count : grid.count;
-  function resize(width: number) {
+  const visit = React.useMemo(() => ({live: false}), [onHeight]);
+  useLayoutEffect(() => {
+    visit.live = true;
+    return () => {visit.live = false;};
+  }, [visit]);
+  function resize(width: number, height: number) {
+    if (!visit.live) return;
+    onHeight?.(height);
     if (width > 0) setAvailable(width);
   }
-  return {...grid, fontScale, paymentGroup, resize, onLayout: (event: LayoutChangeEvent) => resize(event.nativeEvent.layout.width)};
+  return {...grid, fontScale, paymentGroup, visit, resize, onLayout: (event: LayoutChangeEvent) => resize(event.nativeEvent.layout.width, event.nativeEvent.layout.height)};
 }
 
 type Props = {
@@ -96,7 +103,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
       const next = cardGrid(available, grid.fontScale, children.length, available);
       report(waiting || next.width !== width || next.count !== count);
     }
-    grid.resize(available);
+    grid.resize(available, event.nativeEvent.layout.height);
   }
   useLayoutEffect(() => {
     if (!report) return;
@@ -143,7 +150,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
 
   return (
     <CardArt value={track}>
-      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={event => measureGrid.current?.(event)}
+      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={event => grid.visit.live && measureGrid.current?.(event)}
         pointerEvents={waiting ? 'none' : 'auto'} aria-hidden={waiting}
         style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', opacity: waiting ? 0 : 1}}>
         {children.map((child, i) => (

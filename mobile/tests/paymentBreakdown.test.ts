@@ -543,9 +543,19 @@ for (const project of [true, false]) {
     const scrollTo = t.mock.fn();
     Object.assign(list, {scrollTo});
     await act(() => measure(list, 375, 215));
-    if (project) await tap('select.Mine');
     const content = (height: number) => act(() => {Reflect.get(native(list), 'onContentSizeChange')(375, height);});
     const scroll = (y: number) => act(() => {Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});});
+    if (project) {
+      await content(210);
+      assert.ok(!id('stage.more'));
+      await content(470);
+      assert.ok(id('stage.more')?.querySelector('[data-icon="chevron-down"]'));
+      await scroll(255);
+      assert.ok(!id('stage.more'));
+      await scroll(0);
+      assert.ok(id('stage.more'));
+      await tap('select.Mine');
+    }
     await content(210);
     assert.ok(!id('stage.more'));
     await content(470);
@@ -564,11 +574,33 @@ for (const project of [true, false]) {
     assert.ok(!id('stage.more'));
     await act(() => measure(list, 375, 215));
     await tap('stage.back');
-    assert.ok(!id('stage.more') && !id('payment.details'));
-    if (project) assert.deepEqual(scrollTo.mock.calls[0].arguments, [{y: 0, animated: false}]);
+    assert.ok(!id('payment.details'));
+    if (project) {
+      assert.deepEqual(scrollTo.mock.calls[0].arguments, [{y: 0, animated: false}]);
+      assert.ok(id('stage.more'));
+      await content(210);
+    }
+    assert.ok(!id('stage.more'));
     assert.deepEqual(moves, []);
   });
 }
+
+test('a staged option shows the overflow hint only after entering its project list', async t => {
+  const page = play({type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+    cards: [{name: 'Ecology Experts', stage: true}]}, []);
+  const prompt = {...choice, options: [{...elevator, cards: [{name: 'Mine', calculatedCost: 4}]}, choice.options![1]]};
+  const {id, tap} = await draw(t, cloneElement(page, {onPreview: async () => ({prompt})}));
+  await tap('select.Ecology Experts');
+  await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+  const list = id('stage.scroll');
+  await act(() => measure(list, 375, 215));
+  await act(() => {Reflect.get(native(list), 'onContentSizeChange')(375, 470);});
+  assert.ok(!id('stage.more'));
+  await tap('option.0');
+  assert.ok(id('select.Mine') && id('stage.more'));
+  await tap('select.Mine');
+  assert.ok(id('payment.details') && id('stage.more'));
+});
 
 test('the next fee starts at the top even when the previous preview was scrolled to its end', async t => {
   const page = play({...elevator, cards: [{name: 'Mine', calculatedCost: 4, stage: true}]}, []);
@@ -594,3 +626,183 @@ test('the next fee starts at the top even when the previous preview was scrolled
     assert.ok(!id('stage.more'));
   }
 });
+
+for (const variant of ['single', 'nested', 'pair', 'narrow']) {
+  test('staged project cue keeps clear of controls and cards while scrolling a ' + variant + ' offer', async t => {
+    const width = variant === 'narrow' ? 320 : 375;
+    Object.assign(screen, {width, fontScale: variant === 'narrow' ? 1.6 : 1.35});
+    const aligned = variant === 'single' || variant === 'nested';
+    const page = play({type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+      cards: [{name: 'Ecology Experts', stage: true}]}, []);
+    const cards = [{name: 'Mine', calculatedCost: 4}];
+    if (variant === 'pair') cards.push({name: 'Birds', calculatedCost: 10});
+    const offer = {...elevator, cards};
+    const prompt = variant === 'nested' ? {...choice, options: [offer, choice.options![1]]} : offer;
+    const {id, tap} = await draw(t, cloneElement(page, {onPreview: async () => ({prompt})}));
+    await tap('select.Ecology Experts');
+    await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+    if (variant === 'nested') await tap('option.0');
+    const list = id('stage.scroll');
+    const right = () => native(id('stage.more')).style.right;
+    const scroll = (y: number) => act(() => {Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});});
+    await act(() => measure(list, width, 215));
+    await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 415);});
+    assert.equal(right(), 0);
+    if (aligned) {
+      const grid = list.querySelector('[data-id="cards.picker"]')!.lastElementChild!;
+      await act(() => measure(grid, width - 32, 167));
+      const queuedLayout = native(list).onLayout;
+      const tallScroll = Reflect.get(native(list), 'onScroll');
+      await scroll(32);
+      assert.equal(right(), 0);
+      await scroll(33);
+      assert.equal(right(), 16);
+      await act(() => measure(grid, width - 32, 88));
+      await act(() => tallScroll({nativeEvent: {contentOffset: {y: 33}}}));
+      assert.equal(right(), 0);
+      await act(() => queuedLayout({nativeEvent: {layout: {width, height: 315}}}));
+      assert.equal(right(), 16);
+      await act(() => measure(list, width, 215));
+    }
+    await scroll(111);
+    assert.equal(right(), 0);
+    await scroll(112);
+    assert.equal(right(), aligned ? 16 : 0);
+    await scroll(140);
+    assert.equal(right(), aligned ? 16 : 0);
+    await scroll(200);
+    assert.ok(!id('stage.more'));
+    await scroll(0);
+    assert.equal(right(), 0);
+    await act(() => measure(list, width, 355));
+    assert.equal(right(), aligned ? 16 : 0);
+    await scroll(-50);
+    assert.equal(right(), 0);
+    await scroll(0);
+    if (variant === 'single') {
+      await tap('filters.search');
+      const query = Reflect.get(native(id('filters.query')), 'onChangeText');
+      const visibleScroll = Reflect.get(native(list), 'onScroll');
+      await act(() => query('nothing matches'));
+      await act(() => visibleScroll({nativeEvent: {contentOffset: {y: 0}}}));
+      assert.ok(!id('select.Mine'));
+      assert.equal(right(), 0);
+      await act(() => query(''));
+      await tap('filters.done');
+      assert.equal(right(), 16);
+    }
+    if (variant === 'pair') {
+      const grid = list.querySelector('[data-id="cards.picker"]')!.lastElementChild!;
+      await act(() => measure(list, width, 215));
+      await act(() => measure(grid, width - 32, 167));
+      await scroll(33);
+      assert.equal(right(), 0);
+      await tap('filters.search');
+      const query = Reflect.get(native(id('filters.query')), 'onChangeText');
+      await act(() => query('Mine'));
+      assert.ok(id('select.Mine') && !id('select.Birds'));
+      await scroll(32);
+      assert.equal(right(), 0);
+      await scroll(33);
+      assert.equal(right(), 16);
+      await scroll(0);
+      await act(() => measure(list, width, 355));
+      assert.equal(right(), 16);
+      await act(() => query(''));
+      await tap('filters.done');
+      assert.equal(right(), 0);
+      await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 355);});
+      assert.ok(!id('stage.more'));
+    }
+    await tap('select.Mine');
+    const paymentGrid = native(list.querySelector('[data-id="cards.picker"]')!.lastElementChild!).onLayout;
+    const paymentContent = Reflect.get(native(list), 'onContentSizeChange');
+    const paymentScroll = Reflect.get(native(list), 'onScroll');
+    await act(() => paymentContent(width, 570));
+    assert.equal(right(), 0);
+    await tap(variant === 'nested' ? 'payment.change' : 'stage.back');
+    if (variant === 'pair') assert.ok(!id('stage.more'));
+    else assert.equal(right(), aligned ? 16 : 0);
+    if (aligned) {
+      await act(() => paymentGrid({nativeEvent: {layout: {width: 240, height: 380}}}));
+      assert.equal(right(), 16);
+    }
+    await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 315);});
+    await act(() => {
+      paymentContent(width, 580);
+      paymentScroll({nativeEvent: {contentOffset: {y: 0}}});
+    });
+    assert.ok(!id('stage.more'));
+    if (variant === 'nested') {
+      await tap('choice.change');
+      await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 415);});
+      await tap('option.0');
+    } else {
+      await act(() => {Reflect.get(native(list), 'onContentSizeChange')(width, 415);});
+    }
+    await act(() => paymentScroll({nativeEvent: {contentOffset: {y: 60}}}));
+    assert.ok(id('stage.more'));
+    await scroll(60);
+    assert.ok(!id('stage.more'));
+  });
+}
+
+for (const nested of [false, true]) {
+  test('staged project cue keeps the filtered grid height across ' + (nested ? 'nested' : 'direct') + ' payment', async t => {
+    Object.assign(screen, {width: 375, fontScale: 1.35});
+    const page = play({type: 'card', title: 'Play a Prelude', min: 1, max: 1, buttonLabel: 'Play',
+      cards: [{name: 'Ecology Experts', stage: true}]}, []);
+    const offer = {...elevator, cards: [{name: 'Mine', calculatedCost: 4}, {name: 'Birds', calculatedCost: 10}]};
+    const prompt = nested ? {...choice, options: [offer, choice.options![1]]} : offer;
+    const {id, tap, text} = await draw(t, cloneElement(page, {onPreview: async () => ({prompt})}));
+    await tap('select.Ecology Experts');
+    await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
+    if (nested) await tap('option.0');
+    const list = id('stage.scroll');
+    const offsets: number[] = [];
+    Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    const grid = () => list.querySelector('[data-id="cards.picker"]')!.lastElementChild!;
+    const filter = (name: string) => act(() => {Reflect.get(native(id('filters.query')), 'onChangeText')(name);});
+    const check = async (y: number, expected: number) => {
+      await act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
+      assert.equal(native(id('stage.more')).style.right, expected);
+    };
+    await tap('filters.search');
+    await act(() => {
+      measure(list, 375, 215);
+      Reflect.get(native(list), 'onContentSizeChange')(375, 415);
+      measure(grid(), 343, 167);
+    });
+    await filter('Mine');
+    await check(32, 0);
+    await check(33, 16);
+    await filter('');
+    await check(33, 0);
+    await tap('select.Mine');
+    const stale = native(grid()).onLayout;
+    await act(() => Reflect.get(native(list), 'onContentSizeChange')(375, 570));
+    await check(180, 0);
+    if (nested) {
+      await filter('Birds');
+      assert.match(text(list), /Selected outside these filters/);
+      await act(() => measure(grid(), 343, 140));
+      await check(180, 0);
+    }
+    await tap(nested ? 'payment.change' : 'stage.back');
+    if (!nested) {
+      assert.deepEqual(offsets, [0, 33]);
+      await filter('Birds');
+      await act(() => measure(grid(), 343, 140));
+    }
+    await check(59, 0);
+    await check(60, 16);
+    await act(() => stale({nativeEvent: {layout: {width: 343, height: 385}}}));
+    await check(59, 0);
+    await filter('');
+    await check(60, 0);
+    await act(() => measure(grid(), 343, 167));
+    await filter('Mine');
+    await check(32, 0);
+    await check(33, 16);
+  });
+}

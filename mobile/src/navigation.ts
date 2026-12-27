@@ -4,6 +4,9 @@ import {AccessibilityInfo} from 'react-native';
 // True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
 export const Covered = React.createContext(false);
 
+// True on Turn while it shows the viewer's Drafted cards.
+export const DraftedShown = React.createContext(false);
+
 export const SheetVisibility = React.createContext<((visible: boolean) => void) | undefined>(undefined);
 
 export type StepBack = {label: string; back: () => void; path?: string};

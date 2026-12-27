@@ -8,7 +8,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, CashSummary, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, useTallSummary} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
@@ -665,7 +665,7 @@ function DraftOrder({view, active, recipient, ref}: {
   );
 }
 
-function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing, active, sheet, notice, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
+function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, decision, recap}:
   Pick<Props, 'view' | 'hand' | 'onRefresh' | 'refreshing' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
     resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
@@ -744,6 +744,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const over = budget?.balance !== undefined && budget.balance < 0;
   const drafting = !!draftPrompt(view);
   const identified = drafting && viewerSeat(view) && distinctPlayer(view.players, view.thisPlayer);
+  const drafted = identified && view.draftedCards?.length ? view.draftedCards : undefined;
+  const notice = shared && <DraftedShown value={!!drafted}>{shared}</DraftedShown>;
 
   // The restored pick is valid before its first layout, including after a type size change.
   const [preparing, setPreparing] = useState(false);
@@ -886,9 +888,9 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                       </GridPending>
                     </View>
                     {stackedMenu && recapPanel}
-                    {drafting && !!view.draftedCards?.length && identified &&
+                    {drafted &&
                       <View testID="draft.reference" style={draftSpacing}>
-                        <Cards cards={view.draftedCards} title="Drafted" />
+                        <Cards cards={drafted} title="Drafted" />
                       </View>}
                   </>
                 )}

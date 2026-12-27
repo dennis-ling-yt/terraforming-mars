@@ -36,12 +36,12 @@ import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
 import Activity from './Activity';
-import {attemptedMove, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
+import {attemptedMove, draftChanged, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
-import {Covered} from './navigation';
+import {Covered, DraftedShown} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
@@ -484,6 +484,23 @@ function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; re
   return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
 }
 
+// Every tab keeps its own copy of the notice, and only the one on Turn sends the player to Drafted.
+function MoveNotice({message, drafted, dismiss}: {message: string; drafted?: boolean; dismiss: () => void}) {
+  const shown = React.useContext(DraftedShown);
+  const text = drafted && shown ? 'We couldn’t confirm your draft pick. See your cards in Drafted.' : message;
+  return (
+    <Control
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      accessibilityHint="Dismisses this message."
+      onPress={guardNextPress(dismiss)}
+      style={[s.notice, {backgroundColor: c.line}]}>
+      <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{text}</Text>
+      <Ionicons name="close" color={c.white} size={19} />
+    </Control>
+  );
+}
+
 // Keep the waiting list at its measured size without retaining a stale count or tap.
 function recount(previous?: NextGameRow): NextGameRow | undefined {
   return previous && 'recount';
@@ -597,7 +614,7 @@ function AppContent() {
       Native.AccessibilityInfo.announceForAccessibility?.('Updates delayed');
     }
   }, [delayed, unconfirmed]);
-  const [notice, setNotice] = useState<{decision: string; message: string}>();
+  const [notice, setNotice] = useState<{decision: string; message: string; drafted?: boolean}>();
   const moveStatus = notice?.message;
   const restoreFor = useRef('');
   const active = useRef(false);
@@ -616,7 +633,7 @@ function AppContent() {
     if (!viewerSeat(next)) {
       setNotice(undefined);
     } else if (prior) {
-      setNotice({decision: decisionKey(next), message: moveUpdate(prior, next, 'History')});
+      setNotice({decision: decisionKey(next), message: moveUpdate(prior, next, 'History'), drafted: draftChanged(prior, next)});
     } else if (game?.id === id && view?.waitingFor?.type === 'initialCards' &&
         next.waitingFor?.type === 'initialCards' && decisionKey(view) !== decisionKey(next)) {
       setNotice({decision:decisionKey(next),message:'Opening choices changed. Review the new deal.'});
@@ -1215,17 +1232,7 @@ function AppContent() {
   // During a game, show this at the bottom of the list so no control moves when it appears.
   const messages = (
     <>
-      {screen === 'game' && !!moveStatus && !error && (
-        <Control
-          accessibilityRole="button"
-          accessibilityLabel={moveStatus}
-          accessibilityHint="Dismisses this message."
-          onPress={guardNextPress(() => setNotice(undefined))}
-          style={[s.notice, {backgroundColor: c.line}]}>
-          <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{moveStatus}</Text>
-          <Ionicons name="close" color={c.white} size={19} />
-        </Control>
-      )}
+      {screen === 'game' && !!moveStatus && !error && <MoveNotice message={moveStatus} drafted={notice?.drafted} dismiss={() => setNotice(undefined)} />}
       {!!error && (
         <Control
           accessibilityRole="alert"

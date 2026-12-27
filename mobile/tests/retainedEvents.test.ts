@@ -60,7 +60,8 @@ for (const staged of [false, true]) {
       const restore = t.mock.fn();
       Object.assign(picker, {scrollTo: restore});
       const back = () => tap(staged ? 'stage.back' : 'payment.change');
-      await act(() => {callbacks(picker).scroll(64);});
+      const first = callbacks(picker);
+      await act(() => {first.scroll(64);});
       await tap('select.Mine');
       const stale = callbacks(id(list + '.scroll'));
       await act(() => {stale.layout(180); stale.content(480); stale.scroll(20);});
@@ -85,8 +86,22 @@ for (const staged of [false, true]) {
       check(!more);
       await back();
       assert.equal(id(staged ? 'stage.scroll' : 'turn.scroll'), picker);
-      if (staged) assert.deepEqual(restore.mock.calls.at(-1)?.arguments, [{y: 64, animated: false}]);
-      else assert.ok(!id('move.line'));
+      if (staged) {
+        assert.deepEqual(restore.mock.calls.at(-1)?.arguments, [{y: 64, animated: false}]);
+        const returned = callbacks(picker);
+        await act(() => {returned.content(more ? 500 : 300);});
+        assert.equal(!!id('stage.more'), more);
+        for (const old of [first, active]) {
+          await act(() => {old.scroll(more ? 280 : 0);});
+          assert.equal(!!id('stage.more'), more);
+          await act(() => {old.content(more ? 100 : 600);});
+          assert.equal(!!id('stage.more'), more);
+          await act(() => {old.layout(more ? 550 : 100);});
+          assert.equal(!!id('stage.more'), more);
+        }
+        await act(() => {returned.scroll(more ? 280 : 0);});
+        assert.equal(!!id('stage.more'), !more);
+      } else assert.ok(!id('move.line'));
       assert.equal(preview.mock.callCount(), staged ? 1 : 0);
     });
   }

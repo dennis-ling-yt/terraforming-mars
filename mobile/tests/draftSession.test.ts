@@ -33,6 +33,16 @@ function repick(count: number) {
       cards: [...cards.slice(count), ...cards.slice(0, count).map(card => ({...card, isDisabled: count === 1}))]}};
 }
 const pick = (...cards: string[]) => ({step: 0, draft: {cards}});
+const unsure = 'We couldn’t confirm your draft pick.';
+const changed = unsure + ' See your cards in Drafted.';
+
+// One text starts with the other, so compare the whole label of the notice on the open tab.
+function shownNotice(message: string) {
+  const visible = Array.from(document.querySelectorAll<HTMLElement>('button[aria-label*="draft pick"], button[aria-label*="still pending"]'))
+    .filter(node => !node.closest('[hidden]') && !node.querySelector('[hidden]'));
+  assert.deepEqual(visible.map(node => node.getAttribute('aria-label')), message ? [message] : []);
+  if (message) assert.equal(visible[0].textContent, message);
+}
 
 test('the same table and seat on two services keep independent picks', () => {
   const drafts = new SessionDrafts();
@@ -609,6 +619,41 @@ test('an alert switching accounts hides the previous seat while waiting for the 
   assert.deepEqual(server.moves, []);
 });
 
+test('a draft conflict points to the visible Drafted cards without guessing which pick counted', async t => {
+  const {server, open, tap, submit, id, get, text, press, notify} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.status = 409;
+  server.next = repick(1);
+  await submit();
+  checkReference(id('draft.reference'), ['Birds']);
+  shownNotice(changed);
+  assert.doesNotMatch(text(), /Check History/);
+  await tap('tab.1');
+  shownNotice(unsure);
+  await tap('tab.0');
+  server.hold = Promise.resolve(Response.json({}, {status: 503}));
+  await notify();
+  assert.ok(get('[aria-label="Updates delayed. Retry"]'));
+  await press(changed);
+  shownNotice('');
+  assert.doesNotMatch(text(), /couldn’t confirm/);
+  assert.equal(server.moves.length, 1);
+});
+
+test('a draft conflict without a visible reference leaves the pick unconfirmed', async t => {
+  const {server, open, tap, submit, id, text} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.status = 409;
+  server.next = {...view, requestId: 'next'};
+  await submit();
+  assert.ok(!id('draft.reference'));
+  shownNotice(unsure);
+  assert.doesNotMatch(text(), /Check History/);
+  assert.equal(server.moves.length, 1);
+});
+
 test('a rejected draft remains editable after reopening without a second submission', async t => {
   const {server, tap, open, back, selected, submit} = await app(t);
   await open();
@@ -706,6 +751,7 @@ for (const release of [-100, -28]) {
 
 const kept = [{name: 'Mine'}, {name: 'Acquired Company'}];
 const later = {...view, draftedCards: kept, waitingFor: {...prompt, cards: cards.slice(2)}};
+const twins = [...view.players.slice(0, 4), {...view.thisPlayer, color: 'yellow'}];
 
 function checkReference(group: HTMLElement, names: string[]) {
   assert.ok(group, 'missing Draft-only reference group');
@@ -730,7 +776,7 @@ test('only an identified seat with accepted cards sees Drafted directly under th
   assert.ok(!id('draft.reference'));
   for (const changes of [
     {thisPlayer: {...view.thisPlayer, color: 'orange'}}, {thisPlayer: {...view.thisPlayer, name: 'Unknown'}},
-    {players: view.players.slice(1)}, {players: [...view.players.slice(0, 4), {...view.thisPlayer, color: 'yellow'}]},
+    {players: view.players.slice(1)}, {players: twins},
     {game: {...view.game, phase: 'initial_drafting'}},
     {waitingFor: {...prompt, type: 'option'}},
   ]) {
@@ -836,6 +882,68 @@ for (const [change, next] of [
     assert.deepEqual(server.moves, []);
   });
 }
+
+const nextOffer = {...later, requestId: 'next', draftedCards: [...kept, {name: 'Windmills'}]};
+const changeTitle = {...prompt.title, message: 'You can change your selection until all players have selected a card. Passing to ${0}'};
+
+for (const [change, reopened, expected] of [
+  ['the same offer', later, '“Draft” is still pending. Review before retrying.'],
+  ['the next offer', nextOffer, changed],
+  ['a chance to change the accepted pick', {...nextOffer, waitingFor: {...prompt, optional: true, title: changeTitle}}, changed],
+  ['the first offer of its draft', {...view, requestId: 'next'}, unsure],
+  ['a later draft', {...nextOffer, game: {...view.game, generation: 3}}, unsure],
+  ['a wait for other players', {...nextOffer, requestId: undefined, waitingFor: undefined}, unsure],
+  ['research', {...nextOffer, game: {...view.game, phase: 'research'}}, unsure],
+  ['a seat that shares its name', {...nextOffer, players: twins}, unsure],
+] satisfies Array<[string, PlayerView, string]>) {
+  test('a draft pick whose reply was lost says only what Turn can show after ' + change, async t => {
+    const {server, open, back, tap, submit, text} = await app(t);
+    server.next = later;
+    await open();
+    await tap('select.Windmills');
+    server.status = 503;
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await submit();
+    assert.match(text(), /Move unconfirmed/);
+    await back();
+    server.hold = undefined;
+    server.next = reopened;
+    await open();
+    shownNotice(expected);
+    assert.equal(text().includes('Change pick'), reopened.waitingFor?.optional === true);
+    for (const tab of ['tab.1', 'tab.2']) {
+      await tap(tab);
+      shownNotice(expected === changed ? unsure : expected);
+    }
+    await tap('tab.0');
+    shownNotice(expected);
+    assert.equal(server.moves.length, 1);
+  });
+}
+
+test('a draft notice follows the Drafted section through automatic refreshes and leaves with its offer', async t => {
+  const {server, open, tap, submit, notify, text} = await app(t);
+  server.next = later;
+  await open();
+  await tap('select.Windmills');
+  server.status = 409;
+  server.next = nextOffer;
+  await submit();
+  for (const [marker, players, message] of [
+    ['third', refreshed.players, changed],
+    ['fourth', twins, unsure],
+    ['fifth', view.players, changed],
+  ] as const) {
+    server.next = {...nextOffer, marker, players};
+    await notify();
+    shownNotice(message);
+  }
+  server.next = {...nextOffer, marker: 'sixth', requestId: 'later'};
+  await notify();
+  shownNotice('');
+  assert.doesNotMatch(text(), /couldn’t confirm/);
+  assert.equal(server.moves.length, 1);
+});
 
 for (const count of [1, 2]) {
   test('only the offer can edit a ' + count + '-card repick with overlapping drafted cards', async t => {

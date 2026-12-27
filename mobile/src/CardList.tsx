@@ -20,7 +20,7 @@ export type HandFilters = {filters: Filters; change: (next: Filters) => void};
 type Props = {view: PlayerView; cards: Card[]; scroll?: GridScroll} & (
   | {mode: CardSection; draft: Draft; onChoose?: (route: Route) => void; hand?: HandFilters;
     player?: PublicPlayer; boardState?: BoardState; feedback?: TimedFeedback}
-  | {mode: 'picker'; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
+  | {mode: 'picker'; onCardSpace?: (height: number) => void; prompt: Prompt; openingPrice?: number; selected: string[]; onChange: (cards: string[]) => void;
     warnings: (codes?: string[]) => React.ReactNode; payment?: React.ReactNode; pinned?: boolean; handByType?: boolean}
 );
 
@@ -156,21 +156,26 @@ function List(props: Props) {
           scroll={props.scroll} shortcut={shortcut} />
       ) : (
         <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
-          payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
+          onCardSpace={picker?.onCardSpace} payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
       )}
     </View>
   );
 }
 
-export function CardRows({rows, payment, flow, scroll, feedback}: {
+export function CardRows({rows, payment, flow, scroll, feedback, onCardSpace}: {
+  onCardSpace?: (height: number) => void;
   feedback?: TimedFeedback;
   rows: Array<React.ComponentProps<typeof CardRow>>;
   payment?: React.ReactNode;
   flow?: 'columns' | 'shortest' | 'rows';
   scroll?: GridScroll;
 }) {
-  const grid = useCardGrid(rows.length, !!payment && !flow);
+  const [height, setHeight] = useState(0);
+  const grid = useCardGrid(rows.length, !!payment && !flow, onCardSpace && !payment ? setHeight : undefined);
   const {paymentGroup, width, gap, measurements} = grid;
+  React.useLayoutEffect(() => {
+    onCardSpace?.(rows.length === 1 && grid.count > 1 ? Math.max(height, 2 * layout.tap) : 0);
+  }, [onCardSpace, rows.length, grid.count, height]);
   const cards = rows.map(props => <CardRow key={props.card.name} {...props}
     newUntil={feedback?.hand?.includes(props.card.name) ? feedback.expiresAt : undefined}
     measurements={measurements} width={width} />);

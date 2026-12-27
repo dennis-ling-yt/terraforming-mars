@@ -118,8 +118,10 @@ test('Game review keeps both named columns and breakdown notices on reorder', as
     assert.equal(main.querySelectorAll('[data-id="review.red"]').length, 2);
     for (const player of view.players) {
       assert.ok(get('[aria-label="' + player.name + ', Total VP, ' + player.victoryPointsBreakdown.total + '"]'));
-      assert.equal(text().split(player.name + ' · Breakdown unavailable').length, 2);
     }
+    const names = total === 56 ? 'luna and sol' : 'sol and luna';
+    assert.equal(text().split('Breakdown unavailable').length, 2);
+    assert.equal(text().split('Breakdown unavailable for ' + names).length, 2);
   }
   assert.ok(!errors.mock.calls.some(call => /same key/.test(String(call.arguments))));
 });
@@ -170,9 +172,17 @@ test('duplicate rivals stay read-only through Scores and Pace updates with a bla
     await act(() => measure(id('review.chart.red'), 255, 114));
     assert.equal(main.querySelectorAll('[data-id="review.point.red.1"]').length, others.length);
     const {c} = await import('../src/design.ts');
-    const outlines = [...main.querySelectorAll('[data-id="review.outline.black"] u')];
+    const outlines = [...main.querySelectorAll('[data-id="review.outline.black"]')];
     assert.equal(outlines.length, 3);
-    for (const mark of outlines) assert.equal(mark.getAttribute('data-color'), c.white);
+    for (const outline of outlines) {
+      const icons = outline.querySelectorAll('u');
+      const shape = others.length === 3 ? 'triangle' : 'square';
+      assert.equal(icons.length, shape === 'triangle' ? 4 : 1);
+      for (const icon of icons) {
+        assert.equal(icon.getAttribute('data-icon'), shape);
+        assert.equal(icon.getAttribute('data-color'), c.white);
+      }
+    }
     assert.equal(main.querySelectorAll('[aria-label^="luna"][aria-label$="56 VP"]').length, rivals.length);
     assert.equal(native(id('review.line.black.1')).style.backgroundColor, c.metal);
     await tap('review.tab.scores');

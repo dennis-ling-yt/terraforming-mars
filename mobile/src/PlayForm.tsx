@@ -166,6 +166,7 @@ type Props = {
   returnTo?: StepBack;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
+  onCardSpace?: (height: number) => void;
   pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
   placement?: ReturnType<typeof usePlacement> & {room: number};
   paired?: number;
@@ -255,21 +256,34 @@ export function MoveActions({action, sheet, busy, paused, clearance, children, d
 
 type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
 
-export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string) {
+export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string, picker?: Prompt, space?: number) {
   const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
   const [edge, setEdge] = React.useState(0);
+  const [beside, setBeside] = React.useState(false);
+  const saved = React.useMemo<{content?: number}>(() => ({}), [bounds, picker]);
 
   // A staged picker and its payment share the viewport but can deliver events after Back.
-  const visit = React.useMemo(() => ({live: false}), [bounds, page]);
+  const visit = React.useMemo(() => ({live: false, space: 0}), [bounds, page, picker]);
   React.useLayoutEffect(() => {
     visit.live = true;
     return () => {visit.live = false;};
   }, [visit]);
   React.useLayoutEffect(() => setEdge(0), [bounds]);
+
+  // The mounted list can still report the payment height when Back first restores the picker.
+  React.useLayoutEffect(() => {
+    visit.space = space ?? 0;
+    if (space !== undefined) update('content', saved.content ?? bounds.content);
+  }, [visit, picker, space]);
   function update(field: keyof typeof bounds, value: number) {
     if (!visit.live) return false;
     bounds[field] = value;
     setEdge(bounds.content - padding > bounds.height + Math.max(0, bounds.offset) ? bounds.height : 0);
+
+    if (space !== undefined) {
+      if (field === 'content') saved.content = value;
+      setBeside(visit.space > 0 && bounds.content - padding - bounds.height - bounds.offset + layout.gutter <= visit.space);
+    }
     return true;
   }
   return {
@@ -277,7 +291,7 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
     content: (_: number, height: number) => update('content', height),
     scroll: (y: number) => update('offset', y),
     cue: (testID: string) => edge > inset && <View testID={testID} aria-hidden accessible={false} pointerEvents="none"
-      style={{position: 'absolute', top: edge - inset - layout.gutter, right: 0}}>
+      style={{position: 'absolute', top: edge - inset - layout.gutter, right: space && beside ? layout.gutter : 0}}>
       <Ionicons name="chevron-down" size={layout.gutter} color={c.cyan} allowFontScaling={false} />
     </View>,
   };
@@ -569,6 +583,7 @@ export default function PlayForm(props: Props) {
       <PlayForm
         {...branch(props, options[index], index)}
         paired={pairedAmount(prompt, draft)}
+        onCardSpace={props.onCardSpace}
         partRefs={props.partRefs}
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
@@ -759,7 +774,7 @@ export default function PlayForm(props: Props) {
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} scroll={props.scroll}
+            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} onCardSpace={props.onCardSpace} scroll={props.scroll}
               openingPrice={props.openingPrice} prompt={prompt} selected={selected} handByType={props.handByType}
               onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
