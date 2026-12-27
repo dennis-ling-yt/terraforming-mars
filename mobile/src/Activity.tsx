@@ -180,6 +180,8 @@ export default function Activity({view, direct, revision, foreground, visible, c
 
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const title = useRef<React.ComponentRef<typeof Text>>(null);
+  const picker = useRef<React.ComponentRef<typeof View>>(null);
+  const focusPicker = useRef(false);
   const [viewport, setViewport] = useState(0);
   const [heading, setHeading] = useState({y: 0, height: 0});
   const [menuOffset, setMenuOffset] = useState<number>();
@@ -216,6 +218,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
   }, [current]);
 
   function jump(value: number) {
+    focusPicker.current = value !== current;
     if (menu && menuOffset < heading.y) scroll(menuOffset);
     setMenuOffset(undefined);
     setSelected(value);
@@ -261,15 +264,19 @@ export default function Activity({view, direct, revision, foreground, visible, c
       <View aria-hidden={menu} pointerEvents={menu ? 'none' : 'auto'} collapsable={false}>
         <PlayerComparison view={view} />
       </View>
-      <View testID="history.controls" accessibilityViewIsModal={menu} style={menu && {marginBottom: -menuHeight}} onLayout={event => {
+
+      {/* A previous sticky translation can survive a nonanimated scroll to a shorter log on iOS. */}
+      <View key={current} testID="history.controls" accessibilityViewIsModal={menu} style={menu && {marginBottom: -menuHeight}} onLayout={event => {
         const {y, height} = event.nativeEvent.layout;
         if (!menu) setHeading({y, height});
+        if (focusPicker.current && visible && picker.current) AccessibilityInfo.sendAccessibilityEvent?.(picker.current, 'focus');
+        focusPicker.current = false;
       }}>
         <View style={[s.row, {backgroundColor: c.bg, flexWrap: 'wrap'}]}>
           <Text ref={title} accessibilityRole="header" style={[type.heading, {flexGrow: 1}]}>History</Text>
           <View style={[s.row, {maxWidth: '100%', marginLeft: 'auto', gap: 6}]}>
             {current > 1 && <Tool label="Previous generation" icon="chevron-back" onPress={() => jump(current - 1)} />}
-            <GlassControl style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
+            <GlassControl ref={picker} style={[s.row, {paddingHorizontal: 10, gap: 5, flexShrink: 1}]} accessibilityRole="button"
               accessibilityState={{expanded: menu}} accessibilityLabel={'Generation ' + current}
               onPress={toggle}>
               <Ionicons name={menu ? 'chevron-up' : 'chevron-down'} size={16} color={c.revision} />
