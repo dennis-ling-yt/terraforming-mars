@@ -78,7 +78,9 @@ test('play two seats through final scoring with the mobile decision code', async
       const restored = await getPlayer(stack.engine, buyer.id);
       const other = await getPlayer(stack.engine, pending.id);
       assert.ok(!restored.waitingFor, 'Buyer should not have to choose twice');
-      assert.deepEqual(restored.cardsInHand, buyer.cardsInHand);
+      // The engine recomputes card warnings each turn and does not save them.
+      const hand = (view) => view.cardsInHand.map((card) => ({...card, warnings: undefined}));
+      assert.deepEqual(hand(restored), hand(buyer));
       assert.equal(restored.thisPlayer.megacredits, buyer.thisPlayer.megacredits);
       assert.deepEqual(other.waitingFor, pending.waitingFor);
       resumed.push(p.type);
