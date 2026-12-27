@@ -28,7 +28,7 @@ import {Backdrop, Button, Revision, styles} from './UI';
 import {c, size, type, layout} from './design';
 import {openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
 import {Glass, GlassControl, GlassVisible, TabSelector} from './Glass';
-import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, resourceChoice, amount} from './decisions';
+import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, paymentFor, resourceChoice, amount} from './decisions';
 import {isStandardPicker} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, MapMode} from './PlayMap';
@@ -539,7 +539,9 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
   const tight = height / fontScale < 780;
   // When the counters need more than the compact panel, give them the full
   // turn scroll area. Keep the cash summary and submit button outside it.
-  const expandedPayment = !!project || paying && height / fontScale < 900;
+  const expandedPayment = !!project || paying && (height / fontScale < 900 ||
+    Object.values(choice.prompt.reserveUnits ?? {}).some(n => n > 0) ||
+    paymentFor(view, choice.prompt, choice.draft).methods.length > 2);
   const shortcut = turn.from && draft.index !== undefined && prompt.options?.[draft.index] === choice.prompt;
   const returnTo = shortcut ? cancel : project ? {
     path: choice.stepBack?.path,
@@ -704,7 +706,7 @@ function Turn({clearance, view, hand, refresh, active, notice, delayed, onSubmit
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
         {expandedPayment && !unconfirmed && <ScrollView testID="payment.scroll" {...refresh('payment', active)} style={StyleSheet.absoluteFill}
-          contentContainerStyle={[s.content, {paddingBottom: s.content.paddingBottom + covered}]}>
+          contentContainerStyle={[s.content, {paddingTop: layout.small, paddingBottom: s.content.paddingBottom + covered}]}>
           {titledPayment && question}
           <Payment {...choice} returnTo={returnTo} card={project} pinned={!summaryInside} issue={result.issue} covers={active} />
         </ScrollView>}

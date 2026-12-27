@@ -111,7 +111,7 @@ function Counter({
       {controls}
     </View>
   );
-  const stacked = width - 2 * layout.gutter < 330 * fontScale;
+  const stacked = width - 2 * layout.gutter < 250 * fontScale;
   const remaining = method.max - count;
   const paid = count * method.rate;
   return (
@@ -326,7 +326,7 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
     onChange({...draft, counts: {...draft.counts, [key]: count}});
   }
   return (
-    <View style={{gap: layout.gap}}>
+    <View style={{gap: layout.small}}>
       <View style={s.card}>
         {card ? (
           <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
@@ -784,17 +784,17 @@ const s = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
   stack: {gap: 10},
   card: {
-    gap: 8,
+    gap: layout.small,
     backgroundColor: c.panel,
     borderRadius: layout.radius,
     borderColor: c.line,
     borderWidth: 1,
-    paddingVertical: 8,
+    paddingVertical: layout.small,
     paddingHorizontal: 10,
   },
   balance: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
     borderTopColor: c.line, borderTopWidth: 1, paddingTop: 6, columnGap: layout.gap},
-  method: {paddingVertical: 4, gap: 4, borderBottomColor: c.line, borderBottomWidth: 1},
+  method: {paddingVertical: 1, gap: 4, borderBottomColor: c.line, borderBottomWidth: 1},
   methodLine: {flexDirection: 'row', alignItems: 'center'},
   credit: {color: c.mint, textAlign: 'right', fontVariant: ['tabular-nums']},
   fill: {borderRadius: layout.radius, justifyContent: 'center', padding: 5},

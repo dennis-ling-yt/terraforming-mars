@@ -151,6 +151,20 @@ const choice: Prompt = {type: 'or', title: 'Choose an effect', buttonLabel: 'Cho
   options: [{...fee, sourceCard: 'Mine'}, {type: 'option', title: 'Skip', buttonLabel: 'Skip'}]};
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
+  test('large text keeps AI Central in one aligned row at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const card = {name: 'AI Central', calculatedCost: 18, rebates: [{name: 'CrediCor', amount: 4}]};
+    const {id, get, tap, text} = await draw(t, play({...elevator, cards: [card], paymentOptions: {}}, [],
+      {...player, steel: 4, megacredits: 20}));
+    await tap('select.AI Central');
+    const plus = get('[aria-label^="Increase Steel"]');
+    await tap(plus);
+    await tap(plus);
+    assert.match(text(plus.parentElement!), /Steel.*2 of 4 left.*4 M€.*2 M€ each/);
+    assert.match(text(id('payment.scroll')), /Was 21 M€.*3 M€ off.*CrediCor \+4 M€ after payment/);
+    assert.match(text(id('turn.actions')), /Pay 14 M€.*6 M€ left/);
+  });
+
   test('enlarging text moves a single mixed summary into the scroll at ' + width, async t => {
     Object.assign(screen, {width, height});
     const moves: unknown[] = [];
@@ -258,7 +272,9 @@ test('each metal uses its own cap and rate and keeps heat and reserved cash', as
   const {get, id, text, tap} = await draw(t, play({...fee, amount: 27,
     paymentOptions: {steel: true, lunaTradeFederationTitanium: true, heat: true},
     reserveUnits: {megacredits: 4, steel: 6, titanium: 1, heat: 0, plants: 0, energy: 0}}, moves));
-  const panel = () => text(id('turn.actions'));
+  assert.ok(id('payment.scroll')?.contains(get('[aria-label="Use 2 steel"]')));
+  assert.ok(!id('payment.scroll').contains(id('turn.submit')));
+  const panel = () => text(id('payment.scroll')) + text(id('turn.actions'));
   assert.match(panel(), /2 of 2 left.*3 of 3 left.*2 M€ each.*Add 7 M€ to pay/);
   assert.match(panel(), /6 reserved.*1 reserved/);
   for (const name of ['Heat', 'Titanium', 'Titanium']) await tap(get('[aria-label^="Increase ' + name + '"]'));
