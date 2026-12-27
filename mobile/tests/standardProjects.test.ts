@@ -549,6 +549,35 @@ test('Board and reader announce the one-time effect separately from the card act
   assert.equal(label(get('aside [data-role="header"]')), spoken);
 });
 
+for (const late of [false, true]) {
+  test('catching a fling unlocks the Mars reference only after release, late momentum end ' + late, async t => {
+    const {id, tap, get, render, text} = await draw(t, play(turn([power])));
+    await tap('tab.1');
+    const event = {nativeEvent: {contentOffset: {x: 0, y: 240}}};
+    const scroll = (name: string) => act(() => {Reflect.get(native(id('mars.scroll')), name)(event);});
+    const frames: FrameRequestCallback[] = [];
+    t.mock.method(globalThis, 'requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    await scroll('onScrollBeginDrag');
+    await scroll('onScrollEndDrag');
+    const stale = frames.pop()!;
+    await scroll('onMomentumScrollBegin');
+    await scroll('onScrollBeginDrag');
+    if (late) await scroll('onMomentumScrollEnd');
+    const claimed = turn([power]);
+    claimed.game.milestones = ['Mayor', 'Gardener', 'Builder'].map(name => ({name, color: 'blue', scores: []}));
+    await render(play(claimed));
+    await act(() => stale(100));
+    await tap('mars.projects');
+    assert.ok(!get('aside'));
+    assert.match(text(id('mars.scroll')), /Milestones.*Awards/);
+    await scroll('onScrollEndDrag');
+    await act(() => frames.pop()!(200));
+    assert.match(text(id('mars.scroll')), /Awards.*Milestones/);
+    await tap('mars.projects');
+    assert.ok(get('aside'));
+  });
+}
+
 test('the Mars link rejects held keys and a drag, then accepts a fresh activation without changing Turn', async t => {
   const state = turn([{...power, isDisabled: false, stage: true}]);
   const {id, get, tap, main, render} = await draw(t, play(state));

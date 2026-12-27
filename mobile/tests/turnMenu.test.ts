@@ -786,6 +786,24 @@ test('warnings identify the group and card without restoring an empty Turn actio
   assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'option'}}]);
 });
 
+test('unavailable projects retain only the warnings that belong in the picker', async t => {
+  const cards = [
+    {name: 'Fish', isDisabled: true, warnings: ['decreaseOwnProduction', 'noEffect']},
+    {name: 'Asteroid', isDisabled: true, warnings: ['maxtemp']},
+  ];
+  const state = {...view, cardsInHand: cards.map(({name}) => ({name}))};
+  const {id, text, render} = await draw(t, page(menu([{...projects, cards}, pass]), state));
+  assert.ok(!id('option.0') && id('option.1'));
+  assert.match(text(), /Fish · This action has no effect/);
+  assert.doesNotMatch(text(), /Only your production|temperature is already/);
+  for (const warnings of [{}, 'noEffect']) {
+    const malformed = [{...cards[0], warnings: warnings as string[]}];
+    await render(page(menu([{...projects, cards: malformed}, pass]), state));
+    assert.ok(!id('option.0') && id('option.1'));
+    assert.doesNotMatch(text(), /Fish ·/);
+  }
+});
+
 test('alternate payments and free offers remain available with no cash', async t => {
   const state = {...view, thisPlayer: {...view.thisPlayer, megacredits: 0, titanium: 2, titaniumValue: 3}};
   const {id, render, get, tap} = await draw(t, page(menu([pass]), state));

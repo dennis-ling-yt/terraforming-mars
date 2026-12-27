@@ -1128,7 +1128,7 @@ export default function Play(props: Props) {
     setActive(i);
   };
   const [reading, setReading] = useState(false);
-  const momentum = useRef(false);
+  const scrolling = useRef<'drag' | 'momentum' | 'caught' | undefined>(undefined);
   const [mapHeight, setMapHeight] = useState(0);
   const highlight = props.placement && placementTarget(view.game.spaces, props.placement);
   React.useLayoutEffect(() => {
@@ -1252,15 +1252,25 @@ export default function Play(props: Props) {
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                     {...refresh('tab' + i, tab === i, i === 1 ? {
                       onScroll: e => {offset.current = e.nativeEvent.contentOffset.y;},
-                      onScrollBeginDrag: () => setReading(true),
-                      onScrollEndDrag: () => requestAnimationFrame(() => {
-                        if (!momentum.current) setReading(false);
-                      }),
+                      onScrollBeginDrag: () => {
+                        scrolling.current = scrolling.current === 'momentum' ? 'caught' : 'drag';
+                        setReading(true);
+                      },
+                      onScrollEndDrag: () => {
+                        if (scrolling.current !== 'momentum') scrolling.current = undefined;
+                        requestAnimationFrame(() => {
+                          if (!scrolling.current) setReading(false);
+                        });
+                      },
                     } : i === 0 && resultLine ? {
                       onScroll: e => setWaitingScrolled(e.nativeEvent.contentOffset.y === 0 ? undefined : feedback?.expiresAt),
                     } : undefined)}
-                    onMomentumScrollBegin={i === 1 ? () => {momentum.current = true; setReading(true);} : undefined}
-                    onMomentumScrollEnd={i === 1 ? () => {momentum.current = false; setReading(false);} : undefined}
+                    onMomentumScrollBegin={i === 1 ? () => {scrolling.current = 'momentum'; setReading(true);} : undefined}
+                    onMomentumScrollEnd={i === 1 ? () => {
+                      if (scrolling.current === 'caught') return;
+                      scrolling.current = undefined;
+                      setReading(false);
+                    } : undefined}
                     ref={i === 1 ? map : undefined}
                     style={s.grow}
                     contentContainerStyle={[s.content, {paddingBottom: listInset}, i === 1 && {paddingTop: 8}]}
