@@ -58,10 +58,18 @@ test('overlapping waits include time away and count only the committed staged an
   privateOnly(await api(0, 'preview', preview));
   await at(120);
   await api(0, 'move', move, 504);
+  const committed = [await view(0), await view(1)];
+  assert.ok(committed[0].recap?.entries.length);
   await stack.restart();
   await at(150);
   await api(0, 'move', move, 409);
-  privateOnly(await view(0));
+  for (const [seat, prior] of committed.entries()) {
+    const current = await view(seat);
+    privateOnly(current);
+    assert.ok(prior.turnWindow);
+    assert.deepEqual(current.turnWindow, prior.turnWindow);
+    assert.deepEqual(current.recap, prior.recap);
+  }
   privateOnly(await api(0, 'home'));
   const after = await at(160);
   assert.equal(after.responseRevision, 8);
