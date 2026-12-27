@@ -205,7 +205,7 @@ function tileIcon(tile: number, size: number) {
   return icon ? <BoardIcon name={icon} size={size} /> : <Ionicons name="star" size={17} color="white" />;
 }
 
-function marker(space: Space, size: number, compactPicker = false) {
+function marker(space: Space, size: number, pickerSize?: number) {
   if (space.tileType !== undefined) {
     return tileIcon(space.tileType, Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91)));
   }
@@ -213,15 +213,17 @@ function marker(space: Space, size: number, compactPicker = false) {
   if (!terrain && !space.bonus.length) return null;
 
   // Keep both prints stationary when the check appears. A claim occupies the lower left.
-  const pair = compactPicker && !terrain && space.bonus.length === 2;
+  const pair = pickerSize !== undefined && pickerSize < 44 && !terrain && space.bonus.length === 2;
+  const narrow = pair && pickerSize < 38;
+  const print = narrow ? 8 : space.bonus.length === 1 && !terrain ? 15 : 10;
+  const offset = pair && (space.color ? {left: narrow ? -5 : -4, top: narrow ? -4 : -2.5} : {top: narrow ? 5 : 3.5});
   return (
     <View style={{alignItems: 'center'}}>
       {terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
         terrain ? <GameIcon name={terrain} size={space.bonus.length ? 15 : 18} color={c.white} /> : null}
-      <View style={[s.line, pair && (space.color ? {left: -4, top: -2.5} : {top: 3.5})]}>
+      <View style={[s.line, offset]}>
         {space.bonus.map((b, i) => (
-          <GameIcon key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
-            color={c.mapMark} />
+          <GameIcon key={i} name={symbols[b] ?? 'add'} size={print} color={c.mapMark} />
         ))}
       </View>
     </View>
@@ -465,7 +467,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
         {contributes && <Hex size={size+2} color={space.tileType === 1 ? c.mint : c.revision} />}
         <Hex size={active || contributes ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
-        {marker(space, active || contributes ? size-7 : size, !!onPick && size < 44)}
+        {marker(space, active || contributes ? size-7 : size, onPick ? size : undefined)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
           {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}

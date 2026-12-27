@@ -77,3 +77,46 @@ for (const width of [375, 390, 440]) {
     }
   });
 }
+
+for (const color of [undefined, 'blue']) {
+  test('small land pairs keep a point of clearance when ' + (color ? 'claimed' : 'unclaimed'), async t => {
+    const spaces = [
+      {id: '25', a9: 'D5', spaceType: 'land', bonus: [2, 2], color},
+      {id: '26', a9: 'D6', spaceType: 'land', bonus: [2]},
+    ];
+    const view = {players: [], game: {spaces, gameOptions: {boardName: 'Tharsis'}}} as unknown as PlayerView;
+    const page = (selected?: string) => h(PlayMap, {view, allowed: ['25', '26'], selected, onPick: () => assert.fail()});
+    const {id, tap, get, render} = await draw(t, page());
+
+    for (const [width, size, print] of [[320, 32, 8], [373, 37, 8], [374, 38, 10], [320, 56, 10]]) {
+      await render(page());
+      await act(() => measure(id('map.board'), width - 32, 400));
+      if (size === 56) await tap(get('[aria-label="Zoom"]'));
+      function pair() {
+        const icons = id('map.25').querySelectorAll('[data-art="plants"]');
+        assert.equal(icons.length, 2);
+        for (const icon of icons) assert.equal(native(icon).style.width, print);
+        return native(icons[0].parentElement!).style;
+      }
+      const before = pair();
+      await render(page('25'));
+      assert.deepEqual(pair(), before);
+      const cell = id('map.25');
+      const check = native(cell.querySelector('[data-icon="checkmark"]')!.parentElement!).style;
+      const {height} = native(cell).style;
+      const right = size / 2 + print + (before.left ?? 0);
+      const top = (height - print) / 2 + (before.top ?? 0);
+      assert.equal(native(cell).style.width, size);
+      assert.equal(native(id('map.26').querySelector('[data-art="plants"]')!).style.width, 15);
+      assert.equal(check.width, 12);
+      assert.ok(right + 1 <= size - check.right - check.width || top >= check.top + check.height + 1);
+      if (color) {
+        const dot = native(cell.lastElementChild!).style;
+        assert.equal(dot.width, 13);
+        assert.ok(top + print + 1 <= height - dot.bottom - dot.height);
+      }
+      await render(page('26'));
+      assert.deepEqual(pair(), before);
+    }
+  });
+}
