@@ -128,3 +128,25 @@ test('payment progress follows the measured 276 pt cutoff beside Games', async t
   await resize(276);
   assert.equal(progressSize(), size.body);
 });
+
+for (const width of [375, 440]) {
+  test('full-width stat spacing returns after payment without spreading the nested row at ' + width, async t => {
+    screen.width = width;
+    const header = (nested: boolean) => h(GameHeader, {
+      title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
+      stepBack: nested ? {label: 'Back to standard projects', back() {}} : undefined,
+    });
+    const {id, render} = await draw(t, header(false));
+    const gap = () => native(id('game.globals')).style.gap;
+    await act(() => {
+      ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [40, 60, 60, 40][i], 20));
+    });
+    assert.equal(gap(), width === 375 ? 26 : 34);
+    const root = native(id('game.stats').parentElement!).onLayout;
+    await render(header(true));
+    await act(() => root({nativeEvent: {layout: {width: width - 84, height: 44}}}));
+    assert.equal(gap(), width === 375 ? 8 : 16);
+    await render(header(false));
+    assert.equal(gap(), width === 375 ? 26 : 34);
+  });
+}
