@@ -42,12 +42,11 @@ export function rematch(game: Table, self: string) {
 export function gameLabel(game: Table, self: string) {
   if (!game.automatic || game.offline || !game.createdAt || !Number.isFinite(new Date(game.createdAt).getTime()))
     return game.title;
-  return (
-    game.names
-      .filter(n => n.name !== self)
-      .map(n => n.name)
-      .join(', ') || game.title
-  );
+  return opponentNames(game, self) || game.title;
+}
+
+export function opponentNames(game: Table, self: string) {
+  return game.names.filter(n => n.name !== self).map(n => n.name).join(', ');
 }
 
 export function readLink(input: string, endpoint: string) {

@@ -224,19 +224,36 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 
   test('updated tables default to Stack Ranking with mutually exclusive setup choices, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
-    const {tap, label, text} = await app(t, {...home, supportsStackRanking: true});
+    const {tap, label, text, get} = await app(t, {...home, supportsStackRanking: true});
     await tap('lobby.create');
     await tap(label('Add open seat'));
     const choices = ['Stack Ranking', 'Regular draft', 'No draft'].map(label);
     controls(...choices);
     const selected = () => choices.filter(node => state(node).checked).map(node => node.getAttribute('aria-label'));
     assert.deepEqual(selected(), ['Stack Ranking']);
-    assert.match(text(), /Rank each pack, favorite first.*Lock it to see the next right away.*2 players · Stack Ranking/);
+    const help = 'Rank each pack you see, favorite first, without waiting for the others. Once everyone finishes, you get your highest remaining pick on each pass, then you choose what to buy.';
+    const update = 'Everyone needs the latest version of the app.';
+    assert.ok(text().includes(help + ' ' + update));
     for (const index of [1, 2, 0]) {
       await tap(choices[index]);
       assert.deepEqual(selected(), [choices[index].getAttribute('aria-label')]);
       assert.ok(text().includes('2 players · ' + choices[index].getAttribute('aria-label')));
+      assert.equal(text().includes(update), index === 0);
     }
+    await tap(label('Remove open seat'));
+    await tap(label('Add computer'));
+    assert.ok(text().includes(help) && !text().includes(update));
+    const add = label('Add computer');
+    const atlas = label('Remove Atlas').parentElement!;
+    assert.equal(add.firstElementChild?.getAttribute('data-icon'), 'hardware-chip-outline');
+    assert.equal(add.querySelectorAll('[data-icon]').length, 1);
+    assert.equal(native(add).style.gap, native(atlas).style.gap);
+    assert.equal(native(add).style.paddingHorizontal ?? 0, 0);
+    assert.ok(native(add).style.minHeight >= layout.tap);
+    await tap(label('Add by username'));
+    await typeIn(get('[data-id="field.Username"]'), 'lea');
+    await tap(label('Add to game'));
+    assert.ok(text().includes(help + ' ' + update));
   });
 
   test('settings distinguish alert destinations from unavailable messages, ' + size, async t => {
@@ -380,7 +397,7 @@ test('unavailable turn alerts are disabled for touch and accessibility without g
   assert.doesNotMatch(text(), /local build/);
 });
 
-test('reconnecting to an empty lobby keeps a single New game action', async t => {
+test('the empty lobby card and New game both open setup after reconnect', async t => {
   storage.set('mars.table.session.v1', 'local');
   let offline = true;
   t.mock.method(globalThis, 'fetch', async () => offline ? Response.error() : Response.json({...home, games: [], pending: []}));
@@ -389,8 +406,16 @@ test('reconnecting to an empty lobby keeps a single New game action', async t =>
   flat(retry);
   offline = false;
   await tap(retry);
-  assert.match(text(), /Your first game/);
+  const card = get('[aria-label="Start your first game"]');
+  assert.ok(card && card.dataset.role === 'button');
+  assert.match(text(card), /Start your first gamePlay against a computer, invite a friend, or share sol to join their game/);
+  assert.ok(card.querySelector('[data-icon="chevron-forward"]'));
   assert.ok(main.querySelector('[aria-hidden="true"] [data-icon="planet-outline"]'));
   assert.equal(main.querySelectorAll('[data-id="lobby.create"]').length, 1);
   flat(id('lobby.create'));
+  await tap(card);
+  assert.ok(id('table.invite'));
+  await tap(get('[aria-label="Back to games"]'));
+  await tap('lobby.create');
+  assert.ok(id('table.invite'));
 });
