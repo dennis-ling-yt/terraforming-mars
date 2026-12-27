@@ -429,8 +429,12 @@ function distinctPlayer(players: ReadonlyArray<PublicPlayer>, player: PublicPlay
     other.color === player.color || other.name?.trim().toLowerCase() === name).length === 1;
 }
 
+function opponentName({name}: PublicPlayer) {
+  return name.toLowerCase() === 'you' ? `Player “${name}”` : name;
+}
+
 function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, optional}: Prompt) {
-  if (typeof title === 'string' || min !== max || (min !== 1 && min !== 2)) return;
+  if (!title || typeof title === 'string' || min !== max || (min !== 1 && min !== 2)) return;
   const deadline = 'You can change your selection until all players have selected a card.';
   const expected = optional ? deadline + ' Passing to ${0}' : min === 1 ?
     'Select a card to keep and pass the rest to ${0}' : 'Select two cards to keep and pass the rest to ${0}';
@@ -440,7 +444,7 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
   const target = title.data?.length === 1 ? title.data[0] : undefined;
   const recipient = target?.type === 2 && target.value !== color && target.value !== thisPlayer.color ?
     players?.find(player => player.color === target.value) : undefined;
-  const pass = recipient && distinctPlayer(players, recipient) ? recipient.name : undefined;
+  const pass = recipient && distinctPlayer(players, recipient) ? opponentName(recipient) : undefined;
   const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
   const note = optional ? deadline : undefined;
   return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + pass, note].filter(Boolean).join('. ')};
@@ -451,7 +455,7 @@ function DraftOrder({view}: {view: PlayerView}) {
   if (!Number.isSafeInteger(game.generation) || game.generation < 2 || !hasSeat(view) ||
       players.length < 2 || players.length > 5 || !players.every(player => distinctPlayer(players, player))) return null;
   const index = players.findIndex(player => player.color === color);
-  const starter = index === 0 ? 'You' : players[0].name;
+  const starter = index === 0 ? 'You' : opponentName(players[0]);
   const verb = index === 0 ? 'start' : 'starts';
   const place = 'You’re ' + ['1st', '2nd', '3rd', '4th', '5th'][index] + ' of ' + players.length;
   return (

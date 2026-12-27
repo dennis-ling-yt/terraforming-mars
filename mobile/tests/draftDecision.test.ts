@@ -167,6 +167,24 @@ test('a short pack keeps long names and uses the referenced player independently
   assert.equal(scroll.querySelectorAll('[data-id^="select."]').length, 2);
 });
 
+test('an opponent named you is distinct from the viewer in both draft cues', async t => {
+  await bundledArt(t);
+  const opponent = {...view.players[1], name: 'you'};
+  const {id, text} = await draw(t, play({...view, players: [opponent, view.thisPlayer]}));
+  const scroll = id('turn.scroll');
+  assert.ok(text(scroll).includes('Pass to Player “you”'));
+  assert.ok(text(scroll).includes('Player “you” starts'));
+  assert.equal(scroll.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to Player “you”');
+  assert.ok(scroll.querySelector('[aria-label="Play after Research. Player “you” starts. You’re 2nd of 2"]'));
+});
+
+test('a missing draft title keeps the usual heading fallback', async t => {
+  await bundledArt(t);
+  const {id, text} = await draw(t, play(offer({title: undefined})));
+  assert.match(text(id('turn.scroll')), /^Your turn/);
+  assert.ok(id('select.Birds'));
+});
+
 const changePick = 'You can change your selection until all players have selected a card.';
 test('a five-card offer and optional replacements keep the actual quantity and deadline', async t => {
   await bundledArt(t);

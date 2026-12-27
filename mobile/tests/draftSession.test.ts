@@ -829,7 +829,7 @@ for (const count of [1, 2]) {
     await inspect(count === 1 ? 'Fish' : 'Birds');
     await press('Undo selection');
     selected(...(count === 1 ? [] : ['Fish']));
-    checkReference(group, names);
+    checkReference(id('draft.reference'), names);
     assert.equal(saves.mock.callCount(), count + 1);
     assert.deepEqual(server.moves, []);
   });
