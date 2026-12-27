@@ -68,6 +68,21 @@ test('first action pairs the ordered offers, keeps Pass separate and counts the 
   assert.ok(id('select.Titanium Mine') && !id('select.Asteroid'));
 });
 
+test('long card actions stack at accessibility sizes and stay paired at the largest regular size', async t => {
+  const card = {name: 'Power Infrastructure'};
+  const root = menu([heat, {...action, cards: [card]}, pass]);
+  const state = {...view, thisPlayer: {...player, tableau: [card]}};
+  const {id, render, text} = await draw(t, page(root, state));
+  for (const width of [375, 390, 440]) {
+    for (const fontScale of [1.353, 1.786]) {
+      Object.assign(screen, {width, fontScale});
+      await render(page(root, state));
+      assert.ok(text(id('option.1')).includes(card.name));
+      assert.equal(id('option.1').parentElement!.childElementCount, fontScale === 1.353 ? 2 : 1);
+    }
+  }
+});
+
 test('next action uses current stock even at the caps and distinguishes End Turn from Pass', async t => {
   Object.assign(screen, {fontScale: 2.2});
   const state = {...view, game: {...view.game, temperature: 8, oxygenLevel: 14}};

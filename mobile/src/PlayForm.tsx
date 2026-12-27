@@ -318,7 +318,9 @@ export function ChosenAction({option, view, onChange, label = 'Cancel'}: {label?
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
   const advice = React.useContext(ProjectAdvice);
-  const singleColumn = useTallSummary();
+
+  // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
+  const singleColumn = useWindowDimensions().fontScale > 1.5;
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {
