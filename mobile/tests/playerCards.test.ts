@@ -628,6 +628,35 @@ test('wide phones use the extra room for scores and progress without hiding any 
   assert.ok(!id('cards.overflow'));
 });
 
+test('the last seat fits both of your scores at the next text size', async t => {
+  screen.width = 428;
+  screen.fontScale = 1.118;
+  const view = game();
+  view.players = [...view.players.slice(1, 4), view.thisPlayer];
+  view.thisPlayer.terraformRating = 48;
+  view.thisPlayer.victoryPointsBreakdown.total = 88;
+  const {id, text} = await draw(t, play(view));
+  const seat = id('seat.blue');
+  const row = seat.lastElementChild!;
+  assert.equal(row.textContent, '48 TR88 VP');
+  const used = Array.from(row.children).reduce((sum, node) => {
+    const [value, unit] = nameWidths(node.textContent);
+    return sum + (value + 0.3 + unit) * native(node).style.fontSize * screen.fontScale;
+  }, native(row).style.gap);
+  assert.ok(used <= native(seat).style.width);
+});
+
+test('progress uses the measured space beside Games on a 414 pt phone', async t => {
+  screen.width = 414;
+  const view = game();
+  view.players = view.players.slice(0, 2);
+  Object.assign(view.game, {generation: 15, temperature: 8, oxygenLevel: 14, oceans: 9});
+  const {id} = await draw(t, play(view));
+  await act(() => measure(id('game.stats').parentElement!, 264, 44));
+  assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, size.small);
+  assert.ok(!id('game.overflow'));
+});
+
 test('larger scores yield to the five-seat fit one text step above default', async t => {
   screen.width = 440;
   screen.fontScale = 1.118;

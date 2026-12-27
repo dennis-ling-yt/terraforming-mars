@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
+import {size} from '../src/design.ts';
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
 const player = {name: 'Sol', color: 'blue', terraformRating: 20};
@@ -104,4 +105,26 @@ test('a late generation measurement cannot shift compact stats after entering pa
   assert.equal(gap(), 15);
   await act(() => measure(id('game.phase'), 26, 20));
   assert.equal(gap(), 12);
+});
+
+test('payment progress follows the measured 276 pt cutoff beside Games', async t => {
+  screen.width = 440;
+  const {id} = await draw(t, h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
+    stepBack: {label: 'Back to standard projects', back() {}},
+  }));
+  const progressSize = () => native(id('game.phase').firstElementChild!).style.fontSize;
+  assert.equal(progressSize(), size.body);
+  const resize = (width: number) => act(() => measure(id('game.stats').parentElement!, width, 44));
+  await resize(264);
+  await act(() => {
+    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [45, 72, 83, 52][i], 20));
+  });
+  assert.ok(!id('game.overflow'));
+  await resize(263);
+  assert.ok(id('game.overflow'));
+  await resize(275);
+  assert.equal(progressSize(), size.small);
+  await resize(276);
+  assert.equal(progressSize(), size.body);
 });

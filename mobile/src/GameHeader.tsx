@@ -55,7 +55,7 @@ export function GameHeader({title, view, player, select, onBack, stepBack, navig
   const crowded = !!own && seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded;
-  const wide = width >= 411 && !compact;
+  const wide = width >= 411 && viewport >= 276 && !compact;
   const sizing = React.useMemo(() => ({tight, crowded, wide, fontScale, delayed: !!retry}), [tight, crowded, wide, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
   const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
