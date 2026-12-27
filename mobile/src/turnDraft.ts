@@ -24,6 +24,11 @@ export function draftPrompt({game, waitingFor}: PlayerView) {
   return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
 }
 
+export function availablePick(prompt: Prompt, name: string) {
+  const offers = prompt.cards?.filter(card => card.name === name);
+  return offers?.length === 1 && !offers[0].isDisabled;
+}
+
 // Projected effects can refresh without changing the offer.
 function cardTerms(prompt: Prompt) {
   return {...prompt, cards: prompt.cards?.map(card => {
@@ -93,9 +98,9 @@ export class PressGuard {
   }
 }
 
-// Browsers spell the time of a press differently.
-export function pressTime({nativeEvent}: {nativeEvent: {timestamp?: number; timeStamp?: number}}) {
-  return nativeEvent.timestamp ?? nativeEvent.timeStamp;
+// Web radios and tabs can send the document keyup directly.
+export function pressTime({nativeEvent, timeStamp}: {nativeEvent: {timestamp?: number; timeStamp?: number}; timeStamp?: number}) {
+  return nativeEvent?.timestamp ?? nativeEvent?.timeStamp ?? timeStamp;
 }
 
 // Pressability fires press-in again when the finger returns to the button.
@@ -157,10 +162,7 @@ export class SessionDrafts {
 
       // A partial pair can be resumed before it meets the submission minimum.
       if (!names?.length || names.length > max || new Set(names).size !== names.length) return;
-      for (const name of names) {
-        const offers = prompt.cards?.filter(card => card.name === name);
-        if (offers?.length !== 1 || offers[0].isDisabled) return;
-      }
+      if (!names.every(name => availablePick(prompt, name))) return;
     }
     return JSON.stringify([view.thisPlayer.name, decisionKey(view)]);
   }

@@ -1,5 +1,5 @@
 import React from 'react';
-import {ActivityIndicator, Image, Pressable, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, Platform, Pressable, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
@@ -99,7 +99,19 @@ export function Control({style, disabled = false, accessibilityState, onPress, .
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
   const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
-  return <Pressable {...props} disabled={disabled} onPress={press}
+  const link = Platform.OS === 'web' && props.accessibilityRole === 'link';
+  return <Pressable
+    aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
+    aria-busy={accessibilityState?.busy} aria-expanded={accessibilityState?.expanded}
+    {...props} disabled={disabled} onPress={press}
+    onKeyDown={link ? event => {
+      props.onKeyDown?.(event);
+      const {key, repeat, isComposing} = event.nativeEvent;
+
+      // A link without an href has no native Enter click on web.
+      if (!disabled && key === 'Enter' && !repeat && !isComposing && !event.defaultPrevented &&
+          event.currentTarget instanceof window.HTMLElement) event.currentTarget.click();
+    } : props.onKeyDown}
     onFocus={event => {setFocused(true); props.onFocus?.(event);}}
     onBlur={event => {setFocused(false); props.onBlur?.(event);}}
     accessibilityState={{...accessibilityState, disabled}}
@@ -121,6 +133,9 @@ export function Button({
   label,
   icon,
   onPressIn,
+  onPressOut,
+  onKeyDown,
+  onKeyUp,
   onPress,
   move = false,
   soft = false,
@@ -132,7 +147,10 @@ export function Button({
   accessibilityLabel?: string;
   feedback?: string;
   icon?: Icon;
-  onPressIn?: (event: GestureResponderEvent) => void;
+  onPressIn?: ControlProps['onPressIn'];
+  onPressOut?: ControlProps['onPressOut'];
+  onKeyDown?: ControlProps['onKeyDown'];
+  onKeyUp?: ControlProps['onKeyUp'];
   onPress: (event: GestureResponderEvent) => void;
   move?: boolean;
   soft?: boolean;
@@ -150,6 +168,9 @@ export function Button({
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
       onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
       onPress={onPress}
       testID={testID}
       style={[s.button, {backgroundColor, opacity: 1}, move && {minHeight: 54 * scale}]}

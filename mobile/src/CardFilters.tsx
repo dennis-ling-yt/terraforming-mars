@@ -44,9 +44,9 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
   const viewport = available - (overflow ? size.head : 0);
   const pages = rowPages(choices, widths, overflow ? viewport : 0, gap);
-  const {scroll, focus, blur} = useRowStops(viewport, pages);
+  const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
   return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
-    onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+    onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
     <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
       keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
       {choices.map(tag => {

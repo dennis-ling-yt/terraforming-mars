@@ -207,6 +207,7 @@ for (const mode of ['hand', 'picker'] as const) {
     const positions = scrolls(row);
     const widths = choices.map(() => 44);
     assertProtectedRow(row);
+    assertProtectedRow(row.parentElement!);
     assert.equal(Reflect.get(native(row), 'keyboardShouldPersistTaps'), 'handled');
     await act(() => {
       measure(row.parentElement!, 206, 44);
@@ -248,3 +249,26 @@ for (const mode of ['hand', 'picker'] as const) {
     assert.ok(id('filters.search') && id('filters.sort'));
   });
 }
+
+
+test('an inserted tag keeps the trailing page aligned while the new count is measured', async t => {
+  const cards = (choices: string[]) => h(CardFilters, {mode: 'hand', filters: defaults, choices, total: 12,
+    result: filterCards([], defaults, false), actions: false, eligible: false, change: () => assert.fail()});
+  const tags = ['space', 'event', 'building', 'science', 'microbe'];
+  const {id, render} = await draw(t, cards(tags));
+  const row = id('filters.tagRow');
+  const positions = scrolls(row);
+  const cells = tags.map(tag => id('filters.tag.' + tag));
+  await act(() => {
+    measure(row.parentElement!, 206, 44);
+    cells.forEach(cell => measure(cell, 44, 44));
+  });
+  const x = Reflect.get(native(row), 'snapToOffsets').at(-1);
+  await act(() => Reflect.get(native(row), 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x}}}));
+  await render(cards(['plant', ...tags]));
+  const plant = id('filters.tag.plant');
+  await act(() => measure(plant, 52, 44));
+  const {stops} = checkStops(row, [plant, ...cells], [52, ...tags.map(() => 44)], 190, 4);
+  assert.notEqual(stops.at(-1), x);
+  assert.equal(positions.at(-1), stops.at(-1));
+});

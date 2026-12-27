@@ -84,7 +84,7 @@ test('Retry stays first and shares a page only with the entire measured group', 
   const positions: number[] = [];
   Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
   Object.assign(retry, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(0, 0, 124)});
-  Reflect.get(native(retry), 'onFocus')({currentTarget: retry});
+  await act(() => Reflect.get(native(retry), 'onFocus')({currentTarget: retry}));
   assert.equal(positions.at(-1), 0);
   await act(() => measure(row.parentElement!, 324, 44));
   assert.equal(native(first).style.minWidth, 302);

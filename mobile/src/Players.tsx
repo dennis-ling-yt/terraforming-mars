@@ -172,7 +172,7 @@ export function Seats({view, player, select, crowded, draft}: {
           return <Cell testID={'seat.' + seat.color} key={draft && !ordered ? i : boardKey(seat)} accessible focusable tabIndex={0}
             accessibilityRole={select ? 'tab' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
             onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
-            {...select && {accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
+            {...select && {'aria-selected': selected, accessibilityState: {selected}, onPress: (event: GestureResponderEvent) => {
               if (active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat))(event);
             }}}
             style={[ordered ? s.draftSeat : s.seat, {width: stride - gap}]}>
@@ -287,7 +287,7 @@ export function rowPages(keys: string[], widths: Record<string, number>, viewpor
   return {styles, stops, targets};
 }
 
-export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>, content?: number) {
+export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages> | null, content?: number) {
   const {row, reveal} = useRowFocus(viewport);
   const offset = React.useRef(0);
   const focused = React.useRef<{key: string; node?: React.ComponentRef<typeof View> | null} | undefined>(undefined);
@@ -308,6 +308,8 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   const previousEnd = React.useRef(end);
   const target = focused.current && pages?.targets[focused.current.key];
   React.useLayoutEffect(() => {
+    // A new item is still being measured. Keep the old offset until the stops settle.
+    if (pages === null) return;
     if (focused.current) focus(focused.current.key, focused.current.node);
     else if (stops && end && offset.current) {
       const x = offset.current;

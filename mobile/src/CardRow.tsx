@@ -275,6 +275,7 @@ export function CardRow(props: Props) {
           accessibilityRole={choose ? 'checkbox' : 'button'}
           ref={onPress ? undefined : trigger}
           testID={onPress ? `select.${card.name}` : `details.${card.name}`}
+          aria-checked={choose ? !!selected : undefined}
           accessibilityState={choose ? {checked: !!selected} : undefined}
           accessibilityLabel={fresh ? action + ', New in Hand' : action}
           accessibilityLabelledBy={choose ? control : undefined}
