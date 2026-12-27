@@ -14,6 +14,7 @@ import {ProjectAdvice, CardRow, ChosenCard, Covered, useChosenCard, useDetailFoc
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
+import type {TimedFeedback} from './moveFeedback';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
@@ -40,6 +41,7 @@ export type Browsing = {
 
 type Props = {
   view: PlayerView;
+  feedback?: TimedFeedback;
   browsing?: Browsing;
   decision?: string;
   hand?: HandFilters & {anchor: GridAnchor};

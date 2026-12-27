@@ -9,6 +9,8 @@ export type MoveFeedback = {
   placements?: ReadonlyArray<PlacementLink>;
 };
 
+export type TimedFeedback = MoveFeedback & {expiresAt: number};
+
 const choices = new Set(['space', 'player', 'option', 'or', 'and', 'amount',
   'resource', 'resources', 'productionToLose', 'payment', 'card', 'projectCard']);
 
