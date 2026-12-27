@@ -281,3 +281,25 @@ test('solar oceans explicitly give no placement income even without a scoring ne
   assert.match(text(result()), /No placement income/);
   assert.equal(speak.mock.callCount(), 1);
 });
+
+test('private cities share one line per owner in the result and speech', async t => {
+  const {view, offer, prompt, spaces, target} = game();
+  prompt.spaces = offer.spaces = ['26'];
+  spaces[1] = {id: '25', a9: 'D5', spaceType: 'land', bonus: [], tileType: 2, color: 'green'};
+  spaces[5] = {id: '19', a9: 'C6', spaceType: 'land', bonus: [], tileType: 2, color: 'blue'};
+  view.players.push({...view.players[1], color: 'blue', name: 'Mai'});
+  target.affected = ['35', '19', '25'];
+  const {layout, tap, text, result, label, id} = await mount(t, view);
+  await layout();
+  await tap('map.26');
+  for (const key of target.affected) assert.match(id('map.' + key).getAttribute('aria-label')!, /Contributes/);
+  for (const mode of ['map', 'list']) {
+    if (mode === 'list') await tap('map.list');
+    for (const line of [text(result()), label()]) {
+      assert.match(line, /Your greenery borders Luna’s cities E7 and D5/);
+      assert.equal(line.match(/Luna/g)?.length, 1);
+      assert.match(line, /Your greenery borders Mai’s city C6/);
+      assert.equal(line.match(/VP/g)?.length, 2);
+    }
+  }
+});

@@ -144,9 +144,14 @@ export function PlacementResult({view, selection, active}: {
       (category === 'city' && item.tileType === 3 ? ' (Capital)' : '')).join(', ');
   }).join(' · ');
   const placed = ['Your greenery', 'This ocean', 'Your city', 'Your Capital'];
-  const relations = preview ? sites(preview.affected).map(item => ({
-    item, text: placed[preview.tileType] + ' borders ' + neighbor(item),
-  })) : [];
+  const relations = preview ? sites(preview.affected).flatMap((item, _, affected) => {
+    const cities = item.tileType === 2 ? affected.filter(site => site.tileType === 2 && site.color === item.color) : [item];
+    if (cities[0] !== item) return [];
+    const description = cities.length > 1 && item.color
+      ? scoreName(view, item.color) + '’s cities ' + cities.slice(0, -1).map(location).join(', ') + ' and ' + location(cities[cities.length - 1])
+      : neighbor(item);
+    return [{item, text: placed[preview.tileType] + ' borders ' + description}];
+  }) : [];
   const label = [where, now, ...gains.map(gain => gain.speech),
     cash && income && cash + oceans(income.oceans.length) + oceanSites,
     scores && 'At scoring ' + scores, ...relations.map(row => row.text)].filter(Boolean).join('. ');
@@ -200,17 +205,20 @@ function tileIcon(tile: number, size: number) {
   return icon ? <BoardIcon name={icon} size={size} /> : <Ionicons name="star" size={17} color="white" />;
 }
 
-function marker(space: Space, size: number) {
+function marker(space: Space, size: number, compactPicker = false) {
   if (space.tileType !== undefined) {
     return tileIcon(space.tileType, Math.round(size * (specialTiles[space.tileType] ? 0.47 : 0.91)));
   }
   const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
   if (!terrain && !space.bonus.length) return null;
+
+  // Keep both prints stationary when the check appears. A claim occupies the lower left.
+  const pair = compactPicker && !terrain && space.bonus.length === 2;
   return (
     <View style={{alignItems: 'center'}}>
       {terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
         terrain ? <GameIcon name={terrain} size={space.bonus.length ? 15 : 18} color={c.white} /> : null}
-      <View style={s.line}>
+      <View style={[s.line, pair && (space.color ? {left: -4, top: -2.5} : {top: 3.5})]}>
         {space.bonus.map((b, i) => (
           <GameIcon key={i} name={symbols[b] ?? 'add'} size={space.bonus.length === 1 && !terrain ? 15 : 10}
             color={c.mapMark} />
@@ -457,7 +465,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
         {contributes && <Hex size={size+2} color={space.tileType === 1 ? c.mint : c.revision} />}
         <Hex size={active || contributes ? size - 5 : fresh ? size - 3 : size} color={tone(space)} />
-        {marker(space, active || contributes ? size-7 : size)}
+        {marker(space, active || contributes ? size-7 : size, !!onPick && size < 44)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {!!space.color && <View style={[s.dot, {backgroundColor: playerColor(space.color)}]}>
           {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
