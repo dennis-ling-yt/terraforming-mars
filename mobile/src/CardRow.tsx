@@ -185,11 +185,14 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   const [viewport, setViewport] = useState(0);
   const room = Math.max(0, viewport - clearance);
   const previous = React.useRef({room, pick});
-  const [revealHeight, setRevealHeight] = useState(0);
-  React.useLayoutEffect(() => {setRevealHeight(0);}, [pick, room]);
+  const [aligned, setAligned] = useState<{y: number; offset: number; pick: string | undefined}>();
+  React.useLayoutEffect(() => {
+    if (aligned && aligned.pick === pick && anchor.offset === aligned.offset) ref.current?.scrollTo({y: aligned.y, animated: false});
+  }, [aligned, anchor, ref, pick]);
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = {room, pick};
+    if (pick !== before.pick) setAligned(undefined);
     const card = chosen.current;
     const list = ref.current;
     if (!active || !card || !list || room <= 0) return;
@@ -218,8 +221,8 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
         // A short pack may need extra scroll space to clear the preceding card titles.
         const offer = form?.current?.getBoundingClientRect?.();
         if (offer?.height && y > offer.top - origin) {
-          y = top - layout.gap;
-          setRevealHeight(y + viewport);
+          setAligned({y: top - layout.gap, offset, pick});
+          return;
         }
       }
       const reveal = (reduced: boolean) => {
@@ -235,7 +238,7 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
     return () => { current = false; };
   }, [active, anchor, ref, room, pick, clearance, order, form, viewport]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport, revealHeight};
+  return {chosen: target, setViewport, revealHeight: aligned?.pick === pick && aligned ? aligned.y + viewport : 0};
 }
 
 function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {

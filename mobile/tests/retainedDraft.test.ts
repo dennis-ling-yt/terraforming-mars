@@ -190,6 +190,9 @@ test('a restored second row clears clipped card titles even in a pack with no Dr
   assert.deepEqual(offsets, [374]);
   const height = () => Reflect.get(native(list), 'contentContainerStyle').at(-1).minHeight;
   assert.ok(height() >= 374 + 401);
+  await act(() => measure(list, 375, 409));
+  assert.ok(height() >= 374 + 409);
+  assert.deepEqual(offsets, [374]);
   await tap('select.Mine');
   assert.equal(height(), 0);
 });
