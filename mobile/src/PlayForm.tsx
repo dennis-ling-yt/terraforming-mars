@@ -12,6 +12,7 @@ import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
 import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
+import {boardArt} from './boardArt';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {isStandardPicker, limits, orderedChoices, type TurnAction} from './turnGuide';
@@ -382,7 +383,7 @@ export default function PlayForm(props: Props) {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
                 })}>
-                {pass ? symbol : <View style={[s.tileTop, missingChoice && action === 'project' && s.dimIcon]}>
+                {pass ? symbol : <View style={[s.tileTop, missingChoice && Object.hasOwn(boardArt, icon) && s.dimIcon]}>
                   {symbol}
                   {!!value && <Text style={[s.tileValue, {color}]}>{value}</Text>}
                 </View>}

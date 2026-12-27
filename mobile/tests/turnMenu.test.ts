@@ -431,3 +431,12 @@ test('the unavailable project artwork dims with its label', async t => {
   await render(page(menu([projects, pass])));
   assert.equal(art().opacity, undefined);
 });
+
+test('only an incomplete Sell patents offer dims the coin', async t => {
+  const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand} as const;
+  const {id, render} = await draw(t, page(menu([sell, pass])));
+  const coin = () => native(id('option.0').querySelector('[data-art]')!.parentElement!).style;
+  assert.equal(coin().opacity, undefined);
+  await render(page(menu([{...sell, cards: [null!]}, pass])));
+  assert.equal(coin().opacity, 0.68);
+});
