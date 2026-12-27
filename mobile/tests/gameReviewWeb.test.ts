@@ -43,7 +43,7 @@ for (const width of [320, 375, 440]) {
       const scroller = id('review.columns');
       const table = native(labels.parentElement!).style;
       assert.equal(table.display, 'grid');
-      assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content)');
+      assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content) auto');
       assert.equal(scroller.parentElement, labels.parentElement);
       assert.equal(Reflect.get(native(scroller), 'scrollEnabled'), true);
       const styles = [native(labels).style, native(scroller).style, Reflect.get(native(scroller), 'contentContainerStyle')];

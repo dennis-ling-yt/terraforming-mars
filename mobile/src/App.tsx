@@ -12,6 +12,7 @@ import {
   Keyboard,
   Linking,
   KeyboardAvoidingView,
+  useWindowDimensions,
   Platform,
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -24,6 +25,7 @@ import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {Control, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
+import {layout, phoneScale, size} from './design';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
@@ -487,6 +489,7 @@ function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; re
 // Every tab keeps its own copy of the notice, and only the one on Turn sends the player to Drafted.
 function MoveNotice({message, drafted, dismiss}: {message: string; drafted?: boolean; dismiss: () => void}) {
   const shown = React.useContext(DraftedShown);
+  const scale = phoneScale(useWindowDimensions().width);
   const text = drafted && shown ? 'We couldn’t confirm your draft pick. See your cards in Drafted.' : message;
   return (
     <Control
@@ -494,9 +497,12 @@ function MoveNotice({message, drafted, dismiss}: {message: string; drafted?: boo
       accessibilityLabel={text}
       accessibilityHint="Dismisses this message."
       onPress={guardNextPress(dismiss)}
-      style={[s.notice, {backgroundColor: c.line}]}>
-      <Text accessibilityLiveRegion="polite" style={[s.muted, {flex: 1, color: c.white}]}>{text}</Text>
-      <Ionicons name="close" color={c.white} size={19} />
+      style={[s.notice, {backgroundColor: c.line, marginBottom: layout.gap * scale, marginHorizontal: layout.gutter * scale,
+        gap: 12 * scale, padding: 13 * scale}]}>
+      <Text accessibilityLiveRegion="polite" style={{flex: 1, color: c.white, fontSize: size.small * scale, lineHeight: 21 * scale}}>
+        {text}
+      </Text>
+      <Ionicons name="close" color={c.white} size={19 * scale} />
     </Control>
   );
 }

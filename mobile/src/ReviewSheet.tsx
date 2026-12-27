@@ -38,7 +38,10 @@ function Scores({data}: {data: Review}) {
 
   // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
   const grid = Platform.OS === 'web' && !stacked ? {
-    display: 'grid', gridTemplateColumns: `${labelWidth}px minmax(0, 1fr)`, gridTemplateRows: `repeat(${labels.length + 1}, max-content)`,
+    display: 'grid', gridTemplateColumns: `${labelWidth}px minmax(0, 1fr)`,
+
+    // Let an inset scrollbar take its own space below the final divider.
+    gridTemplateRows: `repeat(${labels.length + 1}, max-content)${overflow ? ' auto' : ''}`,
   } as object : undefined;
   const sharedRows = grid && {display: 'grid', gridTemplateRows: 'subgrid', gridRow: '1 / -1'} as object;
   const playerGrid = grid && {...sharedRows, gridTemplateColumns: `repeat(${rows.length}, ${column}px)`} as object;

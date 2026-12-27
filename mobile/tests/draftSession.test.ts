@@ -886,6 +886,34 @@ for (const [change, next] of [
 const nextOffer = {...later, requestId: 'next', draftedCards: [...kept, {name: 'Windmills'}]};
 const changeTitle = {...prompt.title, message: 'You can change your selection until all players have selected a card. Passing to ${0}'};
 
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 956, 1]]) {
+  test('Change pick and move notices scale once with phone width at ' + width + ', accessibility ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {server, open, tap, submit, get} = await app(t);
+    await open();
+    await tap('select.Mine');
+    server.status = 409;
+    server.next = {...nextOffer, waitingFor: {...prompt, optional: true, title: changeTitle}};
+    await submit();
+
+    const scale = width / 440;
+    const note = get('[aria-label^="Change pick · "]').parentElement!.nextElementSibling!;
+    assert.match(note.textContent!, /until all players/);
+    assert.equal(native(note).style.fontSize, 15 * scale);
+    assert.equal(native(note).style.lineHeight, 22 * scale);
+    for (const tab of ['tab.0', 'tab.1', 'tab.2']) {
+      if (tab !== 'tab.0') await tap(tab);
+      const notice = Array.from(document.querySelectorAll('button[aria-label*="draft pick"]'))
+        .find(node => !node.closest('[hidden]') && !node.querySelector('[hidden]'))!;
+      const label = native(notice.firstElementChild!).style;
+      assert.equal(label.fontSize, 13 * scale);
+      assert.equal(label.lineHeight, 21 * scale);
+      assert.equal(native(notice).style.padding, 13 * scale);
+      assert.ok(native(notice).style.minHeight >= 44);
+    }
+  });
+}
+
 for (const [change, reopened, expected] of [
   ['the same offer', later, '“Draft” is still pending. Review before retrying.'],
   ['the next offer', nextOffer, changed],

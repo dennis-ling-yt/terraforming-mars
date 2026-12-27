@@ -827,15 +827,17 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const question = (
     <>
       {prompt.sourceCard && <Text style={s.mint}>{prompt.sourceCard}</Text>}
-      {offer ? <View style={{gap: 4}}>
-        <View style={s.draftRow}>
+      {offer ? <View style={{gap: 4 * scale}}>
+        <View style={[s.draftRow, {columnGap: 8 * scale, rowGap: 4 * scale}]}>
           <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={promptTitle}
             style={[type.title, {fontSize: size.title * scale, lineHeight: 34 * scale}]}>{offer.quantity}</Text>
           {offer.pass && <Text aria-hidden style={{fontWeight: '700', fontSize: size.head * scale, color: c.muted, maxWidth: '100%'}}>
             Pass to <Text style={{color: draftColor(offer.pass)}}>{opponentName(offer.pass)}</Text>
           </Text>}
         </View>
-        {!!offer.note && <Text aria-hidden style={s.body}>{offer.note}</Text>}
+        {!!offer.note && <Text aria-hidden style={[s.body, {fontSize: size.body * scale, lineHeight: 22 * scale}]}>
+          {offer.note}
+        </Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? s.menuHeading : s.heading}
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
         {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
@@ -1465,7 +1467,7 @@ const s = StyleSheet.create({
   section: {gap: 14},
   stack: {gap: 9},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 4},
+  draftRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'},
   browse: {paddingHorizontal: layout.gutter, gap: layout.gap},
   sides: {flexDirection: 'row', gap: layout.gap, paddingHorizontal: layout.gutter, paddingVertical: 10},
   next: {position: 'absolute', left: layout.gutter, right: layout.gutter,
