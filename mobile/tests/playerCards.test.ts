@@ -629,6 +629,22 @@ test('wide phones use the extra room for scores and progress without hiding any 
   assert.ok(!id('cards.overflow'));
 });
 
+test('private scores separate only when the scaled seat has room', async t => {
+  const {id, render} = await draw(t, play(game()));
+  for (const [width, fontScale, seats, gap] of [[375, 1, 2, 16], [440, 1, 2, 16], [375, 1.6, 2, 16], [440, 1.6, 2, 16],
+    [405.9, 1, 4, 4], [406.1, 1, 4, 16], [411.4286, 1, 4, 4], [440, 1.1, 4, 16], [440, 1.118, 4, 4]]) {
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.players = view.players.slice(0, seats);
+    await render(play(view));
+    const cell = id('seat.blue');
+    assert.equal(native(cell.lastElementChild!).style.gap, gap, width + ' at ' + fontScale);
+    assert.equal(native(cell).style.width, (width - 30) / seats - 2);
+    assert.equal(native(id('seat.red').lastElementChild!).style.gap, 4);
+    assert.ok(!id('cards.overflow'));
+  }
+});
+
 for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55], [420, 1, 48, 104], [420, 1, 55, 155], [420, 1, 55, 555]]) {
   test(`the last seat fits ${tr} TR and ${vp} VP at ${width} pt`, async t => {
     screen.width = width;
@@ -648,6 +664,7 @@ for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55]
       return sum + Math.ceil((value + 0.282 + unit) * native(node).style.fontSize * scale * 2) / 2;
     }, native(row).style.gap);
     assert.ok(used + 1 <= native(seat).style.width);
+    assert.equal(native(row).style.gap, 4);
     assert.ok(!id('cards.overflow'));
   });
 }

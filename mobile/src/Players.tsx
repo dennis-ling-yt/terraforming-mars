@@ -124,7 +124,7 @@ export function Seats({view, player, select, crowded}: {
               </Text>
             </View>
             {paired ? <Text style={[rating, s.scores]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
-              <View style={[s.row, s.scores, {gap: 4}]}>
+              <View style={[s.row, s.scores, {gap: vp && stride - minimum >= 12 ? 16 : 4}]}>
                 <Text style={rating}>{tr} TR</Text>
                 {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
               </View>}
