@@ -31,7 +31,7 @@ import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remembe
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import type {PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
-import type {NextGameOffer} from './Play';
+import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
@@ -484,19 +484,24 @@ function RetryComputer({busy, retry}: {busy: boolean; retry: () => void}) {
   return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
 }
 
+// Keep the waiting list at its measured size without retaining a stale count or tap.
+function recount(previous?: NextGameRow): NextGameRow | undefined {
+  return previous && 'recount';
+}
+
 function AppContent() {
   const [wait, setWait] = useState<PlayerView>();
   const orderChanged = useRef(false);
   const interruption = useRef(0);
   const [turn, setTurn] = useState<symbol>();
-  const [offer, setOffer] = useState<NextGameOffer>();
+  const [offer, setOffer] = useState<NextGameRow>();
   const checking = useRef<AbortController | undefined>(undefined);
   const readingSource = useRef<AbortSignal | undefined>(undefined);
   const switching = useRef<Promise<void> | undefined>(undefined);
   const revoke = React.useCallback(() => {
     checking.current?.abort();
     checking.current = undefined;
-    setOffer(undefined);
+    setOffer(recount);
   }, []);
   const onWaiting = React.useCallback((visible: boolean) => {
     if (!visible) revoke();
@@ -916,21 +921,24 @@ function AppContent() {
     let timer: ReturnType<typeof setTimeout>;
     let displayed: NextGameOffer | undefined;
 
-    function publish(row?: NextGameOffer) {
+    function scheduleCount() {
       clearTimeout(timer);
+      timer = setTimeout(() => void count(), 90000);
+    }
+    function publish(row?: NextGameOffer) {
       displayed = row;
       setOffer(row);
-      timer = setTimeout(() => void count(), 90000);
+      scheduleCount();
     }
     function checkingGames(tapped: boolean) {
       clearTimeout(timer);
       displayed = undefined;
-      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : undefined);
+      setOffer(tapped ? {message: 'Checking games…', action: {label: 'Next game'}} : recount);
     }
     function block(target: string, tapped: boolean) {
       blocked.add(target);
       orderChanged.current = false;
-      publish(tapped ? {message: 'Open the next game from My games.', announce: true} : undefined);
+      publish(tapped ? {message: 'Go back to My games to open the next game.', announce: true} : undefined);
     }
     function retry() {
       const row: NextGameOffer = {message: 'Couldn’t check games.', announce: true, action: {label: 'Retry', press(event, began) {
@@ -980,7 +988,7 @@ function AppContent() {
         if (error instanceof RequestFailure && error.status === 401) return expired(error);
       }
       if (renew) retry();
-      else publish();
+      else scheduleCount();
     }
     async function verify(first: string, renew: () => void) {
       try {
@@ -1276,7 +1284,7 @@ function AppContent() {
           <PlaySession
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
-            nextGame={eligible ? offer : undefined}
+            nextGame={eligible ? offer : waiting ? recount(offer) : undefined}
             switching={operation === 'switch'}
             notice={(moveStatus || error || view.computerStatus) ? <>
               {messages}
@@ -1354,6 +1362,7 @@ function AppContent() {
                 if (period && period === activePeriod.current && prior === interruption.current &&
                     confirmedWait(view, next, home.name, submitted.requestId)) {
                   orderChanged.current = false;
+                  setOffer(undefined);
                   setWait(next);
                 }
                 if (hosted && period && period === activePeriod.current) {

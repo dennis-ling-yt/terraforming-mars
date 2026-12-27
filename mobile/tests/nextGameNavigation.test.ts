@@ -374,6 +374,45 @@ test('pull to refresh replaces an unfinished count and ignores a late success', 
   usable();
 });
 
+for (const interruption of ['Cards refresh', 'watch failure', 'count failure']) {
+  test('the waiting list keeps its range without a stale action during ' + interruption, async t => {
+    const {initial, watch, run, reply, button, press, id, usable} = await confirmed(t);
+    await reply('/home', home);
+    const stale = button('Next game');
+    const margin = () => native(button('Recent activity').parentElement!.parentElement!).style.marginBottom;
+    const reserved = margin();
+    assert.ok(reserved > 0);
+    if (interruption === 'Cards refresh') {
+      await press(id('tab.2'));
+      await run(() => Reflect.get(native(id('cards.scroll')), 'refreshControl').props.onRefresh());
+      assert.ok(initial.signal.aborted);
+    } else if (interruption === 'watch failure') {
+      await run(() => initial.reply({}, 503));
+      assert.ok(button('Updates delayed. Retry'));
+      await run(() => t.mock.timers.tick(1000));
+    } else {
+      await press(id('tab.2'));
+      await press(id('tab.0'));
+      await reply('/home', {}, 503);
+    }
+    await press(stale);
+    assert.ok(!id('next.row'));
+    assert.equal(margin(), reserved);
+    if (interruption === 'count failure') {
+      await press(id('tab.2'));
+    } else {
+      await reply('/view', waiting);
+      watch();
+    }
+    if (interruption !== 'watch failure') await press(id('tab.0'));
+    assert.equal(margin(), reserved);
+    await reply('/home', home);
+    assert.ok(button('Next game'));
+    assert.equal(margin(), reserved);
+    usable();
+  });
+}
+
 test('expiration during the current count stops the game watch', async t => {
   const {initial, reply, text, calls} = await confirmed(t);
   await reply('/home', {message: 'Session expired'}, 401);
