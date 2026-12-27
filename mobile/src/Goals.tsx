@@ -95,7 +95,8 @@ export function Goals(props: Props & {
         const claim = action === 'Claim';
         const goals = claim ? game.milestones : game.awards;
         const left = remaining(game, action);
-        const quote = goals.map(goal => goalChoice(props.view,action,goal)).find(Boolean);
+        const quotes = goals.map(goal => goalChoice(props.view, action, goal)).filter(choice => choice !== undefined);
+        const quote = quotes.every(choice => choice.cost === quotes[0].cost) ? quotes[0] : undefined;
         return (
           <View key={action} style={s.section} onLayout={event => {
             const box = event.nativeEvent.layout;
