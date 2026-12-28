@@ -957,7 +957,10 @@ test('a mixed payment keeps its own production and an Aquifer keeps only its ver
   assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18E8');
   assert.equal(text(entries()[1]), 'Played Mine-2+1');
   assert.ok(get('[aria-label="Show ocean E8 on Mars"]'));
-  assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 44);
+  const price = get('[aria-label="paid -18 megacredits"]');
+  assert.equal(native(price).style.minHeight, 44);
+  assert.equal(native(price.parentElement!).style.minHeight, 44);
+  assert.equal(native(price.parentElement!).style.marginVertical, -9);
   const split = game([mine, {...gain, history: {...first, turn: 'split'}}, aquifer, {...ocean, history: {...second, tile}}]);
   split.game.spaces[0].tileType = 1;
   await render(play(split, {table: 'two'}));

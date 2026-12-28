@@ -170,7 +170,7 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
       return <React.Fragment key={i}>
         {split && items.slice(0, -1)}
         <View pointerEvents={compact && !i ? 'none' : 'box-none'} onLayout={i ? links.measure('gains') : undefined}
-          style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}]}>
+          style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && extended]}>
           {split ? items.at(-1) : items}
           {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
         </View>
