@@ -464,12 +464,12 @@ test('G2 puts a bare Home icon, the private score and three tracks above a flat 
   const strip = native(stock).style;
   const steel = stock.querySelector('[aria-label^="Steel,"]')!.firstElementChild!;
   const stockHeight = strip.paddingTop + strip.paddingBottom + strip.borderTopWidth + strip.borderBottomWidth +
-    native(steel.firstElementChild!).style.height + line(steel.lastElementChild!);
+    native(steel.firstElementChild!).style.height + native(steel.lastElementChild!).style.marginTop + line(steel.lastElementChild!);
   const ring = id('draft.ring.red');
   const [, name, rating] = ring.parentElement!.querySelectorAll('span');
   const ringTop = 62 + button.height + 2 * native(home.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
     stockHeight + content.padding + line(heading) + gap;
-  assert.equal(Math.round(ringTop * 3), 743);
+  assert.equal(Math.round(ringTop * 3), 715);
   const form = reference.previousElementSibling!;
   assert.ok(form.contains(id('cards.picker')));
   const offerTop = ringTop + native(ring).style.height + native(name).style.marginTop + line(name) + line(rating) +
@@ -477,7 +477,7 @@ test('G2 puts a bare Home icon, the private score and three tracks above a flat 
 
   // The picker occupies 155 pt, including the space below the 464 pixel Windmills face.
   const draftedTop = offerTop + 155 + gap + (native(reference).style.marginTop ?? 0) + line(drafted) + native(drafted.parentElement!).style.gap;
-  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [1035, 1686]);
+  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [1007, 1658]);
   const action = id('turn.submit');
   const state = () => Reflect.get(native(action), 'accessibilityState');
   assert.equal(text(action), 'Choose card');

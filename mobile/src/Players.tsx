@@ -859,6 +859,6 @@ const s = StyleSheet.create({
   changed: {position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: c.gold + '33', borderRadius: 3},
   unit: {flexDirection: 'row', gap: 2, alignItems: 'flex-start'},
   symbol: {alignItems: 'center'},
-  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,
+  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine, lineHeight: 11,
     fontWeight: '700', borderRadius: 3, overflow: 'hidden'},
 });
