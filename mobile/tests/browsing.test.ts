@@ -101,9 +101,14 @@ test('expanded goals distinguish public scores at claim or funding from current 
   await tap('tab.1');
   assert.doesNotMatch(text(), /When claimed|When funded|weren’t saved/);
   const detail = (name: string) => text(id('goal.' + name).parentElement!);
+  const closed = native(id('goal.Builder')).style;
+  assert.ok(closed.borderBottomWidth);
   for (const name of ['Mayor', 'Gardener', 'Banker', 'Miner']) {
     await tap('goal.' + name);
     assert.ok(!id('goal.review.' + name));
+    const expanded = native(id('goal.' + name).nextElementSibling!).style;
+    assert.equal(expanded.borderBottomWidth, closed.borderBottomWidth);
+    assert.equal(expanded.borderBottomColor, closed.borderBottomColor);
   }
   assert.match(detail('Mayor'), /When claimedYou0Luna3/);
   assert.match(detail('Gardener'), /Scores weren’t saved when claimed/);

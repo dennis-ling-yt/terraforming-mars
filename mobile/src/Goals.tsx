@@ -166,5 +166,5 @@ const s = StyleSheet.create({
   grow: {flex: 1},
   past: {flex: 1, textAlign: 'right', fontVariant: ['tabular-nums']},
   current: {flex: 0.55, textAlign: 'right', fontVariant: ['tabular-nums']},
-  detail: {padding: 12, gap: 8},
+  detail: {padding: 12, gap: 8, borderBottomColor: c.line, borderBottomWidth: 1},
 });
