@@ -330,7 +330,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
             ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
-            {showHand && controls}
+            {showHand && !finding && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
               <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}

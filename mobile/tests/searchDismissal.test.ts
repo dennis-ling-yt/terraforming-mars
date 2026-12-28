@@ -47,7 +47,9 @@ for (const [name, full, typing, top] of [
     await act(() => scroll({nativeEvent: {contentOffset: {y: 26}, layoutMeasurement: {height: full}, contentSize: {height: full + 130}}}));
     await tap(find('filters.search'));
     assert.ok(!id('game.globals'));
-    if (name === 'board.blue') assert.ok(!id('cards.side.board'));
+    assert.equal(native(id('game.tabs').previousElementSibling!).style.paddingTop, 8);
+    assert.equal(native(find('filters.query')).style.lineHeight, undefined);
+    if (name !== 'turn.scroll') assert.ok(!id('cards.side.board'));
     assert.ok(find('filters.query').parentElement === find('filters.done').parentElement);
     await act(() => listeners.get('keyboardWillShow')!());
     viewport = typing;
@@ -109,6 +111,7 @@ test('the Web keyboard leaves results inside the visible viewport without changi
   assert.notEqual(Reflect.get(native(id('cards.scroll')), 'keyboardDismissMode'), 'on-drag');
   assert.equal(area().maxHeight, 373);
   assert.equal(area().overflow, 'clip');
+  assert.equal(area().paddingTop, 8);
   assert.equal(area().marginTop, 12);
   viewport.scale = 2;
   await act(() => {viewport.dispatchEvent(new window.Event('resize'));});

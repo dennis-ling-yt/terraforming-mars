@@ -1,5 +1,5 @@
 import React from 'react';
-import {Platform, View} from 'react-native';
+import {Platform, View, type ViewStyle} from 'react-native';
 
 export const tabGap = 12;
 
@@ -23,8 +23,9 @@ export function TabViewport({clearance, children, finding}: {clearance: number; 
   const inset = clearance > tabGap ? clearance - tabGap + 4 : 0;
 
   // A hidden Web overflow area can scroll itself when Safari focuses a descendant.
-  const overflow = Platform.OS === 'web' ? 'clip' as import('react-native').ViewStyle['overflow'] : 'hidden';
-  return <View pointerEvents="box-none" style={{flex: 1, overflow, marginBottom: inset, ...(finding && bounds)}}>
+  const overflow = Platform.OS === 'web' ? 'clip' as ViewStyle['overflow'] : 'hidden';
+  return <View pointerEvents="box-none" style={{flex: 1, overflow, marginBottom: inset,
+    paddingTop: finding ? 8 : 0, ...(finding && bounds)}}>
     <View pointerEvents="box-none" style={{flex: 1, marginBottom: -inset}}>{children}</View>
   </View>;
 }
