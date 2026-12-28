@@ -26,7 +26,7 @@ import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, draftColor, opponentName, Players, seatName, Seats, type StockColumn, StockDisclosure, Waiting} from './Players';
+import {BoardSummary, draftColor, opponentName, seatName, Seats, type StockColumn, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, PlayerSwitcher} from './PlayerComparison';
 import {StockTable} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
@@ -204,7 +204,7 @@ function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback
 
 type Browse = {
   clearance: number; noticeHeight: number;
-  view: PlayerView; player: PublicPlayer; select: (player: PublicPlayer) => void;
+  view: PlayerView; player: PublicPlayer;
   roster?: boolean; draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
 };
 
@@ -228,7 +228,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor) {
   return {ref, onScroll, minHeight, setSearchHeight};
 }
 
-function Board({view, player, select, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
+function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
   const {ref, onScroll, minHeight, setSearchHeight} = useCardScroll(active && visible, state.anchor);
@@ -248,7 +248,7 @@ function Board({view, player, select, roster, active, refresh, draft, onChoose, 
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, {onScroll})}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
-        <BoardSummary view={view} player={player} select={select} roster={roster} />
+        <BoardSummary view={view} player={player} roster={roster} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} roster={roster} draft={draft}
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
@@ -265,21 +265,12 @@ function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'vie
   back: () => void;
 }) {
   const [show, setShow] = useState(false);
-  const [comparing, compare] = useSheet();
-  const trigger = useDetailFocus(comparing);
   const roster = view.players.length > 0;
   return <ScrollView {...refresh('cards.public', active)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
     <Text style={type.heading}>{roster ? 'Hand unavailable' : 'Cards unavailable'}</Text>
     <Revision testID="cards.return" label="Return to Turn" onPress={back} />
     {roster && <Revision testID="cards.side.board" label="Board" onPress={() => setShow(true)} />}
     {roster && show && <>
-      <Control testID="board.compare" ref={trigger} accessibilityRole="button" accessibilityLabel="Compare players"
-        onPress={guardNextPress(() => compare(true))} style={s.side}>
-        <Text style={[type.strong, {color: c.revision}]}>Compare</Text>
-      </Control>
-      {comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
-        {() => <Players view={view} />}
-      </FilterSheet>}
       {view.players.map((player, i) => <View key={boardSeat(view, boardKey(player)) ? boardKey(player) : i} testID={'board.' + player.color}>
         <Text accessibilityRole="header" style={type.head}>{seatName(player)}</Text>
         <CardRows rows={player.tableau.map(card => ({card, played: true}))} />
@@ -296,7 +287,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   setSide: (side: 'board' | 'hand') => void;
   back: () => void;
 }) {
-  const {view, player, select, active, draft, onChoose, refresh} = props;
+  const {view, player, active, draft, onChoose, refresh} = props;
   const local = useRef<GridAnchor>({offset: 0});
   const anchor = browsing?.anchor ?? local.current;
   const hand = handSize(view);
@@ -311,10 +302,6 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   const inset = body.y + body.height + props.clearance > height ?
     Math.max(props.clearance, height - body.height) : props.clearance;
   const opening = openingLocked(view);
-  const compare = (seat: PublicPlayer) => {
-    if (viewerSeat(view, seat)) setSide('board');
-    select(seat);
-  };
   const changeSide = (board: boolean) => {
     Keyboard.dismiss();
     setSide(board ? 'board' : 'hand');
@@ -356,7 +343,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
           </ScrollView>
         </Layer>
         {[view.thisPlayer, ...view.players.filter(p => !viewerSeat(view, p) && boardSeat(view, boardKey(p)))].map(seat => (
-          <Board key={boardKey(seat)} {...props} player={seat} select={compare} roster={!viewerSeat(view, seat) || props.roster && own}
+          <Board key={boardKey(seat)} {...props} player={seat} roster={!viewerSeat(view, seat) || props.roster && own}
             visible={!showHand && boardKey(seat) === boardKey(player)} />
         ))}
       </View>
@@ -1348,9 +1335,6 @@ export default function Play(props: Props) {
     inspectPlayer(player);
     setTab(4);
   };
-  const select = (player: PublicPlayer) => {
-    if (!viewerSeat(view, player)) showBoard(player);
-  };
   const returnToCards = () => {
     setSide(turn.from === 'played' ? 'board' : 'hand');
     setTab(2);
@@ -1423,7 +1407,7 @@ export default function Play(props: Props) {
                 {i === 2 && !seated ? <PublicCards view={view} active={cardsActive} clearance={listInset} refresh={refresh} back={() => setTab(0)} />
                   : i === 2 ? <PlayerCards decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
                   feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
-                  player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} select={select} back={() => setTab(0)} boards={browsing?.boards}
+                  player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={cardsActive && !roster ? chooseCard : undefined} refresh={refresh} active={cardsActive} /> : (
                   <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}

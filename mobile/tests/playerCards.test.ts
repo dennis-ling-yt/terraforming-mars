@@ -10,7 +10,7 @@ import type {PlayerView, PublicPlayer} from '../src/game.ts';
 
 const {nameWidths} = createRequire(import.meta.url)('../scripts/face.cjs');
 const {GameHeader} = await import('../src/GameHeader.tsx');
-const {Players} = await import('../src/Players.tsx');
+const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {AccessibilityInfo} = await import('react-native');
 
@@ -205,10 +205,11 @@ test('same-color replacements never receive private scores, resources or ownersh
     await tap('cards.side.board');
     assert.ok(id('board.red') && !id('card.start'));
     assert.ok(!id('score.summary') && !text().includes('915'));
-    await tap('board.compare');
-    assert.doesNotMatch(label(id('player.blue')), /915|\(you\)/);
-    assert.ok(props(id('player.blue')).accessibilityState.disabled);
-    await tap('filters.close');
+    assert.ok(!id('board.compare'));
+    await tap('tab.4');
+    assert.doesNotMatch(label(id('comparison.row.blue')), /915|\(you\)/);
+    assert.ok(props(id('comparison.row.blue')).accessibilityState.disabled);
+    await tap('tab.2');
   }
   await tap('cards.return');
   assert.doesNotMatch(text(), /You finished|You tied|\(you\)|915/);
@@ -224,16 +225,15 @@ test('Compare never labels a replacement as the owner or sorts by the former pri
   view.players[0].name = 'Replacement';
   view.players[0].victoryPointsBreakdown.total = 8;
   view.game.gameOptions.showVP = 'all';
-  const {id, tap, text, render, main} = await draw(t, h(Players, {view}));
-  const first = id('player.blue');
+  const {id, tap, text, render, main} = await draw(t, h(AllPlayers, {view, select: () => assert.fail()}));
+  const first = id('comparison.row.blue');
   assert.doesNotMatch(text() + label(first), /915|\(you\)/);
-  await tap('players.compare');
-  await tap('compare.vp');
-  const rows = Array.from(main.querySelectorAll('[data-id^="player."]'));
+  await tap('comparison.sort.vp');
+  const rows = Array.from(main.querySelectorAll('[data-id^="comparison.row."]'));
   assert.ok(rows.at(-1) === first);
   assert.match(label(first), /Victory points 8$/);
   view.players[0].name = 'New name';
-  await render(h(Players, {view}));
+  await render(h(AllPlayers, {view, select: () => assert.fail()}));
   assert.ok(!first.isConnected, 'a pending press must not transfer to a replacement');
 });
 
@@ -343,7 +343,7 @@ for (const width of [375, 440]) {
     assert.match(text(), /Hand · 1Board · 1/);
     assert.ok(id('details.AI Central'));
     await tap('cards.side.board');
-    assert.match(text(), /My board.*Compare.*20 TR.*1 in hand.*32 VP/);
+    assert.match(text(), /My board.*20 TR.*1 in hand.*32 VP/);
     await tap('score.summary');
     await tap('score.victoryPoints');
     assert.match(text(), /source blue/);
@@ -469,16 +469,16 @@ test('Compare ranks visible metrics and opens the corresponding board, Results s
   const {id, get, render, tap, text} = await draw(t, play(view));
   await tap('tab.2');
   await tap('cards.side.board');
-  await tap('board.compare');
-  await tap('players.compare');
-  assert.ok(!id('compare.vp'));
-  await tap('compare.megacredits');
-  const order = () => Array.from(get('aside').querySelectorAll('[data-id^="player."]'), label);
+  assert.ok(!id('board.compare'));
+  await tap('tab.4');
+  assert.ok(props(id('comparison.sort.vp')).accessibilityState.disabled);
+  await tap('comparison.sort.megacredits');
+  const order = () => Array.from(id('comparison').querySelectorAll('[data-id^="comparison.row."]'), label);
   assert.match(order()[0], /Nova.*29/);
-  assert.doesNotMatch(order().join(), /33 VP|source red/);
-  await tap('compare.reset');
+  assert.doesNotMatch(order().join(), /Victory points 33|source red/);
+  await tap('comparison.reset');
   assert.match(order()[0], /Sol/);
-  await tap('player.green');
+  await tap('comparison.row.green');
   assert.ok(!get('aside'));
   assert.match(text(id('players.menu')), /Iris/);
   assert.match(text(id('game.stock')), /25-2/);

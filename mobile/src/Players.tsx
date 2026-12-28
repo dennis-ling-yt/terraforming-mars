@@ -3,11 +3,10 @@ import {Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
+import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {GameSwipes, keepTouch, useTap} from './gameSwipes';
 import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
-import {FilterSheet} from './FilterSheet';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
@@ -599,8 +598,8 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   );
 }
 
-export function BoardSummary({view, player, select, roster = false}: {
-  view: PlayerView; player: PublicPlayer; select: SelectPlayer; roster?: boolean;
+export function BoardSummary({view, player, roster = false}: {
+  view: PlayerView; player: PublicPlayer; roster?: boolean;
 }) {
   const seated = viewerSeat(view);
   const own = viewerSeat(view, player);
@@ -608,14 +607,11 @@ export function BoardSummary({view, player, select, roster = false}: {
   const publicSeat = boardSeat(view, boardKey(player));
   const points = seated && publicSeat ? rosterPoints(view, ended ? publicSeat : player) : undefined;
   const [expanded, setExpanded] = useState(false);
-  const [comparing, compare] = useSheet();
-  const trigger = useDetailFocus(comparing);
   const summary = !ended && points && scoreKeys.filter(key => points[key]).map(key =>
     (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
   const state = !ended && playerState(view, player);
   const title = own ? (roster ? 'You' : 'My board') : opponentName(player);
   const {width, fontScale} = useWindowDimensions();
-  const large = !own && fontScale > 1.2;
   const counts = roster ? Object.entries(player.tags ?? {}).filter(([, count]) => count > 0) : [];
   const wrapTags = counts.length > 4 || fontScale > 1 || !!points;
   const tagCounts = counts.length > 0 && (
@@ -668,14 +664,7 @@ export function BoardSummary({view, player, select, roster = false}: {
           </>}
         </View>
       ) : <>
-        <View style={large ? {alignItems: 'flex-start', gap: 8} : s.row}>
-          <Text accessibilityRole="header" style={[type.heading, !large && s.grow]}>{title}</Text>
-          <Control ref={trigger} testID="board.compare" accessibilityRole="button" accessibilityLabel="Compare players"
-            onPress={guardNextPress(() => compare(true))} style={[s.row, s.compare]}>
-            <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
-            <Text style={[type.strong, {color: c.revision, flexShrink: 1}]}>Compare</Text>
-          </Control>
-        </View>
+        <Text accessibilityRole="header" style={type.heading}>{title}</Text>
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           {rating}
           <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
@@ -688,123 +677,18 @@ export function BoardSummary({view, player, select, roster = false}: {
           <Text style={type.strong}>Score breakdown</Text>
           {scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}
         </View>}
-      {!roster && comparing && <FilterSheet title="Compare players" onClose={() => compare(false)}>
-        {close => <Players view={view} select={(next, event) => close(event, () => select(next))} />}
-      </FilterSheet>}
     </View>
   );
 }
 
-// Keep hidden scores out of the menu, row labels, and sorting.
-const metrics = {
-  terraformRating: 'Terraform rating',
-  vp: 'Victory points',
-  cardsInHandNbr: 'Cards in hand',
-  megacredits: 'M€',
-  steel: 'Steel',
-  titanium: 'Titanium',
-  plants: 'Plants',
-  energy: 'Energy',
-  heat: 'Heat',
-  megacreditProduction: 'M€ production',
-  steelProduction: 'Steel production',
-  titaniumProduction: 'Titanium production',
-  plantProduction: 'Plant production',
-  energyProduction: 'Energy production',
-  heatProduction: 'Heat production',
-};
-type Metric = keyof typeof metrics;
-const productionKeys = {
-  megacredits: 'megacreditProduction', steel: 'steelProduction', titanium: 'titaniumProduction',
-  plants: 'plantProduction', energy: 'energyProduction', heat: 'heatProduction',
-} as const satisfies Record<keyof Units, Metric>;
-const resourceKeys = Object.keys(resources) as (keyof Units)[];
-
-function metricValue(metric: Metric, view: PlayerView, player: PublicPlayer) {
-  return metric === 'vp' ? rosterPoints(view, player)?.total : player[metric];
-}
-
 type SelectRow = (player: PublicPlayer, event: GestureResponderEvent) => void;
-export function Players({view, select}: {view: PlayerView; select?: SelectRow}) {
-  const [selected, setMetric] = useState<Metric>();
-  const showVP = scoresPublic(view);
-  const metric = selected === 'vp' && !showVP ? undefined : selected;
-  const rows = view.players.map(player => ({player}));
-  if (metric) rows.sort((a, b) => (metricValue(metric, view, b.player) ?? 0) - (metricValue(metric, view, a.player) ?? 0));
-  const [open, setOpen] = useState(false);
-  const label = metric ? 'Compare · ' + metrics[metric] : 'Compare';
-  const {width, fontScale} = useWindowDimensions();
-  const room = Math.min(width, layout.maxWidth) / fontScale;
-  const columns = room >= layout.compact ? 3 : room >= 280 ? 2 : 1;
-
-  function option(key: Metric, resource?: keyof Units) {
-    const selected = metric === key;
-    return (
-      <Control key={key} testID={'compare.' + key} accessibilityRole="radio"
-        accessibilityLabel={metrics[key]} accessibilityState={{checked: selected}}
-        style={[s.grow, s.option]}
-        onPress={() => {setMetric(key); setOpen(false);}}>
-        {resource && <BoardIcon name={resources[resource].icon} size={size.heading} />}
-        <Text style={s.optionLabel}>{resource ? resources[resource].label : metrics[key]}</Text>
-        {selected && <Ionicons name="checkmark" size={size.head} color={c.mint} />}
-      </Control>
-    );
-  }
-
-  function group(title: string, choices: React.ReactNode[], across = columns) {
-    const rows = [];
-    for (let i = 0; i < choices.length; i += across) {
-      rows.push(<View key={i} style={s.options}>{choices.slice(i, i + across)}</View>);
-    }
-    return (
-      <View style={s.stack}>
-        <Text accessibilityRole="header" style={type.label}>{title}</Text>
-        {rows}
-      </View>
-    );
-  }
-
-  return (
-    <>
-      <View style={s.row}>
-        <Control
-          testID="players.compare"
-          accessibilityLabel={label}
-          accessibilityRole="button"
-          accessibilityState={{expanded: open}}
-          style={[s.grow, s.menu, s.row]}
-          onPress={() => setOpen(!open)}
-        >
-          <Text style={[s.grow, s.mint]}>{label}</Text>
-          <Ionicons color={c.mint} size={17} name={open ? 'chevron-up' : 'chevron-down'} />
-        </Control>
-        {!!metric && (
-          <Control testID="compare.reset" accessibilityRole="button" style={s.menu} onPress={() => {setMetric(undefined); setOpen(false);}}>
-            <Text style={s.mint}>Turn order</Text>
-          </Control>
-        )}
-      </View>
-      {open && (
-        <View accessibilityRole="radiogroup" accessibilityLabel="Compare players" style={s.groups}>
-          {group('General', [option('terraformRating'), option('cardsInHandNbr'), ...(showVP ? [option('vp')] : [])],
-            Math.min(columns, 2))}
-          {group('Stock', resourceKeys.map(key => option(key, key)))}
-          {group('Production', resourceKeys.map(key => option(productionKeys[key], key)))}
-        </View>
-      )}
-      {!metric && <Text style={type.label}>Turn order</Text>}
-      <PlayerRows view={view} rows={rows} metric={metric} select={select} />
-    </>
-  );
-}
-
 type Row = {player: PublicPlayer; rank?: number; shared?: boolean};
 
-function PlayerRows({view, rows, metric, select}: {
-  view: PlayerView; rows: Row[]; metric?: Metric; select?: SelectRow;
+function PlayerRows({view, rows, select}: {
+  view: PlayerView; rows: Row[]; select?: SelectRow;
 }) {
   const {fontScale} = useWindowDimensions();
-  const stacked = view.game.phase === 'end' && !metric && fontScale > 1.2;
+  const stacked = fontScale > 1.2;
   if (!rows.length) return null;
   const seated = viewerSeat(view);
   return (
@@ -815,19 +699,14 @@ function PlayerRows({view, rows, metric, select}: {
         const open = seated && unique ? select : undefined;
         const title = seatName(player) + (viewerSeat(view, player) ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
-        const state = playerState(view, player);
-        const vp = rosterPoints(view, player)?.total;
-        const value = metric ? String(metricValue(metric, view, player) ?? '?') : view.game.phase !== 'end' &&
-          view.game.gameOptions.showVP === 'all' && vp !== undefined ? [state, vp + ' VP'].filter(Boolean).join(' · ') : state;
+        const value = playerState(view, player);
         const scores = <>
-          {metric !== 'terraformRating' && <Text style={type.small}>{player.terraformRating} TR</Text>}
-          {metric && metric in resources && <BoardIcon name={resources[metric as keyof Units].icon} size={20} />}
+          <Text style={type.small}>{player.terraformRating} TR</Text>
           {!!value && <Text style={[s.mint, !stacked && s.value]}>{value}</Text>}
         </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
-            accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR',
-              metric ? metrics[metric] + ' ' + value : value].filter(Boolean).join(', ')}
+            accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark color={player.color} />
             {stacked ? <View style={[s.grow, s.stack]}>
@@ -866,7 +745,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
         <View style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap'}]}>
           <Text style={type.label} testID="scores.final">Final scores</Text>
           {canReview && <Control ref={trigger} testID="review.open" accessibilityRole="button"
-            accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.compare]}>
+            accessibilityLabel="Game review" onPress={guardNextPress(() => showReview(true))} style={[s.row, s.review]}>
             <Ionicons name="stats-chart-outline" size={17} color={c.revision} />
             <Text style={[type.strong, {color: c.revision}]}>Game review</Text>
           </Control>}
@@ -924,7 +803,7 @@ const s = StyleSheet.create({
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
   current: {color: c.cyan, fontWeight: '700'},
   ownerName: {fontSize: size.small, fontWeight: '600', color: c.white, flexShrink: 1},
-  compare: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
+  review: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},
   stack: {gap: 8},
   dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
@@ -940,12 +819,6 @@ const s = StyleSheet.create({
   rosterScore: {paddingHorizontal: 5, gap: 3},
   rule: {marginHorizontal: layout.gap, borderTopWidth: 1, borderColor: c.line},
   value: {maxWidth: '42%', textAlign: 'right'},
-  menu: {paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center'},
-  groups: {gap: layout.gutter},
-  options: {flexDirection: 'row', gap: 6},
-  option: {paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', gap: 4,
-    alignItems: 'center', justifyContent: 'center'},
-  optionLabel: {...display, fontSize: size.small, flexShrink: 1, textAlign: 'center'},
   expand: {justifyContent: 'center', alignItems: 'center'},
   source: {paddingHorizontal: 9, paddingVertical: 6, backgroundColor: c.raised},
   penalty: {color: c.warning},

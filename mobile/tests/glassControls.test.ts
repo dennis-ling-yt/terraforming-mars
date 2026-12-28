@@ -268,16 +268,17 @@ test('turn choices and revision keep their actions separate from printed pieces'
   assert.deepEqual(updates, [{value: 'plants'}, 'undo']);
 });
 
-test('the comparison menu exposes its checked state', async t => {
-  const {Players} = await import('../src/Players.tsx');
+test('the resource comparison exposes the selected column', async t => {
+  const {AllPlayers} = await import('../src/PlayerComparison.tsx');
   const view = {players: [], game: {gameOptions: {}}} as unknown as PlayerView;
-  const {id, tap} = await draw(t, h(Players, {view}));
-  await tap('players.compare');
-  bare(id('compare.steel'));
-  await tap('compare.steel');
-  await tap('players.compare');
-  assert.ok(state(id('compare.steel')).checked);
-  assert.notEqual(bare(id('compare.steel')), bare(id('compare.plants')));
+  const {id, tap} = await draw(t, h(AllPlayers, {view, select: () => assert.fail()}));
+  await tap('comparison.resources');
+  bare(id('comparison.sort.steel'));
+  bare(id('comparison.sort.plants'));
+  await tap('comparison.sort.steel');
+  assert.ok(state(id('comparison.sort.steel')).selected);
+  assert.ok(!id('comparison.sort.steel').querySelector('[data-glass]'));
+  assert.notEqual(native(id('comparison.sort.steel')).style.backgroundColor, native(id('comparison.sort.plants')).style.backgroundColor);
 });
 
 test('generation shortcuts and friend choices preserve selection and busy states', async t => {

@@ -231,9 +231,10 @@ for (const width of [375, 440]) {
         await tap('details.Fish');
         assert.ok(!id('card.start'));
         await tap(get('[aria-label="Close details"]'));
-        await tap('board.compare');
-        assert.ok(Reflect.get(native(id('player.blue')), 'disabled'));
-        await tap('filters.close');
+        assert.ok(!id('board.compare'));
+        await tap('tab.4');
+        assert.ok(Reflect.get(native(id('comparison.row.blue')), 'disabled'));
+        await tap('tab.2');
       }
       await tap('cards.return');
       await tap('turn.refresh');
@@ -408,10 +409,10 @@ for (const width of [375, 440]) {
     assert.ok(get('[data-id="seat.green"][aria-label*="Passed"]'));
     await tap('tab.2');
     await tap('cards.side.board');
-    await tap('board.compare');
+    await tap('tab.4');
     function passed() {
-      assert.match(text(id('player.green')), /Unknown player.*Passed/);
-      assert.match(id('player.green').getAttribute('aria-label')!, /Unknown player.*Passed/);
+      assert.match(text(id('comparison.row.green')), /Unk.*Passed/);
+      assert.match(id('comparison.row.green').getAttribute('aria-label')!, /Unknown player.*Passed/);
     }
     passed();
     const next = structuredClone(view);

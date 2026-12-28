@@ -15,7 +15,7 @@ test('My board uses the public final score after reopening and never falls back 
   const player = {...seat, victoryPointsBreakdown: {...points, total: 915}};
   const view = {color: 'blue', players: [seat], thisPlayer: player,
     game: {phase: 'action', gameOptions: {showVP: 'yours'}, passedPlayers: []}} as unknown as PlayerView;
-  const board = () => h(BoardSummary, {view, player: view.thisPlayer, select() {}});
+  const board = () => h(BoardSummary, {view, player: view.thisPlayer});
   const {render, text} = await draw(t, board());
   assert.match(text(), /My board.*915 VP/);
   view.game.phase = 'end';
@@ -42,7 +42,7 @@ for (const width of [375, 440]) {
     const {render, text, main, get, id} = await draw(t, null);
     for (const player of [view.thisPlayer, view.players[1]]) {
       const seat = view.players.find(p => p.color === player.color)!;
-      const board = () => h(BoardSummary, {view, player, select() {}});
+      const board = () => h(BoardSummary, {view, player});
       const review = () => h(ReviewSheet, {view, close() {}});
       await render(review());
       assert.ok(get('[aria-label="' + seat.name + ', Cards, -1 VP"]'));
@@ -118,7 +118,7 @@ for (const width of [375, 440]) {
     assert.match(text(), /Ranking unavailable/);
     assert.doesNotMatch(text(), /wins|tied|#1|47\.5|915/);
     assert.ok(Reflect.get(native(id('player.blue')), 'accessibilityState').disabled);
-    await render(h(BoardSummary, {view, player: view.players[0], select: fail}));
+    await render(h(BoardSummary, {view, player: view.players[0]}));
     assert.match(text(), /VP unavailable/);
     assert.doesNotMatch(text(), /47\.5|915|Score breakdown/);
     assert.ok(!id('score.summary'));

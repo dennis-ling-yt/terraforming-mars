@@ -142,12 +142,11 @@ for (const [entry, target] of [
   ['details.Fish', '[aria-label="Close details"]'],
   ['filters.sort', '[data-id="filters.order.name"]'],
   ['filters.actions', '[data-id="filters.action.actions"]'],
-  ['board.compare', '[data-id="player.red"]'],
 ]) {
   test('a second touch on ' + entry + ' cannot press the exposed control', async t => {
     const {main, id, tap, get} = await draw(t, play(game()));
     if (entry !== 'details.Fish') await tap('tab.2');
-    if (entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
+    if (entry === 'filters.actions') await tap('cards.side.board');
     await tap(entry);
     const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
     time += 500;
@@ -282,7 +281,7 @@ function contact(element: Element) {
 }
 
 for (const name of ['details.Fish', 'details.Mine', 'filters.sort', 'filters.actions',
-  'board.compare', 'payment.details', 'opening.browse.2']) {
+  'payment.details', 'opening.browse.2']) {
   test(name + ' protects the open sheet from the second contact', async t => {
     const prompt: Prompt = name === 'payment.details' ? project : name === 'opening.browse.2'
       ? {type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
@@ -290,8 +289,8 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.sort', 'filters.act
         {...pick, title: 'Projects', min: 0, max: 2},
       ]} : pick;
     const {id, tap, get} = await draw(t, play(game(prompt)));
-    if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
-    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'details.Mine' || name.startsWith('filters.')) await tap('tab.2');
+    if (name === 'filters.actions') await tap('cards.side.board');
     if (name === 'payment.details') await tap('select.Mine');
     const touch = contact(id(name));
     await touch.press();
@@ -484,7 +483,7 @@ test('the seat mark has equal side padding and stacked Board controls have room 
   await tap('cards.side.board');
   assert.ok(native(id('seat.red')).style.paddingHorizontal >= 5);
   assert.match(id('seat.red').getAttribute('aria-label')!, /lunar_cartographer/);
-  checkTarget(id('board.compare'), 3);
+  assert.ok(!id('board.compare'));
   checkTarget(id('score.summary'), 3);
 });
 
@@ -560,16 +559,7 @@ test('bare Cards tools keep independent targets and return to the same search, s
   await tap('cards.side.board');
   assert.ok(!get('[data-id="board.blue"] [data-id="filters.tags"]'));
   await sheet(get('[data-id="board.blue"] [data-id="filters.actions"]'));
-  await tap('board.compare');
-  bare(id('player.red'));
-  bare(id('players.compare'));
-  await tap('players.compare');
-  bare(id('compare.megacredits'));
-  await tap('compare.megacredits');
-  bare(id('compare.reset'));
-  await tap('filters.close');
-  await act(() => t.mock.timers.tick(600));
-  assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('board.compare'));
+  assert.ok(!id('board.compare'));
   await tap('cards.side.hand');
   assert.equal(id('cards.scroll'), hand);
   assert.equal(tool('search'), search);

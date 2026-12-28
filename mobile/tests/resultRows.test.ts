@@ -4,7 +4,8 @@ import {createElement as h} from 'react';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
 import {draw, native, screen} from './draw.ts';
 
-const {Waiting, Players} = await import('../src/Players.tsx');
+const {AllPlayers} = await import('../src/PlayerComparison.tsx');
+const {Waiting} = await import('../src/Players.tsx');
 
 for (const width of [375, 440]) {
   for (const fontScale of [1, 2.35]) {
@@ -37,27 +38,13 @@ for (const width of [375, 440]) {
       assert.ok(get('[aria-label="Rematch"]') && get('[aria-label="View players"]'));
       await tap('player.red');
       assert.deepEqual(boards, ['red']);
-      const active: PlayerView = {...view, game: {...view.game, phase: 'action', passedPlayers: [],
-        gameOptions: {...view.game.gameOptions, showVP: 'all'}}};
-      await render(h(Players, {view: active, select}));
-      const [name, rating] = id('player.red').querySelectorAll('span');
-      assert.equal(rating.textContent, '34 TR');
-      assert.equal(name.parentElement, rating.parentElement);
-      await render(h(Players, {view: {...view, color: ''}, select}));
-      check('');
-      assert.equal(Reflect.get(native(id('player.red')), 'accessibilityState').disabled, true);
-      await tap('player.red');
-      assert.deepEqual(boards, ['red']);
-      await render(h(Players, {view, select}));
-      check('');
-      await tap('players.compare');
-      await tap('compare.terraformRating');
-      assert.equal(get('[data-id^="player."]'), id('player.red'));
-      assert.equal(id('player.red').getAttribute('aria-label'), 'Moonlit Expedition, Seat 1, 34 TR, Terraform rating 34');
-      const [title, value] = id('player.red').querySelectorAll('span');
-      assert.equal(title.parentElement, value.parentElement);
-      await render(h(Players, {view: {...view, color: ''}, select}));
-      await tap('player.red');
+      await render(h(AllPlayers, {view, select}));
+      await tap('comparison.sort.tr');
+      assert.equal(get('[data-id^="comparison.row."]'), id('comparison.row.red'));
+      assert.match(id('comparison.row.red').getAttribute('aria-label')!, /Moonlit Expedition, Seat 1, Terraform rating 34/);
+      await render(h(AllPlayers, {view: {...view, color: ''}, select}));
+      assert.equal(Reflect.get(native(id('comparison.row.red')), 'accessibilityState').disabled, true);
+      await tap('comparison.row.red');
       assert.deepEqual(boards, ['red']);
     });
   }

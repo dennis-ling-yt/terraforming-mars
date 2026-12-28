@@ -153,7 +153,7 @@ test('incomplete VP cannot award a place by cash or announce a winner on any fin
   assert.match(text(), /Rematch/);
   assert.match(id('player.green').getAttribute('aria-label')!, /VP unavailable/);
   assert.match(text(id('player.yellow')), /48 VP/);
-  await render(h(BoardSummary, {view, player: fern, select() {}}));
+  await render(h(BoardSummary, {view, player: fern}));
   assert.match(text(), /VP unavailable/);
   await render(h(AllPlayers, {view, select() {}}));
   assert.equal(text(id('comparison.green.vp')), '?');

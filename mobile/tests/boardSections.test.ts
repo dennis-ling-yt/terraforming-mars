@@ -169,11 +169,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const {tap, id, main, get, text, render} = await draw(t, play(view));
     await tap('tab.2');
     await tap('cards.side.board');
-    await tap('board.compare');
-    await tap('players.compare');
-    await tap('compare.energyProduction');
-    assert.match(label(get('aside [data-id^="player."]')), /Northern_Observatory_2.*Energy production 4/);
-    await tap('player.green');
+    assert.ok(!id('board.compare'));
+    await tap('tab.4');
+    await tap('comparison.resources');
+    await tap('comparison.by.production');
+    await tap('comparison.sort.energy');
+    assert.match(label(get('[data-id^="comparison.row."]')), /Northern_Observatory_2.*Energy, stock .*, production \+4/);
+    await tap('comparison.row.green');
     const stock = () => label(id('game.stock').querySelector('[aria-label^="Titanium, stock"]')!);
     assert.equal(label(id('board.stock.green').querySelector('[aria-label*="Titanium, stock"]')!),
       'Northern_Observatory_2, Titanium, stock 10, production +0, worth 4 megacredits each');
