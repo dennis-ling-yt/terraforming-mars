@@ -53,10 +53,13 @@ function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'ch
   const pages = rowPages(keys, widths, overflow ? viewport : 0, gap, 0, 'flush');
   const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
   const latest = filters.tags.at(-1);
-  const target = latest ? pages?.targets[latest] : undefined;
+  const previous = React.useRef<string[]>([]);
   React.useLayoutEffect(() => {
+    if (!available || overflow && !pages) return;
+    const target = latest && !previous.current.includes(latest) ? pages?.targets[latest] : undefined;
+    previous.current = filters.tags;
     if (target !== undefined) scroll.ref.current?.scrollTo?.({x: target, animated: false});
-  }, [latest, target]);
+  }, [latest, filters.tags, available, overflow, pages]);
   return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
     onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
     <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}

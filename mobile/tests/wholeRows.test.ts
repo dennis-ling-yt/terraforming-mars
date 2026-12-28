@@ -475,3 +475,23 @@ test('a crowded search row shares spare space between tags without indenting the
   assert.equal(native(cells[0]).style.marginLeft, 0);
   checkStops(row, cells, choices.map(() => 44), 327, 4);
 });
+
+test('removing the last tag keeps keyboard focus on its own page', async t => {
+  const choices = ['space', 'event', 'building', 'science', 'microbe'];
+  const cards = (tags: string[]) => h(CardFilters, {mode: 'hand', filters: {...defaults, tags}, choices, total: 12,
+    result: filterCards([], defaults, false), actions: false, eligible: false, change: () => assert.fail()});
+  const {id, render} = await draw(t, cards(['space', 'microbe']));
+  const row = id('filters.tagRow');
+  const positions = scrolls(row);
+  const cells = choices.map(tag => id('filters.tag.' + tag));
+  await act(() => {
+    measure(row.parentElement!, 206, 44);
+    cells.forEach(cell => measure(cell, 44, 44));
+  });
+  await act(() => Reflect.get(native(cells[4]), 'onFocus')({currentTarget: cells[4]}));
+  const end = Reflect.get(native(row), 'snapToOffsets').at(-1);
+  assert.ok(end > 0);
+  assert.equal(positions.at(-1), end);
+  await render(cards(['space']));
+  assert.equal(positions.at(-1), end);
+});
