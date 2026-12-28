@@ -75,6 +75,7 @@ for (const width of [375, 440]) {
       assert.deepEqual([lensWidth, lensHeight, bottom, right], [44, 44, 0, 0]);
       assert.equal(height / 2, native(lens).style.padding + 16 / 2);
       assert.equal(native(choice).style.bottom, lensHeight);
+      assert.equal(native(choice.firstElementChild!).style.overflow, 'hidden');
       const lower = choice.nextElementSibling!;
       assert.equal(native(lower).style.right, lensWidth);
       assert.equal(native(lower).style.height + height, lensHeight);

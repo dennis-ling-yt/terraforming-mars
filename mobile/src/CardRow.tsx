@@ -524,7 +524,7 @@ const s = StyleSheet.create({
 
   // The padding catches misses before they reach the card underneath.
   tagStrip: {position: 'absolute', zIndex: 2, flexDirection: 'row', gap: faceLayout.tagGap, padding: layout.gap},
-  controlLabel: {position:'absolute', width:1, height:1, opacity:0},
+  controlLabel: {position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden'},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
   selected: {borderColor:c.selectedCard},
