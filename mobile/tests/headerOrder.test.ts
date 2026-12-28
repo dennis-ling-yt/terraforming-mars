@@ -23,7 +23,10 @@ test('header positions follow generation order, including players who already pa
     view.game.passedPlayers = ['green'];
     await render(row());
     for (const [i, player] of view.players.entries()) {
-      assert.equal(text(id('order.ring.' + player.color)), String(i + 1));
+      const ring = id('order.ring.' + player.color);
+      const passed = player.color === 'green' && ['action', 'production'].includes(phase);
+      assert.equal(text(ring), passed ? '' : String(i + 1));
+      assert.equal(!!ring.querySelector('[data-icon="checkmark"]'), passed);
       assert.match(id('seat.' + player.color).getAttribute('aria-label')!, new RegExp('Position ' + (i + 1) + ' of 5'));
     }
     view.players.push(view.players.shift()!);
@@ -61,31 +64,31 @@ for (const count of [2, 3, 5]) {
     const before = size();
     view.game.passedPlayers = ['red', 'yellow'];
     await render(row());
-    const total = ({paddingTop = 0, paddingBottom = 0, ...style}: Record<string, number>) =>
-      ({...style, padding: paddingTop + paddingBottom});
-    assert.deepEqual(total(size()), total(before));
-    if (count === 5) assert.equal(before.paddingTop, before.paddingBottom);
-    assert.match(text(id('seat.red')), /Passed/);
-    assert.equal(text(id('order.ring.red')), '1');
-    assert.ok(!native(id('order.ring.red')).style.opacity);
-    assert.equal(id('pass.red').parentElement === id('seat.red'), count !== 3);
-    assert.equal(String(native(id('pass.red')).style.position) === 'absolute', count === 5);
+    assert.deepEqual(size(), before);
+    assert.ok(before.paddingBottom === 2 && !before.paddingTop);
+    assert.doesNotMatch(text(), /Passed/);
+    const ring = id('order.ring.red');
+    assert.ok(ring.querySelector('[data-icon="checkmark"]'));
+    assert.ok(!native(ring).style.opacity);
+    assert.equal(native(ring.nextElementSibling!).style.opacity, 0.76);
+    assert.match(id('seat.red').getAttribute('aria-label')!, /you.*Passed/);
     assert.match(id('seat.yellow').getAttribute('aria-label')!, /Passed/);
     assert.doesNotMatch(id('seat.yellow').getAttribute('aria-label')!, /victory/);
     view.game.passedPlayers = [];
     view.game.generation++;
     await render(row());
     assert.doesNotMatch(text(), /Passed/);
+    assert.equal(text(id('order.ring.red')), '1');
   });
 }
 
-test('the public score key follows the scores above the reserved pass line', async t => {
+test('the public score key follows the scores without a pass line', async t => {
   screen.width = 440;
   const view = game(5);
   view.game.gameOptions.showVP = 'all';
   view.game.passedPlayers = ['yellow'];
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
-  assert.ok(native(id('game.scoreKey')).style.marginBottom >= native(id('seat.red')).style.paddingBottom);
+  assert.equal(native(id('game.scoreKey')).style.marginBottom, 7);
 });
 
 test('inline public scores center their key with the player line', async t => {
@@ -139,12 +142,13 @@ test('the wider Draft seat keeps the arrows equally clear of the circles on each
   assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1);
 });
 
-test('three enlarged seats leave space between Passed and the next divider', async t => {
+test('three enlarged seats keep the check inside the circle', async t => {
   Object.assign(screen, {width: 440, fontScale: 1.6});
   const view = game(3);
   view.game.passedPlayers = ['yellow'];
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true}));
-  assert.equal(native(id('pass.yellow')).style.position, 'absolute');
+  assert.ok(id('order.ring.yellow').querySelector('[data-icon="checkmark"]'));
+  assert.ok(!id('pass.yellow'));
 });
 
 for (const width of [375, 440]) {

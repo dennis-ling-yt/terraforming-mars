@@ -16,7 +16,7 @@ import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
 import {shortName} from './shortName';
 import {Covered} from './navigation';
-import {opponentName, orderDiameter, OrderRing, Passed, rosterPoints, SeatMark, seatName} from './Players';
+import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
   const number = seatNumber(seat.color);
@@ -46,20 +46,19 @@ export function PlayerSwitcher({view, player, select}: {
   const [open, show] = useSheet(player && boardKey(player));
   const trigger = useDetailFocus(open);
   const position = (seat: PublicPlayer) => view.players.indexOf(seat);
-  const passed = (seat: PublicPlayer) => view.game.phase === 'action' && view.game.passedPlayers &&
+  const passed = (seat: PublicPlayer) => view.game.phase !== 'end' && view.game.passedPlayers &&
     playerState(view, seat) === 'Passed';
   const describe = (seat: PublicPlayer) => [seatLabel(view, seat), 'Position ' + (position(seat) + 1) + ' of ' + view.players.length,
     passed(seat) && 'Passed'].filter(Boolean).join(', ');
   function identity(seat: PublicPlayer, picker = false) {
     const done = passed(seat);
     return <>
-      <OrderRing seat={seat} index={position(seat)} scale={scale * fontScale}
+      <SeatMark seat={seat} passed={done} index={position(seat)} scale={scale * fontScale}
         testID={(picker ? 'picker.ring.' : 'players.ring.') + seat.color} />
       <View style={picker ? all.pickerName : all.tabName}>
         <Text style={[picker ? type.strong : label, !picker && seat === player && all.current, done && {opacity: 0.76}]}>
           {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : name(seat)}
         </Text>
-        {done && <Passed />}
       </View>
     </>;
   }
@@ -286,7 +285,9 @@ export function AllPlayers({view, select, browsing}: {
           {rows.map(({player, cells, stock, off}, i) => {
             const general = index === 0 && off?.all;
             const unique = boardSeat(view, boardKey(player));
-            const status = overview && view.game.phase !== 'end' && view.game.passedPlayers && playerState(view, player);
+            const state = view.game.phase !== 'end' && view.game.passedPlayers && playerState(view, player);
+            const passed = state === 'Passed';
+            const status = (overview || passed) && state;
             return (
               <Control key={unique ? boardKey(player) : i} disabled={covered || !unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
                 accessibilityLabel={[seatLabel(view, player), status, general && 'All cards, ' + general + ' megacredits off',
@@ -297,12 +298,12 @@ export function AllPlayers({view, select, browsing}: {
                 onPress={guardNextPress(() => {if (seated && unique) select(player);}, visit)}
                 style={[all.row, {minHeight: height <= 650 ? layout.tap : 55 * scale}]}>
                 <View style={[all.identity, all.playerColumn]}>
-                  <SeatMark color={player.color} />
+                  <SeatMark seat={player} passed={passed} scale={textScale} />
                   <View style={all.grow}>
                     <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
-                      style={[all.name, {fontSize: size.body}]}>{shortName(view, player, chars)}</Text>
+                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{shortName(view, player, chars)}</Text>
                     {!!general && <Text style={all.discount}>All −{general} M€</Text>}
-                    {!!status && <Text style={[all.status, heading]}>{status}</Text>}
+                    {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
                   </View>
                 </View>
                 {group.map(({key, resource}, j) => {

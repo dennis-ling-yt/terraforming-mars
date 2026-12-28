@@ -37,7 +37,9 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   const seats = view.players.map(p => p.color);
   assert.deepEqual(order(main), [...seats, ...seats]);
   assert.match(label(id('comparison.row.blue')), /Luna.*Active.*Cards in hand 3.*Projects played 1/);
-  assert.match(text(id('comparison.row.black')), /NovaPassed/);
+  assert.ok(id('comparison.row.black').querySelector('[data-icon="checkmark"]'));
+  assert.doesNotMatch(text(id('comparison.row.black')), /Passed/);
+  assert.match(label(id('comparison.row.black')), /Nova.*Passed/);
   await tap('comparison.sort.tr');
   assert.equal(order(main)[0], 'black');
   await tap('comparison.reset');
@@ -132,7 +134,7 @@ test('the pinned player bar opens short names directly and distinguishes long na
   const select = (p?: PublicPlayer) => visits.push(p?.color);
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select});
   const {id, tap, render, text, get} = await draw(t, bar());
-  assert.equal(text(), 'All1You2Luna3Sol4NovaPassed5Kai');
+  assert.equal(text(), 'All1You2Luna3SolNova5Kai');
   await tap('players.switch.yellow');
   await tap('players.all');
   assert.deepEqual(visits, ['yellow', undefined]);
@@ -668,7 +670,7 @@ test('Players updates positions and Passed with turn order in tabs and the picke
   screen.width = 440;
   const bar = () => h(PlayerSwitcher, {view, player: view.players.find(p => p.color === 'black'), select() {}});
   const {id, render, tap, text} = await draw(t, bar());
-  assert.equal(text(id('players.switch.black')), '4NovaPassed');
+  assert.equal(text(id('players.switch.black')), 'Nova');
   assert.match(label(id('players.switch.black')), /Position 4 of 5, Passed/);
   view.players = [view.players[4], ...view.players.slice(0, 4)];
   view.game.passedPlayers = [];
@@ -677,9 +679,10 @@ test('Players updates positions and Passed with turn order in tabs and the picke
   view.game.passedPlayers = ['black'];
   view.players[2].name = 'a_very_long_name';
   await render(bar());
-  assert.match(text(id('players.menu')), /5NovaPassed/);
+  assert.ok(id('players.menu').querySelector('[data-icon="checkmark"]'));
   await tap('players.menu');
-  assert.match(text(id('players.switch.black')), /5NovaPassed/);
+  assert.equal(text(id('players.switch.black')), 'Nova35 TR');
+  assert.ok(id('players.switch.black').querySelector('[data-icon="checkmark"]'));
   assert.match(label(id('players.switch.black')), /Position 5 of 5, Passed/);
 });
 

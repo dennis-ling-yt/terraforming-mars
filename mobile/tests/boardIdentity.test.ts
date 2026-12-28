@@ -415,7 +415,8 @@ for (const width of [375, 440]) {
     await tap('cards.side.board');
     await tap('tab.4');
     function passed() {
-      assert.match(text(id('comparison.row.green')), /Unk.*Passed/);
+      assert.match(text(id('comparison.row.green')), /Unk/);
+      assert.ok(id('comparison.row.green').querySelector('[data-icon="checkmark"]'));
       assert.match(id('comparison.row.green').getAttribute('aria-label')!, /Unknown player.*Passed/);
     }
     passed();

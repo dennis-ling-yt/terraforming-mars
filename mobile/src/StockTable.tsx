@@ -10,6 +10,7 @@ import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
 import {ResourceCell, resourceWidths} from './ResourceCell';
+import {playerState} from './standings';
 import {shortName} from './shortName';
 
 export function stockInert(open: boolean) {
@@ -99,14 +100,15 @@ export function StockTable({view, top, clearance, close, heading, select}: {
           {others.map((player, index) => {
             const key = boardKey(player);
             const unique = boardSeat(view, key);
+            const passed = !!view.game.passedPlayers && playerState(view, player) === 'Passed';
             return <Control key={unique ? key : index} testID={'stock.row.' + player.color} accessibilityRole="button"
               disabled={!unique} accessibilityHint="Open player board"
               onPress={guardNextPress(() => select(player), visit)}
-              accessibilityLabel={[opponentName(player), seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
+              accessibilityLabel={[opponentName(player), passed && 'Passed', seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
                 ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
               <View style={s.identity}>
-                <SeatMark color={player.color} />
-                <Text style={s.name}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
+                <SeatMark seat={player} passed={passed} scale={scale} />
+                <Text style={[s.name, passed && {opacity: 0.76}]}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
               <View style={{flexDirection: 'row', justifyContent: 'space-between', gap}}>
                 {columns.map(({key, minWidth}, i) => (

@@ -632,3 +632,20 @@ test('a held resource row stays bound to the same rival after a reorder', async 
   await act(() => stale({nativeEvent: {}}));
   assert.ok(id('stock.table'));
 });
+
+test('the stock table marks a passed rival and restores the dot in the next generation', async t => {
+  const view = fixture(3);
+  view.game.passedPlayers = ['blue'];
+  const {id, tap, render, text} = await draw(t, play(view));
+  await tap('game.stock');
+  const row = () => id('stock.row.blue');
+  assert.ok(row().querySelector('[data-icon="checkmark"]'));
+  assert.doesNotMatch(text(row()), /Passed/);
+  assert.match(row().getAttribute('aria-label')!, /Passed/);
+  await tap('game.stock');
+  view.game.generation++;
+  view.game.passedPlayers = [];
+  await render(play(view));
+  await tap('game.stock');
+  assert.ok(!row().querySelector('[data-icon="checkmark"]'));
+});

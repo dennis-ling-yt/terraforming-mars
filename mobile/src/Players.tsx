@@ -40,25 +40,22 @@ export function productionColor(rate?: string) {
   return rate === '+0' ? c.white : rate.startsWith('-') ? c.hot : c.mint;
 }
 
-export function SeatMark({color}: {color: string}) {
-  return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
-}
-
 export const orderDiameter = 20;
 
-export function OrderRing({seat, index, scale, draft = false, testID}: {
-  seat: PublicPlayer; index: number; scale: number; draft?: boolean; testID: string;
+export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
+  seat: PublicPlayer; index?: number; scale?: number; passed?: boolean; draft?: boolean; testID?: string;
 }) {
+  const {color} = seat;
+  if (!passed && index === undefined) {
+    return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
+  }
   const ring = (draft ? ringSize : orderDiameter) * scale;
   return <View testID={testID}
     style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
       alignItems: 'center', justifyContent: 'center'}}>
-    <Text style={[s.name, {fontWeight: '800', fontSize: draft ? size.body : size.caption}]}>{index + 1}</Text>
+    {passed ? <Ionicons name="checkmark" size={ring * 0.74} color={c.white} allowFontScaling={false} accessible={false} /> :
+      index !== undefined && <Text style={[s.name, {fontWeight: '800', fontSize: draft ? size.body : size.caption}]}>{index + 1}</Text>}
   </View>;
-}
-
-export function Passed({testID, below}: {testID?: string; below?: boolean}) {
-  return <Text testID={testID} style={[s.passed, below && {position: 'absolute', bottom: 1}]}>Passed</Text>;
 }
 
 export function opponentName(player: PublicPlayer) {
@@ -180,20 +177,6 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     return identity + score + (vp && !paired ? scoreGap * ratio : 0) + 10 + layout.gap <= stride - gap;
   });
 
-  // Decide once for the whole row, before anyone passes.
-  const passWidth = 43 * scale;
-  const beside = seats.every(({seat, own, tr, vp}) => {
-    const digits = tr.length + (vp?.length ?? 0);
-    const units = paired ? 15 : vp ? 44 : 22;
-    const numbers = (units + digits * 9) * scale;
-    const name = own ? 'You' : opponentName(seat);
-    const prefix = inline ? ring + (11 + Array.from(name).length * size.small * 0.55) * scale + 10 : 0;
-    return prefix + numbers + passWidth + (scale > 1 ? 12 : 0) <= seatWidth(own);
-  });
-  const passLine = !beside && game.phase === 'action' ? 16 * scale : 0;
-
-  const top = passLine && !game.passedPlayers?.length ? passLine / 2 : 0;
-
   // Let a long opponent name use space beside You when the browser enlarges text.
   const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
   const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
@@ -221,17 +204,16 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const position = numbered && `Position ${i + 1} of ${count}`;
     const emphasis = ordered && own && {color: c.cyan};
 
-    const order = numbered ? <OrderRing seat={seat} index={i} scale={scale} draft={ordered}
-      testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} /> : <SeatMark color={seat.color} />;
+    const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
+    const passed = status === 'Passed';
+    const order = <SeatMark seat={seat} index={numbered ? i : undefined} scale={scale} draft={ordered} passed={passed}
+      testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
     const capacity = (seatWidth(own) - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
 
     // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
     const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
     const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
-    const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
-    const passed = status === 'Passed';
     const muted = passed && {opacity: 0.76};
-    const badge = passed && <Passed testID={'pass.' + seat.color} below={!beside} />;
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     const extra = share && ordered ? (ownerWidth - rivalWidth) / 2 : 0;
@@ -245,8 +227,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
           guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
         }
       }}}
-      style={[ordered ? s.draftSeat : s.seat, share ? {width: seatWidth(own)} : seatSize, inline && {flexDirection: 'row', gap: layout.gap},
-        passLine > 0 && {paddingTop: top, paddingBottom: passLine - top}]}>
+      style={[ordered ? s.draftSeat : s.seat, share ? {width: seatWidth(own)} : seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
@@ -266,19 +247,16 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       </>}
       {paired ? <Text style={[rating, !ordered && !inline && s.scores, emphasis, muted]}>
         {tr} / <Text style={s.gold}>{vp}</Text>
-        {!inline && beside && passed && <>  {badge}</>}
       </Text> :
-        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp && !(passed && beside) ? scoreGap : 4}]}>
+        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp ? scoreGap : 4}]}>
           <Text style={[rating, emphasis, muted]}>{tr} TR</Text>
           {vp && <Text style={[rating, s.gold, muted]}>{vp} VP</Text>}
-          {!inline && beside && badge}
         </View>}
-      {(inline || !beside) && badge}
     </Cell>;
   }
   return (
     <View style={[s.seats, draft && {marginHorizontal: 0}]} onTouchStart={keepTouch}>
-      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7 + passLine - top, alignSelf: inline ? 'center' : 'flex-end'}]}>
+      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7, alignSelf: inline ? 'center' : 'flex-end'}]}>
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
@@ -576,7 +554,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
         <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
           accessibilityLabel={seatName(player) + ', Seat ' + seatNumber(player.color) + ', Resources'}>
-          <SeatMark color={player.color} />
+          <SeatMark seat={player} />
           <Text style={s.ownerName}>{seatName(player)} <Text style={type.small}>Resources</Text></Text>
         </View>
       </ScrollView>}
@@ -762,13 +740,13 @@ function PlayerRows({view, rows, select}: {
         const value = playerState(view, player);
         const scores = <>
           <Text style={type.small}>{player.terraformRating} TR</Text>
-          {!!value && <Text style={[s.mint, !stacked && s.value]}>{value}</Text>}
+          {!!value && value !== 'Passed' && <Text style={[s.mint, !stacked && s.value]}>{value}</Text>}
         </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
             accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
-            <SeatMark color={player.color} />
+            <SeatMark seat={player} passed={value === 'Passed'} scale={fontScale} />
             {stacked ? <View style={[s.grow, s.stack]}>
               <Text style={s.strong}>{place}{title}</Text>
               <View style={[s.row, {flexWrap: 'wrap'}]}>{scores}</View>
@@ -858,7 +836,6 @@ const s = StyleSheet.create({
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body},
-  passed: {fontSize: size.caption, fontWeight: '700', color: c.muted},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},
