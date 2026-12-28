@@ -236,8 +236,30 @@ test('large text spreads leading space before the first shared track across the 
   const {id} = await draw(t, h(GameHeader, {view: state, player: state.thisPlayer, title: 'Test', roster: true, busy: false, onBack() {}}));
   await act(() => measure(id('game.stats').parentElement!, 290, 44));
   await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
-    measure(id('game.' + key), [30, 90, 92, 62][i], 44)));
+    measure(id('game.' + key), [40, 80, 90, 72][i], 44)));
+  assert.ok(id('game.overflow'));
   assert.ok(native(id('game.phase')).style.marginLeft < 20);
   assert.ok(native(id('game.phase')).style.marginRight > 12);
   assert.ok(!id('game.scoreRule'));
+});
+
+test('enlarged projects keep oceans when all four fields fit at the minimum gap', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const {id, render, text} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Test', busy: false, onBack() {}}));
+  for (const generation of [1, 12]) {
+    const state = {...view, game: {...view.game, generation}};
+    await render(h(GameHeader, {view: state, player: state.thisPlayer, title: 'Test', busy: false, onBack() {},
+      stepBack: {label: 'Back to projects', back() {}}}));
+    await act(() => {
+      measure(id('game.stats').parentElement!, 241, 44);
+      ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+        measure(id('game.' + key), [generation === 1 ? 16 : 25, 72, 82, 49][i], 32));
+    });
+    assert.equal(text(id('game.phase')), 'G' + generation);
+    assert.ok(!id('game.overflow'));
+    assert.ok(native(id('game.globals')).style.gap >= 4);
+    await act(() => measure(id('game.stats').parentElement!, 224, 44));
+    assert.ok(id('game.overflow'));
+    assert.equal(native(id('game.globals')).style.gap, 12);
+  }
 });

@@ -92,7 +92,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const free = room + trim;
   const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
     (free + left + right) / (spaces + (nested ? 2 : 1)));
-  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * (fontScale >= 1.5 ? 8 : 4));
+  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * 4);
   const minimumGap = !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
   const paddingLeft = Math.max(0, gap - left);
