@@ -101,6 +101,8 @@ test('the Web keyboard leaves results inside the visible viewport without changi
     measure: (done: (...values: number[]) => void) => done(0, 0, 375, 373),
   });
   const input = id('filters.query');
+  assert.equal(native(input).style.outlineWidth, 0);
+  assert.equal(native(input.parentElement!).style.borderWidth, 1);
   Object.assign(input, {
     isFocused: () => true,
     measureLayout: (_: unknown, done: (...values: number[]) => void) => done(0, 64.5, 240, 44),

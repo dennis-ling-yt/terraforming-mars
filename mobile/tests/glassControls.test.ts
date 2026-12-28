@@ -74,11 +74,35 @@ test('Web inputs stay at least 16 px after phone scaling without shrinking large
   const {id, render} = await draw(t, field(16));
   const style = () => native(id('input')).style;
   assert.equal(style().fontSize, 16);
+  assert.equal(style().outlineWidth, 0);
+  assert.equal(style().outlineStyle, 'solid');
   await render(field(22));
   assert.equal(style().fontSize, 22 * (375 / 440));
   Object.assign(Platform, {OS: 'ios'});
   await render(field(16));
   assert.equal(style().fontSize, 16 * (375 / 440));
+  assert.equal(style().outlineWidth, undefined);
+});
+
+test('Web focus highlights the whole field including its trailing control', async t => {
+  const prior = Platform.OS;
+  t.after(() => {Object.assign(Platform, {OS: prior});});
+  Object.assign(Platform, {OS: 'web'});
+  const calls: string[] = [];
+  const {id} = await draw(t, h(Field, {
+    label: 'Name', trailing: h(Control, {testID: 'extra', onPress() {}}),
+    onFocus: () => calls.push('focus'), onBlur: () => calls.push('blur'),
+  }));
+  const input = id('field.Name');
+  const field = input.parentElement!;
+  assert.equal(id('extra').parentElement, field);
+  assert.equal(native(field).style.borderColor, c.controlEdge);
+  await act(() => Reflect.get(native(input), 'onFocus')({}));
+  assert.equal(native(input).style.outlineWidth, 0);
+  assert.equal(native(field).style.borderColor, c.revision);
+  await act(() => Reflect.get(native(input), 'onBlur')({}));
+  assert.equal(native(field).style.borderColor, c.controlEdge);
+  assert.deepEqual(calls, ['focus', 'blur']);
 });
 
 function bare(control: HTMLElement) {

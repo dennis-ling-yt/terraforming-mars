@@ -333,7 +333,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
   search: {flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
-  input: {color: type.body.color, fontSize: type.body.fontSize, paddingVertical: 0, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10, ...(Platform.OS === 'web' && {outlineOffset: -3})},
+  input: {color: type.body.color, fontSize: type.body.fontSize, paddingVertical: 0, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6},
   empty: {gap: layout.gap, alignItems: 'flex-start'},

@@ -241,10 +241,11 @@ export function Tool({
   );
 }
 export function Field({label, trailing, ...props}: React.ComponentProps<typeof TextInput> & {label: string; trailing?: React.ReactNode}) {
+  const [focused, setFocused] = React.useState(false);
   return (
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
-      <View style={s.field}>
+      <View style={[s.field, focused && {borderColor: c.revision}]}>
         <TextInput
           testID={`field.${label}`}
           autoCapitalize="none"
@@ -254,6 +255,14 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
           selectionColor={c.hot}
           style={s.input}
           {...props}
+          onFocus={Platform.OS === 'web' ? event => {
+            setFocused(true);
+            props.onFocus?.(event);
+          } : props.onFocus}
+          onBlur={Platform.OS === 'web' ? event => {
+            setFocused(false);
+            props.onBlur?.(event);
+          } : props.onBlur}
         />
         {trailing}
       </View>
