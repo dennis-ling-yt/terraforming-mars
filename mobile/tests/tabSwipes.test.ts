@@ -512,3 +512,23 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     });
   }
 }
+
+test('Web Fit leaves browser scrolling and pinch available on placement and Mars', async t => {
+  Object.assign(Platform, {OS: 'web'});
+  Object.assign(screen, {width: 375, height: 667});
+  const {id, tap, swipe, tab, save} = await game(t, placement);
+  for (const index of [0, 1]) {
+    if (index) await tap('tab.1');
+    const page = id(index ? 'mars.scroll' : 'turn.scroll');
+    const board = page.querySelector<HTMLElement>('[data-id="map.board"]')!;
+    await act(() => measure(board, 343, 400));
+    for (const mode of ['Zoom', 'Fit', 'Zoom']) {
+      const row = native(board.lastElementChild!);
+      assert.notEqual(Reflect.get(row, 'scrollEnabled'), false);
+      await swipe(board, -90, false);
+      tab(index);
+      await tap(board.querySelector<HTMLElement>('[aria-label="' + mode + '"]')!);
+    }
+  }
+  assert.equal(save.mock.callCount(), 0);
+});

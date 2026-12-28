@@ -569,7 +569,8 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         </Control>
       </View>
       {size > 3 && (
-        <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom}
+        // Disabled Web scroll views block every gesture, including vertical page scrolling. Fit has no horizontal overflow.
+        <ScrollView key={String(zoom)} ref={horizontal} horizontal scrollsToTop={false} scrollEnabled={zoom || Platform.OS === 'web'}
           onScroll={zoom && onPick ? e => {pan.current = e.nativeEvent.contentOffset.x;} : undefined} scrollEventThrottle={16}
           contentContainerStyle={[s.map, compact && !zoom && {paddingVertical: Math.max(6, hexTip(size, cellHeight))}]}>
           <View style={{width:9*size,alignItems:'center',justifyContent:'center'}}>
