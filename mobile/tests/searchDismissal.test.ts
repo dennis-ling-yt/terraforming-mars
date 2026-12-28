@@ -60,7 +60,7 @@ for (const [name, full, typing, top] of [
     });
     await act(() => listeners.get('keyboardDidShow')!());
     await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
-    assert.equal(offset, top + 53);
+    assert.equal(offset, top + 52);
     viewport = full;
     await act(() => listeners.get('keyboardWillHide')!());
     const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight ?? 0;

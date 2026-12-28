@@ -29,11 +29,11 @@ test('search starts at the top of the page with Done alongside the field at ever
   assert.ok(input.parentElement === id('filters.done').parentElement);
   const focus = Reflect.get(native(input), 'onFocus');
   focus();
-  assert.equal(anchor.offset, 186);
+  assert.equal(anchor.offset, 185);
   anchor.offset = 164.5;
   focus();
-  assert.equal(anchor.offset, 186);
+  assert.equal(anchor.offset, 185);
   viewport = 90;
   focus();
-  assert.equal(anchor.offset, 186);
+  assert.equal(anchor.offset, 185);
 });

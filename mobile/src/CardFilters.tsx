@@ -145,7 +145,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           return;
         }
         // Leave room for the first drag even when the keyboard closes on a short result list.
-        const offset = Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y);
+        const offset = Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y - s.search.borderWidth);
         setSearchHeight?.(Math.max(beforeKeyboard.current, viewport) + offset + layout.tap);
         node.scrollTo({y: offset, animated: false});
       });

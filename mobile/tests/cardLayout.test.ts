@@ -558,7 +558,7 @@ test('Turn search reveals matches above the footer and releases the keyboard for
   await act(() => listeners.get('keyboardWillShow')?.());
   assert.ok(id('game.tabs').hidden);
   await act(() => listeners.get('keyboardDidShow')?.());
-  assert.equal(offsets.at(-1), 180);
+  assert.equal(offsets.at(-1), 179);
   await tap('select.Titanium Mine');
   assert.equal(focused, false);
   await act(() => listeners.get('keyboardWillHide')?.());

@@ -201,7 +201,7 @@ test('board search clears the floating tabs after the keyboard shortens the view
   viewport = 80;
   shown();
   assert.equal(focused, true);
-  assert.equal(positions.pop(), 220);
+  assert.equal(positions.pop(), 219);
   viewport = 104;
   shown();
   assert.equal(focused, false);

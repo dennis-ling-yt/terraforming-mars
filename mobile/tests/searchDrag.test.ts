@@ -8,7 +8,7 @@ import type {GridScroll} from '../src/Mosaic.tsx';
 const {CardFilters} = await import('../src/CardFilters.tsx');
 
 for (const [width, full, typing] of [[375, 401, 215], [440, 618, 371]]) {
-  const offset = 184.5;
+  const offset = 183.5;
   test('the first drag can move past the resting search position on ' + width, async t => {
     Object.assign(screen, {width, fontScale: 1.6});
     let height = 0;
