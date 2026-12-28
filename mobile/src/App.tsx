@@ -22,7 +22,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
 import {boardArt} from './boardArt';
 import {authorizedDevice, listen, register, watchDevice} from './alerts';
-import {Control, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
+import {Control, InMenu, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
 import {layout, phoneScale, size} from './design';
 import {DraftOptions, draftLabel} from './DraftOptions';
 import {useAlertOffer} from './alertOffer';
@@ -285,17 +285,19 @@ function Create({home, initial, busy, run, api, done, update, all}: {
               <Tool icon="remove" label={'Remove ' + computerNames[i]} disabled={busy}
                 onPress={() => setComputers(computers.filter((_, j) => i !== j))} />
             </View>
-            <View style={[s.row, {flexWrap: 'wrap'}]}>
-              {(Object.keys(difficulties) as Difficulty[]).map(key => (
-                <Control key={key} accessibilityRole="radio" disabled={busy}
-                  accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
-                  accessibilityState={{checked: key === level, disabled: busy}}
-                  onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}
-                  style={[s.icon, {flexGrow: 1, paddingHorizontal: 10}]}>
-                  <Text style={[s.text, {color: busy ? c.muted : c.white}]}>{difficulties[key]}</Text>
-                </Control>
-              ))}
-            </View>
+            <InMenu value>
+              <View style={[s.row, {flexWrap: 'wrap'}]}>
+                {(Object.keys(difficulties) as Difficulty[]).map(key => (
+                  <Control key={key} accessibilityRole="radio" disabled={busy}
+                    accessibilityLabel={computerNames[i] + ' · ' + difficulties[key]}
+                    accessibilityState={{checked: key === level, disabled: busy}}
+                    onPress={() => setComputers(computers.map((current, j) => j === i ? key : current))}
+                    style={[s.icon, {flexGrow: 1, paddingHorizontal: 10}]}>
+                    <Text style={[s.text, {color: key === level ? c.cyan : c.muted}]}>{difficulties[key]}</Text>
+                  </Control>
+                ))}
+              </View>
+            </InMenu>
           </View>
         ))}
         {count < 5 && home.supportsComputers && (

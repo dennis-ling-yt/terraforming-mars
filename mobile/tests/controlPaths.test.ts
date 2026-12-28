@@ -501,3 +501,16 @@ test('A human who shares the short computer name keeps their account and rematch
   assert.equal(gameLabel(table, 'sol'), 'atlas, atlas_hard_cpu, Atlas, Vega');
   assert.deepEqual(rematch(table, 'sol'), {friends: ['atlas', 'atlas_hard_cpu'], computers: ['hard', 'easy']});
 });
+
+test('computer difficulty shows the checked choice in bright text alone', async t => {
+  const {tap, label} = await app(t, home);
+  await tap('lobby.create');
+  await tap('table.computer');
+  await tap(label('Atlas · Hard'));
+  for (const level of ['Easy', 'Normal', 'Hard']) {
+    const button = label('Atlas · ' + level);
+    assert.equal(state(button).checked, level === 'Hard');
+    assert.equal(native(button).style.borderBottomWidth, undefined);
+    assert.equal(native(button.firstElementChild!).style.color, level === 'Hard' ? c.cyan : c.muted);
+  }
+});
