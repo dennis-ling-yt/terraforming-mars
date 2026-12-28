@@ -124,3 +124,25 @@ for (const count of [4, 5]) {
     assert.ok(!id('cards.overflow'));
   });
 }
+
+test('the wider Draft seat keeps the arrows equally clear of the circles on each side', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1});
+  const view = game(5);
+  const draft = {ordered: true, recipient: view.players[1]};
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, draft}));
+  const gaps = view.players.slice(1).flatMap((next, i) => {
+    const arrow = native(id('draft.arrow.' + i)).style;
+    const left = native(id('seat.' + view.players[i].color)).style.width / 2 - arrow.width - arrow.right;
+    const right = native(id('seat.' + next.color)).style.width / 2 + arrow.right;
+    return [left, right];
+  });
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1);
+});
+
+test('three enlarged seats leave space between Passed and the next divider', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1.6});
+  const view = game(3);
+  view.game.passedPlayers = ['yellow'];
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true}));
+  assert.equal(native(id('pass.yellow')).style.position, 'absolute');
+});

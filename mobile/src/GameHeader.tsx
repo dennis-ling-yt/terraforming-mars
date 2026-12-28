@@ -100,7 +100,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const free = room + trim;
   const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
     (free + left + right) / (spaces + (nested ? 2 : 1)));
-  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * 4);
+  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * (fontScale >= 1.5 ? 8 : 4));
   const minimumGap = crowded && !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
   const paddingLeft = Math.max(0, gap - left);
@@ -126,7 +126,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const pages = together ? {
     widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
     targets: Object.fromEntries(keys.map(key => [key, separate || score.includes(key) ? end : 0])),
-  } : rowPages(pagedKeys, widths, page, gap, start);
+  } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
   React.useLayoutEffect(() => reset, [!!retry]);
 

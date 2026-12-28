@@ -187,7 +187,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const numbers = (units + digits * 9) * scale;
     const name = own ? 'You' : opponentName(seat);
     const prefix = inline ? ring + (11 + Array.from(name).length * size.small * 0.55) * scale + 10 : 0;
-    return prefix + numbers + passWidth <= seatWidth(own);
+    return prefix + numbers + passWidth + (scale > 1 ? 12 : 0) <= seatWidth(own);
   });
   const passLine = !beside && game.phase === 'action' ? 16 * scale : 0;
 
@@ -230,6 +230,8 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const badge = passed && <Passed testID={'pass.' + seat.color} below={!beside} />;
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
+    const extra = share && ordered ? (ownerWidth - rivalWidth) / 2 : 0;
+    const nextExtra = i + 1 === index ? extra : 0;
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
       accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
       accessibilityHint={table && (table.open ? 'Close resource table' : 'Open resource table')}
@@ -242,7 +244,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
-          style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
+          style={{position: 'absolute', width: arrow + (own ? extra : nextExtra), right: -(arrow + gap) / 2 - nextExtra, top: (ring - arrowThickness * scale) / 2}}
           color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
         <Text style={[s.name, {fontSize: size.body, lineHeight: 19, marginTop: 9 * scale}, emphasis]} numberOfLines={1} ellipsizeMode="middle">
           {title}
@@ -335,22 +337,27 @@ function pageMargins(widths: number[], viewport: number, gap: number, keepGap = 
     margins[split] = keepGap ? 0 : margins[split] - spare;
     margins[widths.length - 1] = remaining;
   }
-  return {leading, margins};
+  return {leading, margins, first};
 }
 
-export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0) {
+export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset = 0) {
   if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
   const sizes = keys.map(key => widths[key]);
-  const {leading, margins} = pageMargins(sizes, viewport, gap);
+  const {leading, margins, first} = pageMargins(sizes, viewport, gap);
+
+  // Distribute spare space before the shared track without moving the last scroll stop.
+  const spread = inset && leading ? Math.min(leading / first, (leading + inset - gap) / (first + 1)) : 0;
+  for (let i = 0; i < first; i++) margins[i] += spread;
+  const startGap = leading - first * spread;
   const styles: Record<string, ViewStyle> = {};
   const targets: Record<string, number> = {};
   const stops = start ? [0, start] : [0];
-  let x = leading;
+  let x = startGap;
   for (const [i, key] of keys.entries()) {
     const stop = start + Math.floor((x + sizes[i] / 2) / viewport) * viewport;
     if (stop > stops[stops.length - 1]) stops.push(stop);
     targets[key] = stop;
-    styles[key] = {marginLeft: i === 0 ? leading : 0, marginRight: margins[i]};
+    styles[key] = {marginLeft: i === 0 ? startGap : 0, marginRight: margins[i]};
     x += sizes[i] + margins[i] + gap;
   }
 

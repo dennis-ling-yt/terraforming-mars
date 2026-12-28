@@ -1062,7 +1062,7 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
     if (i === 4) continue;
     const arrow = id('draft.arrow.' + i);
     const shaft = native(arrow).style;
-    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [30, 1.5, 13.5]);
+    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [i >= 2 ? 45.875 : 30, 1.5, 13.5]);
     assert.equal(shaft.backgroundColor, i === 3 ? '#69d6ff' : '#a4b3c4');
     assert.deepEqual(shaft.transform, [{scaleX: 1}]);
     assert.equal(arrow.children.length, 2);

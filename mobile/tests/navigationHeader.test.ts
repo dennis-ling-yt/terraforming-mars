@@ -228,3 +228,16 @@ for (const width of [375, 440]) {
     }
   });
 }
+
+test('large text spreads leading space before the first shared track across the opening page', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1.6});
+  const mine = {...view.thisPlayer, victoryPointsBreakdown: {total: 20}};
+  const state = {...view, players: [mine], thisPlayer: mine, game: {...view.game, gameOptions: {showVP: 'yours'}}} as PlayerView;
+  const {id} = await draw(t, h(GameHeader, {view: state, player: state.thisPlayer, title: 'Test', roster: true, busy: false, onBack() {}}));
+  await act(() => measure(id('game.stats').parentElement!, 290, 44));
+  await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    measure(id('game.' + key), [30, 58, 90, 92, 62][i], 44)));
+  assert.ok(native(id('game.phase')).style.marginLeft < 20);
+  assert.ok(native(id('game.phase')).style.marginRight > 12);
+  assert.ok(!id('game.scoreRule'));
+});
