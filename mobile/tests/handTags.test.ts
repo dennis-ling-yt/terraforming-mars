@@ -250,11 +250,16 @@ for (const mode of ['hand', 'picker', 'played'] as const) {
       assert.ok(!tool('tags'));
       for (const tag of ['science', 'building', 'event']) {
         const button = tool('tag.' + tag);
+        if (mode !== 'played' && tag === 'event' && tool('query') && Reflect.get(native(tool('query')), 'value')) {
+          assert.ok(!button);
+          continue;
+        }
         assert.ok(tool('tagRow').contains(button));
         assert.equal(state(button).selected, selected.includes(tag));
         assert.equal(!!button.querySelector('[data-icon="checkmark"]'), selected.includes(tag));
       }
       if (mode === 'played') {
+        assert.match(list.textContent!, /Board totals/);
         assert.equal(tool('tag.science').getAttribute('aria-label'), 'Science ×2');
         assert.equal(tool('tag.building').getAttribute('aria-label'), 'Building ×2');
         assert.ok(list.querySelector('[aria-label="Wild ×3"]'));

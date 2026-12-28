@@ -460,3 +460,18 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     assert.ok(!id('cards.seats'));
   });
 }
+
+test('a crowded search row shares spare space between tags without indenting the first one', async t => {
+  const choices = ['earth', 'space', 'event', 'plant', 'science', 'building', 'jovian', 'power', 'animal', 'microbe'];
+  const {id, tap} = await draw(t, h(CardFilters, {mode: 'hand', filters: defaults, choices, total: 10,
+    result: filterCards([], defaults, false), actions: false, eligible: false, change: () => assert.fail()}));
+  await tap('filters.search');
+  const row = id('filters.tagRow');
+  const cells = choices.map(tag => id('filters.tag.' + tag));
+  await act(() => {
+    measure(row.parentElement!, 343, 44);
+    cells.forEach(cell => measure(cell, 44, 44));
+  });
+  assert.equal(native(cells[0]).style.marginLeft, 0);
+  checkStops(row, cells, choices.map(() => 44), 327, 4);
+});

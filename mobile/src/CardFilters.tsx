@@ -50,7 +50,7 @@ function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'ch
   const sizes = keys.map(tag => widths[tag] ?? layout.tap);
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
   const viewport = available - (overflow ? size.head : 0);
-  const pages = rowPages(keys, widths, overflow ? viewport : 0, gap);
+  const pages = rowPages(keys, widths, overflow ? viewport : 0, gap, 0, 'flush');
   const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
   const latest = filters.tags.at(-1);
   const target = latest ? pages?.targets[latest] : undefined;
@@ -227,8 +227,12 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
-  const tagRow = (!!choices.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) &&
-    <TagRow {...{choices, result, boardTotals, filters, change}} />;
+  const shown = editing && !board && query.trim()
+    ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
+  const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <>
+    {board && <Text style={type.small}>Board totals</Text>}
+    <TagRow choices={shown} {...{result, boardTotals, filters, change}} />
+  </>;
   const tools = (
     <View style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
@@ -274,12 +278,13 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   );
   return (
     <View style={s.wrap}>
+      {!editing && heading && tagRow && <View style={s.row}>{tagRow}</View>}
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
         {!editing && (heading ?? tagRow)}
         {tools}
       </View>
       {(editing || board || !filtered) && count}
-      {(editing || heading) && tagRow && <View style={s.row}>{tagRow}</View>}
+      {editing && tagRow && <View style={s.row}>{tagRow}</View>}
       {!editing && (board ? restrictions > 1 || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}

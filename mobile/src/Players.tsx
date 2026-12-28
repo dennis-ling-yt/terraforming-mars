@@ -309,13 +309,14 @@ function pageMargins(widths: number[], viewport: number, gap: number, keepGap = 
   return {leading, margins, first};
 }
 
-export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset = 0) {
+export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset: number | 'flush' = 0) {
   if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
   const sizes = keys.map(key => widths[key]);
   const {leading, margins, first} = pageMargins(sizes, viewport, gap);
 
   // Distribute spare space before the shared track without moving the last scroll stop.
-  const spread = inset && leading ? Math.min(leading / first, (leading + inset - gap) / (first + 1)) : 0;
+  const spread = !leading || !inset ? 0 : inset === 'flush' ? leading / first :
+    Math.min(leading / first, (leading + inset - gap) / (first + 1));
   for (let i = 0; i < first; i++) margins[i] += spread;
   const startGap = leading - first * spread;
   const styles: Record<string, ViewStyle> = {};
