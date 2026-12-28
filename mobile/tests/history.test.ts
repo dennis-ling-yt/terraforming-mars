@@ -114,8 +114,8 @@ for (const width of [375, 440]) {
     const {get, id, text, tap, render} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Luna · 2 actions.*Placed a\s*city.*Research Outpost.*Gained 4.*Earth Catapult/);
-    assert.doesNotMatch(text(list), /34|Show .* on Mars|Action 1/);
+    assert.match(text(list), /Luna placed a\s*city.*Luna played Research Outpost.*Luna gained 4.*Luna played Earth Catapult/);
+    assert.doesNotMatch(text(list), /34|Show .* on Mars|Action|2 actions/);
     assert.ok(list.querySelector('[data-art="megacredits"]'));
     const link = () => get('[aria-label="Research Outpost, 16 megacredits"]');
     const cityLink = () => get('[aria-label="Show city on Mars"]');
@@ -125,19 +125,10 @@ for (const width of [375, 440]) {
     assert.match(text(get('aside')), /research outpost/i);
     assert.doesNotMatch(text(get('aside')), /Play price|Current comparison/);
     await tap(get('[aria-label="Close details"]'));
-    assert.doesNotMatch(text(list), /Action 1/);
     await tap(cityLink());
     assert.ok(state(id('tab.1'))?.selected);
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
-    await tap(id('history.expand'));
-    assert.match(text(list), /Action 2.*Luna placed a\s*city.*Luna played Research Outpost.*Action 1.*Luna gained 4.*Luna played Earth Catapult/);
-    assert.doesNotMatch(text(list), /34|Show .* on Mars/);
-    const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
-    assert.ok(text(list).includes(time.format(1000)) && text(list).includes(time.format(62000)));
-    await tap(cityLink());
-    await tap('tab.3');
-    assert.match(text(), /Action 2/);
     const replaced = structuredClone(view);
     replaced.game.spaces[0].placement = {event: 'other'};
     await render(play(replaced));
@@ -156,14 +147,12 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   await act(() => measure(list, 375, 360));
   const scroll = native(list) as ReturnType<typeof native> & {maintainVisibleContentPosition: {minIndexForVisible: number}};
   assert.equal(scroll.maintainVisibleContentPosition.minIndexForVisible, 0);
-  await tap(get('[aria-label="Luna · 2 actions"]'));
   await tap(get('[aria-label="Research Outpost, 16 megacredits"]'));
   const reader = get('aside');
-  const group = get('[aria-label="Luna · 2 actions"]');
+  const link = get('[aria-label="Research Outpost, 16 megacredits"]');
   entries.unshift({text: 'New event', timestamp: 70000, private: false});
   await render(play({...view, marker: 'next'}));
-  assert.equal(get('[aria-label="Luna · 2 actions"]'), group);
-  assert.ok(state(group)?.expanded);
+  assert.equal(get('[aria-label="Research Outpost, 16 megacredits"]'), link);
   assert.match(text(list), /New event/);
   assert.equal(get('aside'), reader);
   const next = {...view, marker: 'renewed', requestId: 'changed', game: {...view.game, generation: 4},
@@ -178,10 +167,9 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   await tap('tab.2');
   await tap('tab.3');
   assert.equal(id('history.entries'), list);
-  assert.match(text(), /Generation 3.*Action 2/);
+  assert.match(text(), /Generation 3.*Research Outpost/);
   await render(play({...next, game: {...next.game, generation: 2}}));
   assert.match(text(), /Generation 2/);
-  assert.doesNotMatch(text(), /Action 2/);
   await render(play(next));
   assert.match(text(), /Generation 2/);
   await tap(get('[aria-label="Next generation"]'));
@@ -279,19 +267,6 @@ test('only a current public placement replaces its location, and other tile type
   assert.doesNotMatch(text(), /Clear highlight/);
 });
 
-test('a changed actor or turn at the same position cannot inherit another group’s expansion', async t => {
-  const view = game();
-  const rows = [...pair];
-  log(t, rows);
-  const {tap, render, get, text} = await draw(t, play(view));
-  await tap('tab.3');
-  await tap(get('[aria-label="Luna · 2 actions"]'));
-  assert.match(text(), /Action 2/);
-  rows.splice(0, rows.length, ...pair.map(row => ({...row, history: {...row.history, turn: 'later'}})));
-  await render(play({...view, marker: 'new'}));
-  assert.doesNotMatch(text(), /Action 2/);
-});
-
 test('a visible link cannot point to an unknown, ambiguous or mismatched record', async t => {
   const view = game();
   view.game.spaces.push({...city('34'), placement: {event: 'other'}});
@@ -359,8 +334,7 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   log(t, entries);
   const {get, tap, render, id, text} = await draw(t, play(view));
   await tap('tab.3');
-  await tap(id('history.expand'));
-  assert.match(text(), /Latest first.*Luna gained 4.*Luna played Earth Catapult/);
+  assert.match(text(), /Luna gained 4.*Luna played Earth Catapult/);
   const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
   const trigger = link();
   await tap(trigger);
@@ -368,11 +342,11 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   assert.ok(reader);
   entries.unshift(entry('Luna gained 1 plant', 'one'));
   await render(play({...view, marker: 'more-effects'}));
-  assert.match(text(id('history.entries')), /Latest first.*Luna gained 1 plant.*Luna gained 4.*Luna played Earth Catapult/);
+  assert.match(text(id('history.entries')), /Luna gained 1 plant.*Luna gained 4.*Luna played Earth Catapult/);
   assert.ok(link() === trigger && get('aside') === reader, 'a newer effect must keep the original reader');
   entries.unshift(...pair.slice(0, 2));
   await render(play({...view, marker: 'second-action'}));
-  assert.match(text(id('history.entries')), /Action 2.*Research Outpost.*Action 1.*Earth Catapult/);
+  assert.match(text(id('history.entries')), /Research Outpost.*Earth Catapult/);
   assert.ok(link() === trigger && get('aside') === reader, 'a second action must keep the original reader');
 });
 

@@ -1,5 +1,5 @@
 import React, {useLayoutEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ActivityIndicator, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
@@ -7,7 +7,7 @@ import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl, GlassVisible} from './Glass.tsx';
 import {layout, type} from './design';
-import {newestFirst, shortLine} from './activityGroups';
+import {newestFirst} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
@@ -82,7 +82,6 @@ function Log({id, token, generation, revision, foreground, visible, expired, ...
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
 const Entries = React.memo(function Entries({entries, spaces, locate, names, year}: {entries: ActivityEntry[]; year: number} & Targets) {
-  const [expanded, setExpanded] = useState<string[]>([]);
   const turns = newestFirst(entries);
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
@@ -91,7 +90,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     const id = target && placementTarget(spaces, target);
     const space = id ? spaces.find(s => s.id === id) : undefined;
     const actor = entry.history?.actor && names[entry.history.actor];
-    const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
+    const plain = <Text style={s.text}>{entry.text}</Text>;
     if (!entry.parts && !space) return plain;
     return <React.Suspense fallback={space ? null : plain}>
       <ActivityLine entry={entry} visible
@@ -104,39 +103,25 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   return <>
     {turns.map(({key, latest, actions}, i) => {
       const day = localDate(latest.timestamp, false, year);
-      const fold = actions.length > 1 || actions[0].length > 1;
-      const open = fold && expanded.includes(key);
-      const actor = fold && latest.history?.actor ? names[latest.history.actor] : undefined;
-      const title = (actor ? actor + ' · ' : '') + (actions.length === 2 ? '2 actions' : 'Action');
-      const toggle = () => setExpanded(open ? expanded.filter(k => k !== key) : [...expanded, key]);
+      const single = actions.length === 1 && actions[0].length === 1;
+      // Rows with several lines keep the time level with the first one.
+      const align = latest.private ? 'stretch' : single ? 'center' : 'baseline';
       return <React.Fragment key={key}>
         {(!i || day !== localDate(turns[i - 1].latest.timestamp, false, year)) && <Text accessibilityRole="header" style={s.head}>{day}</Text>}
         <View collapsable={false} style={{borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 10}}>
-          {fold && <Pressable testID="history.expand" accessible={false} onPress={toggle} style={StyleSheet.absoluteFill} />}
-          <View testID="history.entry" pointerEvents="box-none" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
-            alignItems: !stacked && !fold && !latest.private ? 'center' : 'stretch'}}>
-            <Text pointerEvents="none" style={[type.small, {paddingTop: fold && !stacked ? 13 : 2}, !stacked && {minWidth: 52 * fontScale, maxWidth: 62 * fontScale}]}>
+          <View testID="history.entry" style={{flexDirection: stacked ? 'column' : 'row', gap: layout.small,
+            alignItems: stacked ? 'stretch' : align}}>
+            <Text style={[type.small, {paddingTop: 2}, !stacked && {minWidth: 52 * fontScale, maxWidth: 62 * fontScale}]}>
               {time.format(latest.timestamp)}
             </Text>
-            <View pointerEvents="box-none" style={{flex: stacked ? undefined : 1, gap: 2}}>
-              {fold ? <GlassControl accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded: open}}
-                onPress={toggle} style={s.controlRow}>
-                <Text style={[type.strong, {flex: 1, color: c.mint}]}>{title}</Text>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} color={c.mint} size={17} />
-              </GlassControl> : latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+            <View style={{flex: stacked ? undefined : 1, gap: 2}}>
+              {latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
               {/* New entries are prepended. Key by resolution order to keep a linked reader and its focus target mounted. */}
               {actions.map((events, index) => (
-                <View key={actions.length - index} pointerEvents="box-none" style={[{gap: open ? 4 : 0}, index > 0 && {
+                <View key={actions.length - index} style={index > 0 && {
                   marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
-                }]}>
-                  {open && <Text pointerEvents="none" style={type.label}>
-                    {actions.length > 1 ? 'Action ' + (actions.length - index) : 'Latest first'}
-                  </Text>}
-                  {events.map((event, j) => <View key={events.length - j} pointerEvents="box-none">
-                    {open && time.format(event.timestamp) !== time.format((events[j - 1] ?? latest).timestamp) &&
-                      <Text pointerEvents="none" style={type.small}>{time.format(event.timestamp)}</Text>}
-                    {line(open ? event : shortLine(event, actor))}
-                  </View>)}
+                }}>
+                  {events.map((event, j) => <View key={events.length - j}>{line(event)}</View>)}
                 </View>
               ))}
             </View>

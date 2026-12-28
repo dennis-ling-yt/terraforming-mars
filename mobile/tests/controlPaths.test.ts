@@ -291,19 +291,17 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
   });
 }
 
-test('History keeps its disclosure, card and tile links separate', async t => {
+test('History keeps card and tile links separate without a disclosure', async t => {
   const tile = {id: '36', event: 'city'};
   t.mock.method(globalThis, 'fetch', async () => Response.json([
     {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, tile}}, entry,
   ]));
-  const {get, tap} = await draw(t, h(Activity, {
+  const {get, main} = await draw(t, h(Activity, {
     id: 'one', token: 'local', generation: 1, spaces: view.game.spaces, names: {blue: 'sol'},
     foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate() {},
   }));
-  const group = get('[aria-label="sol · Action"]');
-  surface(group, get('[aria-label="Mine"]'), get('[aria-label="Show city on Mars"]'));
-  await tap(group);
-  assert.ok(state(group).expanded);
+  surface(get('[aria-label="Mine"]'), get('[aria-label="Show city on Mars"]'));
+  assert.ok(!main.querySelector('[data-id="history.entry"] [data-role="button"]'));
 });
 
 test('payment info and the staged action retain separate glass targets', async t => {
