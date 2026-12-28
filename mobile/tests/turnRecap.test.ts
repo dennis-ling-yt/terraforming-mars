@@ -1099,7 +1099,24 @@ test('a wrapped card and city reserve independent tap areas', async t => {
   const card = native(get('[aria-label="' + name + '"]')).style;
   const city = get('[aria-label="Show city on Mars"]');
   assert.ok(native(city.parentElement!).style.minHeight >= 44);
-  assert.ok(card.minHeight + 2 * (card.marginVertical ?? 0) >= 44);
+  assert.ok(card.minHeight >= 44);
+
+  const title = get('[aria-label="' + name + '"]');
+  const measure = (node: Element, x: number, y: number, width: number) => {
+    const layout = {x, y, width, height: 44};
+    native(node).onLayout({nativeEvent: {layout}});
+  };
+  await act(() => {
+    measure(title, 0, 0, 310);
+    measure(city.parentElement!, 293, 28, 50);
+  });
+  const height = (link: Element) => native(link).style.minHeight;
+  assert.ok(height(title) <= 28 + native(city.parentElement!).style.minHeight - height(city));
+  assert.equal(height(title) + native(title).style.marginTop, 26);
+  assert.equal(height(city) + native(city).style.marginBottom, 26);
+  await act(() => measure(title, 0, 0, 205));
+  assert.equal(height(title), 44);
+  assert.equal(height(city), 44);
 });
 
 test('a saved play stays open when a refresh revokes its placement result', async t => {
@@ -1117,11 +1134,34 @@ test('a saved play stays open when a refresh revokes its placement result', asyn
   assert.ok(!id('recap.panel').querySelector('[aria-label="Show city on Mars"]'));
 });
 
-test('a new action gets more space than a wrapped result', async t => {
+test('a new action keeps the approved two point gap outside its tap area', async t => {
   const {paid} = savedPlay();
   const newer = {...paid, history: {...paid.history, action: 'next'}};
   const {id, get} = await draw(t, play(game([paid, newer])));
   const next = id('recap.panel').querySelectorAll('[data-id="recap.entry"]')[1];
   const layout = native(get('[aria-label="Import of Advanced GHG, 9 megacredits"]').parentElement!).style;
-  assert.ok(native(next).style.marginTop > layout.rowGap);
+  assert.equal(native(next).style.marginTop, layout.rowGap);
+});
+
+test('Recap reserves 28 points per wrapped line with or without a tile and 44 point links', async t => {
+  const name = 'Domed Crater';
+  const view = game([row('Luna played ' + name, {actor: 'green', kind: 'card',
+    parts: [{text: 'Luna played '}, {text: name, card: name}],
+    history: {...first, role: 'action', tile, effects: [
+      {kind: 'payment', player: 'green', unit: 'steel', amount: -2},
+      {kind: 'production', player: 'green', unit: 'energy', amount: -1},
+      {kind: 'tile', player: 'green', tileType: 2, space: '34'},
+    ]}})]);
+  const {get} = await draw(t, play(view));
+  const card = get('[aria-label="Domed Crater"]');
+  const city = get('[aria-label="Show city on Mars"]');
+  const gap = native(card.parentElement!).style.rowGap;
+  for (const item of [card, city, city.parentElement!, get('[aria-label="paid -2 steel"]'), get('[aria-label="-1 energy production"]')]) {
+    const style = native(item).style;
+    assert.equal(style.minHeight + 2 * (style.marginVertical ?? 0) + gap, 28);
+  }
+  for (const link of [card, city]) {
+    assert.ok(native(link).style.minHeight >= 44);
+    assert.ok(native(link).style.minWidth >= 44);
+  }
 });
