@@ -1,14 +1,13 @@
 import React from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
-import {c, layout, phoneScale, resources, size} from './design';
+import {c, layout, phoneScale, size} from './design';
 import {seatNumber, viewerSeat, type PlayerView} from './game';
-import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
 import {guardNextPress} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
-import {opponentName, SeatMark, type StockColumn} from './Players';
+import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {shortName} from './shortName';
 
@@ -40,6 +39,9 @@ export function StockTable({view, top, clearance, close, heading}: {
       spare = leading + gap - 4;
     }
   }
+  // A long balance can use the space under the icon without moving its final digit.
+  const iconSize = 18 * scale;
+  const inline = aligned?.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + 4 * ratio);
   const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) > room;
   return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
     style={{position: 'absolute', top, left: 0, right: 0, bottom: 0}}>
@@ -58,11 +60,13 @@ export function StockTable({view, top, clearance, close, heading}: {
                 <Text style={s.name}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
               <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
-                {columns.map(({key, minWidth}, i) => aligned ?
-                  <ResourceCell key={key} player={player} players={view.players} resource={key} heading={aligned[i]} /> : (
-                  <View key={key} style={{flex: 1, minWidth, alignItems: 'center'}}>
-                    <BoardIcon name={resources[key].icon} size={17 * scale} />
-                    <ResourceCell player={player} players={view.players} resource={key} />
+                {columns.map(({key, minWidth}, i) => (
+                  <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
+                    aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
+                    <View style={inline && {position: 'absolute', left: 0}}>
+                      <StockIcon player={player} resource={key} iconSize={iconSize} />
+                    </View>
+                    <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} />
                   </View>
                 ))}
               </View>

@@ -177,7 +177,7 @@ for (const width of [375, 440]) {
   test('rival amounts use the heading digits and production starts under its sign at ' + width, async t => {
     Object.assign(screen, {width, fontScale: 1});
     const view = fixture(width === 375 ? 5 : 2);
-    Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, steelProduction: 12});
+    Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, steelProduction: 12, steelValue: 4, titaniumValue: 5});
     const {id, tap, text} = await draw(t, play(view));
     const cells = Array.from(id('game.stock').querySelectorAll<HTMLElement>('[data-id^="stock."]'));
     await act(() => {
@@ -189,8 +189,10 @@ for (const width of [375, 440]) {
     });
     await tap('game.stock');
     const row = id('stock.row.blue');
-    assert.equal(row.querySelectorAll('[data-icon]').length, 0);
-    const pairs = Array.from(row.lastElementChild!.querySelectorAll<HTMLElement>(':scope > *'));
+    assert.deepEqual(Array.from(row.querySelectorAll('[data-art]'), node => node.getAttribute('data-art')),
+      ['megacredits', 'steel', 'titanium', 'plants', 'energy', 'heat']);
+    assert.match(text(row), /×42\+12×55\+1/);
+    const pairs = Array.from(row.lastElementChild!.querySelectorAll<HTMLElement>(':scope > * > :last-child'));
     assert.equal(pairs.length, 6);
     assert.equal(text(pairs[0]), '128-3');
     assert.equal(text(pairs[1]), '2+12');
@@ -241,8 +243,8 @@ for (const width of [375, 440]) {
     });
     await tap('game.stock');
     const row = id('stock.row.blue').lastElementChild!;
-    const heat = row.lastElementChild!;
-    const energy = heat.previousElementSibling!;
+    const heat = row.lastElementChild!.lastElementChild!;
+    const energy = row.lastElementChild!.previousElementSibling!.lastElementChild!;
     const space = (width - 32 - widths.reduce((a, b) => a + b)) / 5;
     const rateStart = (cell: Element) => {
       const amount = native(cell.firstElementChild!).style;

@@ -407,6 +407,17 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   }};
 }
 
+export function StockIcon({player, resource, iconSize}: {player: PublicPlayer; resource: keyof typeof resources; iconSize: number}) {
+  const metal = resource === 'steel' || resource === 'titanium';
+  const value = metal ? player[`${resource}Value`] : undefined;
+  return <View style={s.symbol}>
+    <BoardIcon name={resources[resource].icon} size={iconSize} />
+    {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize / 3}]}>
+      ×{Number.isFinite(value) ? value : '?'}
+    </Text>}
+  </View>;
+}
+
 export function Inventory({player, rival, owner, changes, onColumns}: {
   player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
   onColumns?: (columns?: StockColumn[]) => void;
@@ -532,10 +543,6 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
           {items.map(({key, amount, production}, i) => {
-            const {icon} = resources[key];
-            const metal = key === 'steel' || key === 'titanium';
-            const value = metal ? player[`${key}Value`] : undefined;
-            const worth = Number.isFinite(value) ? value : undefined;
             const change = deltas?.[key];
             const description = stockLabel(player, items[i], change);
             const color = productionColor(production);
@@ -551,10 +558,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
               accessibilityLabel={owner ? owner + ', ' + description : description}>
               {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
                 style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
-              <View style={s.symbol}>
-                <BoardIcon name={icon} size={iconSize} />
-                {metal && <Text style={[s.rate, {minWidth: iconSize, fontSize: size.metalRate, lineHeight: 13}]}>×{worth ?? '?'}</Text>}
-              </View>
+              <StockIcon player={player} resource={key} iconSize={iconSize} />
               <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
               <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
                 const w = event.nativeEvent.layout.width;
@@ -854,5 +858,6 @@ const s = StyleSheet.create({
   changed: {position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: c.gold + '33', borderRadius: 3},
   unit: {flexDirection: 'row', gap: 2, alignItems: 'flex-start'},
   symbol: {alignItems: 'center'},
-  rate: {color: c.white, textAlign: 'center', fontWeight: '700'},
+  rate: {backgroundColor: c.multiplier, color: c.white, textAlign: 'center', fontSize: size.fine,
+    fontWeight: '700', borderRadius: 3, overflow: 'hidden'},
 });
