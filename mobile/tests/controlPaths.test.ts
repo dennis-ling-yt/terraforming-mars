@@ -207,6 +207,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(button('leo'));
     assert.ok(state(button('leo')).checked);
     await tap('table.computer');
+    assert.doesNotMatch(text(), /Atlas · Computer/);
     await tap(label('Atlas · Hard'));
     assert.ok(state(label('Atlas · Hard')).checked);
     await tap(label('Add open seat'));
@@ -483,8 +484,20 @@ test('Open names the computer once and retains the date, position and own seat',
   assert.equal(rows.length, 2);
   rows.forEach((row, index) => {
     const label = row.getAttribute('aria-label')!;
-    assert.equal(label.split(opponent).length, 2);
-    assert.match(label, /Open Atlas · Normal CPU, .+?, game [12] of 2, Your move, sol$/);
+    assert.equal(label.split('Atlas').length, 2);
+    assert.doesNotMatch(row.textContent!, /CPU/);
+    assert.match(label, /Open Atlas, .+?, game [12] of 2, Your move, sol$/);
     assert.ok(label.includes('game ' + (index + 1) + ' of 2'));
   });
+});
+
+test('A human who shares the short computer name keeps their account and rematch seat', async () => {
+  const {gameLabel, rematch} = await import('../src/friends.ts');
+  const table = {...game, phase: 'end', automatic: true, createdAt: 1234567890000, names: [
+    {name: 'sol', joined: 1}, {name: 'atlas', joined: 1}, {name: 'atlas_hard_cpu', joined: 1},
+    {name: 'Atlas · Hard CPU', joined: 1, computer: 'hard' as const},
+    {name: 'Vega · Easy CPU', joined: 1, computer: 'easy' as const},
+  ]};
+  assert.equal(gameLabel(table, 'sol'), 'atlas, atlas_hard_cpu, Atlas, Vega');
+  assert.deepEqual(rematch(table, 'sol'), {friends: ['atlas', 'atlas_hard_cpu'], computers: ['hard', 'easy']});
 });

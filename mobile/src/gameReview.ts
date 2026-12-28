@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView} from './game.ts';
 import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
 import {limits} from './turnGuide.ts';
@@ -80,14 +81,15 @@ export function review(view: PlayerView) {
     const {player} = row;
     const key = boardKey(player);
     const rowKey = boardSeat(view, key) ? key : String(index);
-    if (!view.players.some(other => other !== player && other.name === player.name)) return {...row, rowKey, header: player.name};
-    return {...row, rowKey, header: player.name, player: {...player, name: player.name + ' (Seat ' + seatNumber(player.color) + ')'}};
+    const header = playerName(player.name);
+    if (!view.players.some(other => other !== player && playerName(other.name) === header)) return {...row, rowKey, header};
+    return {...row, rowKey, header, player: {...player, name: header + ' (Seat ' + seatNumber(player.color) + ')'}};
   });
   const rows = standings.map(({player, rank, shared, header, rowKey}) => {
     const {name, color} = player;
     const points = visiblePoints(view, player);
     const total = points?.total;
-    return {rowKey, name, header, color, rank, shared, seat: seatNumber(color), total,
+    return {rowKey, name: playerName(name), header, color, rank, shared, seat: seatNumber(color), total,
       computer: player.computer, responseValues: responseValues(player),
       scores: points && scoreBreakdown(points), values: samples(player.victoryPointsByGeneration, n, total)};
   });

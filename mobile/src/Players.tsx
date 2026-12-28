@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
@@ -25,7 +26,7 @@ function scoresPublic({game}: PlayerView) {
 }
 
 export function seatName(player: PublicPlayer) {
-  return player.name?.trim() ? player.name : 'Unknown player';
+  return player.name?.trim() ? playerName(player.name) : 'Unknown player';
 }
 
 // A reassigned color no longer identifies the owner of the private score.
@@ -531,9 +532,9 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     <>
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
         <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
-          accessibilityLabel={player.name + ', Seat ' + seatNumber(player.color) + ', Resources'}>
+          accessibilityLabel={seatName(player) + ', Seat ' + seatNumber(player.color) + ', Resources'}>
           <SeatMark color={player.color} />
-          <Text style={s.ownerName}>{player.name} <Text style={type.small}>Resources</Text></Text>
+          <Text style={s.ownerName}>{seatName(player)} <Text style={type.small}>Resources</Text></Text>
         </View>
       </ScrollView>}
       <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
@@ -763,7 +764,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
     return () => visibility(false);
   }, [canReview, reviewing, visibility]);
   if (!rows.length) return null;
-  const title = winners.map(row => row.player.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
+  const title = winners.map(row => seatName(row.player)).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>

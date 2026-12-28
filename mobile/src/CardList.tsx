@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {StyleSheet, View as MeasuredRow} from 'react-native';
@@ -44,7 +45,7 @@ export function choiceCard(view: PlayerView, prompt: Prompt, card: Card) {
     card, played: !!owner || target, useAction: prompt.selectBlueCardAction,
     purchaseCost: prompt.max === 0 || card.isDisabled ? undefined : prompt.purchaseCost,
     owner: !prompt.showOwner ? undefined : !owner ? 'Owner unknown'
-      : viewerSeat(view, owner) ? 'Your card' : 'Owned by ' + owner.name,
+      : viewerSeat(view, owner) ? 'Your card' : 'Owned by ' + playerName(owner.name),
   };
 }
 

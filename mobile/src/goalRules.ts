@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import {namedPlayerByColor, viewerSeat, type Game, type PlayerView, type Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
 import {turnOptions} from './cardGuide.ts';
@@ -103,7 +104,7 @@ function uniqueViewer(view: PlayerView) {
 export function scoreName(view: PlayerView, color: string, goal?: Goal) {
   const player = namedPlayerByColor(view, color);
   if (!player || goal && goal.scores.filter(score => score.color === color).length > 1) return color;
-  return viewerSeat(view, player) ? 'You' : player.name;
+  return viewerSeat(view, player) ? 'You' : playerName(player.name);
 }
 
 export function viewerProgress(view: PlayerView, goal: Goal) {

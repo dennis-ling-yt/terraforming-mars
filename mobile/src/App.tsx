@@ -281,7 +281,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           <View key={i} style={{gap: 4}}>
             <View style={s.row}>
               <Ionicons name="hardware-chip-outline" size={20} color={c.mint} />
-              <Text style={[s.head, {flex: 1}]}>{computerNames[i]} · Computer</Text>
+              <Text style={[s.head, {flex: 1}]}>{computerNames[i]}</Text>
               <Tool icon="remove" label={'Remove ' + computerNames[i]} disabled={busy}
                 onPress={() => setComputers(computers.filter((_, j) => i !== j))} />
             </View>

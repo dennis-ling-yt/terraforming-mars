@@ -1,3 +1,4 @@
+import {activityText} from './computers.ts';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';
@@ -110,7 +111,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   function line(entry: ActivityEntry) {
     const actor = entry.history?.actor && names[entry.history.actor];
     const placement = activityPlacement(entry, spaces, actor, locate);
-    const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
+    const plain = <Text pointerEvents="none" style={s.text}>{activityText(entry.text)}</Text>;
     return !entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
       <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
     </React.Suspense>;

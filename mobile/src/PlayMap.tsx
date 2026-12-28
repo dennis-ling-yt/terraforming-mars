@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
@@ -97,7 +98,7 @@ export function describe(space: Space, view: PlayerView, printedOnly = false) {
     const plural = count > 1 && (name === 'Plant' || name === 'Card');
     return count + ' ' + name.toLowerCase() + (plural ? 's' : '');
   }).join(' + ') : '';
-  return [location(space), name, owner, printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
+  return [location(space), name, owner && playerName(owner), printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
 }
 
 export function PlacementResult({view, selection, active}: {
@@ -351,7 +352,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <Text style={type.body}>{owner ? owner.name + ' · Seat ' + seatNumber(owner.color) : actor}</Text>}
+          {!!actor && <Text style={type.body}>{owner ? playerName(owner.name) + ' · Seat ' + seatNumber(owner.color) : actor}</Text>}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>

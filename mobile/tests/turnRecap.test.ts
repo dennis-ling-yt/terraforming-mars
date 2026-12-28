@@ -627,3 +627,18 @@ test('a refresh gaining a turn boundary for the first time does not prove contin
   await render(play(game(plays)));
   assert.equal(state(id('recap.cards')).expanded, true);
 });
+
+test('Recap and player tables keep distinct computer names without changing saved seats', async t => {
+  const view = game([row('Vega · Normal CPU passed', {actor: 'green', kind: 'pass'})]);
+  view.players[0].name = 'Vega · Normal CPU';
+  view.players[0].computer = 'normal';
+  view.players.push({...view.players[0], color: 'blue', name: 'Atlas · Hard CPU', computer: 'hard'});
+  view.turnWindow!.actions = {green: 1};
+  const {text, tap, id} = await draw(t, play(view));
+  assert.match(text(), /Vega passed/);
+  assert.doesNotMatch(text(), /CPU/);
+  await tap('tab.4');
+  assert.equal(text(id('comparison.green.name')), 'Vega');
+  assert.equal(text(id('comparison.blue.name')), 'Atlas');
+  assert.equal(view.players[0].name, 'Vega · Normal CPU');
+});

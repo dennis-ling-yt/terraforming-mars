@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useEffect, useState} from 'react';
 import {Text, View} from './Phone';
 import {Clipboard, Platform} from 'react-native';
@@ -119,9 +120,9 @@ export function Lobby({
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
-              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + g.waiting, g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
+              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
               const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
-                .map(n => n.name + (n.joined ? '' : ' (invited)')).join(', ');
+                .map(n => (n.computer ? playerName(n.name) : n.name) + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
                 <View style={{flex: 1, gap: 4}}>
                   <Text style={s.head}>{name}</Text>

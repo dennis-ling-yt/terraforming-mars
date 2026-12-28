@@ -1,3 +1,4 @@
+import {activityText, playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {ScrollView, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
@@ -55,7 +56,7 @@ const Summary = React.memo(function Summary({entries, names, color, generation}:
     if (entry.private || !entry.actor) continue;
     if (entry.kind === 'card') cards++;
     if (entry.kind === 'standard') standards++;
-    if (entry.kind === 'pass') passes.add(entry.text);
+    if (entry.kind === 'pass') passes.add(activityText(entry.text));
     if (!entry.change) continue;
     const {unit, amount, production, from} = entry.change;
     const seat = from ?? entry.actor;
@@ -165,7 +166,7 @@ export default function TurnRecap({view, hand, compact, mode = compact ? 'closed
     return [p.color, actor && playerByColor(view.players, p.color)?.name === actor.name ? actor.name : undefined];
   })), [players, view.players]);
   const names = React.useMemo(() => new Map(Array.from(actorsByColor, ([seat, name]) =>
-    [seat, !name ? seat : seat === color && name === thisPlayer.name ? 'You' : name])), [actorsByColor, color, thisPlayer.name]);
+    [seat, !name ? seat : seat === color && name === thisPlayer.name ? 'You' : playerName(name)])), [actorsByColor, color, thisPlayer.name]);
   const open = mode !== 'closed';
   const covered = React.useContext(Covered);
   if (!turnWindow) return null;

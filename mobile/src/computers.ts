@@ -4,3 +4,16 @@ export const computerNames = ['Atlas', 'Vega', 'Nova', 'Orion'];
 export function computerName(index: number, level: Difficulty) {
   return computerNames[index] + ' · ' + difficulties[level] + ' CPU';
 }
+
+// Stored names identify seats on retries. Only shorten them for display.
+const generated = '(' + computerNames.join('|') + ') · (?:' + Object.values(difficulties).join('|') + ') CPU';
+const seat = new RegExp('^' + generated + '$');
+const inLog = new RegExp('\\b' + generated + '\\b', 'g');
+
+export function playerName(name: string) {
+  return name.replace(seat, '$1');
+}
+
+export function activityText(text: string) {
+  return text.replace(inLog, '$1');
+}

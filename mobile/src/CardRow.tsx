@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type LayoutRectangle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -119,7 +120,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     !spoken?.includes('VP') && pointsLabel(info.face?.vp),
     ...condition.split(' · ').filter(rule => !notes.some(note => note.condition === rule) &&
       !advice?.blockers.some(hint => hint.condition === rule)),
-    card.facts?.owner && 'Current board · ' + card.facts.owner,
+    card.facts?.owner && 'Current board · ' + playerName(card.facts.owner),
     ...notes.map(note => note.speech ?? note.detail),
     quantity,
   ].filter(Boolean).join(', ').replace(/\., /g, '. ');
@@ -460,7 +461,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         </View>}
       </View>}
       {!!extra && <Text style={s.stock}>{extra}</Text>}
-      {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
+      {!!card.facts?.owner && <Text style={type.small}>Current board · {playerName(card.facts.owner)}</Text>}
       {remaining.map(({detail, tone}, i) => (
         <Text key={i} style={[type.body, (tone === 'positive' || tone === 'result') && {color: c.mint},
           tone === 'warning' && {color: c.blocked}]}>{detail}</Text>

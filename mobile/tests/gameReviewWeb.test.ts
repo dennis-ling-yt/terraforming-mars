@@ -33,6 +33,7 @@ for (const width of [320, 375, 440]) {
     screen.width = width;
     const view = game();
     const {players} = view;
+    players[2].name = 'long_player_name';
     const {id, render} = await draw(t, null);
 
     for (const count of [8, 10, 8]) {
@@ -86,3 +87,14 @@ for (const [name, css, columns] of [
     if (!columns) assert.match(text(id('review.red')), /Breakdown unavailableTotal VP\?Time to respond2sResponses1/);
   });
 }
+
+test('Scores show the computer name without its saved difficulty', async t => {
+  web(t, capable);
+  const {review} = await import('../src/gameReview.ts');
+  const view = game();
+  screen.width = 440;
+  const {rows} = review(view)!;
+  assert.equal(rows.find(r => r.color === 'blue')?.name, 'Atlas');
+  const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+  assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
+});

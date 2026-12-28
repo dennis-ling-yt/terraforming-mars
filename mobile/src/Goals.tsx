@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {type ScrollView, StyleSheet} from 'react-native';
@@ -19,7 +20,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const {game} = view;
   const claim = action === 'Claim';
   const taken = !!(goal.playerName || goal.color);
-  const owner = goal.playerName?.trim() ? goal.playerName : goal.color?.trim() && scoreName(view, goal.color, goal);
+  const owner = goal.playerName?.trim() ? playerName(goal.playerName) : goal.color?.trim() && scoreName(view, goal.color, goal);
   const status = claim ? 'Claimed' : 'Funded';
   const summary = owner ? status + ' · ' + owner : status;
   const detail = owner ? status + ' by ' + owner : status;

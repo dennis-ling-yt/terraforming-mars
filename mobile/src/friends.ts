@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import type {Home, Table} from './client.ts';
 import {friendFields, hasPendingInvitation, lobbySections} from './lobby.ts';
 import {localDate} from './localDate.ts';
@@ -67,7 +68,7 @@ export function gameSections(home: Home) {
 }
 
 function opponentNames(game: Table, self: string) {
-  return game.names.filter(n => n.name !== self).map(n => n.name).join(', ');
+  return game.names.filter(n => n.name !== self).map(n => n.computer ? playerName(n.name) : n.name).join(', ');
 }
 
 export function readLink(input: string, endpoint: string) {

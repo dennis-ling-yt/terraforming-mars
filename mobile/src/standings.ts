@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import {boardKey, boardSeat, playerByColor, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
 
 export function playerState(view: PlayerView, player: PublicPlayer) {
@@ -30,14 +31,14 @@ export function waitingTitle(view: PlayerView) {
     const others = view.players.filter(p => rival(p) &&
       (phase === 'research' ? p.needsToResearch : p.needsToDraft));
     return others.length
-      ? (phase === 'research' ? 'Choosing cards' : 'Drafting') + ' · ' + others.map(p => p.name).join(', ')
+      ? (phase === 'research' ? 'Choosing cards' : 'Drafting') + ' · ' + others.map(p => playerName(p.name)).join(', ')
       : phase === 'research' ? 'Research in progress' : 'Draft in progress';
   }
   if (phase === 'action' || phase === 'preludes') {
     // isActive identifies the turn owner. A card may be waiting for someone else.
     const active = view.players.filter(p => p.isActive);
     const [player] = active;
-    if (active.length === 1 && rival(player) && playerState(view, player) === 'Active') return player.name + '’s turn';
+    if (active.length === 1 && rival(player) && playerState(view, player) === 'Active') return playerName(player.name) + '’s turn';
   }
   return 'Waiting for other players';
 }
@@ -114,10 +115,10 @@ export function tiebreaks(standings: ReturnType<typeof finalRanking>) {
     if (tied.length < 2) continue;
     if (tied.length === 2 && tied[0].rank !== tied[1].rank) {
       const [first, second] = tied.map(row => row.player);
-      notes.push(`${total} VP tie · ${first.name} ranks ahead of ${second.name}, ${first.megacredits} M€ to ${second.megacredits} M€.`);
+      notes.push(`${total} VP tie · ${playerName(first.name)} ranks ahead of ${playerName(second.name)}, ${first.megacredits} M€ to ${second.megacredits} M€.`);
       continue;
     }
-    const cash = tied.map(({player}) => player.name + ' ' + player.megacredits + ' M€').join(', ');
+    const cash = tied.map(({player}) => playerName(player.name) + ' ' + player.megacredits + ' M€').join(', ');
     const ranks = new Set(tied.map(row => row.rank));
     const explanation = [
       ranks.size > 1 && 'More M€ breaks the tie.',

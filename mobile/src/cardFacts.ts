@@ -1,3 +1,4 @@
+import {playerName} from './computers.ts';
 import type {Card, CardFacts, CardResult} from './game.ts';
 
 type Condition = NonNullable<CardFacts['requirements']>[number];
@@ -91,7 +92,7 @@ export function cardNotes(card: Card): Note[] {
     const unavailable = facts.recession.some(r => r.atMinimum);
     const text = unavailable ? 'A rival is at minimum M€ production'
       : 'Rivals lose ' + facts.recession.reduce((n, rival) => n + rival.cash, 0) + ' M€ total and 1 M€ prod. each';
-    const detail = unavailable ? text : facts.recession.map(r => r.name + ' −' + r.cash + ' M€').join(' · ') + ' · −1 M€ prod. each';
+    const detail = unavailable ? text : facts.recession.map(r => playerName(r.name) + ' −' + r.cash + ' M€').join(' · ') + ' · −1 M€ prod. each';
     notes.push({text, detail, tone: unavailable ? 'warning' : 'neutral'});
   }
   if (facts?.dependsOn) {

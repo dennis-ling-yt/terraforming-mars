@@ -1016,3 +1016,13 @@ for (const [width, fontScale] of [[375, 1], [375, 1.35], [440, 1], [440, 1.35]])
     assert.equal(native(link).style.justifyContent, 'center');
   });
 }
+
+test('History shortens computer names in plain rows and beside card links', async t => {
+  log(t, [entry('Atlas · Hard CPU passed'), {...entry('Vega · Normal CPU played Mine'),
+    parts: [{text: 'Vega · Normal CPU played '}, {text: 'Mine', card: 'Mine'}]}]);
+  const {tap, id, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const rows = text(id('history.entries'));
+  assert.match(rows, /Atlas passed/);
+  assert.match(rows, /Vega played Mine/);
+});

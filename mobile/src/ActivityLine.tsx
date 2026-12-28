@@ -1,3 +1,4 @@
+import {activityText, playerName} from './computers.ts';
 import React from 'react';
 import {Text, View} from './Phone';
 import {} from 'react-native';
@@ -58,7 +59,7 @@ function PlacementLink({tile, open, actor, disabled, history}: Placement & {disa
   const article = /^[aeiou]/.test(name) ? 'an' : 'a';
   return (
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
-      <Text pointerEvents="none" style={s.text}>{actor ? actor + ' placed' : 'Placed'} {article} </Text>
+      <Text pointerEvents="none" style={s.text}>{actor ? playerName(actor) + ' placed' : 'Placed'} {article} </Text>
       <Control disabled={disabled} accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={guardNextPress(open)}
         style={[s.row, target, {gap: 4}, !history && {paddingVertical: layout.small, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
@@ -80,7 +81,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={covered} /> : <Text style={s.text}>{entry.text}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={covered} /> : <Text style={s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
@@ -96,7 +97,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
       <Text pointerEvents="none" key={i} style={s.text}>
         {showIcon && <BoardIcon name={icon} size={16} />}
         {showIcon ? ' ' : ''}
-        {text}
+        {activityText(text)}
       </Text>
     );
   });
