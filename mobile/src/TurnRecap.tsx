@@ -84,7 +84,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
     {!closed && <>
       {turnWindow.scope === 'history' && !turnWindow.incomplete && <Text style={type.small}>Visible history</Text>}
       {!!generation && <Text style={type.small}>{generation}</Text>}
-      {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are unavailable</Text>}
+      {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
       {!lines.length && !turnWindow.incomplete && <Text style={type.small}>No opponent actions yet.</Text>}
       {lines.map((entry, i) => {
         const actor = entry.actor;
@@ -109,7 +109,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const line = visibleLine(entry, entry.history?.actor === actor && !entry.history.tile ? seat?.name : undefined, viewer);
   const placement = activityPlacement(entry, targets.spaces, seat?.name, targets.locate);
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 8 : 0, marginTop: first || described || entry.kind === 'change' ? 0 : 6},
+    {paddingTop: first ? 8 : 0, marginTop: first || entry.kind === 'change' ? 0 : 6},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 8},
   ]}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}

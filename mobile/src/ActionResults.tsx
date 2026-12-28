@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
 import {standardDescriptions} from './effects';
-import type {ActionEffect, ActivityEntry, Space} from './game';
+import type {ActionEffect, ActivityEntry, Payment, Space} from './game';
 import {boardArt} from './boardArt';
 import {BoardIcon} from './GameIcon';
 import {ProductionIcon} from './CardFace';
@@ -14,7 +14,6 @@ import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
-import ActivityLine from './ActivityLine';
 import {playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
@@ -69,9 +68,23 @@ function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<Action
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 
+// An older play can carry its own exact payment and a verified placement. Never infer an effect from card text.
+function recordedResults(entry: ActivityEntry, targets: Targets): ActionEffect[] {
+  const h = entry.history;
+  if (h?.effects) return h.effects;
+  if (!h?.actor || h.role !== 'action') return [];
+  const items: ActionEffect[] = [];
+  for (const [unit, amount] of Object.entries(h.paid ?? {})) {
+    if (amount > 0) items.push({kind: 'payment', player: h.actor, unit: unit as keyof Payment, amount: -amount});
+  }
+  const placement = activityPlacement(entry, targets.spaces, h.actor, targets.locate);
+  if (placement && h.tile) items.push({kind: 'tile', player: h.actor, tileType: placement.tile, space: h.tile.id});
+  return items;
+}
+
 function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
-  const effects = entry.history?.effects;
-  if (!effects?.length) return null;
+  const effects = recordedResults(entry, targets);
+  if (!effects.length) return null;
   const costs = effects.filter(e => e.kind === 'payment');
   const gains = effects.filter(e => e.kind !== 'payment');
   const justifyContent = compact ? 'flex-end' : 'flex-start';
@@ -106,17 +119,11 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const title = card ? <Text style={type.body}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {maxWidth: '100%'}]}>{actor && entry.text.startsWith(actor + ' ') ?
       entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text}</Text>;
-  const legacy = !entry.history?.effects;
-  const payment = legacy && entry.history?.paid;
-  const placement = legacy && activityPlacement(entry, targets.spaces, actor, targets.locate);
   return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 3, alignContent: 'center', minHeight: layout.tap}] : {gap: 5}}>
     {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
       style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', marginVertical: compact ? -8 : 0}}>{title}</Control> : title}
     <Results entry={entry} compact={compact} {...targets} />
-    {payment && <Text style={[type.small, compact && {marginLeft: 'auto'}]}>Paid {Object.entries(payment)
-      .map(([unit, amount]) => amount + ' ' + (unit === 'megacredits' ? 'M€' : unit)).join(' · ')}</Text>}
-    {placement && <ActivityLine entry={{...entry, parts: undefined}} visible={!covered} placement={placement} history />}
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
   </View>;
 }

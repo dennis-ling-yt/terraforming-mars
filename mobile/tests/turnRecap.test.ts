@@ -232,7 +232,7 @@ test('labels uncertain windows and recent previews, excludes ambiguous entries a
   assert.doesNotMatch(text(), /Luna played something|You chose a card/);
   assert.doesNotMatch(text(), /Luna · .*action/);
   await render(play({...view, turnWindow: {...view.turnWindow!, scope: 'history', incomplete: true}}));
-  assert.match(text(), /Some earlier actions are unavailable/);
+  assert.match(text(), /Some earlier actions are missing from History/);
   assert.doesNotMatch(text(), /Visible history/);
   const legacy = game();
   delete legacy.turnWindow;
@@ -409,10 +409,10 @@ test('a long visible history keeps its warning and action counts', async t => {
   const view = game(many, true);
   const history = {...view.turnWindow!, scope: 'history' as const, incomplete: true};
   const {id, text, render} = await draw(t, play({...view, turnWindow: history}));
-  assert.match(text(id('recap.panel')), /Some earlier actions are unavailable.*Luna/);
+  assert.match(text(id('recap.panel')), /Some earlier actions are missing from History.*Luna/);
   await render(play({...view, turnWindow: {...history, actions: {}}}));
   assert.match(id('recap.toggle').getAttribute('aria-label')!, /54 actions/);
-  assert.match(text(id('recap.panel')), /Some earlier actions are unavailable.*Event 51/);
+  assert.match(text(id('recap.panel')), /Some earlier actions are missing from History.*Event 51/);
 });
 
 test('Recap links keep focus, costs and the scroll anchor and stop responding when hidden', async t => {
@@ -652,9 +652,21 @@ test('an older bracketed payment keeps its units beside a single named action wi
     history: {...first, role: 'action', paid: {steel: 3, megacredits: 16, heat: 2}, tile},
     parts: [{text: 'Luna played '}, {text: 'Domed Crater', card: 'Domed Crater'}, {text: ' [ -3 steel -16 M€ -2 heat ]'}]});
   const {id, get, text, tap} = await draw(t, play(game([old])));
-  const panel = text(id('recap.panel')).replaceAll(' ', ' ');
-  assert.match(panel, /LunaPlayed Domed Crater.*Paid 3 steel · 16 M€ · 2 heat/);
+  const panel = text(id('recap.panel'));
+  assert.match(panel, /LunaPlayed Domed Crater.*-3.*-16.*-2/);
+  for (const unit of ['steel', 'megacredits', 'heat']) assert.ok(id('recap.panel').querySelector('[data-art="' + unit + '"]'));
   assert.doesNotMatch(panel, /LunaLuna|\[|\]|\+3/);
   await tap(get('[aria-label="Show city on Mars"]'));
   assert.ok(state(id('tab.1')).selected);
+});
+
+test('an old play never takes the place or identity of a replacement tile', async t => {
+  const card = row('Luna played Domed Crater', {actor: 'green', kind: 'card', history: {...first, role: 'action', tile},
+    parts: [{text: 'Luna played '}, {text: 'Domed Crater', card: 'Domed Crater'}]});
+  const view = game([card]);
+  view.game.spaces[0].placement = {event: 'other'};
+  const {id, get, text} = await draw(t, play(view));
+  assert.match(text(id('recap.panel')), /Played Domed Crater/);
+  assert.doesNotMatch(text(id('recap.panel')), /E8/);
+  assert.ok(!get('[aria-label="Show city on Mars"]'));
 });
