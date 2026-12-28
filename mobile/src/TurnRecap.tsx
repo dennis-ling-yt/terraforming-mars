@@ -2,12 +2,12 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
 import {actionRows, verifiedParts} from './activityGroups';
-import {ActionActor, ActionResults, describedAction} from './ActionResults';
+import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
 import {c, layout, type} from './design';
-import {playerByColor, viewerSeat, type PlayerView, type TurnEntry} from './game';
+import {playerByColor, viewerSeat, type ActionEffect, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
 
@@ -59,22 +59,49 @@ export function RecapHeading({count, expanded, toggle, ungrouped}: {
   </Control>;
 }
 
+// Older cash plays have a verified price and sometimes an adjacent public change.
+function cashRows(entries: (TurnEntry & {actor: string})[], verified: (actor: string) => PlayerView['thisPlayer'] | undefined) {
+  const rows: typeof entries = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const h = entry.history;
+    if (h?.role !== 'action' || !h.action || !h.turn || h.actor !== entry.actor || h.effects || h.paid || h.tile ||
+        h.cost === undefined || !Number.isSafeInteger(h.cost) || h.cost <= 0 || !verified(entry.actor) || !actionCard(entry)) {
+      rows.push(entry);
+      continue;
+    }
+    const effects: ActionEffect[] = [{kind: 'payment', player: entry.actor, unit: 'megacredits', amount: -h.cost}];
+    const next = entries[i + 1];
+    const change = next?.change;
+    if (next?.kind === 'change' && change && !change.from && next.actor === entry.actor &&
+        next.generation === entry.generation && next.ordinal === entry.ordinal + 1 &&
+        next.history?.actor === h.actor && next.history.action === h.action && next.history.turn === h.turn &&
+        !next.history.effects && !next.history.tile && !next.parts?.some(part => part.card) && !next.text.includes(' because of ')) {
+      effects.push({kind: change.production ? 'production' : 'stock', player: entry.actor, unit: change.unit, amount: change.amount});
+      i++;
+    }
+    rows.push({...entry, history: {...h, effects}});
+  }
+  return rows;
+}
+
 type Props = RecapState & {view: PlayerView; hidden?: boolean};
 
 export default function TurnRecap({view, closed, toggle, locate, hidden}: Props) {
   // A refresh must not move a pending choice, but it can revoke a seat or a placement.
   const [initial] = useState(view.waitingFor ? view : undefined);
   const {players, turnWindow, color} = initial ?? view;
+  const verified = React.useCallback((key: string) => {
+    const p = playerByColor(players, key);
+    return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
+  }, [players, view.players]);
   const {rows: lines, links} = React.useMemo(() => {
     const entries = turnWindow?.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
       e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor)) ?? [];
-    return actionRows(entries);
-  }, [turnWindow?.entries, color]);
+    const {rows, links} = actionRows(entries);
+    return {rows: cashRows(rows, verified), links};
+  }, [turnWindow?.entries, color, verified]);
   if (!turnWindow) return null;
-  const verified = (key: string) => {
-    const p = playerByColor(players, key);
-    return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
-  };
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
   if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action')
@@ -115,10 +142,10 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const line = visibleLine(entry, entry.history?.actor === actor && !entry.history.tile ? seat?.name : undefined, viewer);
   const placement = activityPlacement(entry, targets.spaces, seat?.name, targets.locate);
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 8 : 0, marginTop: first || entry.kind === 'change' ? 0 : 6},
-    last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 8},
+    {paddingTop: first ? 8 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
+    last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
-    {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
+    {first && <View style={{marginBottom: 6}}><ActionActor actor={actor} name={targets.names[actor] ?? actor} /></View>}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <ActivityLine recap entry={line} visible={!covered} placement={placement} />}
   </View>;

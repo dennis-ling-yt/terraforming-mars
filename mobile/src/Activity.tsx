@@ -126,7 +126,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
       const described = describedAction(root, card) && !!root.history?.actor && !!names[root.history.actor];
       const actor = root.history?.actor;
       const compact = described || printed;
-      const column = compact ? fontScale > 1.5 : stacked;
+      const column = printed ? width / fontScale < 205 : compact ? fontScale > 1.5 : stacked;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
       lastDay = day;
@@ -144,7 +144,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           const {y, height} = event.nativeEvent.layout;
           firstBottom(y + height);
         }} style={{
-          flexDirection: column ? 'column' : 'row', gap: column ? 0 : printed ? 12 : layout.small,
+          flexDirection: column ? 'column' : 'row', gap: printed ? 12 : column ? 0 : layout.small,
           paddingTop: printed ? 11 : layout.small, paddingBottom: printed ? 11 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>

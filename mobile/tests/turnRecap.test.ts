@@ -814,3 +814,45 @@ for (const split of [false, true]) test('two oceans have different spoken coordi
     await tap('tab.0');
   }
 });
+
+function savedPlay(cost = 9) {
+  const name = 'Import of Advanced GHG';
+  const paid = row('Luna played ' + name + ' [ -' + cost + ' M€ ]', {actor: 'green', kind: 'card',
+    history: {...first, role: 'action', cost},
+    parts: [{text: 'Luna played '}, {text: name, card: name}, {text: ' [ -' + cost + ' M€ ]'}]});
+  const production = row('Luna gained 2 heat production', {actor: 'green', kind: 'change', history: first,
+    change: {amount: 2, unit: 'heat', production: true}});
+  return {name, paid, production};
+}
+
+test('a saved cash play keeps its public production on the same line but leaves other sources alone', async t => {
+  const {name, paid, production} = savedPlay();
+  const other = {...production, history: second, text: 'Luna gained 3 heat production', change: {unit: 'heat' as const, production: true, amount: 3}};
+  const {id, text, tap, get} = await draw(t, play(game([paid, production, other])));
+  assert.match(text(id('recap.entry')), /Played Import of Advanced GHG.*-9.*\+2/);
+  assert.ok(id('recap.entry').querySelector('[data-art="production box"]'));
+  assert.doesNotMatch(text(id('recap.entry')), /\[|\+3/);
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
+  await tap(get('[aria-label="' + name + '"]'));
+  assert.ok(id('reader.face'));
+});
+
+test('a saved gain stays separate across a private entry or a change of seat', async t => {
+  const {paid, production: change} = savedPlay();
+  const view = game([paid, change]);
+  const {id, render, text} = await draw(t, play(view));
+  const entries = () => id('recap.panel').querySelectorAll('[data-id="recap.entry"]');
+  assert.equal(entries().length, 1);
+  await render(play({...view, players: [...view.players, view.players[0]]}));
+  assert.equal(entries().length, 2);
+  assert.match(text(id('recap.panel')), /gained 2 heat production/);
+  await render(play(game([paid, row('Private draw', {private: true}), change]), {table: 'two'}));
+  assert.equal(entries().length, 2);
+  assert.doesNotMatch(text(id('recap.panel')), /Private draw/);
+});
+
+test('a saved zero price stays on the card link', async t => {
+  const {paid} = savedPlay(0);
+  const {get} = await draw(t, play(game([paid])));
+  assert.ok(get('[aria-label="Import of Advanced GHG, 0 megacredits"]'));
+});

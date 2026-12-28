@@ -1133,3 +1133,15 @@ test('a later source reference is not a second play and an unrelated result keep
   assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
   assert.match(text(), /Luna gained 1 M€ because of Research Outpost.*placed a city.*-16/);
 });
+
+test('enlarged History keeps the printed card beside the results with a clear gap', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+  log(t, [played('Research Outpost')]);
+  const {id, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const row = id('history.entry');
+  assert.ok(row.contains(id('recap.card.Research Outpost')));
+  const style = Reflect.get(native(row), 'style');
+  assert.equal(style.flexDirection, 'row');
+  assert.ok(style.gap >= 8);
+});
