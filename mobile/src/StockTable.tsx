@@ -42,13 +42,23 @@ export function StockTable({view, top, clearance, close, heading, select}: {
     }
   }
   let iconSize = 18 * scale;
-  let inline = aligned?.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + 4 * ratio);
+  const inset = 5 * ratio;
+  const space = room - layout.gap * (columns.length - 1);
+  let inline = aligned && aligned.reduce((sum, col) => sum + col.width, 0) <= space &&
+    aligned.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + inset && rate >= columns[i].rate);
+
+  // Keep the amount next to its icon. Wider groups can borrow unused space from narrow ones.
   if (!inline) {
-    const width = room / columns.length;
-    const fit = width - Math.max(...columns.map(col => col.minWidth));
+    const numbers = columns.map(({amount, rate}) => amount + rate + inset);
+    const fit = (space - numbers.reduce((sum, width) => sum + width, 0)) / columns.length;
     if (fit >= 14 * scale) {
       iconSize = Math.min(iconSize, fit);
-      aligned = columns.map(({rate}) => ({width, rate}));
+      const equal = space / columns.length;
+      const even = Math.max(...numbers) + iconSize <= equal;
+      aligned = columns.map(({amount}, i) => {
+        const width = even ? equal : numbers[i] + iconSize;
+        return {width, rate: width - amount - inset - iconSize};
+      });
       inline = true;
     }
   }
@@ -76,7 +86,7 @@ export function StockTable({view, top, clearance, close, heading, select}: {
                 {columns.map(({key, minWidth}, i) => (
                   <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
                     aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
-                    <View style={inline ? {position: 'absolute', left: 0} : {minHeight: iconSize + 7 * scale}}>
+                    <View style={inline ? {position: 'absolute', left: aligned![i].width - aligned![i].rate - columns[i].amount - inset - iconSize} : {minHeight: iconSize + 7 * scale}}>
                       <StockIcon player={player} resource={key} iconSize={iconSize} />
                     </View>
                     <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} />

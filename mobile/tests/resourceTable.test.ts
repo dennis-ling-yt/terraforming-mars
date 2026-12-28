@@ -174,7 +174,7 @@ test('the disclosure sits on the divider away from Heat and the horizontal overf
 });
 
 for (const width of [375, 440]) {
-  test('rival amounts use the heading digits and production starts under its sign at ' + width, async t => {
+  test('wide rival amounts and production stay beside their resource at ' + width, async t => {
     Object.assign(screen, {width, fontScale: 1});
     const view = fixture(width === 375 ? 5 : 2);
     Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, steelProduction: 12, steelValue: 4, titaniumValue: 5});
@@ -198,13 +198,11 @@ for (const width of [375, 440]) {
     assert.equal(text(pairs[1]), '2+12');
     for (const [i, pair] of pairs.entries()) {
       const container = native(pair).style;
-      assert.equal(container.width, width === 440 ? 68 : i ? 49 : 58);
+      assert.ok(container.width <= (i ? 63 : 73));
       assert.equal(native(pair.firstElementChild!).style.textAlign, 'right');
       const amount = native(pair.firstElementChild!).style;
       const start = amount.marginLeft + amount.width + container.gap;
-      if (width === 440) assert.equal(start, i === 1 ? 40 : 48);
-      else if (i === 5) assert.ok(start <= 32);
-      else assert.equal(start, i ? 32 : 40);
+      assert.ok(start + Math.ceil((i === 1 ? 28 : 19.5) * width / 440) <= container.width + 0.01);
       assert.equal(native(pair.lastElementChild!).style.textAlign, 'left');
     }
     assert.ok(native(id('stock.dismiss')).style.backgroundColor);
@@ -246,18 +244,16 @@ for (const width of [375, 440]) {
     const row = id('stock.row.blue').lastElementChild!;
     const heat = row.lastElementChild!.lastElementChild!;
     const energy = row.lastElementChild!.previousElementSibling!.lastElementChild!;
-    const space = (width - 32 - widths.reduce((a, b) => a + b)) / 5;
     const rateStart = (cell: Element) => {
       const amount = native(cell.firstElementChild!).style;
       return (amount.marginLeft ?? 0) + amount.width + native(cell).style.gap;
     };
     assert.equal(heat.textContent, '14+12');
-    const slot = width === 440 ? 68 : widths[5];
-    assert.equal(native(heat).style.width, slot);
     const reserved = width === 375 ? 24 : 28;
-    assert.ok(rateStart(heat) + reserved <= slot);
-    const heatLeft = native(heat.firstElementChild!).style.marginLeft ?? 0;
-    assert.ok((width === 440 ? slot : widths[4] + space) + heatLeft >= rateStart(energy) + reserved + 4);
+    assert.ok(rateStart(heat) + reserved <= native(heat).style.width + 0.01);
+    const used = Array.from(row.children).reduce((sum, cell) => sum + native(cell).style.width, 0);
+    assert.ok((width - 32 - used) / 5 >= 7.99);
+    assert.ok(rateStart(energy) + reserved <= native(energy).style.width + 0.01);
     assert.equal(id('game.stock').querySelector('[data-id="stock.heat"]'), cells[5]);
   });
 }
@@ -406,7 +402,7 @@ test('a linked player board insets balances like the divider and rating', async 
   assert.equal(native(row).style.paddingHorizontal, native(row.previousElementSibling!).style.marginHorizontal);
 });
 
-test('six equal inline groups fit 440 when the heading is too narrow for rival totals', async t => {
+test('six inline groups fit 440 when the heading is too narrow for rival totals', async t => {
   Object.assign(screen, {width: 440, fontScale: 1});
   const view = fixture(5);
   Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, heat: 14, heatProduction: 12});
@@ -416,7 +412,7 @@ test('six equal inline groups fit 440 when the heading is too narrow for rival t
     const row = id('stock.row.' + color).lastElementChild!;
     assert.equal(row.children.length, 6);
     for (const cell of row.children) {
-      assert.equal(native(cell).style.width, 68);
+      assert.ok(native(cell).style.width <= 73);
       assert.equal(String(native(cell.firstElementChild!).style.position), 'absolute');
       const icon = native(cell.querySelector('[data-art]')!).style;
       assert.ok(icon.width >= 14);
@@ -441,3 +437,34 @@ test('the table follows the whole header when switching between Players and Card
     await tap('stock.dismiss');
   }
 });
+
+for (const width of [375, 440]) {
+  for (const count of [2, 3, 5]) {
+    test('resource icons stay closer to their own digits than the previous production at ' + width + ' with ' + count, async t => {
+      Object.assign(screen, {width, fontScale: 1});
+      const view = fixture(count);
+      Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, steel: 14, steelProduction: 12});
+      const {id, tap} = await draw(t, play(view));
+      await tap('game.stock');
+      const starts: number[][] = [];
+      for (const {color} of view.players.slice(1)) {
+        const row = id('stock.row.' + color).lastElementChild!;
+        const cells = Array.from(row.children);
+        const used = cells.reduce((sum, cell) => sum + native(cell).style.width, 0);
+        const gap = (width - 32 - used) / 5;
+        starts.push(cells.map((cell, index) => {
+          const icon = native(cell.querySelector('[data-art]')!).style;
+          const pair = cell.lastElementChild!;
+          const amount = native(pair.firstElementChild!).style;
+          const after = amount.marginLeft - icon.width;
+          assert.ok(after >= 2.5 && after <= 3.1);
+          const rate = amount.marginLeft + amount.width + native(pair).style.gap;
+          const reserve = Math.ceil((index === 1 ? 28 : 19.5) * width / 440);
+          assert.ok(native(cell).style.width + gap - rate - reserve >= 7.99);
+          return rate;
+        }));
+      }
+      for (const row of starts) assert.deepEqual(row, starts[0]);
+    });
+  }
+}
