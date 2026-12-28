@@ -16,7 +16,7 @@ import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
 import {shortName} from './shortName';
 import {Covered} from './navigation';
-import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName} from './Players';
+import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName, stripSpacing} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
   const number = seatNumber(seat.color);
@@ -39,6 +39,7 @@ export function PlayerSwitcher({view, player, select}: {
   const key = (seat: PublicPlayer) => width + ':' + fontScale + ':' + name(seat);
   const scale = phoneScale(width);
   const label = [all.label, {fontSize: size.body}];
+  const paddingVertical = stripSpacing(width, fontScale).inset;
   const menu = view.players.some(p => {
     const textWidth = widths[key(p)] ?? name(p).length * size.body * scale * fontScale * 0.55;
     return available < Math.max(layout.tap, orderDiameter * scale * fontScale + 4 + Math.ceil(textWidth));
@@ -69,7 +70,7 @@ export function PlayerSwitcher({view, player, select}: {
       <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={covered || !unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
-        style={[all.tab, !seat && all.allButton]}>
+        style={[all.tab, {paddingVertical}, !seat && all.allButton]}>
         {seat ? identity(seat) : <Text style={[label, active && all.current]}>All</Text>}
       </Control>
     );
@@ -91,7 +92,7 @@ export function PlayerSwitcher({view, player, select}: {
         <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true), visit)}
           accessibilityLabel={player ? 'Choose a player, ' + describe(player) : 'Choose a player'}
-          style={[all.tab, all.menu]}>
+          style={[all.tab, all.menu, {paddingVertical}]}>
           {player ? identity(player) : <Text style={[label, all.pickerName]}>Choose a player</Text>}
           <Ionicons name="chevron-down" size={size.body} color={c.muted} />
         </Control>
@@ -228,6 +229,7 @@ export function AllPlayers({view, select, browsing}: {
   for (let i = 0; i < fields.length; i += across) groups.push(fields.slice(i, i + across));
   const ratio = across === 6 ? (overview ? 0.14 : mode === 'resources' ? 0.13 : 0.12) : across === 3 ? 0.20 : 0.29;
   const heading = {fontSize: size.small};
+  const paddingVertical = stripSpacing(width, fontScale).inset;
   return (
     <View testID="comparison">
       <View style={all.segments}>
@@ -239,7 +241,7 @@ export function AllPlayers({view, select, browsing}: {
               setMode(key);
               setSort(undefined);
             }}
-            style={all.segment}>
+            style={[all.segment, {paddingVertical}]}>
             <Text style={[all.label, heading, key === mode && all.current]}>{modes[key]}</Text>
           </Control>
         ))}
@@ -336,7 +338,7 @@ const all = StyleSheet.create({
   pickerName: {flex: 1, minWidth: 0},
   measure: {position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', overflow: 'hidden',
     opacity: 0, height: 1},
-  rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1, marginBottom: 2},
+  rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1},
   tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
     flexDirection: 'row'},
   allButton: {maxWidth: layout.tap},
@@ -345,7 +347,7 @@ const all = StyleSheet.create({
   current: {color: c.cyan},
   menu: {justifyContent: 'space-between', paddingHorizontal: 10},
   person: {gap: layout.gap, flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingHorizontal: layout.gap},
-  segments: {flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 2},
+  segments: {flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingHorizontal: 2},
   sortBy: {flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'center'},
   segment: {flex: 1, minHeight: layout.tap, justifyContent: 'center', alignItems: 'center'},
   row: {flexDirection: 'row', borderBottomWidth: 1, borderColor: c.line},

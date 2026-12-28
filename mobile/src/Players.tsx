@@ -42,6 +42,16 @@ export function productionColor(rate?: string) {
 
 export const orderDiameter = 20;
 
+export function stripSpacing(width: number, fontScale: number) {
+  const scale = phoneScale(width);
+  const circle = orderDiameter * scale * fontScale;
+  const inset = Math.max(12 * scale * Math.min(1.6, Math.max(1, fontScale)), (layout.tap - circle - 1) / 2);
+
+  // A one-line seat can use the empty space above the resource icons for its tap target.
+  const reserve = Math.max(0, layout.tap - circle - inset);
+  return {inset, reserve};
+}
+
 export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
   seat: PublicPlayer; index?: number; scale?: number; passed?: boolean; draft?: boolean; testID?: string;
 }) {
@@ -168,6 +178,10 @@ export function Seats({view, player, select: onSelect, draft}: {
     return identity + score + 10 + layout.gap <= stride - gap;
   });
 
+  const {inset, reserve} = stripSpacing(width, fontScale);
+  const below = draft ? 0 : inset + (player ? reserve : 0);
+  const paddingBottom = inline ? below : Math.max(0, below - 2 * scale);
+
   // Let a long opponent name use space beside You when the browser enlarges text.
   const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
   const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
@@ -216,7 +230,7 @@ export function Seats({view, player, select: onSelect, draft}: {
           guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
         }
       }}}
-      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
+      style={[ordered ? s.draftSeat : s.seat, seatSize, !draft && {paddingBottom}, inline && {flexDirection: 'row', gap: layout.gap}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
@@ -226,7 +240,7 @@ export function Seats({view, player, select: onSelect, draft}: {
           {title}
         </Text>
       </> : <>
-        {i > 0 && <View style={s.divider} />}
+        {i > 0 && <View style={[s.divider, {bottom: below}]} />}
         <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -4}]}>
           {order}
           <Text style={[s.name, own && s.current, muted]} numberOfLines={1} ellipsizeMode="middle">
@@ -241,7 +255,7 @@ export function Seats({view, player, select: onSelect, draft}: {
   }
   return (
     <View style={[s.seats, draft && {marginHorizontal: 0}]} onTouchStart={keepTouch}>
-      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7, alignSelf: inline ? 'center' : 'flex-end'}]}>
+      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: draft ? 7 : below, alignSelf: inline ? 'center' : 'flex-end'}]}>
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
@@ -544,7 +558,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
           <Text style={s.ownerName}>{seatName(player)} <Text style={type.small}>Resources</Text></Text>
         </View>
       </ScrollView>}
-      <View ref={strip} style={s.strip} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+      <View ref={strip} style={[s.strip, !owner && !rival && {minHeight: 0}]} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
         <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
           onScroll={scroll} scrollEventThrottle={32}
           onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
@@ -819,7 +833,7 @@ const s = StyleSheet.create({
   seats: {marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center'},
   seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
     paddingBottom: 2},
-  divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
+  divider: {position: 'absolute', left: -1, top: 0, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body},
   scores: {marginHorizontal: -5},

@@ -8,7 +8,7 @@ import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
-import {Inventory, rowPages, Seats, StockDisclosure, useRowStops} from './Players';
+import {Inventory, rowPages, Seats, StockDisclosure, stripSpacing, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
@@ -55,6 +55,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const [retryContent, setRetryContent] = useState(0);
   const container = React.useRef<React.ComponentRef<typeof View>>(null);
   const scale = phoneScale(width);
+  const {inset: strip, reserve} = stripSpacing(width, fontScale);
+  const seats = !draftRoster && !roster;
   const drafting = draftRoster || !!draftPrompt(view);
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
@@ -188,7 +190,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   // The stock can move without resizing when another tab adds or removes the seats.
   return (
     <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
-      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
+      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
+        paddingTop: drafting ? 0 : 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
             onPressIn={event => {contact.start = pressContact(event);}}
@@ -246,17 +249,20 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
       </MeasuredRow>
-      {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} />}
+      {seats && <Seats view={view} player={stock} select={stock && select} />}
       {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
         onPress={table && (event => guardNextPress(() => table.toggle(event))(event))}
-        style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
-        <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
-        {table && <View testID="game.disclosure" pointerEvents="none" aria-hidden style={s.disclosure}>
-          <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
-        </View>}
+        style={s.stock}>
+        <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
+          paddingVertical: strip}]}>
+          <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
+          {table && <View testID="game.disclosure" pointerEvents="none" aria-hidden style={s.disclosure}>
+            <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
+          </View>}
+        </View>
       </Control>}
     </View>
   );
@@ -264,7 +270,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
 
 const s = StyleSheet.create({
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
-  toolbar: {paddingVertical: 4, flexDirection: 'row', alignItems: 'center'},
+  toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
   retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
@@ -276,5 +282,6 @@ const s = StyleSheet.create({
     position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 14, bottom: -7,
     backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center',
   },
-  stock: {zIndex: 1, marginHorizontal: layout.gutter, marginVertical: 6, borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
+  stock: {zIndex: 1, marginHorizontal: layout.gutter},
+  lines: {borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
 });

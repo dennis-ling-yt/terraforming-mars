@@ -90,8 +90,9 @@ function line(items: Element[]) {
   const panel = native(row.closest('[data-id="game.stock"]')!).style;
   assert.equal(panel.backgroundColor, undefined);
   assert.equal(panel.borderWidth, undefined);
-  assert.equal(panel.borderTopWidth, 1);
-  assert.equal(panel.borderBottomWidth, 1);
+  const lines = native(row.closest('[data-id="game.stockLines"]')!).style;
+  assert.equal(lines.borderTopWidth, 1);
+  assert.equal(lines.borderBottomWidth, 1);
   const available = screen.width - 2 * panel.marginHorizontal;
   assert.equal(available, screen.width - 32);
   assert.equal(native(row.parentElement!).style.marginHorizontal, undefined);

@@ -462,15 +462,16 @@ test('G2 puts a bare Home icon and private score beside the tracks in Draft', as
 
   // At 3x the native text boxes add a pixel per line, including the stock rate and both roster lines.
   const line = (element: Element) => native(element).style.lineHeight + 1 / 3;
-  const strip = native(stock).style;
+  const strip = native(id('game.stockLines')).style;
+  const toolbar = native(home.parentElement!).style;
   const steel = stock.querySelector('[aria-label^="Steel,"]')!.firstElementChild!;
-  const stockHeight = strip.paddingTop + strip.paddingBottom + strip.borderTopWidth + strip.borderBottomWidth +
+  const stockHeight = 2 * strip.paddingVertical + strip.borderTopWidth + strip.borderBottomWidth +
     native(steel.firstElementChild!).style.height + native(steel.lastElementChild!).style.marginTop + line(steel.lastElementChild!);
   const ring = id('draft.ring.red');
   const [, name, rating] = ring.parentElement!.querySelectorAll('span');
-  const ringTop = 62 + button.height + 2 * native(home.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
+  const ringTop = 62 + button.height + toolbar.paddingTop + toolbar.paddingBottom + strip.marginTop + strip.marginBottom +
     stockHeight + content.padding + line(heading) + gap;
-  assert.equal(Math.round(ringTop * 3), 707);
+  assert.equal(Math.round(ringTop * 3), 704);
   const form = reference.previousElementSibling!;
   assert.ok(form.contains(id('cards.picker')));
   const offerTop = ringTop + native(ring).style.height + native(name).style.marginTop + line(name) + line(rating) +
@@ -478,7 +479,7 @@ test('G2 puts a bare Home icon and private score beside the tracks in Draft', as
 
   // The picker occupies 155 pt, including the space below the 464 pixel Windmills face.
   const draftedTop = offerTop + 155 + gap + (native(reference).style.marginTop ?? 0) + line(drafted) + native(drafted.parentElement!).style.gap;
-  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [999, 1650]);
+  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [996, 1647]);
   const action = id('turn.submit');
   const state = () => Reflect.get(native(action), 'accessibilityState');
   assert.equal(text(action), 'Choose card');

@@ -659,3 +659,58 @@ test('the stock table aligns names with a mix of dots and checkmarks', async t =
   const width = (color: string) => native(id('stock.row.' + color).firstElementChild!.firstElementChild!).style.width;
   assert.equal(width('blue'), width('yellow'));
 });
+
+for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.6], [440, 1.6]]) {
+  test(`top strips share their insets across game screens at ${width} and scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale});
+    const scale = width / 440;
+    const inset = width === 375 && fontScale === 1 ? (43 - 20 * scale) / 2 : 12 * scale * fontScale;
+    const state = fixture(5);
+    const {id, render, tap} = await draw(t, play(state));
+    function check(seats: boolean) {
+      const toolbar = native(id('game.stats').parentElement!.parentElement!).style;
+      const stock = native(id('game.stock')).style;
+      const lines = native(id('game.stockLines')).style;
+      assert.ok(stock.minHeight >= 44);
+      assert.equal(22 - 11 * scale + toolbar.paddingBottom, inset);
+      assert.equal(lines.paddingVertical, inset);
+      assert.equal(!!id('order.ring.red'), seats);
+      if (seats) {
+        const seat = native(id('seat.red')).style;
+        assert.ok(seat.minHeight >= 44);
+        const inline = String(seat.flexDirection) === 'row';
+        const below = seat.paddingBottom + lines.marginTop + (inline ? 0 : 2 * scale * fontScale);
+        assert.ok(Math.abs(below - inset) < 0.01);
+        const divider = native(id('seat.blue').firstElementChild!).style;
+        assert.ok(Math.abs(divider.bottom + lines.marginTop - inset) < 0.01);
+      } else {
+        assert.equal(lines.marginTop, 0);
+      }
+    }
+    check(true);
+    for (const tab of [1, 2, 3, 4]) {
+      await tap('tab.' + tab);
+      check(tab !== 4);
+    }
+    for (const key of ['players.all', 'comparison.overview', 'comparison.resources', 'comparison.tags']) {
+      const style = native(id(key)).style;
+      assert.ok(style.minHeight >= 44);
+      assert.equal(style.paddingVertical, inset);
+    }
+    await tap('tab.0');
+    const next = fixture(2);
+    next.game.gameOptions.showVP = 'all';
+    next.players[1].name = 'Lu';
+    next.waitingFor = {type: 'projectCard', title: 'Standard projects', buttonLabel: 'Play',
+      cards: [{name: 'City', calculatedCost: 25, stage: true}]};
+    await render(play(next));
+    check(true);
+    await tap('select.City');
+    check(true);
+    next.game.phase = 'drafting';
+    next.waitingFor = {type: 'card', title: 'Select a card to keep and pass the rest', buttonLabel: 'Select',
+      cards: [{name: 'Birds'}, {name: 'Mine'}], min: 1, max: 1};
+    await render(play(next));
+    check(false);
+  });
+}

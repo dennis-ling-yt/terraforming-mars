@@ -496,11 +496,11 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
 
     // The 375 pt capture measured 55 pt per score line and 115.5 pt for seats at maximum text.
     assert.equal(text(id('game.ownScore')), '22 VP');
-    const stock = native(id('game.stock')).style;
+    const stock = native(id('game.stockLines')).style;
     const metal = get('[aria-label^="Steel, stock"]');
     const icon = metal.firstElementChild!;
-    const stockHeight = native(icon.firstElementChild!).style.height + line(icon.lastElementChild!) +
-      stock.paddingTop + stock.paddingBottom + 2 * stock.marginVertical + stock.borderTopWidth + stock.borderBottomWidth;
+    const stockHeight = native(icon.firstElementChild!).style.height + native(icon.lastElementChild!).style.marginTop + line(icon.lastElementChild!) +
+      2 * stock.paddingVertical + stock.marginTop + stock.marginBottom + stock.borderTopWidth + stock.borderBottomWidth;
     await act(() => measure(id('game.tabs'), width, native(id('tab.0')).style.minHeight));
     const viewport = height - 20 - 8 - 55 - 116 -
       stockHeight - native(id('turn.actions')).style.marginBottom;

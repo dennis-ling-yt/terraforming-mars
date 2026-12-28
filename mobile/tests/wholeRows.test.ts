@@ -486,7 +486,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     const {id, render, text} = await draw(t, header(true));
     const geometry = () => {
       const toolbar = native(id('game.stats').parentElement!.parentElement!).style;
-      return [toolbar.paddingLeft, toolbar.paddingVertical, ...trackRow(id).map(cell => native(cell.querySelector('span')!).style.fontSize)];
+      return [toolbar.paddingLeft, toolbar.paddingTop, ...trackRow(id).map(cell => native(cell.querySelector('span')!).style.fontSize)];
     };
     const first = geometry();
     assert.deepEqual(first.slice(0, 2), [4, 0]);

@@ -67,7 +67,7 @@ for (const count of [2, 3, 5]) {
     view.game.passedPlayers = ['red', 'yellow'];
     await render(row());
     assert.deepEqual(size(), before);
-    assert.ok(before.paddingBottom === 2 && !before.paddingTop);
+    assert.ok(before.paddingBottom === (String(before.flexDirection) === 'row' ? 24 : 22) && !before.paddingTop);
     assert.doesNotMatch(text(), /Passed/);
     const ring = id('order.ring.red');
     assert.ok(ring.querySelector('[data-id="seat.check"]'));
@@ -90,7 +90,7 @@ test('the public score key follows the scores without a pass line', async t => {
   view.game.gameOptions.showVP = 'all';
   view.game.passedPlayers = ['yellow'];
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
-  assert.equal(native(id('game.scoreKey')).style.marginBottom, 7);
+  assert.equal(native(id('game.scoreKey')).style.marginBottom, native(id('seat.red')).style.paddingBottom + 2);
 });
 
 test('inline public scores center their key with the player line', async t => {
