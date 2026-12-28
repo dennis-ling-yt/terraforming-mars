@@ -191,8 +191,9 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
       <Text style={[valueStyle, {color: c.gold}]}>{vp} VP</Text>
     </View>}
   </>;
+  // The stock can move without resizing when another tab adds or removes the seats.
   return (
-    <>
+    <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
       <MeasuredRow aria-hidden={table?.open} style={[s.toolbar, {paddingLeft: leading, paddingRight: trailing}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
@@ -252,14 +253,13 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} onPress={table && guardNextPress(table.toggle, table.visit)}
-        onLayout={({nativeEvent: {layout}}) => onStockLayout?.(layout.y + layout.height)}
         style={[s.stock, {paddingTop: 13 * scale, paddingBottom: 7 * scale}]}>
         <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
         {table && <View testID="game.disclosure" pointerEvents="none" aria-hidden style={s.disclosure}>
           <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
         </View>}
       </Control>}
-    </>
+    </View>
   );
 }
 

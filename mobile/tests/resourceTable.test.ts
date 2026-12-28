@@ -425,3 +425,19 @@ test('six equal inline groups fit 440 when the heading is too narrow for rival t
   }
   assert.equal(id('stock.row.blue').lastElementChild!.lastElementChild!.lastElementChild!.textContent, '14+12');
 });
+
+test('the table follows the whole header when switching between Players and Cards without resizing stock', async t => {
+  const {id, tap} = await draw(t, play(fixture(5)));
+  const stock = id('game.stock');
+  for (const [tab, height] of [[4, 92], [2, 148], [4, 92]]) {
+    await tap('tab.' + tab);
+    assert.equal(stock, id('game.stock'));
+    const header = id('game.header');
+    assert.ok(header.contains(stock));
+    assert.equal(!!header.querySelector('[data-id="cards.seats"]'), tab === 2);
+    await act(() => measure(header, 440, height));
+    await tap('game.stock');
+    assert.equal(native(id('stock.table')).style.top, height);
+    await tap('stock.dismiss');
+  }
+});
