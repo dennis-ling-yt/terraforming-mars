@@ -468,3 +468,15 @@ for (const width of [375, 440]) {
     });
   }
 }
+
+test('a held resource row stays bound to the same rival after a reorder', async t => {
+  const view = fixture(3);
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('game.stock');
+  const blue = id('stock.row.blue');
+  const stale = Reflect.get(native(blue), 'onPress');
+  await render(play({...view, players: [view.players[0], view.players[2], view.players[1]]}));
+  assert.equal(blue === id('stock.row.blue'), true);
+  await act(() => stale({nativeEvent: {}}));
+  assert.ok(id('stock.table'));
+});

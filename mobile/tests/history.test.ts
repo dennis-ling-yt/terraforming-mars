@@ -1026,3 +1026,14 @@ test('History shortens computer names in plain rows and beside card links', asyn
   assert.match(rows, /Atlas passed/);
   assert.match(rows, /Vega played Mine/);
 });
+
+test('a delayed Players press cannot switch away under History', async t => {
+  log(t);
+  const {id, tap} = await draw(t, play(game()));
+  const stale = Reflect.get(native(id('tab.4')), 'onPress');
+  await tap('tab.3');
+  await act(() => stale({nativeEvent: {}}));
+  assert.ok(state(id('tab.3'))?.selected);
+  await tap('tab.4');
+  assert.ok(state(id('tab.4'))?.selected && state(id('players.all'))?.selected);
+});

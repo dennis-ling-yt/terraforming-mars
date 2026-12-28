@@ -1093,6 +1093,7 @@ export default function Play(props: Props) {
     if (stockVisit.live) setExpanded(!stockOpen);
   }} : undefined;
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat ?? null);
+  const tabVisit = usePressVisit(tab + '/' + stockOpen);
   const [overviewVisit, setOverviewVisit] = useState(0);
   const roster = tab === 4;
   const viewed = roster && seated && rosterSeat ? boardSeat(view, rosterSeat) : undefined;
@@ -1515,6 +1516,7 @@ export default function Play(props: Props) {
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
           onPress={() => {
+            if (!tabVisit.live) return;
             if (i === 4 && !stockOpen) {
               setRosterSeat(null);
               setOverviewVisit(n => n + 1);

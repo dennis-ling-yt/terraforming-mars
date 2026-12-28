@@ -72,9 +72,11 @@ export function StockTable({view, top, clearance, close, heading, select}: {
       contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginBottom: clearance, backgroundColor: c.bg}}>
       <ScrollView horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
         <View style={{flexGrow: 1}}>
-          {others.map((player, index) => (
-            <Control key={index} testID={'stock.row.' + player.color} accessibilityRole="button"
-              disabled={!boardSeat(view, boardKey(player))} accessibilityHint="Open player board"
+          {others.map((player, index) => {
+            const key = boardKey(player);
+            const unique = boardSeat(view, key);
+            return <Control key={unique ? key : index} testID={'stock.row.' + player.color} accessibilityRole="button"
+              disabled={!unique} accessibilityHint="Open player board"
               onPress={guardNextPress(() => select(player), visit)}
               accessibilityLabel={[opponentName(player), seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
                 ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
@@ -93,8 +95,8 @@ export function StockTable({view, top, clearance, close, heading, select}: {
                   </View>
                 ))}
               </View>
-            </Control>
-          ))}
+            </Control>;
+          })}
         </View>
       </ScrollView>
     </ScrollView>
