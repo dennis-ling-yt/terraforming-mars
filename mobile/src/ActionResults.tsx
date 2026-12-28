@@ -169,7 +169,7 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
       const split = compact && !i && items.length > 1;
       return <React.Fragment key={i}>
         {split && items.slice(0, -1)}
-        <View pointerEvents="box-none" onLayout={i ? links.measure('gains') : undefined}
+        <View pointerEvents={compact && !i ? 'none' : 'box-none'} onLayout={i ? links.measure('gains') : undefined}
           style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}]}>
           {split ? items.at(-1) : items}
           {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}

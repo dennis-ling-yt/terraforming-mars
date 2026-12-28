@@ -1156,6 +1156,8 @@ test('Recap reserves 28 points per wrapped line with or without a tile and 44 po
   const card = get('[aria-label="Domed Crater"]');
   const city = get('[aria-label="Show city on Mars"]');
   const gap = native(card.parentElement!).style.rowGap;
+  const costs = get('[aria-label="paid -2 steel"]').parentElement!;
+  assert.equal(Reflect.get(native(costs), 'pointerEvents'), 'none');
   for (const item of [card, city, city.parentElement!, get('[aria-label="paid -2 steel"]'), get('[aria-label="-1 energy production"]')]) {
     const style = native(item).style;
     assert.equal(style.minHeight + 2 * (style.marginVertical ?? 0) + gap, 28);
