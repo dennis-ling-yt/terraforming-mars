@@ -151,10 +151,10 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const line = visibleLine(entry, entry.history?.actor === actor && !entry.history.tile ? seat?.name : undefined, viewer);
   const placement = activityPlacement(entry, targets.spaces, seat?.name, targets.locate);
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 8 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
+    {paddingTop: first ? 4 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
-    {first && <View style={{marginBottom: 6}}><ActionActor actor={actor} name={targets.names[actor] ?? actor} /></View>}
+    {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <ActivityLine recap entry={line} visible={!covered} placement={placement} />}
   </View>;

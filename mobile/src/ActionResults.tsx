@@ -40,7 +40,7 @@ export function describedAction(entry: ActivityEntry, card = actionCard(entry)) 
 }
 
 const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
-const wrap = {...row, flexWrap: 'wrap', rowGap: 3, maxWidth: '100%'} as const;
+const wrap = {...row, flexWrap: 'wrap', rowGap: 0, maxWidth: '100%'} as const;
 export function ActionActor({actor, name}: {actor: string; name: string}) {
   return <View style={[row, {maxWidth: '100%'}]}>
     <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
@@ -56,7 +56,7 @@ type Targets = {
   tiles: PlacementLink[];
 };
 
-function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<ActionEffect, {kind: 'tile'}>}) {
+function Tile({effect, tiles, spaces, locate, justifyContent}: Targets & {justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>}) {
   const covered = React.useContext(Covered);
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
@@ -66,7 +66,7 @@ function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<Action
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent: 'flex-end'}]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 
@@ -95,7 +95,7 @@ function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; 
       {side.map((e, j) => {
         const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
         const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
-        if (e.kind === 'tile') return <View key={j} style={[row, {maxWidth: '100%'}]}>{label}<Tile effect={e} {...targets} /></View>;
+        if (e.kind === 'tile') return <View key={j} style={[row, {maxWidth: '100%'}]}>{label}<Tile effect={e} justifyContent={justifyContent} {...targets} /></View>;
         const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
         const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
         const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
@@ -121,7 +121,7 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const title = card ? <Text style={[type.body, {lineHeight: 18}]}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {maxWidth: '100%'}]}>{actor && entry.text.startsWith(actor + ' ') ?
       entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text}</Text>;
-  return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 3, alignContent: 'center', minHeight: layout.tap}] : {gap: 5}}>
+  return <View style={compact ? [wrap, {justifyContent: 'space-between', alignContent: 'center', minHeight: layout.tap}] : {gap: 1}}>
     {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
       style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center'}}>{title}</Control> : title}

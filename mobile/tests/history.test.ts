@@ -1053,6 +1053,7 @@ test('History prints played cards once beside their public outcomes and keeps un
   assert.ok(id('recap.card.Research Outpost'));
   assert.match(text(), /Luna passed.*Only you.*Your private draw.*Luna gained heat.*Research Outpost.*-18.*Sol.*\+1/);
   assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
+  assert.equal(native(get('[aria-label="Show city on Mars"]')).style.justifyContent, 'flex-start');
   assert.ok(get('[data-art="production box"]'));
   await tap('recap.card.Research Outpost');
   assert.ok(id('reader.face'));

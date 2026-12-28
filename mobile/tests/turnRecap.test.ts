@@ -833,6 +833,7 @@ test('a saved cash play keeps its public production on the same line but leaves 
   assert.doesNotMatch(text(id('recap.entry')), /\[|\+3/);
   assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
   const link = get('[aria-label="' + name + '"]');
+  assert.equal(native(link.parentElement!).style.rowGap, 0);
   assert.ok((native(link).style.marginVertical ?? 0) >= 0);
   assert.ok(native(link).style.minHeight >= 44);
   await tap(link);
