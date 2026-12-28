@@ -480,7 +480,7 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const first = id('option.5');
     const last = id('option.0');
     const heading = get('[data-id="turn.scroll"] [data-role="header"]');
-    assert.equal(text(heading), 'First action');
+    assert.equal(text(heading), fontScale > 2.5 ? 'First action' : 'Take your first action');
     assert.equal(heading.getAttribute('aria-label'), root.title);
     const recap = id('recap.toggle');
     assert.ok(recap.compareDocumentPosition(first) & 4);
@@ -525,7 +525,7 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     assert.ok(width - 2 * (layout.gutter + native(last).style.paddingHorizontal) >= 300);
     assert.ok(2 * line(last.firstElementChild!) + 2 * native(last).style.paddingVertical + padding.paddingBottom <= viewport);
     await render(page({...root, title: 'Take your next action'}, {...state, recap: undefined}));
-    assert.equal(text(get('[data-id="turn.scroll"] [data-role="header"]')), 'Next action');
+    assert.equal(text(get('[data-id="turn.scroll"] [data-role="header"]')), fontScale > 2.5 ? 'Next action' : 'Take your next action');
     assert.ok(!id('recap.toggle'));
     assert.match(id('seat.' + state.color).getAttribute('aria-label')!, /you.*22 victory points/i);
     await render(page(root, view));

@@ -826,9 +826,9 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
         {!!offer.note && <Text aria-hidden style={type.body}>
           {offer.note}
         </Text>}
-      </View> : <Text ref={heading} accessible accessibilityRole="header" style={stackedMenu ? [s.menuHeading, inlineRecap && {fontSize: size.caption}] : s.heading}
+      </View> : <Text ref={heading} accessible accessibilityRole="header" style={inlineRecap ? s.menuHeading : s.heading}
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
-        {stackedMenu ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
+        {inlineRecap ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && !amountOnly(fee, view) && <Text style={s.mint}>{fee.sourceCard}</Text>}
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}
@@ -1600,7 +1600,7 @@ const s = StyleSheet.create({
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
-  menuHeading: {...type.small, ...display},
+  menuHeading: {...type.small, ...display, fontSize: size.caption},
   strong: type.strong,
   small: type.small,
   body: type.body,
