@@ -183,10 +183,11 @@ function useTabMotion(index: number, step: number) {
       if (swipes) swipes.motion = undefined;
     };
   }, [position, x, step, swipes]);
-  return React.useMemo(() => tabs.map((_, i) => position?.interpolate({
+  const lift = React.useMemo(() => tabs.map((_, i) => position?.interpolate({
     inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
     outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
   })), [position, step]);
+  return {position, lift};
 }
 
 function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
@@ -1146,7 +1147,7 @@ export default function Play(props: Props) {
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
   const [step, setStep] = useState(0);
   const index = tabs.findIndex(([id]) => id === tab);
-  const lift = useTabMotion(index, searching ? 0 : step);
+  const {position, lift} = useTabMotion(index, searching ? 0 : step);
   const TabContent = RN.Animated?.View ?? View;
   const tabClearance = bottom + barHeight + tabGap;
   const clearance = searching ? layout.gap : tabClearance;
@@ -1495,6 +1496,8 @@ export default function Play(props: Props) {
         keepTouch(event);
         swipes.begin(event, swipes.page, swipes.barWidth);
       })}>
+      <TabContent testID="tab.pill" pointerEvents="none" aria-hidden
+        style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
       {tabs.map(([i, name, icon], index) => {
         const selected = !searching && tab === i;
         const disabled = searching || (i === 3 && props.busy);
@@ -1545,7 +1548,9 @@ const s = StyleSheet.create({
   next: {position: 'absolute', left: layout.gutter, right: layout.gutter,
     flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row'},
+  tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row',
+    borderRadius: 50, backgroundColor: c.panel},
+  pill: {position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 50, backgroundColor: c.revisionSurface},
   tab: {flex: 1, justifyContent: 'center'},
   tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},

@@ -32,6 +32,13 @@ export function timing(value: Value, {toValue, duration, useNativeDriver}: {
   return {start(callback: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
 }
 
+export function pillPosition(id: (name: string) => HTMLElement) {
+  const {transform} = native(id('tab.pill')).style as {transform?: Array<{translateX: number | Value}>};
+  assert.ok(transform);
+  const x = transform[0].translateX;
+  return typeof x === 'number' ? x : x.current;
+}
+
 export function tabFrame(id: (name: string) => HTMLElement, index: number) {
   const tab = id('tab.' + index);
   const content = tab.firstElementChild!;

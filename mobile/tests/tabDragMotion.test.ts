@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {frames, levelTabs, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, View} = await import('react-native');
@@ -85,6 +85,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     assert.ok(frame(2).lift < frame(4).lift && frame(4).lift < 0);
     assert.equal(frame(1).lift, 0);
     assert.equal(position(), 2 * step + 24);
+    assert.equal(pillPosition(id), 2 * step + 24);
     touch.move(130);
     assert.equal(position(), 3 * step);
     levelTabs(frame);

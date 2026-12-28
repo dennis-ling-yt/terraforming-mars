@@ -5,7 +5,7 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
-import {levelTabs, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, Keyboard, Platform, StyleSheet, View} = await import('react-native');
@@ -82,8 +82,14 @@ async function mount(t: TestContext) {
   const position = () => frame(0).position;
   const selected = (index: number) => {
     const routes = [0, 1, 2, 4, 3];
-    assert.deepEqual(Array.from(bar().children, node => node.getAttribute('data-id')), routes.map(i => 'tab.' + i));
+    assert.deepEqual(Array.from(bar().children, node => node.getAttribute('data-id')), ['tab.pill', ...routes.map(i => 'tab.' + i)]);
     assert.ok(!bar().querySelector('[data-glass]'));
+    assert.equal(native(bar()).style.backgroundColor, c.panel);
+    assert.ok(native(bar()).style.borderRadius >= 40);
+    const pill = native(id('tab.pill'));
+    assert.equal(Reflect.get(pill, 'pointerEvents'), 'none');
+    assert.equal(pill.style.backgroundColor, c.revisionSurface);
+    assert.ok(pill.style.borderRadius >= 40);
     for (const i of routes) {
       const button = id('tab.' + i);
       assert.equal(button.dataset.role, 'tab');
@@ -96,7 +102,7 @@ async function mount(t: TestContext) {
       assert.equal(native(label).style.color, color);
       assert.equal(button.querySelector('u')?.dataset.color, color);
       assert.equal(native(label).style.fontWeight, i === index ? '800' : '700');
-      for (const element of [bar(), button, button.firstElementChild!, label]) {
+      for (const element of [button, button.firstElementChild!, label]) {
         const style = native(element).style;
         assert.equal(style.backgroundColor ?? 'transparent', 'transparent');
         assert.equal(style.borderWidth ?? 0, 0);
@@ -140,6 +146,9 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(first.to, room * 4 / 5);
     first.frame(0.45);
     const midway = position();
+    const pill = native(id('tab.pill')).style;
+    assert.equal(pill.width + 2 * pill.left, room / 5);
+    assert.equal(pillPosition(id), midway);
     assert.ok(frame(2).lift < frame(1).lift);
     assert.ok(midway !== undefined && midway > room / 5 && midway < first.to);
     await tap('tab.1');
@@ -206,7 +215,7 @@ test('resting captions match the 440 baseline on mount and return to Turn', asyn
   }
 });
 
-test('flat tabs animate independently of transparency and contrast preferences', async t => {
+test('solid tabs animate independently of transparency and contrast preferences', async t => {
   const pending = Promise.withResolvers<boolean>();
   Object.assign(AccessibilityInfo, {isDarkerSystemColorsEnabled: () => pending.promise});
   const {resize, tap, selected, position} = await mount(t);
@@ -219,7 +228,7 @@ test('flat tabs animate independently of transparency and contrast preferences',
 });
 
 test('Reduce Motion interrupts a tap and resumes from the current tab', async t => {
-  const {resize, tap, position, frame, selected} = await mount(t);
+  const {resize, tap, position, frame, selected, id} = await mount(t);
   await resize(340);
   await tap('tab.3');
   slides[0].frame(0.5);
@@ -227,7 +236,9 @@ test('Reduce Motion interrupts a tap and resumes from the current tab', async t 
   assert.ok(slides[0].stopped);
   levelTabs(frame);
   assert.equal(position(), undefined);
+  assert.equal(pillPosition(id), 272);
   await tap('tab.1');
+  assert.equal(pillPosition(id), 68);
   selected(1);
   levelTabs(frame);
   await change(motion, false);
