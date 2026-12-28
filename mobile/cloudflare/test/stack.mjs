@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomInt} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
@@ -7,12 +8,21 @@ import {join} from 'node:path';
 import {bundle, configure} from '../build.mjs';
 import {serve} from '../local.mjs';
 
+// Stay below the ephemeral range. Otherwise a parallel test's outgoing connection
+// can take the port before workerd binds it, or while a restart has it closed.
 async function availablePort() {
-  const probe = createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const {port} = probe.address();
-  await new Promise(resolve => probe.close(resolve));
-  return port;
+  for (;;) {
+    const port = randomInt(20000, 32768);
+    const probe = createServer().listen(port, '127.0.0.1');
+    try {
+      await once(probe, 'listening');
+    } catch (e) {
+      if (e.code === 'EADDRINUSE') continue;
+      throw e;
+    }
+    await new Promise(resolve => probe.close(resolve));
+    return port;
+  }
 }
 
 export async function startPilot({port, entry, inviteHash, qaDelivery, resetHostHash, nativeDeal} = {}) {
@@ -28,9 +38,10 @@ export async function startPilot({port, entry, inviteHash, qaDelivery, resetHost
       let output = '';
       const timeout = setTimeout(() => reject(Error('Pilot startup timed out.')), 7500);
       proc.once('error', reject);
-      proc.once('exit', () => {
+      // Unlike exit, close waits for the last of stderr.
+      proc.once('close', () => {
         clearTimeout(timeout);
-        reject(Error('Pilot stopped during startup.'));
+        reject(Error('Pilot stopped during startup. ' + output.trim()));
       });
       proc.stderr.on('data', chunk => {
         output = (output + chunk).slice(-1024);
