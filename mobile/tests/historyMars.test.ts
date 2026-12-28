@@ -83,9 +83,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
     assert.match(text(action), /Sol played Research Outpost.*Sol placed a city/);
     if (fontScale > 1) {
-      assert.equal(native(action).style.flexDirection, 'column');
+      assert.equal(native(action).style.flexDirection, 'row');
       assert.ok(native(action).style.paddingTop >= layout.small);
-      assert.equal(native(action).style.gap, 0);
+      assert.equal(native(action).style.gap, 12 * (screen.width / 440));
     }
     assert.doesNotMatch(text(action), /plants|Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
@@ -662,4 +662,15 @@ test('a duplicate or invalid funding offer cannot set a section price from the o
     assert.doesNotMatch(text(id('mars.scroll')), /slots left · Fund/);
     assert.match(text(id('goal.review.Banker')), /14 M€/);
   }
+});
+
+test('History stacks a printed card with space below the action at maximum text', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 2.4});
+  log(t);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]');
+  assert.ok(action);
+  assert.equal(native(action).style.flexDirection, 'column');
+  assert.equal(native(action).style.gap, 12 * (screen.width / 440));
 });
