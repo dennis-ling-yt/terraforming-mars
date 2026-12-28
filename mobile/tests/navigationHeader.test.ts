@@ -217,3 +217,14 @@ for (const width of [375, 440]) {
     }
   });
 }
+
+for (const width of [375, 440]) {
+  test('enlarged progress labels keep recognizable track icons at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1.6});
+    const {id} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {}}));
+    for (const key of ['temperature', 'oxygen', 'oceans']) {
+      const art = native(id('game.' + key).querySelector('[data-art]')!).style;
+      assert.ok(art.width >= 16 && art.height === art.width);
+    }
+  });
+}

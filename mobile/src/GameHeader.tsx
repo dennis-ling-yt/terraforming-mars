@@ -90,8 +90,10 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
   const measured = keys.every(key => widths[key]);
 
+  const iconScale = scale * Math.min(1.6, Math.max(1, fontScale));
+
   // The narrow thermometer has transparent space on the left of its square.
-  const trim = measured && !retry && room > 8 * (keys.length - 1) ? (draft ? 6 : tight ? 4 : 5) * scale : 0;
+  const trim = measured && !retry && room > 8 * (keys.length - 1) ? (draft ? 6 : tight ? 4 : 5) * iconScale : 0;
   const left = layout.gap + layout.tap / 2 - (nested ? 5 : 11) * scale;
   const right = nested ? layout.gap + gamesInset : 0;
   const spaces = keys.length - 1;
@@ -161,11 +163,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
       <View testID={'game.' + key} accessible focusable tabIndex={0}
         accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3}, pages?.styles[key]]}
         {...remember(key)}>
-        {target && <BoardIcon name={key} size={(draft ? 18 : tight ? 12 : 15) * scale} />}
+        {target && <BoardIcon name={key} size={(draft ? 18 : tight ? 12 : 15) * iconScale} />}
         <Text style={valueStyle}>{value}</Text>
         {target && <Text style={[s.target, wide && {fontSize: size.small}, draft && {fontSize: size.body},
           complete && {color: c.mint}]}>/{target}</Text>}
-        {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={(draft ? 15 : tight ? 10 : 12) * scale} />}
+        {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={(draft ? 15 : tight ? 10 : 12) * iconScale} />}
       </View>
     );
   }
