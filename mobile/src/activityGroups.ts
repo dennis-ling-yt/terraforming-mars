@@ -17,27 +17,34 @@ export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T 
 // Reverse whole actions so their costs and results keep their original reading order.
 export function newestFirst<T extends ActivityEntry & {actor?: string; kind?: string}>(entries: T[]) {
   const players = new Map<string | number, T[]>();
-  for (let end = entries.length; end > 0;) {
-    let start = end - 1;
-    const last = entries[start];
-    const actor = last.actor ?? last.history?.actor;
-    while (start && actor) {
-      const current = entries[start];
-      const {action, turn, role} = current.history ?? {};
-      const previous = entries[start - 1];
-      if (role === 'action' || (previous.actor ?? previous.history?.actor) !== actor) break;
-      if (action && turn) {
-        if (previous.history?.action !== action || previous.history.turn !== turn) break;
-      } else if (current.kind !== 'change') break;
-      start--;
-    }
-    const key = actor ?? end;
-    const rows = players.get(key) ?? [];
-    for (let i = start; i < end; i++) rows.push(entries[i]);
-    players.set(key, rows);
-    end = start;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    const key = entry.actor ?? entry.history?.actor ?? i;
+    const rows = players.get(key);
+    if (rows) rows.push(entry);
+    else players.set(key, [entry]);
   }
-  return Array.from(players.values()).flat();
+
+  // Other players' triggers can appear between a play and its results.
+  return Array.from(players.values()).flatMap(rows => {
+    const ordered: T[] = [];
+    for (let start = 0; start < rows.length;) {
+      let end = start;
+      while (end + 1 < rows.length) {
+        const current = rows[end];
+        const {action, turn, role} = current.history ?? {};
+        const previous = rows[end + 1];
+        if (role === 'action') break;
+        if (action && turn) {
+          if (previous.history?.action !== action || previous.history.turn !== turn) break;
+        } else if (current.kind !== 'change') break;
+        end++;
+      }
+      for (let i = end; i >= start; i--) ordered.push(rows[i]);
+      start = end + 1;
+    }
+    return ordered;
+  });
 }
 
 type Group = {key: number; root: ActivityEntry; results: ActivityEntry[]};

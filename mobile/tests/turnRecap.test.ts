@@ -1030,3 +1030,41 @@ test('without a payment Recap can start the first gain beside the name', async t
   assert.ok(gain.nextElementSibling === get('[aria-label="+1 titanium production"]'));
   assert.equal(native(gain).style.minHeight, 26);
 });
+
+test('another player’s trigger cannot put an outcome above its own action', async t => {
+  const view = game([
+    row('First', {actor: 'green', kind: 'action', history: {...first, role: 'action'}}),
+    row('Triggered', {actor: 'blue', kind: 'change'}),
+    row('Outcome', {actor: 'green', kind: 'change', history: first}),
+  ]);
+  view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
+  const {id, text} = await draw(t, play(view));
+  assert.match(text(id('recap.panel')), /LunaFirstOutcomeMarsTriggered/);
+});
+
+test('a wrapped card and city reserve independent tap areas', async t => {
+  const name = 'Self-Sufficient Settlement';
+  const view = game([row('Luna played ' + name, {actor: 'green', kind: 'card',
+    parts: [{text: 'Luna played '}, {text: name, card: name}],
+    history: {...first, role: 'action', tile, effects: [{kind: 'tile', player: 'green', tileType: 2, space: '34'}]}})]);
+  const {get} = await draw(t, play(view));
+  const card = native(get('[aria-label="' + name + '"]')).style;
+  const city = get('[aria-label="Show city on Mars"]');
+  assert.ok(native(city.parentElement!).style.minHeight >= 44);
+  assert.ok(card.minHeight + 2 * (card.marginVertical ?? 0) >= 44);
+});
+
+test('a saved play stays open when a refresh revokes its placement result', async t => {
+  const {paid} = savedPlay(16, 'Domed Crater');
+  const placed = row('Luna placed city tile at 34', {actor: 'green', history: {...first, tile, role: 'result'}});
+  const view = game([paid, placed]);
+  const {get, id, tap, render} = await draw(t, play(view));
+  assert.ok(get('[aria-label="Show city on Mars"]'));
+  await tap(get('[aria-label="Domed Crater"]'));
+  assert.ok(id('reader.face'));
+  const spaces = view.game.spaces.map(space => ({...space, placement: undefined}));
+  await render(play({...view, game: {...view.game, spaces}}));
+  assert.ok(id('reader.face'));
+  await tap(get('[aria-label="Close details"]'));
+  assert.ok(!id('recap.panel').querySelector('[aria-label="Show city on Mars"]'));
+});

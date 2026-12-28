@@ -13,7 +13,7 @@ import {CardRow} from './CardRow';
 import {ActionActor, ActionResults, actionCard, describedAction, Tile} from './ActionResults';
 import {actionRows, actorLine, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
-import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
+import {boardKey, namedPlayerByColor, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
 
 const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
@@ -128,7 +128,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
       const card = actionCard(root);
       const printed = card?.printed;
       const actor = root.private ? undefined : root.history?.actor;
-      const name = actor && names[actor];
+      const name = actor && names[actor] && root.text.startsWith(names[actor] + ' ') ? names[actor] : undefined;
       const described = !!name && describedAction(root, card);
       const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
@@ -187,6 +187,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
 
 export default function Activity({view, direct, revision, foreground, visible, clearance, ...props}: Props) {
   const {generation} = view.game;
+  const names = React.useMemo(() => Object.fromEntries(Object.entries(props.names)
+    .filter(([color, name]) => namedPlayerByColor(view, color)?.name === name)), [view.players, props.names]);
   const [selected, setSelected] = useState<number>();
   const current = Math.min(selected ?? generation, generation);
   if (selected !== undefined && selected > generation) setSelected(current);
@@ -303,7 +305,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
         </ScrollView>}
       </View>
       <Picking value={menu}>
-        <Log {...props} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} key={current} visible={visible && !menu} generation={current}
+        <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
           firstBottom={setFirst} revision={current === generation ? revision : undefined} />
       </Picking>

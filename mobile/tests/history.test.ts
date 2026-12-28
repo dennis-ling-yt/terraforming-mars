@@ -1205,3 +1205,16 @@ test('History gives linked tiles and production the same line height without red
   assert.ok(native(gains).style.minHeight >= 25 && native(gains).style.minHeight < 30);
   assert.equal(native(gains).style.justifyContent, 'flex-start');
 });
+
+test('a pass without a recorded actor keeps its wording and cached rows reject an ambiguous seat', async t => {
+  const view = game();
+  log(t, [{...entry('Luna passed'), history: {}}, entry('Luna drew 1 card(s)')]);
+  const {tap, id, text, render, main} = await draw(t, play(view));
+  await tap('tab.3');
+  assert.match(text(id('history.entry')), /Luna passed/);
+  const rival = {...view.players[1], name: 'Mars'};
+  for (const players of [[view.players[0], rival], [...view.players, rival]]) {
+    await render(play({...view, players}));
+    assert.match(text(main.querySelectorAll<HTMLElement>('[data-id="history.entry"]')[1]), /Luna drew 1 card/);
+  }
+});

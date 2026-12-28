@@ -105,7 +105,13 @@ function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; 
       const items = side.map((e, j) => {
         const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
         const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
-        if (e.kind === 'tile') return <View key={j} pointerEvents="box-none" style={[row, {minHeight: line, maxWidth: '100%'}]}>{label}<Tile inline effect={e} justifyContent={justifyContent} {...targets} /></View>;
+        if (e.kind === 'tile') {
+          const height = compact || targets.tiles.length > 1 ? layout.tap : line;
+          return <View key={j} pointerEvents="box-none" style={[row, {minHeight: height, maxWidth: '100%'}]}>
+            {label}
+            <Tile inline effect={e} justifyContent={justifyContent} {...targets} />
+          </View>;
+        }
         const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
         const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
         const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
@@ -132,7 +138,10 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const price = entry.history?.effects ? undefined : entry.history?.cost;
   const label = card?.name.replace(/:SP$/, '');
   const covered = React.useContext(Covered);
-  const [open, setOpen] = useSheet(JSON.stringify(entry));
+
+  // Rechecking an old placement can change the results without changing the card.
+  const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,
+    entry.history?.actor, entry.history?.turn, entry.history?.action]));
   const trigger = useDetailFocus(open);
   const title = card ? <Text style={[type.body, {lineHeight: 18}]}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(actor && entry.text.startsWith(actor + ' ') ?
@@ -140,12 +149,13 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const inlinePrice = !compact && !!price && !entry.history?.tile;
   const formula = <Results entry={entry} compact={compact} {...targets} />;
   const results = compact ? formula : <View style={wrap}>{formula}</View>;
-  return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
+  const padding = targets.tiles.length ? 0 : inset;
+  return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: padding, minHeight: layout.tap}] : {gap: 2}}>
     {card && (compact || !card.printed || inlinePrice) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project') + (price ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}
       style={[{maxWidth: '100%', justifyContent: compact || inlinePrice ? 'center' : 'flex-end', alignSelf: inlinePrice ? 'flex-start' : undefined},
-        compact && {marginRight: 'auto', marginVertical: -inset}]}>
+        compact && {marginRight: 'auto', marginVertical: -padding}]}>
       {title}
       {inlinePrice && results}
     </Control> : title}
