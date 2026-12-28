@@ -327,7 +327,7 @@ const all = StyleSheet.create({
   name: {color: c.white, fontSize: size.small, fontWeight: '600'},
   status: {fontSize: size.caption, color: c.muted},
   pair: {width: '100%', flexDirection: 'row', alignItems: 'baseline', gap: 2},
-  discount: {color: c.mint, fontSize: size.metalRate, fontVariant: ['tabular-nums'], fontWeight: '600'},
+  discount: {color: c.mint, fontSize: size.small, fontVariant: ['tabular-nums'], fontWeight: '600'},
   cell: {justifyContent: 'center', alignItems: 'center'},
   focused: {backgroundColor: c.revisionSurface},
   value: {fontVariant: ['tabular-nums'], textAlign: 'center'},
