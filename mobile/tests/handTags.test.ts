@@ -259,7 +259,7 @@ for (const mode of ['hand', 'picker', 'played'] as const) {
         assert.equal(!!button.querySelector('[data-icon="checkmark"]'), selected.includes(tag));
       }
       if (mode === 'played') {
-        assert.match(list.textContent!, /Board totals/);
+        assert.match(list.textContent!, tool('query') ? /Board totals/ : /Totals/);
         assert.equal(tool('tag.science').getAttribute('aria-label'), 'Science ×2');
         assert.equal(tool('tag.building').getAttribute('aria-label'), 'Building ×2');
         assert.ok(list.querySelector('[aria-label="Wild ×3"]'));
@@ -284,3 +284,22 @@ for (const mode of ['hand', 'picker', 'played'] as const) {
     assert.deepEqual(order(list).sort(), ['Mine', 'Space Elevator']);
   });
 }
+
+test('the narrow Board keeps room for filters and explains printed tags on events', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const tableau = [{name: 'Biofuels'}, {name: 'Import of Advanced GHG'}];
+  const owner = {...view.thisPlayer, tableau, tags: {microbe: 1, event: 1, earth: 0, space: 0}};
+  const {id, tap, text} = await draw(t, h(CardList, {
+    mode: 'played', view, player: owner, cards: tableau, draft: {},
+  }));
+  assert.equal(id('board.tags').firstElementChild!.textContent, 'Totals');
+  assert.match(text(), /Events only add to the event count/);
+  await tap('filters.tag.earth');
+  assert.deepEqual(order(id('cards.played')), ['Import of Advanced GHG']);
+  assert.equal(id('filters.tag.earth').getAttribute('aria-label'), 'Earth ×0');
+  await tap('filters.search');
+  assert.match(text(), /Board totals/);
+  assert.match(text(), /Events only add to the event count/);
+  await tap('filters.tag.earth');
+  assert.equal(order(id('cards.played')).length, 2);
+});

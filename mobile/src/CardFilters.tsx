@@ -224,13 +224,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const digits = board ? String(readyCount ?? '').padStart(String(total).length, '\u2007') : readyCount;
   const playable = ready + (readyCount === undefined ? '' : ' ' + readyCount);
   const includeBlocked = !board && eligible && readyOn && byGroup('all') > 0;
-  const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
-    ? visible.filter(row => row.info.type === 'event').length : 0;
+  const explainEvents = boardTotals && choices.includes('event') &&
+    choices.some(tag => tag !== 'event' && (!boardTotals[tag] || filters.tags.includes(tag) &&
+      visible.some(row => row.info.type === 'event' && row.info.tags.includes(tag))));
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const shown = editing && !board && query.trim()
     ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
   const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <>
-    {board && <Text style={type.small}>Board totals</Text>}
+    {board && <Text style={type.small}>{editing || heading ? 'Board totals' : 'Totals'}</Text>}
     <TagRow choices={shown} {...{result, boardTotals, filters, change}} />
   </>;
   const tools = (
@@ -306,9 +307,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
             <Text style={s.text}>Clear filters</Text>
           </Control>}
         </View>}
-      {!editing && explain > 0 && <Text style={type.small}>
-        {explain === 1 ? 'One matching event shows' : explain + ' matching events show'} {label(filters.tags[0])}. Event tags don’t count toward your total.
-      </Text>}
+      {explainEvents && <Text style={type.small}>Events only add to the event count.</Text>}
       {(paused || order !== sort) && <Text style={type.body}>
         {ready} {paused ? 'filter' : 'order'} paused until your next action.{hand && !paused && ' Showing Hand order.'}
       </Text>}
