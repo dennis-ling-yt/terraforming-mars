@@ -136,7 +136,8 @@ for (const width of [375, 440]) {
     const summary = face(id('details.ThorGate')).parentElement!;
     await act(() => measure(summary, 336, 180));
     assert.deepEqual(faces(summary), [['ThorGate', 108]]);
-    assert.match(summary.textContent!, /45 M€ left/);
+    assert.doesNotMatch(summary.textContent!, /M€ left/);
+    assert.match(id('turn.actions').textContent!, /45 M€ left.*Confirm opening/);
   });
 
   test('Preludes, filtered Hand and Drafted use separate counts at ' + width, async t => {

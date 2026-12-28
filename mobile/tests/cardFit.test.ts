@@ -55,7 +55,8 @@ test('board filters keep the same small icons and named touch targets as the han
     mode: 'played', total: 0, result: filterCards([], defaults, true), choices: ['earth'],
     filters: defaults, eligible: true, actions: true, change() {},
   }));
-  for (const name of ['tags', 'search', 'sort', 'ready', 'actions']) {
+  assert.ok(!id('filters.tags'));
+  for (const name of ['search', 'sort', 'ready', 'actions']) {
     const button = id('filters.' + name);
     assert.ok(button.querySelector('[data-icon]'));
     assert.ok(button.getAttribute('aria-label'));
@@ -66,7 +67,7 @@ test('board filters keep the same small icons and named touch targets as the han
 
 test('stale boards and action pickers retain prior use without claiming an action is ready', async t => {
   const {CardList} = await import('../src/CardList.tsx');
-  const cards = [{name: 'Fish'}, {name: 'Birds'}];
+  const cards = [{name: 'Fish'}, {name: 'Birds'}, {name: 'Earth Catapult'}];
   const player = {name: 'Sol', color: 'blue', tableau: cards, tags: {}, actionsThisGeneration: ['Birds']};
   const prompt = {type: 'card', title: 'Use action', selectBlueCardAction: true, cards: cards.slice(0, 1)};
   const view = {thisPlayer: player, players: [player], color: player.color, game: {phase: 'action'},
@@ -78,6 +79,9 @@ test('stale boards and action pickers retain prior use without claiming an actio
     assert.equal(id('details.Fish').getAttribute('aria-label')!.includes('Action ready'), current);
     assert.match(id('details.Birds').getAttribute('aria-label')!, /Used this generation/);
     assert.equal(!!id('filters.ready'), current);
+    assert.ok(id('cards.played').querySelector('[data-art="tag-earth"]'));
+    assert.deepEqual(Reflect.get(native(id('details.Earth Catapult')), 'accessibilityActions'),
+      [{name: 'earth', label: 'Toggle earth filter'}]);
     await render(h(ProjectAdvice, provider, h(CardList, {mode: 'picker', view, cards: prompt.cards, selected: [],
       onChange() {}, warnings: () => null, prompt: view.waitingFor!.options![0]})));
     assert.equal(id('select.Fish').getAttribute('aria-label')!.includes('Action ready'), current);

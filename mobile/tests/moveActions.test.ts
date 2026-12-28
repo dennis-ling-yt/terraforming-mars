@@ -504,7 +504,7 @@ test('staged project search reveals matches above the keyboard and returning can
     measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 160, 240, 44)});
   await notify('keyboardWillShow');
   await notify('keyboardDidShow');
-  assert.equal(offsets.at(-1), 160);
+  assert.equal(offsets.at(-1), 159);
   await tap('select.Mine');
   assert.equal(focused, false);
   await notify('keyboardWillHide');

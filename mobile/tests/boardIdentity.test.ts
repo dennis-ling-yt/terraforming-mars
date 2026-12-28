@@ -29,13 +29,17 @@ test('Draft shows the private score only for a uniquely seated viewer', async t 
     const view = game(duplicate ? [owner, {...owner}] : [rival, owner]);
     view.game.phase = 'drafting';
     view.game.gameOptions.showVP = 'yours';
-    await render(h(GameHeader, {view, player: view.thisPlayer, draftRoster: true, busy: false, title: 'Draft', onBack() {}}));
+    view.requestId = 'pick';
+    view.waitingFor = {type: 'card', title: 'Keep one card', min: 1, max: 1, buttonLabel: 'Select',
+      cards: [{name: 'Birds'}, {name: 'Mine'}]};
+    await render(play(view));
     if (duplicate) {
       assert.doesNotMatch(text(), /915/);
       assert.ok(!get('[aria-label*="915"]') && !id('game.stock'));
     } else {
       assert.match(text(), /915 VP/);
-      assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 915 victory points');
+      assert.ok(!id('game.ownScore'));
+      assert.ok(get('[aria-label*="(you)"][aria-label$="915 victory points"]'));
     }
   }
 });
