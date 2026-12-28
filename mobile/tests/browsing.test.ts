@@ -106,9 +106,9 @@ test('expanded goals distinguish public scores at claim or funding from current 
     assert.ok(!id('goal.review.' + name));
   }
   assert.match(detail('Mayor'), /When claimedYou0Luna3/);
-  assert.match(detail('Gardener'), /Scores weren’t saved/);
+  assert.match(detail('Gardener'), /Scores weren’t saved when claimed/);
   assert.match(detail('Banker'), /When fundedNowYou07Luna35/);
-  assert.match(detail('Miner'), /Scores weren’t saved.*NowYou7Luna5/);
+  assert.match(detail('Miner'), /Scores weren’t saved when funded.*NowYou7Luna5/);
   await tap('goal.Banker');
   assert.doesNotMatch(detail('Banker'), /When funded/);
 });

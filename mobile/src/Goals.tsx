@@ -69,7 +69,9 @@ function GoalRow({view, goal, onChoose, action}: Props & {
             <Text style={type.small}>{goal.name === 'Thermalist'
               ? 'Funding scores include stored energy and heat production.' : 'Funding scores include production.'}</Text>
           )}
-          {taken && !snapshot && <Text style={type.small}>Scores weren’t saved.</Text>}
+          {taken && !snapshot && <Text style={type.small}>
+            {claim ? 'Scores weren’t saved when claimed.' : 'Scores weren’t saved when funded.'}
+          </Text>}
           {taken && standings.length > 0 && <View style={s.row}>
             <View style={s.grow} />
             {snapshot && <Text style={[type.small, s.past]}>{when}</Text>}
