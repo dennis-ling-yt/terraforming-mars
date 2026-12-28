@@ -14,7 +14,7 @@ import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGua
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, CardRow, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap, {FoldedRecap} from './TurnRecap';
@@ -30,7 +30,7 @@ import {BoardSummary, draftColor, opponentName, Players, seatName, Seats, type S
 import {AllPlayers, PlayerSwitcher} from './PlayerComparison';
 import {StockTable} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
-import {GridPending, useCardGrid, type GridAnchor} from './Mosaic';
+import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
@@ -455,17 +455,7 @@ type OpeningProps = {
 function OpeningReview({prompt, draft, budget, go}: OpeningProps & {go: (n: number) => void}) {
   const options = prompt.options ?? [];
   const count = options.length;
-  const {name, price, spend, projects, balance} = budget;
-  const grid = useCardGrid(1);
-  const funds = name && balance !== undefined && (
-    <View style={[s.panel, {padding: 10, gap: 5, flexShrink: 1}]}>
-      <Text style={s.body}>Starts with {balance + spend - (name === 'Luna Trade Federation' ? 20 : 0)} M€</Text>
-      {name === 'Luna Trade Federation' && <Text style={s.body}>Plus up to 20 M€ from starting titanium. Choose payment later.</Text>}
-      <Text style={s.body}>{projects.length} × {price} M€ = {spend} M€ for projects</Text>
-      <Text style={s.mint}>{balance + spend} M€ − {spend} M€ = {balance} M€ {name === 'Luna Trade Federation' ? 'in buying power' : 'left'}</Text>
-      <Text style={s.small}>Prelude effects apply later.</Text>
-    </View>
-  );
+  const {price, projects} = budget;
   return (
     <View style={s.section}>
       <Text accessibilityRole="header" style={s.heading}>Review your opening</Text>
@@ -481,12 +471,7 @@ function OpeningReview({prompt, draft, budget, go}: OpeningProps & {go: (n: numb
               testID={'review.edit.' + i} onPress={() => go(i)}>
               <Text style={[s.strong, s.grow]}>{stageName(i, count)} · {cards.length}</Text>
             </Revision>
-            {i === 0 && cards.length === 1 && funds ? (
-              <View onLayout={grid.onLayout} style={grid.count === 3 ? [s.row, {alignItems: 'flex-start'}] : s.stack}>
-                <CardRow card={cards[0]} width={grid.width} measurements={grid.measurements} />
-                {funds}
-              </View>
-            ) : cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
+            {cards.length ? <CardRows rows={cards.map(card => ({card, openingPrice: i === count - 1 ? price : undefined}))} /> :
               <Text style={s.body}>{i === count - 1 ? 'No projects' : 'Selection required'}</Text>}
           </View>
         );

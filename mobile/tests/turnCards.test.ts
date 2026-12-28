@@ -90,7 +90,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(id('select.Ecology Experts').dataset.role, 'button');
     assert.match(text(), /2 of 10 · 3 M€ each.*42 M€ left.*Review opening/s);
     await press();
-    assert.match(text(), /Starts with 48 M€.*2 × 3 M€ = 6 M€.*42 M€ left/);
+    assert.doesNotMatch(text(id('review.0')), /Starts with|for projects|M€ left|Prelude effects apply later/);
+    assert.match(text(id('turn.actions')), /42 M€ left.*Confirm opening/);
     assert.deepEqual(order(id('review.1')), ['Donation', 'Supply Drop']);
     assert.deepEqual(order(id('review.2')), projects.slice(0, 2));
     const corp = id('review.0').querySelector('[data-id="details.ThorGate"]')!.parentElement!.parentElement!;
@@ -175,7 +176,8 @@ test('zero projects remain legal and overspend blocks review until corrected', a
   await press();
   await tap('select.Mine');
   await press();
-  assert.match(text(), /7 × 3 M€ = 21 M€.*2 M€ left/);
+  assert.equal(order(id('review.2')).length, 7);
+  assert.match(text(id('turn.actions')), /2 M€ left.*Confirm opening/);
   assert.deepEqual(moves, []);
 });
 
