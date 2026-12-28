@@ -386,6 +386,20 @@ test('the visible card and its offset survive a taller predecessor and a decisio
   assert.deepEqual(offsets, [200]);
 });
 
+test('Board search combines tags even when the first filter hides the second card', async t => {
+  const view = game();
+  const tableau = cards(['Research', 'Mine', 'Birds']);
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', view, cards: tableau,
+    player: {...view.thisPlayer, tableau}, draft: {}}));
+  await tap('filters.search');
+  await tap('filters.tag.science');
+  assert.deepEqual(order(id('cards.played')), ['Research']);
+  await tap('filters.tag.building');
+  await tap('filters.done');
+  assert.ok(!id('filters.tagRow'));
+  assert.deepEqual(order(id('cards.played')), ['Research', 'Mine']);
+});
+
 test('a board refresh drops a lost tag without losing another tag or the surviving card target', async t => {
   const view = game();
   function board(names: string[]) {

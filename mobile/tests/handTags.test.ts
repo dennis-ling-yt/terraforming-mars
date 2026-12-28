@@ -194,6 +194,19 @@ test('Board filters directly from printed Space and Event tags and a discard off
   assert.ok(get('aside'));
 });
 
+test('a Web width change remounts the measured tag strip even when the icons stay the same size', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  const {CardRow} = await import('../src/CardRow.tsx');
+  const card = (width: number) => h(CardRow, {width, card: {name: 'Research'}, onTag() {}});
+  const {get, render} = await draw(t, card(160));
+  const strip = () => get('[data-art="tag-science"]').parentElement!;
+  const first = strip();
+  assert.ok(native(first).onLayout);
+  await render(card(180));
+  assert.notEqual(strip(), first);
+});
+
 test('a tag tap cannot reach the card during the first layout or after resizing', async t => {
   const {tap, id, render} = await draw(t, play());
   await tap('tab.2');

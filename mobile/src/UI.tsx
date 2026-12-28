@@ -99,12 +99,13 @@ type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'chil
 
 export const InMenu = React.createContext(false);
 
-export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, focusOffset = -2, ...props}: ControlProps & {
+export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, visit, focusOffset = -2, ...props}: ControlProps & {
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
+  visit?: {live: boolean};
   focusOffset?: number;
 }) {
-  const visit = usePressVisit(undefined, React.useContext(Covered) || disabled);
-  const press = useTap(onPress && (event => {if (visit.live) onPress(event);}));
+  const current = usePressVisit(undefined, React.useContext(Covered) || disabled);
+  const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
   const menu = React.useContext(InMenu);
   const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
@@ -112,7 +113,9 @@ export function Control({children, style, disabled = false, accessibilityState, 
   return <Pressable
     aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
     aria-busy={accessibilityState?.busy} aria-expanded={accessibilityState?.expanded}
-    {...props} disabled={disabled} onPress={press}
+    {...props} disabled={disabled} onPress={press && (event => {
+      if (current.live && (!visit || visit.live)) press(event);
+    })}
     onKeyDown={link ? event => {
       props.onKeyDown?.(event);
       const {key, repeat, isComposing} = event.nativeEvent;
@@ -307,9 +310,8 @@ export function Revision({label, style, children, onPress, visit, ...props}: Con
     : label.startsWith('Edit') ? 'create-outline'
     : 'arrow-undo-outline';
   return (
-    <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props}
+    <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props} visit={visit}
       onPress={event => {
-        if (visit && !visit.live) return;
         pressGuard.record(pressTime(event), event.nativeEvent, 'action');
         onPress?.(event);
       }}

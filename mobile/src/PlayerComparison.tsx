@@ -115,6 +115,7 @@ export function PlayerSwitcher({view, player, select}: {
 
 const modes = {overview: 'Overview', resources: 'Resources', tags: 'Tags'};
 type Mode = keyof typeof modes;
+export type ComparisonState = {mode: Mode; sort?: {key: string; production: boolean}};
 const tagOrder = ['science', 'plant', 'space', 'jovian', 'building', 'earth',
   'animal', 'microbe', 'power', 'city', 'wild', 'event'];
 type Column = {key: string; label: string; text?: string; icon?: string; resource?: keyof Units; locked?: boolean};
@@ -164,10 +165,15 @@ function discounts(player: PublicPlayer) {
   return amounts;
 }
 
-export function AllPlayers({view, select}: {view: PlayerView; select: (player: PublicPlayer) => void}) {
+export function AllPlayers({view, select, browsing}: {
+  view: PlayerView; select: (player: PublicPlayer) => void; browsing?: {comparison?: ComparisonState};
+}) {
   const covered = React.useContext(Covered);
-  const [mode, setMode] = useState<Mode>('overview');
-  const [sort, setSort] = useState<{key: string; production: boolean}>();
+  const [mode, setMode] = useState<Mode>(browsing?.comparison?.mode ?? 'overview');
+  const [sort, setSort] = useState(browsing?.comparison?.sort);
+  React.useLayoutEffect(() => {
+    if (browsing) browsing.comparison = {mode, sort};
+  }, [browsing, mode, sort]);
   const production = !!sort?.production;
   const {width, height, fontScale} = useWindowDimensions();
   const visit = usePressVisit(view, covered);

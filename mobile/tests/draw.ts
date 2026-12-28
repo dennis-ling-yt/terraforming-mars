@@ -22,7 +22,7 @@ const element = `
         if (typeof p.ref === 'function') p.ref(e);
         else if (p.ref) p.ref.current = e;
       },
-      'data-id': p.testID, 'data-art': p.source, 'aria-label': p.accessibilityLabel,
+      'data-id': p.testID, 'data-art': p.source, 'aria-label': p.accessibilityLabel, tabIndex: p.tabIndex,
       'data-role': p.accessibilityRole, 'aria-hidden': p['aria-hidden'],
       hidden: style.opacity === 0 || style.display === 'none' || (p['aria-hidden'] && p.pointerEvents === 'none'),
       onClick: p.onPress && (e => {e.stopPropagation(); if (!p.disabled) p.onPress(e);}),

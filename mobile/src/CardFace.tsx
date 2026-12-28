@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle} from 'react-native';
+import {Platform, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {MoveLabel} from './MoveLabel';
 import {boardArt} from './boardArt';
@@ -147,8 +147,8 @@ function Requirements({items, width, fontSize, onLayout}: {
   );
 }
 
-function Header({info, cost, measurements, inset, reduced, onTagsLayout, newUntil, labelKey}:
-  Pick<Props, 'info' | 'cost' | 'measurements' | 'reduced' | 'onTagsLayout' | 'newUntil'> & {inset: number; labelKey?: string}) {
+function Header({info, cost, width, measurements, inset, reduced, onTagsLayout, newUntil, labelKey}:
+  Pick<Props, 'info' | 'cost' | 'width' | 'measurements' | 'reduced' | 'onTagsLayout' | 'newUntil'> & {inset: number; labelKey?: string}) {
   const [kindWidth, setKindWidth] = React.useState(0);
   const [reqWidth, setReqWidth] = React.useState(0);
   const req = info.face?.req;
@@ -165,7 +165,9 @@ function Header({info, cost, measurements, inset, reduced, onTagsLayout, newUnti
         : cost !== undefined && <Coin amount={cost} width={coin} reduced={reduced} />}
       {req && <Requirements items={req} width={reqIcon} fontSize={measurements.reqText}
         onLayout={newUntil ? e => setReqWidth(e.nativeEvent.layout.width) : undefined} />}
-      {!!tags.length && <View style={s.tags} onLayout={onTagsLayout}>
+
+      {/* Web can move the strip without issuing a resize. Native keeps its loaded images. */}
+      {!!tags.length && <View key={Platform.OS === 'web' && onTagsLayout ? width : undefined} style={s.tags} onLayout={onTagsLayout}>
         {tags.map((name, i) => <BoardIcon key={i} name={'tag-' + name} size={tag} />)}
       </View>}
       {newUntil !== undefined && (!label || kindWidth > 0) && (!req || reqWidth > 0) &&
@@ -219,7 +221,7 @@ export const CardFace = React.memo(function CardFace({newUntil, resources, bonus
   const bottom = prod || out?.length || resources || bonus?.length || actionStatus || vp !== undefined;
   return (
     <View testID="card.face" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Header key={measureHeader ? labelKey : undefined} newUntil={newUntil} labelKey={labelKey}
+      <Header key={measureHeader ? labelKey : undefined} width={width} newUntil={newUntil} labelKey={labelKey}
         reduced={reduced} info={info} cost={cost} measurements={measurements} inset={inset} onTagsLayout={onTagsLayout} />
       <LinearGradient colors={kinds[info.type] ?? kinds.standard} start={{x: 0, y: 0}} end={{x: 1, y: 0}}
         style={{paddingHorizontal: inset, paddingVertical: form === 'column' ? face.rowGap : face.bandPad}}>

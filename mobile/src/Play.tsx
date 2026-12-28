@@ -27,8 +27,8 @@ import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {BoardSummary, draftColor, opponentName, seatName, Seats, type StockColumn, StockDisclosure, Waiting} from './Players';
-import {AllPlayers, PlayerSwitcher} from './PlayerComparison';
-import {StockTable} from './StockTable';
+import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparison';
+import {stockInert, StockTable} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -43,11 +43,15 @@ import PlayMap, {describe, placementCaption, PlacementResult} from './PlayMap';
 
 const {AccessibilityInfo, ActivityIndicator, Keyboard, Platform, RefreshControl, ScrollView, StyleSheet, useWindowDimensions} = RN;
 
+type StockReturn = {tab: number; seat: string | null};
+
 export type Browsing = {
   tab?: number;
   side?: 'hand' | 'board';
   // Undefined opens the first rival. Null is an explicit choice of All.
   rosterSeat?: string | null;
+  stockReturn?: StockReturn;
+  comparison?: ComparisonState;
   boards: Map<string, BoardState>;
   lastStep: PressGuard;
 };
@@ -203,6 +207,7 @@ function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback
 }
 
 type Browse = {
+  focusBoard?: React.RefObject<boolean>;
   clearance: number; noticeHeight: number;
   view: PlayerView; player: PublicPlayer;
   roster?: boolean; draft: Draft; onChoose?: (route: Route) => void; refresh: Refresh; active: boolean; boards?: Browsing['boards'];
@@ -228,12 +233,21 @@ function useCardScroll(visible: boolean, anchor: GridAnchor) {
   return {ref, onScroll, minHeight, setSearchHeight};
 }
 
-function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
+function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard}: Browse & {visible: boolean}) {
   const finding = React.useContext(CardSearch)?.active && visible && active;
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
   const {ref, onScroll, minHeight, setSearchHeight} = useCardScroll(active && visible, state.anchor);
   const [visited, setVisited] = useState(visible);
+  React.useEffect(() => {
+    if (!visible || !active || !focusBoard?.current) return;
+    focusBoard.current = false;
+    const node = ref.current;
+    if (node instanceof window.HTMLElement) {
+      node.tabIndex = -1;
+      node.focus();
+    }
+  });
   React.useLayoutEffect(() => {
     if (visited) boards?.set(key, state);
     if (!visible || !player.tableau.length) state.reader = undefined;
@@ -1079,6 +1093,14 @@ export default function Play(props: Props) {
   const [stockBottom, setStockBottom] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const stockOpen = expanded && seated && !props.sheet;
+  const inert = stockInert(stockOpen);
+  const stockTrigger = useRef<HTMLElement | null>(null);
+  const focusBoard = useRef(false);
+  React.useLayoutEffect(() => {
+    if (stockOpen) return;
+    if (!focusBoard.current) stockTrigger.current?.focus();
+    stockTrigger.current = null;
+  }, [stockOpen]);
   if (expanded && !stockOpen) setExpanded(false);
   const {onStockOpen} = props;
   React.useLayoutEffect(() => {
@@ -1088,11 +1110,18 @@ export default function Play(props: Props) {
   }, [stockOpen, onStockOpen]);
 
   // Keep seat cells mounted under a reader so closing it preserves the scrolled rival.
-  const stockVisit = usePressVisit(props.decision, !seated || !!props.sheet);
-  const disclosure = seated ? {open: stockOpen, tab, visit: stockVisit, onColumns: setStockColumns, toggle: () => {
-    if (stockVisit.live) setExpanded(!stockOpen);
+  const stockVisit = usePressVisit(props.decision + '/' + tab + '/' + stockOpen, !seated || !!props.sheet);
+  const disclosure = seated ? {open: stockOpen, tab, visit: stockVisit, onColumns: setStockColumns, toggle: (event?: GestureResponderEvent) => {
+    if (!stockVisit.live) return;
+    if (!stockOpen && Platform.OS === 'web') {
+      const trigger = event?.currentTarget ?? document.activeElement;
+      if (trigger instanceof window.HTMLElement) stockTrigger.current = trigger;
+    }
+    setExpanded(!stockOpen);
   }} : undefined;
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat ?? null);
+  const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
+  const [stockReturn, setStockReturn] = useState<StockReturn & {replacement?: typeof replacement} | undefined>(browsing?.stockReturn);
   const tabVisit = usePressVisit(tab + '/' + stockOpen);
   const [overviewVisit, setOverviewVisit] = useState(0);
   const roster = tab === 4;
@@ -1153,10 +1182,11 @@ export default function Play(props: Props) {
     browsing.tab = tab;
     browsing.side = side;
     browsing.rosterSeat = rosterSeat;
+    browsing.stockReturn = stockReturn && {tab: stockReturn.tab, seat: stockReturn.seat};
     for (const key of browsing.boards.keys()) {
       if (!boardSeat(view, key)) browsing.boards.delete(key);
     }
-  }, [browsing, tab, side, rosterSeat, view.players]);
+  }, [browsing, tab, side, rosterSeat, stockReturn, view.players]);
 
   const [pulling, setPulling] = useState<string>();
   const [finished, setFinished] = useState<string>();
@@ -1226,17 +1256,16 @@ export default function Play(props: Props) {
   const offset = useRef(0);
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
-  const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
-  const [stockReturn, setStockReturn] = useState<{tab: number; seat: string | null; replacement: typeof replacement}>();
   const setTab = (i: number, direct = false, fromStock = false) => {
     if (stockOpen) {
       setExpanded(false);
-      if (!fromStock) return;
+      if (!fromStock) return false;
     }
     const blocked = i === 3 && props.busy;
     swipes?.finish(!blocked && i !== tab);
-    if (blocked) return;
-    setStockReturn(fromStock ? {tab, seat: rosterSeat, replacement} : undefined);
+    if (blocked) return false;
+    if (!fromStock) setStockReturn(undefined);
+    else if (!roster || !stockReturn) setStockReturn({tab, seat: rosterSeat, replacement});
     if (tab === 0 && i !== 0) props.onWaiting?.(false);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
@@ -1251,6 +1280,7 @@ export default function Play(props: Props) {
     if (tab === 1 && i !== 1 && Platform.OS === 'ios') setMapEntry(Math.max(0, offset.current));
     if (i === 0) setUnseen(false);
     setActive(i);
+    return true;
   };
   const showScales = () => {
     setMapEntry(0);
@@ -1323,7 +1353,7 @@ export default function Play(props: Props) {
   if (decision !== props.decision) {
     setExpanded(false);
     setDecision(props.decision);
-    setStockReturn(undefined);
+    if (stockReturn?.replacement) setStockReturn({...stockReturn, replacement: undefined});
     setTurn(seated && props.initial || {step: 0, draft: {}});
     setReplace(undefined);
     setUnseen(tab !== 0);
@@ -1348,13 +1378,15 @@ export default function Play(props: Props) {
     setRosterSeat(player ? boardKey(player) : null);
   };
   const showBoard = (player?: PublicPlayer, fromStock = false) => {
+    focusBoard.current = fromStock && Platform.OS === 'web';
     inspectPlayer(player);
     setTab(4, false, fromStock);
   };
-  const playerBack = roster && stockReturn ? {
-    label: 'Back to ' + tabs.find(([i]) => i === stockReturn.tab)![1],
+  const destination = roster && stockReturn && tabs.find(([i]) => i === stockReturn.tab);
+  const playerBack = stockReturn && destination ? {
+    label: 'Back to ' + destination[1],
     back() {
-      setTab(stockReturn.tab);
+      if (!setTab(stockReturn.tab)) return;
       setRosterSeat(stockReturn.seat);
       setReplace(stockReturn.replacement);
     },
@@ -1378,23 +1410,27 @@ export default function Play(props: Props) {
         view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} />}
-      {!finding && roster && seated && !replace && <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
+      {!finding && roster && seated && !replace && <View ref={inert} pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
         <Covered value={!!props.covered || stockOpen}>
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />
         </Covered>
       </View>}
-      {replace && <Covered value={stockOpen || !!props.covered}><ScrollView pointerEvents={stockOpen ? 'none' : 'auto'} aria-hidden={stockOpen} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
-        <Text style={s.heading}>Replace {replace.conflict}?</Text>
-        <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
-        <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
-        <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
-          abandonPreview.current?.();
-          update({step: 0, draft: replace.draft, from: replace.from});
-          resumeTurn(event);
-        }} />
-        <Button soft label={keepBrowsing.label} onPress={guardNextPress(keepBrowsing.back)} />
-      </ScrollView></Covered>}
-      <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}
+      {replace && <View ref={inert} style={s.grow} pointerEvents={stockOpen ? 'none' : 'auto'} aria-hidden={stockOpen}>
+        <Covered value={stockOpen || !!props.covered}>
+          <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+            <Text style={s.heading}>Replace {replace.conflict}?</Text>
+            <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
+            <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
+            <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
+              abandonPreview.current?.();
+              update({step: 0, draft: replace.draft, from: replace.from});
+              resumeTurn(event);
+            }} />
+            <Button soft label={keepBrowsing.label} onPress={guardNextPress(keepBrowsing.back)} />
+          </ScrollView>
+        </Covered>
+      </View>}
+      <View ref={inert} pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
         <CardSearch value={{active: finding, change: setFinding}}><ProjectAdvice value={projects}>{mounted.map(i => (
@@ -1429,7 +1465,7 @@ export default function Play(props: Props) {
             ) : (
               <>
                 {i === 2 && !seated ? <PublicCards view={view} active={cardsActive} clearance={listInset} refresh={refresh} back={() => setTab(0)} />
-                  : i === 2 ? <PlayerCards decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
+                  : i === 2 ? <PlayerCards focusBoard={focusBoard} decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
                   feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
                   player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={cardsActive && !roster ? chooseCard : undefined} refresh={refresh} active={cardsActive} /> : (
@@ -1474,7 +1510,7 @@ export default function Play(props: Props) {
                       onPlayers={showBoard} onActivity={() => setTab(3, true)}>
                       <Recap view={view} recap={props.recap} />
                     </Waiting>
-                      : i === 4 ? <AllPlayers view={view} select={inspectPlayer} />
+                      : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />
                       : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
                         offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                         viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
@@ -1491,7 +1527,7 @@ export default function Play(props: Props) {
       {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
       {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} select={player => showBoard(player, true)} />}
     </TabViewport>
-    <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
+    <View ref={inert} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
       style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
         const {width, height} = event.nativeEvent.layout;
         if (swipes) {
@@ -1512,12 +1548,12 @@ export default function Play(props: Props) {
         const color = selected ? c.cyan : c.muted;
         const pending = i === 0 && newTurn;
         const translateY = lift[index] ?? 0;
-        return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab"
+        return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={tabVisit}
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
           onPress={() => {
-            if (!tabVisit.live) return;
             if (i === 4 && !stockOpen) {
+              if (browsing) browsing.comparison = undefined;
               setRosterSeat(null);
               setOverviewVisit(n => n + 1);
             }
@@ -1537,6 +1573,10 @@ export default function Play(props: Props) {
         </Control>;
       })}
     </View>
+
+    {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
+    {Platform.OS === 'web' && disclosure?.open && <RN.Pressable testID="stock.dismissTabs" accessible={false}
+      tabIndex={-1} onPress={disclosure.toggle} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} />}
   </StockDisclosure>;
 }
 

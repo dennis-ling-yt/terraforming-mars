@@ -117,6 +117,17 @@ test('invalid generation counts and impossible final global fallback readings ar
   assert.ok(review(v)!.globals.every(g => !Number.isFinite(g.total)));
 });
 
+test('target labels distinguish a person from a computer with the same displayed name', () => {
+  const view = game();
+  view.players[1].name = 'atlas';
+  view.players[2].name = 'Atlas · Hard CPU';
+  assert.equal(playerLabel(view, 'yellow'), 'atlas, Seat 3');
+  assert.equal(playerLabel(view, 'green'), 'Atlas, Seat 2');
+  assert.equal(playerLabel(view, 'red'), 'Sol (you)');
+  view.players[2].color = 'orange';
+  assert.equal(playerLabel(view, 'orange'), 'Atlas, orange');
+});
+
 test('a missing rival name leaves the target color and a readable tied review', () => {
   const view = game();
   const rival = view.players[1];

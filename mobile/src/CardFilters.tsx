@@ -103,7 +103,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const editing = panel === 'search';
   const [focused, setFocused] = useState(false);
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  const search = useContext(CardSearch)?.change;
+  const {active, change: search} = useContext(CardSearch) ?? {};
   const origin = React.useRef(0);
   const restore = React.useRef(false);
   React.useLayoutEffect(() => {
@@ -120,14 +120,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     if (editing) return () => setSearchHeight?.(0);
   }, [editing, setSearchHeight]);
   React.useEffect(() => {
-    if (!editing && restore.current && anchor) {
+    if (!editing && !active && restore.current && anchor) {
       restore.current = false;
       if (!ref?.current?.scrollTo) return;
       anchor.cards = undefined;
       anchor.offset = origin.current;
       ref.current.scrollTo({y: origin.current, animated: false});
     }
-  }, [editing, ref, anchor]);
+  }, [editing, active, ref, anchor]);
   const reveal = React.useCallback(() => {
     const input = field.current;
     const node = ref?.current;
@@ -221,6 +221,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const activeTags = filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t));
+  const tagRow = () => <TagRow choices={choices} counts={result.counts} filters={filters} change={change} />;
   const tools = (
     <View style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
@@ -268,13 +269,12 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
         {!editing && picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
-        {!editing && (board ? totals : <TagRow choices={choices} counts={result.counts} filters={filters} change={change} />)}
+        {!editing && (board ? totals : tagRow())}
         {tools}
       </View>
-      {editing && !!filters.tags.length && <View style={s.row}>
-        {activeTags}
-      </View>}
+      {editing && !board && !!filters.tags.length && <View style={s.row}>{activeTags}</View>}
       {(editing || board || !filtered) && count}
+      {editing && board && !!choices.length && <View style={s.row}>{tagRow()}</View>}
       {!editing && (board ? !!filters.tags.length || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}

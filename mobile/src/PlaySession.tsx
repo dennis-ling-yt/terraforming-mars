@@ -4,6 +4,7 @@ import {c, phoneScale} from './design';
 import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
+import {stockInert} from './StockTable';
 import {TabViewport} from './TabViewport.tsx';
 import {Covered, preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
@@ -165,7 +166,7 @@ function Session(props: Props) {
       }
     `}</style>}
     {history !== undefined && props.history && (
-      <View pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
+      <View ref={stockInert(stockOpen)} pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
         <Covered value={!history || stockOpen || !!props.covered}>

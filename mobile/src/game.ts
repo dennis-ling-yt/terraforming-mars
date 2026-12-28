@@ -111,7 +111,14 @@ export function namedPlayerByColor(view: PlayerView, color?: string) {
 
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
-  return player?.name?.trim() ? playerName(player.name) + (color === roster.color ? ' (you)' : '') : color;
+  if (!player?.name?.trim()) return color;
+  let name = playerName(player.name);
+  const lower = name.toLowerCase();
+  if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
+    const seat = seatNumber(color);
+    name += ', ' + (seat ? 'Seat ' + seat : color);
+  }
+  return name + (color === roster.color ? ' (you)' : '');
 }
 
 export function messageText(msg?: Message | string, roster?: Roster): string {

@@ -212,6 +212,25 @@ test('a renewed decision preserves All, and hidden comparison controls cannot ch
   assert.equal(order(main)[0], 'yellow');
 });
 
+test('Back to Players restores the comparison after a stock visit and a new decision', async t => {
+  const view = table();
+  const {tap, id, get, main, render} = await draw(t, session(view));
+  await tap('tab.4');
+  await tap('comparison.resources');
+  await tap('comparison.sort.steel');
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  await render(session({...view, requestId: 'next'}));
+  await tap(get('[aria-label="Back to Players"]'));
+  assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
+  assert.ok(Reflect.get(native(id('comparison.resources')), 'accessibilityState').selected);
+  assert.ok(Reflect.get(native(id('comparison.sort.steel')), 'accessibilityState').selected);
+  assert.equal(order(main)[0], 'yellow');
+  await tap('tab.4');
+  assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
+  assert.deepEqual(order(main), view.players.map(player => player.color));
+});
+
 test('Players tab always opens All on Overview, including a second tap and after a board visit', async t => {
   const {tap, id, main} = await draw(t, session(table()));
   for (const leave of ['comparison.tags', 'comparison.row.blue', 'tab.2']) {

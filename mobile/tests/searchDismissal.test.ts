@@ -39,10 +39,14 @@ for (const [name, full, typing, top] of [
     const find = (key: string) => list.querySelector<HTMLElement>('[data-id="' + key + '"]')!;
     let viewport: number = full;
     let offset = 0;
+    let headerAtRestore = false;
     Object.assign(list, {
       getInnerViewRef: () => list, getBoundingClientRect: () => ({height: viewport}),
       measure: (done: (...values: number[]) => void) => done(0, 0, 375, viewport),
-      scrollTo: ({y}: {y: number}) => {offset = y;},
+      scrollTo: ({y}: {y: number}) => {
+        offset = y;
+        if (y === 26) headerAtRestore = !!id('game.globals');
+      },
     });
     const scroll = Reflect.get(native(list), 'onScroll');
     await act(() => scroll({nativeEvent: {contentOffset: {y: 26}, layoutMeasurement: {height: full}, contentSize: {height: full + 130}}}));
@@ -70,6 +74,7 @@ for (const [name, full, typing, top] of [
     assert.equal(done.textContent, 'Done');
     assert.ok(done === input.parentElement!.lastElementChild);
     await tap(done);
+    assert.ok(headerAtRestore);
     assert.ok(!find('filters.query') && !find('filters.remove.query'));
     assert.ok(id('game.globals'));
     assert.equal(offset, 26);

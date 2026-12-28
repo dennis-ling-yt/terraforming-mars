@@ -1,15 +1,23 @@
 import React from 'react';
-import {ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
 import {c, layout, phoneScale, size} from './design';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {Control} from './UI';
+import {focusOn} from './FilterSheet';
 import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {shortName} from './shortName';
+
+export function stockInert(open: boolean) {
+  if (Platform.OS !== 'web') return;
+  return (node: unknown) => {
+    if (node instanceof window.HTMLElement) node.inert = open;
+  };
+}
 
 export function StockTable({view, top, clearance, close, heading, select}: {
   select: (player: PublicPlayer) => void;
@@ -18,6 +26,21 @@ export function StockTable({view, top, clearance, close, heading, select}: {
 }) {
   const {width, fontScale} = useWindowDimensions();
   const visit = usePressVisit(view);
+  const web = Platform.OS === 'web';
+  const table = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useLayoutEffect(() => {
+    if (web) focusOn(table.current);
+  }, [web]);
+  React.useEffect(() => {
+    if (!web) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [close, web]);
   const ratio = phoneScale(width);
   const scale = ratio * fontScale;
   const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
@@ -64,8 +87,9 @@ export function StockTable({view, top, clearance, close, heading, select}: {
   }
   const gap = aligned ? 0 : layout.gap;
   const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) + gap * (columns.length - 1) > room;
-  return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
-    style={{position: 'absolute', top, left: 0, right: 0, bottom: 0}}>
+  return <View ref={table} testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
+    role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
+    style={{position: 'absolute', top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}}>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
       onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
     <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled"
@@ -88,7 +112,7 @@ export function StockTable({view, top, clearance, close, heading, select}: {
                 {columns.map(({key, minWidth}, i) => (
                   <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
                     aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
-                    <View style={inline ? {position: 'absolute', left: aligned![i].width - aligned![i].rate - columns[i].amount - inset - iconSize} : {minHeight: iconSize + 7 * scale}}>
+                    <View style={inline && aligned ? {position: 'absolute', left: aligned[i].width - aligned[i].rate - columns[i].amount - inset - iconSize} : {minHeight: iconSize + 7 * scale}}>
                       <StockIcon player={player} resource={key} iconSize={iconSize} />
                     </View>
                     <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} />

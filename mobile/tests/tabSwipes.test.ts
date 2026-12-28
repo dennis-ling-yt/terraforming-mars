@@ -110,6 +110,34 @@ async function game(t: TestContext, waitingFor = menu) {
   return {...ui, page, view, root, tab, save, history, start, swipe};
 }
 
+for (const control of ['tab.3', 'game.stock', 'game.scales']) {
+  test('a delayed press on ' + control + ' cannot cancel a swipe on the next tab', async t => {
+    const {id, tap, tab, start} = await game(t);
+    const stale = Reflect.get(native(id(control)), 'onPress');
+    await tap('tab.1');
+    const drag = start(id('mars.scroll'));
+    assert.ok(drag.move(-120));
+    await act(() => stale({nativeEvent: {}}));
+    await drag.end(-120);
+    tab(2);
+  });
+}
+
+test('header callbacks retained before stock opened cannot navigate or retry', async t => {
+  const {id, get, tap, page, render, tab} = await game(t);
+  const onRefresh = t.mock.fn(async () => {});
+  await render(page({delayed: true, onRefresh}));
+  await tap('game.stock');
+  await tap('stock.row.red');
+  const stale = ['Back to Turn', 'Back to games', 'Updates delayed. Retry', 'Show scales on Mars']
+    .map(label => Reflect.get(native(get('[aria-label="' + label + '"]')), 'onPress'));
+  await tap('game.stock');
+  await act(() => stale.forEach(press => press({nativeEvent: {}})));
+  assert.ok(id('stock.table'));
+  tab(4);
+  assert.equal(onRefresh.mock.callCount(), 0);
+});
+
 test('a drag across the ranking lock stays inside the controls', async t => {
   const {swipe, id, tab} = await game(t, {type: 'rankPack', title: 'Rank', buttonLabel: 'Lock pack',
     generation: 2, index: 0, total: 3, cards: [mine, {name: 'Fish'}]});

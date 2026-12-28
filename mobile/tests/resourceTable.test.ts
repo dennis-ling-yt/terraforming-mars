@@ -4,6 +4,7 @@ import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
+const {Platform, View} = await import('react-native');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 
 function fixture(count: number) {
@@ -18,11 +19,12 @@ function fixture(count: number) {
       temperature: -14, oxygenLevel: 0, oceans: 2, spaces: [], milestones: [], awards: [], passedPlayers: []}} as unknown as PlayerView;
 }
 
-function play(view: PlayerView) {
+function play(view: PlayerView, options: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
   const unexpected = () => assert.fail('Inspecting stock must not navigate, preview or submit');
   return h(PlaySession, {view, service: 'local', account: 'sol', table: 'one', title: 'Test', busy: false,
     save() {}, onBack: unexpected, onRematch: unexpected, async onRefresh() {}, onSubmit: unexpected, onPreview: unexpected,
-    onPreviewFailure: unexpected});
+    history: ({visible}) => h(View, {testID: 'history'}, visible && 'Past turns'),
+    onPreviewFailure: unexpected, ...options});
 }
 
 for (const count of [2, 3, 4, 5]) {
@@ -362,6 +364,156 @@ for (const choice of ['Draft', 'City', 'tile']) {
     else assert.ok(Reflect.get(native(id(pick)), 'accessibilityState')[choice === 'tile' ? 'selected' : 'checked']);
   });
 }
+
+test('stock icons switch from inline to stacked before the heading has measurements', async t => {
+  screen.width = 440;
+  const view = fixture(2);
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('game.stock');
+  const icon = () => native(id('stock.row.blue').lastElementChild!.firstElementChild!.firstElementChild!).style;
+  assert.ok(Number.isFinite(icon().left));
+  screen.fontScale = 2;
+  await render(play(view));
+  assert.equal(icon().left, undefined);
+  assert.ok(icon().minHeight > 0);
+});
+
+test('one Back returns to Turn after opening two rival boards from stock', async t => {
+  const {id, tap, get} = await draw(t, play(fixture(3)));
+  for (const color of ['blue', 'yellow']) {
+    await tap('game.stock');
+    await tap('stock.row.' + color);
+    assert.ok(id('board.' + color));
+  }
+  await tap(get('[aria-label="Back to Turn"]'));
+  assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+});
+
+for (const [tab, label] of [[2, 'Cards'], [3, 'History']] as const) {
+  test('Back to ' + label + ' survives a new prompt on a rival board', async t => {
+    const view = fixture(2);
+    const {id, tap, get, render, text} = await draw(t, play(view));
+    await tap('tab.' + tab);
+    await tap('game.stock');
+    await tap('stock.row.blue');
+    await render(play({...view, requestId: 'next', waitingFor: {type: 'option', title: 'Pass', buttonLabel: 'Pass'}}));
+    await tap(get('[aria-label="Back to ' + label + '"]'));
+    assert.ok(Reflect.get(native(id('tab.' + tab)), 'accessibilityState').selected);
+    if (tab === 3) assert.match(text(), /Past turns/);
+    else assert.ok(id('cards.scroll'));
+  });
+}
+
+test('a tab tap that only dismisses stock keeps Back to Turn', async t => {
+  const {id, tap, get} = await draw(t, play(fixture(2)));
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  await tap('game.stock');
+  await tap('tab.2');
+  assert.ok(!id('stock.table'));
+  assert.ok(Reflect.get(native(id('tab.4')), 'accessibilityState').selected);
+  await tap(get('[aria-label="Back to Turn"]'));
+  assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+});
+
+test('a refused return to History keeps the selected rival', async t => {
+  const view = fixture(2);
+  view.players[1].name = 'Luna';
+  const {id, tap, get, render} = await draw(t, play(view));
+  await tap('tab.3');
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  await render(play(view, {busy: true, switching: true}));
+  await tap(get('[aria-label="Back to History"]'));
+  assert.ok(Reflect.get(native(id('players.switch.blue')), 'accessibilityState').selected);
+});
+
+test('Web stock makes the replacement prompt inert and returns to its seat trigger', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const view = fixture(2);
+  view.thisPlayer.isActive = true;
+  view.cardsInHand = [{name: 'Mine', calculatedCost: 4}, {name: 'Acquired Company', calculatedCost: 10}];
+  view.waitingFor = {type: 'or', title: 'Take your first action', buttonLabel: 'Choose', options: [
+    {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: view.cardsInHand},
+  ]};
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('option.0');
+  await tap('select.Mine');
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="details.Acquired Company"]'));
+  await tap('card.start');
+  const scroll = id('draft.replace').parentElement!;
+  const prompt = scroll.parentElement!;
+  assert.ok(Reflect.get(native(scroll), 'contentContainerStyle'));
+  const seat = id('seat.blue');
+  await tap(seat);
+  assert.ok(prompt.inert);
+  assert.equal(Reflect.get(native(prompt), 'pointerEvents'), 'none');
+  assert.equal(prompt.getAttribute('aria-hidden'), 'true');
+  assert.ok(!scroll.inert);
+  await tap('stock.dismiss');
+  assert.ok(!prompt.inert);
+  assert.equal(document.activeElement, seat);
+});
+
+test('Web stock confines keyboard access to the table and header until Escape or selection', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const view = fixture(2);
+  view.players[1].name = 'Luna';
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('tab.3');
+  await tap('tab.4');
+  const trigger = id('game.stock');
+  trigger.focus();
+  await tap(trigger);
+  const table = id('stock.table');
+  const covered = [id('game.tabs'), id('players.switcher').parentElement!, table.previousElementSibling as HTMLElement,
+    id('history').parentElement!.parentElement!.parentElement!];
+  assert.ok(covered.every(node => node.inert));
+  assert.ok(!id('game.header').inert);
+  assert.ok(!id('game.stats').closest('[aria-hidden="true"]'));
+  assert.ok(table.contains(document.activeElement));
+  assert.equal(document.activeElement, table);
+  assert.equal(Reflect.get(native(table), 'role'), 'group');
+  assert.equal(table.getAttribute('tabindex'), '-1');
+  assert.equal(table.getAttribute('aria-label'), 'Resource table');
+  assert.equal(native(table).style.outlineWidth, 0);
+  await act(() => {document.activeElement?.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));});
+  assert.ok(!id('stock.table'));
+  assert.ok(covered.every(node => !node.inert));
+  assert.equal(document.activeElement, trigger);
+  await tap(trigger);
+  await tap('stock.row.blue');
+  assert.equal(document.activeElement, id('board.blue'));
+  assert.ok(get('[aria-label="Back to Players"]'));
+  await tap(trigger);
+  const dismiss = id('stock.dismissTabs');
+  assert.equal(dismiss.tabIndex, -1);
+  assert.ok(!id('game.tabs').contains(dismiss));
+  await tap(dismiss);
+  assert.ok(!id('stock.table') && get('[aria-label="Back to Players"]'));
+  await tap('tab.4');
+  assert.ok(!get('[aria-label="Back to Players"]'));
+  assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
+});
+
+test('Web header buttons announce dismissal while stock covers a rival board', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const {id, tap} = await draw(t, play(fixture(2), {delayed: true}));
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  const header = id('game.header');
+  const labels = () => Array.from(header.querySelectorAll('[data-role="button"][aria-label]'),
+    node => node.getAttribute('aria-label'));
+  const before = labels();
+  for (const name of ['Back to Turn', 'Back to games', 'Updates delayed. Retry', 'Show scales on Mars']) {
+    assert.ok(before.includes(name));
+  }
+  await tap('game.stock');
+  assert.equal(labels().filter(name => name === 'Close resource table').length, 4);
+  await tap('stock.dismiss');
+  assert.deepEqual(labels(), before);
+});
 
 test('return from a resource row restores the previous Players board and forgets a dismissed visit', async t => {
   const view = fixture(2);
