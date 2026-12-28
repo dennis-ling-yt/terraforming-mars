@@ -157,6 +157,13 @@ function Session(props: Props) {
   const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
   const historyInset = clearance + (props.notice ? noticeHeight : 0);
   return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
+    {/* Safari can read a title and the next line as a street name, for example Greenery Place. */}
+    {Platform.OS === 'web' && <style href="game-text" precedence="default">{`
+      a[x-apple-data-detectors], a[href^="x-apple-data-detectors:"] {
+        color: inherit !important;
+        text-decoration: none !important;
+      }
+    `}</style>}
     {history !== undefined && props.history && (
       <View pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},

@@ -648,3 +648,21 @@ test('Web scroll ticks keep the focused Mars link inactive until the row settles
   await key();
   assert.ok(get('aside'));
 });
+
+test('Safari address detection cannot decorate project names or list descriptions', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const {id, tap} = await draw(t, play(turn([{name: 'Greenery', calculatedCost: 23}])));
+  await tap('tab.1');
+  await tap('mars.projects');
+  const row = id('details.Greenery');
+  assert.match(label(row), /Greenery.*Place/);
+  const detected = document.createElement('a');
+  detected.setAttribute('x-apple-data-detectors', 'true');
+  detected.textContent = 'Greenery Place';
+  row.append(detected);
+  assert.equal(window.getComputedStyle(detected).textDecoration, 'none');
+  const link = document.createElement('a');
+  link.href = '#history';
+  row.append(link);
+  assert.notEqual(window.getComputedStyle(link).textDecoration, 'none');
+});
