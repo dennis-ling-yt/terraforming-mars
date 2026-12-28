@@ -66,6 +66,7 @@ export function turnEnd(row, color) {
   if (row.message === '${0} ended turn') return 'end';
 }
 
+export const preludeFizzle = '${0} fizzled. ${1} gains 15:r:mc:';
 const plays = new Map([
   ['${0} played ${1}', 'card'],
   ['${0} played ${1} [ ${2} ]', 'card'],
@@ -78,7 +79,12 @@ function describe(row, entry, players) {
   const [subject, value, resource, source] = row.data;
   const player = item => item?.type === PLAYER && players.some(p => p.color === item.value);
   const theft = row.message === '${3} stole ${1} ${2} from ${0}';
-  if (entry.private || !player(subject) || (theft ? !player(source) : !row.message.startsWith('${0} '))) return;
+  if (entry.private) return;
+  if (row.message === preludeFizzle) {
+    if (subject?.type === CARD && player(value)) entry.actor = value.value;
+    return;
+  }
+  if (!player(subject) || (theft ? !player(source) : !row.message.startsWith('${0} '))) return;
   entry.actor = theft ? source.value : subject.value;
   const kind = turnEnd(row, entry.actor) ?? (value?.type === CARD && plays.get(row.message));
   if (kind) entry.kind = kind;
@@ -117,7 +123,7 @@ export function turnWindow(players, rows, scope, cut, cardInfo) {
       seen.add(key);
 
       // History also groups opening Preludes and their effects under a single action ID.
-      const opening = entry.kind === 'card' && cardInfo(row.data[1].value).type === 'prelude';
+      const opening = row.message === preludeFizzle || (entry.kind === 'card' && cardInfo(row.data[1].value).type === 'prelude');
       if (!opening) actions[actor] = (actions[actor] ?? 0) + 1;
     }
     return entry;

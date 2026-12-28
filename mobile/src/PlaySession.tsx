@@ -21,11 +21,13 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, ide
   const current = view.game.generation;
   const valid = Number.isSafeInteger(current) && current > 0;
   const key = turnWindow?.boundary ?? turnWindow?.scope;
-  const last = turnWindow?.entries.findLast(e => !e.private && e.actor && e.actor !== color &&
+  const opponents = turnWindow?.entries.filter(e => !e.private && e.actor && e.actor !== color &&
     e.kind !== 'pass' && e.kind !== 'end');
+  const last = opponents?.at(-1);
 
-  // A player can hide the list while waiting, before the next opponent acts.
-  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp]);
+  // A pending play can gain public effects without adding another opponent row.
+  const completed = opponents?.filter(e => e.history?.effects).length;
+  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp, completed]);
   const waiting = !view.waitingFor;
   const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
   const [hidden, hide] = useState(() => key && preference?.(identity) === marker ? marker : undefined);

@@ -81,7 +81,7 @@ export const previousAlerts = alertRecovery({
 
 // Only the opaque turn boundary is remembered. The table and seat select the preference.
 export function recapPreference(identity: string, value?: string) {
-  const id = key + '.recap.' + Array.from(identity, c => c.codePointAt(0)!.toString(16)).join('-');
+  const id = key + '.recap.' + Array.from(identity, c => c.codePointAt(0)?.toString(16)).join('-');
   try {
     if (Platform.OS === 'web') {
       if (value === undefined) return localStorage.getItem(id);

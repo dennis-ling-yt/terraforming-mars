@@ -3,6 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
+import {actionRows} from '../../src/activityGroups.ts';
 import {emptyPayment} from '../../src/game.ts';
 import {deal, projectStep, projectTable} from '../../tests/native/projects.mjs';
 import {bundle} from '../build.mjs';
@@ -125,6 +126,13 @@ test('draws expose only a public count and never decorate private rows', () => {
   const {log, views} = read(next);
   assert.ok(log.some(row => row.playerId));
   assert.ok(log.filter(row => row.playerId).every(row => !row.history));
+  const draw = log.find(row => row.message === '${0} ${1} ${2} card(s)' && row.data[1].value === 'drew');
+  assert.equal(draw.history.counted, true);
+  assert.equal(draw.history.role, undefined);
+  const gains = log.filter(row => row.message === '${0} gained ${1}${2}' && row.history?.action);
+  assert.ok(gains.some(row => row.data[1].value === '21'));
+  assert.ok(gains.some(row => row.data[2].type === 16));
+  assert.ok(gains.every(row => row.history.counted && !row.history.role));
   for (const view of views) {
     const rows = engine.turnWindowFor(view, log, next).entries;
     const result = rows.find(row => row.text.includes('played Research')).history.effects;
@@ -133,6 +141,58 @@ test('draws expose only a public count and never decorate private rows', () => {
       {kind: 'draw', player: 'red', amount: 2},
     ]);
   }
+  const index = log.findIndex(row => row.history?.effects?.some(e => e.kind === 'draw'));
+  next.history.rows[index].outcomes.push(['draw', 0, 'private', 2]);
+  assert.equal(read(next).log[log.indexOf(draw)].history.counted, undefined);
+});
+
+test('Eccentric Sponsor and its fizzle share one action and show the compensation only in the sentence', () => {
+  let state = engine.create(['sol', 'luna']);
+  const pack = [[['Helion'], ['CrediCor']], [['Eccentric Sponsor', 'Donation'], ['Biofuels', 'Power Generation']], [[], []]];
+  ['Corporation', 'Prelude', 'Project'].forEach((kind, i) => deal(state.saved, kind, pack[i]));
+  for (const i of [0, 1]) state = play(state, {type: 'initialCards', responses: pack.map(h => card(...h[i]))}, i);
+  state = play(state, card('Eccentric Sponsor'));
+  const {log, views} = read(state);
+  const {entries, actions} = engine.turnWindowFor(views[1], log, state);
+  const played = entries.find(e => e.text === 'sol played Eccentric Sponsor');
+  const fizzle = entries.find(e => e.text === 'Eccentric Sponsor fizzled. sol gains 15 M€');
+  assert.ok(played.history.action && played.history.turn);
+  assert.deepEqual(played.history.effects, []);
+  assert.deepEqual(fizzle.history, {actor: 'red', action: played.history.action, turn: played.history.turn});
+  assert.equal(actions.red, undefined);
+});
+
+test('Project Eden fizzles publicly before Great Aquifer totals both oceans without changing the prior save', () => {
+  let state = engine.create(['sol', 'luna']);
+  const pack = [[['CrediCor'], ['Helion']], [['Project Eden', 'Great Aquifer'], ['Biofuels', 'Power Generation']], [[], []]];
+  ['Corporation', 'Prelude', 'Project'].forEach((kind, i) => deal(state.saved, kind, pack[i]));
+  for (const i of [0, 1]) state = play(state, {type: 'initialCards', responses: pack.map(h => card(...h[i]))}, i);
+  state = play(state, card('Project Eden'));
+  const {log, views} = read(state);
+  const {entries, actions} = engine.turnWindowFor(views[1], log, state);
+  const fizzle = entries.find(e => e.text === 'Project Eden fizzled. sol gains 15 M€');
+  assert.equal(fizzle.actor, 'red');
+  assert.ok(fizzle.history.action && fizzle.history.turn);
+  assert.equal(actions.red, undefined);
+  assert.equal(fizzle.change, undefined);
+  assert.equal(fizzle.history?.effects, undefined);
+
+  state = play(state, card('Great Aquifer'));
+  const first = prompt(state).spaces[0];
+  state = play(state, {type: 'space', spaceId: first});
+  const prior = cold(state.history.collecting.values);
+  const second = prompt(state).spaces[0];
+  const result = effects(play(state, {type: 'space', spaceId: second})).at(-1);
+  assert.deepEqual(state.history.collecting.values, prior);
+  assert.deepEqual(result.filter(e => e.kind === 'tr' || e.kind === 'global'), [
+    {kind: 'tr', player: 'red', amount: 2},
+    {kind: 'global', unit: 'oceans', amount: 2},
+  ]);
+  assert.deepEqual(result.filter(e => e.kind === 'tile').map(e => e.space), [first, second]);
+  const loss = cold(state);
+  loss.history.collecting.values.find(v => v[0] === 'tr')[3] = -1;
+  const balanced = effects(play(loss, {type: 'space', spaceId: second})).at(-1);
+  assert.ok(!balanced.some(e => e.kind === 'tr'));
 });
 
 test('a temporary solar phase keeps the action across all three world government choices', () => {
@@ -147,6 +207,22 @@ test('a temporary solar phase keeps the action across all three world government
     assert.ok(list.some(e => e.kind === 'global' && e.unit === unit && e.amount === (i ? 1 : 2)));
     if (id) assert.ok(list.some(e => e.kind === 'tile' && e.space === id));
     assert.equal(effects(next).length, 5);
+    const rows = read(next).log.slice(read(state).log.length).filter(r => !r.playerId && r.data[0]?.value === 'red');
+    const {turn, action} = rows[0].history;
+    assert.ok(turn && action && rows.length >= (id ? 3 : 2));
+    assert.ok(rows.every(r => r.history?.turn === turn && r.history.action === action && r.history.actor === 'red'));
+    if (id) {
+      assert.equal(rows.find(r => r.history.tile)?.history.tile.id, id);
+      const legacy = cold(pending);
+      delete legacy.history.collecting.turn;
+      const old = play(legacy, choose(i, {type: 'space', spaceId: id}));
+      assert.deepEqual(effects(old), effects(next));
+      assert.equal(read(old).log.find(r => r.history?.tile?.id === id).history.action, undefined);
+      const stale = cold(pending);
+      stale.history.collecting.revision--;
+      const rejected = play(stale, choose(i, {type: 'space', spaceId: id}));
+      assert.equal(read(rejected).log.find(r => r.history?.tile?.id === id).history.action, undefined);
+    }
   }
 });
 
@@ -266,6 +342,52 @@ test('every resolved action in a full computer game balances against the public 
   t.diagnostic(checked + ' actions reconciled');
 });
 
+for (const corp of ['CrediCor', 'Helion']) test(corp + ' buying Donation through Board of Directors shows the gain once', () => {
+  let state = engine.create(['sol', 'luna']);
+  const pack = [[[corp], ['PhoboLog']], [['Board of Directors', 'Mohole'], ['Biofuels', 'Power Generation']], [[], []]];
+  deal(state.saved, 'Corporation', pack[0]);
+  deal(state.saved, 'Prelude', [pack[1][0], [...pack[1][1], 'Donation']]);
+  const cards = state.saved.players[1].dealtPreludeCards;
+  const pile = state.saved.preludeDeck.drawPile;
+  [cards[2], pile[pile.length - 1]] = [pile.at(-1), cards[2]];
+  for (const i of [0, 1]) state = play(state, {type: 'initialCards', responses: pack.map(h => card(...h[i]))}, i);
+  for (const i of [0, 1]) for (const name of pack[1][i]) state = play(state, card(name), i);
+  const before = effects(state);
+  const index = prompt(state).options.findIndex(o => o.selectBlueCardAction);
+  state = play(state, choose(index, card('Board of Directors')));
+  state = play(state, card('Donation'));
+  const heat = corp === 'Helion' ? 3 : 0;
+  if (heat) {
+    assert.equal(prompt(state).type, 'payment');
+    assert.deepEqual(effects(state), before);
+    const payment = {type: 'payment', payment: {...emptyPayment(), megacredits: 9, heat}};
+    const interrupted = cold(state);
+    delete interrupted.history.collecting;
+    const legacy = play(interrupted, payment);
+    assert.deepEqual(effects(legacy), before);
+    const {log, views} = read(legacy);
+    const {entries} = engine.turnWindowFor(views[1], log, legacy);
+    const gain = entries.find(e => e.text === 'sol gained 21 M€');
+    assert.equal(gain.history.counted, undefined);
+    assert.ok(actionRows(entries).rows.includes(gain));
+    state = play(state, payment);
+  }
+  const {log, views} = read(state);
+  const {entries} = engine.turnWindowFor(views[1], log, state);
+  const director = entries.find(e => e.text === 'sol used Board of Directors action');
+  const donation = entries.find(e => e.text === 'sol played Donation');
+  const gain = entries.find(e => e.text === 'sol gained 21 M€');
+  assert.deepEqual(director.history.effects, [
+    {kind: 'payment', player: 'red', unit: 'megacredits', amount: heat - 12},
+    ...(heat ? [{kind: 'payment', player: 'red', unit: 'heat', amount: -heat}] : []),
+    {kind: 'stock', player: 'red', unit: 'megacredits', amount: 21},
+  ]);
+  assert.deepEqual(donation.history.effects, []);
+  assert.equal(gain.history.counted, true);
+  const {rows} = actionRows(entries);
+  assert.ok(rows.includes(director) && rows.includes(donation) && !rows.includes(gain));
+});
+
 test('Ecology Experts leaves the nested project payment and production with Cloud Seeding', () => {
   let state = engine.create(['sol', 'luna']);
   const pack = [
@@ -293,4 +415,14 @@ test('Ecology Experts leaves the nested project payment and production with Clou
     {type: 'projectCard', card: 'Cloud Seeding', payment: {...emptyPayment(), megacredits: 11}});
   assert.deepEqual(effects(partial), []);
   assert.deepEqual(effects(play(partial, {type: 'player', player: 'red'})), [prelude, project]);
+  delete partial.history.collecting;
+  const legacy = play(partial, {type: 'player', player: 'red'});
+  assert.deepEqual(effects(legacy), [prelude]);
+  const {log, views} = read(legacy);
+  const {entries} = engine.turnWindowFor(views[1], log, legacy);
+  for (const text of ['sol lost 1 M€ production', 'sol gained 2 plants production']) {
+    const line = entries.find(e => e.text === text);
+    assert.equal(line.history.action, plays.at(-1).history.action);
+    assert.equal(line.history.counted, undefined);
+  }
 });

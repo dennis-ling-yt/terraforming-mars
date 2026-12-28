@@ -1061,6 +1061,65 @@ test('History prints played cards once beside their public outcomes and keeps un
   assert.ok(state(id('tab.1'))?.selected);
 });
 
+test('History hides a counted draw only beside its public effects and keeps sources and private cards', async t => {
+  const root = played('Research');
+  root.history!.effects = [{kind: 'draw', player: 'red', amount: 2}];
+  log(t, [
+    {...entry('Luna drew 1 card(s)'), history: {...entry('', 'one').history, counted: true}},
+    {...entry('Sol drew 3 card(s)'), history: {...entry('').history, actor: 'blue', counted: true}},
+    {...entry('You drew Mine'), private: true},
+    {...entry('Luna drew 2 card(s)'), history: {...entry('').history, turn: 'split', counted: true}},
+    entry('Luna gained 2 M€ because of Mine'),
+    {...entry('Luna gained 1 TR from Research'), history: {...entry('').history, role: 'result'}},
+    root,
+  ]);
+  const {id, tap, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const list = text(id('history.entries'));
+  assert.doesNotMatch(list, /drew 2 card|1 TR from Research/);
+  assert.match(list, /Luna drew 1 card.*Sol drew 3 card.*Only you.*You drew Mine.*Luna gained 2 M€ because of Mine.*Research.*\+2/);
+});
+
+test('History keeps raw production changes when only the parent Prelude has effects', async t => {
+  const parent = played('Ecology Experts');
+  parent.history!.effects = [{kind: 'production', player: 'red', unit: 'plants', amount: 1}];
+  const counted = {...entry('').history, counted: true};
+  log(t, [
+    {...entry('Luna gained 2 plants production'), history: counted},
+    {...entry('Luna lost 1 M€ production'), history: counted},
+    {...entry('Luna gained 1 TR from Cloud Seeding'), history: {...entry('').history, role: 'result'}},
+    played('Cloud Seeding'), parent,
+  ]);
+  const {id, tap, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const list = text(id('history.entries'));
+  assert.match(list, /gained 2 plants production.*lost 1 M€ production/);
+  assert.match(list, /gained 1 TR from Cloud Seeding/);
+});
+
+test('History links both Great Aquifer oceans once across a private draw', async t => {
+  const view = game();
+  const root = played('Great Aquifer');
+  const spaces = ['34', '35'];
+  view.game.spaces = spaces.map((id, i) => ({...city(id), tileType: 1, a9: i ? 'E9' : 'E8'}));
+  root.history!.effects = spaces.map(space => ({kind: 'tile', player: 'red', tileType: 1, space}));
+  log(t, [
+    {...entry('Luna placed ocean tile at 35'), history: {...entry('').history, turn: 'split', tile: tile('35')}},
+    {...entry('Luna placed ocean tile at 34'), history: {...entry('').history, tile: tile('34')}},
+    root,
+  ]);
+  const {id, get, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const list = id('history.entries');
+  assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 1);
+  assert.equal(list.querySelectorAll('[aria-label^="Show ocean "]').length, 2);
+  for (const space of view.game.spaces) {
+    await tap(get('[aria-label="Show ocean ' + space.a9 + ' on Mars"]'));
+    assert.ok(state(id('map.' + space.id))?.selected);
+    await tap('tab.3');
+  }
+});
+
 test('a later source reference is not a second play and an unrelated result keeps its placement', async t => {
   const root = played('Research Outpost');
   root.history!.effects = [{kind: 'payment', player: 'red', unit: 'megacredits', amount: -16}];

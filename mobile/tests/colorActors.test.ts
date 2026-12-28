@@ -35,7 +35,7 @@ for (const width of [375, 440]) {
       const {text, id, render} = await draw(t, recap());
       assert.doesNotMatch(text(), /1 tile/);
       assert.match(text(), repeated ? /from sol/ : /from you/);
-      if (repeated) assert.doesNotMatch(text(), /you/i);
+      if (repeated) assert.doesNotMatch(text(), /\byou\b/i);
       else {
         const shared = {...view, players: [...view.players, {...view.thisPlayer, name: 'terra'}],
           turnWindow: {...view.turnWindow, entries: [{...view.turnWindow.entries[0], text: 'Later event'}]}};

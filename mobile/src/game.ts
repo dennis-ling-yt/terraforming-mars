@@ -299,6 +299,7 @@ export type ActivityEntry = {
     actor?: string;
     role?: 'action' | 'result';
     effects?: ActionEffect[];
+    counted?: boolean;
     cost?: number;
     paid?: Partial<Payment>;
     tile?: {event: string; id: string};

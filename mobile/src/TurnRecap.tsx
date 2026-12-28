@@ -77,8 +77,8 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   };
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
   if (!lines.length && !turnWindow.incomplete) return null;
-  const count = new Set(lines.filter(e => e.kind !== 'change' && e.history?.role !== 'result')
-    .map(e => e.actor + ':' + (e.history?.action ?? e.generation + '.' + e.ordinal))).size;
+  const count = new Set(lines.filter(e => e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action')
+    .map(e => e.actor + ':' + (e.history?.action || e.generation + '.' + e.ordinal))).size;
   const spaces = view.game.spaces;
   const start = lines[0]?.generation;
   const end = lines.at(-1)?.generation;
@@ -87,7 +87,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   const self = viewerSeat(view) && verified(color);
   const labels = self ? {...names, [color]: 'You'} : names;
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex', width: '100%'}}>
-    <RecapHeading count={count} expanded={!closed} toggle={toggle} />
+    <RecapHeading count={count || lines.length} ungrouped={!count} expanded={!closed} toggle={toggle} />
     {!closed && <>
       {turnWindow.scope === 'history' && !turnWindow.incomplete && <Text style={type.small}>Visible history</Text>}
       {!!generation && <Text style={type.small}>{generation}</Text>}

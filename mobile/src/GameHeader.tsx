@@ -255,7 +255,6 @@ const s = StyleSheet.create({
   retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
-
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
   large: {fontSize: size.body},
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},

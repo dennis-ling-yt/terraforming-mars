@@ -3,6 +3,7 @@ import {Phase} from '../../src/common/Phase.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {emptyPayment} from '../src/game.ts';
 import {turnAction} from '../src/turnGuide.ts';
+import {preludeFizzle} from '../server/log.mjs';
 import {preludeChoice, turn} from './stage.mjs';
 import {LogMessageDataType} from '../../src/common/logs/LogMessageDataType.ts';
 
@@ -57,9 +58,13 @@ export function phoneLog(game, history) {
     names.add(card.value);
   }
 
+  const published = new Map();
+  const incomplete = new Set();
+  const counts = [];
+
   // Check continuity before seat filtering so a hidden event also ends the run.
   let root;
-  return game.gameLog.map((line, index) => {
+  const lines = game.gameLog.map((line, index) => {
     const previous = root;
     root = undefined;
     const row = history.rows[index];
@@ -69,24 +74,35 @@ export function phoneLog(game, history) {
     const pending = action && history.pending?.action === action;
     if (boundary || pending) return {...line, history: {actor: boundary ? undefined : actor, cost, paid, tile}};
 
-    const [player, ref] = line.data;
-    let role;
+    const [player, ref, unit] = line.data;
+    const effects = row.outcomes && publicEffects(game, row.outcomes);
+    const detail = {turn, action, actor, cost, paid, tile, effects};
     if (typeof turn === 'string' && turn && typeof action === 'string' && action &&
         typeof actor === 'string' && actor && player?.type === LogMessageDataType.PLAYER && player.value === actor) {
+      if (effects) published.set(action, actor);
       if (actionMessages.has(line.message) && ref?.type === LogMessageDataType.CARD &&
           typeof ref.value === 'string' && ref.value) {
-        role = 'action';
+        detail.role = 'action';
+        if (!effects) incomplete.add(action);
         root = {turn, action, actor, card: ref.value};
+      } else if ((line.message === '${0} ${1} ${2} card(s)' && ref?.value === 'drew') ||
+          ((line.message === '${0} gained ${1}${2}' || line.message === '${0} lost ${1}${2}') &&
+            (unit?.type === LogMessageDataType.RESOURCE || unit?.type === LogMessageDataType.PRODUCTION)) ||
+          line.message === '${0} gained ${1}:i:tr:' || line.message === '${0} lost ${1}:i:tr:') {
+        counts.push(detail);
       } else if (previous?.action === action && previous.turn === turn && previous.actor === actor &&
           !duplicates.has(action) &&
           directResult(line, row, previous.card, cards.get(action).size > 1, game.board.spaces, history.placements)) {
-        role = 'result';
+        detail.role = 'result';
         root = previous;
       }
     }
-    const effects = row.outcomes && publicEffects(game, row.outcomes);
-    return {...line, history: {turn, action, actor, cost, paid, tile, role, effects}};
+    return {...line, history: detail};
   });
+  for (const row of counts) {
+    if (published.get(row.action) === row.actor && !incomplete.has(row.action)) row.counted = true;
+  }
+  return lines;
 }
 
 // Keep annotations outside the serialized game. Replay compares the exact original log.
@@ -108,7 +124,7 @@ export function recordHistory(player, state, cmd) {
     previousTurn?.actor === seat &&
     previousTurn.generation === generation;
   const event = generation + ':' + (state.revision + 1);
-  const group =
+  let group =
     first || !previous
       ? {actor: seat, generation, action: event, turn: sameTurn ? previousTurn.turn : event}
       : previous;
@@ -133,15 +149,21 @@ export function recordHistory(player, state, cmd) {
     card &&
     input?.type === 'projectCard' &&
     Server.getWaitingFor(player, input)?.cards?.find(c => c.name === card)?.calculatedCost;
-  const solo = game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
   const prelude = game.phase === Phase.PRELUDES && preludeChoice(player, prompt);
   const final = conversion === 'Final greenery' && cmd?.type === 'space';
   const firstAction = prompt?.type === 'or' && prompt.options.some(o => o.title?.message === 'Take first action of ${0} corporation');
   const start = final || prelude || firstAction || (first && action !== 'pass' && action !== 'end');
   const effects = recordEffects(player, state, {
-    start: start && event, action, spaces, offset,
+    start: start && event, turn: group.turn, action, spaces, offset, actionMessages,
     anchor: line => actionAnchor(line) || (final && line.data[1]?.value === 'placed'),
   });
+
+  // World Government Advisor suspends the action. Only resume a collector accepted by recordEffects.
+  const prior = current.collecting;
+  const resumed = !start && effects && game.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION &&
+    state.tail.length && typeof prior.turn === 'string' && prior.turn;
+  if (resumed) group = {actor: game.players[prior.seat].color, generation, action: prior.action, turn: prior.turn};
+  const solo = !resumed && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
   return next => {
     const rows = {...current.rows};
     const placements = {...current.placements};
@@ -151,19 +173,20 @@ export function recordHistory(player, state, cmd) {
     let projectIndex;
     let turnId = group.turn;
     let segments = 0;
-    let started = first || prelude || !!previous;
+    let started = first || prelude || !!previous || !!resumed;
     for (const [i, line] of lines.entries()) {
-      if (line.playerId) {
+      if (line.playerId !== undefined) {
         // A rival's filtered log must not join actions across a private entry.
         turnId = undefined;
         continue;
       }
-      const [actor, ref] = line.data;
-      if (actor?.type !== LogMessageDataType.PLAYER || actor.value !== seat) continue;
+      const [subject, ref] = line.data;
+      const actor = line.message === preludeFizzle && subject?.type === LogMessageDataType.CARD ? ref : subject;
+      if (actor?.type !== LogMessageDataType.PLAYER || actor.value !== group.actor) continue;
       if (ref?.type === LogMessageDataType.CARD && line.message === corporationAction) started = true;
       if (!solo && action !== 'end' && action !== 'pass' && started) {
         turnId ??= event + ':' + ++segments;
-        rows[offset + i] = {turn: turnId, action: group.action, actor: seat};
+        rows[offset + i] = {turn: turnId, action: group.action, actor: group.actor};
       }
       if (ref?.type === LogMessageDataType.CARD && actionMessages.has(line.message)) {
         source = ref.value;

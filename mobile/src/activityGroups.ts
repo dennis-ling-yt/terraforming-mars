@@ -37,16 +37,18 @@ export function actionRows<T extends ActivityEntry>(entries: T[]) {
   const tiles = new Map<string, PlacementLink[]>();
   const empty: PlacementLink[] = [];
   const measured = new Set<string>();
+  const incomplete = new Set<string>();
   const placements = new Set<string>();
   function identity(entry: ActivityEntry) {
-    const {turn, actor, action} = entry.history ?? {};
-    return entry.private === false && turn && actor && action ? JSON.stringify([turn, actor, action]) : undefined;
+    const {actor, action} = entry.history ?? {};
+    return entry.private === false && actor && action ? JSON.stringify([actor, action]) : undefined;
   }
   for (const entry of entries) {
-    const {effects, tile} = entry.history ?? {};
+    const {effects, tile, role} = entry.history ?? {};
     const action = identity(entry);
     if (!action) continue;
-    if (effects && entry.history?.role === 'action') measured.add(action);
+    if (effects) measured.add(action);
+    else if (role === 'action') incomplete.add(action);
     for (const effect of effects ?? []) {
       if (effect.kind === 'tile') placements.add(action + ':' + effect.space);
     }
@@ -57,8 +59,8 @@ export function actionRows<T extends ActivityEntry>(entries: T[]) {
     if (!h || h.effects || h.role === 'action') return true;
     const action = identity(entry);
     if (!action) return true;
-    if (h.tile && placements.has(action + ':' + h.tile.id)) return false;
-    return h.role !== 'result' || !measured.has(action);
+    if (h.tile) return !placements.has(action + ':' + h.tile.id);
+    return !measured.has(action) || incomplete.has(action) || (!h.counted && h.role !== 'result');
   });
   return {rows, links(entry: ActivityEntry) {
     const action = identity(entry);

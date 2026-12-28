@@ -652,6 +652,42 @@ test('Hide persists on a first turn and reopens for new opponent activity on ret
   assert.ok(id('recap.entry'));
 });
 
+test('Hide expires when a pending opponent play gains public effects, including after reopening', async t => {
+  let saved: string | undefined;
+  const recapPreference = (_: string, value?: string) => saved = value ?? saved;
+  const pending = row('Luna played Asteroid', {actor: 'green', kind: 'card'});
+  const waiting = play(game([pending], true), {recapPreference});
+  const {id, tap, render, text} = await draw(t, waiting);
+  await tap('recap.toggle');
+  await render(null);
+  await render(waiting);
+  assert.ok(!id('recap.entry'));
+  const resolved = play(game([{...pending, history: {...first, role: 'action',
+    effects: [{kind: 'stock', unit: 'plants', player: 'red', amount: -2}]}}]), {recapPreference});
+  await render(resolved);
+  assert.match(text(id('recap.entry')), /You.*-2/);
+  await render(null);
+  await render(resolved);
+  assert.match(text(id('recap.entry')), /You.*-2/);
+  await tap('recap.toggle');
+  await render(null);
+  await render(resolved);
+  assert.ok(!id('recap.entry'));
+});
+
+test('Recap shows the Research draw once and keeps a named draw', async t => {
+  const view = game([
+    row('Luna played Research', {actor: 'green', kind: 'card', history: {...first, role: 'action',
+      effects: [{kind: 'draw', player: 'green', amount: 2}]}}),
+    row('Luna drew 2 card(s)', {actor: 'green', history: {...first, counted: true}}),
+    row('Luna drew Mine', {actor: 'green', history: first}),
+  ]);
+  const {id, text} = await draw(t, play(view));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  assert.match(text(id('recap.panel')), /Research.*\+2.*Drew Mine/);
+  assert.doesNotMatch(text(id('recap.panel')), /2 card\(s\)/);
+});
+
 test('an older bracketed payment keeps its units beside a single named action without inventing a gain', async t => {
   const old = row('Luna played Domed Crater [ -3 steel -16 M€ -2 heat ]', {actor: 'green', kind: 'card',
     history: {...first, role: 'action', paid: {steel: 3, megacredits: 16, heat: 2}, tile},
@@ -712,6 +748,36 @@ test('the older preview counts distinct actions and uses entries for ungrouped l
   assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 2 entries');
 });
 
+test('older solar follow-ups add no actions and count as entries on their own', async t => {
+  const followUps = [
+    row('Luna placed ocean tile at 34', {actor: 'green', history: {actor: 'green', tile}}),
+    row('Luna acted as World Government and placed an ocean', {actor: 'green'}),
+  ];
+  const activation = row('Luna used World Government Advisor action', {actor: 'green', kind: 'action',
+    history: {...first, role: 'action'}});
+  const {id, render} = await draw(t, play(game([activation, ...followUps], true)));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  await render(play(game(followUps, true)));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 2 entries');
+});
+
+test('World Government Advisor counts once and links its ocean once', async t => {
+  const view = game([
+    row('Luna used World Government Advisor action', {actor: 'green', kind: 'action', history: {...first, role: 'action',
+      effects: [{kind: 'global', unit: 'oceans', amount: 1}, {kind: 'tile', player: 'green', tileType: 1, space: tile.id}]}}),
+    row('Luna placed ocean tile at 34', {actor: 'green', history: {...first, tile}}),
+    row('Luna acted as World Government and placed an ocean', {actor: 'green', history: first}),
+  ]);
+  view.game.spaces[0].tileType = 1;
+  const {id, text, tap, get} = await draw(t, play(view));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  assert.equal(text(id('recap.panel')).split('E8').length, 2);
+  assert.equal(id('recap.panel').querySelectorAll('[aria-label="Show ocean E8 on Mars"]').length, 1);
+  await tap(get('[aria-label="Show ocean E8 on Mars"]'));
+  assert.ok(state(id('tab.1')).selected);
+  assert.ok(get('[aria-label="Clear highlight"]'));
+});
+
 test('one conversion shows the verified greenery once and retains the map link', async t => {
   const view = game([
     row('Luna used Convert Plants standard action', {actor: 'green', kind: 'action', history: {...first,
@@ -737,6 +803,14 @@ for (const split of [false, true]) test('two oceans have different spoken coordi
   for (const [i, space] of view.game.spaces.slice(0, 2).entries()) {
     Object.assign(space, {tileType: 1, a9: i ? 'E9' : 'E8', placement: {event: space.id}});
   }
-  const {get} = await draw(t, play(view));
-  for (const place of ['E8', 'E9']) assert.ok(get('[aria-label="Show ocean ' + place + ' on Mars"]'));
+  const {get, id, tap} = await draw(t, play(view));
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
+  assert.equal(id('recap.panel').querySelectorAll('[aria-label^="Show ocean "]').length, 2);
+  for (const [i, place] of ['E8', 'E9'].entries()) {
+    const link = get('[aria-label="Show ocean ' + place + ' on Mars"]');
+    assert.ok(link);
+    await tap(link);
+    assert.ok(state(id('map.' + view.game.spaces[i].id)).selected);
+    await tap('tab.0');
+  }
 });
