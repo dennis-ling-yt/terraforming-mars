@@ -332,3 +332,53 @@ test('maximum text separates generation from You and keeps whole progress pages 
   assert.ok(Reflect.get(native(id('game.stats')), 'snapToOffsets')?.length > 1);
   assert.equal(native(id('game.phase')).style.marginRight, 0);
 });
+
+for (const choice of ['Draft', 'City', 'tile']) {
+  test('opening a resource row and going Back keeps the pending ' + choice, async t => {
+    const view = fixture(2);
+    view.players[1].name = 'Luna';
+    if (choice === 'Draft') {
+      view.game.phase = 'drafting';
+      view.waitingFor = {type: 'card', title: 'Select a card to keep and pass the rest', buttonLabel: 'Select',
+        cards: [{name: 'Birds'}, {name: 'Mine'}], min: 1, max: 1};
+    } else if (choice === 'City') {
+      view.waitingFor = {type: 'projectCard', title: 'Standard projects', buttonLabel: 'Play',
+        cards: [{name: 'City', calculatedCost: 25, stage: true}]};
+    } else {
+      view.game.spaces = [{id: '25', a9: 'D5', spaceType: 'land', bonus: []}, {id: '26', a9: 'D6', spaceType: 'land', bonus: []}];
+      view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['25', '26']};
+    }
+    const {id, tap, get, render} = await draw(t, play(view));
+    const pick = choice === 'Draft' ? 'select.Birds' : choice === 'City' ? 'select.City' : 'map.26';
+    if (choice === 'tile') await act(() => measure(id('map.board'), screen.width - 32, 400));
+    await tap(pick);
+    await tap('game.stock');
+    await tap('stock.row.blue');
+    assert.ok(!id('stock.table'));
+    assert.ok(Reflect.get(native(id('tab.4')), 'accessibilityState').selected);
+    assert.ok(Reflect.get(native(id('players.switch.blue')), 'accessibilityState').selected);
+    await render(play(structuredClone(view)));
+    await tap(get('[aria-label="Back to Turn"]'));
+    assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+    if (choice === 'City') assert.ok(id('payment.scroll'));
+    else assert.ok(Reflect.get(native(id(pick)), 'accessibilityState')[choice === 'tile' ? 'selected' : 'checked']);
+  });
+}
+
+test('return from a resource row restores the previous Players board and forgets a dismissed visit', async t => {
+  const view = fixture(2);
+  view.players[1].name = 'Luna';
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('tab.4');
+  await tap('players.switch.red');
+  await tap('game.stock');
+  const stale = Reflect.get(native(id('stock.row.blue')), 'onPress');
+  await tap('stock.dismiss');
+  await tap('game.stock');
+  await act(() => stale({nativeEvent: {}}));
+  assert.ok(id('stock.table'));
+  await tap('stock.row.blue');
+  assert.ok(Reflect.get(native(id('players.switch.blue')), 'accessibilityState').selected);
+  await tap(get('[aria-label="Back to Players"]'));
+  assert.ok(Reflect.get(native(id('players.switch.red')), 'accessibilityState').selected);
+});

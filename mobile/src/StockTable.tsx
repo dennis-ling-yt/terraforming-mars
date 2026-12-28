@@ -2,20 +2,22 @@ import React from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
 import {c, layout, phoneScale, size} from './design';
-import {seatNumber, viewerSeat, type PlayerView} from './game';
+import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {Control} from './UI';
 import {guardNextPress} from './turnDraft';
-import {keepTouch} from './gameSwipes';
+import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {shortName} from './shortName';
 
-export function StockTable({view, top, clearance, close, heading}: {
+export function StockTable({view, top, clearance, close, heading, select}: {
+  select: (player: PublicPlayer) => void;
   heading?: StockColumn[];
   view: PlayerView; top: number; clearance: number; close: () => void;
 }) {
   const {width, fontScale} = useWindowDimensions();
+  const visit = usePressVisit(view);
   const ratio = phoneScale(width);
   const scale = ratio * fontScale;
   const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
@@ -46,13 +48,15 @@ export function StockTable({view, top, clearance, close, heading}: {
   return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
     style={{position: 'absolute', top, left: 0, right: 0, bottom: 0}}>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
-      onPress={guardNextPress(close)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
+      onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
     <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled"
       contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginBottom: clearance, backgroundColor: c.bg}}>
       <ScrollView horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
         <View style={{flexGrow: 1}}>
           {others.map((player, index) => (
-            <View key={index} testID={'stock.row.' + player.color} accessible accessibilityRole="text"
+            <Control key={index} testID={'stock.row.' + player.color} accessibilityRole="button"
+              disabled={!boardSeat(view, boardKey(player))} accessibilityHint="Open player board"
+              onPress={guardNextPress(() => select(player), visit)}
               accessibilityLabel={[opponentName(player), seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
                 ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
               <View style={s.identity}>
@@ -70,7 +74,7 @@ export function StockTable({view, top, clearance, close, heading}: {
                   </View>
                 ))}
               </View>
-            </View>
+            </Control>
           ))}
         </View>
       </ScrollView>

@@ -1221,11 +1221,17 @@ export default function Play(props: Props) {
   const offset = useRef(0);
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
-  const setTab = (i: number, direct = false) => {
-    if (stockOpen) return setExpanded(false);
+  const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
+  const [stockReturn, setStockReturn] = useState<{tab: number; seat: string | null; replacement: typeof replacement}>();
+  const setTab = (i: number, direct = false, fromStock = false) => {
+    if (stockOpen) {
+      setExpanded(false);
+      if (!fromStock) return;
+    }
     const blocked = i === 3 && props.busy;
     swipes?.finish(!blocked && i !== tab);
     if (blocked) return;
+    setStockReturn(fromStock ? {tab, seat: rosterSeat, replacement} : undefined);
     if (tab === 0 && i !== 0) props.onWaiting?.(false);
 
     // The tab being left stays mounted, so its search field would keep the keyboard open.
@@ -1278,7 +1284,6 @@ export default function Play(props: Props) {
     update({...turn, fromMars: true, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
     setTab(0);
   };
-  const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
   const abandonPreview = useRef<() => void>(null);
   const [stepBack, publishBack] = useState<StepBack>();
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
@@ -1308,6 +1313,7 @@ export default function Play(props: Props) {
   if (decision !== props.decision) {
     setExpanded(false);
     setDecision(props.decision);
+    setStockReturn(undefined);
     setTurn(seated && props.initial || {step: 0, draft: {}});
     setReplace(undefined);
     setUnseen(tab !== 0);
@@ -1331,10 +1337,18 @@ export default function Play(props: Props) {
     Keyboard.dismiss();
     setRosterSeat(player ? boardKey(player) : null);
   };
-  const showBoard = (player?: PublicPlayer) => {
+  const showBoard = (player?: PublicPlayer, fromStock = false) => {
     inspectPlayer(player);
-    setTab(4);
+    setTab(4, false, fromStock);
   };
+  const playerBack = roster && stockReturn ? {
+    label: 'Back to ' + tabs.find(([i]) => i === stockReturn.tab)![1],
+    back() {
+      setTab(stockReturn.tab);
+      setRosterSeat(stockReturn.seat);
+      setReplace(stockReturn.replacement);
+    },
+  } : undefined;
   const returnToCards = () => {
     setSide(turn.from === 'played' ? 'board' : 'hand');
     setTab(2);
@@ -1350,7 +1364,7 @@ export default function Play(props: Props) {
   return <StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance}>
       <GameHeader onMars={showScales} onStockLayout={setStockBottom} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
-        lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : stepBack}
+        lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
         view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} />
@@ -1465,7 +1479,7 @@ export default function Play(props: Props) {
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
       {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
-      {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} />}
+      {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} select={player => showBoard(player, true)} />}
     </TabViewport>
     <View testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
       style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
