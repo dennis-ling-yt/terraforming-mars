@@ -737,6 +737,7 @@ for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.6], [440, 1.6]]) {
       const stock = native(id('game.stock')).style;
       const lines = native(id('game.stockLines')).style;
       assert.ok(stock.minHeight >= 44);
+      assert.equal(toolbar.paddingTop, 4);
       assert.equal(22 - 11 * scale + toolbar.paddingBottom, inset);
       assert.equal(lines.paddingVertical, inset);
       assert.equal(!!id('order.ring.red'), seats);
