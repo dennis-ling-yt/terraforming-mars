@@ -32,9 +32,11 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   const sort = !eligible && order === 'ready' ? 'original' : order;
   const matching = paused ? [] : matches.filter(row => inGroup(row, group));
   const visible = sort === 'type' ? byType(matching, ['automated', 'active', 'event']) : orderCards(matching, sort);
+  let counts: Map<string, number> | undefined;
   return {
     get counts() {
-      const counts = new Map<string, number>();
+      if (counts) return counts;
+      counts = new Map<string, number>();
       for (const row of named) {
         if (!inGroup(row, group)) continue;
         for (const tag of new Set(row.tags ?? row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
