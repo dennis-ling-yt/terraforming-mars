@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {decide,trustedMerge} from './ota-friends.mjs';
+import {decide,nativeBase,trustedMerge} from './ota-friends.mjs';
 
 const plan={runtime:'terraformars-ios-7',active:'a'.repeat(40),fingerprint:'b'.repeat(64),
   server:'gh-'+'c'.repeat(40),revision:0};
@@ -76,7 +76,7 @@ test('Build 8 uses its own pinned baseline, current revision and native fingerpr
   assert.equal(decide('auto',eight,info,ui,ui,[]),'native');
   assert.equal(decide('auto',plan,client,ui,ui,[]),'native');
   assert.throws(()=>decide('auto',{...eight,nativeBase:undefined},client,ui,ui,[]));
-  assert.throws(()=>decide('auto',{...eight,runtime:'terraformars-ios-11'},client,ui,ui,[]));
+  assert.throws(()=>decide('auto',{...eight,runtime:'terraformars-ios-12'},client,ui,ui,[]));
   const nine={...eight,runtime:'terraformars-ios-9',nativeBase:'e'.repeat(40),fingerprint:'9'.repeat(64)};
   const next={build:'9',runtimeVersion:nine.runtime,fingerprint:nine.fingerprint};
   assert.equal(decide('auto',nine,client,ui,ui,[]),'native');
@@ -104,16 +104,20 @@ test('Friends accepts application logic and packaged assets on a matching runtim
   assert.equal(decide('auto',plan,info,ui,ui,['mobile/src/App.tsx']),'build');
 });
 
-test('Build 10 accepts matching two-digit releases and isolates older runtimes', () => {
-  const ten={...plan, runtime:'terraformars-ios-10', nativeBase:'1'.repeat(40)};
-  const client={...info,build:'10',runtimeVersion:ten.runtime};
-  assert.equal(decide('auto',ten,client,ui,ui,[]),'build');
-  assert.equal(decide('auto',ten,client,ui,ui,['mobile/cloudflare/engine.mjs']),'server');
-  assert.equal(decide('auto',ten,client,['mobile/package.json'],ui,[]),'native');
-  assert.throws(()=>decide('auto',{...ten,nativeBase:undefined},client,ui,ui,[]));
-  for (const build of ['7','8','9']) {
-    const runtime='terraformars-ios-'+build;
-    assert.equal(decide('auto',ten,{...client,build,runtimeVersion:runtime},ui,ui,[]),'native');
-    assert.equal(decide('auto',{...ten,runtime},client,ui,ui,[]),'native');
+test('Builds 10 and 11 accept only their own native baseline and runtime', () => {
+  for (const build of ['10','11']) {
+    const release={...plan,runtime:'terraformars-ios-'+build,nativeBase:build.repeat(20)};
+    const client={...info,build,runtimeVersion:release.runtime};
+    assert.equal(nativeBase(release),release.nativeBase);
+    assert.equal(decide('auto',release,client,ui,ui,[]),'build');
+    assert.equal(decide('auto',release,client,ui,ui,['mobile/cloudflare/engine.mjs']),'server');
+    assert.equal(decide('auto',release,client,['mobile/package.json'],ui,[]),'native');
+    assert.throws(()=>decide('auto',{...release,nativeBase:undefined},client,ui,ui,[]));
+    for (const other of ['7','8','9','10','11']) {
+      if (other === build) continue;
+      const runtime='terraformars-ios-'+other;
+      assert.equal(decide('auto',release,{...client,build:other,runtimeVersion:runtime},ui,ui,[]),'native');
+      assert.equal(decide('auto',{...release,runtime},client,ui,ui,[]),'native');
+    }
   }
 });
