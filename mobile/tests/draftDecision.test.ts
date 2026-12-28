@@ -384,7 +384,7 @@ test('large text leaves room between rings and arrows and Cards restores fixed s
   assert.ok(!turn.contains(id('cards.seats')));
   assert.ok(turn.contains(slot));
   assert.equal(native(slot).style.height, 118);
-  assert.match(text(id('seat.blue')), /^a.*…er\? TR$/);
+  assert.match(text(id('seat.blue')), /^1a.*…er\? TR$/);
   assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Seat 2/);
   await tap('tab.0');
   assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);

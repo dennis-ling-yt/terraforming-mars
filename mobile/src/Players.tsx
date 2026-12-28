@@ -124,7 +124,9 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const wide = (largeScore * ratio * fontScale + 2) * count <= available + 2;
   const ordered = draft?.ordered;
   const scale = ratio * fontScale;
-  const ring = ringSize * scale;
+  const numbered = ordered || (!draft && count > 1 &&
+    new Set(players.map(seat => seat.color)).size === count && players.every(seat => !!seat.color));
+  const ring = (ordered ? ringSize : 20) * scale;
   const rating = ordered ? type.head :
     {...display, fontSize: wide ? size.body : size.small};
   const index = player ? players.findIndex(p => p.color === player.color && p.name === player.name) : -1;
@@ -132,7 +134,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
-  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 12 + 40 * scale);
+  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
@@ -143,8 +145,15 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
 
+  const scoreGap = stride - minimum >= 12 ? 16 : 4;
+  const inline = !draft && !overflow && seats.every(({seat, own, vp}) => {
+    const name = own ? 'You' : opponentName(seat);
+    const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
+    return identity + score + (vp && !paired ? scoreGap * ratio : 0) + 10 + layout.gap <= stride - gap;
+  });
+
   // Let a long opponent name use space beside You when the browser enlarges text.
-  const flexible = Platform.OS === 'web' && !ordered && !overflow && count === 2;
+  const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
   const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
   const reveal = (i: number) => {
     const start = Math.max(0, Math.min(i - Math.floor(visible / 2), count - visible));
@@ -167,13 +176,18 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const unique = boardSeat(view, key);
     const number = seatNumber(seat.color);
     const name = ordered && !own ? opponentName(seat) : seatName(seat);
-    const position = ordered ? `Position ${i + 1} of ${count}` : number && 'Seat ' + number;
+    const position = numbered && `Position ${i + 1} of ${count}`;
     const emphasis = ordered && own && {color: c.cyan};
 
-    const capacity = (stride - gap - (ordered ? 0 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.65));
+    const order = numbered ? <View testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color}
+      style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
+        alignItems: 'center', justifyContent: 'center'}}>
+      <Text style={[s.name, {fontWeight: '800', fontSize: ordered ? size.body : size.caption}]}>{i + 1}</Text>
+    </View> : <SeatMark color={seat.color} />;
+    const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
     const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
-    const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+    const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
       accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
@@ -182,12 +196,9 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
-      style={[ordered ? s.draftSeat : s.seat, seatSize]}>
+      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
       {ordered ? <>
-        <View testID={'draft.ring.' + seat.color} style={{width: ring, height: ring, borderRadius: ring / 2,
-          borderColor: draftColor(seat), borderWidth: 2 * scale, alignItems: 'center', justifyContent: 'center'}}>
-          <Text style={[s.name, {fontWeight: '800', fontSize: size.body}]}>{i + 1}</Text>
-        </View>
+        {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
           style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
           color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
@@ -196,15 +207,15 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
         </Text>
       </> : <>
         {i > 0 && <View style={s.divider} />}
-        <View style={s.identity}>
-          <SeatMark color={seat.color} />
+        <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -3}]}>
+          {order}
           <Text style={[s.name, own && s.current]} numberOfLines={1} ellipsizeMode="middle">
             {title}
           </Text>
         </View>
       </>}
-      {paired ? <Text style={[rating, !ordered && s.scores, emphasis]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
-        <View style={[s.row, !ordered && s.scores, {gap: vp && stride - minimum >= 12 ? 16 : 4}]}>
+      {paired ? <Text style={[rating, !ordered && !inline && s.scores, emphasis]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
+        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp ? scoreGap : 4}]}>
           <Text style={[rating, emphasis]}>{tr} TR</Text>
           {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
         </View>}
@@ -906,7 +917,7 @@ const s = StyleSheet.create({
   seat: {alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: layout.tap, paddingHorizontal: 5,
     paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
-  identity: {maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
+  identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},

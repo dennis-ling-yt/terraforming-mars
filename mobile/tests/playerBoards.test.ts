@@ -150,7 +150,7 @@ test('Cards keeps the shared ratings under names and the Players summary include
   const view = game(), player = view.players[1];
   const props = {view, player, select() {}};
   const {render, text, id, tap} = await draw(t, h(Seats, props));
-  assert.equal(text(id('seat.blue')), 'Luna29 TR');
+  assert.equal(text(id('seat.blue')), '2Luna29 TR');
   await render(h(BoardSummary, {...props, roster: true}));
   assert.doesNotMatch(text(), /Luna|Resources/);
   assert.match(text(), /29 TR.*Active · 3 in hand/);
@@ -404,8 +404,8 @@ test('matching rival names keep distinct endings, labels and board targets', asy
   const green = id('seat.green');
   assert.match(label(blue), /^martian_researcher_1, Seat /);
   assert.match(label(green), /^martian_researcher_2, Seat /);
-  assert.match(text(blue), /^mar.*…_1/);
-  assert.match(text(green), /^mar.*…_2/);
+  assert.match(text(blue), /^2mar.*…_1/);
+  assert.match(text(green), /^3mar.*…_2/);
   assert.notEqual(text(blue).split('…')[1][1], text(green).split('…')[1][1]);
   assert.ok(view.players.every(p => native(id('seat.' + p.color)).style.width >= 44));
   await tap('seat.blue');
@@ -420,7 +420,7 @@ test('four seats keep the owner in turn order with a reachable last rival', asyn
   view.players = [view.players[1], view.players[2], view.players[0], view.players[3]];
   const visits: string[] = [];
   const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, select: p => visits.push(p.color)}));
-  assert.equal(text(id('seat.red')), 'You32 TR');
+  assert.equal(text(id('seat.red')), '3You32 TR');
   assert.deepEqual(Array.from(id('cards.seats').querySelectorAll('button'), e => e.dataset.id),
     ['seat.blue', 'seat.green', 'seat.red', 'seat.black']);
   await tap('seat.black');

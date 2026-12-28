@@ -141,13 +141,13 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   view.players[2].name = 'wwind_farm';
   view.players[3].name = 'you';
   const {id, tap, text} = await draw(t, play(view));
-  assert.notEqual(text(id('seat.red').children[1] as HTMLElement), text(id('seat.yellow').children[1] as HTMLElement));
+  assert.notEqual(text(id('order.ring.red').nextElementSibling as HTMLElement), text(id('order.ring.yellow').nextElementSibling as HTMLElement));
   await tap('tab.2');
   await openBoard(tap, 'green');
   assert.ok(id('board.green'));
   await tap('tab.2');
-  assert.match(text(id('seat.blue')), /^You20/);
-  assert.match(text(id('seat.green')), /^2 you23/);
+  assert.match(text(id('seat.blue')), /^1You20/);
+  assert.match(text(id('seat.green')), /^42 you23/);
   assert.match(label(id('seat.green')), /^you, Seat 2, /);
   assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
 });
@@ -157,7 +157,7 @@ test('a shortened rival name cannot resemble You', async t => {
   view.game.gameOptions.showVP = 'all';
   view.players[3].name = 'Youssef';
   const {id, text} = await draw(t, play(view));
-  assert.doesNotMatch(text(id('seat.green')), /^You(?:…|\d)/i);
+  assert.doesNotMatch(id('order.ring.green').nextElementSibling!.textContent!, /^You(?:…|\d)/i);
   assert.match(label(id('seat.green')), /^Youssef, Seat 2/);
 });
 
@@ -313,8 +313,8 @@ for (const width of [375, 440]) {
       assert.ok(Math.ceil(advance * native(score).style.fontSize) <= width);
     }
     assert.ok(used - 2 <= width - 32 + 0.01);
-    assert.match(text(id('seat.red')), /^lu.*…er/);
-    assert.match(text(id('seat.yellow')), /^lu.*…hy/);
+    assert.match(text(id('seat.red')), /^2lu.*…er/);
+    assert.match(text(id('seat.yellow')), /^3lu.*…hy/);
     const next = structuredClone(view);
     next.players.reverse();
     next.players[0].terraformRating = NaN;
@@ -356,7 +356,7 @@ for (const width of [375, 440]) {
     assert.equal(text(id('game.ownScore')), 'You32 VP');
     assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
     await tap('tab.2');
-    assert.equal(text(id('seat.blue')), 'You20 TR');
+    assert.equal(text(id('seat.blue')), '1You20 TR');
     assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR/);
     assert.doesNotMatch(label(id('seat.blue')), /victory points/);
     assert.ok(props(id('cards.side.board')).accessibilityState.selected);
@@ -581,7 +581,7 @@ test('wide stats keep their units, score separation and checks for each target i
     screen.width = width;
     await render(play(view));
     assert.match(text(id('game.stats')), /12.*You128 VP.*-30°\/8°14%\/14%9\/9/);
-    assert.equal(text(id('seat.blue')), 'You105 TR');
+    assert.equal(text(id('seat.blue')), '1You105 TR');
     assert.match(label(id('game.phase')), /Test game, Generation 12/);
     assert.match(label(id('game.temperature')), /-30 degrees Celsius, target 8 degrees Celsius/);
     assert.doesNotMatch(label(id('game.temperature')), /complete/i);
@@ -702,7 +702,7 @@ test('swiping seats leaves only You in cyan without an underline', async t => {
   assert.ok(id('cards.overflow'));
   assert.equal(Reflect.get(native(id('cards.seats')), 'showsHorizontalScrollIndicator'), false);
   assert.ok(!id('game.underline'));
-  assert.equal(native(id('seat.blue').querySelector('span')!).style.color, c.cyan);
+  assert.equal(native(id('order.ring.blue').nextElementSibling!).style.color, c.cyan);
 });
 
 test('progress uses the measured space beside Games on a 414 pt phone', async t => {
