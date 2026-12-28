@@ -387,3 +387,16 @@ test('large Draft keeps the first balance at the gutter and five whole balances 
     visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end >= 2));
   }
 });
+
+test('the enlarged rival Board leaves space after production on the narrow phone', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const {Inventory} = await import('../src/Players.tsx');
+  const {get} = await draw(t, h(Inventory, {player: game().players[1], owner: 'Rival', rival: false}));
+  const items = groups(get('[data-id="stock.megacredits"]').parentElement!);
+  const row = items[0].parentElement!;
+  await act(() => {
+    measure(row.parentElement!, 327, 46);
+    items.forEach((item, i) => measure(item, [87, 73, 66, 76, 70, 73][i], 34));
+  });
+  assert.ok(props(row).contentContainerStyle.gap >= 8);
+});

@@ -479,16 +479,17 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
   const crowded = compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - (units - widths[gaps]);
   const web = Platform.OS === 'web';
-  const base = crowded ? 3 : gap;
+  const minimum = owner && fontScale > 1 ? layout.gap : 2;
+  const base = Math.max(minimum, crowded ? 3 : gap);
 
   // Spread the first page from the gutter without displacing a sixth balance that fits.
   const pack = measured && (web || fontScale > 1) && units + gaps * base > available;
-  const count = room >= 8 ? 5 : room + widths[4] >= 6 ? 4 : 3;
+  const count = room >= 4 * minimum ? 5 : room + widths[4] >= 3 * minimum ? 4 : 3;
   const spare = room + (count < 5 ? widths[4] : 0) + (count < 4 ? widths[3] : 0);
   const trailing = available - size.head - widths.slice(-count).reduce((sum, width) => sum + width, 0);
-  const shared = trailing >= 2 * (count - 1) ? Math.min(spare, trailing) : spare;
+  const shared = trailing >= minimum * (count - 1) ? Math.min(spare, trailing) : spare;
   const even = Math.floor(shared / (count - 1));
-  const spread = pack && even >= 2 && (even !== base || spare > count * base);
+  const spread = pack && even >= minimum && (even !== base || spare > count * base);
   const spacing = spread ? even : base;
   const natural = measured ? units + gaps * spacing : content;
   const overflow = available > 0 && natural > available;
