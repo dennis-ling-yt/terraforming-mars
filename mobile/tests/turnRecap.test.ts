@@ -961,6 +961,7 @@ test('a mixed payment keeps its own production and an Aquifer keeps only its ver
   assert.equal(native(price).style.minHeight, 44);
   assert.equal(native(price.parentElement!).style.minHeight, 44);
   assert.equal(native(price.parentElement!).style.marginVertical, -9);
+  assert.equal(native(price.parentElement!).style.alignContent, 'center');
   const split = game([mine, {...gain, history: {...first, turn: 'split'}}, aquifer, {...ocean, history: {...second, tile}}]);
   split.game.spaces[0].tileType = 1;
   await render(play(split, {table: 'two'}));
