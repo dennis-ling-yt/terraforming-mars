@@ -857,7 +857,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
             setListScrolled(y !== 0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, {minHeight: Math.max(minHeight, revealHeight)}]}
+            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: Math.max(minHeight, revealHeight)}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
@@ -881,7 +881,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                     <View ref={form} collapsable={false} style={draftSpacing}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
-                          scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project} disabled={busy} returnTo={cancel}
+                          scroll={scroll} handByType={hand?.filters.order === 'type'} choicePinned={!!chosen || !!project || (finding && !!pickerHeading)}
+                          disabled={busy} returnTo={cancel}
                           placement={{...placement, room}} />
                       </GridPending>
                     </View>

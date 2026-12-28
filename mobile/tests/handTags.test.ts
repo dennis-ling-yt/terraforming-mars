@@ -32,6 +32,26 @@ function play(game = view) {
 const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
 const order = (list: Element) => Array.from(list.querySelectorAll<HTMLElement>('[data-id^="details."]'), e => e.dataset.id!.slice(8));
 
+test('Play project relies on the same top inset as Hand and Board throughout search', async t => {
+  const {id, tap} = await draw(t, play());
+  await tap('option.0');
+  assert.ok(id('choice.change'));
+  const inset = () => {
+    const content = Object.assign({}, ...Reflect.get(native(id('turn.scroll')), 'contentContainerStyle'));
+    return content.paddingTop ?? content.padding;
+  };
+  const original = inset();
+  await tap('filters.search');
+  assert.equal(inset(), 0);
+  assert.ok(!id('choice.change'));
+  await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('Mine'));
+  assert.equal(inset(), 0);
+  assert.ok(!id('choice.change'));
+  await tap('filters.done');
+  assert.equal(inset(), original);
+  assert.ok(id('choice.change'));
+});
+
 for (const mode of ['hand', 'picker']) {
   test(mode + ' toggles Event from the card and the toolbar, retains it on refresh and guards a second tap', async t => {
     const {tap, id, get, main, render} = await draw(t, play());
