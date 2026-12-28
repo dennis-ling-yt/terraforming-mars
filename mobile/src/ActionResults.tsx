@@ -66,7 +66,7 @@ function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<Action
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent: 'flex-end', marginVertical: -8}]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent: 'flex-end'}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 

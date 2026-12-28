@@ -872,7 +872,10 @@ test('a saved cash play keeps price and production when its colony tile is repla
   const {id, text, render} = await draw(t, play(view));
   const link = '[aria-label="Show city on Mars"]';
   assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1.*c02/);
-  assert.ok(id('recap.entry').querySelector(link));
+  const target = id('recap.entry').querySelector<HTMLElement>(link);
+  assert.ok(target);
+  assert.ok(native(target).style.minHeight >= 44);
+  assert.ok((native(target).style.marginVertical ?? 0) >= 0);
   const spaces = view.game.spaces.map(s => s.id === colony.id ? {...s, placement: {event: 'other'}} : s);
   await render(play({...view, game: {...view.game, spaces}}));
   assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1/);
