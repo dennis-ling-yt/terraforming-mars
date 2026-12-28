@@ -141,14 +141,13 @@ test('reader picks and undo run once and the tap beneath cannot submit', async t
 for (const [entry, target] of [
   ['details.Fish', '[aria-label="Close details"]'],
   ['filters.sort', '[data-id="filters.order.name"]'],
-  ['filters.tags', '[data-id="filters.apply"]'],
   ['filters.actions', '[data-id="filters.action.actions"]'],
   ['board.compare', '[data-id="player.red"]'],
 ]) {
   test('a second touch on ' + entry + ' cannot press the exposed control', async t => {
     const {main, id, tap, get} = await draw(t, play(game()));
     if (entry !== 'details.Fish') await tap('tab.2');
-    if (entry === 'filters.tags' || entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
+    if (entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
     await tap(entry);
     const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
     time += 500;
@@ -282,7 +281,7 @@ function contact(element: Element) {
   };
 }
 
-for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sort', 'filters.actions',
+for (const name of ['details.Fish', 'details.Mine', 'filters.sort', 'filters.actions',
   'board.compare', 'payment.details', 'opening.browse.2']) {
   test(name + ' protects the open sheet from the second contact', async t => {
     const prompt: Prompt = name === 'payment.details' ? project : name === 'opening.browse.2'
@@ -292,7 +291,7 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
       ]} : pick;
     const {id, tap, get} = await draw(t, play(game(prompt)));
     if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
-    if (name === 'filters.tags' || name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
     if (name === 'payment.details') await tap('select.Mine');
     const touch = contact(id(name));
     await touch.press();
@@ -559,7 +558,8 @@ test('bare Cards tools keep independent targets and return to the same search, s
   }
   await sheet(sort);
   await tap('cards.side.board');
-  await sheet(get('[data-id="board.blue"] [data-id="filters.tags"]'));
+  assert.ok(!get('[data-id="board.blue"] [data-id="filters.tags"]'));
+  await sheet(get('[data-id="board.blue"] [data-id="filters.actions"]'));
   await tap('board.compare');
   bare(id('player.red'));
   bare(id('players.compare'));

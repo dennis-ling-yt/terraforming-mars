@@ -39,6 +39,5 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   const visible = sort === 'type' ? byType(matching, ['automated', 'active', 'event']) : orderCards(matching, sort);
   return {
     visible, counts, byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
-    preview: (pending: string[]) => category.filter(row => tagged(row, pending)).length,
   };
 }

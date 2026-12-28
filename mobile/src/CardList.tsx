@@ -96,14 +96,13 @@ function List(props: Props) {
     const row = {card: shown, check: current && check, advice: current, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
-    const tags = projects ? printedTags(info) : info.tags;
+    const tags = printedTags(info);
     return {card, info, tags, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
   });
   const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view)?.every(option => !option?.selectBlueCardAction || !hasMissingCards(option))
     : projects && items.length > 0 && items.every(item => item.check);
   const choices = [...new Set(items.flatMap(item => item.tags))];
-  if (!projects) choices.sort();
   if (local.tags.some(tag => !choices.includes(tag))) {
     setLocal({...local, tags: local.tags.filter(tag => choices.includes(tag))});
   }
@@ -118,7 +117,7 @@ function List(props: Props) {
   const flow = projects && sortable ? (result.sort === 'type' ? 'columns' : 'shortest')
     : prompt?.type === 'projectCard' ? 'rows' : undefined;
   const outside = picker ? items.filter(item => picker.selected.includes(item.card.name) && !rows.includes(item)) : [];
-  const onTag = projects ? (tag: string) => change({...filters, tags: toggleTag(filters.tags, tag)}) : undefined;
+  const onTag = projects || board ? (tag: string) => change({...filters, tags: toggleTag(filters.tags, tag)}) : undefined;
   function shortcut(name: string) {
     if (rival || props.mode === 'picker' || !props.onChoose) return;
     const choice = cardRoute(view, props.mode, name, props.draft);
@@ -157,7 +156,7 @@ function List(props: Props) {
         <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau controls={controls} roster={roster} filtered={result.filtered} memory={boardState} player={board} cards={rows} own={!rival}
+        <Tableau onTag={onTag} controls={controls} roster={roster} filtered={result.filtered} memory={boardState} player={board} cards={rows} own={!rival}
           grouped={rival && result.sort === 'original'} separateOpening={roster || result.sort === 'original'}
           scroll={props.scroll} shortcut={shortcut} />
       ) : (

@@ -21,18 +21,18 @@ test('multi-tag matches a card once even with duplicated symbols and overlapping
   const results = listed({tags: both});
   assert.equal(results.counts.get('science'), 2);
   assert.equal(results.counts.get('building'), 2);
-  assert.equal(results.preview(both), 3);
-  assert.equal(results.preview([]), 4);
+  assert.equal(results.visible.length, 3);
+  assert.equal(listed({tags: []}).visible.length, 4);
   assert.deepEqual(results.visible, hand.slice(0, 3));
   assert.deepEqual(toggleTag(both, 'building'), science);
   assert.deepEqual(science, ['science']);
 });
-test('tag previews include name and playability while grouped counts include tags and name', () => {
+test('tag filters include name and playability while grouped counts include tags and name', () => {
   const result = listed({tags: ['building'], group: 'ready', query: '  AI  '});
   assert.equal(result.visible.length, 0);
   assert.equal(result.byGroup('all'), 1);
   assert.equal(result.byGroup('ready'), 0);
-  assert.equal(result.preview(['science']), 0);
+  assert.equal(listed({tags: ['science'], group: 'ready', query: 'AI'}).visible.length, 0);
   assert.deepEqual(listed({tags: ['building'], query: '  ai  '}).visible, [hand[1]]);
   assert.equal(listed({tags: ['building'], group: 'ready'}).counts.get('science'), 1);
 });

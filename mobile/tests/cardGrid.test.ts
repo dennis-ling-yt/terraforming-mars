@@ -362,13 +362,11 @@ test('a board refresh drops a lost tag without losing another tag or the survivi
   function board(names: string[]) {
     const tableau = cards(names);
     return h(CardList, {mode: 'played', cards: tableau, draft: {},
+      boardState: {anchor: {offset: 0}, filters: {...defaults, tags: ['animal', 'building']}},
       view: {...view, thisPlayer: {...view.thisPlayer, tableau}}});
   }
-  const {tap, id, render} = await draw(t, board(mixed));
-  await tap('filters.tags');
-  await tap('filters.tag.animal');
-  await tap('filters.tag.building');
-  await tap('filters.apply');
+  const {id, render} = await draw(t, board(mixed));
+  assert.ok(id('filters.remove.animal') && id('filters.remove.building'));
   const mine = id('details.Mine');
   await render(board(['Research', 'Mine']));
   assert.ok(!id('filters.remove.animal'));

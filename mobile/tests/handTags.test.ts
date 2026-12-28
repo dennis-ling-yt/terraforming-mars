@@ -1,3 +1,4 @@
+import {targets} from './printedTargets.ts';
 import assert from 'node:assert/strict';
 import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
@@ -30,33 +31,6 @@ function play(game = view) {
 
 const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
 const order = (list: Element) => Array.from(list.querySelectorAll<HTMLElement>('[data-id^="details."]'), e => e.dataset.id!.slice(8));
-
-async function targets(list: Element, name: string, x = 70, y = 9) {
-  const row = list.querySelector('[data-id="details.' + name + '"]')!.parentElement!;
-  const tags = Array.from(row.querySelectorAll('[data-art^="tag-"]'), icon => icon.parentElement!)
-    .find(parent => native(parent).onLayout)!;
-  const height = native(tags.firstElementChild!).style.height;
-  const width = height * tags.children.length + native(tags).style.gap * (tags.children.length - 1);
-  const layout = {x, y, width, height};
-  await act(() => native(tags).onLayout({nativeEvent: {layout}}));
-  const strip = row.querySelector<HTMLElement>('[data-id="card.tagStrip"]')!;
-  assert.equal(strip.parentElement, row);
-  assert.equal(strip.getAttribute('aria-hidden'), 'true');
-  const style = native(strip).style;
-  assert.ok(style.zIndex > native(row.querySelector('[data-id^="details."]')!).style.zIndex);
-  assert.ok(style.padding > 0);
-  assert.deepEqual([style.left + style.padding, style.top + style.padding], [x, y]);
-  assert.equal(Reflect.get(native(strip), 'onStartShouldSetResponder')(), true);
-  const hits = Array.from(strip.children) as HTMLElement[];
-  assert.equal(hits.length, tags.children.length);
-  assert.equal(style.gap, native(tags).style.gap);
-  for (const hit of hits) {
-    assert.equal(Reflect.get(native(hit), 'accessible'), false);
-    assert.ok(!Reflect.get(native(hit), 'hitSlop'));
-    assert.deepEqual([native(hit).style.width, native(hit).style.height], [height, height]);
-  }
-  return hits;
-}
 
 for (const mode of ['hand', 'picker']) {
   test(mode + ' toggles Event from the card and the toolbar, retains it on refresh and guards a second tap', async t => {
@@ -194,16 +168,22 @@ test('a wrapped header can hide and retrieve a selected project without changing
   assert.ok(!id('payment.details') && !id('details.Mine'));
 });
 
-test('Board keeps its original tag sheet and a discard offer keeps plain cards', async t => {
+test('Board filters directly from printed Space and Event tags and a discard offer keeps plain cards', async t => {
   const {id, tap, render, get} = await draw(t, h(CardList, {
     mode: 'played', view, player: {...view.thisPlayer, tableau: cards}, cards, draft: {},
   }));
-  assert.equal(native(get('[data-art="tag-event"]').parentElement!).onLayout, undefined);
-  assert.ok(!id('filters.tagRow') && !id('card.tagStrip'));
-  await tap('filters.tags');
-  assert.ok(!id('filters.tag.event') && id('filters.tag.space'));
-  await tap('filters.tag.space');
-  await tap('filters.apply');
+  assert.ok(!id('filters.tags') && !id('filters.tagRow'));
+  const face = native(id('details.Research'));
+  assert.deepEqual(Reflect.get(face, 'accessibilityActions'), [{name: 'science', label: 'Toggle science filter'}]);
+  await act(() => Reflect.get(face, 'onAccessibilityAction')({nativeEvent: {actionName: 'science'}}));
+  assert.deepEqual(order(id('cards.played')), ['Research']);
+  await tap('filters.remove.science');
+  const [space, event] = await targets(id('cards.played'), 'Asteroid');
+  await tap(event);
+  assert.deepEqual(order(id('cards.played')), ['Asteroid']);
+  assert.ok(!get('aside'));
+  await tap('filters.remove.event');
+  await tap(space);
   assert.deepEqual(order(id('cards.played')), ['Asteroid', 'Space Elevator']);
   const prompt = {...offer, type: 'card', title: 'Discard a card'};
   await render(h(PlayForm, {view, prompt, draft: {}, onChange: () => assert.fail()}));

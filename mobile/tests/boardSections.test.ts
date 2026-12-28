@@ -1,3 +1,4 @@
+import {targets} from './printedTargets.ts';
 import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -142,9 +143,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(start.compareDocumentPosition(heading) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     assert.equal(native(corp).style.width, (width - 44) / 3);
     assert.equal(native(project).style.width, (width - 40) / 2);
-    await tap(tool(board, 'tags'));
-    await tap('filters.tag.earth');
-    await tap('filters.apply');
+    assert.ok(!tool(board, 'tags'));
+    await tap((await targets(board, 'Earth Catapult'))[0]);
     assert.deepEqual(names(board), ['Earth Catapult']);
     assert.equal(cell(id('details.Earth Catapult')), project);
     assert.equal(native(project).style.width, (width - 44) / 3);

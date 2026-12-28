@@ -324,6 +324,10 @@ export function CardRow(props: Props) {
           accessibilityLabel={fresh ? action + ', New in Hand' : action}
           accessibilityLabelledBy={choose ? control : undefined}
           accessibilityHint={choose ? undefined : hint}
+          accessibilityActions={played && tags ? [...new Set(tags)].map(name => ({name, label: 'Toggle ' + name + ' filter'})) : undefined}
+          onAccessibilityAction={played && tags ? ({nativeEvent: {actionName}}) => {
+            if (!covered && tags.includes(actionName)) onTag?.(actionName);
+          } : undefined}
           onPress={activate}
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
           {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}

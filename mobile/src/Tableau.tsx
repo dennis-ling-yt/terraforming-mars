@@ -24,6 +24,7 @@ type Props = {
   controls?: (totals: React.ReactNode) => React.ReactNode;
   scroll?: GridScroll;
   memory?: {reader?: string; openingCollapsed?: boolean};
+  onTag?: (tag: string) => void;
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
@@ -39,7 +40,7 @@ function openingLabel(player: PublicPlayer) {
   return parts.join(' · ');
 }
 
-export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, scroll, memory, roster, filtered}: Props) {
+export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, onTag, scroll, memory, roster, filtered}: Props) {
   const [collapsed, setCollapsed] = useState(memory?.openingCollapsed ?? false);
   // A filtered result should never disappear behind a previous collapse.
   const expanded = !roster || filtered || !collapsed;
@@ -73,7 +74,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
     </View>
   ));
   function draw({card, status}: BoardCard, {width, measurements}: typeof grid) {
-    return <CardRow key={card.name} card={card} played actionStatus={status} width={width} measurements={measurements}
+    return <CardRow key={card.name} card={card} played onTag={onTag} actionStatus={status} width={width} measurements={measurements}
       detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
   }
   const heading = <Text accessibilityRole="header" style={s.heading}>

@@ -35,7 +35,7 @@ type Props = {
   scroll?: GridScroll;
 };
 
-type Panel = 'tags' | 'sort' | 'actions' | 'search';
+type Panel = 'sort' | 'actions' | 'search';
 const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 
 function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'filters' | 'change'> & {counts: Map<string, number>}) {
@@ -82,14 +82,11 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
-  const [pending, setPending] = useState<string[]>([]);
-  const available = pending.filter(tag => choices.includes(tag));
-  if (available.length !== pending.length) setPending(available);
   const covered = useContext(Covered);
   const fallback = useContext(FilterFocus);
   if (covered && panel && panel !== 'search') setPanel(undefined);
   const trigger = {
-    tags: useDetailFocus(panel === 'tags'), actions: useDetailFocus(panel === 'actions'),
+    actions: useDetailFocus(panel === 'actions'),
     sort: useDetailFocus(panel === 'sort'), search: useDetailFocus(panel === 'search'),
   };
   const {group, query, order} = filters;
@@ -154,7 +151,6 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     return () => listener?.remove();
   }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
-  const preview = panel === 'tags' ? result.preview(pending) : 0;
   const unit = !board && total === 1 ? 'project' : noun;
   const count = <Text style={[type.small, !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit + groupsLabel}>
@@ -168,18 +164,16 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     close();
     change({...defaults, order});
   }
-  function menu(id: 'tags' | 'actions' | 'sort', name: string) {
-    const selected = id === 'tags' ? !!filters.tags.length
-      : id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
+  function menu(id: 'actions' | 'sort', name: string) {
+    const selected = id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
     return <Control ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
       accessibilityLabel={name}
       accessibilityState={{expanded: panel === id, selected}} style={s.icon}
       onPress={guardNextPress(() => {
         Keyboard.dismiss();
-        if (id === 'tags') setPending(filters.tags);
         setPanel(id);
       })}>
-      <Ionicons name={id === 'tags' ? 'pricetags-outline' : id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
+      <Ionicons name={id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
         size={20} color={c.revision} />
     </Control>;
   }
@@ -217,7 +211,6 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const tools = (
     <View style={s.icons}>
-      {board && !!choices.length && menu('tags', filters.tags.length ? 'Tags, ' + filters.tags.length + ' selected' : 'Tags')}
       {(hand || eligible || readyOn) && <Control testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
@@ -290,33 +283,6 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           <Text style={s.text}>{paused ? 'Remove ' + ready : includeBlocked ? 'Include blocked cards' : 'Show all cards'}</Text>
         </Control>
       </View>}
-      {panel === 'tags' && <FilterSheet title="Filter by printed tag" onClose={close} footer={dismiss =>
-        <View style={s.row}>
-          <Control accessibilityRole="button" style={s.tool} onPress={() => setPending([])}>
-            <Text style={s.text}>Clear tags</Text>
-          </Control>
-          <Control accessibilityRole="button" testID="filters.apply" style={[s.tool, s.grow, {backgroundColor: c.cyan, borderRadius: layout.gap}]}
-            onPress={event => dismiss(event, () => change({...filters, tags: pending}))}>
-            <Text style={[type.strong, {color: c.ink}]}>Show {preview} {preview === 1 ? 'card' : 'cards'}</Text>
-          </Control>
-        </View>}>
-        <Text style={type.small}>Match any selected tag. Each card counts once.</Text>
-        <View style={s.row}>
-          {choices.map(t => {
-            const selected = pending.includes(t);
-            const count = counts.get(t) ?? 0;
-            return <Control key={t} testID={'filters.tag.' + t} accessibilityRole="checkbox"
-              accessibilityLabel={label(t) + ', ' + count + (count === 1 ? ' card' : ' cards')}
-              accessibilityState={{checked: selected}} style={[s.choice, {width: width / fontScale >= 306 ? '49%' : '100%'}]}
-              onPress={() => setPending(toggleTag(pending, t))}>
-              <BoardIcon name={'tag-' + t} size={19} />
-              <Text style={[s.text, s.grow]}>{label(t)}</Text>
-              <Text style={s.text}>{count}</Text>
-              <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={17} color={selected ? c.revision : c.muted} />
-            </Control>;
-          })}
-        </View>
-      </FilterSheet>}
       {panel === 'sort' && <FilterSheet title={'Sort ' + title} onClose={close}>
         {dismiss => (['type', 'original', 'ready', 'cost', 'name'] as const).map(key =>
           (board && (key === 'type' || key === 'cost')) || (!eligible && key === 'ready') ? null :
