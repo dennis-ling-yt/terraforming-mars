@@ -101,7 +101,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase;
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
-  const overflow = retry ? !fits : measured ? free < spaces * gap : content > viewport;
+  const overflow = retry ? !fits : measured ? gap > spacing : content > viewport;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
   // Keep the compact size for these values even after the smaller measurements fit.
@@ -211,7 +211,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
                 <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
                 <Ionicons name="refresh" size={17} color={c.warning}/>
               </Control>}
-              <MeasuredRow style={[s.stats, {gap, minHeight: layout.tap, marginLeft: -trim}]} testID="game.globals"
+              <MeasuredRow style={[s.stats, {gap, minHeight: layout.tap, marginLeft: page ? 0 : -trim}]} testID="game.globals"
                 {...retry && remember('globals')}>
                 {track('temperature', '°', ' degrees Celsius')}
                 {track('oxygenLevel', '%', ' percent oxygen')}

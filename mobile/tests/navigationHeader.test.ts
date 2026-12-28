@@ -275,3 +275,31 @@ test('enlarged web payments use the space inside Back and Games for the track ga
     measure(id('game.' + key), [20, 80, 88, 56][i], 32)));
   assert.ok(!id('game.overflow'));
 });
+
+test('enlarged web payments reserve the minimum gap between oceans and Games', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  Object.assign(screen, {width: 579, height: 900, fontScale: 2.6});
+  const {id} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Test', busy: false, onBack() {},
+    stepBack: {label: 'Back to projects', back() {}}}));
+  const fields = ['phase', 'temperature', 'oxygen', 'oceans'].map(key => id('game.' + key));
+  const widths = [30, 133, 142, 75];
+  await act(() => {
+    measure(id('game.stats').parentElement!, 411, 44);
+    fields.forEach((field, i) => measure(field, widths[i], 32));
+  });
+  assert.ok(id('game.overflow'));
+  const globals = native(id('game.globals')).style;
+  assert.equal(globals.marginLeft, 0);
+  const stats = native(id('game.stats'));
+  const {gap} = Object.assign({}, ...Reflect.get(stats, 'contentContainerStyle'));
+  const fieldWidth = fields.reduce((total, field, i) => {
+    const {marginLeft, marginRight} = native(field).style;
+    return total + marginLeft + widths[i] + marginRight;
+  }, 0);
+  const content = fieldWidth + gap + 2 * globals.gap + globals.marginLeft;
+  assert.equal(Reflect.get(stats, 'snapToOffsets').at(-1), content - 389);
+  await act(() => measure(id('game.stats').parentElement!, 420, 44));
+  assert.ok(!id('game.overflow'));
+  assert.ok(native(id('game.globals')).style.marginLeft < 0);
+});

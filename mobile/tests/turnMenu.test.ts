@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {c, layout} from '../src/design.ts';
+import {c, layout, phoneScale, size} from '../src/design.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -481,6 +481,7 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const last = id('option.0');
     const heading = get('[data-id="turn.scroll"] [data-role="header"]');
     assert.equal(text(heading), fontScale > 2.5 ? 'First action' : 'Take your first action');
+    assert.equal(native(heading).style.fontSize, (fontScale > 2.5 ? size.caption : size.heading) * phoneScale(width));
     assert.equal(heading.getAttribute('aria-label'), root.title);
     const recap = id('recap.toggle');
     assert.ok(recap.compareDocumentPosition(first) & 4);

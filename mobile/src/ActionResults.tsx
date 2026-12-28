@@ -40,7 +40,7 @@ export function describedAction(entry: ActivityEntry, card = actionCard(entry)) 
 }
 
 const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
-const wrap = {...row, flexWrap: 'wrap', rowGap: 0, maxWidth: '100%'} as const;
+const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 0, maxWidth: '100%'} as const;
 export function ActionActor({actor, name}: {actor: string; name: string}) {
   return <View style={[row, {maxWidth: '100%'}]}>
     <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
