@@ -811,7 +811,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
     <>
-      {prompt.sourceCard && !amountOnly(prompt, view) && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+      {prompt.sourceCard && !amountOnly(prompt, view) &&
+        !(fee?.sourceCard === prompt.sourceCard && amountOnly(fee, view)) && <Text style={s.mint}>{prompt.sourceCard}</Text>}
       {offer ? <View style={{gap: 4}}>
         <View style={[s.draftRow, {columnGap: 8 * scale, rowGap: 4 * scale}]}>
           <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={promptTitle}

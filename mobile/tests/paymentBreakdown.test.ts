@@ -1050,3 +1050,18 @@ test('a fractional point at the end of the short payment is not more content', a
   await act(() => Reflect.get(native(page), 'onScroll')({nativeEvent: {contentOffset: {y: 17 + 1 / 3}}}));
   assert.ok(!id('payment.more'));
 });
+
+test('a cash-only shortage keeps the required cost beside the missing amount', async t => {
+  const prompt = {...fee, sourceCard: 'Aquifer Pumping', title: 'Pay 8 M€', amount: 8, paymentOptions: {}};
+  const {id, text} = await draw(t, play(prompt, [], {...player, megacredits: 3}));
+  assert.match(text(), /Cost 8 M€.*Add 5 M€ to pay/);
+  assert.ok(button(id('turn.submit')).disabled);
+});
+
+test('a selected cash fee names its shared source once', async t => {
+  const question = {...fee, sourceCard: 'Mine', title: 'Pay 5 M€', paymentOptions: {}};
+  const {tap, text} = await draw(t, play({...choice, sourceCard: 'Mine', options: [question, choice.options![1]]}, []));
+  await tap('option.0');
+  assert.equal(text().split('Mine').length, 2);
+  assert.match(text(), /Pay 5 M€/);
+});

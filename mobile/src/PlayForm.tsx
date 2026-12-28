@@ -470,7 +470,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
     edited.current = key;
     onChange({...draft, split: undefined, counts: {...payment, [key]: count}});
   }
-  if (!card && !methods.length && !reserved) return null;
+  if (!card && !methods.length && !reserved && cost <= available) return null;
   return (
     <View style={{gap: layout.small}}>
       <View style={s.card}>
