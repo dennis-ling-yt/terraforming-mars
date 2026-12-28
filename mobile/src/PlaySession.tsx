@@ -14,34 +14,31 @@ import {draftPrompt, marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
 import {viewerSeat, type PlayerView} from './game';
 
-type Mode = 'summary' | 'all' | 'closed';
+type RecapPreference = (key: string, value?: string) => string | null | undefined;
 
-function useRecap(view: PlayerView, locate: (target: PlacementLink) => void) {
-  const current = Number.isSafeInteger(view.game.generation) && view.game.generation > 0 ? view.game.generation : 0;
-  const boundary = view.turnWindow?.boundary ?? view.turnWindow?.scope;
-  const active = !!view.turnWindow && view.game.phase === 'action' && viewerSeat(view) && view.thisPlayer.isActive === true;
-  const [prior, remember] = useState({generation: current, boundary, reset: 0, active, watched: active, folded: false});
-  const [choice, setCardsOpen] = useState<boolean>();
-  React.useLayoutEffect(() => {
-    const listener = AppState?.addEventListener?.('change', state => {
-      if (state === 'background') remember(last => ({...last, watched: false, folded: false}));
-    });
-    return () => listener?.remove();
-  }, []);
-  const generation = current || prior.generation;
-  const [mode, setMode] = useState<Mode>();
-  const rollback = generation < prior.generation;
-  const reset = boundary !== prior.boundary || rollback;
-  const start = active && (!prior.active || reset);
-  if (reset || active !== prior.active || generation !== prior.generation) {
-    // A new boundary records the end of our turn. A new prompt alone can be another action on that turn.
-    const folded = reset ? !rollback && !!view.turnWindow?.boundary && prior.watched : prior.folded;
-    remember({generation, boundary, reset: prior.reset + Number(reset), active, folded,
-      watched: start ? true : prior.watched && !!view.turnWindow && !rollback});
-    if (reset) setMode(undefined);
-    if (start || rollback || !view.turnWindow) setCardsOpen(undefined);
+function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, identity: string, preference?: RecapPreference) {
+  const {turnWindow, color} = view;
+  const current = view.game.generation;
+  const valid = Number.isSafeInteger(current) && current > 0;
+  const key = turnWindow?.boundary ?? turnWindow?.scope;
+  const last = turnWindow?.entries.findLast(e => !e.private && e.actor && e.actor !== color &&
+    e.kind !== 'pass' && e.kind !== 'end');
+
+  // A player can hide the list while waiting, before the next opponent acts.
+  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp]);
+  const waiting = !view.waitingFor;
+  const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
+  const [hidden, hide] = useState(() => key && preference?.(identity) === marker ? marker : undefined);
+  const generation = valid ? current : prior.generation;
+  const reset = key !== prior.key || generation < prior.generation;
+  if (reset || generation !== prior.generation || waiting !== prior.waiting) {
+    remember({generation, key, waiting, reset: prior.reset + Number(reset)});
+    if (reset || (!waiting && marker !== hidden)) hide(undefined);
   }
-  return {reset: prior.reset, mode, setMode, locate, cardsOpen: choice ?? !prior.folded, setCardsOpen};
+  return {reset: prior.reset, closed: !!hidden, locate, toggle() {
+    hide(hidden ? undefined : marker);
+    if (key) preference?.(identity, hidden ? '' : marker);
+  }};
 }
 
 export type RecapState = ReturnType<typeof useRecap>;
@@ -51,6 +48,7 @@ const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
 type Props = Omit<PlayProps, Navigation | 'sheet' | 'recap'> & Partial<Pick<PlayProps, Navigation>> & {
+  recapPreference?: RecapPreference;
   history?: (route: {visible: boolean; direct: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
@@ -60,7 +58,7 @@ export default function PlaySession({service, account, table, ...props}: Props &
 }) {
   const {color, thisPlayer} = props.view;
   const identity = [tableKey(service, account, table), props.view.game.spectatorId, props.view.id, color, thisPlayer.name];
-  return <Session key={JSON.stringify(identity)} {...props} />;
+  return <Session key={JSON.stringify(identity)} identity={JSON.stringify([tableKey(service, account, table), color])} {...props} />;
 }
 
 function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) {
@@ -74,7 +72,7 @@ function newSeat() {
   return {filters: handDefaults, anchor, browsing};
 }
 
-function Session(props: Props) {
+function Session(props: Props & {identity: string}) {
   const [{filters, anchor, browsing}, setSeat] = useState(newSeat);
   const seated = viewerSeat(props.view);
   const change = React.useCallback((filters: typeof handDefaults) =>
@@ -102,7 +100,7 @@ function Session(props: Props) {
   const [stockOpen, setStockOpen] = useState(false);
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
-  const recap = useRecap(props.view, setPlacement);
+  const recap = useRecap(props.view, setPlacement, props.identity, props.recapPreference);
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);

@@ -96,21 +96,18 @@ test('a Recap disclosure belongs to its turn and keeps its snapshot at maximum t
   screen.fontScale = 3.571;
   const view = game();
   const {id, tap, render, text} = await draw(t, play(view));
-  await tap('recap.toggle');
   const fresh = structuredClone(view);
-  fresh.turnWindow!.entries.push({text: 'Fresh entry', generation: 2, ordinal: 1, timestamp: 1, private: false});
+  fresh.turnWindow!.entries.push({text: 'Fresh entry', actor: 'green', generation: 2, ordinal: 1, timestamp: 1, private: false});
   await render(play(fresh));
   await tap('option.0');
   await tap('choice.change');
   assert.doesNotMatch(text(id('recap.panel')), /Fresh entry/);
-  const fold = hold(id('recap.cards'));
+  const fold = hold(id('recap.toggle'));
   fresh.turnWindow!.boundary = 'second';
   await render(play({...fresh}));
-  await tap('recap.toggle');
-  await tap('recap.cards');
-  assert.ok(id('recap.print'));
+  assert.match(text(id('recap.panel')), /Fresh entry/);
   await fold();
-  assert.ok(id('recap.print'));
+  assert.match(text(id('recap.panel')), /Fresh entry/);
 });
 
 test('a staged project keeps its paid amount and rejects a late confirmation under stock', async t => {

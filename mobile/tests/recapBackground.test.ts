@@ -9,12 +9,13 @@ function turn(view: typeof before | typeof waiting, boundary: string) {
     turnWindow: {scope: 'turn', boundary, actions: {}, entries: []}};
 }
 
-test('backgrounding while waiting restores opening cards when play returns', async t => {
-  const {id, open, reply, run, submit, calls} = await app(t);
+test('backgrounding while waiting keeps Hide on the same turn', async t => {
+  const {id, tap, open, reply, run, submit, calls} = await app(t);
   await open(turn(before, 'one'));
   const move = await submit();
   await run(() => move.reply(turn(waiting, 'two')));
-  const expanded = () => Reflect.get(native(id('recap.cards')), 'accessibilityState').expanded;
+  await tap('recap.toggle');
+  const expanded = () => Reflect.get(native(id('recap.toggle')), 'accessibilityState').expanded;
   assert.equal(expanded(), false);
   const change = (value: string) => run(() => {
     for (const listener of Reflect.get(globalThis, 'listeners')) listener(value);
@@ -23,5 +24,5 @@ test('backgrounding while waiting restores opening cards when play returns', asy
   await change('active');
   while (calls[0]?.signal.aborted) calls.shift();
   await reply('/view', turn(before, 'two'));
-  assert.equal(expanded(), true);
+  assert.equal(expanded(), false);
 });

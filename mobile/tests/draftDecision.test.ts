@@ -661,7 +661,8 @@ test('Draft Recap links only current public placements and leaves the pick intac
   assert.equal(main.querySelectorAll(city).length, 1);
   assert.equal(id('recap.all').getAttribute('data-role'), 'link');
   assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, 'underline');
-  assert.match(text(id('turn.scroll')), /Player 2 placed a city.*Only youPrivate note/);
+  assert.match(text(id('turn.scroll')), /Player 2 placed a city/);
+  assert.doesNotMatch(text(id('turn.scroll')), /Private note/);
   await tap(get(city));
   assert.ok(get('[aria-label="Clear highlight"]'));
   await tap('tab.0');

@@ -29,30 +29,23 @@ for (const width of [375, 440]) {
           ordinal, generation: 2, timestamp: 1, private: false, actor: 'blue', kind: 'change',
           text: 'luna took 1 plant from sol', change: {from: 'red', unit: 'plants', amount: 1},
         }))};
-      const recap = (mode: 'all' | 'summary', current = view) => h(TurnRecap, {
-        view: current, hand: 0, mode, reset: 0, setMode() {}, locate() {}, cardsOpen: true, setCardsOpen() {},
+      const recap = (current = view) => h(TurnRecap, {
+        view: current, reset: 0, closed: false, toggle() {}, locate() {},
       });
-      const {text, id, render} = await draw(t, recap('summary'));
-      const title = (repeated ? 'red' : 'You') + ' · 1 action · luna · 1 action';
-      assert.ok(id('recap.toggle').getAttribute('aria-label')?.includes(title));
-      assert.ok(text().includes(title));
-      assert.equal(text().includes('1 tile'), !repeated);
-      assert.match(text(), repeated ? /red lost 5\s+plants/ : /You lost 5\s+plants/);
-      await render(recap('all'));
+      const {text, id, render} = await draw(t, recap());
+      assert.doesNotMatch(text(), /1 tile/);
       assert.match(text(), repeated ? /from sol/ : /from you/);
-      if (repeated) assert.doesNotMatch(text(), /\byou\b/i);
+      if (repeated) assert.doesNotMatch(text(), /you/i);
       else {
         const shared = {...view, players: [...view.players, {...view.thisPlayer, name: 'terra'}],
           turnWindow: {...view.turnWindow, entries: [{...view.turnWindow.entries[0], text: 'Later event'}]}};
-        await render(recap('summary', shared));
+        await render(recap(shared));
         assert.doesNotMatch(text(), /1 tile/);
-        assert.match(text(), /red · 1 action.*red lost 5\s+plants/);
         assert.doesNotMatch(id('recap.toggle').getAttribute('aria-label')!, /You/);
-        await render(recap('all', shared));
         assert.match(text(), /from sol/);
         assert.doesNotMatch(text(), /from you|Later event/);
-        await render(recap('all'));
-        assert.match(text(), /You · 1 action.*1 tile.*from you/);
+        await render(recap());
+        assert.match(text(), /from you/);
       }
     });
 
@@ -86,8 +79,9 @@ for (const width of [375, 440]) {
       const page = (plan: Plan) => h(StagedMove, {plan, view, draft: {}, clearance: 0, paused: false, busy: false,
         recover: () => assert.fail(), refresh: async () => {}, preview: () => new Promise<never>(() => {}),
         update: () => assert.fail(), cancel: () => assert.fail(), submit: () => assert.fail()});
-      const {text, render} = await draw(t, page(plan));
-      const label = repeated ? 'red · −1 heat prod.' : 'You · −1 heat prod.';
+      const {text, render, main} = await draw(t, page(plan));
+      const label = repeated ? 'red · −1' : 'You · −1';
+      assert.ok(main.querySelector('[data-art="production box"]') && main.querySelector('[data-art="heat"]'));
       assert.ok(text().includes(label));
       await render(page({...plan, steps: [...plan.steps, {draft: {}}]}));
       assert.ok(text().includes(label));
@@ -284,4 +278,14 @@ test('a retained target Refresh cannot discard a later staged choice', async t =
   await invoke(previous);
   assert.equal(update.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
+});
+
+test('production payments keep their previous and resulting levels and their accessible unit', async t => {
+  const view = structuredClone(before) as unknown as PlayerView;
+  const prompt: Prompt = {type: 'productionToLose', title: 'Reduce production', buttonLabel: 'Choose',
+    payProduction: {cost: 1, units: {heat: 2, plants: 0, energy: 0, steel: 0, titanium: 0, megacredits: 0}}};
+  const {main, text, get} = await draw(t, h(PlayForm, {view, prompt, draft: {counts: {heat: 1}}, onChange: () => assert.fail()}));
+  assert.match(text(), /Heat.*\+2 → \+1/s);
+  assert.ok(get('[aria-label^="Decrease Heat"][aria-label*="Production"]'));
+  assert.equal(main.querySelectorAll('[data-art="production box"]').length, 6);
 });

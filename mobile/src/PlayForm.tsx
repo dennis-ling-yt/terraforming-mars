@@ -12,7 +12,7 @@ import {offerWarnings} from './cardAdvice';
 import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions, usedActions} from './cardGuide';
 import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
 import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet, validAdjustments} from './CardRow';
-import {Coin} from './CardFace';
+import {Coin, ProductionIcon} from './CardFace';
 import {standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
@@ -72,6 +72,7 @@ function unavailableWarnings(option: Prompt, view: PlayerView, advice: React.Con
 }
 
 function Counter({
+  production,
   resource,
   method,
   disabled,
@@ -83,6 +84,7 @@ function Counter({
   onChange,
 }: {
   resource?: string;
+  production?: boolean;
   disabled?: boolean;
   method?: ReturnType<typeof paymentFor>['methods'][number];
   reserved?: number;
@@ -93,7 +95,7 @@ function Counter({
   onChange: (n: number, event: GestureResponderEvent) => void;
 }) {
   const item = resource ? resources[resource as Unit] : undefined;
-  const icon = item && <GameIcon name={item.icon} color={item.color} size={18} />;
+  const icon = production && resource ? <ProductionIcon name={resource} size={18} /> : item && <GameIcon name={item.icon} color={item.color} size={18} />;
   const {width, fontScale} = useWindowDimensions();
   const controls = (
     <>
@@ -123,7 +125,7 @@ function Counter({
   if (!method) return (
     <View style={s.row} onTouchStart={keepTouch}>
       {icon}
-      <Text style={[s.body, s.grow]}>{label}</Text>
+      <Text style={[s.body, s.grow]}>{production ? label.replace('\nProduction ', '\n') : label}</Text>
       {controls}
     </View>
   );
@@ -896,6 +898,7 @@ export default function PlayForm(props: Props) {
                 <Counter
                   key={key}
                   resource={key}
+                  production={production !== undefined}
                   label={resources[key].label + (change ? '\n' + change : '')}
                   count={count}
                   min={0}

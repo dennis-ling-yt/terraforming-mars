@@ -13,10 +13,11 @@ async function game(t: TestContext, blocked = false) {
   const player = {name: 'Sol', color: 'blue', isActive: true, megacredits: 36, tags: {}, tableau: [{name: 'Helion'}]};
   const cards = [{name: 'Mine'}, {name: 'Asteroid', isDisabled: blocked}];
   const entries = Array.from({length: 5}, (_, ordinal) => ({
-    ordinal, generation: 2, text: 'Event ' + ordinal, private: false, timestamp: 1,
+    ordinal, generation: 2, text: 'Luna played Fish', actor: 'green', kind: 'card',
+    parts: [{text: 'Luna played '}, {text: 'Fish', card: 'Fish'}], private: false, timestamp: 1,
   }));
   const view = {
-    color: player.color, thisPlayer: player, players: [player], requestId: 'one',
+    color: player.color, thisPlayer: player, players: [player, {...player, name: 'Luna', color: 'green'}], requestId: 'one',
     cardsInHand: cards, draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [],
     game: {phase: 'action', generation: 2, gameOptions: {}, passedPlayers: [], spaces: [],
       temperature: -14, oxygenLevel: 4, oceans: 6},
@@ -73,17 +74,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     });
   }
 
-  for (const control of ['Helion', 'recap.toggle', 'recap.all', 'recap.expand']) {
+  for (const control of ['Fish', 'Hide', 'Show']) {
     test(control + ' ignores a drag and accepts the next tap at ' + width, async t => {
       Object.assign(screen, {width, height});
-      const {id, get, release} = await game(t);
-      const target = control === 'Helion' ? get('[aria-label="Helion"]') : id(control);
-      const activated = () => {
-        if (control === 'Helion') return !!id('reader.face');
-        if (control === 'recap.all') return !!get('#history');
-        if (control === 'recap.toggle') return !state(target).expanded;
-        return !!id('recap.entry');
-      };
+      const {id, get, release, tap} = await game(t);
+      if (control === 'Show') await tap('recap.toggle');
+      const target = control === 'Fish' ? get('[aria-label="Fish"]') : id('recap.toggle');
+      const activated = () => control === 'Fish' ? !!id('reader.face') : state(target).expanded === (control === 'Show');
       await release(target, 13.5);
       assert.equal(activated(), false);
       await release(target, 0);

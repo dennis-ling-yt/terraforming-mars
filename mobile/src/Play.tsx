@@ -17,7 +17,8 @@ import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
-import TurnRecap, {FoldedRecap} from './TurnRecap';
+import {ProductionIcon} from './CardFace';
+import TurnRecap, {RecapHeading} from './TurnRecap';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
@@ -519,7 +520,7 @@ function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
   return <Covered value={covered || !!hidden}>
     {!drafting && view.turnWindow && recap
-      ? <TurnRecap compact={compact} key={recap.reset} {...recap} view={view} hand={handSize(view)} hidden={hidden} onActivity={onActivity} />
+      ? <TurnRecap key={recap.reset} {...recap} view={view} hidden={hidden} />
       : <PreviewRecap compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }
@@ -534,27 +535,16 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
   const covered = React.useContext(Covered);
   if (!recap) return null;
-  if (compact && !expanded && !hidden) return <FoldedRecap count={recap.entries.length} expand={() => setExpanded(true)} />;
+  const entries = recap.entries.filter(entry => !entry.private && entry.history?.actor !== view.color &&
+    !view.players.some(p => entry.text === p.name + ' passed' || entry.text === p.name + ' ended turn'));
   return (
     <View style={[s.panel, {paddingVertical: 4, width: '100%'}, hidden && s.hidden]}>
-      <Control
-        testID="recap.toggle" disabled={covered}
-        accessibilityRole="button"
-        accessibilityLabel="Recap"
-        accessibilityState={{expanded}}
-        onPress={() => setExpanded(!expanded)}
-        style={styles.controlRow}
-      >
-        <Ionicons name="time-outline" color={c.mint} size={19} />
-        <Text style={[s.strong, s.grow]}>Recap</Text>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={c.mint} size={18} />
-      </Control>
+      <RecapHeading count={entries.length} expanded={expanded} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {recap.entries.map((entry, i) => (
+          {entries.map((entry, i) => (
             <View key={i}>
-              {entry.private && <Text style={s.mint}>Only you</Text>}
               <ActivityLine entry={entry} visible={!covered} placement={activityPlacement(entry, view.game.spaces,
                 view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />
             </View>
@@ -1014,9 +1004,12 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
       const value = change?.[field];
       if (!value) continue;
       if (changes.length) changes.push(<View key={'divider' + key + field} style={s.divider} />);
-      changes.push(<Text key={key + field} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>
-        {signed(value)} {resources[key].label}{field === 'production' ? ' prod.' : ''}
-      </Text>);
+      const style = [s.delta, {color: value < 0 ? c.hot : c.mint}];
+      changes.push(field === 'production' ? <View key={key + field} accessible style={[s.row, {gap: 3}]}
+        accessibilityLabel={signed(value) + ' ' + resources[key].label + ' production'}>
+        <Text style={style}>{signed(value)}</Text>
+        <ProductionIcon name={key} size={16} />
+      </View> : <Text key={key + field} style={style}>{signed(value)} {resources[key].label}</Text>);
     }
   }
   const tiles = feedback.placements?.map(link => {

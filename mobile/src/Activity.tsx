@@ -7,9 +7,11 @@ import {request, RequestFailure} from './client';
 import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {Control, styles as s, c, Tool, Button} from './UI';
-import {layout, type} from './design';
+import {layout, smallCard, type} from './design';
 import {Covered} from './navigation';
-import {groups} from './activityGroups';
+import {CardRow} from './CardRow';
+import {ActionActor, ActionResults, actionCard} from './ActionResults';
+import {actionRows, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
 
@@ -104,7 +106,8 @@ const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-dig
 const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
   entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
 } & Targets) {
-  const rows = groups(entries);
+  const {rows: actions, links} = actionRows(entries);
+  const rows = groups(actions);
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
   const stacked = width / fontScale < 330;
@@ -118,6 +121,12 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   }
   return <>
     {rows.map(({key, root, results}, i) => {
+      const card = actionCard(root);
+      const printed = card?.printed;
+      const measured = !root.private && !!root.history?.effects;
+      const actor = root.history?.actor;
+      const compact = measured || printed;
+      const column = compact ? fontScale > 1.5 : stacked;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
       lastDay = day;
@@ -135,18 +144,23 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           const {y, height} = event.nativeEvent.layout;
           firstBottom(y + height);
         }} style={{
-          flexDirection: stacked ? 'column' : 'row', gap: stacked ? 0 : layout.small,
-          paddingTop: layout.small, paddingBottom: layout.small,
-          alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
+          flexDirection: column ? 'column' : 'row', gap: column ? 0 : printed ? 12 : layout.small,
+          paddingTop: printed ? 11 : layout.small, paddingBottom: printed ? 11 : layout.small,
+          alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
-          <LogPart style={!stacked && {
+          {!compact && <LogPart style={!stacked && {
             minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
           }}>
             <Text style={type.small}>{clock}</Text>
-          </LogPart>
-          <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
+          </LogPart>}
+          <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
+            {!!compact && <View style={[s.row, {gap: 6, flexWrap: 'wrap'}]}>
+              {measured && actor && names[actor] && <ActionActor actor={actor} name={names[actor]} />}
+              <Text style={type.small}>{clock}</Text>
+            </View>}
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-            <View style={{minHeight: layout.tap, justifyContent: 'center'}}>{line(root)}</View>
+            {measured ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
+              <View style={{minHeight: layout.tap, justifyContent: 'center'}}>{line(root)}</View>}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);
@@ -162,6 +176,9 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               </View>;
             })}
           </LogPart>
+          {printed && <LogPart>
+            <CardRow key={JSON.stringify(root)} card={{name: card.name}} played recap width={126} measurements={smallCard} />
+          </LogPart>}
           <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
         </View>
       </React.Fragment>;

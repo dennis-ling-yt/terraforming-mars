@@ -57,7 +57,7 @@ function play(view: PlayerView, scope = {}) {
     onSubmit: () => assert.fail('History submitted a move'), save: () => assert.fail('History changed a draft'),
     onBack() {}, onRematch() {}, async onRefresh() {}, onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
     history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view,
-      revision: view.marker, expired, spaces: view.game.spaces, names: {red: 'Luna'}}),
+      revision: view.marker, expired, spaces: view.game.spaces, names: {red: 'Luna', blue: 'Sol'}}),
     ...scope,
   });
 }
@@ -215,7 +215,8 @@ for (const width of [375, 440]) {
     assert.equal(Reflect.get(native(list), 'contentContainerStyle').gap ?? 0, 0);
     for (const row of rows) {
       assert.ok(native(row).style.paddingBottom >= 6);
-      const line = row.children[1].firstElementChild!;
+      const body = row.querySelector('[data-id="history.body"]')!;
+      const line = body.lastElementChild!;
       assert.equal(native(line).style.minHeight, 44);
       assert.equal(native(line).style.justifyContent, 'center');
       const link = line.querySelector('[data-role="link"]');
@@ -978,13 +979,14 @@ for (const fontScale of [1, 1.6]) {
   });
 }
 
-test('a money production entry spells out the unit once', async t => {
+test('a money production entry shows the unit once in the production box', async t => {
   const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
   const line = {...entry('Luna gained 2 M€ production'),
     parts: [{text: 'Luna gained 2 '}, {text: 'M€', icon: 'megacredits'}, {text: ' production'}]};
   const {main, text} = await draw(t, h(ActivityLine, {entry: line, visible: true}));
-  assert.equal(text(main), line.text);
-  assert.ok(!main.querySelector('[data-art="megacredits"]'));
+  assert.equal(text(main).trim(), 'Luna gained 2');
+  assert.equal(main.querySelectorAll('[data-art="megacredits"]').length, 1);
+  assert.ok(main.querySelector('[data-art="production box"]'));
 });
 
 for (const [width, fontScale] of [[375, 1], [375, 1.35], [440, 1], [440, 1.35]]) {
@@ -995,7 +997,7 @@ for (const [width, fontScale] of [[375, 1], [375, 1.35], [440, 1], [440, 1.35]])
     const {tap, id, text} = await draw(t, play(game()));
     await tap('tab.3');
     const row = id('history.entry');
-    const body = row.children[1];
+    const body = row.querySelector('[data-id="history.body"]')!;
     const inside = native(body).style.gap;
     assert.match(text(row), /Beam From A Thorium Asteroid.*Luna gained 3 plants/);
     assert.doesNotMatch(text(row), /passed/);
@@ -1036,4 +1038,39 @@ test('a delayed Players press cannot switch away under History', async t => {
   assert.ok(state(id('tab.3'))?.selected);
   await tap('tab.4');
   assert.ok(state(id('tab.4'))?.selected && state(id('players.all'))?.selected);
+});
+
+test('History prints played cards once beside their public outcomes and keeps unsourced and private rows', async t => {
+  const root = played('Research Outpost');
+  root.history!.effects = [
+    {kind: 'payment', player: 'red', unit: 'megacredits', amount: -18},
+    {kind: 'production', player: 'blue', unit: 'megacredits', amount: 1},
+    {kind: 'tile', player: 'red', tileType: 2, space: '34'},
+  ];
+  log(t, [entry('Luna passed'), {...entry('Your private draw'), private: true}, entry('Luna gained heat'), place, root]);
+  const {id, tap, text, get, main} = await draw(t, play(game()));
+  await tap('tab.3');
+  assert.ok(id('recap.card.Research Outpost'));
+  assert.match(text(), /Luna passed.*Only you.*Your private draw.*Luna gained heat.*Research Outpost.*-18.*Sol.*\+1/);
+  assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
+  assert.ok(get('[data-art="production box"]'));
+  await tap('recap.card.Research Outpost');
+  assert.ok(id('reader.face'));
+  await tap(get('[aria-label="Close details"]'));
+  await tap(get('[aria-label="Show city on Mars"]'));
+  assert.ok(state(id('tab.1'))?.selected);
+});
+
+test('a later source reference is not a second play and an unrelated result keeps its placement', async t => {
+  const root = played('Research Outpost');
+  root.history!.effects = [{kind: 'payment', player: 'red', unit: 'megacredits', amount: -16}];
+  const gain = {...entry('Luna gained 1 M€ because of Research Outpost'),
+    parts: [{text: 'Luna gained 1 M€ because of '}, {text: 'Research Outpost', card: 'Research Outpost'}]};
+  const other = {...place, history: {...place.history, turn: 'another'}};
+  log(t, [gain, other, root]);
+  const {main, tap, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  assert.equal(main.querySelectorAll('[data-id="recap.card.Research Outpost"]').length, 1);
+  assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
+  assert.match(text(), /Luna gained 1 M€ because of Research Outpost.*placed a city.*-16/);
 });

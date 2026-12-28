@@ -35,6 +35,12 @@ export function ProductionPlate({style, children}: {style: StyleProp<ViewStyle>;
   );
 }
 
+export function ProductionIcon({name, size}: {name: string; size: number}) {
+  return <ProductionPlate style={{padding: 3, borderRadius: face.radius, overflow: 'hidden'}}>
+    <BoardIcon name={name} size={size} />
+  </ProductionPlate>;
+}
+
 function NoTags({width}: {width: number}) {
   return (
     <View style={[s.center, s.empty, {width, height: width, borderRadius: width / 2}]}>

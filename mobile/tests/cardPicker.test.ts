@@ -20,7 +20,8 @@ test('a payout stays beside the Selected label and the separate magnifier, even 
   const {id, tap, render, text, get} = await draw(t, row(false));
   const lens = id('details.Toll Station');
   assert.deepEqual([native(lens).style.width, native(lens).style.height], [layout.tap, layout.tap]);
-  assert.equal(text(id('card.result')), '+6prod.');
+  assert.equal(text(id('card.result')), '+6');
+  assert.ok(id('card.result').querySelector('[data-art="production box"]'));
   assert.ok(id('card.result').querySelector('[data-art="megacredits"]'));
   assert.ok(!id('card.picker').contains(id('card.result')));
   await tap('select.Toll Station');
@@ -28,7 +29,8 @@ test('a payout stays beside the Selected label and the separate magnifier, even 
   await render(row(true));
   assert.equal(lens, id('details.Toll Station'));
   assert.equal(text(id('card.picker')), 'Selected');
-  assert.equal(text(id('card.result')), '+6prod.');
+  assert.equal(text(id('card.result')), '+6');
+  assert.ok(id('card.result').querySelector('[data-art="production box"]'));
   await tap(lens);
   assert.ok(get('aside'));
   await tap(get('[aria-label="Close details"]'));
@@ -72,9 +74,17 @@ test('a result preserves limits, timing and blocked status without promising a m
   assert.equal(text(id('card.hint')), 'Blocked');
   assert.equal(id('card.picker'), null);
   await render(row({...result, when: 'copy', production: true, limit: false}));
-  assert.equal(text(id('card.result')), 'Copy+2prod.');
+  assert.equal(text(id('card.result')), 'Copy+2');
+  assert.ok(id('card.result').querySelector('[data-art="production box"]'));
   await render(row({...result, amount: NaN}));
   assert.equal(id('card.result'), null);
   await render(row({...result, when: 'played', limit: false}, false));
   assert.equal(text(id('card.result')), 'On play · 2 M€');
+});
+
+test('a recorded production change preserves its timing and uses the printed box', async t => {
+  const card = {...toll, facts: {result: {...toll.facts!.result!, when: 'played' as const}}};
+  const {id, text} = await draw(t, h(CardRow, {card, width: 110, played: true}));
+  assert.equal(text(id('card.result')), 'On play+6');
+  assert.ok(id('card.result').querySelector('[data-art="production box"]'));
 });

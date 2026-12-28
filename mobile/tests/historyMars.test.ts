@@ -78,7 +78,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol gained 2 plants.*Sol played Research Outpost.*Sol placed a city.*Sol gained 4 M€.*Sol played Earth Catapult/);
+    assert.match(text(list), /Sol gained 2 plants.*Sol played Research Outpost.*Sol placed a city.*Sol gained 4 M€.*Sol played Earth Catapult/s);
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
     assert.match(text(action), /Sol played Research Outpost.*Sol placed a city/);

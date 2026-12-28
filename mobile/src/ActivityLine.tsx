@@ -8,6 +8,7 @@ import {layout} from './design';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {Covered} from './navigation';
+import {ProductionIcon} from './CardFace';
 import {BoardIcon} from './GameIcon';
 import {boardArt} from './boardArt';
 import {standardDescriptions} from './effects';
@@ -86,12 +87,18 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
+  const production = parts.findIndex(({icon, text}, i) => icon && Object.hasOwn(boardArt, icon) &&
+    (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
       return <CardLink history={history} afterText={history && i > 0} leading={!!recap && i === 0}
         key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
+    if (i === production && icon) return <View key={i} accessible accessibilityLabel={icon + ' production'}>
+      <ProductionIcon name={icon} size={16} />
+    </View>;
+    if (production >= 0 && i === production + 1 && text === ' production') return null;
     const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
     return (
       <Text pointerEvents="none" key={i} style={s.text}>
@@ -103,7 +110,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
   });
   return (
     <>
-      {cardIndex >= 0 ? (
+      {cardIndex >= 0 || production >= 0 ? (
         <Covered value={covered}>
           <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
         </Covered>

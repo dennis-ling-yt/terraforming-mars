@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type {CardResult} from './game';
 import type {boardResult, CardAdvice, CardHint} from './cardAdvice';
 import {BoardIcon} from './GameIcon';
-import {ProductionPlate} from './CardFace';
+import {ProductionIcon, ProductionPlate} from './CardFace';
 import {faceScale} from './cardGuide';
 import {fitBlockers} from './presentation';
 import {c, faceLayout, layout, resources, size, type} from './design';
@@ -87,23 +87,23 @@ function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width:
 
 type Preview = NonNullable<ReturnType<typeof boardResult>>;
 
-// Shows an amount only beside a resource symbol. Recorded results and other units keep their words.
+// Shows an amount only beside a resource symbol. Keep the time of a recorded result visible.
 function ResultStamp({result, preview, warning, scale}: {result: CardResult; preview: Preview; warning: boolean; scale: number}) {
   const {when, amount, unit, production, limit} = result;
   const icon = unit === 'TR' ? 'tr' : Object.hasOwn(resources, unit) ? unit : undefined;
-  const timing = when === 'copy' ? 'Copy' : when === 'action' ? 'Action' : undefined;
+  const timing = when === 'copy' ? 'Copy' : when === 'action' ? 'Action' : when === 'played' ? 'On play' : undefined;
   const words = (text: string) => <Text allowFontScaling={false} style={[s.text, {fontSize: size.caption * scale, flexShrink: 1}]}>{text}</Text>;
+  const Icon = production ? ProductionIcon : BoardIcon;
   return (
     <View testID="card.result" style={s.stamp}>
       {warning && <Triangle />}
-      {icon && when !== 'played' ? <>
+      {icon && (production || when !== 'played') ? <>
         {timing && words(timing)}
         {limit && words('Up to')}
         <View style={s.pair}>
           <Text allowFontScaling={false} style={[s.text, {fontSize: size.small * scale}]}>{amount >= 0 ? '+' : ''}{amount}</Text>
-          <BoardIcon name={icon} size={14 * scale} />
+          <Icon name={icon} size={14 * scale} />
         </View>
-        {production && words('prod.')}
       </> : words(preview.compact)}
     </View>
   );

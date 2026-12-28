@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {ActivityIndicator, Platform, ScrollView, StyleSheet} from 'react-native';
 import {directorPreview} from './director';
+import {ProductionIcon} from './CardFace';
 import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
@@ -46,7 +47,10 @@ function Changes({before, after}: {before: PlayerView; after: PlayerView}) {
     return ([key, production[key]] as const).map(field => {
       const a = before.thisPlayer[field], b = after.thisPlayer[field];
       return a === b ? null : <View key={field} style={s.line}>
-        <Text style={type.body}>{name}{key !== field ? ' prod.' : ''}</Text>
+        {key === field ? <Text style={type.body}>{name}</Text> :
+          <View accessible accessibilityLabel={name + ' production'} style={s.line}>
+            <Text style={type.body}>{b > a ? '+' : ''}{b - a}</Text><ProductionIcon name={key} size={18} />
+          </View>}
         <Text style={[type.strong, {color: b < a ? c.warning : c.mint}]}>{a} → {b}</Text>
       </View>;
     });
@@ -262,6 +266,15 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       <Text style={type.small}>Preview · No move submitted</Text>
       {!!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {previous.map((step, i) => {
+        const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
+        const loss = target?.prompt.productionLoss;
+        if (loss && target?.prompt.type === 'player' && target.draft.value) {
+          const name = scoreName(view, target.draft.value);
+          return <View key={i} style={[s.line, {justifyContent: 'flex-start'}]} accessible
+            accessibilityLabel={name + ' loses ' + loss.amount + ' ' + resources[loss.resource].label + ' production'}>
+            <Text style={type.body}>{name} · −{loss.amount}</Text><ProductionIcon name={loss.resource} size={18} />
+          </View>;
+        }
         const summary = targetSummary(view, step.prompt, step.draft) ?? step.summary;
         const paid = step.prompt?.type === 'projectCard' ? paymentSummary(plan.actions[i + 1]) : [];
         return !!summary && <Text key={i} style={type.body}>{summary}{paid.length ? ' · ' + paid.join(' + ') : ''}</Text>;

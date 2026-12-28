@@ -1,0 +1,108 @@
+import React from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {Text, View} from './Phone';
+import {cardInfo} from './cards';
+import {standardDescriptions} from './effects';
+import type {ActionEffect, ActivityEntry, Space} from './game';
+import {boardArt} from './boardArt';
+import {BoardIcon} from './GameIcon';
+import {ProductionIcon} from './CardFace';
+import {c, layout, type} from './design';
+import {Control} from './UI';
+import {Covered} from './navigation';
+import {guardNextPress} from './turnDraft';
+import {tileNames, placementTarget, type PlacementLink} from './presentation';
+import {CardDetails, useDetailFocus, useSheet} from './CardRow';
+import {playerColor} from './PlayMap';
+import {playerName} from './computers';
+
+// A reference to a source on a later gain is not a second play of that card.
+export function actionCard(entry: ActivityEntry) {
+  const parts = entry.parts;
+  if (entry.private || !parts || parts.map(p => p.text).join('') !== entry.text) return;
+  const [lead, ref] = parts;
+  if (!lead || lead.card || lead.icon || !ref?.card || ref.card !== ref.text) return;
+  const name = ref.card;
+  const printed = !!cardInfo(name).type;
+  if (!printed && !Object.hasOwn(standardDescriptions, name)) return;
+  const verb = lead.text.endsWith(' played ') ? 'Played' :
+    lead.text.endsWith(' took the first action of ') || lead.text.endsWith(' used ') ? 'Used' : undefined;
+  if (!verb) return;
+  return {name, printed, verb: printed || name === 'Sell Patents' ? verb : 'Built'};
+}
+
+const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
+const wrap = {...row, flexWrap: 'wrap', rowGap: 3, maxWidth: '100%'} as const;
+export function ActionActor({actor, name}: {actor: string; name: string}) {
+  return <View style={[row, {maxWidth: '100%'}]}>
+    <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
+      borderColor: c.body, borderWidth: actor === 'black' ? 1 : 0}} />
+    <Text style={[type.strong, {flexShrink: 1}]}>{playerName(name)}</Text>
+  </View>;
+}
+
+type Targets = {
+  names: Record<string, string>;
+  spaces: Space[];
+  locate: (target: PlacementLink) => void;
+  tiles: PlacementLink[];
+};
+
+function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<ActionEffect, {kind: 'tile'}>}) {
+  const covered = React.useContext(Covered);
+  const tile = tileNames[effect.tileType]?.toLowerCase();
+  const space = spaces.find(s => s.id === effect.space);
+  const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
+  const symbol = 'tile-' + tile?.replaceAll(' ', '-');
+  const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
+  const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
+  return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
+    accessibilityLabel={'Show ' + tile + ' on Mars'} style={[row, {gap: 3, minHeight: layout.tap, minWidth: layout.tap}]}>{content}</Control>
+    : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
+}
+
+function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
+  const effects = entry.history?.effects;
+  if (!effects?.length) return null;
+  const costs = effects.filter(e => e.kind === 'payment');
+  const gains = effects.filter(e => e.kind !== 'payment');
+  const justifyContent = compact ? 'flex-end' : 'flex-start';
+  return <View style={[wrap, {justifyContent, marginLeft: compact ? 'auto' : 0}]}>
+    {[costs, gains].map((side, i) => !!side.length && <View key={i} style={[wrap, {justifyContent, columnGap: 8}]}>
+      {side.map((e, j) => {
+        const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
+        const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
+        if (e.kind === 'tile') return <View key={j} style={[row, {maxWidth: '100%'}]}>{label}<Tile effect={e} {...targets} /></View>;
+        const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
+        const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
+        const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
+        const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+        return <View key={j} accessible accessibilityLabel={speech} style={[row, {gap: 3, maxWidth: '100%'}]}>
+          {label}
+          <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
+          {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
+        </View>;
+      })}
+      {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
+    </View>)}
+  </View>;
+}
+
+export function ActionResults({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
+  const card = actionCard(entry);
+  const actor = entry.history?.actor && targets.names[entry.history.actor];
+  const label = card?.name.replace(/:SP$/, '');
+  const covered = React.useContext(Covered);
+  const [open, setOpen] = useSheet(JSON.stringify(entry));
+  const trigger = useDetailFocus(open);
+  const title = card ? <Text style={type.body}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
+    : <Text style={[type.body, {maxWidth: '100%'}]}>{actor && entry.text.startsWith(actor + ' ') ?
+      entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text}</Text>;
+  return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 0}] : {gap: 5}}>
+    {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
+      accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
+      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', marginBottom: compact ? -5 : 0}}>{title}</Control> : title}
+    <Results entry={entry} compact={compact} {...targets} />
+    {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
+  </View>;
+}

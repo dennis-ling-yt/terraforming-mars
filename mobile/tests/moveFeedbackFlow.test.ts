@@ -122,7 +122,9 @@ test('one City reply shares a deadline across Turn, Hand and Mars without interr
     measure(id('move.resources'), 144, 16);
     measure(id('move.tiles'), 80, 18);
   });
-  assert.match(text(id('move.line')), /−25 M€.*\+1 M€ prod\.City at C1/);
+  assert.match(text(id('move.line')), /−25 M€.*\+1City at C1/);
+  assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
+  assert.ok(id('move.resources').querySelector('[data-art="megacredits"]'));
   assert.doesNotMatch(text(), /Power Grid/);
   assert.ok(id('details.Power Grid').closest('[aria-hidden="true"]'));
   assert.ok(!get('[aria-label*="New in Hand"]'));

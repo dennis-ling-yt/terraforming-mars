@@ -63,7 +63,9 @@ for (const width of [375, 440]) {
       measure(tile, 80, 18);
       measure(line, width - 48, 22);
     });
-    assert.match(text(line), /−25 M€.*\+1 M€ prod\.City at C1/);
+    assert.match(text(line), /−25 M€.*\+1City at C1/);
+    assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
+    assert.ok(id('move.resources').querySelector('[data-art="megacredits"]'));
     assert.equal(native(totals.querySelector('span')!).style.fontSize, 14);
     assert.ok(tile.querySelector('[data-art="city"]'));
     const full = 144 + 8 + 80;
@@ -121,7 +123,9 @@ test('dense losses keep every signed accessible detail and metal value even when
     measure(id('move.tiles'), 80, 18);
   });
   assert.equal(text(id('move.line')), '');
-  assert.match(id('move.resources').textContent!, /−2 Heat prod\./);
+  assert.match(id('move.resources').textContent!, /−2/);
+  assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
+  assert.ok(id('move.resources').querySelector('[data-art="heat"]'));
   await render(play({...city, resources: {}}));
   assert.ok(!id('move.resources'));
   await act(() => {

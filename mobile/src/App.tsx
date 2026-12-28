@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
-import {endpoint} from './client';
+import {endpoint, recapPreference} from './client';
 import {readLink, rematch, gameLabel, gameSections} from './friends';
 import {clearBrowserFriends, FriendChoices, OpenGame, useCreation, usePublishedLinks} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -1282,7 +1282,7 @@ function AppContent() {
         )}
         {!playing && messages}
         {playing ? (
-          <PlaySession
+          <PlaySession recapPreference={recapPreference}
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
             nextGame={eligible ? offer : waiting ? recount(offer) : undefined}
