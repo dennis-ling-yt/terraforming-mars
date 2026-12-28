@@ -1188,3 +1188,20 @@ test('a resource from a named source keeps its own row and card link', async t =
   await tap(get('[aria-label="Standard Technology"]'));
   assert.ok(id('reader.face'));
 });
+
+test('History gives linked tiles and production the same line height without reducing the tile target', async t => {
+  const root = played('Self-Sufficient Settlement');
+  root.history!.effects = [
+    {kind: 'production', player: 'red', unit: 'megacredits', amount: 2},
+    {kind: 'tile', player: 'red', tileType: 2, space: '34'},
+  ];
+  log(t, [place, root]);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const target = native(get('[aria-label="Show city on Mars"]')).style;
+  const gains = get('[aria-label="+2 megacredits production"]').parentElement!;
+  assert.ok(target.minHeight >= 44);
+  assert.equal(target.minHeight + 2 * target.marginVertical, native(gains).style.minHeight);
+  assert.ok(native(gains).style.minHeight >= 25 && native(gains).style.minHeight < 30);
+  assert.equal(native(gains).style.justifyContent, 'flex-start');
+});

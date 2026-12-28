@@ -41,7 +41,11 @@ export function describedAction(entry: ActivityEntry, card = actionCard(entry)) 
 }
 
 const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
-const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 0, maxWidth: '100%'} as const;
+
+// The printed production box is 25 points tall. Extend links into the surrounding padding.
+const line = 26;
+const inset = (layout.tap - line) / 2;
+const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 2, maxWidth: '100%'} as const;
 export function ActionActor({actor, name}: {actor: string; name: string}) {
   return <View style={[row, {maxWidth: '100%'}]}>
     <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
@@ -57,7 +61,9 @@ type Targets = {
   tiles: PlacementLink[];
 };
 
-export function Tile({effect, tiles, spaces, locate, justifyContent, top}: Targets & {top?: boolean; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>}) {
+export function Tile({effect, tiles, spaces, locate, justifyContent, inline}: Targets & {
+  inline?: boolean; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
+}) {
   const covered = React.useContext(Covered);
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
@@ -67,7 +73,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, top}: Targe
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}, top && {alignItems: 'flex-start'}]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}, inline ? {marginVertical: -inset} : justifyContent === 'flex-start' && {alignItems: 'flex-start'}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 
@@ -93,25 +99,31 @@ function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; 
   const costs = effects.filter(e => e.kind === 'payment');
   const gains = effects.filter(e => e.kind !== 'payment');
   const justifyContent = compact ? 'flex-end' : 'flex-start';
-  return <View style={[wrap, {justifyContent, marginLeft: compact ? 'auto' : 0}]}>
-    {[costs, gains].map((side, i) => !!side.length && <View key={i} style={[wrap, {justifyContent, columnGap: 8}]}>
-      {side.map((e, j) => {
+  return <>
+    {[costs, gains].map((side, i) => {
+      if (!side.length) return null;
+      const items = side.map((e, j) => {
         const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
         const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
-        if (e.kind === 'tile') return <View key={j} style={[row, {maxWidth: '100%'}]}>{label}<Tile effect={e} justifyContent={justifyContent} {...targets} /></View>;
+        if (e.kind === 'tile') return <View key={j} pointerEvents="box-none" style={[row, {minHeight: line, maxWidth: '100%'}]}>{label}<Tile inline effect={e} justifyContent={justifyContent} {...targets} /></View>;
         const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
         const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
         const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
         const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
-        return <View key={j} accessible accessibilityLabel={speech} style={[row, {gap: 3, maxWidth: '100%'}]}>
+        return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}]}>
           {label}
           <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
           {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
         </View>;
-      })}
-      {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
-    </View>)}
-  </View>;
+      });
+      if (compact && !costs.length) return items;
+      return <View key={i} pointerEvents="box-none"
+        style={[wrap, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}]}>
+        {items}
+        {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
+      </View>;
+    })}
+  </>;
 }
 
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
@@ -123,15 +135,17 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const [open, setOpen] = useSheet(JSON.stringify(entry));
   const trigger = useDetailFocus(open);
   const title = card ? <Text style={[type.body, {lineHeight: 18}]}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
-    : <Text style={[type.body, {maxWidth: '100%'}]}>{activityText(actor && entry.text.startsWith(actor + ' ') ?
+    : <Text style={[type.body, {maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(actor && entry.text.startsWith(actor + ' ') ?
       entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text)}</Text>;
   const inlinePrice = !compact && !!price && !entry.history?.tile;
-  const results = <Results entry={entry} compact={compact} {...targets} />;
-  return <View style={compact ? [wrap, {justifyContent: 'space-between', alignContent: 'center', minHeight: layout.tap}] : {gap: 1}}>
+  const formula = <Results entry={entry} compact={compact} {...targets} />;
+  const results = compact ? formula : <View style={wrap}>{formula}</View>;
+  return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
     {card && (compact || !card.printed || inlinePrice) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project') + (price ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}
-      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', alignSelf: inlinePrice ? 'flex-start' : undefined}}>
+      style={[{maxWidth: '100%', justifyContent: compact || inlinePrice ? 'center' : 'flex-end', alignSelf: inlinePrice ? 'flex-start' : undefined},
+        compact && {marginRight: 'auto', marginVertical: -inset}]}>
       {title}
       {inlinePrice && results}
     </Control> : title}

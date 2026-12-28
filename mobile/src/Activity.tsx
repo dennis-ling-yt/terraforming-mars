@@ -115,7 +115,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
     if (placement && color && actor && entry.history?.tile && entry.history.role === 'result' && !entry.parts && entry.text.startsWith(actor + ' placed ')) {
-      return <Tile top names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
+      return <Tile names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
         effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
     }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;

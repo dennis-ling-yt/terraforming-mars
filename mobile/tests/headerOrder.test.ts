@@ -26,7 +26,7 @@ test('header positions follow generation order, including players who already pa
       const ring = id('order.ring.' + player.color);
       const passed = player.color === 'green' && ['action', 'production'].includes(phase);
       assert.equal(text(ring), passed ? '' : String(i + 1));
-      assert.equal(!!ring.querySelector('[data-icon="checkmark"]'), passed);
+      assert.equal(!!ring.querySelector('[data-id="seat.check"]'), passed);
       assert.match(id('seat.' + player.color).getAttribute('aria-label')!, new RegExp('Position ' + (i + 1) + ' of 5'));
     }
     view.players.push(view.players.shift()!);
@@ -68,7 +68,7 @@ for (const count of [2, 3, 5]) {
     assert.ok(before.paddingBottom === 2 && !before.paddingTop);
     assert.doesNotMatch(text(), /Passed/);
     const ring = id('order.ring.red');
-    assert.ok(ring.querySelector('[data-icon="checkmark"]'));
+    assert.ok(ring.querySelector('[data-id="seat.check"]'));
     assert.ok(!native(ring).style.opacity);
     assert.equal(native(ring.nextElementSibling!).style.opacity, 0.76);
     assert.match(id('seat.red').getAttribute('aria-label')!, /you.*Passed/);
@@ -147,7 +147,11 @@ test('three enlarged seats keep the check inside the circle', async t => {
   const view = game(3);
   view.game.passedPlayers = ['yellow'];
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
-  assert.ok(id('order.ring.yellow').querySelector('[data-icon="checkmark"]'));
+  const ring = id('order.ring.yellow');
+  const mark = native(ring.querySelector('[data-id="seat.check"]')!).style;
+  assert.ok(mark.borderBottomWidth >= native(ring).style.borderWidth);
+  assert.equal(mark.borderBottomWidth, mark.borderLeftWidth);
+  assert.ok(Math.hypot(mark.width, mark.height) < native(ring).style.width - 2 * native(ring).style.borderWidth);
   assert.ok(!id('pass.yellow'));
 });
 

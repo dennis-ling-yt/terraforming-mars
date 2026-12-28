@@ -17,6 +17,7 @@ import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
+import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
 import TurnRecap, {RecapHeading} from './TurnRecap';
 import type {RecapState} from './PlaySession';
@@ -546,7 +547,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {entries.map((entry, i) => (
+          {newestFirst(entries).map((entry, i) => (
             <View key={i}>
               <ActivityLine entry={entry} visible={!covered} placement={activityPlacement(entry, view.game.spaces,
                 view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />

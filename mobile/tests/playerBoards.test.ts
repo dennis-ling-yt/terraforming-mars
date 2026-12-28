@@ -37,7 +37,7 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   const seats = view.players.map(p => p.color);
   assert.deepEqual(order(main), [...seats, ...seats]);
   assert.match(label(id('comparison.row.blue')), /Luna.*Active.*Cards in hand 3.*Projects played 1/);
-  assert.ok(id('comparison.row.black').querySelector('[data-icon="checkmark"]'));
+  assert.ok(id('comparison.row.black').querySelector('[data-id="seat.check"]'));
   assert.doesNotMatch(text(id('comparison.row.black')), /Passed/);
   assert.match(label(id('comparison.row.black')), /Nova.*Passed/);
   await tap('comparison.sort.tr');
@@ -679,10 +679,10 @@ test('Players updates positions and Passed with turn order in tabs and the picke
   view.game.passedPlayers = ['black'];
   view.players[2].name = 'a_very_long_name';
   await render(bar());
-  assert.ok(id('players.menu').querySelector('[data-icon="checkmark"]'));
+  assert.ok(id('players.menu').querySelector('[data-id="seat.check"]'));
   await tap('players.menu');
   assert.equal(text(id('players.switch.black')), 'Nova35 TR');
-  assert.ok(id('players.switch.black').querySelector('[data-icon="checkmark"]'));
+  assert.ok(id('players.switch.black').querySelector('[data-id="seat.check"]'));
   assert.match(label(id('players.switch.black')), /Position 5 of 5, Passed/);
 });
 
@@ -711,8 +711,8 @@ test('dots and passed circles keep the same name column in every player table', 
     for (const mode of ['overview', 'resources', 'tags']) {
       await tap('comparison.' + mode);
       const mark = (color: string) => id('comparison.row.' + color).firstElementChild!.firstElementChild!;
-      assert.ok(mark('black').querySelector('[data-icon="checkmark"]'));
-      assert.ok(!mark('red').querySelector('[data-icon="checkmark"]'));
+      assert.ok(mark('black').querySelector('[data-id="seat.check"]'));
+      assert.ok(!mark('red').querySelector('[data-id="seat.check"]'));
       assert.equal(native(mark('black')).style.width, native(mark('red')).style.width);
     }
   }

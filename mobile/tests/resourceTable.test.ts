@@ -640,7 +640,7 @@ test('the stock table marks a passed rival and restores the dot in the next gene
   const {id, tap, render, text} = await draw(t, play(view));
   await tap('game.stock');
   const row = () => id('stock.row.blue');
-  assert.ok(row().querySelector('[data-icon="checkmark"]'));
+  assert.ok(row().querySelector('[data-id="seat.check"]'));
   assert.doesNotMatch(text(row()), /Passed/);
   assert.match(row().getAttribute('aria-label')!, /Passed/);
   await tap('game.stock');
@@ -648,7 +648,7 @@ test('the stock table marks a passed rival and restores the dot in the next gene
   view.game.passedPlayers = [];
   await render(play(view));
   await tap('game.stock');
-  assert.ok(!row().querySelector('[data-icon="checkmark"]'));
+  assert.ok(!row().querySelector('[data-id="seat.check"]'));
 });
 
 test('the stock table aligns names with a mix of dots and checkmarks', async t => {

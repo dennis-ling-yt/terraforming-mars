@@ -14,6 +14,32 @@ export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T 
   return {...entry, text: address(entry.text), parts: parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
 }
 
+// Reverse whole actions so their costs and results keep their original reading order.
+export function newestFirst<T extends ActivityEntry & {actor?: string; kind?: string}>(entries: T[]) {
+  const players = new Map<string | number, T[]>();
+  for (let end = entries.length; end > 0;) {
+    let start = end - 1;
+    const last = entries[start];
+    const actor = last.actor ?? last.history?.actor;
+    while (start && actor) {
+      const current = entries[start];
+      const {action, turn, role} = current.history ?? {};
+      const previous = entries[start - 1];
+      if (role === 'action' || (previous.actor ?? previous.history?.actor) !== actor) break;
+      if (action && turn) {
+        if (previous.history?.action !== action || previous.history.turn !== turn) break;
+      } else if (current.kind !== 'change') break;
+      start--;
+    }
+    const key = actor ?? end;
+    const rows = players.get(key) ?? [];
+    for (let i = start; i < end; i++) rows.push(entries[i]);
+    players.set(key, rows);
+    end = start;
+  }
+  return Array.from(players.values()).flat();
+}
+
 type Group = {key: number; root: ActivityEntry; results: ActivityEntry[]};
 
 export function groups(entries: readonly ActivityEntry[]) {

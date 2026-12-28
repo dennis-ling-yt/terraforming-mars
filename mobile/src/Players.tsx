@@ -55,7 +55,10 @@ export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
   return <View testID={testID}
     style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
       alignItems: 'center', justifyContent: 'center'}}>
-    {passed ? <Ionicons name="checkmark" size={ring * 0.74} color={c.white} allowFontScaling={false} accessible={false} /> :
+    {passed ? <View testID="seat.check" accessible={false} style={{
+      width: ring * 0.5, height: ring * 0.29, borderColor: c.white, borderLeftWidth: ring * 0.11,
+      borderBottomWidth: ring * 0.11, transform: [{translateY: -ring * 0.05}, {rotate: '-45deg'}],
+    }} /> :
       index !== undefined && <Text style={[s.name, {fontWeight: '800', fontSize: draft ? size.body : size.caption}]}>{index + 1}</Text>}
   </View>;
 }

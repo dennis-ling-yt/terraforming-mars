@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
-import {actionRows, actorLine, verifiedParts} from './activityGroups';
+import {actionRows, actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {ActionActor, ActionResults, actionCard, describedAction, recordedResults, Tile} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
@@ -104,19 +104,18 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
     const p = playerByColor(players, key);
     return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
   }, [players, view.players]);
-  const {rows: lines, links} = React.useMemo(() => {
+  const {lines, start, end, links} = React.useMemo(() => {
     const entries = turnWindow?.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
       e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor)) ?? [];
     const {rows, links} = actionRows(entries);
-    return {rows: paidRows(rows, verified, spaces, locate), links};
+    return {lines: newestFirst(paidRows(rows, verified, spaces, locate)), links,
+      start: rows[0]?.generation, end: rows.at(-1)?.generation};
   }, [turnWindow?.entries, color, verified, spaces, locate]);
   if (!turnWindow) return null;
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
   if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action')
     .map(e => e.actor + ':' + (e.history?.action || e.generation + '.' + e.ordinal))).size;
-  const start = lines[0]?.generation;
-  const end = lines.at(-1)?.generation;
   const generation = start && start < view.game.generation ? 'Generation ' + start +
     (end && start < end ? ' to Generation ' + end : '') : '';
   const self = viewerSeat(view) && verified(color);
@@ -155,7 +154,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
     <ActivityLine recap entry={line} visible={!covered} placement={placement} />;
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 4 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
+    {paddingTop: first ? 10 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}

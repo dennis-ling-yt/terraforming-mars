@@ -103,7 +103,7 @@ for (const waiting of [false, true]) {
     assert.ok(panel);
     const contents = text(panel).replace(/\s+/g, ' ');
     assert.doesNotMatch(contents, /HELION|SUPPLY DROP|MOHOLE|Great Aquifer|on board|UNMI Contractor|CrediCor|Legacy preview|Show all/i);
-    assert.match(contents, /Luna.*Hired Raiders.*stole 2 steel.*City standard project.*gained 4 M€.*Terraforming Deal/i);
+    assert.match(contents, /Luna.*City standard project.*gained 4 M€.*Terraforming Deal.*Hired Raiders.*stole 2 steel/i);
     for (const name of ['Hired Raiders, 1 megacredit', 'Terraforming Deal']) {
       const link = panel.querySelector<HTMLElement>('[aria-label="' + name + '"]')!;
       assert.ok(native(link).style.minHeight >= 44);
@@ -129,16 +129,16 @@ test('waiting refreshes, then a new prompt retains disclosure and freezes its sn
   assert.ok(!id('recap.panel') && !id('recap.toggle'));
   const view = game(many, true);
   await render(play(view));
-  assert.match(text(), /Hired Raiders.*Terraforming Deal.*Event 51/);
+  assert.match(text(), /Event 51.*Terraforming Deal.*Hired Raiders/);
   assert.doesNotMatch(text(id('recap.panel')), /Private draw|passed/);
   const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
   assert.equal(lines.length, 57);
-  assert.deepEqual(Array.from(lines).slice(-52).map(node => text(node)), many.slice(-52).map(e => e.text));
+  assert.deepEqual(Array.from(lines).slice(0, 52).map(node => text(node)), many.slice(-52).reverse().map((e, i) => i ? e.text : 'Luna' + e.text));
   const firstLine = native(id('recap.entry'));
   await render(play(structuredClone(view)));
   assert.ok(native(id('recap.entry')) === firstLine);
   await render(play(game([...many, row('Fresh choice', {generation: 3, actor: 'green'})])));
-  assert.match(text(), /Event 51.*Fresh choice/);
+  assert.match(text(), /Fresh choice.*Event 51/);
   const list = id('turn.scroll');
   const next = game([...many, row('Later', {generation: 3, actor: 'green'})]);
   next.marker = 'new';
@@ -219,11 +219,11 @@ test('Draft opens with Recap folded and keeps a deliberate expansion until Turn 
   assert.equal(state(id('recap.toggle')).expanded, true);
   assert.equal(state(id('select.Birds')).checked, true);
   assert.ok(id('recap.all'));
-  assert.match(text(), /Event 49.*Event 50.*Event 51/);
+  assert.match(text(), /Event 51.*Event 50.*Event 49/);
   assert.doesNotMatch(text(), /Event 48|Helion|60 entries/i);
   assert.ok(id('select.Birds'));
   await render(play(game(many)));
-  assert.match(text(), /Hired Raiders.*Event 51/);
+  assert.match(text(), /Event 51.*Hired Raiders/);
 });
 
 test('labels uncertain windows and recent previews, excludes ambiguous entries and skips setup and Results', async t => {
@@ -352,8 +352,8 @@ test('a card action starts a new group after the preceding result', async t => {
   const action = row('Luna used Fish', {actor: 'green', kind: 'action', history: second});
   const {id} = await draw(t, play(game([plays[0], plays[1], action])));
   const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
-  assert.ok(!native(lines[1]).style.marginTop);
-  assert.ok(native(lines[2]).style.marginTop > 0);
+  assert.ok(native(lines[1]).style.marginTop > 0);
+  assert.ok(!native(lines[2]).style.marginTop);
 });
 
 test('History has its visible name and a prior generation stays identifiable', async t => {
@@ -831,14 +831,16 @@ test('a saved cash play keeps its public production on the same line but leaves 
   const {name, paid, production} = savedPlay();
   const other = {...production, history: second, text: 'Luna gained 3 heat production', change: {unit: 'heat' as const, production: true, amount: 3}};
   const {id, text, tap, get} = await draw(t, play(game([paid, production, other])));
-  assert.match(text(id('recap.entry')), /Played Import of Advanced GHG.*-9.*\+2/);
-  assert.ok(id('recap.entry').querySelector('[data-art="production box"]'));
-  assert.doesNotMatch(text(id('recap.entry')), /\[|\+3/);
-  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
+  const entries = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.equal(entries.length, 2);
+  assert.match(text(entries[0]), /Gained 3 heat production/);
+  assert.match(text(entries[1]), /Played Import of Advanced GHG.*-9.*\+2/);
+  assert.ok(entries[1].querySelector('[data-art="production box"]'));
+  assert.doesNotMatch(text(entries[1]), /\[|\+3/);
   const link = get('[aria-label="' + name + '"]');
-  assert.equal(native(link.parentElement!).style.rowGap, 0);
+  assert.equal(native(link.parentElement!).style.rowGap, 2);
   assert.equal(native(link.parentElement!).style.gap, undefined);
-  assert.ok((native(link).style.marginVertical ?? 0) >= 0);
+  assert.equal(native(link.parentElement!).style.paddingVertical, -native(link).style.marginVertical);
   assert.ok(native(link).style.minHeight >= 44);
   await tap(link);
   assert.ok(id('reader.face'));
@@ -880,7 +882,7 @@ test('a saved cash play keeps price and production when its colony tile is repla
   const target = id('recap.entry').querySelector<HTMLElement>(link);
   assert.ok(target);
   assert.ok(native(target).style.minHeight >= 44);
-  assert.ok((native(target).style.marginVertical ?? 0) >= 0);
+  assert.equal(native(target).style.minHeight + 2 * native(target).style.marginVertical, 26);
   const spaces = view.game.spaces.map(s => s.id === colony.id ? {...s, placement: {event: 'other'}} : s);
   await render(play({...view, game: {...view.game, spaces}}));
   assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1/);
@@ -922,15 +924,18 @@ test('loose production, ocean and draw rows stay separate without repeating the 
   const {id, get, text, tap} = await draw(t, play(view));
   const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
   assert.equal(lines.length, 5);
-  assert.equal(text(lines[0]), 'LunaPlayed Mine-2');
+  assert.equal(text(lines[0]), 'LunaPlaced an ocean');
   assert.equal(text(lines[1]).trim(), '+1');
   assert.equal(native(lines[1].lastElementChild!).style.alignItems, 'flex-end');
   assert.ok(lines[1].querySelector('[data-art="production box"]'));
   assert.equal(text(lines[2]), 'E8');
   assert.ok(lines[2].querySelector('[data-art="oceans"]'));
   assert.equal(text(lines[3]), 'Drew 2 cards');
-  assert.equal(text(lines[4]), 'Placed an ocean');
-  await tap(get('[aria-label="Show ocean E8 on Mars"]'));
+  assert.equal(text(lines[4]), 'Played Mine-2');
+  const ocean = get('[aria-label="Show ocean E8 on Mars"]');
+  assert.ok(native(ocean).style.minHeight >= 44);
+  assert.equal(native(ocean).style.marginVertical ?? 0, 0);
+  await tap(ocean);
   assert.ok(state(id('tab.1')).selected);
 });
 
@@ -948,17 +953,80 @@ test('a mixed payment keeps its own production and an Aquifer keeps only its ver
   const {id, text, render, get} = await draw(t, play(view));
   const entries = () => id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
   assert.equal(entries().length, 2);
-  assert.equal(text(entries()[0]), 'LunaPlayed Mine-2+1');
-  assert.equal(text(entries()[1]), 'Built Aquifer-18E8');
+  assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18E8');
+  assert.equal(text(entries()[1]), 'Played Mine-2+1');
   assert.ok(get('[aria-label="Show ocean E8 on Mars"]'));
   const split = game([mine, {...gain, history: {...first, turn: 'split'}}, aquifer, {...ocean, history: {...second, tile}}]);
   split.game.spaces[0].tileType = 1;
   await render(play(split, {table: 'two'}));
   assert.equal(entries().length, 4);
-  assert.doesNotMatch(text(entries()[0]), /\+1/);
-  assert.doesNotMatch(text(entries()[2]), /E8/);
+  assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18');
+  assert.equal(text(entries()[1]), 'E8');
+  assert.equal(text(entries()[3]), 'Played Mine-2');
   const nested = {...aquifer, history: {...aquifer.history, action: first.action}};
   await render(play(game([nested, mine, gain]), {table: 'three'}));
   assert.equal(entries().length, 3);
-  assert.doesNotMatch(text(entries()[1]), /\+1/);
+  assert.equal(text(entries()[0]), 'LunaPlayed Mine-2');
+});
+
+test('Recap reads newest players and actions first and keeps each action before its results', async t => {
+  const entry = (actor: string, action: string, title: string, result = false) => row(title, {
+    actor, kind: result ? 'change' : 'action', history: {actor, turn: 't', action, role: result ? 'result' : 'action'},
+  });
+  const view = game([
+    entry('green', 'one', 'First'), entry('green', 'one', 'First outcome', true),
+    entry('blue', 'two', 'Second'), entry('green', 'three', 'Last'),
+    entry('green', 'three', 'Cost', true), entry('green', 'three', 'Gain', true),
+  ]);
+  view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
+  const {id, tap, text} = await draw(t, play(view));
+  const sequence = () => Array.from(id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]'), text);
+  const expected = ['LunaLast', 'Cost', 'Gain', 'First', 'First outcome', 'MarsSecond'];
+  assert.deepEqual(sequence(), expected);
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 3 actions');
+  await tap('recap.toggle');
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Show Recap, 3 actions');
+  assert.deepEqual(sequence(), []);
+  await tap('recap.toggle');
+  assert.deepEqual(sequence(), expected);
+});
+
+test('a long Recap title, costs with the arrow, and gains wrap independently', async t => {
+  const name = 'Domed Crater';
+  const view = game([row('Luna played ' + name, {kind: 'card', actor: 'green',
+    parts: [{text: 'Luna played '}, {text: name, card: name}],
+    history: {...first, role: 'action', effects: [
+      {kind: 'payment', player: 'green', unit: 'steel', amount: -2},
+      {kind: 'production', player: 'green', unit: 'energy', amount: -1},
+      {kind: 'tile', player: 'green', tileType: 2, space: '34'},
+    ]}}), row('Luna placed city tile at 34', {actor: 'green', history: {...first, tile}})]);
+  const {get} = await draw(t, play(view));
+  const nameLink = get('[aria-label="Domed Crater"]');
+  const costs = get('[aria-label="paid -2 steel"]').parentElement!;
+  const gains = get('[aria-label="-1 energy production"]').parentElement!;
+  assert.ok(costs.previousElementSibling === nameLink);
+  assert.ok(gains.previousElementSibling === costs);
+  assert.ok(costs.querySelector('[data-icon="arrow-forward"]'));
+  assert.equal(native(costs).style.columnGap, native(gains).style.columnGap);
+  assert.ok(native(costs).style.columnGap > 2 * native(costs.firstElementChild!).style.gap);
+  assert.equal(native(costs.parentElement!).style.justifyContent, 'flex-end');
+  assert.equal(native(nameLink).style.marginRight, 'auto');
+  const target = native(get('[aria-label="Show city on Mars"]')).style;
+  assert.ok(target.minHeight >= 44);
+  assert.equal(target.minHeight + 2 * target.marginVertical, native(gains).style.minHeight);
+});
+
+test('without a payment Recap can start the first gain beside the name', async t => {
+  const name = 'Orbital Construction Yard';
+  const view = game([row('Luna played ' + name, {kind: 'card', actor: 'green',
+    parts: [{text: 'Luna played '}, {text: name, card: name}],
+    history: {...first, role: 'action', effects: [
+      {kind: 'stock', player: 'green', unit: 'titanium', amount: 4},
+      {kind: 'production', player: 'green', unit: 'titanium', amount: 1},
+    ]}})]);
+  const {get} = await draw(t, play(view));
+  const gain = get('[aria-label="+4 titanium"]');
+  assert.ok(gain.previousElementSibling === get('[aria-label="Orbital Construction Yard"]'));
+  assert.ok(gain.nextElementSibling === get('[aria-label="+1 titanium production"]'));
+  assert.equal(native(gain).style.minHeight, 26);
 });
