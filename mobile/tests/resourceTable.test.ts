@@ -382,3 +382,24 @@ test('return from a resource row restores the previous Players board and forgets
   await tap(get('[aria-label="Back to Players"]'));
   assert.ok(Reflect.get(native(id('players.switch.red')), 'accessibilityState').selected);
 });
+
+test('stacked symbols leave the same height above every amount including raised metal rates', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const {id, tap} = await draw(t, play(fixture(5)));
+  await tap('game.stock');
+  const row = id('stock.row.blue').lastElementChild!;
+  assert.ok(native(row).style.gap >= 6);
+  const heights = Array.from(row.children, col => native(col.firstElementChild!).style.minHeight);
+  assert.equal(heights.length, 6);
+  assert.ok(heights[0] >= 23 * 1.6 * 375 / 440);
+  assert.equal(new Set(heights).size, 1);
+});
+
+test('a linked player board insets balances like the divider and rating', async t => {
+  const {tap, id} = await draw(t, play(fixture(2)));
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  const row = id('board.stock.blue');
+  assert.ok(native(row).style.paddingHorizontal >= 8);
+  assert.equal(native(row).style.paddingHorizontal, native(row.previousElementSibling!).style.marginHorizontal);
+});

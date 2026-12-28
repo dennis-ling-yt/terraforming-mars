@@ -75,3 +75,12 @@ for (const count of [2, 3, 5]) {
     assert.doesNotMatch(text(), /Passed/);
   });
 }
+
+test('the public score key follows the scores above the reserved pass line', async t => {
+  screen.width = 440;
+  const view = game(5);
+  view.game.gameOptions.showVP = 'all';
+  view.game.passedPlayers = ['yellow'];
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+  assert.ok(native(id('game.scoreKey')).style.marginBottom >= native(id('seat.red')).style.paddingBottom);
+});

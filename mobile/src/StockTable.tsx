@@ -44,7 +44,8 @@ export function StockTable({view, top, clearance, close, heading, select}: {
   // A long balance can use the space under the icon without moving its final digit.
   const iconSize = 18 * scale;
   const inline = aligned?.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + 4 * ratio);
-  const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) > room;
+  const gap = aligned ? 0 : layout.gap;
+  const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) + gap * (columns.length - 1) > room;
   return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
     style={{position: 'absolute', top, left: 0, right: 0, bottom: 0}}>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
@@ -63,11 +64,11 @@ export function StockTable({view, top, clearance, close, heading, select}: {
                 <SeatMark color={player.color} />
                 <Text style={s.name}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
-              <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+              <View style={{flexDirection: 'row', justifyContent: 'space-between', gap}}>
                 {columns.map(({key, minWidth}, i) => (
                   <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
                     aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
-                    <View style={inline && {position: 'absolute', left: 0}}>
+                    <View style={inline ? {position: 'absolute', left: 0} : {minHeight: iconSize + 7 * scale}}>
                       <StockIcon player={player} resource={key} iconSize={iconSize} />
                     </View>
                     <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} />

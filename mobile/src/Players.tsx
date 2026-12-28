@@ -162,7 +162,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const prefix = inline ? ring + (11 + Array.from(name).length * size.small * 0.55) * scale + 10 : 0;
     return prefix + numbers + passWidth <= stride - gap;
   });
-  const below = !beside && game.phase === 'action';
+  const passLine = !beside && game.phase === 'action' ? 16 * scale : 0;
 
   // Let a long opponent name use space beside You when the browser enlarges text.
   const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
@@ -212,7 +212,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap},
-        below && {paddingBottom: 16 * scale}]}>
+        passLine > 0 && {paddingBottom: passLine}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
@@ -244,7 +244,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   }
   return (
     <View style={[s.seats, draft && {marginHorizontal: 0}]} onTouchStart={keepTouch}>
-      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth}]}>
+      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7 + passLine}]}>
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
@@ -684,7 +684,7 @@ export function BoardSummary({view, player, roster = false}: {
           </View>
           {!own && <>
             <View style={s.rule} />
-            <View testID={'board.stock.' + player.color} onTouchStart={keepTouch}>
+            <View testID={'board.stock.' + player.color} onTouchStart={keepTouch} style={{paddingHorizontal: layout.gap}}>
               <Inventory player={player} rival={false} owner={title} />
             </View>
           </>}
@@ -823,7 +823,7 @@ const s = StyleSheet.create({
     paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
-  key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
+  key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end'},
   passed: {fontSize: size.caption, fontWeight: '700', color: c.muted},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
