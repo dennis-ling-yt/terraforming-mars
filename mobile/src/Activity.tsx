@@ -7,7 +7,7 @@ import {retryDelay} from './updates';
 import {styles as s, c, Tool, Button} from './UI';
 import {GlassControl, GlassVisible} from './Glass.tsx';
 import {layout, type} from './design';
-import {newestFirst} from './activityGroups';
+import {newestFirst, shortLine} from './activityGroups';
 import {type PlacementLink, placementTarget} from './presentation';
 import type {ActivityEntry, PlayerView, Space} from './game';
 
@@ -104,6 +104,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     {turns.map(({key, latest, actions}, i) => {
       const day = localDate(latest.timestamp, false, year);
       const single = actions.length === 1 && actions[0].length === 1;
+      const actor = !single && latest.history?.actor ? names[latest.history.actor] : undefined;
       // Rows with several lines keep the time level with the first one.
       const align = latest.private ? 'stretch' : single ? 'center' : 'baseline';
       return <React.Fragment key={key}>
@@ -116,12 +117,13 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             </Text>
             <View style={{flex: stacked ? undefined : 1, gap: 2}}>
               {latest.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
+              {actor && <Text style={[type.strong, {color: c.white}]}>{actor} · {actions.length === 2 ? '2 actions' : 'Action'}</Text>}
               {/* New entries are prepended. Key by resolution order to keep a linked reader and its focus target mounted. */}
               {actions.map((events, index) => (
                 <View key={actions.length - index} style={index > 0 && {
                   marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.line,
                 }}>
-                  {events.map((event, j) => <View key={events.length - j}>{line(event)}</View>)}
+                  {events.map((event, j) => <View key={events.length - j}>{line(shortLine(event, actor))}</View>)}
                 </View>
               ))}
             </View>

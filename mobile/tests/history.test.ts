@@ -114,8 +114,8 @@ for (const width of [375, 440]) {
     const {get, id, text, tap, render} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Luna placed a\s*city.*Luna played Research Outpost.*Luna gained 4.*Luna played Earth Catapult/);
-    assert.doesNotMatch(text(list), /34|Show .* on Mars|Action|2 actions/);
+    assert.match(text(list), /Luna · 2 actions.*Placed a\s*city.*Played Research Outpost.*Gained 4.*Played Earth Catapult/);
+    assert.doesNotMatch(text(list), /34|Show .* on Mars|Luna p|Luna g/);
     assert.ok(list.querySelector('[data-art="megacredits"]'));
     const link = () => get('[aria-label="Research Outpost, 16 megacredits"]');
     const cityLink = () => get('[aria-label="Show city on Mars"]');
@@ -334,7 +334,7 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   log(t, entries);
   const {get, tap, render, id, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(), /Luna gained 4.*Luna played Earth Catapult/);
+  assert.match(text(), /Luna · Action.*Gained 4.*Played Earth Catapult/);
   const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
   const trigger = link();
   await tap(trigger);
@@ -342,11 +342,11 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   assert.ok(reader);
   entries.unshift(entry('Luna gained 1 plant', 'one'));
   await render(play({...view, marker: 'more-effects'}));
-  assert.match(text(id('history.entries')), /Luna gained 1 plant.*Luna gained 4.*Luna played Earth Catapult/);
+  assert.match(text(id('history.entries')), /Luna · Action.*Gained 1 plant.*Gained 4.*Played Earth Catapult/);
   assert.ok(link() === trigger && get('aside') === reader, 'a newer effect must keep the original reader');
   entries.unshift(...pair.slice(0, 2));
   await render(play({...view, marker: 'second-action'}));
-  assert.match(text(id('history.entries')), /Research Outpost.*Earth Catapult/);
+  assert.match(text(id('history.entries')), /Luna · 2 actions.*Research Outpost.*Earth Catapult/);
   assert.ok(link() === trigger && get('aside') === reader, 'a second action must keep the original reader');
 });
 

@@ -296,11 +296,12 @@ test('History keeps card and tile links separate without a disclosure', async t 
   t.mock.method(globalThis, 'fetch', async () => Response.json([
     {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, tile}}, entry,
   ]));
-  const {get, main} = await draw(t, h(Activity, {
+  const {get, main, text} = await draw(t, h(Activity, {
     id: 'one', token: 'local', generation: 1, spaces: view.game.spaces, names: {blue: 'sol'},
     foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate() {},
   }));
   surface(get('[aria-label="Mine"]'), get('[aria-label="Show city on Mars"]'));
+  assert.match(text(), /sol · Action/);
   assert.ok(!main.querySelector('[data-id="history.entry"] [data-role="button"]'));
 });
 

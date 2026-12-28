@@ -34,6 +34,15 @@ export function groups(entries: ActivityEntry[]) {
   return list.reverse();
 }
 
+// The actor comes from the visible event, never from parsing a player's name.
+export function shortLine(entry: ActivityEntry, actor?: string): ActivityEntry {
+  if (!actor || !entry.history?.action || entry.private || !entry.text.startsWith(actor + ' ')) return entry;
+  const strip = (text: string) => text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
+  const first = entry.parts?.[0];
+  if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
+  return {...entry, text: strip(entry.text), parts: entry.parts?.map((p, i) => (i ? p : {...p, text: strip(p.text)}))};
+}
+
 // Server sequence is authoritative even when multiple effects have the same
 // timestamp.
 export function newestFirst(entries: ActivityEntry[]) {
