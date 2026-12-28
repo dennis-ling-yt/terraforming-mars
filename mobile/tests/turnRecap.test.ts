@@ -697,6 +697,7 @@ test('an older bracketed payment keeps its units beside a single named action wi
   assert.match(panel, /LunaPlayed Domed Crater.*-3.*-16.*-2/);
   for (const unit of ['steel', 'megacredits', 'heat']) assert.ok(id('recap.panel').querySelector('[data-art="' + unit + '"]'));
   assert.doesNotMatch(panel, /LunaLuna|\[|\]|\+3/);
+  assert.equal(native(get('[aria-label="Show city on Mars"]')).style.justifyContent, 'flex-end');
   await tap(get('[aria-label="Show city on Mars"]'));
   assert.ok(state(id('tab.1')).selected);
 });

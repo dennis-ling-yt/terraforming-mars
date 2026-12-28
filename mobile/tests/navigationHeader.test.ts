@@ -271,4 +271,7 @@ test('enlarged web payments use the space inside Back and Games for the track ga
   const {id} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Test', busy: false, onBack() {},
     stepBack: {label: 'Back to projects', back() {}}}));
   assert.equal(native(id('game.stats').parentElement!.parentElement!).style.gap, 0);
+  await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    measure(id('game.' + key), [20, 80, 88, 56][i], 32)));
+  assert.ok(!id('game.overflow'));
 });
