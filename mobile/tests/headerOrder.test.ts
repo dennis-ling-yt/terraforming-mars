@@ -97,9 +97,9 @@ test('inline public scores center their key with the player line', async t => {
 });
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
-for (const count of [4, 5]) {
-  test('at 440 the two-digit private pair fits under You and stays out of the globals with ' + count + ' players', async t => {
-    Object.assign(screen, {width: 440, fontScale: 1});
+for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
+  test('at ' + width + ' the two-digit private pair fits under You and stays out of the globals with ' + count + ' players', async t => {
+    Object.assign(screen, {width, fontScale: 1});
     const view = game(count);
     view.thisPlayer.terraformRating = 48;
     view.thisPlayer.victoryPointsBreakdown.total = 88;
@@ -112,11 +112,11 @@ for (const count of [4, 5]) {
       const cell = id('seat.' + seat.color);
       used += native(cell).style.width;
       if (seat.color === 'red') continue;
-      assert.ok(native(cell).style.width >= 70);
+      assert.ok(native(cell).style.width >= 70 * width / 440);
       assert.match(text(cell), new RegExp(seat.name.slice(0, 3)));
       assert.doesNotMatch(cell.getAttribute('aria-label')!, /victory/);
     }
-    assert.ok(used <= 408);
+    assert.ok(used <= width - 32);
     await render(header(true));
     assert.ok(!id('game.ownScore'));
     await render(h(Seats, {view, player: view.thisPlayer, crowded: true, draft: {ordered: true}}));

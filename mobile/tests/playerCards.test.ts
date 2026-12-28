@@ -354,15 +354,10 @@ for (const width of [375, 440]) {
     assert.match(text(), /lunar_cartographer.*21 TR.*2 in hand/);
     assert.ok(id('details.Fish') && !id('board.red').querySelector('[data-id="score.summary"]'));
     assert.ok(props(id('tab.4')).accessibilityState.selected);
-    if (width === 440) assert.ok(!id('game.ownScore'));
-    else {
-      assert.equal(text(id('game.ownScore')), 'You32 VP');
-      assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
-    }
+    assert.ok(!id('game.ownScore'));
     await tap('tab.2');
-    assert.equal(text(id('seat.blue')), width === 440 ? '1You20 TR32 VP' : '1You20 TR');
-    assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR/);
-    assert.equal(label(id('seat.blue')).includes('32 victory points'), width === 440);
+    assert.equal(text(id('seat.blue')), '1You20 TR32 VP');
+    assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR.*32 victory points/);
     assert.ok(props(id('cards.side.board')).accessibilityState.selected);
     assert.match(text(), /source blue/);
   });
@@ -585,15 +580,15 @@ test('wide stats keep their units, score separation and checks for each target i
     screen.width = width;
     await render(play(view));
     assert.match(text(id('game.stats')), /12.*-30°\/8°14%\/14%9\/9/);
-    assert.equal(text(id('game.stats')).includes('You128 VP'), width === 375);
-    assert.equal(text(id('seat.blue')), width === 440 ? '1You105 TR128 VP' : '1You105 TR');
+    assert.ok(!id('game.ownScore'));
+    assert.equal(text(id('seat.blue')), '1You105 TR128 VP');
     assert.match(label(id('game.phase')), /Test game, Generation 12/);
     assert.match(label(id('game.temperature')), /-30 degrees Celsius, target 8 degrees Celsius/);
     assert.doesNotMatch(label(id('game.temperature')), /complete/i);
     assert.match(label(id('game.oxygen')), /14 percent oxygen, target 14 percent.*complete/i);
     assert.match(label(id('game.oceans')), /9 of 9 oceans.*complete/i);
     assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 2);
-    const widths = width === 375 ? [19, 49, 60, 70, 49] : [39, 68, 78, 54];
+    const widths = [39, 68, 78, 54].map(value => value * width / 440);
     await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].filter(key => id('game.' + key)).forEach((key, i) =>
       measure(id('game.' + key), widths[i], 20)));
     const right = native(id('game.globals')).style;
@@ -601,7 +596,7 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.equal(right.backgroundColor, undefined);
     const used = widths.reduce((sum, value) => sum + value, 0);
     const room = width - 72 - used;
-    assert.equal(right.gap, width === 440 ? 38 : 15);
+    assert.equal(right.gap, width === 440 ? 38 : 31);
     assert.ok((widths.length - 1) * right.gap + native(id('game.globals')).style.marginLeft <= room && !id('game.overflow'));
     assert.ok(!get('[aria-label="Game activity"]'));
   }
@@ -670,7 +665,10 @@ test('private scores separate only when the scaled seat has room', async t => {
     await render(play(view));
     const cell = id('seat.blue');
     assert.equal(native(cell.lastElementChild!).style.gap, gap * (width / 440), width + ' at ' + fontScale);
-    assert.equal(native(cell).style.width, (width - 30) / seats - 2);
+    const owner = native(cell).style.width;
+    const rival = native(id('seat.red')).style.width;
+    assert.ok(owner >= rival && rival >= 44);
+    assert.ok(Math.abs(owner + (seats - 1) * (rival + 2) - (width - 32)) < 0.01);
     assert.equal(native(id('seat.red').lastElementChild!).style.gap, 4 * (width / 440));
     assert.ok(!id('cards.overflow'));
   }
@@ -773,8 +771,8 @@ test('full-width progress starts by Home and ends at the right gutter', async t 
 test('private VP shares the measured room on fractional and constrained toolbars', async t => {
   const view = game();
   const {id, render} = await draw(t, play(view));
-  for (const [width, viewport, fontScale, expected] of [[439, 356, 1, 30], [439, 290, 1, 16.5], [375, 291, 1, 16.5],
-    [440, 356, 1.118, 25], [411.4286, 327.238, 1, 24.5], [411.4286, 326.99, 1, 24.5], [411.4286, 326, 1, 24]]) {
+  for (const [width, viewport, fontScale, expected] of [[439, 356, 1.01, 29.5], [439, 290, 1.01, 16], [375, 291, 1.01, 16],
+    [440, 356, 1.118, 25], [411.4286, 327.238, 1.01, 24], [411.4286, 326.99, 1.01, 24], [411.4286, 326, 1.01, 24]]) {
     Object.assign(screen, {width, fontScale});
     await render(play(view));
     await act(() => {
@@ -1061,20 +1059,20 @@ for (const width of [375, 440]) {
     assert.ok(!rule());
     screen.fontScale = 1;
     await render(play(view));
-    if (width === 440) {
-      assert.ok(!id('game.ownScore') && !rule());
-      assert.match(text(id('seat.blue')), /55 VP/);
-      screen.fontScale = 1.01;
-      await render(play(view));
-    }
+    assert.ok(!id('game.ownScore') && !rule());
+    assert.match(text(id('seat.blue')), /55 VP/);
+    screen.fontScale = 1.01;
+    await render(play(view));
     await sizeStats([16, 36, 57, 65, 54], 31);
     assert.equal(native(id('game.globals')).style.gap, width === 440 ? 32.5 : 19.5);
     assert.ok(!rule());
+    await act(() => measure(id('game.stats').parentElement!, 244, 44));
+    assert.equal(native(id('game.globals')).style.gap, 4);
+    assert.equal(native(rule()).style.left, -2.35);
     await act(() => measure(id('game.stats').parentElement!, 225, 44));
-    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 12 : 4);
+    assert.equal(native(id('game.globals')).style.gap, 12);
     assert.ok(id('game.overflow'));
-    if (width === 440) assert.ok(!rule());
-    else assert.equal(native(rule()).style.left, -2.35);
+    assert.ok(!rule());
     for (const showVP of ['all', 'none'] as const) {
       view.game.gameOptions.showVP = showVP;
       await render(play(view));
@@ -1084,6 +1082,7 @@ for (const width of [375, 440]) {
 }
 
 test('opening, picking and paying keep the rule between generation and the private score', async t => {
+  screen.fontScale = 1.01;
   const view = game();
   view.game.phase = 'research';
   view.game.generation = 1;

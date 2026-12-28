@@ -227,6 +227,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(view.game, {generation: 1, oceans: 2});
     const {id, tap, text, get, render} = await draw(t, play(view));
     await tap('tab.2');
+    assert.match(text(id('seat.' + view.color)), /22 TR26 VP/);
     await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
@@ -234,8 +235,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
-    if (width === 440) assert.ok(!id('game.ownScore'));
-    else assert.equal(text(id('game.ownScore')), 'You26 VP');
+    assert.ok(!id('game.ownScore'));
     assert.match(text(), /1 in hand/);
     assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.ok(id('details.PhoboLog') && !id('cards.side.hand'));

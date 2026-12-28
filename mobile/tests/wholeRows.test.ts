@@ -168,6 +168,7 @@ test('a returning Retry starts at the first stop even after scrolling normal sta
 
 for (const retryWidth of [110, 142]) {
   test('the last Retry stop starts at the first track at ' + retryWidth, async t => {
+    screen.fontScale = 1.01;
     const {id, get} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
       onBack() {}, retry() {}}));
     const row = id('game.stats');
@@ -451,7 +452,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     assert.ok(!id('game.underline'));
     assert.equal(native(id('order.ring.red').nextElementSibling!).style.color, c.cyan);
     assert.match(text(id('seat.red')), /You/);
-    const score = width === 440 && fontScale === 1 ? 'seat.red' : 'game.ownScore';
+    const score = fontScale === 1 ? 'seat.red' : 'game.ownScore';
     assert.match(text(id(score)), /26 VP/);
     await render(header(true));
     assert.deepEqual(geometry(), first);

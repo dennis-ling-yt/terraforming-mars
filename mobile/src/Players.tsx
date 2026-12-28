@@ -102,7 +102,7 @@ export const StockDisclosure = React.createContext<{
 } | undefined>(undefined);
 
 export function seatScoresFit(width: number, fontScale: number) {
-  return width >= 440 && fontScale <= 1;
+  return width >= 375 && fontScale <= 1;
 }
 
 export function Seats({view, player, select: onSelect, crowded, draft}: {
@@ -160,7 +160,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const ownerWidth = Math.ceil(score) + 8;
   const rivalWidth = (available - ownerWidth) / Math.max(1, count - 1) - (ordered ? 0 : 2);
   const share = count >= 4 && seatScoresFit(width, fontScale) && !paired && index >= 0 && !!seats[index].vp &&
-    rivalWidth >= 70 && ownerWidth > rivalWidth;
+    rivalWidth >= 70 * ratio && ownerWidth > rivalWidth;
   const overflow = !share && (ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2);
 
   // Keep arrows between whole cells at each scroll stop.
