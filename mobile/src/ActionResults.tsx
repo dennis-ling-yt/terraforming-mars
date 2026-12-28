@@ -124,7 +124,7 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 3, alignContent: 'center', minHeight: layout.tap}] : {gap: 5}}>
     {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
-      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', marginVertical: compact ? -4 : 0}}>{title}</Control> : title}
+      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center'}}>{title}</Control> : title}
     <Results entry={entry} compact={compact} {...targets} />
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
   </View>;

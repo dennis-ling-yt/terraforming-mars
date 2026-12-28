@@ -1136,11 +1136,18 @@ test('a later source reference is not a second play and an unrelated result keep
 
 test('enlarged History keeps the printed card beside the results with a clear gap', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
-  log(t, [played('Research Outpost')]);
+  const root = played('Research Outpost');
+  root.history!.effects = [
+    {kind: 'payment', player: 'red', unit: 'megacredits', amount: -16},
+    {kind: 'production', player: 'red', unit: 'energy', amount: 1},
+  ];
+  log(t, [root]);
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.3');
   const row = id('history.entry');
   assert.ok(row.contains(id('recap.card.Research Outpost')));
+  assert.ok(row.querySelector('[aria-label="paid -16 megacredits"]'));
+  assert.ok(row.querySelector('[aria-label="+1 energy production"]'));
   const style = Reflect.get(native(row), 'style');
   assert.equal(style.flexDirection, 'row');
   assert.ok(style.gap >= 8);

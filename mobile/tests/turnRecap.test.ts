@@ -815,8 +815,7 @@ for (const split of [false, true]) test('two oceans have different spoken coordi
   }
 });
 
-function savedPlay(cost = 9) {
-  const name = 'Import of Advanced GHG';
+function savedPlay(cost = 9, name = 'Import of Advanced GHG') {
   const paid = row('Luna played ' + name + ' [ -' + cost + ' M€ ]', {actor: 'green', kind: 'card',
     history: {...first, role: 'action', cost},
     parts: [{text: 'Luna played '}, {text: name, card: name}, {text: ' [ -' + cost + ' M€ ]'}]});
@@ -833,8 +832,52 @@ test('a saved cash play keeps its public production on the same line but leaves 
   assert.ok(id('recap.entry').querySelector('[data-art="production box"]'));
   assert.doesNotMatch(text(id('recap.entry')), /\[|\+3/);
   assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
-  await tap(get('[aria-label="' + name + '"]'));
+  const link = get('[aria-label="' + name + '"]');
+  assert.ok((native(link).style.marginVertical ?? 0) >= 0);
+  assert.ok(native(link).style.minHeight >= 44);
+  await tap(link);
   assert.ok(id('reader.face'));
+});
+
+test('a saved cash play folds consecutive production losses and gains in order', async t => {
+  const {paid} = savedPlay(10, 'Nuclear Power');
+  const loss = row('Luna lost 2 M€ production', {actor: 'green', kind: 'change', history: first,
+    change: {amount: -2, unit: 'megacredits', production: true}});
+  const gain = row('Luna gained 3 energy production', {actor: 'green', kind: 'change', history: first,
+    change: {amount: 3, unit: 'energy', production: true}});
+  const {id, text} = await draw(t, play(game([paid, loss, gain])));
+  assert.match(text(id('recap.entry')), /Played Nuclear Power.*-10.*-2.*\+3/);
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
+});
+
+test('a saved cash play folds only its own named gain in the same action', async t => {
+  const {name, paid} = savedPlay(9, 'Viral Enhancers');
+  const gain = (card: string) => row('Luna gained 1 plants because of ' + card, {actor: 'green', kind: 'change',
+    history: first, change: {amount: 1, unit: 'plants'},
+    parts: [{text: 'Luna gained 1 plants because of '}, {text: card, card}]});
+  const {id, text} = await draw(t, play(game([paid, gain(name), gain('Decomposers')])));
+  assert.match(text(id('recap.entry')), /Played Viral Enhancers.*-9.*\+1/);
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
+  assert.match(text(id('recap.panel')), /Decomposers/);
+});
+
+test('a saved cash play keeps price and production when its colony tile is replaced', async t => {
+  const {paid} = savedPlay(25, 'Phobos Space Haven');
+  const colony = {id: 'c02', event: 'phobos'};
+  paid.history!.tile = colony;
+  const gain = row('Luna gained 1 titanium production', {actor: 'green', kind: 'change', history: first,
+    change: {amount: 1, unit: 'titanium', production: true}});
+  const view = game([paid, gain]);
+  view.game.spaces.push({id: colony.id, spaceType: 'colony', bonus: [], color: 'green', tileType: 2, placement: colony});
+  const {id, text, render} = await draw(t, play(view));
+  const link = '[aria-label="Show city on Mars"]';
+  assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1.*c02/);
+  assert.ok(id('recap.entry').querySelector(link));
+  const spaces = view.game.spaces.map(s => s.id === colony.id ? {...s, placement: {event: 'other'}} : s);
+  await render(play({...view, game: {...view.game, spaces}}));
+  assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1/);
+  assert.doesNotMatch(text(id('recap.entry')), /c02/);
+  assert.ok(!id('recap.entry').querySelector(link));
 });
 
 test('a saved gain stays separate across a private entry or a change of seat', async t => {

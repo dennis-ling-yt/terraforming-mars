@@ -59,27 +59,36 @@ export function RecapHeading({count, expanded, toggle, ungrouped}: {
   </Control>;
 }
 
-// Older cash plays have a verified price and sometimes an adjacent public change.
-function cashRows(entries: (TurnEntry & {actor: string})[], verified: (actor: string) => PlayerView['thisPlayer'] | undefined) {
+// Older cash plays record the price and each public change separately.
+function cashRows(entries: (TurnEntry & {actor: string})[], verified: (actor: string) => PlayerView['thisPlayer'] | undefined,
+  spaces: PlayerView['game']['spaces'], locate: RecapState['locate']) {
   const rows: typeof entries = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const h = entry.history;
-    if (h?.role !== 'action' || !h.action || !h.turn || h.actor !== entry.actor || h.effects || h.paid || h.tile ||
-        h.cost === undefined || !Number.isSafeInteger(h.cost) || h.cost <= 0 || !verified(entry.actor) || !actionCard(entry)) {
+    const card = h?.cost === undefined ? undefined : actionCard(entry);
+    if (h?.role !== 'action' || !h.action || !h.turn || h.actor !== entry.actor || h.effects || h.paid ||
+        h.cost === undefined || !Number.isSafeInteger(h.cost) || h.cost <= 0 || !verified(entry.actor) || !card) {
       rows.push(entry);
       continue;
     }
     const effects: ActionEffect[] = [{kind: 'payment', player: entry.actor, unit: 'megacredits', amount: -h.cost}];
-    const next = entries[i + 1];
-    const change = next?.change;
-    if (next?.kind === 'change' && change && !change.from && next.actor === entry.actor &&
-        next.generation === entry.generation && next.ordinal === entry.ordinal + 1 &&
-        next.history?.actor === h.actor && next.history.action === h.action && next.history.turn === h.turn &&
-        !next.history.effects && !next.history.tile && !next.parts?.some(part => part.card) && !next.text.includes(' because of ')) {
+    while (i + 1 < entries.length) {
+      const next = entries[i + 1];
+      const change = next.change;
+      if (next.kind !== 'change' || !change || change.from || next.actor !== entry.actor ||
+          next.generation !== entry.generation || next.ordinal !== entries[i].ordinal + 1 ||
+          next.history?.actor !== entry.actor || next.history.action !== h.action || next.history.turn !== h.turn ||
+          next.history.effects || next.history.tile) break;
+      if (next.text.includes(' because of ') || next.parts?.some(part => part.card)) {
+        const sources = verifiedParts(next)?.filter(part => part.card);
+        if (!sources?.length || sources.some(part => part.card !== card.name || part.text !== card.name)) break;
+      }
       effects.push({kind: change.production ? 'production' : 'stock', player: entry.actor, unit: change.unit, amount: change.amount});
       i++;
     }
+    const placement = activityPlacement(entry, spaces, entry.actor, locate);
+    if (placement && h.tile) effects.push({kind: 'tile', player: entry.actor, tileType: placement.tile, space: h.tile.id});
     rows.push({...entry, history: {...h, effects}});
   }
   return rows;
@@ -91,6 +100,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   // A refresh must not move a pending choice, but it can revoke a seat or a placement.
   const [initial] = useState(view.waitingFor ? view : undefined);
   const {players, turnWindow, color} = initial ?? view;
+  const spaces = view.game.spaces;
   const verified = React.useCallback((key: string) => {
     const p = playerByColor(players, key);
     return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
@@ -99,14 +109,13 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
     const entries = turnWindow?.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
       e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor)) ?? [];
     const {rows, links} = actionRows(entries);
-    return {rows: cashRows(rows, verified), links};
-  }, [turnWindow?.entries, color, verified]);
+    return {rows: cashRows(rows, verified, spaces, locate), links};
+  }, [turnWindow?.entries, color, verified, spaces, locate]);
   if (!turnWindow) return null;
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
   if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action')
     .map(e => e.actor + ':' + (e.history?.action || e.generation + '.' + e.ordinal))).size;
-  const spaces = view.game.spaces;
   const start = lines[0]?.generation;
   const end = lines.at(-1)?.generation;
   const generation = start && start < view.game.generation ? 'Generation ' + start +
