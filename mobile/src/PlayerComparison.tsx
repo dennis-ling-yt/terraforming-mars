@@ -189,10 +189,17 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
     }))) :
     field.key === 'vp' || field.key === 'played' ? Math.ceil(54 * textScale) : Math.ceil(36 * textScale);
   const nameSpace = Math.max(72, 66 * textScale);
+
+  // A discount in one section must reserve the same column width in every section.
+  const tagWidths = mode === 'tags' ? fields.map(minimum) : undefined;
+  function columnWidth(field: Column, index: number, across: number) {
+    if (!tagWidths) return Math.max(layout.tap, minimum(field));
+    return Math.max(layout.tap, ...tagWidths.filter((_, i) => i % across === index));
+  }
   const across = [6, 3, 2, 1].find(n => {
     if (n > 3 && room < 280 || n > 2 && room < 210) return false;
     for (let i = 0; i < fields.length; i += n) {
-      const needed = fields.slice(i, i + n).reduce((sum, field) => sum + Math.max(layout.tap, minimum(field)), nameSpace);
+      const needed = fields.slice(i, i + n).reduce((sum, field, j) => sum + columnWidth(field, j, n), nameSpace);
       if (needed > usableWidth) return false;
     }
     return true;
@@ -232,7 +239,7 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
         })}
       </View>}
       {groups.map((group, index) => {
-        const widths = group.map(field => Math.max(layout.tap, minimum(field)));
+        const widths = group.map((field, j) => columnWidth(field, j, across));
         const spare = Math.max(0, (usableWidth - nameSpace - widths.reduce((a, b) => a + b, 0)) / widths.length);
         const sizes = widths.map(w => ({width: Math.floor(Math.max(w, Math.min(w + spare, usableWidth * ratio))), minWidth: layout.tap}));
         const chars = (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - 16) / (size.body * textScale * 0.62);

@@ -627,3 +627,19 @@ test('enlarged rival hand count shares the TR row above the tags', async t => {
   assert.match(metrics.firstElementChild!.textContent!, /29 TR3 in hand/);
   assert.equal(metrics.childElementCount, 2);
 });
+
+test('tag sections keep the same column centers when only some tags have discounts', async t => {
+  const view = game();
+  view.players[1].tableau.push({name: 'Space Station', discount: [{tag: 'space', amount: 2}]});
+  const {tap, id, render} = await draw(t, h(AllPlayers, {view, select() {}}));
+  await tap('comparison.tags');
+  for (const width of [375, 440]) {
+    for (const fontScale of [1, 1.6]) {
+      Object.assign(screen, {width, fontScale});
+      await render(h(AllPlayers, {view, select() {}}));
+      const widths = (suffix: string) => Array.from(id('comparison.reset' + suffix).parentElement!.children,
+        node => native(node).style.width);
+      assert.deepEqual(widths(''), widths('.1'));
+    }
+  }
+});
