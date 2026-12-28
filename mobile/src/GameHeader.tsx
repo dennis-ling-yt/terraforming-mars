@@ -71,7 +71,6 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
   const compact = tight || crowded || drafting;
-  const widePhone = width >= 411;
   const wide = viewport >= 276 * scale && !compact;
   const draftSize = [viewport, scale, fontScale, crowded, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
@@ -88,12 +87,13 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
   const measured = keys.every(key => widths[key]);
 
-  // Draft aligns the final track with the right edge of the offer.
-  const spread = !tight && (!crowded || (widePhone && fontScale <= 1));
-  const spacing = draft ? room / (keys.length - 1) : spread && viewport > fullWidth - 1 ?
-    Math.min(34, room / (keys.length - 0.5)) : Math.min(16, room / (keys.length - 1));
+  // Count the space inside the Home target and the gutter or Games label at the far edge.
+  const leadingSpace = layout.gap * scale + (layout.tap - 24 * scale) / 2;
+  const spacing = Math.min(room / (keys.length - 1), (room + layout.gutter) / keys.length,
+    (room + leadingSpace + layout.gutter) / (keys.length + 1));
   const minimumGap = crowded && !retry && fontScale > 2.5 ? 12 : 4;
-  const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing));
+  const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
+  const paddingLeft = Math.max(0, gap - leadingSpace);
   const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
@@ -171,7 +171,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     return stat(icon, known ? value + suffix : '?', label, target + suffix, known && value >= target);
   }
   const generation = Number.isFinite(game.generation) ? game.generation : undefined;
-  const scoreRule = measured && gap <= 7 && !pages?.styles.phase?.marginRight;
+  const scoreRule = measured && gap < 8 && !pages?.styles.phase?.marginRight;
   const identity = <>
     {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
     {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
@@ -209,7 +209,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
             style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
-            contentContainerStyle={[s.stats, {gap, paddingRight}]}>
+            contentContainerStyle={[s.stats, {gap, paddingLeft, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
               {retry && <Control onPress={table?.open ? table.toggle : retry} disabled={busy} accessibilityRole="button" accessibilityLabel="Updates delayed. Retry"

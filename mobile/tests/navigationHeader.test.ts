@@ -130,7 +130,7 @@ test('payment progress follows the measured 276 pt cutoff beside Games', async t
 });
 
 for (const width of [375, 440]) {
-  test('full-width stat spacing returns after payment without spreading the nested row at ' + width, async t => {
+  test('stat spacing adapts to the measured row on payment and return at ' + width, async t => {
     screen.width = width;
     const header = (nested: boolean) => h(GameHeader, {
       title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {},
@@ -141,13 +141,13 @@ for (const width of [375, 440]) {
     await act(() => {
       ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [40, 60, 60, 40][i], 20));
     });
-    assert.equal(gap(), width === 375 ? 26 : 34);
+    assert.equal(gap(), width === 375 ? 25 : 38);
     const root = native(id('game.stats').parentElement!).onLayout;
     await render(header(true));
     await act(() => root({nativeEvent: {layout: {width: width - 84, height: 44}}}));
-    assert.equal(gap(), width === 375 ? 8 : 16);
+    assert.equal(gap(), width === 375 ? 8 : 24.5);
     await render(header(false));
-    assert.equal(gap(), width === 375 ? 26 : 34);
+    assert.equal(gap(), width === 375 ? 25 : 38);
   });
 }
 
@@ -183,3 +183,28 @@ test('the prior Games size cannot widen the stats row after enlarging text at th
   await act(() => old({nativeEvent: {layout: {width: 290, height: 44}}}));
   assert.ok(id('game.overflow'));
 });
+
+for (const width of [375, 440]) {
+  test('generation and the three tracks share the gaps to Home or Back and the far edge at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const header = (generation: number, nested: boolean) => h(GameHeader, {
+      view: {...view, game: {...view.game, generation}}, title: 'Test', player: view.thisPlayer, busy: false, onBack() {},
+      stepBack: nested ? {label: 'Back to projects', back() {}} : undefined,
+    });
+    const {id, render} = await draw(t, header(1, false));
+    for (const nested of [false, true]) {
+      for (const generation of [1, 12]) {
+        await render(header(generation, nested));
+        const sizes = [generation === 1 ? 25 : 33, 50, 52, 32];
+        await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].forEach((name, i) =>
+          measure(id('game.' + name), sizes[i], 20)));
+        const {gap, paddingLeft = 0} = Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle'));
+        const first = 8 + (44 - 24 * width / 440) / 2 + paddingLeft;
+        const last = width - (nested ? 150 : 84) - sizes.reduce((a, b) => a + b) - 3 * gap - paddingLeft + 16;
+        assert.equal(gap, native(id('game.globals')).style.gap);
+        assert.ok(Math.abs(first - gap) < 4 && Math.abs(last - gap) < 4, [first, gap, last].join(', '));
+        assert.ok(!id('game.overflow'));
+      }
+    }
+  });
+}

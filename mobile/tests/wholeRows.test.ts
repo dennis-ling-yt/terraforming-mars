@@ -78,7 +78,7 @@ test('Draft uses the fitting Cards size only after measuring the larger tracks a
   await render(header(true));
   await resize(368, [19.667, 44, 72.667, 84, 69.667]);
   assert.equal(font(), size.head);
-  assert.equal(native(id('game.globals')).style.gap, 19);
+  assert.equal(native(id('game.globals')).style.gap, 18.5);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
 });
 

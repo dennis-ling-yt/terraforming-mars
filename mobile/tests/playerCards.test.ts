@@ -596,7 +596,7 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.equal(right.backgroundColor, undefined);
     const used = widths.reduce((sum, value) => sum + value, 0);
     const room = width - 84 - used;
-    assert.equal(right.gap, width === 440 ? Math.floor(room / 4.5) : Math.min(16, Math.floor(room / 4)));
+    assert.equal(right.gap, width === 440 ? 20 : room / 4);
     assert.ok(used + 4 * right.gap <= width - 84 && !id('game.overflow'));
     assert.ok(!get('[aria-label="Game activity"]'));
   }
@@ -745,7 +745,7 @@ test('an oversized seat can be freely panned and its score is centered on focus'
   assert.equal(x, 2 * stride + (stride - room) / 2);
 });
 
-test('full-width progress leaves about half a gap after the last target', async t => {
+test('full-width progress leaves one even gap at each edge', async t => {
   const view = game();
   view.game.gameOptions.showVP = 'all';
   const {id, render} = await draw(t, play(view));
@@ -758,17 +758,18 @@ test('full-width progress leaves about half a gap after the last target', async 
       ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 20));
     });
     const gap = native(id('game.globals')).style.gap;
-    const trailing = width - 84 - sizes.reduce((a, b) => a + b) - 3 * gap;
-    assert.ok(trailing >= gap / 2 && trailing <= gap * 2 / 3);
+    const leading = Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle')).paddingLeft;
+    const trailing = width - 84 - sizes.reduce((a, b) => a + b) - 3 * gap - leading;
+    assert.ok(Math.abs(leading + 18 - gap) < 1 && Math.abs(trailing + 16 - gap) < 3);
     assert.ok(!id('game.overflow'));
   }
 });
 
-test('private VP shares extra room only on a wide full toolbar at normal text size', async t => {
+test('private VP shares the measured room on fractional and constrained toolbars', async t => {
   const view = game();
   const {id, render} = await draw(t, play(view));
-  for (const [width, viewport, fontScale, expected] of [[440, 356, 1, 28], [440, 290, 1, 15], [375, 291, 1, 15],
-    [440, 356, 1.118, 16], [411.4286, 327.238, 1, 22], [411.4286, 326.99, 1, 21], [411.4286, 326, 1, 16]]) {
+  for (const [width, viewport, fontScale, expected] of [[440, 356, 1, 27], [440, 290, 1, 15.5], [375, 291, 1, 15.5],
+    [440, 356, 1.118, 22.5], [411.4286, 327.238, 1, 22], [411.4286, 326.99, 1, 22], [411.4286, 326, 1, 22]]) {
     Object.assign(screen, {width, fontScale});
     await render(play(view));
     await act(() => {
@@ -811,7 +812,7 @@ test('the measured space between navigation controls determines spacing and over
       stats.forEach((key, i) => measure(id('game.' + key), [21, 65, 74, 43][i], 20));
     });
     assert.equal(text(id('game.phase')), width === 375 ? 'G3' : 'Gen 3');
-    assert.equal(native(id('game.globals')).style.gap, Math.min(16, Math.floor((nested - 203) / 3)));
+    assert.equal(native(id('game.globals')).style.gap, width === 375 ? 7 : 24);
     assert.ok(!id('game.overflow'));
     screen.fontScale = 2;
     await render(play(view));
@@ -1056,7 +1057,7 @@ for (const width of [375, 440]) {
     screen.fontScale = 1;
     await render(play(view));
     await sizeStats([16, 36, 57, 65, 54], 31);
-    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 28 : 15);
+    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 27 : 15.5);
     assert.ok(!rule());
     await act(() => measure(id('game.stats').parentElement!, 225, 44));
     assert.equal(native(id('game.globals')).style.gap, 4);
