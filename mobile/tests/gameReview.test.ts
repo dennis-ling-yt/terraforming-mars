@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import type {PlayerView, PublicPlayer} from '../src/game.ts';
+import {playerLabel, type PlayerView, type PublicPlayer} from '../src/game.ts';
 import {review} from '../src/gameReview.ts';
 
 function game() {
@@ -115,4 +115,14 @@ test('invalid generation counts and impossible final global fallback readings ar
   delete v.game.globalsPerGeneration;
   Object.assign(v.game, {temperature: 7, oxygenLevel: 15, oceans: 10});
   assert.ok(review(v)!.globals.every(g => !Number.isFinite(g.total)));
+});
+
+test('a missing rival name leaves the target color and a readable tied review', () => {
+  const view = game();
+  const rival = view.players[1];
+  Reflect.deleteProperty(rival, 'name');
+  rival.victoryPointsBreakdown.total = 44;
+  assert.equal(playerLabel(view, rival.color), rival.color);
+  const row = review(view)!.rows.find(row => row.color === rival.color);
+  assert.equal(row?.header, 'Unknown player');
 });

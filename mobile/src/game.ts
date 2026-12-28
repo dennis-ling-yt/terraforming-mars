@@ -111,7 +111,7 @@ export function namedPlayerByColor(view: PlayerView, color?: string) {
 
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
-  return player ? playerName(player.name) + (color === roster.color ? ' (you)' : '') : color;
+  return player?.name?.trim() ? playerName(player.name) + (color === roster.color ? ' (you)' : '') : color;
 }
 
 export function messageText(msg?: Message | string, roster?: Roster): string {

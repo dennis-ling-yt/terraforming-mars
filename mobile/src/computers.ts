@@ -11,7 +11,7 @@ const seat = new RegExp('^' + generated + '$');
 const inLog = new RegExp('\\b' + generated + '\\b', 'g');
 
 export function playerName(name: string) {
-  return name.replace(seat, '$1');
+  return typeof name === 'string' && name.trim() ? name.replace(seat, '$1') : 'Unknown player';
 }
 
 export function activityText(text: string) {

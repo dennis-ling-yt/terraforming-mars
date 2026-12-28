@@ -26,7 +26,7 @@ function scoresPublic({game}: PlayerView) {
 }
 
 export function seatName(player: PublicPlayer) {
-  return player.name?.trim() ? playerName(player.name) : 'Unknown player';
+  return playerName(player.name);
 }
 
 // A reassigned color no longer identifies the owner of the private score.
