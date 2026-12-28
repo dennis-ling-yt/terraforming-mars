@@ -14,7 +14,7 @@ import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGua
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, cardPrice, ChosenCard, knownAdjustments, useChosenCard, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import ActivityLine from './ActivityLine';
 import TurnRecap, {FoldedRecap} from './TurnRecap';
@@ -414,13 +414,6 @@ function stageName(index: number, count: number) {
 function useCompactOpening() {
   const {height, fontScale} = useWindowDimensions();
   return height < 700 && fontScale > 1.2;
-}
-
-function validAdjustments(rows: Card['savings'], discount?: number) {
-  if (rows === undefined) return true;
-  const valid = knownAdjustments(rows);
-  return !!valid && valid.length === rows.length && new Set(valid.map(row => row.name)).size === rows.length &&
-    (discount === undefined || !valid.length || valid.reduce((sum, row) => sum + row.amount, 0) === discount);
 }
 
 function StandardProjects({name, view, close}: {name?: string; view?: PlayerView; close: () => void}) {

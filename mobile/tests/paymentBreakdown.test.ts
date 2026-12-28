@@ -102,6 +102,47 @@ test('a selected mix seeds Custom and leaves inspection and explicit confirmatio
     payment: {...emptyPayment(), steel: 8, titanium: 1, heat: 1, megacredits: 7}}]);
 });
 
+test('only discounts that explain the quote appear beside the card name', async t => {
+  const savings = [{name: 'Earth Catapult', amount: 2}, {name: 'Research Outpost', amount: 1}];
+  const card = {name: 'AI Central', calculatedCost: 18, savings};
+  const {id, tap, text} = await draw(t, play({...elevator, cards: [card]}, []));
+  await tap('select.AI Central');
+  assert.match(text(id('payment.details')), /Earth Catapult −2 · Research Outpost −1/);
+  await tap('payment.custom');
+  assert.doesNotMatch(text(id('payment.scroll')), /Balance|Was |−18 M€/);
+});
+
+for (const goal of ['milestone', 'award']) {
+  test(goal + ' keeps the price in the payment choices and spoken total', async t => {
+    const prompt = {...fee, title: 'Select how to pay for ' + goal, amount: 8, paymentOptions: {heat: true}};
+    const {id, get, tap, text} = await draw(t, play(prompt, [], {...player, heat: 5}));
+    assert.equal(text(id('payment.split.0')), '8 M€');
+    assert.equal(text(id('payment.split.1')), '5 heat + 3 M€');
+    assert.doesNotMatch(text(), /Balance|Cost 8 M€|0 M€ from resources/);
+    await tap('payment.split.1');
+    await tap('payment.custom');
+    assert.match(text(id('turn.actions')), /5 M€ from heatPay 3 M€21 M€ left/);
+    assert.equal(native(get('[aria-label="From your balance · 3 of 24 M€"]')).accessibilityHint, 'Price 8 megacredits');
+  });
+}
+
+test('a cash-only card action shows the amount only at confirmation', async t => {
+  const prompt = {...fee, sourceCard: 'Aquifer Pumping', title: 'Pay 8 M€', amount: 8, paymentOptions: {}};
+  const {id, text} = await draw(t, play(prompt, []));
+  assert.match(text(), /Aquifer Pumping.*Pay 8 M€.*16 M€ left/);
+  assert.equal(text().split('8 M€').length, 2);
+  assert.ok(!id('payment.custom'));
+});
+
+test('City keeps its description when heat is available', async t => {
+  const city = {name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}};
+  const {id, text, tap} = await draw(t, play({...elevator, title: 'Standard projects', cards: [city]}, [], {...player, megacredits: 72}));
+  await tap('select.City');
+  await tap('payment.custom');
+  assert.match(text(id('payment.scroll')), /Place a city tile.*production.*1 heat . 24 M€/);
+  assert.doesNotMatch(text(id('payment.scroll')), /Balance|−25 M€/);
+});
+
 test('a later refund stays separate from the discounted purchase and cash left', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 2});
   const plant = {name: 'Power Plant:SP', calculatedCost: 8, standardProjectCanPayWith: {},
@@ -110,7 +151,9 @@ test('a later refund stays separate from the discounted purchase and cash left',
     cards: [plant]}, [], {...player, megacredits: 20}));
   await tap('select.Power Plant:SP');
   const body = text(id('payment.scroll'));
-  assert.match(body, /Was 11 M€.*3 M€ off/);
+  assert.match(body, /ThorGate −3/);
+  assert.doesNotMatch(body, /Was |Balance|−8 M€/);
+  assert.match(Reflect.get(native(id('payment.details')), 'accessibilityValue').text, /Was 11 megacredits, 3 megacredits off.*ThorGate/);
   assert.match(body, /Standard Technology.*\+3 M€ after payment/);
   assert.ok(id('payment.scroll').querySelector('[data-icon="return-down-back"]'));
   assert.match(text(id('turn.actions')), /Pay 8\sM€\s*12\sM€ left/);
@@ -130,7 +173,10 @@ test('City spends only cash and Continue previews the placement once', async t =
     return {prompt: {type: 'space', title: 'Place the city', buttonLabel: 'Place', spaces: []}};
   }}));
   await tap('select.City');
-  assert.match(text(id('payment.scroll')), /Place a city tile.*production.*Balance72 M€City−25 M€.*Back to standard projects/);
+  assert.match(text(id('payment.scroll')), /Place a city tile.*production.*Back to standard projects/);
+  assert.doesNotMatch(text(id('payment.scroll')), /Balance|72 M€|−25 M€/);
+  assert.equal(id('payment.details').getAttribute('aria-label'), 'City · Pay 25 M€');
+  assert.ok(get('[aria-label="From your balance · 25 of 72 M€"]'));
   assert.ok(!get('[aria-label^="Use "]') && !get('[aria-label^="Increase "]'));
   assert.match(text(id('turn.actions')), /Pay 25 M€.*47 M€ left.*Continue · City/);
   assert.deepEqual(previews, []);
@@ -155,7 +201,7 @@ test('an amount-only cash fee needs no empty panel or second title on a staged s
   await tap('select.Mine');
   await act(async () => button(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 500}}));
   const stage = text(id('stage.actions'));
-  assert.doesNotMatch(text(id('stage.scroll')), /Pay 5 M€/);
+  assert.doesNotMatch(text(id('stage.scroll')), /(?:Pay|Cost) 5 M€/);
   assert.equal(stage.split('Pay 5 M€').length, 2);
   assert.match(stage, /Pay 5 M€.*15 M€ left/);
 });
@@ -192,7 +238,7 @@ test('a staged fee and project use each preview balance and retry only the faile
   assert.equal(text(stage().querySelector<HTMLElement>('[data-id="payment.split.1"]')!), '3 heat + 9 M€');
   await clearPayment(stage());
   for (let i = 0; i < 3; i++) await tap(stage().querySelector<HTMLElement>('[aria-label^="Increase Heat"]')!);
-  assert.match(text(stage()), /Pay 4 M€.*Pay the fee.*Mine.*Cost 12 M€.*0 of 3 left/);
+  assert.match(text(stage()), /Pay 4 M€.*Pay the fee.*Mine.*12 M€.*0 of 3 left/);
   assert.match(text(id('stage.actions')), /Pay 9 M€.*11 M€ left/);
   assert.equal(previews.length, 1);
   await press('stage.next');
@@ -231,15 +277,15 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(screen, {width, height});
     const question = {...fee, title: 'Pay 5 M€', sourceCard: 'Mine'};
     const {get, tap, text, render} = await draw(t, play(question, []));
-    assert.equal(text().split('Cost 5 M€').length, 2);
-    assert.match(text(), /Mine.*Cost 5 M€.*Pay 1 M€.*23 M€ left/);
+    assert.doesNotMatch(text(), /Cost 5 M€/);
+    assert.match(text(), /Mine.*Payment.*Pay 1 M€.*23 M€ left/);
     await tap('payment.split.1');
-    assert.match(text(), /Cost 5 M€.*Pay 5 M€.*19 M€ left/);
+    assert.match(text(), /Payment.*Pay 5 M€.*19 M€ left/);
     await tap('payment.split.0');
     assert.equal(native(get('[aria-label="From your balance · 1 of 24 M€"]')).accessibilityHint, 'Price 5 megacredits');
     await render(play({...choice, options: [question, choice.options![1]]}, []));
     await tap('option.0');
-    assert.equal(text().split('Cost 5 M€').length, 2);
+    assert.doesNotMatch(text(), /Cost 5 M€/);
     assert.match(text(), /Pay 1 M€.*23 M€ left/);
     await render(play({type: 'and', title: 'Choose both', buttonLabel: 'Save',
       options: [question, {type: 'option', title: 'Continue', buttonLabel: 'Continue'}]}, [], {...player, megacredits: 1}));
@@ -260,7 +306,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap(plus);
     await tap(plus);
     assert.match(text(plus.parentElement!), /Steel.*2 of 4 left.*4 M€.*2 M€ each/);
-    assert.match(text(id('payment.scroll')), /Was 21 M€.*3 M€ off.*CrediCor \+4 M€ after payment/);
+    assert.match(text(id('payment.scroll')), /3\sM€ off.*CrediCor \+4 M€ after payment/);
     assert.match(text(id('turn.actions')), /Pay 14\sM€.*6\sM€ left/);
   });
 
@@ -296,7 +342,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(), /Pay the fee/);
     assert.match(text(), /Mine/);
     assert.equal(main.querySelectorAll('[data-id="payment.custom"]').length, 1);
-    assert.match(text(id('payment.scroll')), /Cost 5 M€.*2 steel . 1 M€/);
+    assert.doesNotMatch(text(id('payment.scroll')), /Cost 5 M€/);
+    assert.match(text(id('payment.scroll')), /2 steel . 1 M€/);
   });
 
   test('an inline fee preserves its sibling and reports a single shortage at ' + width, async t => {
@@ -377,7 +424,8 @@ test('each metal uses its own cap and rate and keeps heat and reserved cash', as
   assert.ok(!id('payment.scroll').contains(id('turn.submit')));
   const panel = () => text(id('payment.scroll')) + text(id('turn.actions'));
   assert.match(panel(), /2 of 2 left.*3 of 3 left.*2 M€ each.*Add 7 M€ to pay/);
-  assert.match(panel(), /6 reserved.*1 reserved/);
+  assert.match(panel(), /20 M€ available.*6 reserved.*1 reserved/);
+  assert.ok(get('[aria-label="20 of 24 megacredits available"]'));
   for (const name of ['Heat', 'Titanium', 'Titanium']) await tap(get('[aria-label^="Increase ' + name + '"]'));
   for (let i = 0; i < 2; i++) await tap(get('[aria-label^="Increase Steel"]'));
   assert.ok(button(get('[aria-label^="Increase Steel"]')).disabled);
@@ -397,7 +445,7 @@ test('only a current quote supplies reductions and later refunds, never spending
   const {id, tap, text, render} = await draw(t, offer(18));
   await tap('select.AI Central');
   const body = () => text(id('payment.scroll'));
-  assert.match(body(), /Was 21 M€.*3 M€ off.*CrediCor \+4 M€ after payment.*Second \+1 M€ after payment/);
+  assert.match(body(), /3 M€ off.*CrediCor \+4 M€ after payment.*Second \+1 M€ after payment/);
   assert.doesNotMatch(body(), /Estimate|Fraction|Zero|Loss|\+9 M€/);
   await clearPayment(id('payment.scroll'));
   assert.match(text(id('turn.actions')), /Add 1 M€ to pay.*Pay 17 M€.*0 M€ left/);
@@ -446,7 +494,8 @@ test('stacked controls reserve the same two lines across a digit change', async 
 test('a zero quote shows the full balance without offering resources', async t => {
   const {id, tap, text} = await draw(t, play({...elevator, cards: [{name: 'Space Elevator', calculatedCost: 0}]}, []));
   await tap('select.Space Elevator');
-  assert.match(text(id('payment.scroll')), /Was 27 M€.*27 M€ off.*Balance.*24 M€/);
+  assert.match(text(id('payment.scroll')), /27 M€ off/);
+  assert.doesNotMatch(text(id('payment.scroll')), /Was |Balance|24 M€/);
   assert.doesNotMatch(text(id('payment.scroll')), /Use |M€ each/);
   assert.match(text(id('turn.actions')), /Pay 0 M€.*24 M€ left/);
   assert.equal(button(id('turn.submit')).disabled, false);

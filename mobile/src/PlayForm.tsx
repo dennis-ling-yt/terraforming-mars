@@ -11,7 +11,7 @@ import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions, usedActions} from './cardGuide';
 import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
-import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {Coin} from './CardFace';
 import {standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
@@ -316,7 +316,7 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
-  return amountOnly(prompt, view) ? 'Cost ' + (prompt.amount ?? 0) + ' M€' : messageText(prompt.title, view);
+  return amountOnly(prompt, view) ? 'Payment' : messageText(prompt.title, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
@@ -343,7 +343,8 @@ function money(value: number, scale: number) {
 
 function resourceTotal({methods, payment, cost}: ReturnType<typeof paymentFor>, fontScale: number) {
   const names = methods.filter(({key}) => payment[key] > 0).map(({label}) => label.toLowerCase());
-  const source = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] ?? 'resources';
+  if (!names.length) return null;
+  const source = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
   const amount = money(cost - payment.megacredits, fontScale);
   return <Text style={s.link} accessibilityLabel={amount + ' from resources'}>{amount} from {source}</Text>;
 }
@@ -357,13 +358,13 @@ export function CashSummary({view, prompt, draft, number}: Quote & {number?: num
   const tall = width - 2 * layout.gutter < 230 * fontScale;
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {number && <Text style={type.strong}>{number} · {messageText(prompt.title, view)}</Text>}
+      {number && <Text style={type.strong}>{number} · {questionTitle(prompt, view)}</Text>}
       {!!short ? <Text style={s.warning}>
         {short > 0 ? `Add ${money(short, fontScale)} to pay.` : `You will overpay by ${money(-short, fontScale)}.`}
       </Text> : !!methods.length && !tall && resourceTotal(plan, fontScale)}
       <View accessible style={tall ? undefined : s.balance}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
-        accessibilityHint={amountOnly(prompt, view) ? 'Price ' + credits(cost) : undefined}
+        accessibilityHint={prompt.type === 'payment' ? 'Price ' + credits(cost) : undefined}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
         <View style={s.row}>
@@ -422,8 +423,10 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const price = card && cardPrice(card, card.calculatedCost);
   const printed = price?.quote === cost ? price.printed : undefined;
   const reduced = printed !== undefined && printed > cost;
+  const savings = reduced && validAdjustments(card?.savings, printed - cost) ? card?.savings : undefined;
+  const discount = savings?.map(row => row.name + ' −' + row.amount).join(' · ');
   const rebates = price?.quote === cost ? knownAdjustments(card?.rebates) : undefined;
-  const effect = card && !methods.length && Object.hasOwn(standardDescriptions, card.name) && standardDescriptions[card.name];
+  const effect = card && Object.hasOwn(standardDescriptions, card.name) && standardDescriptions[card.name];
   const balance = view.thisPlayer.megacredits;
   const reserves = card?.reserveUnits ?? prompt.reserveUnits;
   const reserved = reserves?.megacredits ?? 0;
@@ -469,34 +472,26 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   return (
     <View style={{gap: layout.small}}>
       <View style={s.card}>
-        {card ? (
+        {card && (
           <Control ref={trigger} accessibilityRole="button" testID="payment.details"
             accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true), editing)}
-            accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off`} : undefined}
+            accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off` +
+              (discount ? ', ' + discount : '')} : undefined}
             style={[s.paymentRow, {paddingVertical: 5}]}>
             <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
             <View style={s.grow}>
               <Text style={type.heading}>{name}</Text>
-              {reduced && <Text style={type.small}>Was {printed} M€ · {printed - cost} M€ off</Text>}
+              {reduced && <Text style={type.small}>{discount || money(printed - cost, fontScale) + ' off'}</Text>}
             </View>
             <Ionicons name="information-circle-outline" allowFontScaling={false} size={20} color={c.mint} />
           </Control>
-        ) : !amountOnly(prompt, view) && <Text style={s.name}>Cost {money(cost, fontScale)}</Text>}
+        )}
+        {!card && cost > available && <Text style={s.name}>Cost {money(cost, fontScale)}</Text>}
         {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
         {safeguards}
         {!!effect && <Text style={s.body}>{effect}</Text>}
-        {card && !methods.length && <>
-          <View style={s.balance} accessible accessibilityLabel={'Balance ' + credits(balance)}>
-            <Text style={s.body}>Balance</Text>
-            <Text style={type.head}>{balance} M€</Text>
-          </View>
-          <View style={s.balance} accessible accessibilityLabel={name + ' costs ' + credits(cost)}>
-            <Text style={s.body}>{name}</Text>
-            <Text style={type.head}>{cost ? '−' : ''}{cost} M€</Text>
-          </View>
-        </>}
         {reserved > 0 && <Text style={type.small} accessibilityLabel={`${available} of ${credits(balance)} available`}>
-          {available} of {balance} M€ available
+          {money(available, fontScale)} available
         </Text>}
         {!!splits.length && <View onTouchStart={keepTouch}>
           {splits.map((split, i) => {
@@ -610,11 +605,13 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
   const visit = usePressVisit(option, React.useContext(Covered) || disabled);
-  const title = amountOnly(option, view) ? questionTitle(option, view) : optionLabel(option, view);
+  const title = optionLabel(option, view);
+  const visible = option.goal || amountOnly(option, view) ? questionTitle(option, view) :
+    option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
   const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
   return (
     <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{title}</Text>
+      <Text style={[s.grow, s.name]}>{visible}</Text>
     </Revision>
   );
 }

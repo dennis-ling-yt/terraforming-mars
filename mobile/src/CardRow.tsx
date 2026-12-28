@@ -61,6 +61,13 @@ export function knownAdjustments(rows: Card['savings']) {
     Number.isSafeInteger(row.amount) && row.amount > 0) : undefined;
 }
 
+export function validAdjustments(rows: Card['savings'], discount?: number) {
+  if (rows === undefined) return true;
+  const valid = knownAdjustments(rows);
+  return !!valid && valid.length === rows.length && new Set(valid.map(row => row.name)).size === rows.length &&
+    (discount === undefined || !valid.length || valid.reduce((sum, row) => sum + row.amount, 0) === discount);
+}
+
 export function cardPrice(card: Card, cost: number | undefined) {
   const info = cardInfo(card.name);
   const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;

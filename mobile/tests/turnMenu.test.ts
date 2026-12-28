@@ -213,6 +213,18 @@ test('duplicate goal names leave their original choices available without a coun
   for (const i of [0, 1]) assert.match(text(id('option.' + i)), /Mayor · 8 M€/);
 });
 
+for (const group of [claim, fund]) {
+  test('a chosen ' + group.title + ' leaves the visible price on the button', async t => {
+    const {id, tap, text, get} = await draw(t, page(menu([group, pass])));
+    await tap('option.0');
+    await tap('option.0');
+    const name = group.options![0].title;
+    assert.ok(get('[aria-label^="' + name + ' · 8 M€,"]'));
+    assert.match(text(id('turn.submit')), / · 8 M€$/);
+    assert.equal(text().split('8 M€').length, 2);
+  });
+}
+
 test('a conflicting award price stays out of Turn and the selected action bar', async t => {
   const title = {message: 'Fund an award (${0} M€)', data: [{type: 1, value: '8'}]};
   const landlord = fund.options![0];
