@@ -868,6 +868,7 @@ test('History returns to a searched rival board or All without moving the hand i
   assert.ok(scrolls('history.entries') && !scrolls('board.red') && !scrolls('cards.scroll'));
   await render(play({...view, requestId: 'renewed', players: view.players.toReversed()}));
   await tap('tab.4');
+  await tap('comparison.row.red');
   assert.ok(state(id('players.switch.red'))?.selected);
   assert.ok(rival('filters.remove.query') && rival('details.Fish') && !rival('details.Mine'));
   assert.ok(scrolls('board.red') && !scrolls('history.entries'));

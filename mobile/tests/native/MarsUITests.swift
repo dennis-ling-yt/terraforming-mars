@@ -88,7 +88,7 @@ final class MarsUITests: XCTestCase {
 
     private func comparePlayers() {
         tap("tab.4")
-        tap("players.all")
+        find("players.all")
         find("comparison.overview")
         find("comparison.sort.tr")
         find("comparison.resources")

@@ -1101,13 +1101,10 @@ export default function Play(props: Props) {
   const disclosure = seated ? {open: stockOpen, tab, visit: stockVisit, onColumns: setStockColumns, toggle: () => {
     if (stockVisit.live) setExpanded(!stockOpen);
   }} : undefined;
-  const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat);
+  const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat ?? null);
+  const [overviewVisit, setOverviewVisit] = useState(0);
   const roster = tab === 4;
-  const viewed = roster && seated && rosterSeat !== null ? (rosterSeat === undefined ?
-    view.players.find(p => !viewerSeat(view, p) && boardSeat(view, boardKey(p))) : boardSeat(view, rosterSeat)) : undefined;
-
-  // Pin the first visit through turn-order changes. A missing seat must not select its replacement.
-  if (viewed && rosterSeat === undefined) setRosterSeat(boardKey(viewed));
+  const viewed = roster && seated && rosterSeat ? boardSeat(view, rosterSeat) : undefined;
   if (rosterSeat && !boardSeat(view, rosterSeat)) {
     setRosterSeat(null);
     if (roster && view.game.phase === 'end') setActive(0);
@@ -1427,7 +1424,7 @@ export default function Play(props: Props) {
                   feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
                   player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} select={select} back={() => setTab(0)} boards={browsing?.boards}
                   draft={turn.draft} onChoose={cardsActive && !roster ? chooseCard : undefined} refresh={refresh} active={cardsActive} /> : (
-                  <ScrollView testID={i === 1 ? 'mars.scroll' : undefined}
+                  <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                     {...refresh('tab' + i, bodyTab === i && !props.covered && !replace, i === 1 ? {
@@ -1507,7 +1504,13 @@ export default function Play(props: Props) {
         return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab"
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
-          onPress={() => setTab(i)}
+          onPress={() => {
+            if (i === 4 && !stockOpen) {
+              setRosterSeat(null);
+              setOverviewVisit(n => n + 1);
+            }
+            setTab(i);
+          }}
           style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
           <TabContent pointerEvents="none" style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />

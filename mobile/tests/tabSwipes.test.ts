@@ -137,6 +137,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await drag.end(-120, true);
     tab(4);
     assert.equal(history.mock.callCount(), 0);
+    assert.ok(id('comparison.sort.tr'));
+    await tap('comparison.row.red');
     assert.ok(id('board.red'));
     await swipe(id('board.red'), -100);
     tab(3);

@@ -209,10 +209,22 @@ test('a renewed decision preserves All, and hidden comparison controls cannot ch
   assert.equal(order(main)[0], 'yellow');
 });
 
-test('Players opens a rival, keeps personal stock, and restores each search through a turn change', async t => {
+test('Players tab always opens All on Overview, including a second tap and after a board visit', async t => {
+  const {tap, id, main} = await draw(t, session(table()));
+  for (const leave of ['comparison.tags', 'comparison.row.blue', 'tab.2']) {
+    await tap('tab.4');
+    assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
+    assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
+    assert.equal(main.querySelectorAll('[data-id="comparison"]').length, 1);
+    await tap(leave);
+  }
+});
+
+test('Players keeps personal stock and restores each search through a turn change', async t => {
   const view = table();
   const {tap, id, text, render} = await draw(t, session(view));
   await tap('tab.4');
+  await tap('comparison.row.blue');
   assert.ok(id('details.Fish') && id('details.Mine'));
   assert.doesNotMatch(text(id('game.stock')), /Luna/);
   assert.match(text(id('game.stock')), /38/);
@@ -230,6 +242,7 @@ test('Players opens a rival, keeps personal stock, and restores each search thro
   await tap('tab.2');
   assert.ok(id('details.AI Central'));
   await tap('tab.4');
+  await tap('comparison.row.blue');
   await render(session({...view, requestId: 'next', players: [...view.players].reverse()}));
   assert.ok(luna('filters.remove.query') && luna('details.Fish') && !luna('details.Mine'));
   assert.match(text(), /Luna.*29 TR/);
@@ -281,6 +294,7 @@ test('opening cards start expanded, stay separate when sorted and collapse per p
   view.players[2].tableau = [{name: 'Birds'}, {name: 'CrediCor'}];
   const {tap, id, text, render} = await draw(t, session(view));
   await tap('tab.4');
+  await tap('comparison.row.blue');
   const element = (color: string, key: string) =>
     id('board.' + color).querySelector<HTMLElement>('[data-id="' + key + '"]')!;
   const luna = (key: string) => element('blue', key);
@@ -327,6 +341,7 @@ test('an empty rival keeps their rating and inventory, and one Prelude needs no 
   player.tags = {};
   const {tap, id, text, render} = await draw(t, session(view));
   await tap('tab.4');
+  await tap('comparison.row.blue');
   assert.match(text(id('board.blue')), /29 TR.*No cards played yet/);
   assert.ok(id('board.blue').querySelector('[data-id="stock.steel"]'));
   assert.ok(!id('board.opening'));
@@ -526,6 +541,7 @@ test('Cards showing the owner board when the decision changes keeps the Players 
   await tap('cards.side.board');
   await render(session({...view, requestId: 'changed'}));
   await tap('tab.4');
+  await tap('comparison.row.red');
   assert.match(text(id('board.opening')), /Show cards/);
 });
 
