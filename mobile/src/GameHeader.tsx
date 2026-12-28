@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -101,12 +101,12 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * 4);
   const minimumGap = !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
-  const paddingLeft = Math.max(0, gap - left);
   const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
   const retryStats = widths.globals + gap + widths.phase + (vp === undefined ? 0 : gap + widths.ownScore);
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? gap > spacing : content > viewport;
+  const paddingLeft = overflow ? 0 : Math.max(0, gap - left);
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
   // Keep the compact size for these values even after the smaller measurements fit.
@@ -126,6 +126,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     targets: Object.fromEntries(keys.map(key => [key, separate || details.includes(key) ? end : 0])),
   } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
+  const webStops = Platform.OS === 'web' ? scroll.snapToOffsets : undefined;
   React.useLayoutEffect(() => reset, [!!retry]);
 
   // A new pack remounts the header. Read the natural sizes before its first frame.
@@ -210,7 +211,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-            style={{flex: 1}} onContentSizeChange={retry ? setRetryContent : setContent}
+            style={[{flex: 1}, webStops && {scrollSnapType: 'x mandatory'} as ViewStyle]} onContentSizeChange={retry ? setRetryContent : setContent}
             contentContainerStyle={[s.stats, {gap, paddingLeft, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
@@ -230,6 +231,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
               </MeasuredRow>
             </MeasuredRow>
             {!!retry && identity}
+            {webStops?.map(left => <MeasuredRow key={left} aria-hidden pointerEvents="none"
+              style={{position: 'absolute', left, width: 1, height: 1, scrollSnapAlign: 'start'} as ViewStyle} />)}
           </ScrollView>
           {overflow && <View testID="game.overflow" aria-hidden accessible={false}
             style={largeScore && nested && !edgeGap && {marginLeft: -4, marginRight: 4}}>

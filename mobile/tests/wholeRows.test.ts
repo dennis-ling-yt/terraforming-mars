@@ -25,10 +25,10 @@ function scrolls(row: HTMLElement) {
   return positions;
 }
 
-function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], page: number, gap: number) {
+function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], page: number, gap: number, tolerance = 0) {
   const stops: number[] = Reflect.get(native(row), 'snapToOffsets');
   assert.ok(stops?.length > 1);
-  let x = 0;
+  let x = Object.assign({}, ...[Reflect.get(native(row), 'contentContainerStyle')].flat()).paddingLeft ?? 0;
   const bounds = cells.map((cell, i) => {
     const style = native(cell).style;
     const left = x + (style.marginLeft ?? 0);
@@ -37,10 +37,10 @@ function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], pa
     return {left, right};
   });
   assert.equal(stops[0], 0);
-  assert.equal(stops.at(-1), x - gap - page);
+  assert.ok(Math.abs(stops.at(-1)! - (x - gap - page)) <= tolerance);
   const visible = stops.map(stop => bounds.map(({left, right}) => {
-    if (right <= stop || left >= stop + page) return false;
-    assert.ok(left >= stop && right <= stop + page, JSON.stringify({left, right, stop, page}));
+    if (right <= stop + tolerance || left >= stop + page - tolerance) return false;
+    assert.ok(left >= stop - tolerance && right <= stop + page + tolerance, JSON.stringify({left, right, stop, page}));
     return true;
   }));
   assert.ok(cells.every((_, i) => visible.some(show => show[i])));
@@ -81,6 +81,49 @@ test('Draft uses the fitting Cards size only after measuring the larger tracks a
   assert.equal(text(id('game.ownScore')), '26 VP');
   assert.equal(native(id('game.globals')).style.gap, 20.5);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
+});
+
+for (const os of ['web', 'ios'] as const) {
+  test('payment header uses whole-item stops on ' + os, async t => {
+    const {Platform} = await import('react-native');
+    t.mock.property(Platform, 'OS', os);
+    Object.assign(screen, {width: 320, fontScale: 1});
+    const {id} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
+      onBack() {}, stepBack: {label: 'Back to projects', back() {}}}));
+    const row = id('game.stats');
+    const markers = () => Array.from(row.querySelectorAll(':scope > [aria-hidden="true"]'));
+    const noWebSnap = () => {
+      assert.equal(native(row).style.scrollSnapType, undefined);
+      assert.equal(markers().length, 0);
+    };
+    noWebSnap();
+    const widths = [16, 32, 49, 65, 41];
+    await act(() => trackRow(id).forEach((cell, i) => measure(cell, widths[i], 26)));
+    const {stops} = checkStops(row, trackRow(id), widths, 176.425, 4, 0.001);
+    if (os === 'web') {
+      assert.equal(native(row).style.scrollSnapType, 'x mandatory');
+      assert.deepEqual(markers().map(marker => native(marker).style.left), stops);
+      for (const marker of markers()) {
+        assert.equal(native(marker).style.scrollSnapAlign, 'start');
+        assert.equal(native(marker).style.position, 'absolute');
+        assert.equal(Reflect.get(native(marker), 'pointerEvents'), 'none');
+      }
+    } else noWebSnap();
+    await act(() => measure(id('game.oxygen'), 180, 26));
+    noWebSnap();
+    await act(() => measure(id('game.oxygen'), 40, 26));
+    assert.ok(!id('game.overflow'));
+    noWebSnap();
+  });
+}
+
+test('enlarged private score keeps the first page flush at 440 pt', async t => {
+  Object.assign(screen, {width: 440, fontScale: 2});
+  const {id} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {}}));
+  const cells = trackRow(id);
+  const widths = [36, 78, 92, 112, 80];
+  await act(() => cells.forEach((cell, i) => measure(cell, widths[i], 44)));
+  checkStops(id('game.stats'), cells, widths, 354, 12);
 });
 
 for (const retry of [false, true]) {
