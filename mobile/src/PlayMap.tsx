@@ -64,8 +64,20 @@ const symbols: GameGlyph[] = [
 ];
 const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
 
+// TharsisBoard marks the volcanic spaces, but their names are printed only in Board.vue's legend.
+const volcanoes: Record<string, string> = {
+  '09': 'Tharsis Tholus', '14': 'Ascraeus Mons', '21': 'Pavonis Mons', '29': 'Arsia Mons',
+};
+
+function printedName(space: Space) {
+  if (space.highlight === 'noctis') return 'Noctis City';
+  if (space.highlight === 'volcanic') return volcanoes[space.id];
+}
+
 function location(space: Space) {
-  return colonies[space.id] ?? space.a9 ?? space.id;
+  const name = printedName(space);
+  const position = colonies[space.id] ?? space.a9 ?? space.id;
+  return name ? position + ' · ' + name : position;
 }
 function terrain(space: Space) {
   const type = space.tileType;
@@ -73,7 +85,7 @@ function terrain(space: Space) {
     type !== undefined
       ? (tileNames[type] ?? 'Special tile')
       : space.highlight === 'noctis'
-        ? 'Noctis City reserve'
+        ? 'City reserve'
         : space.highlight === 'volcanic'
           ? 'Volcanic land'
           : space.spaceType === 'ocean'

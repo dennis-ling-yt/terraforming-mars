@@ -645,3 +645,61 @@ for (const zoom of [false, true]) {
     }
   });
 }
+
+test('each volcano and Noctis keep symbols on the map and names in spoken labels and details', async t => {
+  const {gameConfig} = await import('../src/game.ts');
+  assert.deepEqual(gameConfig(['Sol', 'Luna']).boards, ['Tharsis']);
+  const {view, spaces} = game();
+  const sites = [
+    ['09', 'B2', 'Tharsis Tholus'], ['14', 'C1', 'Ascraeus Mons'],
+    ['21', 'D1', 'Pavonis Mons'], ['29', 'E1', 'Arsia Mons'], ['31', 'E3', 'Noctis City'],
+  ];
+  for (const [id, a9] of sites) {
+    spaces.push({id, a9, spaceType: 'land', bonus: [2, 2], highlight: id === '31' ? 'noctis' : 'volcanic'});
+  }
+  const {id, get, tap, text, layout, refresh} = await mount(t, view);
+  await tap('tab.1');
+  await layout();
+  const cell = (key: string) => id('mars.scroll').querySelector<HTMLElement>('[data-id="map.' + key + '"]')!;
+  for (const zoom of [false, true]) {
+    if (zoom) await tap(id('mars.scroll').querySelector<HTMLElement>('[aria-label="Zoom"]')!);
+    for (const [key, position, name] of sites) {
+      assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name));
+      assert.equal(text(cell(key)), key === '31' ? 'N' : '');
+      assert.equal(cell(key).querySelectorAll('[data-art="plants"]').length, 2);
+      if (key !== '31') assert.ok(cell(key).querySelector('[data-art$="volcano.png"]'));
+    }
+  }
+  for (const [key, position, name] of sites) {
+    await tap(cell(key));
+    const details = text(get('aside')).replace(/\s+/g, ' ');
+    assert.ok(details.includes(position + ' · ' + name));
+    assert.equal(details.split(name).length, 2);
+    await tap(get('[aria-label="Back to Mars"]'));
+  }
+  for (const [key] of sites) Object.assign(spaces.find(s => s.id === key)!, {tileType: 2, color: 'red'});
+  await refresh({...view});
+  for (const [key, position, name] of sites) {
+    assert.equal(text(cell(key)), '1');
+    assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name + ' · City'));
+    await tap(cell(key));
+    assert.ok(text(get('aside')).includes(position + ' · ' + name));
+    await tap(get('[aria-label="Back to Mars"]'));
+  }
+});
+
+test('the named volcanic selection keeps its bonus, spoken position and draft ID with or without an offer', async t => {
+  const {view, spaces, prompt, offer} = game();
+  Object.assign(spaces[1], {id: '29', a9: 'E1', highlight: 'volcanic'});
+  prompt.spaces = offer.spaces = ['29', '26'];
+  offer.targets = {...offer.targets, '29': {bonus: [2, 2], oceans: [], own: {greenery: ['29']}}};
+  const {id, tap, text, layout, result, label, speak, save, refresh} = await mount(t, view);
+  await layout();
+  await tap('map.29');
+  assert.match(text(result()), /E1 · Arsia Mons.*Now.*\+2/);
+  assert.match(label(), /E1 · Arsia Mons.*2 plants/);
+  assert.equal(speak.mock.calls[0].arguments[0], label());
+  assert.deepEqual(save.mock.calls[0].arguments, [{step: 0, draft: {value: '29'}}]);
+  await refresh({...view, placements: undefined});
+  assert.match(text(id('turn.actions')), /E1 · Arsia Mons.*2 plants/);
+});
