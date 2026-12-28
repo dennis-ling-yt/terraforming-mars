@@ -193,3 +193,14 @@ for (const width of [375, 440]) {
     }
   });
 }
+
+test('enlarged Draft reserves the overflow icon before its font loads', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1.6});
+  const view = game(5);
+  const draft = {ordered: true, recipient: view.players[4]};
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, draft}));
+  assert.equal(native(id('cards.overflow')).style.width, 16);
+  const stride = Reflect.get(native(id('cards.seats')), 'snapToInterval');
+  const gap = stride - native(id('seat.red')).style.width;
+  assert.ok(gap + native(id('draft.arrow.1')).style.right >= 2);
+});

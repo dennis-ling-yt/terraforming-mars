@@ -79,6 +79,7 @@ function passDirection(from: number, to: number, count: number) {
 const ringSize = 27;
 const arrowWidth = 30;
 const arrowThickness = 1.5;
+const overflowSize = 16;
 
 function Arrow({testID, scale = 1, direction, color, style}: {
   testID?: string; scale?: number; direction: number; color: string; style: ViewStyle;
@@ -159,7 +160,7 @@ export function Seats({view, player, select: onSelect, draft}: {
   // Keep arrows between whole cells at each scroll stop.
   const gap = !ordered ? 2 : overflow && direction ? arrow + 4 : 0;
   const minimum = cell + gap;
-  const room = available + gap - (overflow ? 16 : 0);
+  const room = available + gap - (overflow ? overflowSize : 0);
   const visible = Math.max(1, Math.min(count, Math.floor(room / minimum)));
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
@@ -251,8 +252,8 @@ export function Seats({view, player, select: onSelect, draft}: {
         contentContainerStyle={flexible ? {gap, width: '100%'} : {gap}} keyboardShouldPersistTaps="handled">
         {seats.map((_, i) => button(i))}
       </ScrollView>
-      {overflow && <View testID="cards.overflow" aria-hidden>
-        <Ionicons name="swap-horizontal" color={c.muted} size={16} allowFontScaling={false} />
+      {overflow && <View testID="cards.overflow" aria-hidden style={{width: overflowSize}}>
+        <Ionicons name="swap-horizontal" color={c.muted} size={overflowSize} allowFontScaling={false} />
       </View>}
     </View>
   );
