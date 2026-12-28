@@ -411,7 +411,7 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
   }
 });
 
-test('G2 puts a bare Home icon and three tracks above the private score in Draft', async t => {
+test('G2 puts a bare Home icon and private score beside the tracks in Draft', async t => {
   await bundledArt(t);
   Object.assign(screen, {width: 440, height: 956});
   const submit = t.mock.fn();
@@ -430,12 +430,12 @@ test('G2 puts a bare Home icon and three tracks above the private score in Draft
   const button = native(home).style;
   assert.deepEqual([button.width, button.height, button.backgroundColor, button.borderWidth], [44, 44, undefined, undefined]);
   assert.equal(styles.page.backgroundColor, '#04060a');
-  assert.equal(text(id('game.stats')), 'G2-14°/8°0%/14%9/9');
+  assert.equal(text(id('game.stats')), 'G226 VP-14°/8°0%/14%9/9');
   assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, 16);
-  assert.match(text(id('seat.red')), /26 VP26 TR/);
-  const tracks = ['phase', 'temperature', 'oxygen', 'oceans'];
+  assert.match(text(id('seat.red')), /You26 TR/);
+  const tracks = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
   assert.deepEqual(tracks.map(key => id('game.' + key).getAttribute('aria-label')), [
-    'Test, Generation 2', '-14 degrees Celsius, target 8 degrees Celsius',
+    'Test, Generation 2', 'Your score, 26 victory points', '-14 degrees Celsius, target 8 degrees Celsius',
     '0 percent oxygen, target 14 percent oxygen', '9 of 9 oceans, complete',
   ]);
   assert.ok(id('game.oceans').querySelector('[data-icon="checkmark-circle"]'));
@@ -574,7 +574,7 @@ test('draft score policies and focused tracks survive a crowded header', async t
   Object.assign(target, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(380, 0, 80)});
   await act(() => {
     measure(row.parentElement!, 290, 52);
-    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 80, 36);
+    for (const key of ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 80, 36);
   });
   assert.ok(id('game.overflow'));
   Reflect.get(native(target), 'onFocus')();

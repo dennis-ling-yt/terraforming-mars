@@ -58,26 +58,30 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const drafting = draftRoster || !!draftPrompt(view);
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
+  const total = game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? stock?.victoryPointsBreakdown?.total : undefined;
+  const vp = Number.isFinite(total) ? total : undefined;
+  const largeScore = vp !== undefined && fontScale > 1.5 && !retry;
   const leading = retry ? drafting || (actionMenu && height / fontScale < 250) ? 4 : layout.gutter : nested ? 0 : 4;
   const trailing = layout.gutter - gamesInset;
-  const edgeGap = nested && !retry && Platform.OS === 'web' && fontScale > 1.5 ? 0 : layout.gap;
+  const edgeGap = !retry && (nested ? Platform.OS === 'web' && fontScale > 1.5 : largeScore) ? 0 : layout.gap;
   const fullWidth = Math.min(width, layout.maxWidth) - leading - trailing - layout.tap - edgeGap;
   const expected = fullWidth - (nested ? gamesWidth + edgeGap : 0);
   const frame = React.useMemo(() => ({expected}), [expected]);
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || drafting;
-  const wide = viewport >= 276 * scale && !compact;
-  const draftSize = [viewport, scale, fontScale, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
+  const compact = tight || drafting || (vp !== undefined && game.generation >= 10);
+  const wide = viewport >= 276 * scale && !tight && !drafting;
+  const draftSize = [viewport, scale, fontScale, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
   const draft = drafting && !tight && reduced !== draftSize;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head}];
-  const sizing = React.useMemo(() => ({tight, wide, draft, scale, fontScale, delayed: !!retry}),
-    [tight, wide, draft, scale, fontScale, !!retry]);
+  const sizing = React.useMemo(() => ({tight, wide, draft, vp, scale, fontScale, delayed: !!retry}),
+    [tight, wide, draft, vp, scale, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
   const tracks = ['temperature', 'oxygen', 'oceans'];
-  const keys = retry ? [...tracks, 'phase'] : ['phase', ...tracks];
+  const details = vp === undefined ? ['phase'] : ['phase', 'ownScore'];
+  const keys = retry ? [...tracks, ...details] : [...details, ...tracks];
 
   // Measure the entire strip before reserving space for the overflow arrow.
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
@@ -86,7 +90,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const iconScale = scale * Math.min(1.6, Math.max(1, fontScale));
 
   // The narrow thermometer has transparent space on the left of its square.
-  const trim = measured && !retry && room > 8 * (keys.length - 1) ? (draft ? 6 : tight ? 4 : 5) * iconScale : 0;
+  const inset = (draft ? 6 : tight ? 4 : 5) * iconScale;
+  const trim = measured && !retry && room > (largeScore ? inset : 8) * (keys.length - 1) ? inset : 0;
   const left = edgeGap + layout.tap / 2 - (nested ? 5 : 11) * scale;
   const right = nested ? edgeGap + gamesInset : 0;
   const spaces = keys.length - 1;
@@ -99,7 +104,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const paddingLeft = Math.max(0, gap - left);
   const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
-  const retryStats = widths.globals + gap + widths.phase;
+  const retryStats = widths.globals + gap + widths.phase + (vp === undefined ? 0 : gap + widths.ownScore);
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? gap > spacing : content > viewport;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
@@ -114,11 +119,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const end = retryContent - page;
   const together = retry && page > 0 && retryStats <= page;
   const paddingRight = together ? page - retryStats : 0;
-  const pagedKeys = retry && !separate ? ['phase'] : keys;
+  const pagedKeys = retry && !separate ? details : keys;
   const start = retry ? page + (separate ? retryGap : gap) : 0;
   const pages = together ? {
     widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
-    targets: Object.fromEntries(keys.map(key => [key, separate || key === 'phase' ? end : 0])),
+    targets: Object.fromEntries(keys.map(key => [key, separate || details.includes(key) ? end : 0])),
   } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
   React.useLayoutEffect(() => reset, [!!retry]);
@@ -154,12 +159,13 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   function stat(key: string, value: string, label: string, target?: string, complete?: boolean) {
     return (
       <View testID={'game.' + key} accessible focusable tabIndex={0}
-        accessibilityLabel={label + (complete ? ', complete' : '')} style={[s.pair, draft && {gap: 3}, pages?.styles[key]]}
+        accessibilityLabel={label + (complete ? ', complete' : '')}
+        style={[s.pair, draft && {gap: 3}, largeScore && tight && {gap: 1}, pages?.styles[key]]}
         {...remember(key)}>
         {target && <BoardIcon name={key} size={(draft ? 18 : tight ? 12 : 15) * iconScale} />}
-        <Text style={valueStyle}>{value}</Text>
+        <Text style={key === 'ownScore' ? [valueStyle, {color: c.gold}] : valueStyle}>{value}</Text>
         {target && <Text style={[s.target, wide && {fontSize: size.small}, draft && {fontSize: size.body},
-          complete && {color: c.mint}]}>/{target}</Text>}
+          largeScore && tight && {fontSize: size.compact}, complete && {color: c.mint}]}>/{target}</Text>}
         {complete && <Ionicons accessible={false} name="checkmark-circle" color={c.mint} size={(draft ? 15 : tight ? 10 : 12) * iconScale} />}
       </View>
     );
@@ -174,7 +180,10 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     return stat(icon, known ? value + suffix : '?', label, target + suffix, known && value >= target);
   }
   const generation = Number.isFinite(game.generation) ? game.generation : undefined;
-  const identity = stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'));
+  const identity = <>
+    {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
+    {vp !== undefined && stat('ownScore', vp + ' VP', 'Your score, ' + vp + ' victory points')}
+  </>;
   // The stock can move without resizing when another tab adds or removes the seats.
   return (
     <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
@@ -222,7 +231,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
             </MeasuredRow>
             {!!retry && identity}
           </ScrollView>
-          {overflow && <View testID="game.overflow" aria-hidden accessible={false}>
+          {overflow && <View testID="game.overflow" aria-hidden accessible={false}
+            style={largeScore && nested && !edgeGap && {marginLeft: -4, marginRight: 4}}>
             <Ionicons name="swap-horizontal" color={c.muted} size={indicator} allowFontScaling={false} />
           </View>}
           {table?.open && <Control accessible={false} tabIndex={Platform.OS === 'web' ? -1 : undefined} onPress={table.toggle} style={StyleSheet.absoluteFill} />}

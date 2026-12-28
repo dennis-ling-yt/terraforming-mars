@@ -235,8 +235,8 @@ test('large text spreads leading space before the first shared track across the 
   const state = {...view, players: [mine], thisPlayer: mine, game: {...view.game, gameOptions: {showVP: 'yours'}}} as PlayerView;
   const {id} = await draw(t, h(GameHeader, {view: state, player: state.thisPlayer, title: 'Test', roster: true, busy: false, onBack() {}}));
   await act(() => measure(id('game.stats').parentElement!, 290, 44));
-  await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
-    measure(id('game.' + key), [40, 80, 90, 72][i], 44)));
+  await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    measure(id('game.' + key), [40, 64, 80, 90, 72][i], 44)));
   assert.ok(id('game.overflow'));
   assert.ok(native(id('game.phase')).style.marginLeft < 20);
   assert.ok(native(id('game.phase')).style.marginRight > 12);
@@ -302,4 +302,30 @@ test('enlarged web payments reserve the minimum gap between oceans and Games', a
   await act(() => measure(id('game.stats').parentElement!, 420, 44));
   assert.ok(!id('game.overflow'));
   assert.ok(native(id('game.globals')).style.marginLeft < 0);
+});
+
+test('large private scores use the space inside Home and keep the scroll hint clear of Games', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  Object.assign(screen, {width: 440, fontScale: 1.6});
+  const mine = {...player, victoryPointsBreakdown: {total: 128}};
+  const state = {...view, players: [mine], thisPlayer: mine, game: {...view.game, generation: 12, gameOptions: {showVP: 'yours'}}} as PlayerView;
+  const props = {view: state, player: state.thisPlayer, title: 'Test', busy: false, onBack() {}};
+  const {id, render} = await draw(t, h(GameHeader, {...props, draftRoster: true}));
+  await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    measure(id('game.' + key), [30, 62, 83, 96, 74][i], 32)));
+  assert.ok(!id('game.overflow'));
+  assert.ok(native(id('game.globals')).style.gap >= 9);
+  screen.width = 375;
+  await render(h(GameHeader, {...props, draftRoster: true}));
+  const inside = native(id('game.oxygen')).style.gap;
+  const targetSize = native(id('game.oxygen').lastElementChild!).style.fontSize;
+  assert.equal(targetSize, size.compact);
+  const widths = [25.7, 53.1, 65 + 2 * inside, 74 + 2 * inside, 56 + 3 * inside];
+  await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    measure(id('game.' + key), widths[i], 32)));
+  assert.ok(!id('game.overflow'));
+  assert.ok(native(id('game.globals')).style.gap >= 8);
+  await render(h(GameHeader, {...props, stepBack: {label: 'Back to projects', back() {}}}));
+  assert.ok(native(id('game.overflow')).style.marginRight >= 4);
 });

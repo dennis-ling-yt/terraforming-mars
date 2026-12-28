@@ -13,7 +13,7 @@ const {GameHeader} = await import('../src/GameHeader.tsx');
 const player = {name: 'Sol', color: 'red', terraformRating: 26, victoryPointsBreakdown: {total: 26}};
 const view = {color: 'red', thisPlayer: player, players: [player, ...['blue', 'green', 'yellow', 'black'].map(color => ({...player, color}))],
   game: {generation: 2, temperature: -14, oxygenLevel: 0, oceans: 9, phase: 'drafting', gameOptions: {showVP: 'yours'}}} as unknown as PlayerView;
-const keys = ['phase', 'temperature', 'oxygen', 'oceans'];
+const keys = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
 
 function trackRow(id: (name: string) => HTMLElement) {
   return keys.map(key => id('game.' + key)).filter(Boolean);
@@ -58,28 +58,28 @@ test('Draft uses the fitting Cards size only after measuring the larger tracks a
     trackRow(id).forEach((cell, i) => measure(cell, sizes[i], 26));
   });
   assert.equal(font(), size.head);
-  await resize(367.667, [48, 110, 126, 95]);
+  await resize(367.667, [26.667, 59.667, 89.667, 105, 79]);
   assert.equal(font(), size.small);
-  const compact = [38, 90, 108, 79];
+  const compact = [21.667, 48.333, 70.333, 81, 61.667];
   await resize(367.667, compact);
   await render(header(true));
   assert.equal(font(), size.small);
   assert.ok(!id('game.overflow'));
-  assert.equal(text(id('game.stats')), 'G2-14°/8°0%/14%9/9');
+  assert.equal(text(id('game.stats')), 'G226 VP-14°/8°0%/14%9/9');
   assert.ok(id('game.oceans').querySelector('[data-icon="checkmark-circle"]'));
   await render(header(false));
   await resize(356, compact);
   assert.ok(!id('game.overflow'));
   screen.width = 375;
   await render(header(true));
-  await resize(303, [21.5, 67.5, 78.5, 57]);
+  await resize(303, [21.5, 48.5, 67.5, 78.5, 57]);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
   Object.assign(screen, {width: 440, fontScale: 1});
   await render(header(true));
-  await resize(368, [19.667, 72.667, 84, 69.667]);
+  await resize(368, [19.667, 44, 72.667, 84, 69.667]);
   assert.equal(font(), size.head);
-  assert.ok(!id('game.ownScore'));
-  assert.equal(native(id('game.globals')).style.gap, 36.5);
+  assert.equal(text(id('game.ownScore')), '26 VP');
+  assert.equal(native(id('game.globals')).style.gap, 20.5);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
 });
 
@@ -91,11 +91,11 @@ for (const retry of [false, true]) {
     const row = id('game.stats');
     const positions = scrolls(row);
     const cells = trackRow(id);
-    const widths = [42, 116, 138, 80];
+    const widths = [42, 72, 116, 138, 80];
     if (retry) {
-      cells.push(...cells.splice(0, 1));
+      cells.push(...cells.splice(0, 2));
       cells.unshift(get('[aria-label="Updates delayed. Retry"]'));
-      widths.push(...widths.splice(0, 1));
+      widths.push(...widths.splice(0, 2));
       widths.unshift(142);
     }
     await act(() => {
@@ -132,7 +132,7 @@ test('large Retry text wraps within the payment page so tracks start at the next
   const page = 203;
   const width = Math.min(245, native(retry).style.maxWidth ?? Infinity);
   const cells = trackRow(id);
-  const widths = [42, 116, 138, 80];
+  const widths = [42, 72, 116, 138, 80];
   await act(() => {
     measure(retry, width, 72);
     cells.forEach((cell, i) => measure(cell, widths[i], 44));
@@ -140,7 +140,7 @@ test('large Retry text wraps within the payment page so tracks start at the next
   });
   assert.equal(width + native(retry).style.marginRight, page);
   assert.equal(native(retry.firstElementChild!).style.flexShrink, 1);
-  checkStops(row, [retry, ...cells.slice(1), ...cells.slice(0, 1)], [width, ...widths.slice(1), ...widths.slice(0, 1)], page, 4);
+  checkStops(row, [retry, ...cells.slice(2), ...cells.slice(0, 2)], [width, ...widths.slice(2), ...widths.slice(0, 2)], page, 4);
 });
 
 test('a returning Retry starts at the first stop even after scrolling normal stats to the end', async t => {
@@ -148,7 +148,7 @@ test('a returning Retry starts at the first stop even after scrolling normal sta
   const header = (delayed: boolean) => h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false,
     onBack() {}, retry: delayed ? () => {} : undefined});
   const {id, get, render} = await draw(t, header(true));
-  const stats = () => trackRow(id).forEach((cell, i) => measure(cell, [42, 116, 138, 80][i], 44));
+  const stats = () => trackRow(id).forEach((cell, i) => measure(cell, [42, 72, 116, 138, 80][i], 44));
   await act(() => {
     stats();
     measure(get('[aria-label="Updates delayed. Retry"]'), 185, 44);
@@ -178,12 +178,12 @@ for (const retryWidth of [110, 142]) {
     const page = 269;
     await act(() => {
       measure(retry, retryWidth, 44);
-      trackRow(id).forEach((cell, i) => measure(cell, [36, 47, 51, 44][i], 30));
+      trackRow(id).forEach((cell, i) => measure(cell, [16, 36, 47, 51, 44][i], 30));
       measure(id('game.globals'), globals, 44);
     });
     const start = retryWidth + 4 + globals > page ? page + 4 : page - globals;
     const padding = Object.assign({}, ...Reflect.get(native(row), 'contentContainerStyle')).paddingRight;
-    const total = start + globals + 4 + 36 + padding;
+    const total = start + globals + 4 + 16 + 4 + 36 + padding;
     assert.equal(total - page, start);
     await act(() => Reflect.get(native(row), 'onContentSizeChange')(total, 44));
     assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, start]);
@@ -384,7 +384,7 @@ for (const mode of ['hand', 'picker', 'header'] as const) {
     const row = id(header ? 'game.stats' : 'filters.tagRow');
     const positions = scrolls(row);
     const cells = header ? trackRow(id) : choices.map(tag => id('filters.tag.' + tag));
-    const widths = header ? [42, 116, 138, 80] : [44, 44, 44, 44, 44];
+    const widths = header ? [42, 72, 116, 138, 80] : [44, 44, 44, 44, 44];
     const page = header ? 203 : 190;
     const last = widths.length - 1;
     const original = widths[last];
@@ -453,8 +453,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     assert.ok(!id('game.underline'));
     assert.equal(native(id('order.ring.red').nextElementSibling!).style.color, c.cyan);
     assert.match(id('seat.red').getAttribute('aria-label')!, /you/i);
-    assert.match(text(id('seat.red')), /26 VP26 TR/);
-    assert.ok(!id('game.ownScore'));
+    assert.match(text(id('seat.red')), /You26 TR/);
+    assert.equal(text(id('game.ownScore')), '26 VP');
     await render(header(true));
     assert.deepEqual(geometry(), first);
     assert.ok(!id('cards.seats'));

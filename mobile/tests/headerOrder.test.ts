@@ -51,6 +51,8 @@ test('the whole strip uses a single line only when every identity and score fits
   await check(view, true);
   await check(game(5), false);
   screen.fontScale = 1.8;
+  await check(view, true);
+  screen.fontScale = 2;
   await check(view, false);
 });
 
@@ -101,15 +103,16 @@ test('inline public scores center their key with the player line', async t => {
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
 for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
-  test('at ' + width + ' private VP replaces You and fits above TR and stays out of the globals with ' + count + ' players', async t => {
+  test('at ' + width + ' private VP follows generation and You stays above TR with ' + count + ' players', async t => {
     Object.assign(screen, {width, fontScale: 1});
     const view = game(count);
     view.thisPlayer.terraformRating = 48;
     view.thisPlayer.victoryPointsBreakdown.total = 88;
     const header = (roster = false) => h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, roster, onBack() {}});
     const {id, render, text} = await draw(t, header());
-    assert.ok(!id('game.ownScore') && !id('cards.overflow'));
-    assert.match(text(id('seat.red')), /88 VP48 TR/);
+    assert.ok(!id('cards.overflow'));
+    assert.equal(text(id('game.ownScore')), '88 VP');
+    assert.match(text(id('seat.red')), /You48 TR/);
     let used = (count - 1) * 2;
     for (const seat of view.players) {
       const cell = id('seat.' + seat.color);
@@ -121,9 +124,9 @@ for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
     }
     assert.ok(used <= width - 32);
     await render(header(true));
-    assert.ok(!id('game.ownScore'));
+    assert.equal(text(id('game.ownScore')), '88 VP');
     await render(h(Seats, {view, player: view.thisPlayer, draft: {ordered: true}}));
-    assert.match(text(id('seat.red')), /88 VP48 TR/);
+    assert.match(text(id('seat.red')), /You48 TR/);
     assert.ok(!id('cards.overflow'));
   });
 }
@@ -176,7 +179,7 @@ for (const width of [375, 440]) {
 }
 
 for (const width of [375, 440]) {
-  test('private points replace You beside the ring at both text settings at ' + width, async t => {
+  test('private points follow generation beside the tracks at both text settings at ' + width, async t => {
     const view = game(2);
     const row = () => h(GameHeader, {view, player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
     const {id, render, text} = await draw(t, row());
@@ -186,11 +189,17 @@ for (const width of [375, 440]) {
         view.game.gameOptions.showVP = policy;
         await render(row());
         const mine = id('seat.red');
-        assert.equal(id('order.ring.red').nextElementSibling!.textContent, policy === 'yours' ? '31 VP' : 'You');
+        assert.equal(id('order.ring.red').nextElementSibling!.textContent, 'You');
         assert.match(mine.getAttribute('aria-label')!, /sol .*you/i);
-        assert.equal(text(mine).includes('31'), policy !== 'none');
+        assert.equal(text(mine).includes('31'), policy === 'all');
         assert.equal(text(id('seat.yellow')).includes('32'), policy === 'all');
-        assert.doesNotMatch(text(id('game.stats')), /You|VP/);
+        assert.equal(!!id('game.ownScore'), policy === 'yours');
+        assert.equal(mine.getAttribute('aria-label')!.includes('victory points'), policy === 'all');
+        if (policy === 'yours') {
+          assert.equal(id('game.phase').nextElementSibling, id('game.ownScore'));
+          assert.equal(text(id('game.ownScore')), '31 VP');
+          assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 31 victory points');
+        }
         assert.equal(native(mine).style.flexDirection, native(id('seat.yellow')).style.flexDirection);
         if (fontScale === 1) assert.equal(native(mine).style.flexDirection, 'row');
       }
@@ -207,4 +216,25 @@ test('enlarged Draft reserves the overflow icon before its font loads', async t 
   const stride = Reflect.get(native(id('cards.seats')), 'snapToInterval');
   const gap = stride - native(id('seat.red')).style.width;
   assert.ok(gap + native(id('draft.arrow.1')).style.right >= 2);
+});
+
+test('zero is a private score, missing points and a missing seat leave no score field', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1});
+  const view = game(5);
+  view.game.generation = 12;
+  const row = () => h(GameHeader, {view, player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
+  view.thisPlayer.victoryPointsBreakdown.total = 128;
+  const {id, text, render} = await draw(t, row());
+  assert.match(text(id('game.stats')), /^G12128 VP/);
+  view.thisPlayer.victoryPointsBreakdown.total = 0;
+  await render(row());
+  assert.equal(text(id('game.ownScore')), '0 VP');
+  view.thisPlayer.victoryPointsBreakdown.total = NaN;
+  await render(row());
+  assert.ok(!id('game.ownScore'));
+  assert.match(text(id('seat.red')), /You20 TR/);
+  view.thisPlayer.victoryPointsBreakdown.total = 128;
+  view.players = view.players.slice(1);
+  await render(row());
+  assert.ok(!id('game.ownScore'));
 });

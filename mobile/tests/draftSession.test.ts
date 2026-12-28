@@ -1043,18 +1043,18 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
   assert.ok(!get('[data-art="backdrop"]'));
   assert.match(text(turn), /^Keep 1 cardPass to atlas/);
   assert.equal(turn.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to atlas');
-  assert.ok(!id('game.ownScore'));
+  assert.equal(text(id('game.ownScore')), '26 VP');
   assert.ok(!turn.querySelector('[data-icon="arrow-forward"]'));
   const order = Array.from(id('cards.seats').children, n => n.textContent);
   assert.match(order[0]!, /^1alex.*…22 TR$/);
-  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '426 VP26 TR', '5atlas23 TR']);
+  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '4You26 TR', '5atlas23 TR']);
   for (const [i, color] of colors.entries()) {
     const seat = id('seat.' + color);
     const label = seat.getAttribute('aria-label')!;
     assert.ok(label.includes(names[i]) && label.includes('Position ' + (i + 1) + ' of 5'));
     assert.doesNotMatch(label, /Seat |999/);
-    if (i === 3) assert.match(label, /26 victory points/);
-    else assert.doesNotMatch(label, /victory points/);
+    if (i === 3) assert.match(label, /you/i);
+    assert.doesNotMatch(label, /victory points/);
     const ring = native(id('draft.ring.' + color)).style;
     assert.deepEqual([ring.width, ring.height, ring.borderWidth], [27, 27, 2]);
     assert.equal(ring.borderColor, ['#96e891', '#ffde70', '#6eafff', '#ffffff', '#ff7475'][i]);

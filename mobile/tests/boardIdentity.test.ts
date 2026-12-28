@@ -38,8 +38,9 @@ test('Draft shows the private score only for a uniquely seated viewer', async t 
       assert.ok(!get('[aria-label*="915"]') && !id('game.stock'));
     } else {
       assert.match(text(), /915 VP/);
-      assert.ok(!id('game.ownScore'));
-      assert.ok(get('[aria-label*="(you)"][aria-label$="915 victory points"]'));
+      assert.equal(text(id('game.ownScore')), '915 VP');
+      assert.ok(get('[aria-label*="(you)"]'));
+      assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 915 victory points');
     }
   }
 });

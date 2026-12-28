@@ -126,17 +126,16 @@ export function Seats({view, player, select: onSelect, draft}: {
   const count = players.length;
   const seats = players.map(seat => {
     const own = !!player && viewerSeat(view, seat);
-    const show = paired || (own && game.gameOptions.showVP === 'yours');
-    const points = show && rosterPoints(view, seat);
+    const points = paired && rosterPoints(view, seat);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
-    return {seat, own, tr, vp: show ? vp : undefined};
+    return {seat, own, tr, vp: paired ? vp : undefined};
   });
   const keyWidth = paired ? 46 * fontScale : 0;
   const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
 
   const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) =>
-    (paired ? 15 : 23) + (tr.length + (paired && vp ? vp.length : 0)) * 8.5));
+    (paired ? 15 : 23) + (tr.length + (vp?.length ?? 0)) * 8.5));
   const largeScore = scoreWidth * size.body / size.small;
   const ratio = phoneScale(width);
   const wide = (largeScore * ratio * fontScale + 2) * count <= available + 2;
@@ -152,12 +151,7 @@ export function Seats({view, player, select: onSelect, draft}: {
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
-  const privateDigits = paired ? 0 : Math.max(0, ...seats.map(({vp}) => vp?.length ?? 0));
-  const privateWidth = privateDigits ? (22 + 8.5 * privateDigits) * scale + (ordered ? 0 : ring + 8) : 0;
-  const equal = (available + 2) / count - 2;
-  const rival = (available - privateWidth) / Math.max(1, count - 1) - 2;
-  const share = !ordered && count > 1 && privateWidth > equal && rival >= Math.max(layout.tap, score, 54 * scale);
-  const cell = share ? rival : Math.max(layout.tap, score, privateWidth, ordered ? ring + 12 : 4 + 54 * scale);
+  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
@@ -168,9 +162,9 @@ export function Seats({view, player, select: onSelect, draft}: {
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
 
-  const inline = !draft && !overflow && seats.every(({seat, own, vp}) => {
+  const inline = !draft && !overflow && seats.every(({seat, own}) => {
     const name = own ? 'You' : opponentName(seat);
-    const identity = !paired && vp ? privateWidth : ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
+    const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
     return identity + score + 10 + layout.gap <= stride - gap;
   });
 
@@ -205,11 +199,11 @@ export function Seats({view, player, select: onSelect, draft}: {
     const passed = status === 'Passed';
     const order = <SeatMark seat={seat} index={numbered ? i : undefined} scale={scale} draft={ordered} passed={passed}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
-    const capacity = ((share ? rival : stride - gap) - (ordered ? 0 : numbered ? ring + (share ? 3 : 6) : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
+    const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
 
     // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
     const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
-    const title = !paired && vp ? vp + ' VP' : shortName(view, seat, shortened ? capacity - 1 : capacity);
+    const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
     const muted = passed && {opacity: 0.76};
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
@@ -222,7 +216,7 @@ export function Seats({view, player, select: onSelect, draft}: {
           guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
         }
       }}}
-      style={[ordered ? s.draftSeat : s.seat, share ? {width: own ? privateWidth : rival} : seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
+      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}

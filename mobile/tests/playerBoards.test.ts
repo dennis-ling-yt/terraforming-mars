@@ -444,7 +444,7 @@ test('four seats keep the owner in turn order with a reachable last rival', asyn
   view.players = [view.players[1], view.players[2], view.players[0], view.players[3]];
   const visits: string[] = [];
   const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, select: p => visits.push(p.color)}));
-  assert.equal(text(id('seat.red')), '340 VP32 TR');
+  assert.equal(text(id('seat.red')), '3You32 TR');
   assert.deepEqual(Array.from(id('cards.seats').querySelectorAll('button'), e => e.dataset.id),
     ['seat.blue', 'seat.green', 'seat.red', 'seat.black']);
   await tap('seat.black');
