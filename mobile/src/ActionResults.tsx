@@ -60,7 +60,7 @@ function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<Action
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
   const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
-  const place = tiles.length > 1 ? ' ' + (space?.a9 ?? effect.space) : '';
+  const place = tile === 'ocean' || tiles.length > 1 ? ' ' + (space?.a9 ?? effect.space) : '';
   const symbol = 'tile-' + tile?.replaceAll(' ', '-');
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;

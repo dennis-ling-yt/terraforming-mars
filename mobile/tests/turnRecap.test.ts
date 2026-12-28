@@ -726,13 +726,13 @@ test('one conversion shows the verified greenery once and retains the map link',
   assert.ok(state(id('tab.1')).selected);
 });
 
-test('two oceans in one action have different spoken coordinates', async t => {
+for (const split of [false, true]) test('two oceans have different spoken coordinates with private boundary ' + split, async t => {
   const view = game([
     row('Luna played Ice Asteroid', {actor: 'green', kind: 'card', history: {...first, role: 'action', effects: [
       {kind: 'tile', player: 'green', tileType: 1, space: '34'}, {kind: 'tile', player: 'green', tileType: 1, space: '35'},
     ]}}),
     ...['34', '35'].map(id => row('Luna placed ocean', {actor: 'green',
-      history: {...first, tile: {event: id, id}, role: 'result'}})),
+      history: {...first, turn: split && id === '35' ? 'split' : first.turn, tile: {event: id, id}, role: split ? undefined : 'result'}})),
   ]);
   for (const [i, space] of view.game.spaces.slice(0, 2).entries()) {
     Object.assign(space, {tileType: 1, a9: i ? 'E9' : 'E8', placement: {event: space.id}});

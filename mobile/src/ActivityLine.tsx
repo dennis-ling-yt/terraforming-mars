@@ -52,16 +52,16 @@ function CardLink({name, cost, leading, history, afterText}: {
   );
 }
 
-type Placement = {tile: number; actor?: string; open: () => void};
+type Placement = {tile: number; coordinate?: string; actor?: string; open: () => void};
 
-function PlacementLink({tile, open, actor, disabled, history}: Placement & {disabled: boolean; history?: boolean}) {
+function PlacementLink({tile, coordinate, open, actor, disabled, history}: Placement & {disabled: boolean; history?: boolean}) {
   const name = tileNames[tile].toLowerCase();
   const city = name === 'city';
   const article = /^[aeiou]/.test(name) ? 'an' : 'a';
   return (
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? playerName(actor) + ' placed' : 'Placed'} {article} </Text>
-      <Control disabled={disabled} accessibilityRole="link" accessibilityLabel={'Show ' + name + ' on Mars'} onPress={guardNextPress(open)}
+      <Control disabled={disabled} accessibilityRole="link" accessibilityLabel={'Show ' + name + (name === 'ocean' && coordinate ? ' ' + coordinate : '') + ' on Mars'} onPress={guardNextPress(open)}
         style={[s.row, target, {gap: 4}, !history && {paddingVertical: layout.small, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
