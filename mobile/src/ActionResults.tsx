@@ -13,9 +13,9 @@ import {Control} from './UI';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
-import {CardDetails, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
-import {playerName} from './computers';
+import {activityText, playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
 export function actionCard(entry: ActivityEntry) {
@@ -35,8 +35,9 @@ export function actionCard(entry: ActivityEntry) {
 // Older logs can name a play and its actual payment without recording any resulting gains.
 export function describedAction(entry: ActivityEntry, card = actionCard(entry)) {
   const h = entry.history;
-  return !entry.private && (!!h?.effects || (!!card && h?.role === 'action' && h.cost === undefined &&
-    (!entry.text.includes(' [ ') || !!h.paid)));
+  return !entry.private && (!!h?.effects || (!!card && h?.role === 'action' &&
+    (h.cost === undefined ? !entry.text.includes(' [ ') || !!h.paid :
+      Number.isSafeInteger(h.cost) && h.cost > 0 && !h.paid)));
 }
 
 const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
@@ -56,7 +57,7 @@ type Targets = {
   tiles: PlacementLink[];
 };
 
-function Tile({effect, tiles, spaces, locate, justifyContent}: Targets & {justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>}) {
+export function Tile({effect, tiles, spaces, locate, justifyContent, top}: Targets & {top?: boolean; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>}) {
   const covered = React.useContext(Covered);
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
@@ -66,19 +67,21 @@ function Tile({effect, tiles, spaces, locate, justifyContent}: Targets & {justif
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}, top && {alignItems: 'flex-start'}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 
 // An older play can carry its own exact payment and a verified placement. Never infer an effect from card text.
-function recordedResults(entry: ActivityEntry, targets: Targets): ActionEffect[] {
+export function recordedResults(entry: ActivityEntry, targets: Pick<Targets, 'spaces' | 'locate'>, gains: ActionEffect[] = []): ActionEffect[] {
   const h = entry.history;
   if (h?.effects) return h.effects;
   if (!h?.actor || h.role !== 'action') return [];
   const items: ActionEffect[] = [];
+  if (h.cost) items.push({kind: 'payment', player: h.actor, unit: 'megacredits', amount: -h.cost});
   for (const [unit, amount] of Object.entries(h.paid ?? {})) {
     if (amount > 0) items.push({kind: 'payment', player: h.actor, unit: unit as keyof Payment, amount: -amount});
   }
+  items.push(...gains);
   const placement = activityPlacement(entry, targets.spaces, h.actor, targets.locate);
   if (placement && h.tile) items.push({kind: 'tile', player: h.actor, tileType: placement.tile, space: h.tile.id});
   return items;
@@ -114,18 +117,25 @@ function Results({entry, compact, ...targets}: Targets & {entry: ActivityEntry; 
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
   const card = actionCard(entry);
   const actor = entry.history?.actor && targets.names[entry.history.actor];
+  const price = entry.history?.effects ? undefined : entry.history?.cost;
   const label = card?.name.replace(/:SP$/, '');
   const covered = React.useContext(Covered);
   const [open, setOpen] = useSheet(JSON.stringify(entry));
   const trigger = useDetailFocus(open);
   const title = card ? <Text style={[type.body, {lineHeight: 18}]}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
-    : <Text style={[type.body, {maxWidth: '100%'}]}>{actor && entry.text.startsWith(actor + ' ') ?
-      entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text}</Text>;
+    : <Text style={[type.body, {maxWidth: '100%'}]}>{activityText(actor && entry.text.startsWith(actor + ' ') ?
+      entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text)}</Text>;
+  const inlinePrice = !compact && !!price && !entry.history?.tile;
+  const results = <Results entry={entry} compact={compact} {...targets} />;
   return <View style={compact ? [wrap, {justifyContent: 'space-between', alignContent: 'center', minHeight: layout.tap}] : {gap: 1}}>
-    {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
-      accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
-      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center'}}>{title}</Control> : title}
-    <Results entry={entry} compact={compact} {...targets} />
+    {card && (compact || !card.printed || inlinePrice) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
+      accessibilityLabel={label + (card.printed ? '' : ', Standard project') + (price ? ', ' + credits(price) : '')}
+      onPress={guardNextPress(() => setOpen(true))}
+      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', alignSelf: inlinePrice ? 'flex-start' : undefined}}>
+      {title}
+      {inlinePrice && results}
+    </Control> : title}
+    {!inlinePrice && results}
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
   </View>;
 }

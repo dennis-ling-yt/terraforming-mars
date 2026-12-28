@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
-import {actionRows, verifiedParts} from './activityGroups';
-import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
+import {actionRows, actorLine, verifiedParts} from './activityGroups';
+import {ActionActor, ActionResults, actionCard, describedAction, recordedResults, Tile} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
@@ -10,14 +10,6 @@ import {c, layout, type} from './design';
 import {playerByColor, viewerSeat, type ActionEffect, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
 import type {RecapState} from './PlaySession';
-
-function actorLine(entry: TurnEntry, actor?: string): TurnEntry {
-  if (!actor || !entry.history?.action || entry.private || !entry.text.startsWith(actor + ' ')) return entry;
-  const address = (text: string) => text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
-  const first = entry.parts?.[0];
-  if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
-  return {...entry, text: address(entry.text), parts: entry.parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
-}
 
 function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string | undefined) {
   if (entry.private) return entry;
@@ -28,8 +20,6 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   if (!checked) {
     return source ? {...line, text: address(line.text)} : line;
   }
-  const standard = entry.kind === 'standard' && checked.length === 3 && checked[1].card &&
-    checked[2].text === ' standard project';
   const parts = checked.map((part, i, all) => {
     if (part.card || part.icon) return part;
     if (source && i === all.length - 1) return {...part, text: address(part.text)};
@@ -38,7 +28,6 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
       return {...part, text: '+' + entry.change.amount + ' '};
     }
     if (entry.change && part.text === ' because of ' && all[i + 1]?.card) return {...part, text: ' from '};
-    if (standard) return {...part, text: i === 0 ? part.text + 'standard project ' : ''};
     return part;
   }).filter(p => p.text);
   return {...line, parts, text: parts.map(p => p.text).join('')};
@@ -59,37 +48,47 @@ export function RecapHeading({count, expanded, toggle, ungrouped}: {
   </Control>;
 }
 
-// Older cash plays record the price and each public change separately.
-function cashRows(entries: (TurnEntry & {actor: string})[], verified: (actor: string) => PlayerView['thisPlayer'] | undefined,
+// Older plays record the price and each public change separately.
+function paidRows(entries: (TurnEntry & {actor: string})[], verified: (actor: string) => PlayerView['thisPlayer'] | undefined,
   spaces: PlayerView['game']['spaces'], locate: RecapState['locate']) {
+  const roots = new Map<string, number>();
+  for (const {history} of entries) {
+    if (history?.role === 'action' && history.action) roots.set(history.action, (roots.get(history.action) ?? 0) + 1);
+  }
   const rows: typeof entries = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const h = entry.history;
-    const card = h?.cost === undefined ? undefined : actionCard(entry);
-    if (h?.role !== 'action' || !h.action || !h.turn || h.actor !== entry.actor || h.effects || h.paid ||
-        h.cost === undefined || !Number.isSafeInteger(h.cost) || h.cost <= 0 || !verified(entry.actor) || !card) {
+    const card = h?.role === 'action' && !h.effects ? actionCard(entry) : undefined;
+    if (!card || !h?.action || !h.turn || h.actor !== entry.actor || !(h.paid || h.cost) ||
+        !describedAction(entry, card) || !verified(entry.actor)) {
       rows.push(entry);
       continue;
     }
-    const effects: ActionEffect[] = [{kind: 'payment', player: entry.actor, unit: 'megacredits', amount: -h.cost}];
+    const gains: ActionEffect[] = [];
     while (i + 1 < entries.length) {
       const next = entries[i + 1];
       const change = next.change;
-      if (next.kind !== 'change' || !change || change.from || next.actor !== entry.actor ||
+      if (next.actor !== entry.actor ||
           next.generation !== entry.generation || next.ordinal !== entries[i].ordinal + 1 ||
           next.history?.actor !== entry.actor || next.history.action !== h.action || next.history.turn !== h.turn ||
-          next.history.effects || next.history.tile) break;
+          next.history.effects) break;
+      if (next.history.tile) {
+        const placement = activityPlacement(next, spaces, entry.actor, locate);
+        if (!placement || next.history.role !== 'result' || next.parts || h.tile?.id === next.history.tile.id) break;
+        gains.push({kind: 'tile', player: entry.actor, tileType: placement.tile, space: next.history.tile.id});
+        i++;
+        continue;
+      }
+      if (next.kind !== 'change' || !change || change.from || roots.get(h.action) !== 1) break;
       if (next.text.includes(' because of ') || next.parts?.some(part => part.card)) {
         const sources = verifiedParts(next)?.filter(part => part.card);
         if (!sources?.length || sources.some(part => part.card !== card.name || part.text !== card.name)) break;
       }
-      effects.push({kind: change.production ? 'production' : 'stock', player: entry.actor, unit: change.unit, amount: change.amount});
+      gains.push({kind: change.production ? 'production' : 'stock', player: entry.actor, unit: change.unit, amount: change.amount});
       i++;
     }
-    const placement = activityPlacement(entry, spaces, entry.actor, locate);
-    if (placement && h.tile) effects.push({kind: 'tile', player: entry.actor, tileType: placement.tile, space: h.tile.id});
-    rows.push({...entry, history: {...h, effects}});
+    rows.push(gains.length ? {...entry, history: {...h, effects: recordedResults(entry, {spaces, locate}, gains)}} : entry);
   }
   return rows;
 }
@@ -109,7 +108,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
     const entries = turnWindow?.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
       e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor)) ?? [];
     const {rows, links} = actionRows(entries);
-    return {rows: cashRows(rows, verified, spaces, locate), links};
+    return {rows: paidRows(rows, verified, spaces, locate), links};
   }, [turnWindow?.entries, color, verified, spaces, locate]);
   if (!turnWindow) return null;
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
@@ -148,15 +147,22 @@ type LineProps = {
 const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, ...targets}: LineProps) {
   const covered = React.useContext(Covered);
   const described = describedAction(entry) && !!seat;
-  const line = visibleLine(entry, entry.history?.actor === actor && !entry.history.tile ? seat?.name : undefined, viewer);
+  const placed = seat && entry.text.startsWith(seat.name + ' placed ');
+  const line = visibleLine(entry, entry.history?.actor === actor || placed ? seat?.name : undefined, viewer);
   const placement = activityPlacement(entry, targets.spaces, seat?.name, targets.locate);
+  const tile = placed && placement && !entry.parts && entry.history?.tile;
+  const body = tile ? <Tile {...targets} justifyContent="flex-end"
+    effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
+    <ActivityLine recap entry={line} visible={!covered} placement={placement} />;
   return <View testID="recap.entry" style={[
     {paddingTop: first ? 4 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
-      <ActivityLine recap entry={line} visible={!covered} placement={placement} />}
+      <View style={entry.kind === 'change' || tile ? {alignItems: 'flex-end'} : {minHeight: layout.tap, justifyContent: 'center'}}>
+        {body}
+      </View>}
   </View>;
 }, (a, b) => a.first === b.first && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&
   a.locate === b.locate && (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)) &&

@@ -78,10 +78,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol gained 2 plants.*Sol played Research Outpost.*Sol placed a city.*Sol gained 4 M€.*Sol played Earth Catapult/s);
+    assert.match(text(list), /Sol.*Gained 2 plants.*Sol.*Played Research Outpost.*E8.*Sol.*Gained 4 M€.*Sol.*Played Earth Catapult/s);
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
-    assert.match(text(action), /Sol played Research Outpost.*Sol placed a city/);
+    assert.match(text(action), /Sol.*Played Research Outpost.*E8/);
     if (fontScale > 1) {
       assert.equal(native(action).style.flexDirection, 'row');
       assert.ok(native(action).style.paddingTop >= layout.small);
@@ -90,7 +90,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.doesNotMatch(text(action), /plants|Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
-      assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
+      assert.equal(native(link.querySelector('span span')!).style.color, c.revision);
       assert.ok(native(link).style.minHeight >= layout.tap);
       assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
       assert.ok(native(link).style.minWidth >= layout.tap);
@@ -253,7 +253,7 @@ test('a duplicate event invalidates the highlight, tile and source together and 
   await tap(get('[aria-label="Close tile"]'));
   await tap('tab.3');
   assert.ok(!get('[aria-label="Show city on Mars"]'));
-  assert.match(text(id('history.entries')), /placed city tile at 36/);
+  assert.match(text(id('history.entries')), /Placed city tile at 36/);
 });
 
 test('a missing source cannot open a reader, even when a matching project is in hand', async t => {

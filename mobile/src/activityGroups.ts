@@ -5,6 +5,15 @@ export function verifiedParts(entry: ActivityEntry) {
   return entry.parts?.map(p => p.text).join('') === entry.text ? entry.parts : undefined;
 }
 
+export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T {
+  if (!actor || entry.private || !entry.text.startsWith(actor + ' ')) return entry;
+  const address = (text: string) => text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
+  const parts = verifiedParts(entry);
+  const first = parts?.[0];
+  if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
+  return {...entry, text: address(entry.text), parts: parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
+}
+
 type Group = {key: number; root: ActivityEntry; results: ActivityEntry[]};
 
 export function groups(entries: readonly ActivityEntry[]) {

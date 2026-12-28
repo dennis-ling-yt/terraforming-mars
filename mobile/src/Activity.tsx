@@ -10,8 +10,8 @@ import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
 import {Covered} from './navigation';
 import {CardRow} from './CardRow';
-import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
-import {actionRows, groups} from './activityGroups';
+import {ActionActor, ActionResults, actionCard, describedAction, Tile} from './ActionResults';
+import {actionRows, actorLine, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
 
@@ -110,11 +110,15 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   const rows = groups(actions);
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
-  const stacked = width / fontScale < 330;
   function line(entry: ActivityEntry) {
-    const actor = entry.history?.actor && names[entry.history.actor];
+    const color = entry.history?.actor;
+    const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
-    const plain = <Text pointerEvents="none" style={s.text}>{activityText(entry.text)}</Text>;
+    if (placement && color && actor && entry.history?.tile && entry.history.role === 'result' && !entry.parts && entry.text.startsWith(actor + ' placed ')) {
+      return <Tile top names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
+        effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
+    }
+    const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
     return !entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
       <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
     </React.Suspense>;
@@ -123,10 +127,10 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     {rows.map(({key, root, results}, i) => {
       const card = actionCard(root);
       const printed = card?.printed;
-      const described = describedAction(root, card) && !!root.history?.actor && !!names[root.history.actor];
-      const actor = root.history?.actor;
-      const compact = described || printed;
-      const column = printed ? width / fontScale < 205 : compact ? fontScale > 1.5 : stacked;
+      const actor = root.private ? undefined : root.history?.actor;
+      const name = actor && names[actor];
+      const described = !!name && describedAction(root, card);
+      const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
       lastDay = day;
@@ -148,19 +152,14 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           paddingTop: printed ? 11 : layout.small, paddingBottom: printed ? 11 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
-          {!compact && <LogPart style={!stacked && {
-            minWidth: 52 * fontScale, maxWidth: 62 * fontScale, paddingTop: results.length ? 13 : 0,
-          }}>
-            <Text style={type.small}>{clock}</Text>
-          </LogPart>}
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
-            {!!compact && <View style={[s.row, {gap: 6, flexWrap: 'wrap'}]}>
-              {described && actor && names[actor] && <ActionActor actor={actor} name={names[actor]} />}
+            <View style={[s.row, {gap: 6, flexWrap: 'wrap'}]}>
+              {actor && name && <ActionActor actor={actor} name={name} />}
               <Text style={type.small}>{clock}</Text>
-            </View>}
+            </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
-              <View style={{minHeight: layout.tap, justifyContent: 'center'}}>{line(root)}</View>}
+              line(actorLine(root, name))}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);
@@ -169,7 +168,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               previousTime = at;
               return <View key={results.length - index} style={{gap: 2}}>
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
-                <View style={[s.row, {gap: layout.small}]}>
+                <View style={[s.row, {gap: layout.small}, result.history?.tile && !root.history?.effects && {alignItems: 'flex-start'}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
                   <View style={{flex: 1}}>{line(result)}</View>
                 </View>

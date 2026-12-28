@@ -15,5 +15,6 @@ export function playerName(name: string) {
 }
 
 export function activityText(text: string) {
-  return text.replace(inLog, '$1');
+  return text.replace(inLog, '$1').replace(/\b([Dd]rew \d+) card\(s\)/g,
+    (_, draw: string) => draw + (draw.endsWith(' 1') ? ' card' : ' cards'));
 }
