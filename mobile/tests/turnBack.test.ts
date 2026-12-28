@@ -502,3 +502,18 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(label(id('choice.change')), 'Standard projects, Cancel');
   });
 }
+
+test('cancel uses an X beside the single-step arrow in payment and staged choices', async t => {
+  const {id, tap, press, saved} = await game(t, actions, {onPreview: async () => ({prompt: menu(option)})});
+  const icon = (name: string) => id(name).querySelector('[data-icon]')?.getAttribute('data-icon');
+  await tap('option.0');
+  assert.equal(icon('choice.change'), 'close-outline');
+  await tap('select.Mine');
+  assert.equal(icon('payment.change'), 'arrow-undo-outline');
+  assert.equal(icon('payment.cancel'), 'close-outline');
+  await press('turn.submit');
+  assert.equal(icon('stage.back'), 'arrow-undo-outline');
+  assert.equal(icon('stage.cancel'), 'close-outline');
+  await tap('stage.cancel');
+  assert.deepEqual(saved()?.draft, {});
+});

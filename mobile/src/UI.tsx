@@ -292,6 +292,11 @@ export function Toggle({
 }
 
 export function Revision({label, style, children, onPress, visit, ...props}: ControlProps & {visit?: {live: boolean}; label: string; children?: React.ReactNode}) {
+  const icon: Icon = label.startsWith('Cancel') ? 'close-outline'
+    : label === 'Refresh' ? 'refresh-outline'
+    : label === 'Board' ? 'grid-outline'
+    : label.startsWith('Edit') ? 'create-outline'
+    : 'arrow-undo-outline';
   return (
     <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props}
       onPress={event => {
@@ -302,7 +307,7 @@ export function Revision({label, style, children, onPress, visit, ...props}: Con
       style={[s.row, {paddingVertical: 7, gap: 5, paddingHorizontal: 10,
         justifyContent: 'center', flexShrink: 1}, style]}>
       {children}
-      <Ionicons accessible={false} name="arrow-undo-outline" size={17} color={props.disabled ? c.muted : c.revision} />
+      <Ionicons accessible={false} name={icon} size={17} color={props.disabled ? c.muted : c.revision} />
       <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
     </Control>
   );
