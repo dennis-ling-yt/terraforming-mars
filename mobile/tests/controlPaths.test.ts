@@ -125,7 +125,8 @@ const entry = {text: 'Played Mine', parts: [{text: 'Played '}, {text: 'Mine', ca
 const amount = {type: 'amount', title: 'Choose amount', buttonLabel: 'Select', min: 1, max: 2};
 const view = {
   thisPlayer: player, players: [player, {...player, name: 'leo', color: 'red'}], color: 'blue', requestId: 'choice',
-  recap: {sinceMove: false, entries: [entry]}, cardsInHand: [{name: 'Mine'}], preludeCardsInHand: [], draftedCards: [],
+  recap: {sinceMove: false, entries: [{...entry, history: {...entry.history, actor: 'red'}}]},
+  cardsInHand: [{name: 'Mine'}], preludeCardsInHand: [], draftedCards: [],
   waitingFor: {type: 'and', title: 'Choose', buttonLabel: 'Confirm', options: [amount, amount]},
   game: {generation: 2, phase: 'action', passedPlayers: [], gameOptions: {showVP: 'yours', boardName: 'Tharsis'},
     spaces: [{id: '36', tileType: 2, placement: {event: 'city'}, spaceType: 'land', bonus: []}],

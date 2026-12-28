@@ -140,7 +140,7 @@ test('ranking keeps the complete lock control above the tabs and Recap within th
   const view = game();
   view.game.phase = 'drafting';
   view.requestId = 'pack';
-  view.recap = {sinceMove: true, entries: []};
+  view.recap = {sinceMove: true, entries: [{text: 'Played Mine', timestamp: 1, private: false}]};
   view.waitingFor = {type: 'rankPack', title: 'Rank', buttonLabel: 'Lock pack', index: 0, total: 3,
     generation: 3, cards: ['Mine', 'Fish', 'Birds', 'AI Central'].map(name => ({name}))};
   const {id, tap} = await draw(t, play(view));

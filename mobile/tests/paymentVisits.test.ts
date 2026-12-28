@@ -95,6 +95,7 @@ test('a choice behind the resource table stays unchanged after an outside tap', 
 test('a Recap disclosure belongs to its turn and keeps its snapshot at maximum text', async t => {
   screen.fontScale = 3.571;
   const view = game();
+  view.turnWindow!.entries.push({text: 'Earlier entry', actor: 'green', generation: 2, ordinal: 0, timestamp: 0, private: false});
   const {id, tap, render, text} = await draw(t, play(view));
   const fresh = structuredClone(view);
   fresh.turnWindow!.entries.push({text: 'Fresh entry', actor: 'green', generation: 2, ordinal: 1, timestamp: 1, private: false});

@@ -126,7 +126,7 @@ for (const waiting of [false, true]) {
 
 test('waiting refreshes, then a new prompt retains disclosure and freezes its snapshot through payment', async t => {
   const {text, get, id, tap, render} = await draw(t, play(game([], true)));
-  assert.match(text(), /No opponent actions yet/s);
+  assert.ok(!id('recap.panel') && !id('recap.toggle'));
   const view = game(many, true);
   await render(play(view));
   assert.match(text(), /Hired Raiders.*Terraforming Deal.*Event 51/);
@@ -195,7 +195,9 @@ for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
     if (change === 'boundary') next.turnWindow!.boundary = 'fresh';
     if (change === 'rollback') next.game.generation = 1;
     await render(play(next, {account: change === 'account' ? 'new' : 'sol', table: change === 'table' ? 'two' : 'one'}));
-    assert.ok(!get('aside') && state(id('recap.toggle')).expanded);
+    assert.ok(!get('aside'));
+    if (change === 'seat') assert.ok(!id('recap.toggle'));
+    else assert.ok(state(id('recap.toggle')).expanded);
     assert.equal(!!id('recap.entry'), change !== 'seat');
     assert.doesNotMatch(text(), /Private draw/);
   });
@@ -228,7 +230,7 @@ test('labels uncertain windows and recent previews, excludes ambiguous entries a
   view.turnWindow!.scope = 'start';
   delete view.turnWindow!.boundary;
   const {text, render, id} = await draw(t, play(view));
-  assert.match(text(), /No opponent actions yet/);
+  assert.ok(!id('recap.panel') && !id('recap.toggle'));
   assert.doesNotMatch(text(), /Luna played something|You chose a card/);
   assert.doesNotMatch(text(), /Luna · .*action/);
   await render(play({...view, turnWindow: {...view.turnWindow!, scope: 'history', incomplete: true}}));
@@ -266,13 +268,16 @@ test('own stock, production, private and ambiguous rows stay out even when reope
   ];
   const view = game(rows, true);
   const {id, text, tap, render} = await draw(t, play(view));
+  assert.ok(!id('recap.panel'));
+  rows.push(row('Public action', {actor: 'green'}));
+  await render(play(game(rows, true)));
   const check = () => assert.doesNotMatch(text(id('recap.panel')), /energy|Secret|Luna played|99/);
   check();
   await tap('recap.toggle');
   await render(play(game([...rows, row('Generation 3', {generation: 3})], true)));
   await tap('recap.toggle');
   check();
-  assert.ok(!id('recap.entry'));
+  assert.equal(text(id('recap.entry')), 'LunaPublic action');
 });
 
 test('leaving an open summary card closes the reader, and returning to the game fetches a fresh decision snapshot', async t => {
@@ -286,7 +291,7 @@ test('leaving an open summary card closes the reader, and returning to the game 
   assert.match(text(), /Just returned/);
   assert.ok(!id('recap.expand'));
   await render(play(game([], false), {table: 'empty'}));
-  assert.match(text(), /No opponent actions yet/s);
+  assert.ok(!id('recap.panel') && !id('recap.toggle'));
 });
 
 test('summary links require matching visible parts and never infer an actor from a player name in plain text', async t => {
@@ -526,7 +531,7 @@ test('a second action and tab changes keep Hide without revealing the opening ca
 });
 
 test('a new phone or a table without a reliable cutoff shows Recap', async t => {
-  const old = game([], true);
+  const old = game(plays, true);
   old.turnWindow!.scope = 'history';
   delete old.turnWindow!.boundary;
   const {id, render} = await draw(t, play(old));
@@ -669,4 +674,28 @@ test('an old play never takes the place or identity of a replacement tile', asyn
   assert.match(text(id('recap.panel')), /Played Domed Crater/);
   assert.doesNotMatch(text(id('recap.panel')), /E8/);
   assert.ok(!get('[aria-label="Show city on Mars"]'));
+});
+
+test('an empty or filtered Recap leaves the menu clear unless earlier actions are missing', async t => {
+  const {id, render, text} = await draw(t, play(game()));
+  assert.ok(!id('recap.panel') && !id('recap.toggle') && id('option.0'));
+  const quiet = game([
+    row('Sol played Mine', {actor: 'red', kind: 'card'}),
+    row('Luna passed', {actor: 'green', kind: 'pass'}),
+    row('Luna ended turn', {actor: 'green', kind: 'end'}),
+    row('Secret', {private: true, actor: 'green'}),
+  ], true);
+  await render(play(quiet));
+  assert.ok(!id('recap.panel') && !id('recap.toggle'));
+  await render(play({...quiet, turnWindow: {...quiet.turnWindow!, incomplete: true}}));
+  assert.match(text(id('recap.panel')), /Some earlier actions are missing from History/);
+  assert.doesNotMatch(text(), /Secret|Luna passed|Sol played Mine/);
+});
+
+test('the older preview also disappears when only passes remain', async t => {
+  const old = game();
+  delete old.turnWindow;
+  old.recap!.entries = [row('Luna passed')];
+  const {id} = await draw(t, play(old));
+  assert.ok(!id('recap.toggle') && !id('recap.all') && id('option.0'));
 });

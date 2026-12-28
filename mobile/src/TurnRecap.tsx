@@ -70,6 +70,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   const entries = turnWindow.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
     e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor));
   const {rows: lines, links} = actionRows(entries);
+  if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.kind !== 'change' && e.history?.role !== 'result')
     .map(e => e.actor + ':' + (e.history?.action ?? e.generation + '.' + e.ordinal))).size;
   const spaces = view.game.spaces;
@@ -85,7 +86,6 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
       {turnWindow.scope === 'history' && !turnWindow.incomplete && <Text style={type.small}>Visible history</Text>}
       {!!generation && <Text style={type.small}>{generation}</Text>}
       {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
-      {!lines.length && !turnWindow.incomplete && <Text style={type.small}>No opponent actions yet.</Text>}
       {lines.map((entry, i) => {
         const actor = entry.actor;
         const seat = verified(actor);

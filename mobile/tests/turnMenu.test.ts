@@ -471,7 +471,8 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
       ...view.thisPlayer, color, name: i ? color : player.name, terraformRating: 35, tableau: [card],
       victoryPointsBreakdown: {...view.thisPlayer.victoryPointsBreakdown, total: 22},
     }));
-    const state = {...view, players, thisPlayer: players[0], recap: {sinceMove: true, entries: []},
+    const state = {...view, players, thisPlayer: players[0],
+      recap: {sinceMove: true, entries: [{text: 'green played Mine', timestamp: 1, private: false}]},
       game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'yours'}}};
     const root = menu([pass, standard, {...action, cards: [card]}, heat, plants('8'), claim]);
     const {id, text, get, render} = await draw(t, page(root, state));

@@ -537,6 +537,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   if (!recap) return null;
   const entries = recap.entries.filter(entry => !entry.private && entry.history?.actor !== view.color &&
     !view.players.some(p => entry.text === p.name + ' passed' || entry.text === p.name + ' ended turn'));
+  if (!entries.length) return null;
   return (
     <View style={[s.panel, {paddingVertical: 4, width: '100%'}, hidden && s.hidden]}>
       <RecapHeading count={entries.length} expanded={expanded} toggle={() => setExpanded(!expanded)} />
