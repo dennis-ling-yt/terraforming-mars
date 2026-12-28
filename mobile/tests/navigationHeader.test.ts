@@ -100,11 +100,11 @@ test('a late generation measurement cannot shift compact stats after entering pa
   }
   await render(header(true));
   const gap = () => native(id('game.globals')).style.gap;
-  assert.equal(gap(), 15);
+  assert.equal(gap(), 24);
   await act(() => prior({nativeEvent: {layout: {width: 42, height: 20}}}));
-  assert.equal(gap(), 15);
+  assert.equal(gap(), 24);
   await act(() => measure(id('game.phase'), 26, 20));
-  assert.equal(gap(), 12);
+  assert.equal(gap(), 22);
 });
 
 test('payment progress follows the measured 276 pt cutoff beside Games', async t => {
@@ -141,13 +141,13 @@ for (const width of [375, 440]) {
     await act(() => {
       ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [40, 60, 60, 40][i], 20));
     });
-    assert.equal(gap(), width === 375 ? 25 : 38);
+    assert.equal(gap(), width === 375 ? 31.5 : 48);
     const root = native(id('game.stats').parentElement!).onLayout;
     await render(header(true));
     await act(() => root({nativeEvent: {layout: {width: width - 84, height: 44}}}));
-    assert.equal(gap(), width === 375 ? 8 : 24.5);
+    assert.equal(gap(), width === 375 ? 18.5 : 32.5);
     await render(header(false));
-    assert.equal(gap(), width === 375 ? 25 : 38);
+    assert.equal(gap(), width === 375 ? 31.5 : 48);
   });
 }
 
@@ -199,10 +199,19 @@ for (const width of [375, 440]) {
         await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].forEach((name, i) =>
           measure(id('game.' + name), sizes[i], 20)));
         const {gap, paddingLeft = 0} = Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle'));
-        const first = 8 + (44 - 24 * width / 440) / 2 + paddingLeft;
-        const last = width - (nested ? 150 : 84) - sizes.reduce((a, b) => a + b) - 3 * gap - paddingLeft + 16;
+        const toolbar = native(id('game.stats').parentElement!.parentElement!).style;
+        const ink = (nested ? 5 : 11) * width / 440;
+        assert.ok(Math.abs(toolbar.paddingLeft + 22 - ink - 16) <= 2);
+        const first = 8 + 22 - ink + paddingLeft;
+        const inset = nested ? (58 - 39 * width / 440) / 2 : 0;
+        const viewport = width - toolbar.paddingLeft - toolbar.paddingRight - 52 - (nested ? 66 : 0);
+        const trackOffset = native(id('game.globals')).style.marginLeft;
+        const last = viewport - sizes.reduce((a, b) => a + b) - 3 * gap - paddingLeft - trackOffset;
         assert.equal(gap, native(id('game.globals')).style.gap);
-        assert.ok(Math.abs(first - gap) < 4 && Math.abs(last - gap) < 4, [first, gap, last].join(', '));
+        assert.ok(Math.abs(first - gap) < 3);
+        assert.ok(Math.abs(trackOffset + 5 * width / 440) < 2);
+        assert.ok(Math.abs(last + (nested ? 8 + inset - gap : 0)) <= 2);
+        assert.ok(Math.abs(toolbar.paddingRight + inset - 16) <= 1);
         assert.ok(!id('game.overflow'));
       }
     }

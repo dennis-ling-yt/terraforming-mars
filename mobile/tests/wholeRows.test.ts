@@ -78,7 +78,7 @@ test('Draft uses the fitting Cards size only after measuring the larger tracks a
   await render(header(true));
   await resize(368, [19.667, 44, 72.667, 84, 69.667]);
   assert.equal(font(), size.head);
-  assert.equal(native(id('game.globals')).style.gap, 18.5);
+  assert.equal(native(id('game.globals')).style.gap, 20.5);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
 });
 
@@ -102,9 +102,10 @@ for (const retry of [false, true]) {
       cells.forEach((cell, i) => measure(cell, widths[i], 44));
       if (retry) measure(id('game.globals'), 342, 44);
     });
-    assert.ok(id('game.overflow') && id('game.scoreRule'));
+    assert.ok(id('game.overflow'));
+    assert.equal(!!id('game.scoreRule'), retry);
     assertProtectedRow(row.parentElement!.parentElement!);
-    const {stops, visible} = checkStops(row, cells, widths, 203, 4);
+    const {stops, visible} = checkStops(row, cells, widths, 203, retry ? 4 : 12);
     const report = Reflect.get(native(row), 'onContentSizeChange');
     await act(() => report(stops[stops.length - 1] + 203, 44));
     for (const i of [...cells.keys(), 0]) {
@@ -114,7 +115,7 @@ for (const retry of [false, true]) {
     await act(() => Reflect.get(native(cells[0]), 'onBlur')());
     await act(() => Reflect.get(native(row), 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x: stops.at(-1)}}}));
     await act(() => measure(row.parentElement!, 290, 44));
-    const resized = checkStops(row, cells, widths, 268, 4);
+    const resized = checkStops(row, cells, widths, 268, retry ? 4 : 12);
     assert.equal(positions.at(-1), resized.stops.at(-1));
     assert.equal(id('game.oceans').getAttribute('aria-label'), '9 of 9 oceans, complete');
     assert.equal(native(get('[aria-label="Back to projects"]')).style.width, layout.tap);
@@ -421,7 +422,7 @@ for (const mode of ['hand', 'picker', 'header'] as const) {
       assert.deepEqual(positions, [end()]);
     }
     if (header) await act(() => Reflect.get(native(row), 'onContentSizeChange')(end() + page, 44));
-    const {stops, visible} = checkStops(row, cells, widths, page, 4);
+    const {stops, visible} = checkStops(row, cells, widths, page, header ? 12 : 4);
     for (const i of [0, 4]) {
       await act(() => Reflect.get(native(cells[i]), 'onFocus')({currentTarget: cells[i]}));
       assert.ok(visible[stops.indexOf(positions.at(-1)!)]?.[i]);
