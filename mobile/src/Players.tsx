@@ -164,6 +164,8 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   });
   const passLine = !beside && game.phase === 'action' ? 16 * scale : 0;
 
+  const top = passLine && !game.passedPlayers?.length ? passLine / 2 : 0;
+
   // Let a long opponent name use space beside You when the browser enlarges text.
   const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
   const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
@@ -212,7 +214,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap},
-        passLine > 0 && {paddingBottom: passLine}]}>
+        passLine > 0 && {paddingTop: top, paddingBottom: passLine - top}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
@@ -244,7 +246,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   }
   return (
     <View style={[s.seats, draft && {marginHorizontal: 0}]} onTouchStart={keepTouch}>
-      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7 + passLine}]}>
+      {paired && <Text testID="game.scoreKey" aria-hidden style={[s.key, {width: keyWidth, marginBottom: inline ? 0 : 7 + passLine - top, alignSelf: inline ? 'center' : 'flex-end'}]}>
         TR / <Text style={s.gold}>VP</Text>
       </Text>}
       <ScrollView testID="cards.seats" ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={s.grow}
@@ -823,7 +825,7 @@ const s = StyleSheet.create({
     paddingBottom: 2},
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
-  key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end'},
+  key: {...display, fontSize: size.caption, color: c.body},
   passed: {fontSize: size.caption, fontWeight: '700', color: c.muted},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},

@@ -61,7 +61,10 @@ for (const count of [2, 3, 5]) {
     const before = size();
     view.game.passedPlayers = ['red', 'yellow'];
     await render(row());
-    assert.deepEqual(size(), before);
+    const total = ({paddingTop = 0, paddingBottom = 0, ...style}: Record<string, number>) =>
+      ({...style, padding: paddingTop + paddingBottom});
+    assert.deepEqual(total(size()), total(before));
+    if (count === 5) assert.equal(before.paddingTop, before.paddingBottom);
     assert.match(text(id('seat.red')), /Passed/);
     assert.equal(text(id('order.ring.red')), '1');
     assert.ok(!native(id('order.ring.red')).style.opacity);
@@ -83,4 +86,12 @@ test('the public score key follows the scores above the reserved pass line', asy
   view.game.passedPlayers = ['yellow'];
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
   assert.ok(native(id('game.scoreKey')).style.marginBottom >= native(id('seat.red')).style.paddingBottom);
+});
+
+test('inline public scores center their key with the player line', async t => {
+  screen.width = 440;
+  const view = game(2);
+  view.game.gameOptions.showVP = 'all';
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+  assert.equal(String(native(id('game.scoreKey')).style.alignSelf), 'center');
 });
