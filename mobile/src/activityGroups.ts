@@ -1,6 +1,10 @@
 import type {ActivityEntry} from './game.ts';
 import type {PlacementLink} from './presentation';
 
+export function verifiedParts(entry: ActivityEntry) {
+  return entry.parts?.map(p => p.text).join('') === entry.text ? entry.parts : undefined;
+}
+
 type Group = {key: number; root: ActivityEntry; results: ActivityEntry[]};
 
 export function groups(entries: readonly ActivityEntry[]) {
@@ -31,6 +35,7 @@ export function groups(entries: readonly ActivityEntry[]) {
 // Keep the exact placement event for navigation. A reoccupied hex must never open a later tile.
 export function actionRows<T extends ActivityEntry>(entries: T[]) {
   const tiles = new Map<string, PlacementLink[]>();
+  const empty: PlacementLink[] = [];
   const measured = new Set<string>();
   const placements = new Set<string>();
   function identity(entry: ActivityEntry) {
@@ -58,6 +63,6 @@ export function actionRows<T extends ActivityEntry>(entries: T[]) {
   return {rows, links(entry: ActivityEntry) {
     const action = identity(entry);
     const tile = entry.history?.tile;
-    return action && tiles.get(action) || (tile ? [tile] : []);
+    return action && tiles.get(action) || (tile ? [tile] : empty);
   }};
 }

@@ -13,6 +13,7 @@ import {BoardIcon} from './GameIcon';
 import {boardArt} from './boardArt';
 import {standardDescriptions} from './effects';
 import {cardInfo} from './cards';
+import {verifiedParts} from './activityGroups';
 import {tileNames} from './presentation';
 
 const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
@@ -74,7 +75,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
   recap?: boolean; history?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
 }) {
   const covered = React.useContext(Covered) || !visible;
-  const parts = entry.parts?.map(p => p.text).join('') === entry.text ? entry.parts : undefined;
+  const parts = verifiedParts(entry);
   const paid = entry.history?.paid;
   const tender =
     paid &&

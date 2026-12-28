@@ -139,7 +139,7 @@ export function recordHistory(player, state, cmd) {
   const firstAction = prompt?.type === 'or' && prompt.options.some(o => o.title?.message === 'Take first action of ${0} corporation');
   const start = final || prelude || firstAction || (first && action !== 'pass' && action !== 'end');
   const effects = recordEffects(player, state, {
-    start: start && event, action, card, spaces, offset,
+    start: start && event, action, spaces, offset,
     anchor: line => actionAnchor(line) || (final && line.data[1]?.value === 'placed'),
   });
   return next => {
@@ -148,6 +148,7 @@ export function recordHistory(player, state, cmd) {
     const lines = game.gameLog.slice(offset);
     let source = conversion ?? (first ? undefined : previous?.source);
     let play;
+    let projectIndex;
     let turnId = group.turn;
     let segments = 0;
     let started = first || prelude || !!previous;
@@ -167,6 +168,7 @@ export function recordHistory(player, state, cmd) {
       if (ref?.type === LogMessageDataType.CARD && actionMessages.has(line.message)) {
         source = ref.value;
         play = offset + i;
+        if (source === card) projectIndex = play;
         if (source === card && Number.isInteger(price) && cmd.payment) {
           const paid = Object.fromEntries(
             Object.keys(emptyPayment())
@@ -224,7 +226,7 @@ export function recordHistory(player, state, cmd) {
       pending: pending ? {...group, source, turn: turnId} : undefined,
       last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
-    effects?.(next, lines);
+    effects?.(next, lines, projectIndex);
     return next;
   };
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
+import {verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
 import type {ActionEffect, ActivityEntry, Payment, Space} from './game';
 import {boardArt} from './boardArt';
@@ -18,8 +19,8 @@ import {playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
 export function actionCard(entry: ActivityEntry) {
-  const parts = entry.parts;
-  if (entry.private || !parts || parts.map(p => p.text).join('') !== entry.text) return;
+  const parts = verifiedParts(entry);
+  if (entry.private || !parts) return;
   const [lead, ref] = parts;
   if (!lead || lead.card || lead.icon || !ref?.card || ref.card !== ref.text) return;
   const name = ref.card;

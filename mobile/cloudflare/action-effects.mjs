@@ -66,7 +66,7 @@ function observe(player) {
   return {paid, stock: player.stock.asUnits(), production: player.production.asUnits(), tr: player.terraformRating};
 }
 
-export function recordEffects(player, state, {start, action, card, spaces, offset, anchor}) {
+export function recordEffects(player, state, {start, action, spaces, offset, anchor}) {
   const game = player.game;
   const prior = start ? undefined : state.history?.collecting;
   if (!start) {
@@ -83,19 +83,17 @@ export function recordEffects(player, state, {start, action, card, spaces, offse
 
   // The normal greenery action subtracts plants directly, after paying placement bonuses.
   if (action === 'plants') before[seat].paid.plants = player.plantsNeededForGreenery;
-  return (next, lines) => {
+  return (next, lines, projectIndex) => {
     let index = prior?.index;
 
     // A Prelude can play a paid project. Split the results at its own public play line.
-    const nested = index !== undefined && card ? lines.findIndex(line =>
-      line.playerId === undefined && line.data[0]?.value === player.color &&
-      line.data[1]?.type === LogMessageDataType.CARD && line.data[1].value === card && anchor(line)) : -1;
-    if (nested >= 0) {
+    const nested = index !== undefined && projectIndex !== undefined;
+    if (nested) {
       const rows = next.history.rows;
       rows[index] = {...rows[index], outcomes: prior.values};
-      index = offset + nested;
+      index = projectIndex;
     }
-    const values = prior && nested < 0 ? [...prior.values] : [];
+    const values = prior && !nested ? [...prior.values] : [];
     const add = (kind, i, unit, n) => {
       if (n) values.push([kind, i, unit, n]);
     };

@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
-import {actionRows} from './activityGroups';
+import {actionRows, verifiedParts} from './activityGroups';
 import {ActionActor, ActionResults, describedAction} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
@@ -24,12 +24,13 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   const line = actor ? actorLine(entry, actor) : entry;
   const source = viewer && ' from ' + viewer;
   const address = (text: string) => source && text.endsWith(source) ? text.slice(0, -source.length) + ' from you' : text;
-  if (!line.parts || line.parts.map(p => p.text).join('') !== line.text) {
+  const checked = verifiedParts(line);
+  if (!checked) {
     return source ? {...line, text: address(line.text)} : line;
   }
-  const standard = entry.kind === 'standard' && line.parts.length === 3 && line.parts[1].card &&
-    line.parts[2].text === ' standard project';
-  const parts = line.parts.map((part, i, all) => {
+  const standard = entry.kind === 'standard' && checked.length === 3 && checked[1].card &&
+    checked[2].text === ' standard project';
+  const parts = checked.map((part, i, all) => {
     if (part.card || part.icon) return part;
     if (source && i === all.length - 1) return {...part, text: address(part.text)};
     if (actor && entry.kind === 'card' && i === 0 && part.text === 'Played ' && all[1]?.card) return {...part, text: ''};
@@ -64,15 +65,17 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   // A refresh must not move a pending choice, but it can revoke a seat or a placement.
   const [initial] = useState(view.waitingFor ? view : undefined);
   const {players, turnWindow, color} = initial ?? view;
+  const {rows: lines, links} = React.useMemo(() => {
+    const entries = turnWindow?.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
+      e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor)) ?? [];
+    return actionRows(entries);
+  }, [turnWindow?.entries, color]);
   if (!turnWindow) return null;
   const verified = (key: string) => {
     const p = playerByColor(players, key);
     return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
   };
   const names = Object.fromEntries(players.map(p => [p.color, verified(p.color)?.name ?? p.color]));
-  const entries = turnWindow.entries.filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
-    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor));
-  const {rows: lines, links} = actionRows(entries);
   if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.kind !== 'change' && e.history?.role !== 'result')
     .map(e => e.actor + ':' + (e.history?.action ?? e.generation + '.' + e.ordinal))).size;
