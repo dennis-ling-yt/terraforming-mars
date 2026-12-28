@@ -452,7 +452,7 @@ export function StockIcon({player, resource, iconSize}: {player: PublicPlayer; r
   const value = metal ? player[`${resource}Value`] : undefined;
   return <View style={s.symbol}>
     <BoardIcon name={resources[resource].icon} size={iconSize} />
-    {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize / 3}]}>
+    {metal && <Text style={[s.rate, {minWidth: iconSize, marginTop: -iconSize * 0.46}]}>
       ×{Number.isFinite(value) ? value : '?'}
     </Text>}
   </View>;

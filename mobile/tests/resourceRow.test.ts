@@ -178,7 +178,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
         const badge = item.firstElementChild!.querySelector('span')!;
         assert.notEqual(props(badge).allowFontScaling, false);
         assert.equal(native(badge).style.backgroundColor, c.multiplier);
-        assert.equal(native(badge).style.marginTop, -native(item.firstElementChild!.querySelector('i')!).style.width / 3);
+        assert.equal(native(badge).style.marginTop, -native(item.firstElementChild!.querySelector('i')!).style.width * 0.46);
         assert.equal(native(badge.parentElement!).style.alignItems, 'center');
         assert.equal(native(item).style.alignItems, 'flex-start');
       }
