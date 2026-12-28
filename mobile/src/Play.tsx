@@ -657,7 +657,7 @@ function DraftOrder({view, active, recipient, ref}: {
     players.length >= 2 && players.length <= 5 && players.every(player => distinctPlayer(players, player));
   return (
     <View ref={ref} onLayout={event => {height.current = event.nativeEvent.layout.height;}}>
-      <Seats view={view} player={seated ? view.thisPlayer : undefined} crowded draft={{ordered, recipient}} />
+      <Seats view={view} player={seated ? view.thisPlayer : undefined} draft={{ordered, recipient}} />
     </View>
   );
 }

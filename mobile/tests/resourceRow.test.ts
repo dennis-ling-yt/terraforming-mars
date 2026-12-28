@@ -227,7 +227,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(view.game, {generation: 1, oceans: 2});
     const {id, tap, text, get, render} = await draw(t, play(view));
     await tap('tab.2');
-    assert.match(text(id('seat.' + view.color)), /22 TR26 VP/);
+    assert.match(text(id('seat.' + view.color)), /26 VP22 TR/);
     await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');

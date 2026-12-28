@@ -481,14 +481,14 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const padding = Object.assign({}, ...Reflect.get(native(list), 'contentContainerStyle'));
 
     // The 375 pt capture measured 55 pt per score line and 115.5 pt for seats at maximum text.
-    const score = native(id('game.ownScore')).style;
+    assert.ok(!id('game.ownScore'));
     const stock = native(id('game.stock')).style;
     const metal = get('[aria-label^="Steel, stock"]');
     const icon = metal.firstElementChild!;
     const stockHeight = native(icon.firstElementChild!).style.height + line(icon.lastElementChild!) +
       stock.paddingTop + stock.paddingBottom + 2 * stock.marginVertical + stock.borderTopWidth + stock.borderBottomWidth;
     await act(() => measure(id('game.tabs'), width, native(id('tab.0')).style.minHeight));
-    const viewport = height - 20 - 8 - (Object.is(score.flexDirection, 'row') ? 55 : 110) - 116 -
+    const viewport = height - 20 - 8 - 55 - 116 -
       stockHeight - native(id('turn.actions')).style.marginBottom;
     await act(() => measure(list, width, viewport));
     const summary = Math.max(layout.tap, line(recap.querySelector('span')!));
@@ -514,7 +514,7 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     await render(page({...root, title: 'Take your next action'}, {...state, recap: undefined}));
     assert.equal(text(get('[data-id="turn.scroll"] [data-role="header"]')), 'Next action');
     assert.ok(!id('recap.toggle'));
-    assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 22 victory points');
+    assert.match(id('seat.' + state.color).getAttribute('aria-label')!, /you.*22 victory points/i);
     await render(page(root, view));
     assert.ok(!id('game.ownScore'));
     assert.equal(native(id('game.stats').parentElement!.parentElement!).style.paddingLeft, 4);

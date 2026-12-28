@@ -8,8 +8,7 @@ import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
-import {visiblePoints} from './standings';
-import {Inventory, rowPages, seatScoresFit, Seats, StockDisclosure, useRowStops} from './Players';
+import {Inventory, rowPages, Seats, StockDisclosure, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
@@ -56,17 +55,10 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const [retryContent, setRetryContent] = useState(0);
   const container = React.useRef<React.ComponentRef<typeof View>>(null);
   const scale = phoneScale(width);
-  const own = stock && game.phase !== 'end' && game.gameOptions.showVP === 'yours' ? visiblePoints(view, thisPlayer) : undefined;
-  const vp = own && Number.isFinite(own.total) ? own.total : '?';
-  const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
   const drafting = draftRoster || !!draftPrompt(view);
-  const crowded = !!own && !seatScoresFit(width, fontScale) && (roster || drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
-
-  // A second score line would push the first action below the fold on short phones.
-  const inlineScore = crowded && actionMenu && height / fontScale < 250;
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
-  const leading = retry ? drafting || inlineScore ? 4 : layout.gutter : nested ? 0 : 4;
+  const leading = retry ? drafting || (actionMenu && height / fontScale < 250) ? 4 : layout.gutter : nested ? 0 : 4;
   const trailing = layout.gutter - gamesInset;
   const fullWidth = Math.min(width, layout.maxWidth) - leading - trailing - layout.tap - layout.gap;
   const expected = fullWidth - (nested ? gamesWidth + layout.gap : 0);
@@ -74,18 +66,17 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || crowded || drafting;
+  const compact = tight || drafting;
   const wide = viewport >= 276 * scale && !compact;
-  const draftSize = [viewport, scale, fontScale, crowded, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
+  const draftSize = [viewport, scale, fontScale, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
   const draft = drafting && !tight && reduced !== draftSize;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head}];
-  const sizing = React.useMemo(() => ({tight, crowded, wide, draft, inlineScore, scale, fontScale, delayed: !!retry}),
-    [tight, crowded, wide, draft, inlineScore, scale, fontScale, !!retry]);
+  const sizing = React.useMemo(() => ({tight, wide, draft, scale, fontScale, delayed: !!retry}),
+    [tight, wide, draft, scale, fontScale, !!retry]);
   const currentSizing = React.useRef(sizing);
   const tracks = ['temperature', 'oxygen', 'oceans'];
-  const score = crowded ? ['phase', 'ownScore'] : ['phase'];
-  const keys = retry ? [...tracks, ...score] : [...score, ...tracks];
+  const keys = retry ? [...tracks, 'phase'] : ['phase', ...tracks];
 
   // Measure the entire strip before reserving space for the overflow arrow.
   const room = viewport - keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
@@ -102,12 +93,12 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
     (free + left + right) / (spaces + (nested ? 2 : 1)));
   const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * (fontScale >= 1.5 ? 8 : 4));
-  const minimumGap = crowded && !retry && enlarged ? 12 : 4;
+  const minimumGap = !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
   const paddingLeft = Math.max(0, gap - left);
   const retryGap = retry && drafting ? 12 : gap;
   const indicator = 14;
-  const retryStats = widths.globals + gap + widths.phase + (crowded ? gap + widths.ownScore : 0);
+  const retryStats = widths.globals + gap + widths.phase;
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? free < spaces * gap : content > viewport;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
@@ -122,11 +113,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const end = retryContent - page;
   const together = retry && page > 0 && retryStats <= page;
   const paddingRight = together ? page - retryStats : 0;
-  const pagedKeys = retry && !separate ? score : keys;
+  const pagedKeys = retry && !separate ? ['phase'] : keys;
   const start = retry ? page + (separate ? retryGap : gap) : 0;
   const pages = together ? {
     widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
-    targets: Object.fromEntries(keys.map(key => [key, separate || score.includes(key) ? end : 0])),
+    targets: Object.fromEntries(keys.map(key => [key, separate || key === 'phase' ? end : 0])),
   } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
   React.useLayoutEffect(() => reset, [!!retry]);
@@ -182,18 +173,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     return stat(icon, known ? value + suffix : '?', label, target + suffix, known && value >= target);
   }
   const generation = Number.isFinite(game.generation) ? game.generation : undefined;
-  const scoreRule = measured && gap < 8 && !pages?.styles.phase?.marginRight;
-  const identity = <>
-    {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
-    {crowded && <View testID="game.ownScore" accessible focusable tabIndex={0}
-      accessibilityLabel={'Your score, ' + (vp === '?' ? 'victory points unavailable' : vp + ' victory points')}
-      style={[pages?.styles.ownScore, {alignItems: 'center', justifyContent: 'center'}, inlineScore && {flexDirection: 'row', gap: layout.gap}]} {...remember('ownScore')}>
-      {scoreRule && <View testID="game.scoreRule" aria-hidden accessible={false} pointerEvents="none"
-        style={[s.rule, {left: -(gap + s.rule.width) / 2}]} />}
-      <Text style={valueStyle}>You</Text>
-      <Text style={[valueStyle, {color: c.gold}]}>{vp} VP</Text>
-    </View>}
-  </>;
+  const identity = stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'));
   // The stock can move without resizing when another tab adds or removes the seats.
   return (
     <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
@@ -252,7 +232,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
       </MeasuredRow>
-      {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} crowded={crowded} />}
+      {!draftRoster && !roster && <Seats view={view} player={stock} select={stock && select} />}
       {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
@@ -275,7 +255,7 @@ const s = StyleSheet.create({
   retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   pair: {flexDirection: 'row', gap: 2, alignItems: 'center'},
-  rule: {position: 'absolute', width: 0.7, height: 32, maxHeight: '100%', backgroundColor: c.line},
+
   value: {...display, fontSize: size.small, fontVariant: ['tabular-nums']},
   large: {fontSize: size.body},
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},

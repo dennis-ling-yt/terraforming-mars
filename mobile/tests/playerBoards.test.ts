@@ -398,7 +398,7 @@ for (const width of [375, 440]) {
     screen.width = width;
     const view = game();
     view.players[1].name = 'alexandramontgomery';
-    const row = (interactive: boolean) => h(Seats, {view, player: view.thisPlayer, crowded: true,
+    const row = (interactive: boolean) => h(Seats, {view, player: view.thisPlayer,
       select: interactive ? () => {} : undefined});
     const {id, render} = await draw(t, row(false));
     const seats = () => view.players.map(p => {
@@ -423,7 +423,7 @@ test('matching rival names keep distinct endings, labels and board targets', asy
   view.players[2].name = 'martian_researcher_2';
   const visits: string[] = [];
   screen.width = 375;
-  const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, select: p => visits.push(p.color)}));
+  const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, select: p => visits.push(p.color)}));
   const blue = id('seat.blue');
   const green = id('seat.green');
   assert.match(label(blue), /^martian_researcher_1, Seat /);
@@ -443,8 +443,8 @@ test('four seats keep the owner in turn order with a reachable last rival', asyn
   const view = game();
   view.players = [view.players[1], view.players[2], view.players[0], view.players[3]];
   const visits: string[] = [];
-  const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, select: p => visits.push(p.color)}));
-  assert.equal(text(id('seat.red')), '3You32 TR');
+  const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, select: p => visits.push(p.color)}));
+  assert.equal(text(id('seat.red')), '340 VP32 TR');
   assert.deepEqual(Array.from(id('cards.seats').querySelectorAll('button'), e => e.dataset.id),
     ['seat.blue', 'seat.green', 'seat.red', 'seat.black']);
   await tap('seat.black');
@@ -456,7 +456,7 @@ test('accessibility text keeps full labels and a focusable scrolling row', async
   screen.fontScale = 2;
   const view = game();
   view.players[1].name = 'martian_researcher_1';
-  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, select() {}}));
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, select() {}}));
   assert.ok(id('cards.overflow'));
   assert.match(label(id('seat.blue')), /^martian_researcher_1, Seat /);
   assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), native(id('seat.blue')).style.width + 2);

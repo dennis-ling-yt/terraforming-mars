@@ -99,12 +99,8 @@ export const StockDisclosure = React.createContext<{
   onColumns: (columns?: Array<StockColumn>) => void;
 } | undefined>(undefined);
 
-export function seatScoresFit(width: number, fontScale: number) {
-  return width >= 375 && fontScale <= 1;
-}
-
-export function Seats({view, player, select: onSelect, crowded, draft}: {
-  view: PlayerView; player?: PublicPlayer; select?: SelectPlayer; crowded?: boolean;
+export function Seats({view, player, select: onSelect, draft}: {
+  view: PlayerView; player?: PublicPlayer; select?: SelectPlayer;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
 }) {
   const table = React.useContext(StockDisclosure);
@@ -124,7 +120,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const count = players.length;
   const seats = players.map(seat => {
     const own = !!player && viewerSeat(view, seat);
-    const show = paired || (own && (!crowded || draft && seatScoresFit(width, fontScale)) && game.gameOptions.showVP === 'yours');
+    const show = paired || (own && game.gameOptions.showVP === 'yours');
     const points = show && rosterPoints(view, seat);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
@@ -133,11 +129,8 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const keyWidth = paired ? 46 * fontScale : 0;
   const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
 
-  // Reserve both units and the gap when only the owner's seat includes VP.
-  const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) => {
-    const labels = paired ? 15 : vp ? 46 : 23;
-    return labels + (tr.length + (vp?.length ?? 0)) * 8.5;
-  }));
+  const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) =>
+    (paired ? 15 : 23) + (tr.length + (paired && vp ? vp.length : 0)) * 8.5));
   const largeScore = scoreWidth * size.body / size.small;
   const ratio = phoneScale(width);
   const wide = (largeScore * ratio * fontScale + 2) * count <= available + 2;
@@ -153,13 +146,13 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
-  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale);
-  // Only You needs the width of both units. Keep at least three letters beside the rival rings.
-  const ownerWidth = Math.ceil(score) + 8;
-  const rivalWidth = (available - ownerWidth) / Math.max(1, count - 1) - (ordered ? 0 : 2);
-  const share = count >= 4 && seatScoresFit(width, fontScale) && !paired && index >= 0 && !!seats[index].vp &&
-    rivalWidth >= 70 * ratio && ownerWidth > rivalWidth;
-  const overflow = !share && (ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2);
+  const privateDigits = paired ? 0 : Math.max(0, ...seats.map(({vp}) => vp?.length ?? 0));
+  const privateWidth = privateDigits ? (22 + 8.5 * privateDigits) * scale + (ordered ? 0 : ring + 8) : 0;
+  const equal = (available + 2) / count - 2;
+  const rival = (available - privateWidth) / Math.max(1, count - 1) - 2;
+  const share = !ordered && count > 1 && privateWidth > equal && rival >= Math.max(layout.tap, score, 54 * scale);
+  const cell = share ? rival : Math.max(layout.tap, score, privateWidth, ordered ? ring + 12 : 4 + 54 * scale);
+  const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
   const gap = !ordered ? 2 : overflow && direction ? arrow + 4 : 0;
@@ -169,12 +162,10 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
 
-  const scoreGap = !share && stride - minimum >= 12 ? 16 : 4;
-  const seatWidth = (own: boolean) => share ? own ? ownerWidth : rivalWidth : stride - gap;
   const inline = !draft && !overflow && seats.every(({seat, own, vp}) => {
     const name = own ? 'You' : opponentName(seat);
-    const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
-    return identity + score + (vp && !paired ? scoreGap * ratio : 0) + 10 + layout.gap <= stride - gap;
+    const identity = !paired && vp ? privateWidth : ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
+    return identity + score + 10 + layout.gap <= stride - gap;
   });
 
   // Let a long opponent name use space beside You when the browser enlarges text.
@@ -208,16 +199,14 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const passed = status === 'Passed';
     const order = <SeatMark seat={seat} index={numbered ? i : undefined} scale={scale} draft={ordered} passed={passed}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
-    const capacity = (seatWidth(own) - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
+    const capacity = ((share ? rival : stride - gap) - (ordered ? 0 : numbered ? ring + (share ? 3 : 6) : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
 
     // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
     const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
-    const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
+    const title = !paired && vp ? vp + ' VP' : shortName(view, seat, shortened ? capacity - 1 : capacity);
     const muted = passed && {opacity: 0.76};
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
-    const extra = share && ordered ? (ownerWidth - rivalWidth) / 2 : 0;
-    const nextExtra = i + 1 === index ? extra : 0;
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
       accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
       accessibilityHint={table && (table.open ? 'Close resource table' : 'Open resource table')}
@@ -227,11 +216,11 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
           guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
         }
       }}}
-      style={[ordered ? s.draftSeat : s.seat, share ? {width: seatWidth(own)} : seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
+      style={[ordered ? s.draftSeat : s.seat, share ? {width: own ? privateWidth : rival} : seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
-          style={{position: 'absolute', width: arrow + (own ? extra : nextExtra), right: -(arrow + gap) / 2 - nextExtra, top: (ring - arrowThickness * scale) / 2}}
+          style={{position: 'absolute', width: arrow, right: -(arrow + gap) / 2, top: (ring - arrowThickness * scale) / 2}}
           color={Math.abs(target - index) === 1 && i === Math.min(index, target) ? c.cyan : c.passArrow} />}
         <Text style={[s.name, {fontSize: size.body, lineHeight: 19, marginTop: 9 * scale}, emphasis]} numberOfLines={1} ellipsizeMode="middle">
           {title}
@@ -245,13 +234,9 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
           </Text>
         </View>
       </>}
-      {paired ? <Text style={[rating, !ordered && !inline && s.scores, emphasis, muted]}>
-        {tr} / <Text style={s.gold}>{vp}</Text>
-      </Text> :
-        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp ? scoreGap : 4}]}>
-          <Text style={[rating, emphasis, muted]}>{tr} TR</Text>
-          {vp && <Text style={[rating, s.gold, muted]}>{vp} VP</Text>}
-        </View>}
+      <Text style={[rating, !ordered && !inline && s.scores, emphasis, muted]}>
+        {paired ? <>{tr} / <Text style={s.gold}>{vp}</Text></> : tr + ' TR'}
+      </Text>
     </Cell>;
   }
   return (

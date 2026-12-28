@@ -1047,7 +1047,7 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
   assert.ok(!turn.querySelector('[data-icon="arrow-forward"]'));
   const order = Array.from(id('cards.seats').children, n => n.textContent);
   assert.match(order[0]!, /^1alex.*…22 TR$/);
-  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '4You26 TR26 VP', '5atlas23 TR']);
+  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '426 VP26 TR', '5atlas23 TR']);
   for (const [i, color] of colors.entries()) {
     const seat = id('seat.' + color);
     const label = seat.getAttribute('aria-label')!;
@@ -1062,7 +1062,7 @@ test('G2 passes to atlas above both pairs and submits Windmills only after confi
     if (i === 4) continue;
     const arrow = id('draft.arrow.' + i);
     const shaft = native(arrow).style;
-    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [i >= 2 ? 45.875 : 30, 1.5, 13.5]);
+    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [30, 1.5, 13.5]);
     assert.equal(shaft.backgroundColor, i === 3 ? '#69d6ff' : '#a4b3c4');
     assert.deepEqual(shaft.transform, [{scaleX: 1}]);
     assert.equal(arrow.children.length, 2);

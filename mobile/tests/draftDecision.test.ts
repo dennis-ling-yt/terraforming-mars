@@ -432,7 +432,7 @@ test('G2 puts a bare Home icon and three tracks above the private score in Draft
   assert.equal(styles.page.backgroundColor, '#04060a');
   assert.equal(text(id('game.stats')), 'G2-14°/8°0%/14%9/9');
   assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, 16);
-  assert.match(text(id('seat.red')), /26 TR26 VP/);
+  assert.match(text(id('seat.red')), /26 VP26 TR/);
   const tracks = ['phase', 'temperature', 'oxygen', 'oceans'];
   assert.deepEqual(tracks.map(key => id('game.' + key).getAttribute('aria-label')), [
     'Test, Generation 2', '-14 degrees Celsius, target 8 degrees Celsius',
@@ -470,7 +470,7 @@ test('G2 puts a bare Home icon and three tracks above the private score in Draft
   const [, name, rating] = ring.parentElement!.querySelectorAll('span');
   const ringTop = 62 + button.height + 2 * native(home.parentElement!).style.paddingVertical + 2 * strip.marginVertical +
     stockHeight + content.padding + line(heading) + gap;
-  assert.equal(Math.round(ringTop * 3), 715);
+  assert.equal(Math.round(ringTop * 3), 707);
   const form = reference.previousElementSibling!;
   assert.ok(form.contains(id('cards.picker')));
   const offerTop = ringTop + native(ring).style.height + native(name).style.marginTop + line(name) + line(rating) +
@@ -478,7 +478,7 @@ test('G2 puts a bare Home icon and three tracks above the private score in Draft
 
   // The picker occupies 155 pt, including the space below the 464 pixel Windmills face.
   const draftedTop = offerTop + 155 + gap + (native(reference).style.marginTop ?? 0) + line(drafted) + native(drafted.parentElement!).style.gap;
-  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [1007, 1658]);
+  assert.deepEqual([Math.round(offerTop * 3), Math.round(draftedTop * 3)], [999, 1650]);
   const action = id('turn.submit');
   const state = () => Reflect.get(native(action), 'accessibilityState');
   assert.equal(text(action), 'Choose card');
@@ -574,7 +574,7 @@ test('draft score policies and focused tracks survive a crowded header', async t
   Object.assign(target, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(380, 0, 80)});
   await act(() => {
     measure(row.parentElement!, 290, 52);
-    for (const key of ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 80, 36);
+    for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) measure(id('game.' + key), 80, 36);
   });
   assert.ok(id('game.overflow'));
   Reflect.get(native(target), 'onFocus')();

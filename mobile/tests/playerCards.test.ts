@@ -111,7 +111,7 @@ test('only the owner score follows inspection, public scores disappear again aft
   await tap('tab.2');
   const row = () => text(id('cards.seats'));
   const spoken = () => ['blue', 'red'].map(color => label(id('seat.' + color))).join();
-  assert.match(row(), /You20 TR0 VP/);
+  assert.match(row(), /0 VP20 TR/);
   assert.match(spoken(), /Sol \(you\).*0 victory points/);
   assert.doesNotMatch(row() + spoken(), /712|813/);
   assert.ok(!id('game.ownScore') && !id('game.tr') && !id('game.vp'));
@@ -356,7 +356,7 @@ for (const width of [375, 440]) {
     assert.ok(props(id('tab.4')).accessibilityState.selected);
     assert.ok(!id('game.ownScore'));
     await tap('tab.2');
-    assert.equal(text(id('seat.blue')), '1You20 TR32 VP');
+    assert.equal(text(id('seat.blue')), '132 VP20 TR');
     assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR.*32 victory points/);
     assert.ok(props(id('cards.side.board')).accessibilityState.selected);
     assert.match(text(), /source blue/);
@@ -581,7 +581,7 @@ test('wide stats keep their units, score separation and checks for each target i
     await render(play(view));
     assert.match(text(id('game.stats')), /12.*-30°\/8°14%\/14%9\/9/);
     assert.ok(!id('game.ownScore'));
-    assert.equal(text(id('seat.blue')), '1You105 TR128 VP');
+    assert.equal(text(id('seat.blue')), '1128 VP105 TR');
     assert.match(label(id('game.phase')), /Test game, Generation 12/);
     assert.match(label(id('game.temperature')), /-30 degrees Celsius, target 8 degrees Celsius/);
     assert.doesNotMatch(label(id('game.temperature')), /complete/i);
@@ -589,7 +589,7 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.match(label(id('game.oceans')), /9 of 9 oceans.*complete/i);
     assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 2);
     const widths = [39, 68, 78, 54].map(value => value * width / 440);
-    await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].filter(key => id('game.' + key)).forEach((key, i) =>
+    await act(() => ['phase', 'temperature', 'oxygen', 'oceans'].filter(key => id('game.' + key)).forEach((key, i) =>
       measure(id('game.' + key), widths[i], 20)));
     const right = native(id('game.globals')).style;
     assert.ok(right.gap > native(id('game.oxygen')).style.gap);
@@ -655,21 +655,22 @@ test('wide phones use the extra room for scores and progress without hiding any 
   assert.ok(!id('cards.overflow'));
 });
 
-test('private scores separate only when the scaled seat has room', async t => {
+test('private VP fits beside the circle at fractional scales', async t => {
   const {id, render} = await draw(t, play(game()));
-  for (const [width, fontScale, seats, gap] of [[375, 1, 2, 16], [440, 1, 2, 16], [375, 1.6, 2, 16], [440, 1.6, 2, 16],
-    [375, 1, 3, 16], [375, 1, 4, 4], [411.4286, 1, 4, 4], [440, 1.1, 4, 16], [440, 1.118, 4, 4]]) {
+  for (const [width, fontScale, seats] of [[375, 1, 2], [440, 1, 2], [375, 1.6, 2], [440, 1.6, 2],
+    [375, 1, 3], [375, 1, 4], [411.4286, 1, 4], [440, 1.1, 4], [440, 1.118, 4]]) {
     Object.assign(screen, {width, fontScale});
     const view = game();
     view.players = view.players.slice(0, seats);
     await render(play(view));
     const cell = id('seat.blue');
-    assert.equal(native(cell.lastElementChild!).style.gap, gap * (width / 440), width + ' at ' + fontScale);
+    assert.equal(id('order.ring.blue').nextElementSibling!.textContent, '32 VP');
+    assert.equal(cell.lastElementChild!.textContent, '20 TR');
     const owner = native(cell).style.width;
     const rival = native(id('seat.red')).style.width;
     assert.ok(owner >= rival && rival >= 44);
     assert.ok(Math.abs(owner + (seats - 1) * (rival + 2) - (width - 32)) < 0.01);
-    assert.equal(native(id('seat.red').lastElementChild!).style.gap, 4 * (width / 440));
+    assert.doesNotMatch(id('seat.red').textContent!, /VP/);
     assert.ok(!id('cards.overflow'));
   }
 });
@@ -685,20 +686,23 @@ for (const [width, scale, tr, vp] of [[428, 1.118, 48, 88], [428, 1.118, 55, 55]
     const {id} = await draw(t, play(view));
     const seat = id('seat.blue');
     const row = seat.lastElementChild!;
-    assert.equal(row.textContent, tr + ' TR' + vp + ' VP');
+    const ring = id('order.ring.blue');
+    const title = ring.nextElementSibling!;
+    assert.equal(title.textContent, vp + ' VP');
+    assert.equal(row.textContent, tr + ' TR');
 
     // Prototype's space advances 282 units per 1000. Round each label up to a half point.
-    const used = Array.from(row.children).reduce((sum, node) => {
-      const [value, unit] = nameWidths(node.textContent);
-      return sum + Math.ceil((value + 0.282 + unit) * native(node).style.fontSize * scale * 2) / 2;
-    }, native(row).style.gap);
-    assert.ok(used + 1 <= native(seat).style.width);
-    assert.equal(native(row).style.gap, 4 * (width / 440));
+    const used = (node: Element) => {
+      const [value, unit] = nameWidths(node.textContent!);
+      return Math.ceil((value + 0.282 + unit) * native(node).style.fontSize * scale * 2) / 2;
+    };
+    assert.ok(used(row) + 1 <= native(seat).style.width);
+    assert.ok(used(title) + native(ring).style.width + 5 <= native(seat).style.width);
     assert.ok(!id('cards.overflow'));
   });
 }
 
-test('swiping seats leaves only You in cyan without an underline', async t => {
+test('swiping seats leaves only the owner in cyan without an underline', async t => {
   screen.fontScale = 2;
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.2');
@@ -768,19 +772,23 @@ test('full-width progress starts by Home and ends at the right gutter', async t 
   }
 });
 
-test('private VP shares the measured room on fractional and constrained toolbars', async t => {
+test('private VP leaves measured room for the tracks on fractional and constrained toolbars', async t => {
   const view = game();
   const {id, render} = await draw(t, play(view));
-  for (const [width, viewport, fontScale, expected] of [[439, 356, 1.01, 29.5], [439, 290, 1.01, 16], [375, 291, 1.01, 16],
-    [440, 356, 1.118, 25], [411.4286, 327.238, 1.01, 24], [411.4286, 326.99, 1.01, 24], [411.4286, 326, 1.01, 24]]) {
+  for (const [width, viewport, fontScale] of [[439, 356, 1.01], [439, 290, 1.01], [375, 291, 1.01],
+    [440, 356, 1.118], [411.4286, 327.238, 1.01], [411.4286, 326.99, 1.01], [411.4286, 326, 1.01]]) {
     Object.assign(screen, {width, fontScale});
     await render(play(view));
     await act(() => {
       measure(id('game.stats').parentElement!, viewport, 44);
-      ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
-        measure(id('game.' + key), [16, 36, 57, 65, 54][i] * fontScale, 20));
+      ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+        measure(id('game.' + key), [16, 57, 65, 54][i] * fontScale, 20));
     });
-    assert.equal(native(id('game.globals')).style.gap, expected);
+    const globals = native(id('game.globals')).style;
+    const leading = Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle')).paddingLeft;
+    const spare = viewport - leading - globals.marginLeft - 192 * fontScale - 3 * globals.gap;
+    assert.ok(spare >= -0.01 && spare < 2);
+    assert.ok(!id('game.ownScore'));
     assert.ok(!id('game.overflow'));
   }
 });
@@ -854,7 +862,7 @@ test('Back stays fixed during overflow, focused stats scroll into view and delay
   assert.ok(id('game.overflow'));
   const positions: number[] = [];
   Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
-  for (const key of ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans']) {
+  for (const key of ['phase', 'temperature', 'oxygen', 'oceans']) {
     const stat = id('game.' + key);
     assert.equal(props(stat).focusable, true);
     Object.assign(stat, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(600, 0, 78)});
@@ -1029,32 +1037,27 @@ test('Players opens public boards, preserves the hand, and returns to the roster
 });
 
 for (const width of [375, 440]) {
-  test('only a measured tight private score gets a rule on each tab at ' + width, async t => {
+  test('private VP stays out of measured progress on each tab at ' + width, async t => {
     const view = game();
     view.thisPlayer.victoryPointsBreakdown.total = 55;
     Object.assign(screen, {width, fontScale: 1.35});
     const {id, main, tap, render, text} = await draw(t, play(view));
     const rule = () => id('game.scoreRule');
-    const stats = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
+    const stats = ['phase', 'temperature', 'oxygen', 'oceans'];
     const sizeStats = (sizes: number[], height: number) => act(() => {
       sizes.forEach((size, i) => measure(id('game.' + stats[i]), size, height));
     });
-    await sizeStats([16, 50, 70, 78], 37);
+    await sizeStats([16, 70, 78], 37);
     assert.ok(!rule());
-    await sizeStats([16, 50, 70, 78, width - 72 - 214 - 28], 37);
+    await sizeStats([16, 70, 78, width - 72 - 164 - 21], 37);
     for (const tab of [0, 2, 1, 3]) {
       await tap('tab.' + tab);
       assert.equal(native(id('game.globals')).style.gap, 7);
-      assert.equal(main.querySelectorAll('[data-id="game.scoreRule"]').length, 1);
-      assert.equal(rule().parentElement, id('game.ownScore'));
-      const {left, position, backgroundColor, width: stroke, height, maxHeight} = native(rule()).style;
-      assert.deepEqual([position, backgroundColor, stroke, height, maxHeight], ['absolute', c.line, 0.7, 32, '100%']);
-      assert.equal(91 + left + stroke / 2, 87.5);
-      assert.equal(Reflect.get(native(rule()), 'pointerEvents'), 'none');
-      assert.equal(rule().getAttribute('aria-hidden'), 'true');
-      assert.equal(text(id('game.ownScore')), 'You55 VP');
+      assert.equal(main.querySelectorAll('[data-id="game.scoreRule"]').length, 0);
+      assert.ok(!id('game.ownScore'));
+      assert.match(text(id('seat.blue')), /55 VP/);
     }
-    await sizeStats([16, 50, 70, 78, width - 72 - 214 - 32], 37);
+    await sizeStats([16, 70, 78, width - 72 - 164 - 24], 37);
     assert.equal(native(id('game.globals')).style.gap, 8);
     assert.ok(!rule());
     screen.fontScale = 1;
@@ -1063,12 +1066,12 @@ for (const width of [375, 440]) {
     assert.match(text(id('seat.blue')), /55 VP/);
     screen.fontScale = 1.01;
     await render(play(view));
-    await sizeStats([16, 36, 57, 65, 54], 31);
-    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 32.5 : 19.5);
+    await sizeStats([52, 57, 65, 54], 31);
+    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 41 : 24.5);
     assert.ok(!rule());
-    await act(() => measure(id('game.stats').parentElement!, 244, 44));
+    await act(() => measure(id('game.stats').parentElement!, 240, 44));
     assert.equal(native(id('game.globals')).style.gap, 4);
-    assert.equal(native(rule()).style.left, -2.35);
+    assert.ok(!rule());
     await act(() => measure(id('game.stats').parentElement!, 225, 44));
     assert.equal(native(id('game.globals')).style.gap, 12);
     assert.ok(id('game.overflow'));
@@ -1081,7 +1084,7 @@ for (const width of [375, 440]) {
   });
 }
 
-test('opening, picking and paying keep the rule between generation and the private score', async t => {
+test('opening, picking and paying keep private points in the seat', async t => {
   screen.fontScale = 1.01;
   const view = game();
   view.game.phase = 'research';
@@ -1095,14 +1098,12 @@ test('opening, picking and paying keep the rule between generation and the priva
     for (const gap of [4, 7]) {
       await act(() => {
         measure(id('game.stats').parentElement!, viewport, 44);
-        const sizes = [16, 36, 50, 56, viewport - 158 - 4 * gap];
-        ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 31));
+        const sizes = [16, 50, 56, viewport - 122 - 3 * gap];
+        ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 31));
       });
       assert.equal(native(id('game.globals')).style.gap, gap);
-      const rule = native(id('game.scoreRule')).style;
-      assert.equal(rule.left + rule.width / 2, -gap / 2);
-      assert.equal(rule.maxHeight, '100%');
-      assert.equal(text(id('game.ownScore')), 'You32 VP');
+      assert.ok(!id('game.scoreRule') && !id('game.ownScore'));
+      assert.match(text(id('seat.blue')), /32 VP/);
     }
   }
   assert.ok(id('opening.panel'));

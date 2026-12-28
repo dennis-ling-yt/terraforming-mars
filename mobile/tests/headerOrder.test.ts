@@ -58,7 +58,7 @@ for (const count of [2, 3, 5]) {
   test('a pass keeps the strip height and the order at ' + count + ' players', async t => {
     screen.width = 440;
     const view = game(count);
-    const row = () => h(Seats, {view, player: view.thisPlayer, crowded: count === 5});
+    const row = () => h(Seats, {view, player: view.thisPlayer});
     const {id, render, text} = await draw(t, row());
     const size = () => native(id('seat.red')).style;
     const before = size();
@@ -101,7 +101,7 @@ test('inline public scores center their key with the player line', async t => {
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
 for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
-  test('at ' + width + ' the two-digit private pair fits under You and stays out of the globals with ' + count + ' players', async t => {
+  test('at ' + width + ' private VP replaces You and fits above TR and stays out of the globals with ' + count + ' players', async t => {
     Object.assign(screen, {width, fontScale: 1});
     const view = game(count);
     view.thisPlayer.terraformRating = 48;
@@ -109,7 +109,7 @@ for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
     const header = (roster = false) => h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, roster, onBack() {}});
     const {id, render, text} = await draw(t, header());
     assert.ok(!id('game.ownScore') && !id('cards.overflow'));
-    assert.match(text(id('seat.red')), /48 TR88 VP/);
+    assert.match(text(id('seat.red')), /88 VP48 TR/);
     let used = (count - 1) * 2;
     for (const seat of view.players) {
       const cell = id('seat.' + seat.color);
@@ -122,17 +122,17 @@ for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
     assert.ok(used <= width - 32);
     await render(header(true));
     assert.ok(!id('game.ownScore'));
-    await render(h(Seats, {view, player: view.thisPlayer, crowded: true, draft: {ordered: true}}));
-    assert.match(text(id('seat.red')), /48 TR88 VP/);
+    await render(h(Seats, {view, player: view.thisPlayer, draft: {ordered: true}}));
+    assert.match(text(id('seat.red')), /88 VP48 TR/);
     assert.ok(!id('cards.overflow'));
   });
 }
 
-test('the wider Draft seat keeps the arrows equally clear of the circles on each side', async t => {
+test('equal Draft seats keep the arrows equally clear of the circles on each side', async t => {
   Object.assign(screen, {width: 440, fontScale: 1});
   const view = game(5);
   const draft = {ordered: true, recipient: view.players[1]};
-  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true, draft}));
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, draft}));
   const gaps = view.players.slice(1).flatMap((next, i) => {
     const arrow = native(id('draft.arrow.' + i)).style;
     const left = native(id('seat.' + view.players[i].color)).style.width / 2 - arrow.width - arrow.right;
@@ -146,7 +146,7 @@ test('three enlarged seats keep the check inside the circle', async t => {
   Object.assign(screen, {width: 440, fontScale: 1.6});
   const view = game(3);
   view.game.passedPlayers = ['yellow'];
-  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true}));
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
   assert.ok(id('order.ring.yellow').querySelector('[data-icon="checkmark"]'));
   assert.ok(!id('pass.yellow'));
 });
@@ -167,6 +167,29 @@ for (const width of [375, 440]) {
       assert.match(text(id('seat.green')), /^3al…y2/);
       assert.match(id('seat.yellow').getAttribute('aria-label')!, /^alexandramontgomery1,/);
       assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery2,/);
+    }
+  });
+}
+
+for (const width of [375, 440]) {
+  test('private points replace You beside the ring at both text settings at ' + width, async t => {
+    const view = game(2);
+    const row = () => h(GameHeader, {view, player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
+    const {id, render, text} = await draw(t, row());
+    for (const fontScale of [1, 1.6]) {
+      Object.assign(screen, {width, fontScale});
+      for (const policy of ['yours', 'all', 'none'] as const) {
+        view.game.gameOptions.showVP = policy;
+        await render(row());
+        const mine = id('seat.red');
+        assert.equal(id('order.ring.red').nextElementSibling!.textContent, policy === 'yours' ? '31 VP' : 'You');
+        assert.match(mine.getAttribute('aria-label')!, /sol .*you/i);
+        assert.equal(text(mine).includes('31'), policy !== 'none');
+        assert.equal(text(id('seat.yellow')).includes('32'), policy === 'all');
+        assert.doesNotMatch(text(id('game.stats')), /You|VP/);
+        assert.equal(native(mine).style.flexDirection, native(id('seat.yellow')).style.flexDirection);
+        if (fontScale === 1) assert.equal(native(mine).style.flexDirection, 'row');
+      }
     }
   });
 }

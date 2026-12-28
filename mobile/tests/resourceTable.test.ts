@@ -310,7 +310,7 @@ test('an overflowing native strip handles touches inside the scroller and only a
   assert.ok(!id('game.stockTouch'));
 });
 
-test('maximum text separates generation from You and keeps whole progress pages beside Games', async t => {
+test('maximum text keeps VP in the player strip and keeps whole progress pages beside Games', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 3.571});
   const {GameHeader} = await import('../src/GameHeader.tsx');
   const view = fixture(2);
@@ -318,19 +318,20 @@ test('maximum text separates generation from You and keeps whole progress pages 
   const {id, get, render} = await draw(t, h(GameHeader, {...props, actionMenu: true}));
   const gap = () => native(id('game.globals')).style.gap;
   assert.ok(gap() >= 12);
-  assert.equal(native(id('game.ownScore')).style.flexDirection, 'row');
+  assert.ok(!id('game.ownScore'));
+  assert.match(id('seat.' + view.color).textContent!, /VP/);
   await render(h(GameHeader, {...props, stepBack: {label: 'Back to projects', back() {}}}));
   const games = native(get('[aria-label="Back to games"]')).style;
   const viewport = 291 - 8 - games.maxWidth;
-  assert.ok(viewport - 22 >= 36 + gap() + 109.5);
+  assert.ok(viewport - 22 >= 153);
   await act(() => {
     measure(id('game.stats').parentElement!, viewport, 94);
-    ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
-      measure(id('game.' + key), [36, 109.5, 142.5, 153, 77][i], 94));
+    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+      measure(id('game.' + key), [36, 142.5, 153, 77][i], 94));
   });
   assert.ok(id('game.overflow'));
   assert.ok(Reflect.get(native(id('game.stats')), 'snapToOffsets')?.length > 1);
-  assert.equal(native(id('game.phase')).style.marginRight, 0);
+  assert.equal(36 + native(id('game.phase')).style.marginRight + gap(), viewport - 22);
 });
 
 for (const choice of ['Draft', 'City', 'tile']) {
