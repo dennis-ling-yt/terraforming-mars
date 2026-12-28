@@ -32,6 +32,7 @@ export function groups(entries: readonly ActivityEntry[]) {
 export function actionRows<T extends ActivityEntry>(entries: T[]) {
   const tiles = new Map<string, PlacementLink[]>();
   const measured = new Set<string>();
+  const placements = new Set<string>();
   function identity(entry: ActivityEntry) {
     const {turn, actor, action} = entry.history ?? {};
     return entry.private === false && turn && actor && action ? JSON.stringify([turn, actor, action]) : undefined;
@@ -41,11 +42,18 @@ export function actionRows<T extends ActivityEntry>(entries: T[]) {
     const action = identity(entry);
     if (!action) continue;
     if (effects && entry.history?.role === 'action') measured.add(action);
+    for (const effect of effects ?? []) {
+      if (effect.kind === 'tile') placements.add(action + ':' + effect.space);
+    }
     if (tile) tiles.set(action, [...(tiles.get(action) ?? []), tile]);
   }
   const rows = entries.filter(entry => {
     const h = entry.history;
-    return h?.role !== 'result' || h.effects || !measured.has(identity(entry) ?? '');
+    if (!h || h.effects || h.role === 'action') return true;
+    const action = identity(entry);
+    if (!action) return true;
+    if (h.tile && placements.has(action + ':' + h.tile.id)) return false;
+    return h.role !== 'result' || !measured.has(action);
   });
   return {rows, links(entry: ActivityEntry) {
     const action = identity(entry);

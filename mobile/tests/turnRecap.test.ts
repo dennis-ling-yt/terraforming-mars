@@ -699,3 +699,44 @@ test('the older preview also disappears when only passes remain', async t => {
   const {id} = await draw(t, play(old));
   assert.ok(!id('recap.toggle') && !id('recap.all') && id('option.0'));
 });
+
+test('the older preview counts distinct actions and uses entries for ungrouped lines', async t => {
+  const view = game();
+  delete view.turnWindow;
+  view.recap!.entries = [plays[2], plays[3]];
+  const {id, render} = await draw(t, play(view));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  await render(null);
+  view.recap!.entries = [plays[1], plays[2]];
+  await render(play(view));
+  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 2 entries');
+});
+
+test('one conversion shows the verified greenery once and retains the map link', async t => {
+  const view = game([
+    row('Luna used Convert Plants standard action', {actor: 'green', kind: 'action', history: {...first,
+      effects: [{kind: 'tile', player: 'green', tileType: 0, space: tile.id}]}}),
+    row('Luna placed greenery at E8', {actor: 'green', history: {...first, tile}}),
+  ]);
+  view.game.spaces[0].tileType = 0;
+  const {id, text, tap, get} = await draw(t, play(view));
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
+  assert.equal(text(id('recap.panel')).split('E8').length, 2);
+  await tap(get('[aria-label="Show greenery on Mars"]'));
+  assert.ok(state(id('tab.1')).selected);
+});
+
+test('two oceans in one action have different spoken coordinates', async t => {
+  const view = game([
+    row('Luna played Ice Asteroid', {actor: 'green', kind: 'card', history: {...first, role: 'action', effects: [
+      {kind: 'tile', player: 'green', tileType: 1, space: '34'}, {kind: 'tile', player: 'green', tileType: 1, space: '35'},
+    ]}}),
+    ...['34', '35'].map(id => row('Luna placed ocean', {actor: 'green',
+      history: {...first, tile: {event: id, id}, role: 'result'}})),
+  ]);
+  for (const [i, space] of view.game.spaces.slice(0, 2).entries()) {
+    Object.assign(space, {tileType: 1, a9: i ? 'E9' : 'E8', placement: {event: space.id}});
+  }
+  const {get} = await draw(t, play(view));
+  for (const place of ['E8', 'E9']) assert.ok(get('[aria-label="Show ocean ' + place + ' on Mars"]'));
+});

@@ -538,9 +538,11 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const entries = recap.entries.filter(entry => !entry.private && entry.history?.actor !== view.color &&
     !view.players.some(p => entry.text === p.name + ' passed' || entry.text === p.name + ' ended turn'));
   if (!entries.length) return null;
+  const grouped = entries.every(e => e.history?.action && e.history.actor);
+  const count = grouped ? new Set(entries.map(e => e.history!.actor + ':' + e.history!.action)).size : entries.length;
   return (
     <View style={[s.panel, {paddingVertical: 4, width: '100%'}, hidden && s.hidden]}>
-      <RecapHeading count={entries.length} expanded={expanded} toggle={() => setExpanded(!expanded)} />
+      <RecapHeading count={count} ungrouped={!grouped} expanded={expanded} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}

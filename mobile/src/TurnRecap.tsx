@@ -43,9 +43,12 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   return {...line, parts, text: parts.map(p => p.text).join('')};
 }
 
-export function RecapHeading({count, expanded, toggle}: {count: number; expanded: boolean; toggle: () => void}) {
+export function RecapHeading({count, expanded, toggle, ungrouped}: {
+  count: number; expanded: boolean; toggle: () => void; ungrouped?: boolean;
+}) {
   const covered = React.useContext(Covered);
-  const total = count === 1 ? '1 action' : count + ' actions';
+  const total = ungrouped ? count === 1 ? '1 entry' : count + ' entries' :
+    count === 1 ? '1 action' : count + ' actions';
   const verb = expanded ? 'Hide' : 'Show';
   return <Control testID="recap.toggle" disabled={covered} accessibilityRole="button" accessibilityState={{expanded}}
     accessibilityLabel={verb + ' Recap, ' + total} onPress={guardNextPress(toggle)}
