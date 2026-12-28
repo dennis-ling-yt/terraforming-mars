@@ -187,9 +187,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     {stat('phase', (compact ? 'G' : 'Gen ') + (generation ?? '?'), title + ', Generation ' + (generation ?? 'unavailable'))}
     {vp !== undefined && stat('ownScore', vp + ' VP', 'Your score, ' + vp + ' victory points')}
   </>;
+
   // The stock can move without resizing when another tab adds or removes the seats.
+  // On Players the chevron overlaps the switcher or open table and needs to receive taps above both.
   return (
-    <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
+    <View testID="game.header" style={roster && {zIndex: 1}} onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: drafting ? 0 : 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
@@ -250,7 +252,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         </Control>}
       </MeasuredRow>
       {seats && <Seats view={view} player={stock} select={stock && select} />}
-      {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button"
+      {stock && <Control onTouchStart={keepTouch} testID="game.stock" accessibilityRole="button" focusOffset={0}
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
@@ -259,7 +261,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
           paddingVertical: strip}]}>
           <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
-          {table && <View testID="game.disclosure" pointerEvents="none" aria-hidden style={s.disclosure}>
+          {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={s.disclosure}>
             <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
           </View>}
         </View>

@@ -159,6 +159,59 @@ test('the spoken stock button includes a recent change only on the owner row', a
   assert.doesNotMatch(spoken(), /change in/);
 });
 
+test('the Players disclosure takes taps above the switcher and the open table', async t => {
+  const {id, tap} = await draw(t, play(fixture(5)));
+  await tap('tab.4');
+  for (const open of [true, false]) {
+    assert.equal(native(id('game.header')).style.zIndex, 1);
+    const disclosure = id('game.disclosure');
+    assert.equal(Reflect.get(native(disclosure), 'pointerEvents'), 'box-none');
+    await tap(disclosure.querySelector<HTMLElement>('[data-icon]')!);
+    assert.equal(!!id('stock.table'), open);
+  }
+  await tap('tab.0');
+  assert.equal(native(id('game.header')).style.zIndex, undefined);
+  assert.equal(Reflect.get(native(id('game.disclosure')), 'pointerEvents'), 'none');
+});
+
+for (const count of [4, 5]) {
+  test(`each of ${count} player buttons keeps 44 pt clear beside the disclosure at 375 pt`, async t => {
+    Object.assign(screen, {width: 375, fontScale: 1});
+    const view = fixture(count);
+    for (const [i, player] of view.players.entries()) player.name = 'P' + i;
+    const {id, tap} = await draw(t, play(view));
+    await tap('tab.4');
+    assert.ok(!id('players.menu'));
+    const rail = native(id('players.switcher')).style;
+    const all = native(id('players.all')).style.maxWidth;
+    const disclosure = native(id('game.disclosure'));
+    assert.equal(Reflect.get(disclosure, 'pointerEvents'), 'box-none');
+    const iconSize = Reflect.get(disclosure, 'children').props.size;
+    const iconLeft = (screen.width - iconSize) / 2;
+    const iconRight = iconLeft + iconSize;
+
+    // Phone scales the 1 pt gap on narrower screens.
+    for (const gap of [1, rail.gap]) {
+      const width = (screen.width - 2 * rail.marginHorizontal - all - count * gap) / count;
+      for (const [i, player] of view.players.entries()) {
+        assert.ok(id('players.switch.' + player.color));
+        const left = rail.marginHorizontal + all + gap + i * (width + gap);
+        const right = left + width;
+        const clear = Math.max(Math.min(right, iconLeft) - left, right - Math.max(left, iconRight));
+        assert.ok(clear >= 44, player.color + ' has ' + clear + ' pt clear');
+      }
+    }
+  });
+}
+
+test('the stock focus ring sits outside the resource icons', async t => {
+  const {id} = await draw(t, play(fixture(2)));
+  const stock = id('game.stock');
+  await act(() => Reflect.get(native(stock), 'onFocus')());
+  assert.equal(native(stock).style.outlineWidth, 2);
+  assert.equal(native(stock).style.outlineOffset, 0);
+});
+
 test('the disclosure sits on the divider away from Heat and the horizontal overflow cue', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.8});
   const {id, tap} = await draw(t, play(fixture(5)));

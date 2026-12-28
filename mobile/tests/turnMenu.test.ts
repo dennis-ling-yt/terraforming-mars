@@ -494,15 +494,18 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     const line = (node: Element) => Math.ceil(native(node).style.lineHeight * fontScale);
     const padding = Object.assign({}, ...Reflect.get(native(list), 'contentContainerStyle'));
 
-    // The 375 pt capture measured 55 pt per score line and 115.5 pt for seats at maximum text.
+    // At maximum text the 375 pt capture measured 55 pt per score line and 115.5 pt for seats, including 2 pt of bottom padding.
     assert.equal(text(id('game.ownScore')), '22 VP');
+    const toolbar = native(id('game.stats').parentElement!.parentElement!).style;
+    const seat = native(id('seat.' + state.color)).style;
+    const seatsHeight = 116 - 2 + seat.paddingBottom;
     const stock = native(id('game.stockLines')).style;
     const metal = get('[aria-label^="Steel, stock"]');
     const icon = metal.firstElementChild!;
     const stockHeight = native(icon.firstElementChild!).style.height + native(icon.lastElementChild!).style.marginTop + line(icon.lastElementChild!) +
       2 * stock.paddingVertical + stock.marginTop + stock.marginBottom + stock.borderTopWidth + stock.borderBottomWidth;
     await act(() => measure(id('game.tabs'), width, native(id('tab.0')).style.minHeight));
-    const viewport = height - 20 - 8 - 55 - 116 -
+    const viewport = height - 20 - toolbar.paddingTop - toolbar.paddingBottom - 55 - seatsHeight -
       stockHeight - native(id('turn.actions')).style.marginBottom;
     await act(() => measure(list, width, viewport));
     const summary = Math.max(layout.tap, line(recap.querySelector('span')!));

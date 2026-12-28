@@ -240,7 +240,7 @@ export function Seats({view, player, select: onSelect, draft}: {
           {title}
         </Text>
       </> : <>
-        {i > 0 && <View style={[s.divider, {bottom: below}]} />}
+        {i > 0 && <View style={[s.divider, draft ? {top: 4, bottom: 4} : {bottom: below}]} />}
         <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -4}]}>
           {order}
           <Text style={[s.name, own && s.current, muted]} numberOfLines={1} ellipsizeMode="middle">

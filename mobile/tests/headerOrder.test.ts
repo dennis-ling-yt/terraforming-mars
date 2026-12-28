@@ -131,6 +131,14 @@ for (const [width, count] of [[375, 4], [375, 5], [440, 4], [440, 5]]) {
   });
 }
 
+test('unordered Draft seats inset the divider at both ends', async t => {
+  const view = game(2);
+  const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, draft: {ordered: false}}));
+  const divider = native(id('seat.yellow').firstElementChild!).style;
+  assert.equal(divider.top, 4);
+  assert.equal(divider.bottom, 4);
+});
+
 test('equal Draft seats keep the arrows equally clear of the circles on each side', async t => {
   Object.assign(screen, {width: 440, fontScale: 1});
   const view = game(5);
