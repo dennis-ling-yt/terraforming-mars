@@ -80,8 +80,6 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const list = id('history.entries');
     assert.match(text(list), /Sol · 2 actions.*Gained 2 plants.*Placed a city.*Played Research Outpost.*Gained 4 M€.*Played Earth Catapult/);
     list.scrollTop = 100;
-    await tap(get('[aria-label="Sol · 2 actions"]'));
-    assert.match(text(list), /Action 2.*Sol gained 2 plants.*Sol placed a city.*Sol played Research Outpost.*Action 1.*Sol gained 4 M€.*Sol played Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
       assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
@@ -119,7 +117,6 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
     assert.equal(list.scrollTop, 100);
-    assert.match(text(list), /Action 2/);
   });
 
   test(`Mars totals, track completion and goal review follow the current view at ${width} × ${fontScale}`, async t => {

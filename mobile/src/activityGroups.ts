@@ -44,7 +44,7 @@ export function shortLine(entry: ActivityEntry, actor?: string): ActivityEntry {
 }
 
 // Server sequence is authoritative even when multiple effects have the same
-// timestamp. Keep the original action numbers when reading a turn backwards.
+// timestamp.
 export function newestFirst(entries: ActivityEntry[]) {
   return groups(entries).map(group => ({
     ...group,
