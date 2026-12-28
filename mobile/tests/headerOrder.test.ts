@@ -146,3 +146,23 @@ test('three enlarged seats leave space between Passed and the next divider', asy
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, crowded: true}));
   assert.equal(native(id('pass.yellow')).style.position, 'absolute');
 });
+
+for (const width of [375, 440]) {
+  test('the player strip leaves the distinguishing digits visible after a common prefix at ' + width, async t => {
+    const view = game(5);
+    view.game.gameOptions.showVP = 'all';
+    view.players[1].name = 'alexandramontgomery1';
+    view.players[2].name = 'alexandramontgomery2';
+    const row = () => h(Seats, {view, player: view.thisPlayer});
+    screen.width = width;
+    const {id, text, render} = await draw(t, row());
+    for (const fontScale of [1, 1.6]) {
+      screen.fontScale = fontScale;
+      await render(row());
+      assert.match(text(id('seat.yellow')), /^2al…y1/);
+      assert.match(text(id('seat.green')), /^3al…y2/);
+      assert.match(id('seat.yellow').getAttribute('aria-label')!, /^alexandramontgomery1,/);
+      assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery2,/);
+    }
+  });
+}

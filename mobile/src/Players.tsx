@@ -224,7 +224,10 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const order = numbered ? <OrderRing seat={seat} index={i} scale={scale} draft={ordered}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} /> : <SeatMark color={seat.color} />;
     const capacity = (seatWidth(own) - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
-    const title = shortName(view, seat, capacity);
+
+    // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
+    const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
+    const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
     const passed = status === 'Passed';
     const muted = passed && {opacity: 0.76};
@@ -254,7 +257,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
         </Text>
       </> : <>
         {i > 0 && <View style={s.divider} />}
-        <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -3}]}>
+        <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -4}]}>
           {order}
           <Text style={[s.name, own && s.current, muted]} numberOfLines={1} ellipsizeMode="middle">
             {title}
