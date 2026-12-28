@@ -557,3 +557,35 @@ test('All keeps player names on one line with the complete label on each row', a
   assert.match(name.textContent!, /^ale.*…$/);
   assert.equal(Reflect.get(native(name), 'numberOfLines'), 1);
 });
+
+for (const width of [375, 440]) {
+  for (const fontScale of [1, 1.8]) {
+    test('tag discounts follow centered counts and general discounts appear once at ' + width + ', scale ' + fontScale, async t => {
+      Object.assign(screen, {width, fontScale});
+      const view = game();
+      const luna = view.players[1];
+      luna.cardDiscount = 1;
+      luna.tags.space = 12;
+      luna.tableau = [
+        {name: 'Earth Catapult', discount: [{amount: 2}]},
+        {name: 'Space Station', discount: [{tag: 'space', amount: 2}]},
+        {name: 'Quantum Extractor', discount: [{tag: 'space', amount: 2}]},
+        {name: 'Earth Office', discount: [{tag: 'earth', amount: 3}], savings: [{name: 'Earth Catapult', amount: 2}]},
+      ];
+      const {tap, id, text, main} = await draw(t, h(AllPlayers, {view, select: () => assert.fail()}));
+      await tap('comparison.tags');
+      assert.equal(text(id('comparison.blue.space')), '12−4');
+      assert.equal(text(id('comparison.blue.earth')), '0−3');
+      assert.equal(text(id('comparison.blue.science')), '1');
+      assert.equal(text(id('comparison.green.space')), '0');
+      assert.equal(text().split('All −3 M€').length, 2);
+      assert.match(label(id('comparison.row.blue')), /All cards, 3 megacredits off/);
+      assert.ok(main.querySelector('[aria-label*="Space 12, 4 megacredits off"]'));
+      assert.ok(!main.querySelector('[aria-label*="0 megacredits off"]'));
+      await tap('comparison.sort.space');
+      assert.equal(order(main)[0], 'blue');
+      await tap('comparison.overview');
+      assert.doesNotMatch(text(), /All −3 M€/);
+    });
+  }
+}

@@ -83,6 +83,7 @@ export type Card = {
   name: string;
   calculatedCost?: number;
   comparison?: number;
+  discount?: {tag?: string; amount: number}[];
   savings?: {name:string; amount:number}[];
   rebates?: {name:string; amount:number}[];
   resources?: number;
@@ -183,6 +184,7 @@ export type PublicPlayer = Units & {
   actionsThisGeneration?: string[];
   cardsInHandNbr: number;
   cardCost: number;
+  cardDiscount?: number;
   steelValue: number;
   titaniumValue: number;
   megacreditProduction: number;

@@ -139,6 +139,16 @@ function values(view: PlayerView, player: PublicPlayer, mode: Mode, publicScores
   return {};
 }
 
+function discounts(player: PublicPlayer) {
+  const amounts: Record<string, number> = {all: player.cardDiscount ?? 0};
+  for (const card of player.tableau ?? []) {
+    for (const {tag = 'all', amount} of card.discount ?? []) {
+      amounts[tag] = (amounts[tag] ?? 0) + amount;
+    }
+  }
+  return amounts;
+}
+
 export function AllPlayers({view, select}: {view: PlayerView; select: (player: PublicPlayer) => void}) {
   const covered = React.useContext(Covered);
   const [mode, setMode] = useState<Mode>('overview');
@@ -155,7 +165,7 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
     const stock = mode === 'resources' ? balances(player) : [];
     const item = stock.find(item => item.key === sort?.key);
     const value = item ? production ? item.production : item.amount : active && cells[active.key];
-    return {player, cells, stock, value};
+    return {player, cells, stock, value, off: mode === 'tags' ? discounts(player) : undefined};
   });
 
   // Sort both tag sections together. Ties preserve generation order.
@@ -173,6 +183,10 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
   // Keep each signed rate beside its stock and split wide rows before squeezing the names.
   const textScale = scale * fontScale;
   const minimum = (field: Column) => field.resource ? resourceCellWidth(view.players, field.resource, textScale) + 4 :
+    mode === 'tags' ? Math.ceil(textScale * Math.max(36, ...rows.map(({cells, off}) => {
+      const amount = off?.[field.key];
+      return amount ? 10 * String(cells[field.key]).length + 2 * (12 + 8 * String(amount).length) : 0;
+    }))) :
     field.key === 'vp' || field.key === 'played' ? Math.ceil(54 * textScale) : Math.ceil(36 * textScale);
   const nameSpace = Math.max(72, 66 * textScale);
   const across = [6, 3, 2, 1].find(n => {
@@ -241,13 +255,16 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
               </Control>
             ))}
           </View>
-          {rows.map(({player, cells, stock}, i) => {
+          {rows.map(({player, cells, stock, off}, i) => {
+            const general = index === 0 && off?.all;
             const unique = boardSeat(view, boardKey(player));
             const status = overview && view.game.phase !== 'end' && view.game.passedPlayers && playerState(view, player);
             return (
               <Control key={unique ? boardKey(player) : i} disabled={covered || !unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
-                accessibilityLabel={[seatLabel(view, player), status, ...group.map(f => f.resource ?
-                  stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable'))]
+                accessibilityLabel={[seatLabel(view, player), status, general && 'All cards, ' + general + ' megacredits off',
+                  ...group.map(f => f.resource ?
+                  stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +
+                    (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]
                   .filter(Boolean).join(', ')} accessibilityHint={seated && unique ? 'Open board' : undefined}
                 onPress={guardNextPress(() => {if (seated && unique) select(player);}, visit)}
                 style={[all.row, {minHeight: height <= 650 ? layout.tap : 55 * scale}]}>
@@ -256,13 +273,18 @@ export function AllPlayers({view, select}: {view: PlayerView; select: (player: P
                   <View style={all.grow}>
                     <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
                       style={[all.name, {fontSize: size.body}]}>{shortName(view, player, chars)}</Text>
+                    {!!general && <Text style={all.discount}>All −{general} M€</Text>}
                     {!!status && <Text style={[all.status, heading]}>{status}</Text>}
                   </View>
                 </View>
                 {group.map(({key, resource}, j) => {
                   const id = 'comparison.' + player.color + '.' + key;
                   return <View key={key} testID={resource ? undefined : id} style={[all.cell, sizes[j], active?.key === key && all.focused]}>
-                    {resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
+                    {off?.[key] ? <View style={all.pair}>
+                      <View style={all.grow} />
+                      <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key]}</Text>
+                      <Text style={[all.grow, all.discount]}>−{off[key]}</Text>
+                    </View> : resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
                       <Text style={cells[key] === 'Hidden' ? type.small : [all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
                   </View>;
                 })}
@@ -304,6 +326,8 @@ const all = StyleSheet.create({
   identity: {flexDirection: 'row', gap: 6, paddingVertical: 4, alignItems: 'center'},
   name: {color: c.white, fontSize: size.small, fontWeight: '600'},
   status: {fontSize: size.caption, color: c.muted},
+  pair: {width: '100%', flexDirection: 'row', alignItems: 'baseline', gap: 2},
+  discount: {color: c.mint, fontSize: size.metalRate, fontVariant: ['tabular-nums'], fontWeight: '600'},
   cell: {justifyContent: 'center', alignItems: 'center'},
   focused: {backgroundColor: c.revisionSurface},
   value: {fontVariant: ['tabular-nums'], textAlign: 'center'},
