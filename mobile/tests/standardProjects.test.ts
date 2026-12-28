@@ -189,7 +189,7 @@ test('the top sheet takes focus and a downward swipe dismisses only that sheet',
   assert.match(text(), /48 M€ left/);
 });
 
-test('the opening covers the safe area while bare tabs clear the last card across contrast changes', async t => {
+test('the opening covers the safe area while floating tabs clear the last card across contrast changes', async t => {
   const {get, id, tap} = await draw(t, play(game()));
   const panel = id('opening.panel');
   const bar = id('game.tabs');
@@ -199,12 +199,12 @@ test('the opening covers the safe area while bare tabs clear the last card acros
   assert.equal(native(bar).style.left, layout.gutter);
   assert.equal(native(bar).style.right, layout.gutter);
   assert.equal(native(bar).style.bottom, 20);
-  const bare = () => {
-    assert.equal(native(bar).style.backgroundColor ?? 'transparent', 'transparent');
+  const floating = () => {
+    assert.equal(native(bar).style.backgroundColor, c.panel);
     assert.ok(!get('[data-glass]'));
-    assert.equal(bar.children.length, 5);
+    assert.equal(bar.querySelectorAll('[data-role="tab"]').length, 5);
   };
-  bare();
+  floating();
   assert.equal(readSetting.mock.callCount(), 0);
   assert.notEqual(native(bar).style.overflow, 'hidden');
   await act(() => measure(bar, 343, 89));
@@ -213,12 +213,12 @@ test('the opening covers the safe area while bare tabs clear the last card acros
   assert.ok(panel.closest('[hidden]'));
   assert.equal(StyleSheet.flatten(props(id('cards.scroll')).contentContainerStyle)?.paddingBottom,
     native(panel).style.paddingBottom);
-  bare();
+  floating();
   for (const key of ['reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
     await act(() => listeners.get(key)?.forEach(fn => fn(true)));
-    bare();
+    floating();
     await act(() => listeners.get(key)?.forEach(fn => fn(false)));
-    bare();
+    floating();
   }
 });
 

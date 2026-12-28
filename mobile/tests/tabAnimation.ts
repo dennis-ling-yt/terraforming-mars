@@ -33,7 +33,7 @@ export function timing(value: Value, {toValue, duration, useNativeDriver}: {
 }
 
 export function pillPosition(id: (name: string) => HTMLElement) {
-  const {transform} = native(id('tab.pill')).style as {transform?: Array<{translateX: number | Value}>};
+  const {transform} = native(id('game.pill')).style as {transform?: Array<{translateX: number | Value}>};
   assert.ok(transform);
   const x = transform[0].translateX;
   return typeof x === 'number' ? x : x.current;

@@ -82,11 +82,11 @@ async function mount(t: TestContext) {
   const position = () => frame(0).position;
   const selected = (index: number) => {
     const routes = [0, 1, 2, 4, 3];
-    assert.deepEqual(Array.from(bar().children, node => node.getAttribute('data-id')), ['tab.pill', ...routes.map(i => 'tab.' + i)]);
+    assert.deepEqual(Array.from(bar().children, node => node.getAttribute('data-id')), ['game.pill', ...routes.map(i => 'tab.' + i)]);
     assert.ok(!bar().querySelector('[data-glass]'));
     assert.equal(native(bar()).style.backgroundColor, c.panel);
     assert.ok(native(bar()).style.borderRadius >= 40);
-    const pill = native(id('tab.pill'));
+    const pill = native(id('game.pill'));
     assert.equal(Reflect.get(pill, 'pointerEvents'), 'none');
     assert.equal(pill.style.backgroundColor, c.revisionSurface);
     assert.ok(pill.style.borderRadius >= 40);
@@ -146,7 +146,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(first.to, room * 4 / 5);
     first.frame(0.45);
     const midway = position();
-    const pill = native(id('tab.pill')).style;
+    const pill = native(id('game.pill')).style;
     assert.equal(pill.width + 2 * pill.left, room / 5);
     assert.equal(pillPosition(id), midway);
     assert.ok(frame(2).lift < frame(1).lift);

@@ -1480,7 +1480,7 @@ export default function Play(props: Props) {
         keepTouch(event);
         swipes.begin(event, swipes.page, swipes.barWidth);
       })}>
-      <TabContent testID="tab.pill" pointerEvents="none" aria-hidden
+      <TabContent testID="game.pill" pointerEvents="none" aria-hidden
         style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
       {tabs.map(([i, name, icon], index) => {
         const selected = !searching && tab === i;
