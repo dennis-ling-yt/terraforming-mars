@@ -8,7 +8,7 @@ import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
 import {turnOptions} from './cardGuide';
-import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
+import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, projection, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
 import {guardNextPress} from './turnDraft';
 
 type Props = {view: PlayerView; onChoose?: (draft: Draft) => void};
@@ -63,11 +63,9 @@ function GoalRow({view, goal, onChoose, action}: Props & {
         <View style={s.detail}>
           {rule && <Text style={type.body}>{rule}</Text>}
           {taken && <Text style={s.met}>{detail}</Text>}
-          {estimate && <Text style={type.small}>{goal.name === 'Thermalist'
-            ? 'Includes stored energy and heat production.' : 'Includes production.'}</Text>}
-          {snapshot && !estimate && (goal.name === 'Thermalist' || goal.name === 'Miner') && (
-            <Text style={type.small}>{goal.name === 'Thermalist'
-              ? 'Funding scores include stored energy and heat production.' : 'Funding scores include production.'}</Text>
+          {estimate && <Text style={type.small}>Includes {projection(goal.name)}.</Text>}
+          {snapshot && !estimate && projection(goal.name) && (
+            <Text style={type.small}>Funding scores include {projection(goal.name)}.</Text>
           )}
           {taken && !snapshot && <Text style={type.small}>
             {claim ? 'Scores weren’t saved when claimed.' : 'Scores weren’t saved when funded.'}

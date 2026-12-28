@@ -6,7 +6,8 @@ import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
-import {messageText, playerByColor, playerLabel, type Action, type PlayerView, type Prompt, type Units} from './game';
+import {scoreName} from './goalRules';
+import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
@@ -83,8 +84,7 @@ function targetSummary(view: PlayerView, prompt: Prompt | undefined, draft: Draf
   if (prompt?.type !== 'player') return;
   const loss = prompt.productionLoss;
   if (!loss || !draft.value) return buttonTitle(prompt, draft, view);
-  const player = playerByColor(view.players, draft.value);
-  const name = player?.color === view.color ? 'You' : playerLabel(view, draft.value);
+  const name = scoreName(view, draft.value);
   return name + ' · −' + loss.amount + ' ' + resources[loss.resource].label.toLowerCase() + ' prod.';
 }
 

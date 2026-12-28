@@ -41,8 +41,13 @@ export function goalDescription(option: Prompt, view: PlayerView) {
   return (typeof option.title === 'string' && goalRule(view.game, option.title)) || option.goal.description;
 }
 
+export function projection(name: string) {
+  if (name === 'Miner') return 'production';
+  if (name === 'Thermalist') return 'stored energy and heat production';
+}
+
 export function isProjected(game: Game, name: string) {
-  if (name !== 'Miner' && name !== 'Thermalist') return false;
+  if (!projection(name)) return false;
   // Miner and Thermalist include production until the final production phase.
   return game.phase !== 'end' && !(game.phase === 'production' &&
     game.temperature >= limits.temperature && game.oceans >= limits.oceans && game.oxygenLevel >= limits.oxygenLevel);

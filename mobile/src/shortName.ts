@@ -4,7 +4,7 @@ import {seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game
 export function shortName(view: PlayerView, player: PublicPlayer, maxChars: number) {
   if (viewerSeat(view, player)) return 'You';
   const limit = Math.max(3, Math.floor(maxChars));
-  const letters = (seat: PublicPlayer) => Array.from(playerName(seat.name?.trim() || 'Unknown player').normalize());
+  const letters = (seat: PublicPlayer) => Array.from(playerName(seat.name?.trim()).normalize());
   const name = letters(player);
   const full = name.join('');
   const seat = seatNumber(player.color);
