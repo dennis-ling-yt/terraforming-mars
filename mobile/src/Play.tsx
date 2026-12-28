@@ -9,7 +9,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {CardSearch, Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
@@ -229,6 +229,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor) {
 }
 
 function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight}: Browse & {visible: boolean}) {
+  const finding = React.useContext(CardSearch)?.active && visible && active;
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
   const {ref, onScroll, minHeight, setSearchHeight} = useCardScroll(active && visible, state.anchor);
@@ -247,8 +248,8 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
     <Layer hidden={!visible}>
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, {onScroll})}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
-        <BoardSummary view={view} player={player} roster={roster} />
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
+        {!finding && <BoardSummary view={view} player={player} roster={roster} />}
         <CardList view={view} cards={player.tableau} mode="played" player={player} roster={roster} draft={draft}
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
@@ -293,6 +294,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   const hand = handSize(view);
   const sides = [['hand', 'Hand', hand], ['board', 'Board', view.thisPlayer.tableau.length]] as const;
   const own = viewerSeat(view, player);
+  const finding = React.useContext(CardSearch)?.active && active;
   const showHand = !props.roster && own && side === 'hand';
   const {ref, onScroll, minHeight, setSearchHeight} = useCardScroll(active && showHand, anchor);
   const [height, setHeight] = useState(0);
@@ -321,13 +323,13 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   );
   return (
     <>
-      {!showHand && controls}
+      {!showHand && !finding && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
           <ScrollView testID="cards.scroll" {...refresh('cards.hand', active && showHand, {onScroll})} style={s.grow}
             ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
-            contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
             {showHand && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
               <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
@@ -651,6 +653,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
     resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; returnToMars: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
+  const finding = React.useContext(CardSearch)?.active && active;
   const {step, draft} = turn;
   const [reference, showReference] = useSheet();
   const book = useDetailFocus(reference);
@@ -836,7 +839,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   </>;
   const body = (
     <>
-      {chosen && <View style={s.pinned}>
+      {chosen && !finding && <View style={s.pinned}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
@@ -859,7 +862,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           }})}
             contentContainerStyle={[...content, {minHeight: Math.max(minHeight, revealHeight)}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
-            keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
             <ChosenCard value={chosenCard}>
               <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : stackedMenu ? {gap: 4} : s.section}>
@@ -1098,6 +1101,7 @@ export default function Play(props: Props) {
     if (roster && view.game.phase === 'end') setActive(0);
   }
   const bodyTab = viewed ? 2 : tab;
+  const [finding, setFinding] = useState(false);
   const [typing, setTyping] = useState(false);
   React.useEffect(() => {
     const show = Keyboard.addListener?.(Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow', () => setTyping(true));
@@ -1362,13 +1366,13 @@ export default function Play(props: Props) {
     (compact = false) => <ResultLine compact={compact} key={[width, fontScale, compact, feedback.expiresAt, JSON.stringify(feedback.resources),
       feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
   return <StockDisclosure value={disclosure}>
-    <TabViewport clearance={clearance}>
-      <GameHeader onMars={showScales} onStockLayout={setStockBottom} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
+    <TabViewport clearance={clearance} finding={finding}>
+      {!finding && <GameHeader onMars={showScales} onStockLayout={setStockBottom} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
         view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
-        draftRoster={turnActive && !!draftPrompt(view)} />
-      {roster && seated && !replace && <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
+        draftRoster={turnActive && !!draftPrompt(view)} />}
+      {!finding && roster && seated && !replace && <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
         <Covered value={!!props.covered || stockOpen}>
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />
         </Covered>
@@ -1387,7 +1391,7 @@ export default function Play(props: Props) {
       <View pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
-        <ProjectAdvice value={projects}>{mounted.map(i => (
+        <CardSearch value={{active: finding, change: setFinding}}><ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace} under={props.covered || stockOpen}>
             {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
               (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
@@ -1475,7 +1479,7 @@ export default function Play(props: Props) {
               </>
             )}
           </Layer>
-        ))}</ProjectAdvice>
+        ))}</ProjectAdvice></CardSearch>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </View>
       {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}

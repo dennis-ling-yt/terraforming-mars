@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {ActivityIndicator, ScrollView, StyleSheet} from 'react-native';
+import {ActivityIndicator, Platform, ScrollView, StyleSheet} from 'react-native';
 import {directorPreview} from './director';
 import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
@@ -134,7 +134,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
-  const scroll = {ref: scroller, anchor, clearance: 0};
+  const [minHeight, setSearchHeight] = useState(0);
+  const scroll = {ref: scroller, anchor, clearance: 0, setSearchHeight};
   const title = plan.name.replace(/:SP$/, '');
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
@@ -248,8 +249,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         const {y} = e.nativeEvent.contentOffset;
         if (overflow.scroll(y)) anchor.offset = y;
       }} scrollEventThrottle={16}
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={[s.body, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
+      keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+      contentContainerStyle={[s.body, {minHeight}, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
       <View style={s.line}>
         <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
         <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {

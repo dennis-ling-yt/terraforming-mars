@@ -4,6 +4,8 @@ import {AccessibilityInfo} from 'react-native';
 // True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
 export const Covered = React.createContext(false);
 
+export const CardSearch = React.createContext<{active: boolean; change: (active: boolean) => void} | undefined>(undefined);
+
 // True on Turn while it shows the viewer's Drafted cards.
 export const DraftedShown = React.createContext(false);
 

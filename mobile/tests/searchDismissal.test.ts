@@ -43,7 +43,12 @@ for (const [name, full, typing, top] of [
       measure: (done: (...values: number[]) => void) => done(0, 0, 375, viewport),
       scrollTo: ({y}: {y: number}) => {offset = y;},
     });
+    const scroll = Reflect.get(native(list), 'onScroll');
+    await act(() => scroll({nativeEvent: {contentOffset: {y: 26}, layoutMeasurement: {height: full}, contentSize: {height: full + 130}}}));
     await tap(find('filters.search'));
+    assert.ok(!id('game.globals'));
+    if (name === 'board.blue') assert.ok(!id('cards.side.board'));
+    assert.ok(find('filters.query').parentElement === find('filters.done').parentElement);
     await act(() => listeners.get('keyboardWillShow')!());
     viewport = typing;
     const input = find('filters.query');
@@ -53,12 +58,55 @@ for (const [name, full, typing, top] of [
     });
     await act(() => listeners.get('keyboardDidShow')!());
     await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
-    assert.equal(offset, top);
+    assert.equal(offset, top + 53);
     viewport = full;
     await act(() => listeners.get('keyboardWillHide')!());
     const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight ?? 0;
     assert.ok(minimum() >= viewport + offset, 'native scroll would clamp the offset as the keyboard hides');
-    await tap(find('filters.done'));
+    await tap(list.querySelector<HTMLElement>('[aria-label="Clear search"]')!);
+    assert.ok(!find('filters.query') && !find('filters.remove.query'));
+    assert.ok(id('game.globals'));
+    assert.equal(offset, 26);
+    assert.ok(find(name === 'turn.scroll' ? 'select.Birds' : 'details.Birds'));
     assert.equal(minimum(), 0);
   });
 }
+
+test('the Web keyboard leaves results inside the visible viewport without changing pinch zoom', async t => {
+  const {Platform} = await import('react-native');
+  const prior = Platform.OS;
+  const viewport = Object.assign(new window.EventTarget(), {height: 373, offsetTop: 12, scale: 1});
+  Object.assign(Platform, {OS: 'web'});
+  Object.defineProperty(window, 'visualViewport', {configurable: true, value: viewport});
+  t.after(() => {
+    Object.assign(Platform, {OS: prior});
+    Reflect.deleteProperty(window, 'visualViewport');
+  });
+  const {id, tap} = await draw(t, h(PlaySession, {
+    view, service: 'local', table: 'one', account: 'sol', title: 'Game', busy: false,
+    save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
+    onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(),
+  }));
+  await tap('tab.2');
+  await tap(id('cards.scroll').querySelector<HTMLElement>('[data-id="filters.search"]')!);
+  const list = id('cards.scroll');
+  let offset = 0;
+  Object.assign(list, {
+    getInnerViewRef: () => list, scrollTo: ({y}: {y: number}) => {offset = y;},
+    measure: (done: (...values: number[]) => void) => done(0, 0, 375, 373),
+  });
+  const input = id('filters.query');
+  Object.assign(input, {
+    isFocused: () => true,
+    measureLayout: (_: unknown, done: (...values: number[]) => void) => done(0, 64.5, 240, 44),
+  });
+  await act(() => Reflect.get(native(input), 'onFocus')());
+  assert.ok(64.5 - offset >= 1 && 64.5 - offset <= 8);
+  const area = () => native(id('game.tabs').previousElementSibling!).style;
+  assert.notEqual(Reflect.get(native(id('cards.scroll')), 'keyboardDismissMode'), 'on-drag');
+  assert.equal(area().maxHeight, 373);
+  assert.equal(area().marginTop, 12);
+  viewport.scale = 2;
+  await act(() => {viewport.dispatchEvent(new window.Event('resize'));});
+  assert.equal(area().maxHeight, undefined);
+});

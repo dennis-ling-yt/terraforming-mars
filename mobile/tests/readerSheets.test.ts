@@ -538,12 +538,12 @@ test('bare Cards tools keep independent targets and return to the same search, s
   const input = tool('query');
   assert.equal(tool('done'), search);
   assert.equal(tool('sort'), sort);
+  assert.ok(tool('done').parentElement === input.parentElement);
   await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
   const clear = get('[data-id="cards.scroll"] [aria-label="Clear search"]');
   bare(clear);
   await tap(clear);
-  assert.equal(Reflect.get(native(input), 'value'), '');
-  await act(() => Reflect.get(native(input), 'onSubmitEditing')());
+  assert.ok(!tool('query') && !tool('remove.query'));
   await act(() => t.mock.timers.tick(600));
   assert.equal(focus.mock.calls.at(-1)?.arguments[0], search);
   assert.equal(tool('search'), search);

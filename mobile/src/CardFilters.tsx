@@ -1,10 +1,10 @@
 import React, {useContext, useState} from 'react';
 import {Text, TextInput, View} from './Phone';
-import {Keyboard, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
-import {Covered} from './navigation';
+import {CardSearch, Covered} from './navigation';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
@@ -102,7 +102,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const readyOn = group === 'ready';
   const editing = panel === 'search';
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  const done = trigger.search;
+  const search = useContext(CardSearch)?.change;
+  const origin = React.useRef(0);
+  const restore = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!editing || covered) return;
+    search?.(true);
+    return () => search?.(false);
+  }, [editing, covered, search]);
   React.useEffect(() => {
     if (covered && editing) field.current?.blur();
   }, [covered, editing]);
@@ -111,6 +118,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useLayoutEffect(() => {
     if (editing) return () => setSearchHeight?.(0);
   }, [editing, setSearchHeight]);
+  React.useEffect(() => {
+    if (!editing && restore.current && anchor) {
+      restore.current = false;
+      anchor.cards = undefined;
+      anchor.offset = origin.current;
+      ref?.current?.scrollTo?.({y: origin.current, animated: false});
+    }
+  }, [editing, ref, anchor]);
   const reveal = React.useCallback(() => {
     const input = field.current;
     const node = ref?.current;
@@ -128,22 +143,13 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           input.blur();
           return;
         }
-        // Keep Done reachable above the field whenever both fit, even if the toolbar wrapped.
-        const button = done.current?.getBoundingClientRect?.();
-        const distance = button ? input.getBoundingClientRect().top - button.top : 0;
-        const top = distance > 0 && distance + overlap <= 0 ? y - distance : y;
-        const countHeight = board ? layout.gap + type.small.lineHeight * fontScale : 0;
-        const move = top < anchor.offset || y + countHeight + 2 * layout.tap + overlap > anchor.offset;
-        const offset = Math.max(0, move ? top : anchor.offset);
-
-        // Keep one row of travel for the drag already in progress when the keyboard hides.
-        if (beforeKeyboard.current > viewport) {
-          setSearchHeight?.(beforeKeyboard.current + Math.min(y, offset + layout.tap));
-        }
-        if (move) node.scrollTo({y: offset, animated: false});
+        // Leave room for the first drag even when the keyboard closes on a short result list.
+        const offset = Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y);
+        setSearchHeight?.(Math.max(beforeKeyboard.current, viewport) + offset + layout.tap);
+        node.scrollTo({y: offset, animated: false});
       });
     });
-  }, [ref, anchor, clearance, noticeHeight, board, fontScale, done, setSearchHeight]);
+  }, [ref, anchor, clearance, noticeHeight, setSearchHeight]);
   React.useEffect(() => {
     if (covered || !editing || !ref) return;
     if (Keyboard.isVisible?.()) reveal();
@@ -152,7 +158,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const unit = !board && total === 1 ? 'project' : noun;
-  const count = <Text style={[type.small, !filtered && !editing && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
+  const count = <Text style={[type.small, (editing || !filtered) && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
     accessibilityLabel={title + ', ' + visible.length + ' of ' + total + ' ' + unit + groupsLabel}>
     {(hand || board) && !filtered ? total : visible.length + ' of ' + total} {unit}{groupsLabel}
   </Text>;
@@ -196,6 +202,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     </Control>;
   }
   const edit = () => {
+    origin.current = anchor?.offset ?? 0;
     beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
     setPanel('search');
   };
@@ -210,8 +217,13 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const tools = (
-    <View style={s.icons}>
-      {(hand || eligible || readyOn) && <Control testID="filters.ready" accessibilityRole="button"
+    <View style={editing ? s.search : s.icons} onTouchStart={editing ? keepTouch : undefined}>
+      {editing && <TextInput ref={field} onFocus={reveal} onLayout={reveal} testID="filters.query"
+        accessibilityLabel={'Search ' + title + ' by name'} autoFocus
+        value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
+        autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
+        placeholder={'Find in ' + title} onSubmitEditing={close} />}
+      {!editing && (hand || eligible || readyOn) && <Control testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
@@ -220,43 +232,40 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         {picker && <Text style={type.strong}>Playable</Text>}
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
       </Control>}
-      {actions && menu('actions', 'Actions')}
+      {!editing && actions && menu('actions', 'Actions')}
       <Control ref={node => {
         trigger.search.current = node;
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
-        accessibilityLabel={editing ? 'Done' : (compact ? 'Search and sort ' : 'Search ') + title}
-        accessibilityState={{expanded: editing, selected: !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
+        accessibilityLabel={editing ? 'Apply search' : (compact ? 'Search and sort ' : 'Search ') + title}
+        accessibilityState={{expanded: editing, selected: editing ? undefined : !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
         style={s.icon} onPress={guardNextPress(editing ? close : edit)}>
         <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
       </Control>
-      {!compact && orderButton}
+      {(!compact || editing) && orderButton}
+      {editing && <Control style={s.tool} accessibilityRole="button" accessibilityLabel="Clear search"
+        onPress={guardNextPress(() => {
+          restore.current = true;
+          change({...filters, query: ''});
+          close();
+        })}>
+        <Text style={s.text}>Clear</Text>
+      </Control>}
     </View>
   );
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
-        {picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
-        {board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />}
+        {!editing && picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
+        {!editing && (board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />)}
         {tools}
       </View>
-      {editing && <View style={[s.row, s.search]} onTouchStart={keepTouch}>
-        <TextInput ref={field} onFocus={reveal} testID="filters.query" accessibilityLabel={'Search ' + title + ' by name'} autoFocus
-          value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
-          autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
-          placeholder={'Find in ' + title} onSubmitEditing={close} />
-        {compact && orderButton}
-        <Control style={s.tool} accessibilityRole="button" accessibilityLabel="Clear search"
-          onPress={() => change({...filters, query: ''})}>
-          <Text style={s.text}>Clear</Text>
-        </Control>
-      </View>}
-      {(board || !filtered) && count}
-      {(board ? !!filters.tags.length || (!editing && !!query.trim()) || group === 'used' || group === 'actions' : filtered) &&
+      {(editing || board || !filtered) && count}
+      {!editing && (board ? !!filters.tags.length || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}
           {board && filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t))}
-          {!editing && !!query.trim() && <View style={s.query}>
+          {!!query.trim() && <View style={s.query}>
             <Control style={[s.tool, s.shrink]} accessibilityRole="button" accessibilityLabel={'Edit search ' + query} onPress={edit}>
               <Text numberOfLines={1} style={s.text}>“{query.trim()}”</Text>
             </Control>
@@ -270,7 +279,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
             <Text style={s.text}>Clear filters</Text>
           </Control>}
         </View>}
-      {explain > 0 && <Text style={type.small}>
+      {!editing && explain > 0 && <Text style={type.small}>
         {explain === 1 ? 'One matching event shows' : explain + ' matching events show'} {label(filters.tags[0])}. Event tags don’t count toward your total.
       </Text>}
       {(paused || order !== sort) && <Text style={type.body}>
@@ -312,8 +321,8 @@ const s = StyleSheet.create({
   tool: {maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
-  search: {borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
-  input: {...type.body, flex: 1, minHeight: layout.tap, paddingHorizontal: 12},
+  search: {flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
+  input: {...type.body, flex: 1, minWidth: 0, minHeight: layout.tap, paddingHorizontal: 12},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6},
   empty: {gap: layout.gap, alignItems: 'flex-start'},

@@ -230,6 +230,26 @@ async function session(view: PlayerView, scope = identity) {
   return h(PlaySession, {...play(view), ...scope});
 }
 
+test('live Hand search keeps the current sort and tag and clears in one tap', async t => {
+  const {tap, id, get} = await draw(t, await session(game()));
+  await tap('tab.2');
+  await tap('filters.sort');
+  await tap('filters.order.cost');
+  await tap('filters.tag.building');
+  const list = id('cards.hand');
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await tap('filters.search');
+  const type = (value: string) => act(() => props(id('filters.query')).onChangeText(value));
+  await type('i');
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await type('in');
+  assert.deepEqual(order(list), ['Mine']);
+  await tap(get('[aria-label="Clear search"]'));
+  assert.ok(!id('filters.query') && props(id('filters.tag.building')).accessibilityState.selected);
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  assert.match(id('filters.sort').getAttribute('aria-label')!, /Lowest cost/);
+});
+
 test('sort and remaining filters survive drawing, playing, a new decision, an empty hand and refresh', async t => {
   const {render, tap, id, text} = await draw(t, await session(game()));
   await tap('tab.2');

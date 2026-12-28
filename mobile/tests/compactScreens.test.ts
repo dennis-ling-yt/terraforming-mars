@@ -126,17 +126,17 @@ test('a wide delayed header keeps the generation and rating on screen', async t 
   assert.ok(!native(id('game.globals').parentElement!).style.minWidth);
 });
 
-test('board search stays below its trigger and updates a persistent result count', async t => {
+test('board search replaces the tools and updates a persistent result count', async t => {
   const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau}));
   const count = id('filters.count');
   assert.ok(count);
-  const tools = id('board.tags');
+  assert.ok(id('board.tags'));
   await tap('filters.search');
   assert.equal(id('filters.count'), count);
-  assert.ok(tools.contains(id('filters.done')));
+  assert.ok(!id('filters.ready'));
   const query = id('filters.query');
-  assert.ok(!tools.contains(query));
-  assert.ok(query.parentElement!.nextElementSibling === count);
+  assert.ok(query.parentElement === id('filters.done').parentElement);
+  assert.ok(query.parentElement!.parentElement!.nextElementSibling === count);
   const position = native(count).style.position;
   const input = native(query) as ReturnType<typeof native> & {onChangeText: (value: string) => void};
   await act(() => input.onChangeText('x'));
