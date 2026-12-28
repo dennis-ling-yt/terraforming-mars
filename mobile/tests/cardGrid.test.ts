@@ -473,3 +473,26 @@ test('a single project picker counts only the offered project across search', as
   await act(() => props(id('filters.query')).onChangeText('absent'));
   assert.equal(text(id('filters.count')), '0 of 1 project');
 });
+
+test('project search names the cards to find', async t => {
+  const {id, tap} = await draw(t, h(Play, play(game())));
+  await tap('option.0');
+  await tap('filters.search');
+  assert.equal(Reflect.get(native(id('filters.query')), 'placeholder'), 'Find a project card');
+});
+
+test('selected tag buttons keep the same highlight when focus moves', async t => {
+  const view = game();
+  const tableau = cards(['Research', 'Mine', 'Birds']);
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', view, cards: tableau,
+    player: {...view.thisPlayer, tableau}, draft: {}}));
+  await tap('filters.search');
+  await tap('filters.tag.science');
+  await tap('filters.tag.building');
+  for (const tag of ['science', 'building']) {
+    const control = id('filters.tag.' + tag);
+    assert.equal(native(control).style.borderBottomWidth, 0);
+    assert.ok(control.querySelector('[data-icon="checkmark"]'));
+  }
+  assert.ok(!id('filters.tag.animal').querySelector('[data-icon="checkmark"]'));
+});

@@ -54,9 +54,11 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
       keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
       {choices.map(tag => {
         const n = counts.get(tag) ?? 0;
-        return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button" style={[s.icon, pages?.styles[tag]]}
+        const selected = filters.tags.includes(tag);
+        return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
+          style={[s.icon, s.tag, pages?.styles[tag]]}
           accessibilityLabel={label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
-          accessibilityState={{selected: filters.tags.includes(tag)}}
+          accessibilityState={{selected}}
           onLayout={event => {
             const width = event.nativeEvent.layout.width;
             setWidths(prev => prev[tag] === width ? prev : {...prev, [tag]: width});
@@ -65,7 +67,8 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
           onBlur={blur}
           onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
           <BoardIcon name={'tag-' + tag} size={19 * scale} />
-          <Text style={type.strong}>{n}</Text>
+          <Text style={[type.strong, selected && {color: c.cyan}]}>{n}</Text>
+          {selected && <Ionicons accessible={false} name="checkmark" size={14} allowFontScaling={false} color={c.cyan} />}
         </Control>;
       })}
     </ScrollView>
@@ -230,7 +233,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         accessibilityLabel={'Search ' + title + ' by name'} autoFocus
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
         autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
-        placeholder={'Find in ' + title} onSubmitEditing={close} />}
+        placeholder={mode === 'picker' ? 'Find a project card' : 'Find in ' + title} onSubmitEditing={close} />}
       {editing && !!query && <Control style={s.icon} accessibilityRole="button" accessibilityLabel="Clear search"
         onPress={guardNextPress(() => {
           change({...filters, query: ''});
@@ -327,6 +330,7 @@ const s = StyleSheet.create({
   wrap: {gap: layout.gap},
   live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
+  tag: {borderBottomWidth: 0},
   tags: {gap: 4, alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
