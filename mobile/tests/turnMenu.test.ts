@@ -517,7 +517,7 @@ for (const [width, height, fontScale] of [[375, 667, 3.571], [375, 667, 1.786], 
     assert.equal(id('game.ownScore').getAttribute('aria-label'), 'Your score, 22 victory points');
     await render(page(root, view));
     assert.ok(!id('game.ownScore'));
-    assert.equal(native(id('game.stats').parentElement!.parentElement!).style.paddingLeft, layout.gutter);
+    assert.equal(native(id('game.stats').parentElement!.parentElement!).style.paddingLeft, 4);
   });
 }
 

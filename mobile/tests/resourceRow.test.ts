@@ -234,7 +234,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.equal(text(id('game.ownScore')), 'You26 VP');
+    if (width === 440) assert.ok(!id('game.ownScore'));
+    else assert.equal(text(id('game.ownScore')), 'You26 VP');
     assert.match(text(), /1 in hand/);
     assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.ok(id('details.PhoboLog') && !id('cards.side.hand'));

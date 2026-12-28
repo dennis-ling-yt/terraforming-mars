@@ -337,8 +337,9 @@ for (const width of [375, 440]) {
       assert.match(label(node), /Seat [1-5]/);
       assert.equal(label(node).includes('(you)'), i === 0);
       assert.ok(native(node).style.minHeight >= 44);
-      assert.ok(native(node).style.width >= 44 && native(node).style.width * 5 <= width - 32);
+      assert.ok(native(node).style.width >= 44);
     }
+    assert.ok(names.reduce((sum, node) => sum + native(node).style.width, 8) <= width - 32);
     assert.match(label(names[1]), /Active/);
     assert.match(text(), /Hand · 1Board · 1/);
     assert.ok(id('details.AI Central'));
@@ -353,12 +354,15 @@ for (const width of [375, 440]) {
     assert.match(text(), /lunar_cartographer.*21 TR.*2 in hand/);
     assert.ok(id('details.Fish') && !id('board.red').querySelector('[data-id="score.summary"]'));
     assert.ok(props(id('tab.4')).accessibilityState.selected);
-    assert.equal(text(id('game.ownScore')), 'You32 VP');
-    assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
+    if (width === 440) assert.ok(!id('game.ownScore'));
+    else {
+      assert.equal(text(id('game.ownScore')), 'You32 VP');
+      assert.match(label(id('game.ownScore')), /your.*32 victory points/i);
+    }
     await tap('tab.2');
-    assert.equal(text(id('seat.blue')), '1You20 TR');
+    assert.equal(text(id('seat.blue')), width === 440 ? '1You20 TR32 VP' : '1You20 TR');
     assert.match(label(id('seat.blue')), /Sol \(you\).*20 TR/);
-    assert.doesNotMatch(label(id('seat.blue')), /victory points/);
+    assert.equal(label(id('seat.blue')).includes('32 victory points'), width === 440);
     assert.ok(props(id('cards.side.board')).accessibilityState.selected);
     assert.match(text(), /source blue/);
   });
@@ -580,24 +584,25 @@ test('wide stats keep their units, score separation and checks for each target i
   for (const width of [375, 440]) {
     screen.width = width;
     await render(play(view));
-    assert.match(text(id('game.stats')), /12.*You128 VP.*-30°\/8°14%\/14%9\/9/);
-    assert.equal(text(id('seat.blue')), '1You105 TR');
+    assert.match(text(id('game.stats')), /12.*-30°\/8°14%\/14%9\/9/);
+    assert.equal(text(id('game.stats')).includes('You128 VP'), width === 375);
+    assert.equal(text(id('seat.blue')), width === 440 ? '1You105 TR128 VP' : '1You105 TR');
     assert.match(label(id('game.phase')), /Test game, Generation 12/);
     assert.match(label(id('game.temperature')), /-30 degrees Celsius, target 8 degrees Celsius/);
     assert.doesNotMatch(label(id('game.temperature')), /complete/i);
     assert.match(label(id('game.oxygen')), /14 percent oxygen, target 14 percent.*complete/i);
     assert.match(label(id('game.oceans')), /9 of 9 oceans.*complete/i);
     assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 2);
-    const widths = width === 375 ? [19, 49, 60, 70, 49] : [21, 49, 68, 78, 54];
-    await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) =>
+    const widths = width === 375 ? [19, 49, 60, 70, 49] : [39, 68, 78, 54];
+    await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].filter(key => id('game.' + key)).forEach((key, i) =>
       measure(id('game.' + key), widths[i], 20)));
     const right = native(id('game.globals')).style;
     assert.ok(right.gap > native(id('game.oxygen')).style.gap);
     assert.equal(right.backgroundColor, undefined);
     const used = widths.reduce((sum, value) => sum + value, 0);
     const room = width - 72 - used;
-    assert.equal(right.gap, width === 440 ? 24 : 15);
-    assert.ok(4 * right.gap + native(id('game.globals')).style.marginLeft <= room && !id('game.overflow'));
+    assert.equal(right.gap, width === 440 ? 38 : 15);
+    assert.ok((widths.length - 1) * right.gap + native(id('game.globals')).style.marginLeft <= room && !id('game.overflow'));
     assert.ok(!get('[aria-label="Game activity"]'));
   }
   view.game.gameOptions.showVP = 'none';
@@ -768,7 +773,7 @@ test('full-width progress starts by Home and ends at the right gutter', async t 
 test('private VP shares the measured room on fractional and constrained toolbars', async t => {
   const view = game();
   const {id, render} = await draw(t, play(view));
-  for (const [width, viewport, fontScale, expected] of [[440, 356, 1, 30], [440, 290, 1, 16.5], [375, 291, 1, 16.5],
+  for (const [width, viewport, fontScale, expected] of [[439, 356, 1, 30], [439, 290, 1, 16.5], [375, 291, 1, 16.5],
     [440, 356, 1.118, 25], [411.4286, 327.238, 1, 24.5], [411.4286, 326.99, 1, 24.5], [411.4286, 326, 1, 24]]) {
     Object.assign(screen, {width, fontScale});
     await render(play(view));
@@ -1056,13 +1061,20 @@ for (const width of [375, 440]) {
     assert.ok(!rule());
     screen.fontScale = 1;
     await render(play(view));
+    if (width === 440) {
+      assert.ok(!id('game.ownScore') && !rule());
+      assert.match(text(id('seat.blue')), /55 VP/);
+      screen.fontScale = 1.01;
+      await render(play(view));
+    }
     await sizeStats([16, 36, 57, 65, 54], 31);
     assert.equal(native(id('game.globals')).style.gap, width === 440 ? 32.5 : 19.5);
     assert.ok(!rule());
     await act(() => measure(id('game.stats').parentElement!, 225, 44));
-    assert.equal(native(id('game.globals')).style.gap, 4);
-    assert.ok(rule() && id('game.overflow'));
-    assert.equal(native(rule()).style.left, -2.35);
+    assert.equal(native(id('game.globals')).style.gap, width === 440 ? 12 : 4);
+    assert.ok(id('game.overflow'));
+    if (width === 440) assert.ok(!rule());
+    else assert.equal(native(rule()).style.left, -2.35);
     for (const showVP of ['all', 'none'] as const) {
       view.game.gameOptions.showVP = showVP;
       await render(play(view));

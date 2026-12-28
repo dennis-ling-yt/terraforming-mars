@@ -16,7 +16,7 @@ const view = {color: 'red', thisPlayer: player, players: [player, ...['blue', 'g
 const keys = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
 
 function trackRow(id: (name: string) => HTMLElement) {
-  return keys.map(key => id('game.' + key));
+  return keys.map(key => id('game.' + key)).filter(Boolean);
 }
 
 function scrolls(row: HTMLElement) {
@@ -76,9 +76,10 @@ test('Draft uses the fitting Cards size only after measuring the larger tracks a
   assert.ok(!id('game.overflow') && id('game.scoreRule'));
   Object.assign(screen, {width: 440, fontScale: 1});
   await render(header(true));
-  await resize(368, [19.667, 44, 72.667, 84, 69.667]);
+  await resize(368, [19.667, 72.667, 84, 69.667]);
   assert.equal(font(), size.head);
-  assert.equal(native(id('game.globals')).style.gap, 20.5);
+  assert.ok(!id('game.ownScore'));
+  assert.equal(native(id('game.globals')).style.gap, 36.5);
   assert.ok(!id('game.overflow') && !id('game.scoreRule'));
 });
 
@@ -450,7 +451,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [440,
     assert.ok(!id('game.underline'));
     assert.equal(native(id('order.ring.red').nextElementSibling!).style.color, c.cyan);
     assert.match(text(id('seat.red')), /You/);
-    assert.match(text(id('game.ownScore')), /26 VP/);
+    const score = width === 440 && fontScale === 1 ? 'seat.red' : 'game.ownScore';
+    assert.match(text(id(score)), /26 VP/);
     await render(header(true));
     assert.deepEqual(geometry(), first);
     assert.ok(!id('cards.seats'));

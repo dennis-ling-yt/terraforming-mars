@@ -95,3 +95,32 @@ test('inline public scores center their key with the player line', async t => {
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
   assert.equal(String(native(id('game.scoreKey')).style.alignSelf), 'center');
 });
+
+const {GameHeader} = await import('../src/GameHeader.tsx');
+for (const count of [4, 5]) {
+  test('at 440 the two-digit private pair fits under You and stays out of the globals with ' + count + ' players', async t => {
+    Object.assign(screen, {width: 440, fontScale: 1});
+    const view = game(count);
+    view.thisPlayer.terraformRating = 48;
+    view.thisPlayer.victoryPointsBreakdown.total = 88;
+    const header = (roster = false) => h(GameHeader, {view, player: view.thisPlayer, title: 'Game', busy: false, roster, onBack() {}});
+    const {id, render, text} = await draw(t, header());
+    assert.ok(!id('game.ownScore') && !id('cards.overflow'));
+    assert.match(text(id('seat.red')), /48 TR88 VP/);
+    let used = (count - 1) * 2;
+    for (const seat of view.players) {
+      const cell = id('seat.' + seat.color);
+      used += native(cell).style.width;
+      if (seat.color === 'red') continue;
+      assert.ok(native(cell).style.width >= 70);
+      assert.match(text(cell), new RegExp(seat.name.slice(0, 3)));
+      assert.doesNotMatch(cell.getAttribute('aria-label')!, /victory/);
+    }
+    assert.ok(used <= 408);
+    await render(header(true));
+    assert.ok(!id('game.ownScore'));
+    await render(h(Seats, {view, player: view.thisPlayer, crowded: true, draft: {ordered: true}}));
+    assert.match(text(id('seat.red')), /48 TR88 VP/);
+    assert.ok(!id('cards.overflow'));
+  });
+}

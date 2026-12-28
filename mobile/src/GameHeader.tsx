@@ -9,7 +9,7 @@ import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
 import {visiblePoints} from './standings';
-import {Inventory, rowPages, Seats, StockDisclosure, useRowStops} from './Players';
+import {Inventory, rowPages, seatScoresFit, Seats, StockDisclosure, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
@@ -59,7 +59,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const vp = own && Number.isFinite(own.total) ? own.total : '?';
   const seatWidth = (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / Math.max(1, view.players.length);
   const drafting = draftRoster || !!draftPrompt(view);
-  const crowded = !!own && (roster || drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
+  const crowded = !!own && !seatScoresFit(width, fontScale) && (roster || drafting || seatWidth < (52 + 9 * (String(thisPlayer.terraformRating).length + String(vp).length)) * fontScale);
 
   // A second score line would push the first action below the fold on short phones.
   const inlineScore = crowded && actionMenu && height / fontScale < 250;

@@ -101,6 +101,10 @@ export const StockDisclosure = React.createContext<{
   open: boolean; tab: number; visit: {live: boolean}; toggle: () => void; onColumns: (columns?: StockColumn[]) => void;
 } | undefined>(undefined);
 
+export function seatScoresFit(width: number, fontScale: number) {
+  return width >= 440 && fontScale <= 1;
+}
+
 export function Seats({view, player, select: onSelect, crowded, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer; crowded?: boolean;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
@@ -122,7 +126,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const count = players.length;
   const seats = players.map(seat => {
     const own = !!player && viewerSeat(view, seat);
-    const show = paired || (own && !crowded && game.gameOptions.showVP === 'yours');
+    const show = paired || (own && (!crowded || draft && seatScoresFit(width, fontScale)) && game.gameOptions.showVP === 'yours');
     const points = show && rosterPoints(view, seat);
     const tr = Number.isFinite(seat.terraformRating) ? String(seat.terraformRating) : '?';
     const vp = points && Number.isFinite(points.total) ? String(points.total) : '?';
@@ -152,7 +156,12 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
   const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale);
-  const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
+  // Only You needs the width of both units. Keep at least three letters beside the rival rings.
+  const ownerWidth = Math.ceil(score) + 8;
+  const rivalWidth = (available - ownerWidth) / Math.max(1, count - 1) - (ordered ? 0 : 2);
+  const share = count >= 4 && seatScoresFit(width, fontScale) && !paired && index >= 0 && !!seats[index].vp &&
+    rivalWidth >= 70 && ownerWidth > rivalWidth;
+  const overflow = !share && (ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2);
 
   // Keep arrows between whole cells at each scroll stop.
   const gap = !ordered ? 2 : overflow && direction ? arrow + 4 : 0;
@@ -162,7 +171,8 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const stride = Math.max(minimum, room / visible);
   const excess = Math.max(0, stride - room);
 
-  const scoreGap = stride - minimum >= 12 ? 16 : 4;
+  const scoreGap = !share && stride - minimum >= 12 ? 16 : 4;
+  const seatWidth = (own: boolean) => share ? own ? ownerWidth : rivalWidth : stride - gap;
   const inline = !draft && !overflow && seats.every(({seat, own, vp}) => {
     const name = own ? 'You' : opponentName(seat);
     const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
@@ -177,7 +187,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const numbers = (units + digits * 9) * scale;
     const name = own ? 'You' : opponentName(seat);
     const prefix = inline ? ring + (11 + Array.from(name).length * size.small * 0.55) * scale + 10 : 0;
-    return prefix + numbers + passWidth <= stride - gap;
+    return prefix + numbers + passWidth <= seatWidth(own);
   });
   const passLine = !beside && game.phase === 'action' ? 16 * scale : 0;
 
@@ -212,7 +222,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
 
     const order = numbered ? <OrderRing seat={seat} index={i} scale={scale} draft={ordered}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} /> : <SeatMark color={seat.color} />;
-    const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
+    const capacity = (seatWidth(own) - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
     const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
     const passed = status === 'Passed';
@@ -227,7 +237,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
-      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap},
+      style={[ordered ? s.draftSeat : s.seat, share ? {width: seatWidth(own)} : seatSize, inline && {flexDirection: 'row', gap: layout.gap},
         passLine > 0 && {paddingTop: top, paddingBottom: passLine - top}]}>
       {ordered ? <>
         {order}

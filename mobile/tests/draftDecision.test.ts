@@ -411,7 +411,7 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
   }
 });
 
-test('G2 puts a bare Home icon, the private score and three tracks above a flat Draft action', async t => {
+test('G2 puts a bare Home icon and three tracks above the private score in Draft', async t => {
   await bundledArt(t);
   Object.assign(screen, {width: 440, height: 956});
   const submit = t.mock.fn();
@@ -430,11 +430,12 @@ test('G2 puts a bare Home icon, the private score and three tracks above a flat 
   const button = native(home).style;
   assert.deepEqual([button.width, button.height, button.backgroundColor, button.borderWidth], [44, 44, undefined, undefined]);
   assert.equal(styles.page.backgroundColor, '#04060a');
-  assert.equal(text(id('game.stats')), 'G2You26 VP-14°/8°0%/14%9/9');
+  assert.equal(text(id('game.stats')), 'G2-14°/8°0%/14%9/9');
   assert.equal(native(id('game.phase').firstElementChild!).style.fontSize, 16);
-  const tracks = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
+  assert.match(text(id('seat.red')), /26 TR26 VP/);
+  const tracks = ['phase', 'temperature', 'oxygen', 'oceans'];
   assert.deepEqual(tracks.map(key => id('game.' + key).getAttribute('aria-label')), [
-    'Test, Generation 2', 'Your score, 26 victory points', '-14 degrees Celsius, target 8 degrees Celsius',
+    'Test, Generation 2', '-14 degrees Celsius, target 8 degrees Celsius',
     '0 percent oxygen, target 14 percent oxygen', '9 of 9 oceans, complete',
   ]);
   assert.ok(id('game.oceans').querySelector('[data-icon="checkmark-circle"]'));
