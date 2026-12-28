@@ -318,7 +318,7 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
-  return amountOnly(prompt, view) ? 'Payment' : messageText(prompt.title, view);
+  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : messageText(prompt.title, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
@@ -608,11 +608,13 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
 }) {
   const visit = usePressVisit(option, React.useContext(Covered) || disabled);
   const title = optionLabel(option, view);
-  const visible = option.goal || amountOnly(option, view) ? questionTitle(option, view) :
+  const priceOnly = amountOnly(option, view);
+  const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
+  const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
   const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
   return (
-    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + title + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{visible}</Text>
     </Revision>
   );
@@ -834,7 +836,7 @@ export default function PlayForm(props: Props) {
       }
       case 'payment':
         return props.pinned ? null : <>
-          {!!prompt.sourceCard && <Text style={s.link}>{prompt.sourceCard}</Text>}
+          {!!prompt.sourceCard && !amountOnly(prompt, view) && <Text style={s.link}>{prompt.sourceCard}</Text>}
           <Payment {...props} />
         </>;
       case 'option':

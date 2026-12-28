@@ -131,6 +131,8 @@ test('a cash-only card action shows the amount only at confirmation', async t =>
   const {id, text} = await draw(t, play(prompt, []));
   assert.match(text(), /Aquifer Pumping.*Pay 8 M€.*16 M€ left/);
   assert.equal(text().split('8 M€').length, 2);
+  assert.equal(text().split('Aquifer Pumping').length, 2);
+  assert.doesNotMatch(text(), /Payment/);
   assert.ok(!id('payment.custom'));
 });
 
@@ -277,15 +279,17 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(screen, {width, height});
     const question = {...fee, title: 'Pay 5 M€', sourceCard: 'Mine'};
     const {get, tap, text, render} = await draw(t, play(question, []));
-    assert.doesNotMatch(text(), /Cost 5 M€/);
-    assert.match(text(), /Mine.*Payment.*Pay 1 M€.*23 M€ left/);
+    assert.doesNotMatch(text(), /Cost 5 M€|Payment/);
+    assert.equal(text().split('Mine').length, 2);
+    assert.match(text(), /Mine.*Pay 1 M€.*23 M€ left/);
     await tap('payment.split.1');
-    assert.match(text(), /Payment.*Pay 5 M€.*19 M€ left/);
+    assert.match(text(), /Mine.*Pay 5 M€.*19 M€ left/);
     await tap('payment.split.0');
     assert.equal(native(get('[aria-label="From your balance · 1 of 24 M€"]')).accessibilityHint, 'Price 5 megacredits');
     await render(play({...choice, options: [question, choice.options![1]]}, []));
     await tap('option.0');
-    assert.doesNotMatch(text(), /Cost 5 M€/);
+    assert.doesNotMatch(text(), /Cost 5 M€|Payment/);
+    assert.equal(text().split('Mine').length, 2);
     assert.match(text(), /Pay 1 M€.*23 M€ left/);
     await render(play({type: 'and', title: 'Choose both', buttonLabel: 'Save',
       options: [question, {type: 'option', title: 'Continue', buttonLabel: 'Continue'}]}, [], {...player, megacredits: 1}));
