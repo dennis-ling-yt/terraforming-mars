@@ -57,9 +57,6 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const scale = phoneScale(width);
   const {inset: strip, reserve} = stripSpacing(width, fontScale);
   const seats = !draftRoster && !roster;
-
-  // Narrow player buttons need their full width clear of the disclosure.
-  const switcherGap = width < 375 && view.players.length >= 4 ? -s.disclosure.bottom : 0;
   const drafting = draftRoster || !!draftPrompt(view);
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
@@ -261,7 +258,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
         onPress={table && (event => guardNextPress(() => table.toggle(event))(event))}
         style={s.stock}>
-        <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? switcherGap : layout.small,
+        <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
           paddingVertical: strip}]}>
           <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
           {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={s.disclosure}>

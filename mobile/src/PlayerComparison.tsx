@@ -40,7 +40,9 @@ export function PlayerSwitcher({view, player, select}: {
   const scale = phoneScale(width);
   const label = [all.label, {fontSize: size.body}];
   const paddingVertical = stripSpacing(width, fontScale).inset;
-  const menu = view.players.some(p => {
+
+  // Below 375 pt the resource arrow leaves less than 44 pt clear on a crowded player button.
+  const menu = (width < 375 && view.players.length >= 4) || view.players.some(p => {
     const textWidth = widths[key(p)] ?? name(p).length * size.body * scale * fontScale * 0.55;
     return available < Math.max(layout.tap, orderDiameter * scale * fontScale + 4 + Math.ceil(textWidth));
   });

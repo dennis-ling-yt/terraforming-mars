@@ -175,16 +175,16 @@ test('the Players disclosure takes taps above the switcher and the open table', 
 });
 
 for (const count of [4, 5]) {
-  test(`the resource arrow stays above all ${count} player buttons at 320 pt`, async t => {
+  test(`the picker keeps all ${count} players clear of the resource arrow at 320 pt`, async t => {
     Object.assign(screen, {width: 320, fontScale: 1});
     const view = fixture(count);
     for (const [i, player] of view.players.entries()) player.name = 'P' + i;
     const {id, tap} = await draw(t, play(view));
     await tap('tab.4');
-    assert.ok(!id('players.menu'));
-    const lines = native(id('game.stockLines')).style;
-    const disclosure = native(id('game.disclosure')).style;
-    assert.ok(lines.marginBottom >= -disclosure.bottom);
+    assert.equal(native(id('game.stockLines')).style.marginBottom, 0);
+    assert.ok(native(id('players.menu')).style.minHeight >= 44);
+    await tap('players.menu');
+    for (const player of view.players) assert.ok(id('players.switch.' + player.color));
   });
 
   test(`each of ${count} player buttons keeps 44 pt clear beside the disclosure at 375 pt`, async t => {
