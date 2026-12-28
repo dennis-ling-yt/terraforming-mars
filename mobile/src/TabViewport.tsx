@@ -20,7 +20,7 @@ export function TabViewport({clearance, children, finding}: {clearance: number; 
       viewport.removeEventListener('scroll', fit);
     };
   }, [finding]);
-  const inset = Math.max(0, clearance - tabGap);
+  const inset = clearance > tabGap ? clearance - tabGap + 4 : 0;
   return <View pointerEvents="box-none" style={{flex: 1, overflow: 'hidden', marginBottom: inset, ...(finding && bounds)}}>
     <View pointerEvents="box-none" style={{flex: 1, marginBottom: -inset}}>{children}</View>
   </View>;

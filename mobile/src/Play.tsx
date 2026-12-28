@@ -1296,6 +1296,11 @@ export default function Play(props: Props) {
 
   const scale = phoneScale(width);
   const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
+  // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
+  const [playersWidth, setPlayersWidth] = useState(0);
+  const [historyWidth, setHistoryWidth] = useState(0);
+  const labelWidth = Math.max(playersWidth, historyWidth);
+  const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
   const caption = Math.min(size.metric * fontScale, 15, tabWidth / (5.2 * scale));
   const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
@@ -1516,11 +1521,15 @@ export default function Play(props: Props) {
             }
             setTab(i);
           }}
-          style={[s.tab, {minHeight: tabHeight, paddingTop: 5 * scale}, disabled && {opacity: 0.55}]}>
-          <TabContent pointerEvents="none" style={[s.tabContent, {gap: Math.round(5 * scale), transform: [{translateY}]}]}>
+          style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
+          <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
             <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
             <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-              style={{color, fontSize: caption, fontWeight: selected ? '800' : '700'}}>{name}</Text>
+              onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
+                const update = i === 4 ? setPlayersWidth : setHistoryWidth;
+                update(event.nativeEvent.layout.width);
+              } : undefined}
+              style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'}, fit]}>{name}</Text>
             {pending && <View style={s.pending} />}
           </TabContent>
         </Control>;
@@ -1552,7 +1561,7 @@ const s = StyleSheet.create({
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row',
     borderRadius: 50, backgroundColor: c.panel},
-  pill: {position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 50, backgroundColor: c.revisionSurface},
+  pill: {position: 'absolute', top: 3, bottom: 3, left: 4, borderRadius: 50, backgroundColor: c.revisionSurface},
   tab: {flex: 1, justifyContent: 'center'},
   tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
   pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},

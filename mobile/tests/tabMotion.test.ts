@@ -187,7 +187,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
   });
 }
 
-test('resting captions match the 440 baseline on mount and return to Turn', async t => {
+test('resting captions center in the 440 pill on mount and return to Turn', async t => {
   Object.assign(screen, {width: 440, height: 956, fontScale: 1});
   const {id, resize, tap, frame, selected} = await mount(t);
   await resize(408, 56);
@@ -197,11 +197,13 @@ test('resting captions match the 440 baseline on mount and return to Turn', asyn
       const tab = native(id('tab.' + i)).style;
       assert.equal(tab.minHeight, 56);
       assert.equal(tab.justifyContent, 'center');
+      assert.equal((tab.paddingTop ?? 0), (tab.paddingBottom ?? 0));
+      assert.ok(native(id('tab.' + i).firstElementChild!).style.gap <= 3);
       const previousLift = i === 0 ? -2 : 0;
       const shift = ((tab.paddingTop ?? 0) - (tab.paddingBottom ?? 0)) / 2;
       return row + Math.round(3 * (shift + frame(i).lift - previousLift));
     });
-    assert.deepEqual(bottoms, [2748, 2748, 2749, 2749]);
+    assert.deepEqual(bottoms, [2740, 2740, 2741, 2741]);
   };
   check();
   for (const i of [2, 0]) {
@@ -213,6 +215,19 @@ test('resting captions match the 440 baseline on mount and return to Turn', asyn
     slide.frame(1);
     check();
   }
+});
+
+test('oversized Web captions fit together inside the pill and recover after shrink', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const {id, resize} = await mount(t);
+  await resize(340);
+  const label = (index: number) => id('tab.' + index).querySelector('span')!;
+  await act(() => {measure(label(3), 70, 24); measure(label(4), 69, 24);});
+  for (const i of [0, 1, 2, 4, 3]) {
+    assert.deepEqual(native(label(i)).style.transform, [{scale: 56 / 70}]);
+  }
+  await act(() => {measure(label(3), 41, 15); measure(label(4), 40, 15);});
+  assert.equal(native(label(3)).style.transform, undefined);
 });
 
 test('solid tabs animate independently of transparency and contrast preferences', async t => {
