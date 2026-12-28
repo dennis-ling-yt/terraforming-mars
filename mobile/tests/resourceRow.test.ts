@@ -231,7 +231,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
     assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
-    assert.equal(text(id('players.menu')), 'North_Observatory');
+    assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
     assert.equal(text(id('game.ownScore')), 'You26 VP');
@@ -350,7 +350,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.equal(groups(stock)[0].parentElement, row);
       const name = id('players.menu');
       assert.match(label(name)!, /North_Observatory, Seat 2/);
-      assert.equal(name.querySelector('span')!.textContent, 'North_Observatory');
+      assert.equal(name.textContent, '1North_Observatory');
       assert.ok(!name.parentElement!.contains(rival), 'the selector stays outside the scrolling inventory');
     });
   }

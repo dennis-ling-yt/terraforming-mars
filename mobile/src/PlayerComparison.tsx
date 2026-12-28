@@ -16,7 +16,7 @@ import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
 import {shortName} from './shortName';
 import {Covered} from './navigation';
-import {opponentName, rosterPoints, SeatMark, seatName} from './Players';
+import {opponentName, orderDiameter, OrderRing, Passed, rosterPoints, SeatMark, seatName} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
   const number = seatNumber(seat.color);
@@ -33,28 +33,45 @@ export function PlayerSwitcher({view, player, select}: {
   const name = (p: PublicPlayer) => viewerSeat(view, p) ? 'You' : opponentName(p);
 
   // Reserve the All button and gaps before measuring the player labels.
-  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - 56 - view.players.length;
+  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - layout.tap - view.players.length;
   const available = room / Math.max(1, view.players.length);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const key = (seat: PublicPlayer) => width + ':' + fontScale + ':' + name(seat);
   const scale = phoneScale(width);
   const label = [all.label, {fontSize: size.body}];
   const menu = view.players.some(p => {
-    const textWidth = widths[key(p)] ?? name(p).length * size.body * scale * fontScale * 0.62;
-    return available < Math.max(layout.tap, 16 + Math.ceil(textWidth));
+    const textWidth = widths[key(p)] ?? name(p).length * size.body * scale * fontScale * 0.55;
+    return available < Math.max(layout.tap, orderDiameter * scale * fontScale + 4 + Math.ceil(textWidth));
   });
   const [open, show] = useSheet(player && boardKey(player));
   const trigger = useDetailFocus(open);
+  const position = (seat: PublicPlayer) => view.players.indexOf(seat);
+  const passed = (seat: PublicPlayer) => view.game.phase === 'action' && view.game.passedPlayers &&
+    playerState(view, seat) === 'Passed';
+  const describe = (seat: PublicPlayer) => [seatLabel(view, seat), 'Position ' + (position(seat) + 1) + ' of ' + view.players.length,
+    passed(seat) && 'Passed'].filter(Boolean).join(', ');
+  function identity(seat: PublicPlayer, picker = false) {
+    const done = passed(seat);
+    return <>
+      <OrderRing seat={seat} index={position(seat)} scale={scale * fontScale}
+        testID={(picker ? 'picker.ring.' : 'players.ring.') + seat.color} />
+      <View style={picker ? all.pickerName : all.tabName}>
+        <Text style={[picker ? type.strong : label, !picker && seat === player && all.current, done && {opacity: 0.76}]}>
+          {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : name(seat)}
+        </Text>
+        {done && <Passed />}
+      </View>
+    </>;
+  }
   function tab(seat?: PublicPlayer, index?: number) {
     const active = seat === player;
     const unique = !seat || boardSeat(view, boardKey(seat));
     return (
       <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={covered || !unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
-        accessibilityRole="tab" accessibilityLabel={seat ? seatLabel(view, seat) : 'All players'}
+        accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
         style={[all.tab, !seat && all.allButton]}>
-        {seat && <SeatMark color={seat.color} />}
-        <Text style={[label, active && all.current]}>{seat ? name(seat) : 'All'}</Text>
+        {seat ? identity(seat) : <Text style={[label, active && all.current]}>All</Text>}
       </Control>
     );
   }
@@ -74,21 +91,19 @@ export function PlayerSwitcher({view, player, select}: {
       {!menu ? view.players.map(tab) : (
         <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true), visit)}
-          accessibilityLabel={player ? 'Choose a player, ' + seatLabel(view, player) : 'Choose a player'}
+          accessibilityLabel={player ? 'Choose a player, ' + describe(player) : 'Choose a player'}
           style={[all.tab, all.menu]}>
-          {player && <SeatMark color={player.color} />}
-          <Text style={[label, all.pickerName, player && all.current]}>{player ? name(player) : 'Choose a player'}</Text>
+          {player ? identity(player) : <Text style={[label, all.pickerName]}>Choose a player</Text>}
           <Ionicons name="chevron-down" size={size.body} color={c.muted} />
         </Control>
       )}
       {open && <FilterSheet title="Choose a player" onClose={() => show(false)}>
         {close => view.players.map((p, i) => (
           <Control key={boardKey(p) + i} disabled={!boardSeat(view, boardKey(p))} testID={'players.switch.' + p.color} accessibilityRole="button"
-            accessibilityLabel={seatLabel(view, p) + ', ' + p.terraformRating + ' TR'}
+            accessibilityLabel={describe(p) + ', ' + p.terraformRating + ' TR'}
             accessibilityState={{selected: player === p}}
             onPress={event => close(event, () => {if (visit.live) select(p);})} style={all.person}>
-            <SeatMark color={p.color} />
-            <Text style={[type.strong, all.pickerName]}>{viewerSeat(view, p) ? seatName(p) + ' (you)' : opponentName(p)}</Text>
+            {identity(p, true)}
             <Text style={type.body}>{p.terraformRating} TR</Text>
             <Ionicons name={player === p ? 'checkmark' : 'chevron-forward'} size={size.head} color={c.muted} />
           </Control>
@@ -317,7 +332,8 @@ const all = StyleSheet.create({
   rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1, marginBottom: 2},
   tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
     flexDirection: 'row'},
-  allButton: {maxWidth: 56},
+  allButton: {maxWidth: layout.tap},
+  tabName: {flexShrink: 1, alignItems: 'center'},
   label: {fontSize: size.small, fontWeight: '600', color: c.muted, textAlign: 'center', flexShrink: 1},
   current: {color: c.cyan},
   menu: {justifyContent: 'space-between', paddingHorizontal: 10},

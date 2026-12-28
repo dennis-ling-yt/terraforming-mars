@@ -132,7 +132,7 @@ test('the pinned player bar opens short names directly and distinguishes long na
   const select = (p?: PublicPlayer) => visits.push(p?.color);
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select});
   const {id, tap, render, text, get} = await draw(t, bar());
-  assert.equal(text(), 'AllYouLunaSolNovaKai');
+  assert.equal(text(), 'All1You2Luna3Sol4NovaPassed5Kai');
   await tap('players.switch.yellow');
   await tap('players.all');
   assert.deepEqual(visits, ['yellow', undefined]);
@@ -301,7 +301,7 @@ test('opening cards start expanded, stay separate when sorted and collapse per p
   const element = (color: string, key: string) =>
     id('board.' + color).querySelector<HTMLElement>('[data-id="' + key + '"]')!;
   const luna = (key: string) => element('blue', key);
-  assert.equal(text(id('players.switch.blue')), 'Luna');
+  assert.equal(text(id('players.switch.blue')), '2Luna');
   assert.doesNotMatch(text(id('board.blue')), /Luna/);
   assert.equal(text(luna('board.opening')), 'Inventrix · 2 PreludesHide cards');
   const opening = ['Inventrix', 'Donation', 'Supply Drop'];
@@ -365,7 +365,7 @@ test('the same long name can fit alone or need a menu in a crowded row', async t
   assert.match(text(id('players.menu')), /Alexander/);
   view.players = view.players.slice(0, 2);
   await render(bar());
-  assert.equal(text(id('players.switch.blue')), 'Alexander');
+  assert.equal(text(id('players.switch.blue')), '2Alexander');
   await act(() => measure(id('players.measure.Alexander'), 224, 16));
   assert.ok(id('players.menu'));
   await act(() => measure(id('players.measure.Alexander'), 76, 16));
@@ -525,7 +525,7 @@ for (const phase of ['action', 'end'] as const) {
     await tap('comparison.row.red');
     assert.match(text(id('board.red')), /32 TR/);
     for (const seat of ['blue', 'red', 'green', 'red']) {
-      assert.equal(text(id('players.switcher')), 'AllYouLunaSol');
+      assert.equal(text(id('players.switcher')), 'All1You2Luna3Sol');
       await tap('players.switch.' + seat);
       assert.match(text(id('board.' + seat)), /TR/);
     }
@@ -593,7 +593,7 @@ for (const width of [375, 440]) {
   }
 }
 
-test('player names with seat dots and the narrow switcher show selection without underlines', async t => {
+test('player names with order circles and the narrow switcher show selection without underlines', async t => {
   screen.width = 440;
   const view = game();
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select() {}});
@@ -642,4 +642,24 @@ test('tag sections keep the same column centers when only some tags have discoun
       assert.deepEqual(widths(''), widths('.1'));
     }
   }
+});
+
+test('Players updates positions and Passed with turn order in tabs and the picker', async t => {
+  const view = game();
+  screen.width = 440;
+  const bar = () => h(PlayerSwitcher, {view, player: view.players.find(p => p.color === 'black'), select() {}});
+  const {id, render, tap, text} = await draw(t, bar());
+  assert.equal(text(id('players.switch.black')), '4NovaPassed');
+  assert.match(label(id('players.switch.black')), /Position 4 of 5, Passed/);
+  view.players = [view.players[4], ...view.players.slice(0, 4)];
+  view.game.passedPlayers = [];
+  await render(bar());
+  assert.equal(text(id('players.switch.black')), '5Nova');
+  view.game.passedPlayers = ['black'];
+  view.players[2].name = 'a_very_long_name';
+  await render(bar());
+  assert.match(text(id('players.menu')), /5NovaPassed/);
+  await tap('players.menu');
+  assert.match(text(id('players.switch.black')), /5NovaPassed/);
+  assert.match(label(id('players.switch.black')), /Position 5 of 5, Passed/);
 });

@@ -44,6 +44,23 @@ export function SeatMark({color}: {color: string}) {
   return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
 }
 
+export const orderDiameter = 20;
+
+export function OrderRing({seat, index, scale, draft = false, testID}: {
+  seat: PublicPlayer; index: number; scale: number; draft?: boolean; testID: string;
+}) {
+  const ring = (draft ? ringSize : orderDiameter) * scale;
+  return <View testID={testID}
+    style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
+      alignItems: 'center', justifyContent: 'center'}}>
+    <Text style={[s.name, {fontWeight: '800', fontSize: draft ? size.body : size.caption}]}>{index + 1}</Text>
+  </View>;
+}
+
+export function Passed({testID, below}: {testID?: string; below?: boolean}) {
+  return <Text testID={testID} style={[s.passed, below && {position: 'absolute', bottom: 1}]}>Passed</Text>;
+}
+
 export function opponentName(player: PublicPlayer) {
   const name = seatName(player);
   return name.trim().toLowerCase() === 'you' ? `Player “${name}”` : name;
@@ -126,7 +143,7 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
   const scale = ratio * fontScale;
   const numbered = ordered || (!draft && count > 1 &&
     new Set(players.map(seat => seat.color)).size === count && players.every(seat => !!seat.color));
-  const ring = (ordered ? ringSize : 20) * scale;
+  const ring = (ordered ? ringSize : orderDiameter) * scale;
   const rating = ordered ? type.head :
     {...display, fontSize: wide ? size.body : size.small};
   const index = player ? players.findIndex(p => p.color === player.color && p.name === player.name) : -1;
@@ -193,17 +210,14 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const position = numbered && `Position ${i + 1} of ${count}`;
     const emphasis = ordered && own && {color: c.cyan};
 
-    const order = numbered ? <View testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color}
-      style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
-        alignItems: 'center', justifyContent: 'center'}}>
-      <Text style={[s.name, {fontWeight: '800', fontSize: ordered ? size.body : size.caption}]}>{i + 1}</Text>
-    </View> : <SeatMark color={seat.color} />;
+    const order = numbered ? <OrderRing seat={seat} index={i} scale={scale} draft={ordered}
+      testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} /> : <SeatMark color={seat.color} />;
     const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
     const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
     const passed = status === 'Passed';
     const muted = passed && {opacity: 0.76};
-    const badge = passed && <Text testID={'pass.' + seat.color} style={[s.passed, !beside && {position: 'absolute', bottom: 1}]}>Passed</Text>;
+    const badge = passed && <Passed testID={'pass.' + seat.color} below={!beside} />;
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
