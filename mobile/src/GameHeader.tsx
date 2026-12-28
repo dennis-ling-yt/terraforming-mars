@@ -60,8 +60,9 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
   const leading = retry ? drafting || (actionMenu && height / fontScale < 250) ? 4 : layout.gutter : nested ? 0 : 4;
   const trailing = layout.gutter - gamesInset;
-  const fullWidth = Math.min(width, layout.maxWidth) - leading - trailing - layout.tap - layout.gap;
-  const expected = fullWidth - (nested ? gamesWidth + layout.gap : 0);
+  const edgeGap = nested && !retry && Platform.OS === 'web' && fontScale > 1.5 ? 0 : layout.gap;
+  const fullWidth = Math.min(width, layout.maxWidth) - leading - trailing - layout.tap - edgeGap;
+  const expected = fullWidth - (nested ? gamesWidth + edgeGap : 0);
   const frame = React.useMemo(() => ({expected}), [expected]);
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
@@ -86,8 +87,8 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
 
   // The narrow thermometer has transparent space on the left of its square.
   const trim = measured && !retry && room > 8 * (keys.length - 1) ? (draft ? 6 : tight ? 4 : 5) * iconScale : 0;
-  const left = layout.gap + layout.tap / 2 - (nested ? 5 : 11) * scale;
-  const right = nested ? layout.gap + gamesInset : 0;
+  const left = edgeGap + layout.tap / 2 - (nested ? 5 : 11) * scale;
+  const right = nested ? edgeGap + gamesInset : 0;
   const spaces = keys.length - 1;
   const free = room + trim;
   const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
@@ -177,7 +178,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   // The stock can move without resizing when another tab adds or removes the seats.
   return (
     <View testID="game.header" onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
-      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {paddingLeft: leading, paddingRight: trailing}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
+      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing}, drafting && {paddingVertical: 0}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
           : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
             onPressIn={event => {contact.start = pressContact(event);}}
@@ -250,7 +251,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
 
 const s = StyleSheet.create({
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
-  toolbar: {paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: layout.gap},
+  toolbar: {paddingVertical: 4, flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
   retry: {paddingHorizontal: Platform.OS === 'web' ? 3 : 8, flexDirection: 'row', alignItems: 'center', gap: 4},
   viewport: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: layout.gap},

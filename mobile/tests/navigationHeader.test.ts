@@ -263,3 +263,12 @@ test('enlarged projects keep oceans when all four fields fit at the minimum gap'
     assert.equal(native(id('game.globals')).style.gap, 12);
   }
 });
+
+test('enlarged web payments use the space inside Back and Games for the track gaps', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.6});
+  const {id} = await draw(t, h(GameHeader, {view, player: view.thisPlayer, title: 'Test', busy: false, onBack() {},
+    stepBack: {label: 'Back to projects', back() {}}}));
+  assert.equal(native(id('game.stats').parentElement!.parentElement!).style.gap, 0);
+});
