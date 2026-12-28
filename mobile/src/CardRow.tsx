@@ -4,7 +4,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
 import {boardResult, deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
-import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
+import {CardHintLine, cardStripHeight, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
@@ -256,17 +256,21 @@ function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
     style={{width: size, height: size}} onPress={press} />;
 }
 
-// Opens the reader from a card's lower right corner without choosing the card.
+// The lens keeps its full touch target above the printed strip.
 export function InspectCard({card, trigger, show}: {
   card: Card; trigger: React.RefObject<React.ComponentRef<typeof Pressable> | null>; show: () => void;
 }) {
   const press = useTap(guardNextPress(show));
   return (
-    <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-      accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
-      style={({pressed}) => [s.inspect, pressed && s.pressed]}>
-      <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
-    </Pressable>
+    <>
+      <Pressable accessible={false} tabIndex={-1} testID={`inspectStrip.${card.name}`} onPress={press}
+        style={{position: 'absolute', left: 0, right: layout.tap, bottom: 0, height: cardStripHeight, zIndex: 1}} />
+      <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
+        accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
+        style={({pressed}) => [s.inspect, pressed && s.pressed]}>
+        <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
+      </Pressable>
+    </>
   );
 }
 
@@ -334,7 +338,7 @@ export function CardRow(props: Props) {
             style={s.controlLabel} accessible={false}>{action}</Text>}
         </Pressable>}
         {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={activate}
-          style={{position:'absolute',left:0,right:layout.tap,bottom:0,height:layout.tap,zIndex:1}} />}
+          style={{position: 'absolute', left: 0, right: layout.tap, bottom: cardStripHeight, height: layout.tap - cardStripHeight, zIndex: 1}} />}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={onPress && s.picker}>
           {props.dimFace ? <View style={s.dimmed}>{face}</View> : face}

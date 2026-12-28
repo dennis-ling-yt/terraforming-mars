@@ -114,6 +114,8 @@ type Props = {
   result?: CardResult; preview?: Preview;
 };
 
+export const cardStripHeight = 28;
+
 export function CardHintLine({width, picker, selected, locked, advice, conditions, result, preview}: Props) {
   const {fontScale} = useWindowDimensions();
   const consequence = advice?.consequence;
@@ -133,7 +135,7 @@ export function CardHintLine({width, picker, selected, locked, advice, condition
   const lens = picker ? 18 : 0;
   const available = inner - lens;
   const scale = Math.min(faceScale(fontScale), Math.max(size.compact / size.caption, available / 84));
-  const height = 28;
+  const height = cardStripHeight;
   const fontSize = size.caption * scale;
   const line = selected ? (
     <View style={s.line}>

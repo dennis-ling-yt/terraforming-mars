@@ -77,7 +77,15 @@ for (const width of [375, 440]) {
       assert.equal(native(choice).style.bottom, lensHeight);
       const lower = choice.nextElementSibling!;
       assert.equal(native(lower).style.right, lensWidth);
-      assert.equal(native(lower).style.height, lensHeight);
+      assert.equal(native(lower).style.height + height, lensHeight);
+      assert.equal(native(lower).style.bottom, height);
+      const details = id('inspectStrip.' + card.name);
+      const hit = native(details).style;
+      assert.deepEqual([hit.left, hit.right, hit.bottom, hit.height], [0, lensWidth, 0, height]);
+      await tap(details);
+      assert.ok(get('aside'));
+      assert.equal(taps, 0);
+      await tap(get('[aria-label="Close details"]'));
       assert.ok(native(main.firstElementChild!).style.width - 4 - lensWidth >= layout.tap);
       await render(row(false, warning));
       assert.equal(native(strip).style.height, height);
@@ -108,6 +116,10 @@ for (const width of [375, 440]) {
       assert.equal(inset / 2, 9);
       await render(row(true));
       assert.equal(native(strip).style.height, height);
+      await tap(details);
+      assert.ok(get('aside'));
+      assert.equal(taps, 1);
+      await tap(get('[aria-label="Close details"]'));
       await tap(lower as HTMLElement);
       assert.equal(taps, 2);
       await render(row(false, warning));

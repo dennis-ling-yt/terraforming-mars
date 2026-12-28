@@ -85,6 +85,9 @@ test('ranking shares the payout and inspecting it leaves the order alone', async
     change: next => changes.push(next), submit: () => assert.fail('Unexpected submission'),
   }));
   assert.ok(id('card.result'));
+  await tap('inspectStrip.Toll Station');
+  await tap(get('[aria-label="Close details"]'));
+  assert.deepEqual(changes, []);
   await tap('details.Toll Station');
   await tap(get('[aria-label="Close details"]'));
   assert.deepEqual(changes, []);
