@@ -1,3 +1,4 @@
+import {publicEffects, recordEffects} from './action-effects.mjs';
 import {Phase} from '../../src/common/Phase.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {emptyPayment} from '../src/game.ts';
@@ -13,6 +14,11 @@ const actionMessages = new Set([
   '${0} used ${1} action',
   corporationAction,
 ]);
+
+function actionAnchor(line) {
+  return actionMessages.has(line.message) || line.message === '${0} used ${1} standard action' ||
+    line.message === '${0} claimed ${1} milestone' || line.message === '${0} funded ${1} award';
+}
 
 function directResult(line, row, card, multiple, spaces, placements) {
   if (line.message === '${0} gained ${1}${2} because of ${3}') {
@@ -78,7 +84,8 @@ export function phoneLog(game, history) {
         root = previous;
       }
     }
-    return {...line, history: {turn, action, actor, cost, paid, tile, role}};
+    const effects = row.outcomes && publicEffects(game, row.outcomes);
+    return {...line, history: {turn, action, actor, cost, paid, tile, role, effects}};
   });
 }
 
@@ -128,6 +135,13 @@ export function recordHistory(player, state, cmd) {
     Server.getWaitingFor(player, input)?.cards?.find(c => c.name === card)?.calculatedCost;
   const solo = game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
   const prelude = game.phase === Phase.PRELUDES && preludeChoice(player, prompt);
+  const final = conversion === 'Final greenery' && cmd?.type === 'space';
+  const firstAction = prompt?.type === 'or' && prompt.options.some(o => o.title?.message === 'Take first action of ${0} corporation');
+  const start = final || prelude || firstAction || (first && action !== 'pass' && action !== 'end');
+  const effects = recordEffects(player, state, {
+    start: start && event, action, spaces, offset,
+    anchor: line => actionAnchor(line) || (final && line.data[1]?.value === 'placed'),
+  });
   return next => {
     const rows = {...current.rows};
     const placements = {...current.placements};
@@ -210,6 +224,7 @@ export function recordHistory(player, state, cmd) {
       pending: pending ? {...group, source, turn: turnId} : undefined,
       last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
+    effects?.(next, lines);
     return next;
   };
 }

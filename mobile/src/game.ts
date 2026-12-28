@@ -284,6 +284,12 @@ export type Game = {
   discardPileSize: number;
 };
 export type ActivityPart = {text:string; card?:string; icon?:string};
+export type ActionEffect =
+  | {kind: 'payment'; player: string; unit: keyof Payment | 'energy'; amount: number}
+  | {kind: 'stock' | 'production'; player: string; unit: keyof Units; amount: number}
+  | {kind: 'tr' | 'draw'; player: string; amount: number}
+  | {kind: 'global'; unit: 'temperature' | 'oxygen' | 'oceans'; amount: number}
+  | {kind: 'tile'; player: string; space: string; tileType: number};
 export type ActivityEntry = {
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
@@ -292,6 +298,7 @@ export type ActivityEntry = {
     action?: string;
     actor?: string;
     role?: 'action' | 'result';
+    effects?: ActionEffect[];
     cost?: number;
     paid?: Partial<Payment>;
     tile?: {event: string; id: string};
