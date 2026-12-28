@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
 import {actionRows} from './activityGroups';
-import {ActionActor, ActionResults} from './ActionResults';
+import {ActionActor, ActionResults, describedAction} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
@@ -82,9 +82,9 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex', width: '100%'}}>
     <RecapHeading count={count} expanded={!closed} toggle={toggle} />
     {!closed && <>
-      {turnWindow.scope === 'history' && <Text style={type.small}>Visible history</Text>}
+      {turnWindow.scope === 'history' && !turnWindow.incomplete && <Text style={type.small}>Visible history</Text>}
       {!!generation && <Text style={type.small}>{generation}</Text>}
-      {turnWindow.incomplete && <Text style={[type.body, {color: c.warning}]}>History is incomplete</Text>}
+      {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are unavailable</Text>}
       {!lines.length && !turnWindow.incomplete && <Text style={type.small}>No opponent actions yet.</Text>}
       {lines.map((entry, i) => {
         const actor = entry.actor;
@@ -105,14 +105,15 @@ type LineProps = {
 
 const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, ...targets}: LineProps) {
   const covered = React.useContext(Covered);
+  const described = describedAction(entry) && !!seat;
   const line = visibleLine(entry, entry.history?.actor === actor && !entry.history.tile ? seat?.name : undefined, viewer);
   const placement = activityPlacement(entry, targets.spaces, seat?.name, targets.locate);
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 8 : 0, marginTop: first || entry.kind === 'change' ? 0 : 6},
+    {paddingTop: first ? 8 : 0, marginTop: first || described || entry.kind === 'change' ? 0 : 6},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 8},
   ]}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
-    {entry.history?.effects && seat ? <ActionResults compact entry={entry} {...targets} /> :
+    {described ? <ActionResults compact entry={entry} {...targets} /> :
       <ActivityLine recap entry={line} visible={!covered} placement={placement} />}
   </View>;
 }, (a, b) => a.first === b.first && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&

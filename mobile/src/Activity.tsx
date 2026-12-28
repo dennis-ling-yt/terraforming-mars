@@ -10,7 +10,7 @@ import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
 import {Covered} from './navigation';
 import {CardRow} from './CardRow';
-import {ActionActor, ActionResults, actionCard} from './ActionResults';
+import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
 import {actionRows, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
@@ -123,9 +123,9 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     {rows.map(({key, root, results}, i) => {
       const card = actionCard(root);
       const printed = card?.printed;
-      const measured = !root.private && !!root.history?.effects;
+      const described = describedAction(root, card) && !!root.history?.actor && !!names[root.history.actor];
       const actor = root.history?.actor;
-      const compact = measured || printed;
+      const compact = described || printed;
       const column = compact ? fontScale > 1.5 : stacked;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
@@ -155,11 +155,11 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           </LogPart>}
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
             {!!compact && <View style={[s.row, {gap: 6, flexWrap: 'wrap'}]}>
-              {measured && actor && names[actor] && <ActionActor actor={actor} name={names[actor]} />}
+              {described && actor && names[actor] && <ActionActor actor={actor} name={names[actor]} />}
               <Text style={type.small}>{clock}</Text>
             </View>}
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-            {measured ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
+            {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
               <View style={{minHeight: layout.tap, justifyContent: 'center'}}>{line(root)}</View>}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);

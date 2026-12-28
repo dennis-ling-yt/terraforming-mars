@@ -11,9 +11,10 @@ import {c, layout, type} from './design';
 import {Control} from './UI';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
-import {tileNames, placementTarget, type PlacementLink} from './presentation';
+import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
+import ActivityLine from './ActivityLine';
 import {playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
@@ -29,6 +30,13 @@ export function actionCard(entry: ActivityEntry) {
     lead.text.endsWith(' took the first action of ') || lead.text.endsWith(' used ') ? 'Used' : undefined;
   if (!verb) return;
   return {name, printed, verb: printed || name === 'Sell Patents' ? verb : 'Built'};
+}
+
+// Older logs can name a play and its actual payment without recording any resulting gains.
+export function describedAction(entry: ActivityEntry, card = actionCard(entry)) {
+  const h = entry.history;
+  return !entry.private && (!!h?.effects || (!!card && h?.role === 'action' && h.cost === undefined &&
+    (!entry.text.includes(' [ ') || !!h.paid)));
 }
 
 const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
@@ -57,7 +65,7 @@ function Tile({effect, tiles, spaces, locate}: Targets & {effect: Extract<Action
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + ' on Mars'} style={[row, {gap: 3, minHeight: layout.tap, minWidth: layout.tap}]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + ' on Mars'} style={[row, {gap: 3, marginVertical: -8}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)} style={[row, {gap: 3}]}>{content}</View>;
 }
 
@@ -98,11 +106,17 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const title = card ? <Text style={type.body}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {maxWidth: '100%'}]}>{actor && entry.text.startsWith(actor + ' ') ?
       entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text}</Text>;
-  return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 0}] : {gap: 5}}>
+  const legacy = !entry.history?.effects;
+  const payment = legacy && entry.history?.paid;
+  const placement = legacy && activityPlacement(entry, targets.spaces, actor, targets.locate);
+  return <View style={compact ? [wrap, {justifyContent: 'space-between', rowGap: 3, alignContent: 'center', minHeight: layout.tap}] : {gap: 5}}>
     {card && (compact || !card.printed) ? <Control ref={trigger} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project')} onPress={guardNextPress(() => setOpen(true))}
-      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', marginBottom: compact ? -5 : 0}}>{title}</Control> : title}
+      style={{maxWidth: '100%', minHeight: layout.tap, justifyContent: 'center', marginVertical: compact ? -8 : 0}}>{title}</Control> : title}
     <Results entry={entry} compact={compact} {...targets} />
+    {payment && <Text style={[type.small, compact && {marginLeft: 'auto'}]}>Paid {Object.entries(payment)
+      .map(([unit, amount]) => amount + ' ' + (unit === 'megacredits' ? 'M€' : unit)).join(' · ')}</Text>}
+    {placement && <ActivityLine entry={{...entry, parts: undefined}} visible={!covered} placement={placement} history />}
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
   </View>;
 }
