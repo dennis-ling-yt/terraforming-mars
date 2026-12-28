@@ -155,7 +155,8 @@ test('Cards keeps the shared ratings under names and the Players summary include
   assert.equal(text(id('seat.blue')), '2Luna29 TR');
   await render(h(BoardSummary, {...props, roster: true}));
   assert.doesNotMatch(text(), /Luna|Resources/);
-  assert.match(text(), /29 TR.*Active · 3 in hand/);
+  assert.match(text(), /29 TR.*3 in hand/);
+  assert.doesNotMatch(text(), /Active/);
   assert.equal(label(id('stock.steel')), 'Luna, Steel, stock 2, production +2, worth 2 megacredits each');
   assert.ok(id('board.counts').querySelector('[aria-label="Science ×1"]'));
   assert.doesNotMatch(text(), /Compare|VP|Score breakdown/);
@@ -604,4 +605,25 @@ test('player names with seat dots and the narrow switcher show selection without
   view.players[1].name = 'long_player_name';
   await render(bar());
   assert.equal(native(id('players.menu')).style.borderBottomWidth, undefined);
+});
+
+test('Board shows TR and hand once and leaves the breakdown behind the score', async t => {
+  const view = game();
+  const {text, tap, render} = await draw(t, h(BoardSummary, {view, player: view.thisPlayer}));
+  assert.match(text(), /32 TR.*3 in hand.*40 VP/);
+  assert.doesNotMatch(text(), /Rating|Cards 10|Score breakdown/);
+  await tap('score.summary');
+  assert.match(text(), /Score breakdown/);
+  await render(h(BoardSummary, {view, roster: true, player: view.players[3]}));
+  assert.match(text(), /35 TR.*3 in hand/);
+  assert.doesNotMatch(text(), /Passed|Rating|Score breakdown/);
+});
+
+test('enlarged rival hand count shares the TR row above the tags', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const view = game();
+  const {id} = await draw(t, h(BoardSummary, {view, player: view.players[1], roster: true}));
+  const metrics = id('board.counts').parentElement!;
+  assert.match(metrics.firstElementChild!.textContent!, /29 TR3 in hand/);
+  assert.equal(metrics.childElementCount, 2);
 });

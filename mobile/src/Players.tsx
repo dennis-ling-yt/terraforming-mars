@@ -635,11 +635,8 @@ export function BoardSummary({view, player, roster = false}: {
   const publicSeat = boardSeat(view, boardKey(player));
   const points = seated && publicSeat ? rosterPoints(view, ended ? publicSeat : player) : undefined;
   const [expanded, setExpanded] = useState(false);
-  const summary = !ended && points && scoreKeys.filter(key => points[key]).map(key =>
-    (key === 'terraformRating' ? 'Rating' : categories[key]) + ' ' + points[key]).join(' · ');
-  const state = !ended && playerState(view, player);
   const title = own ? (roster ? 'You' : 'My board') : opponentName(player);
-  const {width, fontScale} = useWindowDimensions();
+  const {fontScale} = useWindowDimensions();
   const counts = roster ? Object.entries(player.tags ?? {}).filter(([, count]) => count > 0) : [];
   const wrapTags = counts.length > 4 || fontScale > 1 || !!points;
   const tagCounts = counts.length > 0 && (
@@ -658,10 +655,6 @@ export function BoardSummary({view, player, roster = false}: {
     <BoardIcon name="tr" size={20} />
     <Text style={type.strong}>{player.terraformRating} TR</Text>
   </View>;
-  const compactScore = !!points && fontScale <= 1;
-  const hand = <Text style={[type.small, s.inHand, compactScore && s.withScore]}>
-    {[state, player.cardsInHandNbr + ' in hand'].filter(Boolean).join(compactScore && width < layout.compact ? '\n' : ' · ')}
-  </Text>;
   const score = points && !ended ? (
     <Control testID="score.summary" accessibilityRole="button"
       accessibilityLabel={title + ', ' + points.total + ' victory points, score breakdown'}
@@ -678,10 +671,9 @@ export function BoardSummary({view, player, roster = false}: {
             <View style={[s.row, s.metricRow]}>
               {rating}
               {!wrapTags && tagCounts}
-              {fontScale <= 1 && hand}
+              <Text style={[type.small, s.inHand, !!points && fontScale <= 1 && s.withScore]}>{player.cardsInHandNbr} in hand</Text>
               {score}
             </View>
-            {fontScale > 1 && hand}
             {wrapTags && tagCounts}
           </View>
           {!own && <>
@@ -698,7 +690,6 @@ export function BoardSummary({view, player, roster = false}: {
           <Text style={type.strong}>{player.cardsInHandNbr} in hand</Text>
           {score}
         </View>
-        {!ended && (state || summary) ? <Text style={type.small}>{[summary, state].filter(Boolean).join(' · ')}</Text> : null}
       </>}
       {points && ended && !scoreBreakdown(points) ? <Text style={s.body}>Breakdown unavailable</Text> :
         points && (ended || expanded) && <View style={s.panel}>
