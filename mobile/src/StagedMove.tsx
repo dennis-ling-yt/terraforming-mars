@@ -250,7 +250,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         if (overflow.scroll(y)) anchor.offset = y;
       }} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      contentContainerStyle={[s.body, {minHeight}, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
+      contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
       <View style={s.line}>
         <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
         <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {

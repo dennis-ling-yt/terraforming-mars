@@ -663,3 +663,18 @@ test('Players updates positions and Passed with turn order in tabs and the picke
   assert.match(text(id('players.switch.black')), /5NovaPassed/);
   assert.match(label(id('players.switch.black')), /Position 5 of 5, Passed/);
 });
+
+test('Done returns to the expanded board breakdown after search', async t => {
+  const view = table();
+  view.game.gameOptions.showVP = 'all';
+  const {id, text, tap} = await draw(t, session(view));
+  await tap('tab.4');
+  await tap('comparison.row.blue');
+  const board = id('board.blue');
+  const tool = (name: string) => board.querySelector<HTMLElement>('[data-id="' + name + '"]')!;
+  await tap(tool('score.summary'));
+  assert.match(text(board), /Score breakdown/);
+  await tap(tool('filters.search'));
+  await tap(tool('filters.done'));
+  assert.match(text(board), /Score breakdown/);
+});

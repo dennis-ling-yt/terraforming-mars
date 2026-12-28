@@ -657,8 +657,8 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   );
 }
 
-export function BoardSummary({view, player, roster = false}: {
-  view: PlayerView; player: PublicPlayer; roster?: boolean;
+export function BoardSummary({view, player, roster = false, hidden}: {
+  view: PlayerView; player: PublicPlayer; roster?: boolean; hidden?: boolean;
 }) {
   const seated = viewerSeat(view);
   const own = viewerSeat(view, player);
@@ -695,7 +695,7 @@ export function BoardSummary({view, player, roster = false}: {
     </Control>
   ) : (points || !roster || ended) && <Text style={[s.points, {marginLeft: 'auto'}]}>{points ? points.total + ' VP' : ended ? 'VP unavailable' : 'VP hidden'}</Text>;
   return (
-    <View onTouchStart={keepTouch}>
+    <View onTouchStart={keepTouch} style={hidden && {display: 'none'}}>
       {roster ? (
         <View testID="board.summary" style={s.boardStock}>
           <View style={s.metrics}>

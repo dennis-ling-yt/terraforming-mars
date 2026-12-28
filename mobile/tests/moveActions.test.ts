@@ -505,7 +505,10 @@ test('staged project search reveals matches above the keyboard and returning can
   await notify('keyboardWillShow');
   await notify('keyboardDidShow');
   assert.equal(offsets.at(-1), 159);
+  const height = () => Object.assign({}, ...[Reflect.get(native(id('stage.scroll')), 'contentContainerStyle')].flat()).minHeight;
+  assert.ok(height() > 159);
   await tap('select.Mine');
+  assert.equal(height(), 0);
   assert.equal(focused, false);
   await notify('keyboardWillHide');
   await press('stage.back');
