@@ -20,7 +20,12 @@ export function Text(props: React.ComponentProps<typeof Native.Text>) {
 }
 
 export function TextInput(props: React.ComponentProps<typeof Native.TextInput>) {
-  return <Native.TextInput {...props} style={useType(props.style)} />;
+  const style = useType(props.style);
+  if (Native.Platform.OS !== 'web') return <Native.TextInput {...props} style={style} />;
+
+  // Safari zooms the page when a focused field renders below 16 CSS pixels.
+  const fontSize = Math.max(16, Native.StyleSheet.flatten(style)?.fontSize ?? 16);
+  return <Native.TextInput {...props} style={[style, {fontSize}]} />;
 }
 
 export function useGap(style: Native.StyleProp<Native.ViewStyle>) {

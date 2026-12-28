@@ -64,6 +64,23 @@ test('the native dependencies keep printed gradients without glass or blur', () 
   }
 });
 
+test('Web inputs stay at least 16 px after phone scaling without shrinking larger text', async t => {
+  const {PhoneScale, TextInput} = await import('../src/Phone.tsx');
+  const prior = Platform.OS;
+  t.after(() => {Object.assign(Platform, {OS: prior});});
+  Object.assign(Platform, {OS: 'web'});
+  const field = (size: number) => h(PhoneScale, {value: 375 / 440},
+    h(TextInput, {testID: 'input', style: {fontSize: size, lineHeight: 22}}));
+  const {id, render} = await draw(t, field(16));
+  const style = () => native(id('input')).style;
+  assert.equal(style().fontSize, 16);
+  await render(field(22));
+  assert.equal(style().fontSize, 22 * (375 / 440));
+  Object.assign(Platform, {OS: 'ios'});
+  await render(field(16));
+  assert.equal(style().fontSize, 16 * (375 / 440));
+});
+
 function bare(control: HTMLElement) {
   const style = native(control).style;
   assert.ok(!control.querySelector('button, [data-glass]'));
