@@ -70,7 +70,7 @@ const mocks: Record<string, string> = {
   './CardRow': 'export const CardRow = () => null',
   './ActionResults': `
     export const actionCard = () => undefined, describedAction = () => false;
-    export const ActionActor = () => null, ActionResults = () => null;
+    export const ActionActor = () => null, ActionResults = () => null, Tile = () => null;
   `,
   './StockTable': 'export const stockInert = () => undefined',
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
