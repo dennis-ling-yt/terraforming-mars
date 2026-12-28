@@ -284,12 +284,14 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   await act(() => measure(list, 375, 360));
   assert.equal(Reflect.get(native(list), 'maintainVisibleContentPosition').minIndexForVisible, 0);
   const group = id('history.entry');
-  await tap(get('[aria-label="Research Outpost, 16 megacredits"]'));
+  const link = get('[aria-label="Research Outpost, 16 megacredits"]');
+  await tap(link);
   const reader = get('aside');
   assert.ok(reader);
   entries.unshift({text: 'New event', timestamp: 70000, private: false});
   await render(play({...view, marker: 'next'}));
-  assert.equal(get('[aria-label="Research Outpost, 16 megacredits"]').closest('[data-id="history.entry"]'), group);
+  assert.ok(get('[aria-label="Research Outpost, 16 megacredits"]') === link, 'refresh must keep the original card link');
+  assert.equal(link.closest('[data-id="history.entry"]'), group);
   assert.match(text(group), /Research Outpost.*E8/);
   assert.match(text(list), /New event/);
   assert.equal(get('aside'), reader);

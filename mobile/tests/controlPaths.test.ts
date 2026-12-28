@@ -356,12 +356,15 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
 
 test('History exposes separate inline links for an action and its result without a disclosure', async t => {
   const tile = {id: '36', event: 'city'};
+  const older = {timestamp: 500, private: false, history: {...entry.history, turn: 'previous'}};
   const locations: unknown[] = [];
   t.mock.method(globalThis, 'fetch', async () => Response.json([
     {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, role: 'result', tile}},
     {...entry, history: {...entry.history, role: 'action'}},
+    {...older, text: 'sol gained 2 steel'},
+    {...older, text: 'sol paid 4 M€'},
   ]));
-  const {get, tap} = await draw(t, h(Activity, {
+  const {get, tap, text} = await draw(t, h(Activity, {
     id: 'one', token: 'local', view, spaces: view.game.spaces, names: {blue: 'sol'},
     foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate: target => locations.push(target),
   }));
@@ -369,6 +372,10 @@ test('History exposes separate inline links for an action and its result without
   const city = get('[aria-label="Show city on Mars"]');
   controls(card, city);
   assert.ok(!get('[aria-label="sol · Action"]'));
+  assert.ok(!get('[data-id="history.entry"] [data-role="button"]'));
+  const history = text(get('[data-id="history.entries"]'));
+  assert.match(history, /Gained 2 steel.*Paid 4 M€/);
+  assert.doesNotMatch(history, /Action|2 actions/);
   await tap(card);
   assert.ok(get('aside'));
   assert.deepEqual(locations, []);
