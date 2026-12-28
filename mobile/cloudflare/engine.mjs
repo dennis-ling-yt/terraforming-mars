@@ -6,6 +6,7 @@ import {projectPlacements} from './placements.mjs';
 import {phoneLog, recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
+import {AwardScorer} from '../../src/server/awards/AwardScorer.ts';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
@@ -213,12 +214,25 @@ export function play(state, seatIndex, action, onRequests) {
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
+    claimed: game.claimedMilestones.length, funded: game.fundedAwards.length,
   };
   const cmd = copy(action);
   const outcome = recordPlay(game.players[seatIndex], cmd, state);
   const history = recordHistory(game.players[seatIndex], state, cmd);
   const finish = next => {
     next.turnCuts = state.turnCuts;
+
+    // Tharsis goals have distinct names. Seat order stays fixed even when the first player changes.
+    // Count after replay so an older claim never acquires today's scores.
+    const scores = {...state.goalScores};
+    for (const {milestone} of game.claimedMilestones.slice(before.claimed)) {
+      scores[milestone.name] = game.players.map(p => milestone.getScore(p));
+    }
+    for (const {award} of game.fundedAwards.slice(before.funded)) {
+      const scorer = new AwardScorer(game, award);
+      scores[award.name] = game.players.map(p => scorer.get(p));
+    }
+    if (Object.keys(scores).length) next.goalScores = scores;
 
     // World Government Advisor temporarily suspends the action while choosing a parameter.
     const resumed = before.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION && state.tail.length;
@@ -340,6 +354,12 @@ export function inspect(state, phone = false) {
     const view = Server.getPlayerModel(p);
     rankingPrompt(state, i, view);
     phonePrompt(view.waitingFor);
+    if (phone && state.goalScores) for (const goal of [...view.game.milestones, ...view.game.awards]) {
+      const scores = state.goalScores[goal.name];
+      if (goal.color && Array.isArray(scores) && scores.length === game.players.length && scores.every(Number.isFinite)) {
+        goal.snapshot = game.players.map(({color}, seat) => ({color, score: scores[seat]}));
+      }
+    }
     if (phone) for (const space of view.game.spaces) {
       const record = state.history?.placements?.[space.id];
       if (record && space.tileType === record.tileType) space.placement = record;
