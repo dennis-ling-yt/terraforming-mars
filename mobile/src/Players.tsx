@@ -46,10 +46,12 @@ export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
   seat: PublicPlayer; index?: number; scale?: number; passed?: boolean; draft?: boolean; testID?: string;
 }) {
   const {color} = seat;
-  if (!passed && index === undefined) {
-    return <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />;
-  }
   const ring = (draft ? ringSize : orderDiameter) * scale;
+  if (!passed && index === undefined) {
+    return <View style={{width: ring, height: ring, alignItems: 'center', justifyContent: 'center'}}>
+      <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />
+    </View>;
+  }
   return <View testID={testID}
     style={{width: ring, height: ring, borderRadius: ring / 2, borderColor: draftColor(seat), borderWidth: 2 * scale,
       alignItems: 'center', justifyContent: 'center'}}>

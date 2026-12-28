@@ -650,3 +650,12 @@ test('the stock table marks a passed rival and restores the dot in the next gene
   await tap('game.stock');
   assert.ok(!row().querySelector('[data-icon="checkmark"]'));
 });
+
+test('the stock table aligns names with a mix of dots and checkmarks', async t => {
+  const view = fixture(3);
+  view.game.passedPlayers = ['blue'];
+  const {id, tap} = await draw(t, play(view));
+  await tap('game.stock');
+  const width = (color: string) => native(id('stock.row.' + color).firstElementChild!.firstElementChild!).style.width;
+  assert.equal(width('blue'), width('yellow'));
+});

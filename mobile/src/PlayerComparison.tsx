@@ -262,7 +262,7 @@ export function AllPlayers({view, select, browsing}: {
         const widths = group.map((field, j) => columnWidth(field, j, across));
         const spare = Math.max(0, (usableWidth - nameSpace - widths.reduce((a, b) => a + b, 0)) / widths.length);
         const sizes = widths.map(w => ({width: Math.floor(Math.max(w, Math.min(w + spare, usableWidth * ratio))), minWidth: layout.tap}));
-        const chars = (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - 16) / (size.body * textScale * 0.62);
+        const chars = (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - orderDiameter * textScale - 6) / (size.body * textScale * 0.62);
         const suffix = index ? '.' + index : '';
         return <View key={index}>
           <View style={all.row}>

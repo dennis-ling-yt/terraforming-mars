@@ -700,3 +700,20 @@ test('Done returns to the expanded board breakdown after search', async t => {
   await tap(tool('filters.done'));
   assert.match(text(board), /Score breakdown/);
 });
+
+test('dots and passed circles keep the same name column in every player table', async t => {
+  const view = game();
+  const page = () => h(AllPlayers, {view, select() {}});
+  const {id, render, tap} = await draw(t, page());
+  for (const [width, fontScale] of [[375, 1], [440, 1.6]]) {
+    Object.assign(screen, {width, fontScale});
+    await render(page());
+    for (const mode of ['overview', 'resources', 'tags']) {
+      await tap('comparison.' + mode);
+      const mark = (color: string) => id('comparison.row.' + color).firstElementChild!.firstElementChild!;
+      assert.ok(mark('black').querySelector('[data-icon="checkmark"]'));
+      assert.ok(!mark('red').querySelector('[data-icon="checkmark"]'));
+      assert.equal(native(mark('black')).style.width, native(mark('red')).style.width);
+    }
+  }
+});
