@@ -16,31 +16,45 @@ export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T 
 
 // Reverse whole actions so their costs and results keep their original reading order.
 export function newestFirst<T extends ActivityEntry & {actor?: string; kind?: string}>(entries: T[]) {
-  const players = new Map<string | number, T[]>();
+  const players = new Map<string | number, number[]>();
+  const sections = new Set<number[]>();
+  const attached = new Set<number>();
+  let boundary = entries.length;
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
     const key = entry.actor ?? entry.history?.actor ?? i;
-    const rows = players.get(key);
-    if (rows) rows.push(entry);
-    else players.set(key, [entry]);
+    const rows = players.get(key) ?? [];
+    if (!rows.length) players.set(key, rows);
+    rows.push(i);
+    if (!entry.history?.action && (entry.kind === 'change' ||
+        (entry.actor && !entry.kind && / gained \d+ .+ from /.test(entry.text)))) continue;
+    sections.add(rows);
+
+    // An unassigned gain can belong to the last player who acted, or be a rival's passive gain.
+    for (let j = i + 1; j < boundary; j++) {
+      const gain = entries[j];
+      if ((gain.actor ?? gain.history?.actor) === key) attached.add(j);
+    }
+    boundary = i;
   }
+  for (const rows of players.values()) sections.add(rows);
 
   // Other players' triggers can appear between a play and its results.
-  return Array.from(players.values()).flatMap(rows => {
+  return Array.from(sections).flatMap(rows => {
     const ordered: T[] = [];
     for (let start = 0; start < rows.length;) {
       let end = start;
       while (end + 1 < rows.length) {
-        const current = rows[end];
-        const {action, turn, role} = current.history ?? {};
-        const previous = rows[end + 1];
+        const current = entries[rows[end]];
+        const {action, role} = current.history ?? {};
+        const previous = entries[rows[end + 1]];
         if (role === 'action') break;
-        if (action && turn) {
-          if (previous.history?.action !== action || previous.history.turn !== turn) break;
-        } else if (current.kind !== 'change') break;
+        if (action) {
+          if (previous.history?.action !== action) break;
+        } else if (!attached.has(rows[end])) break;
         end++;
       }
-      for (let i = end; i >= start; i--) ordered.push(rows[i]);
+      for (let i = end; i >= start; i--) ordered.push(entries[rows[i]]);
       start = end + 1;
     }
     return ordered;

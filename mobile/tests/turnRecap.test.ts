@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
+import {newestFirst} from '../src/activityGroups.ts';
 import type {PlayerView, TurnEntry, TurnWindow} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -956,13 +957,15 @@ test('a mixed payment keeps its own production and an Aquifer keeps only its ver
   assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18E8');
   assert.equal(text(entries()[1]), 'Played Mine-2+1');
   assert.ok(get('[aria-label="Show ocean E8 on Mars"]'));
+  assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 44);
   const split = game([mine, {...gain, history: {...first, turn: 'split'}}, aquifer, {...ocean, history: {...second, tile}}]);
   split.game.spaces[0].tileType = 1;
   await render(play(split, {table: 'two'}));
   assert.equal(entries().length, 4);
   assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18');
   assert.equal(text(entries()[1]), 'E8');
-  assert.equal(text(entries()[3]), 'Played Mine-2');
+  assert.equal(text(entries()[2]), 'Played Mine-2');
+  assert.equal(text(entries()[3]), 'Gained 1 steel production');
   const nested = {...aquifer, history: {...aquifer.history, action: first.action}};
   await render(play(game([nested, mine, gain]), {table: 'three'}));
   assert.equal(entries().length, 3);
@@ -989,6 +992,51 @@ test('Recap reads newest players and actions first and keeps each action before 
   assert.deepEqual(sequence(), []);
   await tap('recap.toggle');
   assert.deepEqual(sequence(), expected);
+});
+
+test('a passive Tharsis Republic gain leaves the rival who played Research Outpost first', async t => {
+  const view = game([
+    row('Luna played Mine', {actor: 'green', kind: 'card', history: {...first, role: 'action'}}),
+    row('Mars played Research Outpost', {actor: 'blue', kind: 'card', history: {...second, actor: 'blue', role: 'action'}}),
+    row('Luna gained 1 M€ production', {actor: 'green', kind: 'change', history: {actor: 'green'},
+      change: {unit: 'megacredits', amount: 1, production: true}}),
+  ]);
+  view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
+  const {id, text} = await draw(t, play(view));
+  const entries = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.deepEqual(Array.from(entries, text), ['MarsPlayed Research Outpost', 'LunaGained 1 M€ production', 'Played Mine']);
+});
+
+test('an Arctic Algae gain without a kind or history leaves the rival who used Aquifer first', async t => {
+  const view = game([
+    row('Luna played Mine', {actor: 'green', kind: 'card', history: {...first, role: 'action'}}),
+    row('Mars used Aquifer standard project', {actor: 'blue', kind: 'standard', history: {...second, actor: 'blue', role: 'action'}}),
+    row('Luna gained 2 plants from Arctic Algae', {actor: 'green'}),
+  ]);
+  view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
+  const {id, text} = await draw(t, play(view));
+  const entries = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.equal(text(entries[0]), 'MarsUsed Aquifer standard project');
+  assert.match(text(entries[1]), /Luna gained 2 plants from Arctic Algae$/);
+  assert.equal(text(entries[2]), 'Played Mine');
+});
+
+test('a raw preview row without a kind or actor keeps its place', () => {
+  const play = {text: 'Mars played Mine', timestamp: 1, private: false, history: {...second, actor: 'blue', role: 'action' as const}};
+  const gain = {text: 'Luna gained 2 plants from Arctic Algae', timestamp: 2, private: false};
+  assert.deepEqual(newestFirst([play, gain]), [gain, play]);
+});
+
+test('Recap keeps results in log order after their play across a turn split', async t => {
+  const view = game([
+    row('Luna played Nuclear Power', {actor: 'green', kind: 'card', history: {...first, role: 'action'}}),
+    row('Luna lost 2 M€ production', {actor: 'green', kind: 'change', history: {...first, role: 'result'}}),
+    row('Luna gained 3 energy production', {actor: 'green', kind: 'change', history: {...first, turn: 'split', role: 'result'}}),
+    row('Luna played Mine', {actor: 'green', kind: 'card', history: {...second, role: 'action'}}),
+  ]);
+  const {id, text} = await draw(t, play(view));
+  const entries = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
+  assert.deepEqual(Array.from(entries, text), ['LunaPlayed Mine', 'Played Nuclear Power', 'Lost 2 M€ production', 'Gained 3 energy production']);
 });
 
 test('a long Recap title, costs with the arrow, and gains wrap independently', async t => {

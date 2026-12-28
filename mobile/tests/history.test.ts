@@ -5,7 +5,7 @@ import {test, type TestContext} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {ActivityEntry, PlayerView, Space} from '../src/game.ts';
-import {c} from '../src/design.ts';
+import {c, phoneScale} from '../src/design.ts';
 import {localDate} from '../src/localDate.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -224,6 +224,9 @@ for (const width of [375, 440]) {
       if (!link) continue;
       assert.match(link.textContent!, /^Played (Mine|Asteroid)-16$/);
       const style = native(link).style;
+      const stack = link.firstElementChild!;
+      assert.deepEqual(Array.from(stack.children, child => child.textContent!.replace(/^Played .*/, 'name')), ['name', '-16']);
+      assert.equal(native(stack).style.gap, native(link.parentElement!).style.gap);
       assert.equal(style.paddingHorizontal ?? 0, 0);
       assert.equal(style.paddingVertical ?? 0, 0);
       assert.equal(style.minHeight, 44);
@@ -1187,6 +1190,55 @@ test('a resource from a named source keeps its own row and card link', async t =
   assert.doesNotMatch(text(row), /Mine/);
   await tap(get('[aria-label="Standard Technology"]'));
   assert.ok(id('reader.face'));
+});
+
+test('History keeps the Phobos Space Haven price below its name when the city placement is revoked', async t => {
+  const view = game();
+  const root = played('Phobos Space Haven');
+  root.history = {...root.history, cost: 25, tile: tile('c02')};
+  log(t, [root]);
+  const {get, id, tap, text, render} = await draw(t, play(view));
+  await tap('tab.3');
+  const city = get('[data-role="link"][aria-label="Show city on Mars"]');
+  assert.equal(text(city), 'c02');
+  const action = id('history.body').lastElementChild!;
+  assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25c02']);
+  assert.equal(native(action).style.gap, 2 * phoneScale(screen.width));
+  assert.equal(native(city.parentElement!).style.minHeight, 26);
+  const replaced = structuredClone(view);
+  replaced.game.spaces[2].placement = {event: 'replacement'};
+  await render(play(replaced));
+  const refreshed = id('history.body').lastElementChild!;
+  assert.deepEqual(Array.from(refreshed.children, child => child.textContent), ['Played Phobos Space Haven', '-25']);
+  assert.ok(!get('[aria-label="Show city on Mars"]'));
+  assert.doesNotMatch(text(id('history.entry')), /c02/);
+});
+
+test('History reserves 44 points for the ocean below a measured Aquifer project', async t => {
+  const view = game();
+  view.game.spaces[0].tileType = 1;
+  const project = entry('Luna used Aquifer standard project');
+  project.parts = [{text: 'Luna used '}, {text: 'Aquifer', card: 'Aquifer'}, {text: ' standard project'}];
+  project.history = {...project.history, role: 'action', effects: [
+    {kind: 'payment', player: 'red', unit: 'megacredits', amount: -18},
+    {kind: 'tile', player: 'red', tileType: 1, space: '34'},
+  ]};
+  log(t, [{...place, text: 'Luna placed ocean tile at 34'}, project]);
+  const {get, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const ocean = get('[aria-label="Show ocean E8 on Mars"]');
+  const target = native(ocean).style;
+  const tile = ocean.parentElement!;
+  const gains = tile.parentElement!;
+  const results = gains.parentElement!;
+  assert.equal(target.minHeight, 44);
+  assert.equal(target.marginVertical ?? 0, 0);
+  assert.equal(target.minHeight - target.paddingBottom, 26);
+  assert.equal(native(tile).style.minHeight, 44);
+  assert.equal(native(gains).style.alignItems, 'flex-start');
+  assert.equal(native(results).style.alignItems, 'flex-start');
+  assert.equal(native(results.parentElement!).style.gap, 2 * phoneScale(screen.width));
+  assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 26);
 });
 
 test('History gives linked tiles and production the same line height without reducing the tile target', async t => {
