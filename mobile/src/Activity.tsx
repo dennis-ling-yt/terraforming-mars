@@ -149,7 +149,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           firstBottom(y + height);
         }} style={{
           flexDirection: column ? 'column' : 'row', gap: printed ? 12 : column ? 0 : layout.small,
-          paddingTop: printed ? 11 : layout.small, paddingBottom: printed ? 11 : layout.small,
+          paddingTop: printed ? 11 : layout.small,
+          paddingBottom: printed ? 11 : results.at(-1)?.history?.tile ? 0 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
@@ -168,7 +169,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               previousTime = at;
               return <View key={results.length - index} style={{gap: 2}}>
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
-                <View style={[s.row, {gap: layout.small}, result.history?.tile && !root.history?.effects && {alignItems: 'flex-start'}]}>
+                <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
                   <View style={{flex: 1}}>{line(result)}</View>
                 </View>

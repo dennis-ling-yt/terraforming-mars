@@ -154,7 +154,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
     <ActivityLine recap entry={line} visible={!covered} placement={placement} />;
   return <View testID="recap.entry" style={[
-    {paddingTop: first ? 10 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
+    {paddingTop: first ? 10 : 0, marginTop: first || entry.kind === 'change' ? 0 : layout.gap},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}

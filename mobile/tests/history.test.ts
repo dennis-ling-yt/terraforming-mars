@@ -1270,3 +1270,20 @@ test('a pass without a recorded actor keeps its wording and cached rows reject a
     assert.match(text(main.querySelectorAll<HTMLElement>('[data-id="history.entry"]')[1]), /Luna drew 1 card/);
   }
 });
+
+test('earlier ocean and card links center their content without a trailing empty line', async t => {
+  const view = game();
+  view.game.spaces[0].tileType = 1;
+  const source = {...entry('Luna gained 3 M€ because of Standard Technology', 'one'), parts: [
+    {text: 'Luna gained 3 '}, {icon: 'megacredits', text: 'M€'}, {text: ' because of '},
+    {card: 'Standard Technology', text: 'Standard Technology'},
+  ]};
+  log(t, [{...place, text: 'Luna placed ocean tile at 34'}, played('Aquifer'), source]);
+  const {get, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const ocean = get('[aria-label="Show ocean E8 on Mars"]');
+  const card = get('[aria-label="Standard Technology"]');
+  assert.equal(native(ocean).style.alignItems, 'center');
+  assert.equal(native(card).style.justifyContent, 'center');
+  for (const link of [ocean, card]) assert.ok(native(link).style.minHeight >= 44);
+});

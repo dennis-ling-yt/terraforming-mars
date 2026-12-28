@@ -37,7 +37,7 @@ function CardLink({name, cost, leading, history, afterText, source}: {
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
-        style={[target, !history && inset, leading && {paddingLeft: 0}, (wrapped || source) && {justifyContent: 'flex-start'}]}
+        style={[target, !history && inset, leading && {paddingLeft: 0}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
       >
         <Text style={source ? type.body : s.text}>
           <Text style={source ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
@@ -130,7 +130,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     <>
       {cardIndex >= 0 || production >= 0 || delta ? (
         <Covered value={covered}>
-          <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: source ? 'flex-start' : 'center'}}>{runs}</View>
+          <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
         </Covered>
       ) : (
         <Text pointerEvents="none" style={s.text}>{runs}</Text>

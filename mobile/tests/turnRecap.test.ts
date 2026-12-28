@@ -1116,3 +1116,12 @@ test('a saved play stays open when a refresh revokes its placement result', asyn
   await tap(get('[aria-label="Close details"]'));
   assert.ok(!id('recap.panel').querySelector('[aria-label="Show city on Mars"]'));
 });
+
+test('a new action gets more space than a wrapped result', async t => {
+  const {paid} = savedPlay();
+  const newer = {...paid, history: {...paid.history, action: 'next'}};
+  const {id, get} = await draw(t, play(game([paid, newer])));
+  const next = id('recap.panel').querySelectorAll('[data-id="recap.entry"]')[1];
+  const layout = native(get('[aria-label="Import of Advanced GHG, 9 megacredits"]').parentElement!).style;
+  assert.ok(native(next).style.marginTop > layout.rowGap);
+});

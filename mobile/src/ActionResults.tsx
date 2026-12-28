@@ -75,8 +75,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline}: Ta
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},
-      inline === 'center' && {marginVertical: -inset},
-      !inline && justifyContent === 'flex-start' && {alignItems: 'flex-start'}]}>{content}</Control>
+      inline === 'center' && {marginVertical: -inset}]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)}
       style={[row, {gap: 3}, inline === 'top' && {minHeight: line}]}>{content}</View>;
 }
