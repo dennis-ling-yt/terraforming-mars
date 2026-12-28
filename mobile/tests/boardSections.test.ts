@@ -189,7 +189,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(names(cell(id('details.Fish')).parentElement!), ['Fish', 'Mine']);
     await tap(tool(board, 'search'));
     await act(() => Reflect.get(native(tool(board, 'query')), 'onChangeText')('fish'));
-    await tap(tool(board, 'done'));
+    await act(() => Reflect.get(native(tool(board, 'query')), 'onSubmitEditing')());
+    assert.ok(board.textContent?.includes('“fish”'));
+    assert.equal(label(tool(board, 'remove.query')), 'Remove search');
     Reflect.get(native(board), 'onScroll')({nativeEvent: {contentOffset: {y: 135}}});
     await tap('details.Fish');
     const fresh = structuredClone(view);
