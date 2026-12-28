@@ -241,6 +241,7 @@ type Goal = {
   playerName?: string;
   color?: string;
   scores: {color: string; score: number; claimable?: boolean}[];
+  snapshot?: {color: string; score: number}[];
 };
 type GameOptions = {
   boardName: string;

@@ -34,7 +34,11 @@ function GoalRow({view, goal, onChoose, action}: Props & {
     ? taken ? summary : mine && !closed
       ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
     : awardStanding(view, goal);
-  const standings = claim ? goal.scores : [...goal.scores].sort((a, b) => b.score - a.score);
+  const snapshot = taken ? goal.snapshot : undefined;
+  const standings: typeof goal.scores = claim
+    ? taken ? snapshot ?? [] : goal.scores
+    : [...goal.scores].sort((a, b) => b.score - a.score);
+  const when = claim ? 'When claimed' : 'When funded';
   return (
     <View>
       <Control
@@ -60,12 +64,29 @@ function GoalRow({view, goal, onChoose, action}: Props & {
           {taken && <Text style={s.met}>{detail}</Text>}
           {estimate && <Text style={type.small}>{goal.name === 'Thermalist'
             ? 'Includes stored energy and heat production.' : 'Includes production.'}</Text>}
-          {standings.map((entry, i) => (
-            <View style={s.row} key={entry.color + i}>
-              <Text style={[type.body, s.grow]}>{scoreName(view, entry.color, goal)}</Text>
-              <Text style={type.body}>{entry.score}{entry.claimable && ' ✓ Met'}</Text>
-            </View>
-          ))}
+          {snapshot && !estimate && (goal.name === 'Thermalist' || goal.name === 'Miner') && (
+            <Text style={type.small}>{goal.name === 'Thermalist'
+              ? 'Funding scores include stored energy and heat production.' : 'Funding scores include production.'}</Text>
+          )}
+          {taken && !snapshot && <Text style={type.small}>Scores weren’t saved.</Text>}
+          {taken && standings.length > 0 && <View style={s.row}>
+            <View style={s.grow} />
+            {snapshot && <Text style={[type.small, s.past]}>{when}</Text>}
+            {!claim && <Text style={[type.small, s.current]}>Now</Text>}
+          </View>}
+          {standings.map((entry, i) => {
+            const name = scoreName(view, entry.color, goal);
+            const past = snapshot?.find(row => row.color === entry.color)?.score;
+            const label = taken ? [name, past !== undefined && when + ' ' + past, !claim && 'Now ' + entry.score]
+              .filter(Boolean).join(', ') : undefined;
+            return (
+              <View style={s.row} key={entry.color + i} accessible={taken || undefined} accessibilityLabel={label}>
+                <Text style={[type.body, s.grow]}>{name}</Text>
+                {snapshot && <Text style={[type.body, s.past]}>{past}</Text>}
+                {(!taken || !claim) && <Text style={[type.body, taken && s.current]}>{entry.score}{entry.claimable && ' ✓ Met'}</Text>}
+              </View>
+            );
+          })}
           {onChoose && choice && (
             <Button label={(claim ? 'Review claim' : 'Review funding') + ' · ' + choice.cost + ' M€'}
               testID={'goal.review.' + goal.name} onPress={guardNextPress(() => onChoose(choice.draft))} />
@@ -140,5 +161,7 @@ const s = StyleSheet.create({
   status: {maxWidth: '58%', alignItems: 'flex-end'},
   row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   grow: {flex: 1},
+  past: {flex: 1, textAlign: 'right', fontVariant: ['tabular-nums']},
+  current: {flex: 0.55, textAlign: 'right', fontVariant: ['tabular-nums']},
   detail: {padding: 12, gap: 8},
 });
