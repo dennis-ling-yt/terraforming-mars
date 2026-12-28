@@ -7,7 +7,7 @@ import {FilterFocus, useDetailFocus} from './CardRow';
 import {CardSearch, Covered} from './navigation';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
-import {Control} from './UI';
+import {Control, InMenu} from './UI';
 import {rowPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
@@ -172,16 +172,18 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }
   function menu(id: 'actions' | 'sort', name: string) {
     const selected = id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
-    return <Control ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityState={{expanded: panel === id, selected}} style={s.icon}
-      onPress={guardNextPress(() => {
-        Keyboard.dismiss();
-        setPanel(id);
-      })}>
-      <Ionicons name={id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
-        size={20} color={c.revision} />
-    </Control>;
+    return <InMenu value>
+      <Control ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityState={{expanded: panel === id, selected}} style={s.icon}
+        onPress={guardNextPress(() => {
+          Keyboard.dismiss();
+          setPanel(id);
+        })}>
+        <Ionicons name={id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
+          size={20} color={selected ? c.cyan : c.revision} />
+      </Control>
+    </InMenu>;
   }
   function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
     return <Control key={id} testID={'filters.' + id} accessibilityRole="radio" disabled={disabled}
@@ -195,7 +197,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }
   function remove(id: string, text: string, onPress: () => void, icon?: string) {
     return <Control key={id} testID={'filters.remove.' + id} accessibilityRole="button"
-      accessibilityState={{selected: true}} accessibilityLabel={'Remove ' + text + (icon ? ' tag' : '')} onPress={onPress} style={s.tool}>
+      accessibilityLabel={'Remove ' + text + (icon ? ' tag' : '')} onPress={onPress} style={s.tool}>
       {icon && <BoardIcon name={'tag-' + icon} size={18} />}
       <Text style={s.text}>{text}</Text>
       <Ionicons name="close" color={c.revision} size={17} />

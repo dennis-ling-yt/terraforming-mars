@@ -207,3 +207,18 @@ test('a tag tap cannot reach the card during the first layout or after resizing'
     assert.equal(Reflect.get(native(row()), 'onStartShouldSetResponderCapture'), undefined);
   }
 });
+
+test('a removable Board tag and the active sort button have no underline', async t => {
+  const {id, tap} = await draw(t, h(CardList, {
+    mode: 'played', view, player: {...view.thisPlayer, tableau: cards}, cards, draft: {},
+  }));
+  await tap('filters.sort');
+  await tap('filters.order.name');
+  assert.equal(state(id('filters.sort')).selected, true);
+  assert.equal(native(id('filters.sort')).style.borderBottomWidth, undefined);
+  const [space] = await targets(id('cards.played'), 'Asteroid');
+  await tap(space);
+  assert.equal(native(id('filters.remove.space')).style.borderBottomWidth, undefined);
+  await tap('filters.remove.space');
+  assert.ok(!id('filters.remove.space'));
+});

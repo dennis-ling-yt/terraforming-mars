@@ -591,3 +591,17 @@ for (const width of [375, 440]) {
     });
   }
 }
+
+test('player names with seat dots and the narrow switcher show selection without underlines', async t => {
+  screen.width = 440;
+  const view = game();
+  const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select() {}});
+  const {id, render} = await draw(t, bar());
+  for (const key of ['players.switch.blue', 'players.switch.green', 'players.all']) {
+    assert.equal(native(id(key)).style.borderBottomWidth, undefined);
+  }
+  assert.equal(Reflect.get(native(id('players.switch.blue')), 'accessibilityState').selected, true);
+  view.players[1].name = 'long_player_name';
+  await render(bar());
+  assert.equal(native(id('players.menu')).style.borderBottomWidth, undefined);
+});

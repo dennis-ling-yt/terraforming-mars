@@ -52,7 +52,7 @@ export function PlayerSwitcher({view, player, select}: {
       <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={covered || !unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? seatLabel(view, seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
-        style={[all.tab, !seat && all.allButton, active && all.active]}>
+        style={[all.tab, !seat && all.allButton]}>
         {seat && <SeatMark color={seat.color} />}
         <Text style={[label, active && all.current]}>{seat ? name(seat) : 'All'}</Text>
       </Control>
@@ -75,7 +75,7 @@ export function PlayerSwitcher({view, player, select}: {
         <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true), visit)}
           accessibilityLabel={player ? 'Choose a player, ' + seatLabel(view, player) : 'Choose a player'}
-          style={[all.tab, all.menu, player && all.active]}>
+          style={[all.tab, all.menu]}>
           {player && <SeatMark color={player.color} />}
           <Text style={[label, all.pickerName, player && all.current]}>{player ? name(player) : 'Choose a player'}</Text>
           <Ionicons name="chevron-down" size={size.body} color={c.muted} />
@@ -309,12 +309,11 @@ const all = StyleSheet.create({
     opacity: 0, height: 1},
   rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1, marginBottom: 2},
   tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
-    flexDirection: 'row', borderBottomWidth: 2, borderColor: c.line},
+    flexDirection: 'row'},
   allButton: {maxWidth: 56},
-  active: {borderBottomColor: c.cyan},
   label: {fontSize: size.small, fontWeight: '600', color: c.muted, textAlign: 'center', flexShrink: 1},
   current: {color: c.cyan},
-  menu: {justifyContent: 'space-between', paddingHorizontal: 10, borderBottomWidth: 1},
+  menu: {justifyContent: 'space-between', paddingHorizontal: 10},
   person: {gap: layout.gap, flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingHorizontal: layout.gap},
   segments: {flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 2},
   sortBy: {flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'center'},
