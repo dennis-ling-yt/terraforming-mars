@@ -358,7 +358,7 @@ for (const width of [375, 440]) {
     assert.ok(!id('select.Asteroid'));
     await tap(tool('search'));
     await act(() => props(tool('query')).onChangeText('mine'));
-    await tap(tool('done'));
+    await act(() => Reflect.get(native(tool('query')), 'onSubmitEditing')());
     assert.deepEqual(order(picker), ['Titanium Mine']);
     await tap(tool('tag.building'));
     await tap('tab.2');
@@ -574,7 +574,7 @@ test('an inline project payment stays with a selected card hidden by search', as
   assert.ok(!id('filters.sort'));
   await tap('filters.search');
   await act(() => props(id('filters.query')).onChangeText('raiders'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   assert.deepEqual(order(main), [names[0], names[3]]);
   assert.match(text(), /Selected outside these filters/);
   assert.equal(get('#payment').parentElement!.previousElementSibling, id('details.Titanium Mine').parentElement!.parentElement);

@@ -862,7 +862,7 @@ test('History returns to a searched rival board or All without moving the hand i
   assert.ok(scrolls('board.red') && !scrolls('cards.scroll'));
   await tap(rival('filters.search'));
   await act(() => Reflect.get(native(rival('filters.query')), 'onChangeText')('fish'));
-  await tap(rival('filters.done'));
+  await act(() => Reflect.get(native(rival('filters.query')), 'onSubmitEditing')());
   await tap('tab.3');
   assert.ok(state(id('tab.3'))?.selected && !id('players.switcher'));
   assert.ok(scrolls('history.entries') && !scrolls('board.red') && !scrolls('cards.scroll'));

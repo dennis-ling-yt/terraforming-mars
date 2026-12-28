@@ -63,7 +63,10 @@ for (const [name, full, typing, top] of [
     await act(() => listeners.get('keyboardWillHide')!());
     const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight ?? 0;
     assert.ok(minimum() >= viewport + offset, 'native scroll would clamp the offset as the keyboard hides');
-    await tap(list.querySelector<HTMLElement>('[aria-label="Clear search"]')!);
+    const done = find('filters.done');
+    assert.equal(done.textContent, 'Done');
+    assert.ok(done === input.parentElement!.lastElementChild);
+    await tap(done);
     assert.ok(!find('filters.query') && !find('filters.remove.query'));
     assert.ok(id('game.globals'));
     assert.equal(offset, 26);
@@ -105,6 +108,7 @@ test('the Web keyboard leaves results inside the visible viewport without changi
   const area = () => native(id('game.tabs').previousElementSibling!).style;
   assert.notEqual(Reflect.get(native(id('cards.scroll')), 'keyboardDismissMode'), 'on-drag');
   assert.equal(area().maxHeight, 373);
+  assert.equal(area().overflow, 'clip');
   assert.equal(area().marginTop, 12);
   viewport.scale = 2;
   await act(() => {viewport.dispatchEvent(new window.Event('resize'));});

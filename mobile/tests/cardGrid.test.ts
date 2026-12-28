@@ -244,7 +244,15 @@ test('live Hand search keeps the current sort and tag and clears in one tap', as
   assert.deepEqual(order(list), ['Mine', 'AI Central']);
   await type('in');
   assert.deepEqual(order(list), ['Mine']);
+  const tag = id('filters.remove.building');
+  assert.ok(tag && !id('filters.query').parentElement!.contains(tag));
+  assert.equal(tag.getAttribute('aria-label'), 'Remove Building tag');
   await tap(get('[aria-label="Clear search"]'));
+  assert.equal(Reflect.get(native(id('filters.query')), 'value'), '');
+  assert.ok(id('filters.remove.building'));
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await type('in');
+  await tap('filters.done');
   assert.ok(!id('filters.query') && props(id('filters.tag.building')).accessibilityState.selected);
   assert.deepEqual(order(list), ['Mine', 'AI Central']);
   assert.match(id('filters.sort').getAttribute('aria-label')!, /Lowest cost/);
@@ -259,7 +267,7 @@ test('sort and remaining filters survive drawing, playing, a new decision, an em
   await tap('filters.tag.building');
   await tap('filters.search');
   await act(() => props(id('filters.query')).onChangeText('i'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   const next = ['AI Central', 'Flooding', 'Mine', 'Sponsors'];
   await render(await session(game(next, 'play')));
   await tap('tab.2');
@@ -431,7 +439,7 @@ for (const [drafted, preludes, suffix] of [
     await tap('filters.search');
     await act(() => props(id('filters.query')).onChangeText('none'));
     assert.equal(text(id('filters.count')), '0 of 5 projects' + suffix);
-    await tap('filters.done');
+    await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
     await tap('filters.clear');
     assert.equal(text(id('cards.side.hand')), total);
     assert.equal(text(id('filters.count')), '5 projects');

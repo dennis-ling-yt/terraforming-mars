@@ -168,7 +168,7 @@ for (const closing of [false, true]) {
     await tap('tab.2');
     await tap('filters.search');
     await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('mine'));
-    await tap('filters.done');
+    await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
     await tap('details.Mine');
     await tap(get('[aria-label="Close details"]'));
     await act(() => t.mock.timers.tick(650));
@@ -543,6 +543,8 @@ test('bare Cards tools keep independent targets and return to the same search, s
   const clear = get('[data-id="cards.scroll"] [aria-label="Clear search"]');
   bare(clear);
   await tap(clear);
+  assert.ok(tool('query') === input);
+  await tap(tool('done'));
   assert.ok(!tool('query') && !tool('remove.query'));
   await act(() => t.mock.timers.tick(600));
   assert.equal(focus.mock.calls.at(-1)?.arguments[0], search);

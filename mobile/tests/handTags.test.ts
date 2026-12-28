@@ -101,7 +101,7 @@ test('crowded inactive Hand scrolls independently and a zero-count tag stays rem
   await tap('filters.tag.event');
   await tap('filters.search');
   await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('mine'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   assert.match(text(), /No projects match/);
   const event = id('filters.tag.event');
   assert.equal(event.getAttribute('aria-label'), 'Event, 0 cards');

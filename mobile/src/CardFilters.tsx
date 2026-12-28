@@ -121,9 +121,10 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useEffect(() => {
     if (!editing && restore.current && anchor) {
       restore.current = false;
+      if (!ref?.current?.scrollTo) return;
       anchor.cards = undefined;
       anchor.offset = origin.current;
-      ref?.current?.scrollTo?.({y: origin.current, animated: false});
+      ref.current.scrollTo({y: origin.current, animated: false});
     }
   }, [editing, ref, anchor]);
   const reveal = React.useCallback(() => {
@@ -172,7 +173,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }
   function menu(id: 'actions' | 'sort', name: string) {
     const selected = id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
-    return <InMenu value>
+    return <InMenu key={id} value>
       <Control ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
         accessibilityLabel={name}
         accessibilityState={{expanded: panel === id, selected}} style={s.icon}
@@ -218,13 +219,21 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
+  const activeTags = filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t));
   const tools = (
     <View style={editing ? s.search : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onFocus={reveal} onLayout={reveal} testID="filters.query"
         accessibilityLabel={'Search ' + title + ' by name'} autoFocus
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
-        autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="done"
+        autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
         placeholder={'Find in ' + title} onSubmitEditing={close} />}
+      {editing && <Control style={s.icon} accessibilityRole="button" accessibilityLabel="Clear search"
+        onPress={guardNextPress(() => {
+          change({...filters, query: ''});
+          field.current?.focus();
+        })}>
+        <Ionicons name="close-circle" size={18} color={c.muted} />
+      </Control>}
       {!editing && (hand || eligible || readyOn) && <Control testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
@@ -235,24 +244,21 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
       </Control>}
       {!editing && actions && menu('actions', 'Actions')}
+      {editing && orderButton}
       <Control ref={node => {
         trigger.search.current = node;
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
-        accessibilityLabel={editing ? 'Apply search' : (compact ? 'Search and sort ' : 'Search ') + title}
+        accessibilityLabel={editing ? 'Done' : (compact ? 'Search and sort ' : 'Search ') + title}
         accessibilityState={{expanded: editing, selected: editing ? undefined : !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
-        style={s.icon} onPress={guardNextPress(editing ? close : edit)}>
-        <Ionicons name={editing ? 'checkmark' : 'search-outline'} size={20} color={c.revision} />
-      </Control>
-      {(!compact || editing) && orderButton}
-      {editing && <Control style={s.tool} accessibilityRole="button" accessibilityLabel="Clear search"
-        onPress={guardNextPress(() => {
+        style={editing ? s.tool : s.icon} onPress={guardNextPress(editing ? () => {
           restore.current = true;
           change({...filters, query: ''});
           close();
-        })}>
-        <Text style={s.text}>Clear</Text>
-      </Control>}
+        } : edit)}>
+        {editing ? <Text style={s.text}>Done</Text> : <Ionicons name="search-outline" size={20} color={c.revision} />}
+      </Control>
+      {!editing && !compact && orderButton}
     </View>
   );
   return (
@@ -262,11 +268,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         {!editing && (board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />)}
         {tools}
       </View>
+      {editing && !!filters.tags.length && <View style={s.row}>
+        {activeTags}
+      </View>}
       {(editing || board || !filtered) && count}
       {!editing && (board ? !!filters.tags.length || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}
-          {board && filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t))}
+          {board && activeTags}
           {!!query.trim() && <View style={s.query}>
             <Control style={[s.tool, s.shrink]} accessibilityRole="button" accessibilityLabel={'Edit search ' + query} onPress={edit}>
               <Text numberOfLines={1} style={s.text}>“{query.trim()}”</Text>
@@ -324,7 +333,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
   search: {flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
-  input: {...type.body, flex: 1, minWidth: 0, minHeight: layout.tap, paddingHorizontal: 12},
+  input: {...type.body, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10, ...(Platform.OS === 'web' && {outlineOffset: -3})},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6},
   empty: {gap: layout.gap, alignItems: 'flex-start'},

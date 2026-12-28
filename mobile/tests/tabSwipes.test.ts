@@ -487,7 +487,7 @@ test('an Android tablet keeps direct navigation', async t => {
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
   for (const section of ['Hand', 'Board', 'Play project']) {
-    test(section + ' search and Done ignore an immediate repeat and retain the query at ' + width, async t => {
+    test(section + ' search and Done ignore an immediate repeat and restore the list at ' + width, async t => {
       Object.assign(screen, {width, height});
       const {tap, id, start, root} = await game(t);
       await tap(section === 'Play project' ? 'option.0' : 'tab.2');
@@ -508,7 +508,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await pressOnce('done');
       assert.ok(!control('query'));
       await pressOnce('search');
-      assert.equal(Reflect.get(native(control('query')), 'value'), 'i');
+      assert.equal(Reflect.get(native(control('query')), 'value'), '');
     });
   }
 }

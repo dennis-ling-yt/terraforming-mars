@@ -235,7 +235,7 @@ test('Players keeps personal stock and restores each search through a turn chang
   const luna = (key: string) => board('blue', key);
   await tap(luna('filters.search'));
   await act(() => (native(luna('filters.query')) as unknown as {onChangeText: (s: string) => void}).onChangeText('fish'));
-  await tap(luna('filters.done'));
+  await act(() => Reflect.get(native(luna('filters.query')), 'onSubmitEditing')());
   assert.ok(luna('details.Fish') && !luna('details.Mine'));
   await tap('players.switch.green');
   assert.ok(board('green', 'details.Birds') && !board('green', 'filters.remove.query'));
@@ -328,7 +328,7 @@ test('opening cards start expanded, stay separate when sorted and collapse per p
   assert.equal(text(luna('board.opening')), 'Inventrix · 2 PreludesShow cards');
   await tap(luna('filters.search'));
   await act(() => Reflect.get(native(luna('filters.query')), 'onChangeText')('donation'));
-  await tap(luna('filters.done'));
+  await act(() => Reflect.get(native(luna('filters.query')), 'onSubmitEditing')());
   assert.ok(luna('details.Donation') && !luna('details.Mine') && !luna('details.Inventrix'));
   assert.match(text(id('board.blue')), /Inventrix · 2 Preludes/);
   await tap(luna('filters.remove.query'));

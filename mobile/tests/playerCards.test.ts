@@ -444,7 +444,7 @@ test('boards retain filters, discount sources and permitted scores without borro
   await tap(get('[aria-label="Close details"]'));
   await tap(get('[data-id="board.red"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('fish'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   await tap('players.menu');
   await tap('players.switch.yellow');
   assert.match(text(), /BIRDS/i);
@@ -950,7 +950,7 @@ test('a vanished public board loses its reader and filters, including on a renew
   await openBoard(tap, 'red');
   await tap(get('[data-id="board.red"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('fish'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   await tap('details.Fish');
   assert.ok(get('aside'));
   await render(play({...view, requestId: 'new', players: view.players.filter(p => p.color !== 'red')}));
@@ -997,7 +997,7 @@ test('Players opens public boards, preserves the hand, and returns to the roster
   await tap('tab.2');
   await tap(get('[data-id="cards.hand"] [data-id="filters.search"]'));
   await act(() => props(id('filters.query')).onChangeText('central'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   await tap('tab.4');
   await tap('players.menu');
   assert.match(label(id('players.switch.red')), /lunar_cartographer.*21 TR/);
