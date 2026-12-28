@@ -227,7 +227,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
         autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
         placeholder={'Find in ' + title} onSubmitEditing={close} />}
-      {editing && <Control style={s.icon} accessibilityRole="button" accessibilityLabel="Clear search"
+      {editing && !!query && <Control style={s.icon} accessibilityRole="button" accessibilityLabel="Clear search"
         onPress={guardNextPress(() => {
           change({...filters, query: ''});
           field.current?.focus();

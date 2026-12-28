@@ -248,6 +248,7 @@ test('live Hand search keeps the current sort and tag and clears in one tap', as
   assert.ok(tag && !id('filters.query').parentElement!.contains(tag));
   assert.equal(tag.getAttribute('aria-label'), 'Remove Building tag');
   await tap(get('[aria-label="Clear search"]'));
+  assert.ok(!get('[aria-label="Clear search"]'));
   assert.equal(Reflect.get(native(id('filters.query')), 'value'), '');
   assert.ok(id('filters.remove.building'));
   assert.deepEqual(order(list), ['Mine', 'AI Central']);

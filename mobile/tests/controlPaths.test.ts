@@ -316,6 +316,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     }
     await tap('filters.search');
     controls(id('filters.query'));
+    assert.ok(!get('[aria-label="Clear search"]'));
+    await typeIn(id('filters.query'), 'M');
     const clear = get('[aria-label="Clear search"]');
     flat(clear);
     assert.equal(native(clear).style.backgroundColor, undefined);
