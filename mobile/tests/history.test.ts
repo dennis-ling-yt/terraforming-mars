@@ -214,7 +214,7 @@ for (const width of [375, 440]) {
     assert.equal(rows.length, 3);
     assert.equal(Reflect.get(native(list), 'contentContainerStyle').gap ?? 0, 0);
     for (const row of rows) {
-      assert.equal(native(row).style.paddingBottom ?? 0, 0);
+      assert.ok(native(row).style.paddingBottom >= 6);
       const line = row.children[1].firstElementChild!;
       assert.equal(native(line).style.minHeight, 44);
       assert.equal(native(line).style.justifyContent, 'center');
@@ -986,3 +986,33 @@ test('a money production entry spells out the unit once', async t => {
   assert.equal(text(main), line.text);
   assert.ok(!main.querySelector('[data-art="megacredits"]'));
 });
+
+for (const [width, fontScale] of [[375, 1], [375, 1.35], [440, 1], [440, 1.35]]) {
+  test('History separates complete actions more than wrapped lines and direct results at ' + width + ' × ' + fontScale, async t => {
+    Object.assign(screen, {width, fontScale});
+    const effect = {...entry('Luna gained 3 plants'), history: {...entry('').history, role: 'result' as const}};
+    log(t, [effect, played('Beam From A Thorium Asteroid'), entry('Luna passed', 'one')]);
+    const {tap, id, text} = await draw(t, play(game()));
+    await tap('tab.3');
+    const row = id('history.entry');
+    const body = row.children[1];
+    const inside = native(body).style.gap;
+    assert.match(text(row), /Beam From A Thorium Asteroid.*Luna gained 3 plants/);
+    assert.doesNotMatch(text(row), /passed/);
+    assert.ok(native(row).style.paddingTop >= inside + 4);
+    assert.ok(native(row).style.paddingBottom >= inside + 4);
+    const result = body.lastElementChild!;
+    assert.match(result.textContent ?? "", /Luna gained 3 plants/);
+    for (const part of result.querySelectorAll('div')) assert.equal(native(part).style.minHeight ?? 0, 0);
+    const link = row.querySelector('[data-role="link"]')!;
+    assert.ok(native(link).style.minHeight >= 44);
+    const position = (x: number) => act(() => {
+      const layout = {x, y: x ? 0 : 23, width: 250, height: 44};
+      native(link).onLayout({nativeEvent: {layout}});
+    });
+    await position(0);
+    assert.equal(native(link).style.justifyContent, 'flex-start');
+    await position(82);
+    assert.equal(native(link).style.justifyContent, 'center');
+  });
+}

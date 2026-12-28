@@ -111,11 +111,9 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     const actor = entry.history?.actor && names[entry.history.actor];
     const placement = activityPlacement(entry, spaces, actor, locate);
     const plain = <Text pointerEvents="none" style={s.text}>{entry.text}</Text>;
-    return <View style={{minHeight: layout.tap, justifyContent: 'center'}}>
-      {!entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
-        <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
-      </React.Suspense>}
-    </View>;
+    return !entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
+    </React.Suspense>;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
@@ -137,7 +135,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           firstBottom(y + height);
         }} style={{
           flexDirection: stacked ? 'column' : 'row', gap: stacked ? 0 : layout.small,
-          paddingTop: stacked || root.private ? layout.small : 0,
+          paddingTop: layout.small, paddingBottom: layout.small,
           alignItems: !stacked && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={!stacked && {
@@ -147,7 +145,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
           </LogPart>
           <LogPart style={{flex: stacked ? undefined : 1, gap: 2}}>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-            {line(root)}
+            <View style={{minHeight: layout.tap, justifyContent: 'center'}}>{line(root)}</View>
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);

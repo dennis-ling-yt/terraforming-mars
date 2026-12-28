@@ -17,7 +17,10 @@ const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underli
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history}: {name: string; cost?: number; leading: boolean; history?: boolean}) {
+function CardLink({name, cost, leading, history, afterText}: {
+  name: string; cost?: number; leading: boolean; history?: boolean; afterText?: boolean;
+}) {
+  const [wrapped, setWrapped] = React.useState(false);
   const covered = React.useContext(Covered);
   const [open, setOpen] = useSheet(name);
   const trigger = useDetailFocus(open);
@@ -30,7 +33,8 @@ function CardLink({name, cost, leading, history}: {name: string; cost?: number; 
         onPress={guardNextPress(() => setOpen(true))}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
-        style={[target, !history && inset, leading && {paddingLeft: 0}]}
+        onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
+        style={[target, !history && inset, leading && {paddingLeft: 0}, wrapped && {justifyContent: 'flex-start'}]}
       >
         <Text style={s.text}>
           <Text style={link}>{label}</Text>
@@ -83,7 +87,8 @@ export default function ActivityLine({entry, placement, visible, recap, history}
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
-      return <CardLink history={history} leading={!!recap && i === 0} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
+      return <CardLink history={history} afterText={history && i > 0} leading={!!recap && i === 0}
+        key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
     const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
