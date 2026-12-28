@@ -477,9 +477,12 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
   const units = widths.reduce((sum, w) => sum + w);
   const gaps = items.length - 1;
   const crowded = compact && fontScale > 1 && units + gaps * gap > available;
-  const room = available - size.head - (units - widths[gaps]);
+
+  // Keep the last production clear of the next icon during a swipe between pages.
+  const edge = owner && fontScale > 1 ? layout.gap : 0;
+  const room = available - size.head - edge - (units - widths[gaps]);
   const web = Platform.OS === 'web';
-  const minimum = owner && fontScale > 1 ? layout.gap : 2;
+  const minimum = Math.max(2, edge);
   const base = Math.max(minimum, crowded ? 3 : gap);
 
   // Spread the first page from the gutter without displacing a sixth balance that fits.

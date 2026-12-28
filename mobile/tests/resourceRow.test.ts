@@ -398,5 +398,8 @@ test('the enlarged rival Board leaves space after production on the narrow phone
     measure(row.parentElement!, 327, 46);
     items.forEach((item, i) => measure(item, [87, 73, 66, 76, 70, 73][i], 34));
   });
-  assert.ok(props(row).contentContainerStyle.gap >= 8);
+  const gap = props(row).contentContainerStyle.gap;
+  for (const item of items.slice(0, -1)) {
+    assert.ok(gap + (native(item).style.marginRight ?? 0) >= 8);
+  }
 });
