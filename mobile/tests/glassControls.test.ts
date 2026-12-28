@@ -242,7 +242,8 @@ test('toolbar selections stay distinct and return focus to the same control', as
   assert.ok(state(direct).selected);
   assert.notEqual(bare(direct), off);
   await tap('filters.sort');
-  bare(id('filters.order.type'));
+  assert.equal(bare(id('filters.order.type')), undefined);
+  assert.ok(id('filters.order.type').querySelector('[data-icon="checkmark"]'));
   assert.equal(id('filters.order.type').dataset.role, 'radio');
   assert.ok(state(id('filters.order.type')).checked);
   assert.equal(id('filters.order.type').getAttribute('aria-label'), 'By type');

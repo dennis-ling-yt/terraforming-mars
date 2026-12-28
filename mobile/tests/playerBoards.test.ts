@@ -141,6 +141,8 @@ test('the pinned player bar opens short names directly and distinguishes long na
   await render(bar());
   await tap('players.menu');
   assert.match(text(get('aside')), /MoonWalker_27.*29 TR.*MoonWalker_29.*26 TR/);
+  assert.equal(native(id('players.switch.blue')).style.borderBottomWidth, undefined);
+  assert.ok(id('players.switch.blue').querySelector('[data-icon="checkmark"]'));
   await tap('players.switch.green');
   assert.equal(visits.at(-1), 'green');
   assert.ok(!get('aside'));
