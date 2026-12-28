@@ -90,7 +90,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     sort: useDetailFocus(panel === 'sort'), search: useDetailFocus(panel === 'search'),
   };
   const {group, query, order} = filters;
-  const {visible, counts, byGroup, paused, sort, filtered} = result;
+  const {visible, byGroup, paused, sort, filtered} = result;
   const ordering: Record<Filters['order'], string> = {
     original: rival ? 'Board order' : board ? 'Play order' : hand ? 'Hand order' : 'Offer order',
     ready: board ? 'Ready first' : 'Playable first',
@@ -101,6 +101,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const compact = picker && sortable && width / fontScale < 360;
   const readyOn = group === 'ready';
   const editing = panel === 'search';
+  const [focused, setFocused] = useState(false);
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const search = useContext(CardSearch)?.change;
   const origin = React.useRef(0);
@@ -221,8 +222,10 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
   const activeTags = filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t));
   const tools = (
-    <View style={editing ? s.search : s.icons} onTouchStart={editing ? keepTouch : undefined}>
-      {editing && <TextInput ref={field} onFocus={reveal} onLayout={reveal} testID="filters.query"
+    <View style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
+      {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
+        onFocus={Platform.OS === 'web' ? () => {setFocused(true); reveal();} : reveal}
+        onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
         accessibilityLabel={'Search ' + title + ' by name'} autoFocus
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
         autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
@@ -265,7 +268,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
         {!editing && picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
-        {!editing && (board ? totals : <TagRow choices={choices} counts={counts} filters={filters} change={change} />)}
+        {!editing && (board ? totals : <TagRow choices={choices} counts={result.counts} filters={filters} change={change} />)}
         {tools}
       </View>
       {editing && !!filters.tags.length && <View style={s.row}>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
+import {c} from '../src/design.ts';
 import {draw, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -108,6 +109,12 @@ test('the Web keyboard leaves results inside the visible viewport without changi
     measureLayout: (_: unknown, done: (...values: number[]) => void) => done(0, 64.5, 240, 44),
   });
   await act(() => Reflect.get(native(input), 'onFocus')());
+  const border = () => native(input.parentElement!).style.borderColor;
+  assert.equal(border(), c.revision);
+  await act(() => Reflect.get(native(input), 'onBlur')());
+  assert.equal(border(), c.controlEdge);
+  await act(() => Reflect.get(native(input), 'onFocus')());
+  assert.equal(border(), c.revision);
   assert.ok(64.5 - offset >= 1 && 64.5 - offset <= 8);
   const area = () => native(id('game.tabs').previousElementSibling!).style;
   assert.notEqual(Reflect.get(native(id('cards.scroll')), 'keyboardDismissMode'), 'on-drag');
