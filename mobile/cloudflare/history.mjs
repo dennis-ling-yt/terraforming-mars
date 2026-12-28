@@ -139,7 +139,7 @@ export function recordHistory(player, state, cmd) {
   const firstAction = prompt?.type === 'or' && prompt.options.some(o => o.title?.message === 'Take first action of ${0} corporation');
   const start = final || prelude || firstAction || (first && action !== 'pass' && action !== 'end');
   const effects = recordEffects(player, state, {
-    start: start && event, action, spaces, offset,
+    start: start && event, action, card, spaces, offset,
     anchor: line => actionAnchor(line) || (final && line.data[1]?.value === 'placed'),
   });
   return next => {

@@ -265,3 +265,32 @@ test('every resolved action in a full computer game balances against the public 
   assert.equal(log.filter(e => e.history?.effects).length, checked);
   t.diagnostic(checked + ' actions reconciled');
 });
+
+test('Ecology Experts leaves the nested project payment and production with Cloud Seeding', () => {
+  let state = engine.create(['sol', 'luna']);
+  const pack = [
+    [['Helion'], ['CrediCor']],
+    [['Ecology Experts', 'Donation'], ['Business Empire', 'Power Generation']],
+    [['Cloud Seeding', 'AI Central', 'Toll Station'], []],
+  ];
+  ['Corporation', 'Prelude', 'Project'].forEach((kind, i) => deal(state.saved, kind, pack[i]));
+  for (const i of [0, 1]) state = play(state, {type: 'initialCards', responses: pack.map(h => card(...h[i]))}, i);
+  const next = play(state, {type: 'staged', actions: [
+    card('Ecology Experts'),
+    {type: 'projectCard', card: 'Cloud Seeding', payment: {...emptyPayment(), megacredits: 11}},
+    {type: 'player', player: read(state).views[0].color},
+  ]});
+  const plays = read(next).log.filter(line => line.history?.role === 'action');
+  const [prelude, project] = plays.slice(-2).map(line => line.history.effects);
+  assert.deepEqual(prelude, [{kind: 'production', unit: 'plants', amount: 1, player: 'red'}]);
+  assert.deepEqual(project, [
+    {kind: 'payment', unit: 'megacredits', amount: -11, player: 'red'},
+    {kind: 'production', unit: 'megacredits', amount: -1, player: 'red'},
+    {kind: 'production', unit: 'plants', amount: 2, player: 'red'},
+    {kind: 'production', unit: 'heat', amount: -1, player: 'red'},
+  ]);
+  const partial = play(play(state, card('Ecology Experts')),
+    {type: 'projectCard', card: 'Cloud Seeding', payment: {...emptyPayment(), megacredits: 11}});
+  assert.deepEqual(effects(partial), []);
+  assert.deepEqual(effects(play(partial, {type: 'player', player: 'red'})), [prelude, project]);
+});
