@@ -151,6 +151,18 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     return identity + score + (vp && !paired ? scoreGap * ratio : 0) + 10 + layout.gap <= stride - gap;
   });
 
+  // Decide once for the whole row, before anyone passes.
+  const passWidth = 43 * scale;
+  const beside = seats.every(({seat, own, tr, vp}) => {
+    const digits = tr.length + (vp?.length ?? 0);
+    const units = paired ? 15 : vp ? 44 : 22;
+    const numbers = (units + digits * 9) * scale;
+    const name = own ? 'You' : opponentName(seat);
+    const prefix = inline ? ring + (11 + Array.from(name).length * size.small * 0.55) * scale + 10 : 0;
+    return prefix + numbers + passWidth <= stride - gap;
+  });
+  const below = !beside && game.phase === 'action';
+
   // Let a long opponent name use space beside You when the browser enlarges text.
   const flexible = Platform.OS === 'web' && !ordered && !overflow && !inline && count === 2;
   const seatSize = flexible ? {minWidth: Math.max(cell, (stride - gap) * 0.75), flexGrow: 1, flexShrink: 1} : {width: stride - gap};
@@ -186,6 +198,9 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
     const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
     const title = shortName(view, seat, capacity);
     const status = game.phase !== 'end' && game.passedPlayers && playerState(view, seat);
+    const passed = status === 'Passed';
+    const muted = passed && {opacity: 0.76};
+    const badge = passed && <Text testID={'pass.' + seat.color} style={[s.passed, !beside && {position: 'absolute', bottom: 1}]}>Passed</Text>;
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
@@ -195,7 +210,8 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) guardNextPress(() => select(seat), table?.visit)(event);
       }}}
-      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap}]}>
+      style={[ordered ? s.draftSeat : s.seat, seatSize, inline && {flexDirection: 'row', gap: layout.gap},
+        below && {paddingBottom: 16 * scale}]}>
       {ordered ? <>
         {order}
         {direction && i < count - 1 && <Arrow testID={'draft.arrow.' + i} scale={scale} direction={direction}
@@ -208,16 +224,21 @@ export function Seats({view, player, select: onSelect, crowded, draft}: {
         {i > 0 && <View style={s.divider} />}
         <View style={[s.identity, inline ? {flexShrink: 1} : {alignSelf: 'stretch', marginHorizontal: -3}]}>
           {order}
-          <Text style={[s.name, own && s.current]} numberOfLines={1} ellipsizeMode="middle">
+          <Text style={[s.name, own && s.current, muted]} numberOfLines={1} ellipsizeMode="middle">
             {title}
           </Text>
         </View>
       </>}
-      {paired ? <Text style={[rating, !ordered && !inline && s.scores, emphasis]}>{tr} / <Text style={s.gold}>{vp}</Text></Text> :
-        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp ? scoreGap : 4}]}>
-          <Text style={[rating, emphasis]}>{tr} TR</Text>
-          {vp && <Text style={[rating, s.gold]}>{vp} VP</Text>}
+      {paired ? <Text style={[rating, !ordered && !inline && s.scores, emphasis, muted]}>
+        {tr} / <Text style={s.gold}>{vp}</Text>
+        {!inline && beside && passed && <>  {badge}</>}
+      </Text> :
+        <View style={[s.row, !ordered && !inline && s.scores, {gap: vp && !(passed && beside) ? scoreGap : 4}]}>
+          <Text style={[rating, emphasis, muted]}>{tr} TR</Text>
+          {vp && <Text style={[rating, s.gold, muted]}>{vp} VP</Text>}
+          {!inline && beside && badge}
         </View>}
+      {(inline || !beside) && badge}
     </Cell>;
   }
   return (
@@ -798,6 +819,7 @@ const s = StyleSheet.create({
   divider: {position: 'absolute', left: -1, top: 4, bottom: 4, width: StyleSheet.hairlineWidth, backgroundColor: c.line},
   identity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
   key: {...display, fontSize: size.caption, color: c.body, alignSelf: 'flex-end', marginBottom: 7},
+  passed: {fontSize: size.caption, fontWeight: '700', color: c.muted},
   scores: {marginHorizontal: -5},
   gold: {color: c.gold},
   name: {color: c.white, fontSize: size.small, fontWeight: '600', flexShrink: 1, textAlign: 'center'},

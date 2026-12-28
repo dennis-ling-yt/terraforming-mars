@@ -50,3 +50,28 @@ test('the whole strip uses a single line only when every identity and score fits
   screen.fontScale = 1.8;
   await check(view, false);
 });
+
+for (const count of [2, 3, 5]) {
+  test('a pass keeps the strip height and the order at ' + count + ' players', async t => {
+    screen.width = 440;
+    const view = game(count);
+    const row = () => h(Seats, {view, player: view.thisPlayer, crowded: count === 5});
+    const {id, render, text} = await draw(t, row());
+    const size = () => native(id('seat.red')).style;
+    const before = size();
+    view.game.passedPlayers = ['red', 'yellow'];
+    await render(row());
+    assert.deepEqual(size(), before);
+    assert.match(text(id('seat.red')), /Passed/);
+    assert.equal(text(id('order.ring.red')), '1');
+    assert.ok(!native(id('order.ring.red')).style.opacity);
+    assert.equal(id('pass.red').parentElement === id('seat.red'), count !== 3);
+    assert.equal(String(native(id('pass.red')).style.position) === 'absolute', count === 5);
+    assert.match(id('seat.yellow').getAttribute('aria-label')!, /Passed/);
+    assert.doesNotMatch(id('seat.yellow').getAttribute('aria-label')!, /victory/);
+    view.game.passedPlayers = [];
+    view.game.generation++;
+    await render(row());
+    assert.doesNotMatch(text(), /Passed/);
+  });
+}
