@@ -683,6 +683,8 @@ for (const [width, fontScale] of [[375, 1], [440, 1], [375, 1.6], [440, 1.6]]) {
         assert.ok(Math.abs(below - inset) < 0.01);
         const divider = native(id('seat.blue').firstElementChild!).style;
         assert.ok(Math.abs(divider.bottom + lines.marginTop - inset) < 0.01);
+        const arrow = id('cards.overflow');
+        if (arrow) assert.equal(native(arrow).style.marginBottom, divider.bottom);
       } else {
         assert.equal(lines.marginTop, 0);
       }

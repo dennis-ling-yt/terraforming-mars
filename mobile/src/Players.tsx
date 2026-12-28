@@ -263,7 +263,7 @@ export function Seats({view, player, select: onSelect, draft}: {
         contentContainerStyle={flexible ? {gap, width: '100%'} : {gap}} keyboardShouldPersistTaps="handled">
         {seats.map((_, i) => button(i))}
       </ScrollView>
-      {overflow && <View testID="cards.overflow" aria-hidden style={{width: overflowSize}}>
+      {overflow && <View testID="cards.overflow" aria-hidden style={{width: overflowSize, marginBottom: below}}>
         <Ionicons name="swap-horizontal" color={c.muted} size={overflowSize} allowFontScaling={false} />
       </View>}
     </View>
