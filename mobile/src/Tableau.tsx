@@ -21,7 +21,7 @@ type Props = {
   own?: boolean;
   roster?: boolean;
   filtered?: boolean;
-  controls?: (totals: React.ReactNode) => React.ReactNode;
+  controls?: (heading?: React.ReactNode) => React.ReactNode;
   scroll?: GridScroll;
   memory?: {reader?: string; openingCollapsed?: boolean};
   onTag?: (tag: string) => void;
@@ -66,7 +66,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   const discounts = player.tableau.flatMap(card => card.savings ?? [])
     .filter(effect => ['Earth Catapult', 'Research Outpost', 'Anti-Gravity Technology'].includes(effect.name));
   const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
-  const counts = roster ? [] : Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
+  const counts = controls || roster ? [] : Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
   const totals = counts.map(([name, count]) => (
     <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
       <BoardIcon name={'tag-' + name} size={size.heading} />
@@ -104,7 +104,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
         effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
       {beforeTools && opening}
-      {controls ? controls(roster ? toolLabel : totals) :
+      {controls ? controls(roster ? toolLabel : undefined) :
         <View style={s.tags}>{totals}</View>}
       {!beforeTools && opening}
       {!beforeTools && separateOpening && !!played.length && heading}

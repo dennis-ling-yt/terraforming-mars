@@ -221,7 +221,7 @@ test('compact Turn keeps labels and opens sorting beside a persistent search', a
   }};
   const {tap, id, text} = await draw(t, h(CardList, {mode: 'picker', view: table, prompt, cards, pinned: true,
     selected: [], warnings: () => null, onChange() { assert.fail('Unexpected selection'); }}));
-  assert.equal(text(id('filters.tagLabel')), 'Tags');
+  assert.ok(id('filters.tagRow') && !id('filters.tagLabel'));
   assert.equal(text(id('filters.ready')), 'Playable2');
   assert.match(id('filters.search').getAttribute('aria-label')!, /Search and sort/);
   assert.ok(!id('filters.sort'));

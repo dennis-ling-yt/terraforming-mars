@@ -31,33 +31,45 @@ type Props = {
   actions: boolean;
   sortable?: boolean;
   rival?: boolean;
-  totals?: React.ReactNode;
+  heading?: React.ReactNode;
+  boardTotals?: Record<string, number>;
   scroll?: GridScroll;
 };
 
 type Panel = 'sort' | 'actions' | 'search';
 const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 
-function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'filters' | 'change'> & {counts: Map<string, number>}) {
+function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'choices' | 'result' | 'boardTotals' | 'filters' | 'change'>) {
+  // A Board can earn tags with no printed card to filter, or show two symbols on one card.
+  const extra = boardTotals ? Object.keys(boardTotals).filter(tag => boardTotals[tag] > 0 && !choices.includes(tag)) : [];
+  const keys = choices.concat(extra);
   const [available, setAvailable] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const scale = phoneScale(useWindowDimensions().width);
   const gap = s.tags.gap;
-  const sizes = choices.map(tag => widths[tag] ?? layout.tap);
+  const sizes = keys.map(tag => widths[tag] ?? layout.tap);
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
   const viewport = available - (overflow ? size.head : 0);
-  const pages = rowPages(choices, widths, overflow ? viewport : 0, gap);
+  const pages = rowPages(keys, widths, overflow ? viewport : 0, gap);
   const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
+  const latest = filters.tags.at(-1);
+  const target = latest ? pages?.targets[latest] : undefined;
+  React.useLayoutEffect(() => {
+    if (target !== undefined) scroll.ref.current?.scrollTo?.({x: target, animated: false});
+  }, [latest, target]);
   return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
     onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
     <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
       keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
-      {choices.map(tag => {
-        const n = counts.get(tag) ?? 0;
+      {keys.map((tag, index) => {
+        const n = (boardTotals ? boardTotals[tag] : result.counts.get(tag)) ?? 0;
+        const disabled = index >= choices.length;
         const selected = filters.tags.includes(tag);
         return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
           style={[s.icon, s.tag, pages?.styles[tag]]}
-          accessibilityLabel={label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
+          disabled={disabled}
+          accessibilityLabel={boardTotals ? label(tag) + ' ×' + n : label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
+          accessibilityHint={disabled ? 'Board total only' : 'Toggle filter by printed tag'}
           accessibilityState={{selected}}
           onLayout={event => {
             const width = event.nativeEvent.layout.width;
@@ -65,7 +77,7 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
           }}
           onFocus={event => focus(tag, typeof event.currentTarget === 'number' ? undefined : event.currentTarget)}
           onBlur={blur}
-          onPress={guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
+          onPress={disabled ? undefined : guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
           <BoardIcon name={'tag-' + tag} size={19 * scale} />
           <Text style={[type.strong, selected && {color: c.cyan}]}>{n}</Text>
           {selected && <Ionicons accessible={false} name="checkmark" size={14} allowFontScaling={false} color={c.cyan} />}
@@ -78,7 +90,7 @@ function TagRow({choices, counts, filters, change}: Pick<Props, 'choices' | 'fil
   </View>;
 }
 
-export function CardFilters({mode, groupsLabel = '', filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, totals, scroll}: Props) {
+export function CardFilters({mode, groupsLabel = '', filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, heading, boardTotals, scroll}: Props) {
   const board = mode === 'played';
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
@@ -200,14 +212,6 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
       {selected && <Ionicons accessible={false} name="checkmark" size={18} color={c.revision} />}
     </Control>;
   }
-  function remove(id: string, text: string, onPress: () => void, icon?: string) {
-    return <Control key={id} testID={'filters.remove.' + id} accessibilityRole="button"
-      accessibilityLabel={'Remove ' + text + (icon ? ' tag' : '')} onPress={onPress} style={s.tool}>
-      {icon && <BoardIcon name={'tag-' + icon} size={18} />}
-      <Text style={s.text}>{text}</Text>
-      <Ionicons name="close" color={c.revision} size={17} />
-    </Control>;
-  }
   const edit = () => {
     origin.current = anchor?.offset ?? 0;
     beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
@@ -223,8 +227,8 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const explain = board && !rival && filters.tags.length === 1 && !query.trim() && group === 'all'
     ? visible.filter(row => row.info.type === 'event').length : 0;
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
-  const activeTags = filters.tags.map(t => remove(t, label(t), () => change({...filters, tags: toggleTag(filters.tags, t)}), t));
-  const tagRow = () => <TagRow choices={choices} counts={result.counts} filters={filters} change={change} />;
+  const tagRow = (!!choices.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) &&
+    <TagRow {...{choices, result, boardTotals, filters, change}} />;
   const tools = (
     <View style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
@@ -271,17 +275,14 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   return (
     <View style={s.wrap}>
       <View style={s.row} testID={board ? 'board.tags' : undefined}>
-        {!editing && picker && !!choices.length && <Text testID="filters.tagLabel" style={type.strong}>Tags</Text>}
-        {!editing && (board ? totals : tagRow())}
+        {!editing && (heading ?? tagRow)}
         {tools}
       </View>
-      {editing && !board && !!filters.tags.length && <View style={s.row}>{activeTags}</View>}
       {(editing || board || !filtered) && count}
-      {editing && board && !!choices.length && <View style={s.row}>{tagRow()}</View>}
-      {!editing && (board ? !!filters.tags.length || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
+      {(editing || heading) && tagRow && <View style={s.row}>{tagRow}</View>}
+      {!editing && (board ? restrictions > 1 || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}
-          {board && activeTags}
           {!!query.trim() && <View style={s.query}>
             <Control style={[s.tool, s.shrink]} accessibilityRole="button" accessibilityLabel={'Edit search ' + query} onPress={edit}>
               <Text numberOfLines={1} style={s.text}>“{query.trim()}”</Text>
@@ -291,7 +292,11 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
               <Ionicons name="close" color={c.revision} size={18} />
             </Control>
           </View>}
-          {(group === 'used' || group === 'actions') && remove('group', groups[group], resetGroup)}
+          {(group === 'used' || group === 'actions') && <Control testID="filters.remove.group" accessibilityRole="button"
+            accessibilityLabel={'Remove ' + groups[group]} onPress={resetGroup} style={s.tool}>
+            <Text style={s.text}>{groups[group]}</Text>
+            <Ionicons name="close" color={c.revision} size={17} />
+          </Control>}
           {restrictions > 1 && <Control style={s.tool} accessibilityRole="button" testID="filters.clear" onPress={clear}>
             <Text style={s.text}>Clear filters</Text>
           </Control>}

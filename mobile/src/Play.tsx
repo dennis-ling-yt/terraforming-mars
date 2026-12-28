@@ -263,7 +263,7 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, {onScroll})}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
-        <BoardSummary view={view} player={player} roster={roster} hidden={finding} />
+        <BoardSummary view={view} player={player} roster={roster} hidden={finding} showTotals={!player.tableau.length} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} roster={roster} draft={draft}
           scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}

@@ -149,7 +149,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(cell(id('details.Earth Catapult')), project);
     assert.equal(native(project).style.width, (width - 44) / 3);
     assert.match(text(board), /1 of 5 board cards.*Played · 1 of 2/);
-    await tap(tool(board, 'remove.earth'));
+    assert.ok(Reflect.get(native(tool(board, 'tag.earth')), 'accessibilityState').selected);
+    await tap(tool(board, 'tag.earth'));
     screen.fontScale = 2.4;
     await render(play(view));
     assert.equal(native(cell(id('details.CrediCor'))).style.width, width - 32);
@@ -486,4 +487,19 @@ test('a corporation action, a spent action and replacing a project use the offer
   await tap(rival.querySelector<HTMLElement>('[data-id="details.Fish"]')!);
   assert.ok(!id('card.start'));
   assert.doesNotMatch(get('aside').outerHTML, /Action ready|Review action|Use action|Play price|Resume/);
+});
+
+test('a rival Board has one set of total tags while filtering by a printed tag', async t => {
+  const {id, tap} = await draw(t, play(game()));
+  await openBoard(tap, 'green');
+  const board = id('board.green');
+  const counts = () => board.querySelectorAll('[aria-label="Space ×1"]');
+  assert.equal(counts().length, 1);
+  await tap(tool(board, 'tag.space'));
+  assert.equal(counts().length, 1);
+  assert.ok(Reflect.get(native(tool(board, 'tag.space')), 'accessibilityState').selected);
+  await tap(tool(board, 'search'));
+  assert.equal(counts().length, 1);
+  await tap(tool(board, 'done'));
+  assert.equal(counts().length, 1);
 });

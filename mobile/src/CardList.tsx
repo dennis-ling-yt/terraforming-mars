@@ -143,9 +143,9 @@ function List(props: Props) {
   const preludes = view.preludeCardsInHand?.length;
   const groups = mode === 'hand' && result.filtered ?
     (drafted ? ' · ' + drafted + ' drafted' : '') + (preludes ? ' · ' + preludes + (preludes === 1 ? ' Prelude' : ' Preludes') : '') : '';
-  const controls = (totals?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
-    scroll={props.scroll} handOffer={handOffer} groupsLabel={groups}
-    {...{mode, filters, change, result, actions, choices, rival, totals, sortable}} eligible={showReady} total={cards.length} />;
+  const controls = (heading?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
+    scroll={props.scroll} handOffer={handOffer} groupsLabel={groups} boardTotals={board?.tags}
+    {...{mode, filters, change, result, actions, choices, rival, heading, sortable}} eligible={showReady} total={cards.length} />;
   return (
     <View style={s.stack} testID={'cards.' + mode}>
       {max === 0 && prompt?.purchaseCost === undefined && (

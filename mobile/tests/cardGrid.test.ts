@@ -244,13 +244,13 @@ test('live Hand search keeps the current sort and tag and clears in one tap', as
   assert.deepEqual(order(list), ['Mine', 'AI Central']);
   await type('in');
   assert.deepEqual(order(list), ['Mine']);
-  const tag = id('filters.remove.building');
+  const tag = id('filters.tag.building');
   assert.ok(tag && !id('filters.query').parentElement!.contains(tag));
-  assert.equal(tag.getAttribute('aria-label'), 'Remove Building tag');
+  assert.ok(props(tag).accessibilityState.selected);
   await tap(get('[aria-label="Clear search"]'));
   assert.ok(!get('[aria-label="Clear search"]'));
   assert.equal(Reflect.get(native(id('filters.query')), 'value'), '');
-  assert.ok(id('filters.remove.building'));
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.deepEqual(order(list), ['Mine', 'AI Central']);
   await type('in');
   await tap('filters.done');
@@ -396,7 +396,8 @@ test('Board search combines tags even when the first filter hides the second car
   assert.deepEqual(order(id('cards.played')), ['Research']);
   await tap('filters.tag.building');
   await tap('filters.done');
-  assert.ok(!id('filters.tagRow'));
+  assert.ok(props(id('filters.tag.science')).accessibilityState.selected);
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.deepEqual(order(id('cards.played')), ['Research', 'Mine']);
 });
 
@@ -409,11 +410,12 @@ test('a board refresh drops a lost tag without losing another tag or the survivi
       view: {...view, thisPlayer: {...view.thisPlayer, tableau}}});
   }
   const {id, render} = await draw(t, board(mixed));
-  assert.ok(id('filters.remove.animal') && id('filters.remove.building'));
+  assert.ok(props(id('filters.tag.animal')).accessibilityState.selected);
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   const mine = id('details.Mine');
   await render(board(['Research', 'Mine']));
-  assert.ok(!id('filters.remove.animal'));
-  assert.ok(id('filters.remove.building'));
+  assert.ok(!id('filters.tag.animal'));
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.equal(id('details.Mine'), mine);
   assert.deepEqual(order(id('cards.played')), ['Mine']);
 });

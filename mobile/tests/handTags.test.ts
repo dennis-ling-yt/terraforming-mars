@@ -172,17 +172,17 @@ test('Board filters directly from printed Space and Event tags and a discard off
   const {id, tap, render, get} = await draw(t, h(CardList, {
     mode: 'played', view, player: {...view.thisPlayer, tableau: cards}, cards, draft: {},
   }));
-  assert.ok(!id('filters.tags') && !id('filters.tagRow'));
+  assert.ok(!id('filters.tags') && id('filters.tagRow'));
   const face = native(id('details.Research'));
   assert.deepEqual(Reflect.get(face, 'accessibilityActions'), [{name: 'science', label: 'Toggle science filter'}]);
   await act(() => Reflect.get(face, 'onAccessibilityAction')({nativeEvent: {actionName: 'science'}}));
   assert.deepEqual(order(id('cards.played')), ['Research']);
-  await tap('filters.remove.science');
+  await tap('filters.tag.science');
   const [space, event] = await targets(id('cards.played'), 'Asteroid');
   await tap(event);
   assert.deepEqual(order(id('cards.played')), ['Asteroid']);
   assert.ok(!get('aside'));
-  await tap('filters.remove.event');
+  await tap('filters.tag.event');
   await tap(space);
   assert.deepEqual(order(id('cards.played')), ['Asteroid', 'Space Elevator']);
   const prompt = {...offer, type: 'card', title: 'Discard a card'};
@@ -231,7 +231,51 @@ test('a removable Board tag and the active sort button have no underline', async
   assert.equal(native(id('filters.sort')).style.borderBottomWidth, undefined);
   const [space] = await targets(id('cards.played'), 'Asteroid');
   await tap(space);
-  assert.equal(native(id('filters.remove.space')).style.borderBottomWidth, undefined);
-  await tap('filters.remove.space');
-  assert.ok(!id('filters.remove.space'));
+  assert.equal(native(id('filters.tag.space')).style.borderBottomWidth, 0);
+  await tap('filters.tag.space');
+  assert.equal(state(id('filters.tag.space')).selected, false);
 });
+
+for (const mode of ['hand', 'picker', 'played'] as const) {
+  test(mode + ' keeps one checked tag row before, during and after search', async t => {
+    const owner = {...view.thisPlayer, tableau: cards, tags: {science: 2, building: 2, event: 1, wild: 3}};
+    const game = {...view, thisPlayer: owner, players: [owner]};
+    const {main, tap, id} = await draw(t, play(game));
+    await tap(mode === 'picker' ? 'option.0' : 'tab.2');
+    if (mode === 'played') await tap('cards.side.board');
+    const list = id('cards.' + mode);
+    const tool = (name: string) => list.querySelector<HTMLElement>('[data-id="filters.' + name + '"]')!;
+    function check(selected: string[]) {
+      assert.equal(list.querySelectorAll('[data-id="filters.tagRow"]').length, 1);
+      assert.ok(!tool('tags'));
+      for (const tag of ['science', 'building', 'event']) {
+        const button = tool('tag.' + tag);
+        assert.ok(tool('tagRow').contains(button));
+        assert.equal(state(button).selected, selected.includes(tag));
+        assert.equal(!!button.querySelector('[data-icon="checkmark"]'), selected.includes(tag));
+      }
+      if (mode === 'played') {
+        assert.equal(tool('tag.science').getAttribute('aria-label'), 'Science ×2');
+        assert.equal(tool('tag.building').getAttribute('aria-label'), 'Building ×2');
+        assert.ok(list.querySelector('[aria-label="Wild ×3"]'));
+      }
+    }
+    check([]);
+    await tap(tool('tag.science'));
+    check(['science']);
+    await tap(tool('search'));
+    check(['science']);
+    assert.ok(tool('query').compareDocumentPosition(tool('tagRow')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    await act(() => Reflect.get(native(tool('query')), 'onChangeText')('mine'));
+    check(['science']);
+    assert.deepEqual(order(list), []);
+    await tap(tool('tag.building'));
+    check(['science', 'building']);
+    assert.deepEqual(order(list), ['Mine']);
+    await tap(tool('tag.science'));
+    await tap(tool('done'));
+    check(['building']);
+    assert.ok(!tool('query') && !main.querySelector('[data-id="payment.details"]'));
+    assert.deepEqual(order(list).sort(), ['Mine', 'Space Elevator']);
+  });
+}

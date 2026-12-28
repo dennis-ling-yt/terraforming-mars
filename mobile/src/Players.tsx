@@ -645,8 +645,8 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   );
 }
 
-export function BoardSummary({view, player, roster = false, hidden}: {
-  view: PlayerView; player: PublicPlayer; roster?: boolean; hidden?: boolean;
+export function BoardSummary({view, player, roster = false, hidden, showTotals = true}: {
+  view: PlayerView; player: PublicPlayer; roster?: boolean; hidden?: boolean; showTotals?: boolean;
 }) {
   const seated = viewerSeat(view);
   const own = viewerSeat(view, player);
@@ -656,7 +656,7 @@ export function BoardSummary({view, player, roster = false, hidden}: {
   const [expanded, setExpanded] = useState(false);
   const title = own ? (roster ? 'You' : 'My board') : opponentName(player);
   const {fontScale} = useWindowDimensions();
-  const counts = roster ? Object.entries(player.tags ?? {}).filter(([, count]) => count > 0) : [];
+  const counts = roster && showTotals ? Object.entries(player.tags ?? {}).filter(([, count]) => count > 0) : [];
   const wrapTags = counts.length > 4 || fontScale > 1 || !!points;
   const tagCounts = counts.length > 0 && (
     <View testID="board.counts" style={[s.counts, !wrapTags && s.inlineCounts]}>
