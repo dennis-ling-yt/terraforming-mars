@@ -107,11 +107,13 @@ test('staged production loss uses the same short computer name as the target pic
     productionLoss: {resource: 'heat', amount: 1}};
   const plan: Plan = {name: 'Cloud Seeding', actions: [{type: 'projectCard', card: 'Cloud Seeding', payment: emptyPayment()},
     {type: 'player', player: rival.color}], steps: [{prompt: target, draft: {value: rival.color}}, {draft: {}}]};
-  const {text} = await draw(t, h(StagedMove, {
+  const {text, get} = await draw(t, h(StagedMove, {
     view: {...view, players: [...view.players, rival]}, plan, draft: {}, clearance: 0, paused: false, busy: false,
     recover: () => assert.fail(), refresh: async () => {}, preview: () => assert.fail(),
     update: () => assert.fail(), cancel: () => assert.fail(), submit: () => assert.fail(),
   }));
-  assert.match(text(), /Atlas · −1 heat prod/);
+  const loss = get('[aria-label="Atlas loses 1 Heat production"]');
+  assert.equal(text(loss), 'Atlas · −1');
+  assert.ok(loss.querySelector('[data-art="heat"]'));
   assert.doesNotMatch(text(), /Hard CPU/);
 });

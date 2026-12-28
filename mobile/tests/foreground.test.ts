@@ -67,6 +67,11 @@ const mocks: Record<string, string> = {
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
+  './CardRow': 'export const CardRow = () => null',
+  './ActionResults': `
+    export const actionCard = () => undefined, describedAction = () => false;
+    export const ActionActor = () => null, ActionResults = () => null;
+  `,
   './StockTable': 'export const stockInert = () => undefined',
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',

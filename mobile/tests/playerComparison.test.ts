@@ -133,7 +133,8 @@ for (const width of [375, 440]) {
         for (const player of view.players) assert.deepEqual(widths(player.color), first);
       }
       assert.match(label(id('comparison.blue.steel')), /lunar_cartographer.*Steel, stock 4, production -12/);
-      assert.equal(native(id('comparison.row.red').firstElementChild!.firstElementChild!).style.backgroundColor, playerColors.red);
+      const identity = id('comparison.row.red').firstElementChild!;
+      assert.equal(native(identity.firstElementChild!.firstElementChild!).style.backgroundColor, playerColors.red);
       assert.equal(text(id('comparison.yellow.steel')), '100+2');
       assert.doesNotMatch(main.innerHTML, /75[0-4]|Private card/);
       assert.ok(!id('comparison.scroll'));
