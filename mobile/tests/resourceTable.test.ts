@@ -198,11 +198,12 @@ for (const width of [375, 440]) {
     assert.equal(text(pairs[1]), '2+12');
     for (const [i, pair] of pairs.entries()) {
       const container = native(pair).style;
-      assert.equal(container.width, i ? 49 : 58);
+      assert.equal(container.width, width === 440 ? 68 : i ? 49 : 58);
       assert.equal(native(pair.firstElementChild!).style.textAlign, 'right');
       const amount = native(pair.firstElementChild!).style;
       const start = amount.marginLeft + amount.width + container.gap;
-      if (i === 5) assert.ok(start <= 32);
+      if (width === 440) assert.equal(start, i === 1 ? 40 : 48);
+      else if (i === 5) assert.ok(start <= 32);
       else assert.equal(start, i ? 32 : 40);
       assert.equal(native(pair.lastElementChild!).style.textAlign, 'left');
     }
@@ -251,11 +252,12 @@ for (const width of [375, 440]) {
       return (amount.marginLeft ?? 0) + amount.width + native(cell).style.gap;
     };
     assert.equal(heat.textContent, '14+12');
-    assert.equal(native(heat).style.width, widths[5]);
+    const slot = width === 440 ? 68 : widths[5];
+    assert.equal(native(heat).style.width, slot);
     const reserved = width === 375 ? 24 : 28;
-    assert.ok(rateStart(heat) + reserved <= widths[5]);
+    assert.ok(rateStart(heat) + reserved <= slot);
     const heatLeft = native(heat.firstElementChild!).style.marginLeft ?? 0;
-    assert.ok(widths[4] + space + heatLeft >= rateStart(energy) + reserved + 4);
+    assert.ok((width === 440 ? slot : widths[4] + space) + heatLeft >= rateStart(energy) + reserved + 4);
     assert.equal(id('game.stock').querySelector('[data-id="stock.heat"]'), cells[5]);
   });
 }
@@ -402,4 +404,24 @@ test('a linked player board insets balances like the divider and rating', async 
   const row = id('board.stock.blue');
   assert.ok(native(row).style.paddingHorizontal >= 8);
   assert.equal(native(row).style.paddingHorizontal, native(row.previousElementSibling!).style.marginHorizontal);
+});
+
+test('six equal inline groups fit 440 when the heading is too narrow for rival totals', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1});
+  const view = fixture(5);
+  Object.assign(view.players[1], {megacredits: 128, megacreditProduction: -3, heat: 14, heatProduction: 12});
+  const {id, tap} = await draw(t, play(view));
+  await tap('game.stock');
+  for (const {color} of view.players.slice(1)) {
+    const row = id('stock.row.' + color).lastElementChild!;
+    assert.equal(row.children.length, 6);
+    for (const cell of row.children) {
+      assert.equal(native(cell).style.width, 68);
+      assert.equal(String(native(cell.firstElementChild!).style.position), 'absolute');
+      const icon = native(cell.querySelector('[data-art]')!).style;
+      assert.ok(icon.width >= 14);
+      assert.ok(native(cell.lastElementChild!.firstElementChild!).style.marginLeft >= icon.width + 2);
+    }
+  }
+  assert.equal(id('stock.row.blue').lastElementChild!.lastElementChild!.lastElementChild!.textContent, '14+12');
 });

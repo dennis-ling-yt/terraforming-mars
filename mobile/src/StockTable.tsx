@@ -41,9 +41,17 @@ export function StockTable({view, top, clearance, close, heading, select}: {
       spare = leading + gap - 4;
     }
   }
-  // A long balance can use the space under the icon without moving its final digit.
-  const iconSize = 18 * scale;
-  const inline = aligned?.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + 4 * ratio);
+  let iconSize = 18 * scale;
+  let inline = aligned?.every(({width, rate}, i) => width - rate - columns[i].amount >= iconSize + 4 * ratio);
+  if (!inline) {
+    const width = room / columns.length;
+    const fit = width - Math.max(...columns.map(col => col.minWidth));
+    if (fit >= 14 * scale) {
+      iconSize = Math.min(iconSize, fit);
+      aligned = columns.map(({rate}) => ({width, rate}));
+      inline = true;
+    }
+  }
   const gap = aligned ? 0 : layout.gap;
   const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) + gap * (columns.length - 1) > room;
   return <View testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
