@@ -61,6 +61,10 @@ function versioned(name, text) {
   return text.slice(0, -1) + ',"version":"' + version + '"}';
 }
 
+function versionOf(text) {
+  return text.slice(-66, -2);
+}
+
 function genuine(name, text) {
   return versioned(name, text.replace(/,"version":"[0-9a-f]{64}"}$/, '}')) === text;
 }
@@ -207,6 +211,12 @@ export class Table extends DurableObject {
     this.kept.stored = false;
     for (const i of seats) this.kept.views[i] = versioned(table.players[i].name,
       JSON.stringify(publicView(views[i], log, shown(table), state)));
+  }
+
+  // The finished text of one seat's view.
+  view(table, index) {
+    if (!this.kept.views[index]) this.build(table, [index]);
+    return this.kept.views[index];
   }
 
   // Finish what the next requests need just after an answer, so that nobody waits for it.
@@ -387,10 +397,22 @@ export class Table extends DurableObject {
         }
         seat.joined = true;
         await this.persist(table);
-        return {};
+        if (body.view !== true) return {};
+        try {
+          return {view: JSON.parse(this.view(this.current(), index))};
+        } catch {
+          // The seat has joined. Loading the game says what is wrong with it.
+          return {};
+        }
       }
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {
+        if (body.view === true && (!table.stackRanking || body.supportsStackRanking === true)) {
+          try {
+            const text = this.view(table, index);
+            return versionOf(text) === body.base ? {changed: false} : {changed: true, view: JSON.parse(text)};
+          } catch { /* The marker still says whether to load a game that cannot be shown. */ }
+        }
         return {changed: body.marker !== changeMarker(this.parsed().revision, table)};
       }
       if (path === '/mute') {
@@ -400,10 +422,10 @@ export class Table extends DurableObject {
         return {};
       }
       if (path === '/view') {
-        if (!this.kept.views[index]) this.build(table, [index]);
-        const text = this.kept.views[index];
+        const text = this.view(table, index);
         if (updated) await this.persist(table);
-        return JSON.parse(text);
+        const version = versionOf(text);
+        return version === body.base ? {version} : JSON.parse(text);
       }
       const state = this.state(table);
       if (path === '/preview') {

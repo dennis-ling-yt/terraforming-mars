@@ -12,17 +12,19 @@ const names = ['west', 'east', 'south', 'north', 'middle'];
 const steps = Number(process.env.SPEED_STEPS ?? 45);
 const seed = Number(process.env.SPEED_SEED ?? 0.4);
 
-async function same(actual, expected, title) {
+function same(actual, expected, title) {
   if (!isDeepStrictEqual(actual, expected)) assert.deepEqual(actual, expected, title);
 }
 
 // Read every seat's view and History through the service, and compare them with the stored game itself.
-async function compare({api, fixture, id}, title) {
+async function compare({api, fixture, id, held, keep}, title) {
   for (;;) {
     const fresh = await fixture({fresh: true});
     const answers = await Promise.all(fresh.seats.map(async ({name, reads, pages}) => reads && {
       view: await api(names.indexOf(name), 'view', {id, supportsStackRanking: true}),
       pages: await Promise.all(pages.map((_, i) => api(names.indexOf(name), 'activity', {id, generation: i + 1}))),
+      update: await fixture({seat: ['/changes', name, undefined, {marker: 'any', view: true, base: held[name]?.version, supportsStackRanking: true}]}),
+      again: await api(names.indexOf(name), 'view', {id, base: held[name]?.version, supportsStackRanking: true}),
     }));
 
     // Computers may have moved on between the two readings.
@@ -34,6 +36,13 @@ async function compare({api, fixture, id}, title) {
       same(rest, view, title + ', ' + name);
       same(answers[i].pages, pages, title + ', History of ' + name);
       assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(rest)).digest('hex'));
+
+      // A phone that names the view it holds is told that nothing changed, or gets the new one.
+      const {update, again} = answers[i];
+      const known = isDeepStrictEqual(held[name]?.rest, rest);
+      same(update.data, known ? {changed: false} : {changed: true, view: answers[i].view}, title);
+      same(again, known ? {version} : answers[i].view, title);
+      if (keep()) held[name] = {version, rest};
     });
     return fresh;
   }
@@ -52,7 +61,7 @@ for (const {title, people, computers = [], draft} of [
       const pick = list => list[Math.floor(random.next() * list.length)];
       await api(null, 'fixture', {seed, timers: prepared !== 'never'});
       const {id} = await api(0, 'create', {title, friends: names.slice(1, people), computers, draft});
-      const table = {api, id, fixture: data => api(null, 'fixture', {id, ...data})};
+      const table = {api, id, held: {}, keep: () => random.next() < 0.6, fixture: data => api(null, 'fixture', {id, ...data})};
       await compare(table, 'created');
       for (let seat = 1; seat < people; seat++) {
         await api(seat, 'join', {id, supportsStackRanking: true});

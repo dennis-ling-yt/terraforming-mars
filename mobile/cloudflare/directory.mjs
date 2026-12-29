@@ -81,6 +81,10 @@ export class Directory extends DurableObject {
     check(count <= maximum, 'Too many tries. Please wait a minute.', 429);
   }
 
+  supportsLinks() {
+    return !this.beta || !!this.env.MARS_APP_ID;
+  }
+
   table(id) {
     return this.env.TABLE.getByName(id);
   }
@@ -310,7 +314,7 @@ export class Directory extends DurableObject {
       return {};
     }
     if (path === '/create') return this.create(name, body, false);
-    const supportsLinks = !this.beta || !!this.env.MARS_APP_ID;
+    const supportsLinks = this.supportsLinks();
     if (path === '/create-status') {
       check(typeof body.requestId === 'string', 'Invalid request.');
       const prior = this.sql.exec('SELECT game,published,state FROM creations LEFT JOIN open_games USING(game) WHERE creations.host=? AND request=?',
@@ -369,36 +373,7 @@ export class Directory extends DurableObject {
       await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
       return {};
     }
-    if (path === '/home') {
-      // Capture before fan-out. A racing move invalidates even a partially read lobby.
-      const lobby = this.lobby(name);
-      const tables = this.sql.exec('SELECT game,title,created,automatic FROM memberships LEFT JOIN game_options USING(game) WHERE name=? ORDER BY created DESC', name).toArray();
-      const pending = pendingGames(this.sql, name).map(game => supportsLinks ? game :
-        {id:game.id, host:game.host, createdAt:game.createdAt, count:game.count, open:game.open, frozen:game.frozen, unavailable:true});
-      const items = await Promise.all(tables.map(async ({game, title, created, automatic}) => {
-        try {
-          const item = unwrap(await this.table(game).seat('/summary', name, profile, {}));
-          if (automatic) Object.assign(item.game, {automatic:true, createdAt:created});
-          return item;
-        } catch {
-          tableFailure(game, '/summary', 500);
-          return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
-        }
-      }));
-      const games = items.map(item => item.game);
-      for (const game of games) {
-        if (!game.joined || game.offline) continue;
-        lobby.joined.add(game.id);
-        // A lost reply might predate our first confirmation of the joined seat.
-        if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
-      }
-      return {
-        name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
-        pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
-        enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
-        simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
-      };
-    }
+    if (path === '/home') return this.home(key, name, profile);
     check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
     check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
@@ -436,19 +411,51 @@ export class Directory extends DurableObject {
     return unwrap(result);
   }
 
+  async home(key, name, profile = this.profile(name)) {
+    const supportsLinks = this.supportsLinks();
+    // Capture before fan-out. A racing move invalidates even a partially read lobby.
+    const lobby = this.lobby(name);
+    const tables = this.sql.exec('SELECT game,title,created,automatic FROM memberships LEFT JOIN game_options USING(game) WHERE name=? ORDER BY created DESC', name).toArray();
+    const pending = pendingGames(this.sql, name).map(game => supportsLinks ? game :
+      {id:game.id, host:game.host, createdAt:game.createdAt, count:game.count, open:game.open, frozen:game.frozen, unavailable:true});
+    const items = await Promise.all(tables.map(async ({game, title, created, automatic}) => {
+      try {
+        const item = unwrap(await this.table(game).seat('/summary', name, profile, {}));
+        if (automatic) Object.assign(item.game, {automatic:true, createdAt:created});
+        return item;
+      } catch {
+        tableFailure(game, '/summary', 500);
+        return {game: {id: game, title, names: [], joined: true, offline: true, muted: false}, alerts: []};
+      }
+    }));
+    const games = items.map(item => item.game);
+    for (const game of games) {
+      if (!game.joined || game.offline) continue;
+      lobby.joined.add(game.id);
+      // A lost reply might predate our first confirmation of the joined seat.
+      if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
+    }
+    return {
+      name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+      pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
+      enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
+      simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
+    };
+  }
+
   request(path, token, body, address, invite, users) {
     return respond(() => this.route(path, token, body, address, invite, users));
   }
 
-  async changes(key, name, {id, marker}) {
+  async changes(key, name, {id, marker, base, view, home, supportsStackRanking}) {
     check(typeof marker === 'string' && marker.length > 0 && marker.length <= 64, 'Invalid marker.');
     const game = id !== undefined;
     if (game) {
       check(member(this.sql, name, id), 'Table unavailable.', 404);
     }
-    const changed = async () => game
-      ? unwrap(await this.table(id).seat('/changes', name, undefined, {marker})).changed
-      : this.lobbies.get(name)?.marker !== marker;
+    const latest = async () => game
+      ? unwrap(await this.table(id).seat('/changes', name, undefined, {marker, base, view, supportsStackRanking}))
+      : {changed: this.lobbies.get(name)?.marker !== marker};
 
     // A canceled request can lose its timeout callback. Never retain it past the next sweep.
     const now = Date.now();
@@ -464,14 +471,14 @@ export class Directory extends DurableObject {
     this.waits.set(key, wait);
     const timer = setTimeout(resolve, waitMs);
     try {
-      let update = await changed();
-      if (!update) {
+      let update = await latest();
+      if (!update.changed) {
         await promise;
-        update = await changed();
+        update = await latest();
       }
       check(this.sql.exec('SELECT 1 FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray().length,
         'Sign in again to continue.', 401);
-      return {changed: update};
+      return update.changed && !game && home === true ? {changed: true, home: await this.home(key, name)} : update;
     } finally {
       clearTimeout(timer);
       if (this.waits.get(key) === wait) this.waits.delete(key);
