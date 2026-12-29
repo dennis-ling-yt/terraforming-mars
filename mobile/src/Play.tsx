@@ -560,7 +560,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const grouped = entries.every(e => e.history?.action && e.history.actor);
   const count = grouped ? new Set(entries.map(e => e.history?.actor + ':' + e.history?.action)).size : entries.length;
   return (
-    <View style={[s.panel, {paddingVertical: 4, width: '100%'}, hidden && s.hidden]}>
+    <View style={[{width: '100%'}, hidden && s.hidden]}>
       <RecapHeading count={count} ungrouped={!grouped} expanded={expanded} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
@@ -582,7 +582,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
             );
           })}
           {onActivity && <Control testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
-            onPress={guardNextPress(onActivity)} style={styles.controlRow}>
+            onPress={guardNextPress(onActivity)} style={[styles.controlRow, {paddingHorizontal: 0}]}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
           </Control>}

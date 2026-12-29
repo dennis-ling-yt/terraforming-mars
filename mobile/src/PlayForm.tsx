@@ -625,7 +625,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const placing = option.type === 'space';
   const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
-    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, s.chosen, placing && s.placing]} disabled={disabled} onPress={onChange}>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, placing && s.placing]} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
     </Revision>
   );
@@ -1001,10 +1001,10 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderRadius: layout.radius,
-    padding: 15,
+    paddingVertical: 15,
+    paddingHorizontal: 0,
     minHeight: 56,
   },
-  chosen: {paddingHorizontal: 0},
   placing: {paddingVertical: 0, minHeight: layout.tap},
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
@@ -1018,9 +1018,9 @@ const s = StyleSheet.create({
   turnPass: {flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, borderRadius: layout.radius,
     paddingHorizontal: 12, paddingVertical: 8, backgroundColor: c.passSurface},
   passTitle: {flex: 1, color: c.warning},
-  action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
+  action: {paddingVertical: 9, gap: 12},
   symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center'},
-  pass: {backgroundColor: c.passSurface},
+  pass: {backgroundColor: c.passSurface, paddingHorizontal: 12},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
   name: type.strong,
   warning: {fontSize: size.small, lineHeight: 20, color: c.warning},
