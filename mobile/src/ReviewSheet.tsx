@@ -40,7 +40,7 @@ function Scores({data}: {data: Review}) {
   const column = viewport / visible;
   const overflow = visible < rows.length;
 
-  // A name part too long for its column is set up to a sixth smaller, and only then breaks.
+  // A name part too long for its column is set up to a sixth smaller, and only then breaks. A short one only gets smaller.
   const room = stacked ? Infinity : (column - 10) / (type.strong.fontSize * scale * phoneScale(width));
   const parts = rows.map(row => nameParts(row.header, room * 6 / 5));
   const nameSize = type.strong.fontSize * Math.min(1, room / Math.max(...parts.flat().map(nameWidth)));

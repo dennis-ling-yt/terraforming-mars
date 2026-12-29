@@ -99,7 +99,7 @@ function List(props: Props) {
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
     const tags = printedTags(info);
-    return {card, info, tags, check, status, ready, row, cost: (board ? undefined : card.calculatedCost) ?? info.cost};
+    return {card, info, tags, check, status, ready, row, cost: card.calculatedCost ?? info.cost};
   });
   const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view)?.every(option => !option?.selectBlueCardAction || !hasMissingCards(option))

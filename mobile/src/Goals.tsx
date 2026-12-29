@@ -162,6 +162,6 @@ const s = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   grow: {flex: 1},
   past: {width: '28%', textAlign: 'right', fontVariant: ['tabular-nums']},
-  current: {width: '15%', textAlign: 'right', fontVariant: ['tabular-nums']},
+  current: {width: '20%', textAlign: 'right', fontVariant: ['tabular-nums']},
   detail: {padding: 12, gap: 8, borderBottomColor: c.line, borderBottomWidth: 1},
 });

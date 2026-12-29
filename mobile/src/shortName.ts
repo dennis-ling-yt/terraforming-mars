@@ -46,7 +46,7 @@ export function nameWidth(name: string) {
  * Splits a name where it may break onto a new line.
  *
  * It breaks after a space, underscore or hyphen with four letters on both sides. A part wider than `room` font sizes
- * breaks into equal pieces.
+ * breaks into equal pieces of four letters or more, so a part under eight letters stays whole.
  */
 export function nameParts(name: string, room: number) {
   return name.replace(/(.{4,}?[\s_-])(?=.{4})/g, '$1\u200b').split('\u200b').filter(Boolean).flatMap(part => {
@@ -54,7 +54,7 @@ export function nameParts(name: string, room: number) {
     for (let count = 1; ; count++) {
       const at = (i: number) => Math.round(i * letters.length / count);
       const pieces = Array.from({length: count}, (_, i) => letters.slice(at(i), at(i + 1)).join(''));
-      if (count === letters.length || pieces.every(piece => nameWidth(piece) <= room)) return pieces;
+      if (letters.length < 4 * (count + 1) || pieces.every(piece => nameWidth(piece) <= room)) return pieces;
     }
   });
 }

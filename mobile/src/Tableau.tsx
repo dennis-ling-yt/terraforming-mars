@@ -107,7 +107,7 @@ export function Tableau({player, cards, hidden = [], grouped, separateOpening, o
   return (
     <View style={[s.board, roster && s.roster]}>
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
-        effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
+        effect.name + ' −' + effect.amount + ' M€').join(' · ')}</Text>}
       {beforeTools && opening}
       {controls ? controls(roster ? toolLabel : undefined) :
         <View style={s.tags}>{totals}</View>}

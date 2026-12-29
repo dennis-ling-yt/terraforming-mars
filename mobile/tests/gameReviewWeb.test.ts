@@ -141,3 +141,8 @@ test('Scores show the computer name without its saved difficulty', async t => {
   const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
 });
+
+test('no part of a broken name is shorter than four letters', async () => {
+  const {nameParts} = await import('../src/shortName.ts');
+  assert.deepEqual(['mammoth', 'goodmann', 'mammothman'].map(name => nameParts(name, 1)), [['mammoth'], ['good', 'mann'], ['mammo', 'thman']]);
+});

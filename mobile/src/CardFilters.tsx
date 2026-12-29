@@ -57,14 +57,14 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
   const viewport = available - (overflow ? size.head : 0);
   const pages = evenPages(keys, widths, overflow ? viewport : 0, gap);
-  const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
+  const {scroll, focus, blur, move} = useRowStops(viewport, overflow && !pages ? null : pages);
   const latest = filters.tags.at(-1);
   const previous = React.useRef<string[]>([]);
   React.useLayoutEffect(() => {
     if (!available || overflow && !pages) return;
     const target = latest && !previous.current.includes(latest) ? pages?.targets[latest] : undefined;
     previous.current = filters.tags;
-    if (target !== undefined) scroll.ref.current?.scrollTo?.({x: target, animated: false});
+    if (target !== undefined) move(target);
   }, [latest, filters.tags, available, overflow, pages]);
   return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
     onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>

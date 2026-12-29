@@ -422,9 +422,12 @@ export function evenPages(keys: string[], widths: Record<string, number>, viewpo
   if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
   const sizes = keys.map(key => widths[key]);
   let best = evenGaps(wholePages(sizes, viewport, gap, sizes.length), gap);
-  for (let most = best.pages[0].to; best.uneven > gap && most > 1; most--) {
+
+  // Fewer items on a page can make the gaps equal, but wide gaps cost more than a small difference.
+  const cost = ({margins, uneven}: typeof best) => uneven + Math.max(...margins) / 4;
+  for (let most = Math.max(...best.pages.map(({from, to}) => to - from)); best.uneven > gap && most > 1; most--) {
     const next = evenGaps(wholePages(sizes, viewport, gap, most), gap);
-    if (next.uneven < best.uneven) best = next;
+    if (cost(next) < cost(best)) best = next;
   }
   const {pages, margins} = best;
   margins[margins.length - 1] = 0;
@@ -495,7 +498,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     coastingFrom.current = undefined;
     offset.current = 0;
   };
-  return {focus, blur, reset, scroll: {
+  return {focus, blur, reset, move, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
     onScroll: Platform.OS === 'web' ? remember : undefined,
 
