@@ -218,7 +218,13 @@ test('only a whole views row, made by this service for this game, is ever shown'
   await restart();
   const {restores} = await fixture({count: true});
   assert.deepEqual([await view(0), await view(1)], views);
-  assert.equal((await fixture({count: true})).restores, restores);
+  const {written, ...after} = await fixture({count: true});
+  assert.equal(after.restores, restores);
+
+  // History restores the game, but the row on disk still holds every view.
+  await api(0, 'activity', {id, generation: 1});
+  await fixture({step: true});
+  assert.deepEqual((await fixture({count: true})).written, written);
 
   // The older row stays if it cannot be replaced, and the game goes on without it.
   await move(1);

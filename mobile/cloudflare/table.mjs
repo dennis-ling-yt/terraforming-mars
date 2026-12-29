@@ -208,9 +208,11 @@ export class Table extends DurableObject {
     const state = this.state(table);
     const {views, log} = rules().inspect(state, true, seats);
     this.kept.log = log;
-    this.kept.stored = false;
-    for (const i of seats) this.kept.views[i] = versioned(table.players[i].name,
-      JSON.stringify(publicView(views[i], log, shown(table), state)));
+    for (const i of seats) {
+      if (this.kept.views[i]) continue;
+      this.kept.views[i] = versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state)));
+      this.kept.stored = false;
+    }
   }
 
   // The finished text of one seat's view.
