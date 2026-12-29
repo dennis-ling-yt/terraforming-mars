@@ -103,16 +103,17 @@ test('the mandatory first action and final greenery each have their own placemen
   delete final.rules;
   delete final.resume;
   const spaceId = prompt(final).options[0].spaces[0];
-  const {spaces} = read(final).views[0].game;
-  const water = spaces.find(s => s.id === String(Number(spaceId) + 1).padStart(2, '0'));
-  final.saved.board.spaces.find(s => s.id === water.id).tile = {tileType: 1};
   const placed = play(final, choose(0, {type: 'space', spaceId}));
   const result = effects(placed).at(-1);
   assert.ok(result.some(e => e.kind === 'tile' && e.space === spaceId));
 
-  // The ocean bonus carries the number of the greenery, whose totals already hold it.
-  const bonus = read(placed).log.find(line => line.message.endsWith('ocean(s)'));
-  assert.equal(bonus.history.action, read(placed).log.find(line => line.history?.tile?.id === spaceId).history.action);
+  // The ocean bonus carries the numbers of the greenery, whose totals already hold it.
+  const {log} = read(placed);
+  const bonus = log.find(line => line.message.endsWith('ocean(s)'));
+  const greenery = log.find(line => line.history?.tile?.id === spaceId);
+  assert.ok(greenery.history.turn);
+  assert.equal(bonus.history.turn, greenery.history.turn);
+  assert.equal(bonus.history.action, greenery.history.action);
   assert.ok(result.some(e => e.kind === 'payment' && e.unit === 'plants' && e.amount === -8));
 });
 
