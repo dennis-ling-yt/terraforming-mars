@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import type {PlayerView} from '../src/game.ts';
+import type {PlayerView, Prompt} from '../src/game.ts';
 import type {TimedFeedback} from '../src/moveFeedback.ts';
 
 const {pressGuard} = await import('../src/turnDraft.ts');
@@ -299,8 +299,27 @@ test('a pinned choice gives the result its own empty part as well', async t => {
   const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor}}));
   await tap('option.0');
   assert.ok(id('choice.change') && id('payment.scroll'));
-  assert.equal(native(id('move.line')).style.height, 6 + 31);
+  assert.equal(native(id('move.line')).style.height, 6 + 38);
 });
+
+const choices: Array<[string, Prompt, number]> = [
+  ['an award', {type: 'or', title: 'Fund an award', buttonLabel: 'Fund', options: [{type: 'option', title: 'Miner', buttonLabel: 'Fund'}]}, 38],
+  ['a placement', {type: 'space', title: 'Select space for greenery tile', buttonLabel: 'Place', spaces: ['12']}, 31],
+];
+for (const [name, option, room] of choices) {
+  for (const height of [667, 956]) {
+    test('the result stands midway above ' + name + ' at height ' + height, async t => {
+      Object.assign(screen, {width: height === 667 ? 375 : 440, height});
+      const waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: 'Take action',
+        options: [option, {type: 'option', title: 'Pass for this generation', buttonLabel: 'Pass'}]};
+      const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor}}));
+      assert.equal(native(id('move.line')).style.height, 28);
+      await tap('option.0');
+      assert.ok(id('choice.change'));
+      assert.equal(native(id('move.line')).style.height, 6 + room);
+    });
+  }
+}
 
 for (const width of [375, 440]) {
   test('simultaneous balance highlights leave space after Energy +7 without shifting cells at ' + width, async t => {

@@ -996,7 +996,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
       {!singlePage && moveActions()}
-      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(chosen ? pinnedRoom : paying ? layout.small : resultRoom)}
+      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen ? layout.small : !chosen && !pickerHeading ? resultRoom : choosingSpace ? placingRoom : chosenRoom)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
@@ -1739,8 +1739,9 @@ export default function Play(props: Props) {
 // The waiting screen starts with a panel, so its padding alone is this high.
 const resultRoom = layout.gutter + layout.small;
 
-// The same above a chosen action, whose row has its own empty part.
-const pinnedRoom = 31;
+// The same down to the letters of a chosen action, or of the title of a placement.
+const chosenRoom = 38;
+const placingRoom = 31;
 
 const s = StyleSheet.create({
   result: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
