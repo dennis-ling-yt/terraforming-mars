@@ -1,4 +1,4 @@
-import {sha256} from '@noble/hashes/sha2.js';
+import {createHash} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
 import {activityEntry, recapPreview} from '../server/log.mjs';
 import {seatOrder} from '../server/turns.mjs';
@@ -55,9 +55,8 @@ function shown({players, computerStatus, phase, responseRevision}) {
 }
 
 // The same view of the same seat has the same version whenever it is built.
-const encoder = new TextEncoder();
 function versioned(name, text) {
-  const version = sha256(encoder.encode(name + '\n' + text)).toHex();
+  const version = createHash('sha256').update(name + '\n' + text).digest('hex');
   return text.slice(0, -1) + ',"version":"' + version + '"}';
 }
 
