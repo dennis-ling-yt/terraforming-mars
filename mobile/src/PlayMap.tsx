@@ -95,7 +95,7 @@ function terrain(space: Space) {
               ? 'Off Mars'
               : 'Land');
 }
-export function placementCaption(space: Space) {
+function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
 

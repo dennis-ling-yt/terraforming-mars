@@ -18,7 +18,7 @@ import {printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, useProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
-import {ActionActor, ActionResults, tileIcon} from './ActionResults';
+import {ActionActor, ActionResults, tileArt} from './ActionResults';
 import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
@@ -28,7 +28,7 @@ import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
-import {naturalWidth, type Bounds} from './MoveLabel';
+import {fits, naturalWidth, type Bounds} from './MoveLabel';
 import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -1087,10 +1087,9 @@ function ResultLine({view, feedback, compact, table}: {
     for (const field of ['stock', 'production'] as const) {
       const value = change?.[field];
       if (!value) continue;
-      const production = field === 'production';
       (value < 0 ? losses : gains).push(<View key={key + field} style={[s.row, {gap: 3}]}>
         <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>{signed(value)}</Text>
-        {production ? <ProductionIcon name={key} size={14} /> : <BoardIcon name={key} size={16} />}
+        {field === 'production' ? <ProductionIcon name={key} size={14} /> : <BoardIcon name={key} size={16} />}
       </View>);
     }
   }
@@ -1098,16 +1097,16 @@ function ResultLine({view, feedback, compact, table}: {
     const space = view.game.spaces.find(item => item.id === link.id);
     if (space?.tileType === undefined) continue;
     gains.push(<View key={link.event} style={[s.row, {gap: 3}]}>
-      <BoardIcon name={tileIcon(space.tileType)} size={16} />
+      <BoardIcon name={tileArt(space.tileType)} size={16} />
       <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: c.body}]}>{spaceName(space)}</Text>
     </View>);
   }
   if ((!losses.length && !gains.length) || feedback.expiresAt <= Date.now()) return null;
-  const scale = gap && line?.width ? Math.min(1, gap.width / line.width) : 0;
-  const show = !!gap && !!line?.height && line.height <= gap.height && scale >= smallestResult;
+  const show = fits(gap, line && {...line, width: line.width * smallestResult});
+  const scale = gap && line ? Math.min(1, gap.width / line.width) : 1;
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
-  // Fills the space that is always empty between the rule under the stock and the screen's first letters.
+  // Fills the space that is always empty between the rule under the stock and the screen's first content.
   return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} onLayout={measure(setGap)}
     style={[s.result, {top: -spare, height: spare + (compact ? layout.small : resultRoom)}]}>
     <View testID="move.changes" onLayout={measure(setLine)}
@@ -1725,7 +1724,8 @@ export default function Play(props: Props) {
   </StockDisclosure></Check></ShowCheck>;
 }
 
-// The Turn padding and the empty part of the first heading above its letters.
+// Room for the result line: the Turn padding and the empty part of its heading above the letters.
+// The waiting screen starts with a panel, so its padding alone is this high.
 const resultRoom = layout.gutter + layout.small;
 
 const s = StyleSheet.create({
