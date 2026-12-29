@@ -1513,11 +1513,13 @@ export default function Play(props: Props) {
       line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view]);
   return <StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
-      <GameHeader hidden={finding} onMars={showScales} onStockLayout={measureStock} changes={changes} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
-        lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
-        view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={goBack} player={view.thisPlayer} roster={roster}
-        actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
-        draftRoster={turnActive && !!draftPrompt(view)} />
+      <Covered value={finding}>
+        <GameHeader hidden={finding} onMars={showScales} onStockLayout={measureStock} changes={changes} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
+          lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
+          view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={goBack} player={view.thisPlayer} roster={roster}
+          actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
+          draftRoster={turnActive && !!draftPrompt(view)} />
+      </Covered>
       {!finding && roster && seated && !replace && <UnderStock table={table} hidden={props.covered}>
         <Covered value={props.covered} by={table}>
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />

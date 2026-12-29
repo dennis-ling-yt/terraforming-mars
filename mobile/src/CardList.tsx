@@ -123,7 +123,8 @@ function List(props: Props) {
   // One callback per card keeps an unchanged row from rendering when another is chosen.
   const [presses] = useState(() => new Map<string, () => void>());
   const pick = useLatest((name: string) => {
-    const item = items.find(item => item.card.name === name);
+    const offers = items.filter(item => item.card.name === name);
+    const item = offers.find(item => !item.card.isDisabled) ?? offers[0];
     if (picker && item) picker.onChange(nextCards(picker.selected, item.card, max));
   });
   function press(name: string) {

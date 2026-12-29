@@ -12,7 +12,7 @@ import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {CurrentCover, useCloseCovered} from './cover';
-import {useTap} from './gameSwipes';
+import {usePressVisit, useTap} from './gameSwipes';
 import {same} from './same';
 import {guardNextPress} from './turnDraft';
 import {PhoneScale} from './Phone';
@@ -302,10 +302,15 @@ export function InspectCard({card, trigger, show}: {
 
 // Draws again only when something it shows has changed.
 export const CardRow = React.memo(function CardRow(props: Props) {
-  const cover = React.useContext(CurrentCover);
+  // A release can arrive after a filter or another screen has hidden the card.
+  const visit = usePressVisit();
   const [shown, setShown] = useSheet(props.card.name);
   const open = props.detail?.open ?? shown;
-  const show = () => props.detail ? props.detail.show(props.card.name) : setShown(true);
+  const show = () => {
+    if (!visit.live) return;
+    if (props.detail) props.detail.show(props.card.name);
+    else setShown(true);
+  };
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
@@ -332,7 +337,7 @@ export const CardRow = React.memo(function CardRow(props: Props) {
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const inspectCard = useTap(guardNextPress(show));
-  const activate = useTap(guardNextPress(choose ? onPress : show));
+  const activate = useTap(guardNextPress(choose ? () => {if (visit.live) onPress();} : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const fresh = props.newUntil !== undefined && props.newUntil > Date.now();
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
@@ -358,7 +363,7 @@ export const CardRow = React.memo(function CardRow(props: Props) {
           accessibilityHint={choose ? undefined : hint}
           accessibilityActions={played && tags ? [...new Set(tags)].map(name => ({name, label: 'Toggle ' + name + ' filter'})) : undefined}
           onAccessibilityAction={played && tags ? ({nativeEvent: {actionName}}) => {
-            if (!cover?.covered && tags.includes(actionName)) onTag?.(actionName);
+            if (visit.live && tags.includes(actionName)) onTag?.(actionName);
           } : undefined}
           onPress={activate}
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>

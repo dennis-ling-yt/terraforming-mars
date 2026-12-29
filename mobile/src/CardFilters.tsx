@@ -224,7 +224,6 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     origin.current = anchor?.offset ?? 0;
     beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
     setPanel('search');
-    search?.(true);
   };
   const resetGroup = () => change({...filters, group: 'all'});
   const unavailable = !eligible && !readyOn;
@@ -289,10 +288,11 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   );
   return (
     <View style={s.wrap}>
-      {!editing && heading && tagRow && <View style={s.row}>{tagRow}</View>}
       {/* The tags move below the search field without being drawn again. */}
-      <View style={[s.row, editing && {rowGap: s.wrap.gap}]} testID={board ? 'board.tags' : undefined}>
-        {editing ? [tools, tagRow] : [heading ? <React.Fragment key="heading">{heading}</React.Fragment> : tagRow, tools]}
+      <View style={[s.row, editing ? {rowGap: s.wrap.gap} : !!heading && {rowGap: s.wrap.gap / 2}]} testID={board ? 'board.tags' : undefined}>
+        {editing ? [tools, tagRow] : [tagRow,
+          heading && tagRow && <View key="break" style={{width: '100%'}} />,
+          heading && <React.Fragment key="heading">{heading}</React.Fragment>, tools]}
       </View>
       {(editing || board || !filtered) && count}
       {!editing && (board ? restrictions > 1 || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&

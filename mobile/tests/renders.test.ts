@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, native, renders} from './draw.ts';
+import {bundledArt} from './bundledArt.ts';
 import {before} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -151,4 +152,78 @@ test('another tab never shows the arrow of the form it replaces, even before tha
   assert.ok(!renders.some(({name}) => name === 'Turn'));
   assert.ok(!arrow());
   await new Promise(done => setTimeout(done, 20));
+});
+
+// A press that began before the screen changed and ends after it.
+const late = (node: Element) => {
+  const press = Reflect.get(native(node), 'onPress');
+  return () => act(() => press({nativeEvent: {timestamp: Date.now() + 99999, pageX: 150, pageY: 300}}));
+};
+
+for (const cover of ['payment', 'another tab', 'a search']) {
+  test('a late press on a project behind ' + cover + ' leaves the selection alone', async t => {
+    await bundledArt(t);
+    const saves: unknown[] = [];
+    const {id, get, tap, main} = await draw(t, h(PlaySession, {...handlers, view: game(), save: draft => saves.push(draft)}));
+    await tap('option.0');
+    const press = late(id('select.Birds'));
+    if (cover === 'payment') await tap('select.Mine');
+    if (cover === 'another tab') await tap('tab.2');
+    if (cover === 'a search') {
+      await tap(get('[data-id="cards.picker"] [data-id="filters.search"]'));
+      await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('Mine'));
+    }
+    assert.ok(main.querySelector('[aria-hidden=true] [data-id="select.Birds"], [data-id="card.parked"] [data-id="select.Birds"]'));
+    const count = saves.length;
+    await press();
+    assert.equal(saves.length, count);
+  });
+}
+
+test('a late press on Back during a search stays in the game', async t => {
+  const {id, get, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+  await tap('tab.2');
+  const press = late(get('[aria-label="Back to games"]'));
+  await tap('filters.search');
+  assert.equal(id('game.header').getAttribute('aria-hidden'), 'true');
+  await press();
+});
+
+test('Search and another tab pressed together leave the header in place', async t => {
+  const {id, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+  await tap('tab.2');
+  const [search, mars] = [id('filters.search'), id('tab.1')];
+  await act(() => {
+    search.click();
+    mars.click();
+  });
+  assert.ok(Reflect.get(native(id('tab.1')), 'accessibilityState').selected);
+  assert.notEqual(id('game.header').getAttribute('aria-hidden'), 'true');
+});
+
+test('a search on a rival board keeps its tags mounted', async t => {
+  await bundledArt(t);
+  const view = game();
+  view.players[1].tableau = names.map(name => ({name})) as never;
+  const {id, tap} = await draw(t, h(PlaySession, {...handlers, view}));
+  await tap('game.stock');
+  await tap('stock.row.blue');
+  const part = (name: string) => id('board.blue').querySelector<HTMLElement>('[data-id="' + name + '"]')!;
+  const tags = part('filters.tagRow');
+  await tap(part('filters.search'));
+  assert.ok(tags && part('filters.query') && part('filters.tagRow') === tags);
+});
+
+test('an offered project can be chosen when a disabled one shares its name', async t => {
+  await bundledArt(t);
+  const view = game();
+  const option = view.waitingFor!.options![0];
+  option.cards = [{...option.cards![1], isDisabled: true}, ...option.cards!];
+  const saves: unknown[] = [];
+  const {main, tap} = await draw(t, h(PlaySession, {...handlers, view, save: draft => saves.push(draft)}));
+  await tap('option.0');
+  const birds = [...main.querySelectorAll<HTMLElement>('[data-id="select.Birds"]')];
+  assert.equal(birds.length, 2);
+  await tap(birds.find(node => Reflect.get(native(node), 'accessibilityRole') === 'checkbox')!);
+  assert.match(JSON.stringify(saves.at(-1)), /Birds/);
 });
