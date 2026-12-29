@@ -69,15 +69,23 @@ for (const width of [320, 375, 440]) {
   });
 }
 
-for (const [name, scale] of [['tenletters', 1], ['long_player_name', 1], ['AlexandertheBrave', 10 / 12]] as const) {
-  test('Web Scores keeps three columns and every part of ' + name + ' whole', async t => {
+const third = (440 - 32 - 136) / 3;
+for (const [name, fontScale, scale] of [
+  ['nineteen9', 1, 1],
+  ['long_player_name', 1, 1],
+  ['commanders', 1, (third - 10) / 87],
+  ['AlexandertheBrave', 1, 5 / 6],
+  ['alexanderthebrave', 1.6, 1],
+] as const) {
+  test('Web Scores sets ' + name + ' only as small as its column needs at text size ' + fontScale, async t => {
     web(t, capable);
-    screen.width = 440;
+    Object.assign(screen, {width: 440, fontScale});
     const view = game();
     view.players[2].name = name;
     const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
-    assert.equal(native(id('review.red')).style.width, (440 - 32 - 136) / 3);
-    assert.equal(native(id('review.green').querySelector('span')!).style.fontSize, size.body * scale);
+    if (fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
+    const shown = native(id('review.green').querySelector('span')!).style.fontSize as number;
+    assert.ok(Math.abs(shown - size.body * scale) < 0.001, shown + ' instead of ' + size.body * scale);
   });
 }
 
