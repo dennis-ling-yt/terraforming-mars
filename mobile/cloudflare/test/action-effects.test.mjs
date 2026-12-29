@@ -503,14 +503,17 @@ test('a single city can cover both stock and production without counting a rival
   assert.equal(combined[0].data[1].value, '1');
 });
 
-for (const {name, cost, line, change} of [
-  {name: 'Sabotage', cost: 1, line: 'luna lost 3 titanium because of sol',
+for (const {name, corp, cost, pick, line, change, gain} of [
+  {name: 'Sabotage', cost: 1, pick: 'titanium', line: 'luna lost 3 titanium because of sol',
     change: {kind: 'stock', player: 'green', unit: 'titanium', amount: -3}},
   {name: 'Hackers', cost: 3, line: 'sol stole 2 M€ production from luna',
-    change: {kind: 'production', player: 'green', unit: 'megacredits', amount: -2}},
+    change: {kind: 'production', player: 'green', unit: 'megacredits', amount: -2}, gain: 2},
+  // The thief also earns 2 M€ for playing an event.
+  {name: 'Hired Raiders', corp: 'Interplanetary Cinematics', cost: 1, pick: 'M€', line: 'sol stole 3 M€ from luna',
+    change: {kind: 'stock', player: 'green', unit: 'megacredits', amount: -3}, gain: 5},
 ]) {
   test('what ' + name + ' takes from a rival is linked to the action that shows it', () => {
-    const start = opening();
+    const start = opening('Donation', 'Helion', corp);
     Object.assign(start.saved.players[1], {titanium: 3, steel: 0, megaCreditProduction: 2});
     start.saved.players[0].energyProduction = 1;
     start.saved.players[0].cardsInHand.push(name);
@@ -518,7 +521,7 @@ for (const {name, cost, line, change} of [
     while (prompt(state).title !== 'Take your next action') {
       const {type, options} = prompt(state);
       state = play(state, type === 'player' ? {type, player: 'green'} :
-        choose(options.findIndex(o => JSON.stringify(o.title).includes('titanium'))));
+        choose(options.findIndex(o => JSON.stringify(o.title).includes(pick))));
     }
     const {log, views} = read(state);
     const {entries} = engine.turnWindowFor(views[1], log, state);
@@ -526,11 +529,15 @@ for (const {name, cost, line, change} of [
     assert.ok(root.history.effects.some(e => JSON.stringify(e) === JSON.stringify(change)));
     assert.deepEqual(entries.find(e => e.text === line).history, {coveredBy: root.history.action});
 
-    // A total that no longer holds the same amount leaves the line on its own.
+    // A total that no longer holds the same amount, or the thief's gain, leaves the line on its own.
     const index = log.findIndex(row => row.history?.action === root.history.action && row.history.effects);
-    const damaged = cold(state);
-    damaged.history.rows[index].outcomes = damaged.history.rows[index].outcomes.filter(([, seat]) => seat !== 1);
-    assert.equal(read(damaged).log.filter(row => row.history?.coveredBy).length, 0);
+    for (const missing of gain ? [change.amount, gain] : [change.amount]) {
+      const damaged = cold(state);
+      const row = damaged.history.rows[index];
+      row.outcomes = row.outcomes.filter(([kind,,, amount]) => kind !== change.kind || amount !== missing);
+      assert.equal(row.outcomes.length, state.history.rows[index].outcomes.length - 1);
+      assert.equal(read(damaged).log.filter(line => line.history?.coveredBy).length, 0);
+    }
   });
 }
 
@@ -543,11 +550,30 @@ test('an animal that a rival adds for a new city is linked to that city', () => 
   assert.deepEqual(log.find(line => line.message === '${0} added ${1}${2} to ${3}').history, {coveredBy: city.history.action});
 });
 
+for (const {name, cost, message, set} of [
+  {name: 'Colonizer Training Camp', cost: 8, message: '${0} gained ${1}${2} because of ${3}',
+    set: saved => saved.players[1].playedCards.push({name: 'Saturn Systems'})},
+  {name: 'Release of Inert Gases', cost: 14, message: '${0} for ${1} is blocking 1:i:tr:',
+    set: saved => (saved.players[0].preservationProgram = true)},
+]) {
+  test('the line that ' + name + ' causes elsewhere is linked to it', () => {
+    const start = opening();
+    set(start.saved);
+    start.saved.players[0].cardsInHand.push(name);
+    const {log} = read(play(start, project(start, name, cost)));
+    const root = log.findLast(line => line.data[1]?.value === name);
+    assert.deepEqual(log.findLast(line => line.message === message).history, {coveredBy: root.history.action});
+  });
+}
+
 test('cards that a search discards in the open are linked to its action', () => {
   const message = 'Discarded ${0} cards ${1}';
   let state;
-  do state = opening('Acquired Space Agency');
-  while (!read(state).log.some(line => line.message === message));
+
+  // The search discards nothing when the first cards of the deck are the ones it looks for.
+  for (let deals = 0; deals < 20 && !state?.saved.gameLog.some(line => line.message === message); deals++) {
+    state = opening('Acquired Space Agency');
+  }
   const {log} = read(state);
   const root = log.find(line => line.data[1]?.value === 'Acquired Space Agency');
   assert.deepEqual(log.find(line => line.message === message).history, {coveredBy: root.history.action});

@@ -69,7 +69,8 @@ function rivalChange(line, actor, effects) {
     unit?.type === LogMessageDataType.RESOURCE ? 'stock' : undefined;
   const same = e => e.kind === kind && e.unit === unit.value;
 
-  // A theft also names what the thief gained, so the action has to show both sides.
+  // A theft also names what the thief gained, so the action has to show both sides. The thief's own total can hold more,
+  // such as a corporation's bonus for the card, just as it holds the lines about the thief's other gains.
   if (theft && (source?.type !== LogMessageDataType.PLAYER || source.value !== actor ||
       !effects.some(e => same(e) && e.player === actor && e.amount >= count))) return;
   const amount = theft || change?.[1] === 'lost' ? -count : count;
