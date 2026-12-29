@@ -183,6 +183,21 @@ for (const width of [375, 440]) {
   });
 }
 
+test('a staged question repeats neither the page title nor its own instruction', async t => {
+  const view = structuredClone(before) as unknown as PlayerView;
+  const page = (name: string, prompt: Prompt) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps: [{prompt, draft: {}}]},
+    draft: {}, clearance: 0, paused: false, busy: false, recover: () => assert.fail(), refresh: async () => {},
+    preview: () => assert.fail(), update() {}, cancel: () => assert.fail(), submit: () => assert.fail()});
+  const {id, text, render} = await draw(t, page('Aquifer Pumping', {type: 'payment', title: 'Select how to pay for Aquifer Pumping action',
+    buttonLabel: 'Pay', amount: 8, paymentOptions: {steel: true}}));
+  assert.equal(text().split('Aquifer Pumping').length, 2);
+  await render(page('Biomass Combustors', {type: 'player', title: 'Select player to decrease plants production by 1 step(s)',
+    buttonLabel: 'Decrease', players: ['red', 'blue']}));
+  assert.match(text(), /Choose who loses 1 plant production/);
+  assert.doesNotMatch(text(), /Choose a player/);
+  assert.ok(Reflect.get(native(id('stage.next')), 'disabled'));
+});
+
 test('a saved loss option resolves its message against the current roster', async t => {
   const view = structuredClone(before) as unknown as PlayerView;
   const prompt: Prompt = {type: 'or', title: 'Remove plants', buttonLabel: 'Choose', options: [

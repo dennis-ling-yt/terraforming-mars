@@ -10,7 +10,7 @@ import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
 import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {activeChoice, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
+import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
@@ -235,7 +235,10 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const effect = placement.selection?.preview;
   const printedOnly = !!effect && !effect.income;
   const space = choice?.prompt.type === 'space' && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
-  const question = nested && promptTitle(selectedOption, projected) || prompt && questionTitle(prompt, projected);
+
+  // The fee for drawing a Prelude names no card of its own.
+  const question = nested && promptTitle(selectedOption, projected) || prompt &&
+    (offer && amountOnly(prompt, projected) ? 'Board of Directors' : questionTitle(prompt, projected));
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
     : space ? describe(space, projected, printedOnly)

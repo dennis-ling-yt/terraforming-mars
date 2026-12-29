@@ -8,8 +8,8 @@ import {plainWords, promptLabel, promptTitle} from '../src/promptWords.ts';
 import {raw} from './rawPrompt.ts';
 
 const server = fileURLToPath(new URL('../../src/server/', import.meta.url));
-// Rules this app never turns on. A new folder is read until it is added here.
-const off = new Set(['ares', 'automa', 'ceos', 'colonies', 'community', 'delta', 'moon', 'pathfinders', 'promo', 'starwars', 'turmoil',
+// The database, web addresses, and rules this app never turns on. A new folder is read until it is added here.
+const off = new Set(['ares', 'automa', 'ceos', 'colonies', 'community', 'database', 'delta', 'moon', 'pathfinders', 'promo', 'routes', 'starwars', 'turmoil',
   'underworld', 'venusNext']);
 const unused = /^(?:BuildColony|ChooseAlliedParty|ChoosePolicyBonus|ChoosePoliticalAgenda|Colonies|ColoniesHandler|CorrosiveRainDeferredAction|GiveColonyBonus|IncreaseColonyTrack|RemoveColonyFromGame|RemoveOceanTile|SelectCardDeferred|SelectColony|SelectClaimedUndergroundToken|SelectGlobalEvent)\.ts$/;
 const prompt = (title: Prompt['title'], more: Partial<Prompt> = {}): Prompt => ({type: 'option', buttonLabel: 'Confirm', title, ...more});
@@ -54,7 +54,7 @@ function prompts() {
       add(node.right, node.left.getText().endsWith('Label'));
     } else if (!((ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
         /^(?:message|Select.+|.*Options?)$/.test(node.parent.expression.getText())) &&
-        samples(node).some(text => /^(?:Select|Choose|Would you|You can) |\(s\)/.test(text))) {
+        samples(node).some(text => /\s/.test(text) && raw.test(text))) {
       // Titles also travel through helpers, switches and constants.
       add(node, false);
     }
@@ -78,7 +78,7 @@ function prompts() {
 test('every prompt the engine can send with this app’s options reads as plain words', () => {
   const found = prompts();
   for (const known of ['Select card(s) to buy', 'Select how to pay for Luna action', 'Select card to remove 3 Microbe(s)',
-    'Select corporation', 'Select space for city tile', 'Select a space with a steel or titanium bonus']) {
+    'Select corporation', 'Perform an action from a played card', 'Select space for city tile', 'Select a space with a steel or titanium bonus']) {
     assert.ok(found.some(({text}) => text === known), 'not read from the engine: ' + known);
   }
   const bad = found.flatMap(({text, at, label}) => {
@@ -103,6 +103,9 @@ test('titles take their amounts and names from the prompt, and an unknown one ke
     ['Select 11 cards to discard', 'Discard 11 cards'],
     ['Select a moon to paint. Then wait.', 'Select a moon to paint. Then wait.'],
     ['Paint 1 moon(s)', 'Paint 1 moon'],
+    ['Paint 0 moon(s)', 'Paint 0 moon'],
+    ['Select card to remove 2 Animal(s)', 'Remove up to 2 animals from a card'],
+    ['Select card to remove 2 Floater(s)', 'Remove 2 floaters from a card'],
     ['Select either Tharsis Tholus, Ascraeus Mons, Pavonis Mons or Arsia Mons', 'Place Lava Flows on a volcano'],
   ] as const) {
     assert.equal(promptTitle(prompt(title as Prompt['title'])), expected);
@@ -122,6 +125,7 @@ test('a button names its move instead of the engine’s default', () => {
   assert.equal(space('Select a land space to place an ocean tile', 'Place ocean'), 'Place ocean');
   assert.equal(promptLabel(prompt('Do nothing')), 'Do nothing');
   assert.equal(promptLabel(prompt('steel', {buttonLabel: 'OK'})), 'Increase steel production 1 step');
+  assert.equal(promptLabel(prompt('Gain 2 steel', {buttonLabel: 'OK'})), 'Gain 2 steel');
   assert.equal(promptLabel(prompt('')), 'Confirm');
 });
 

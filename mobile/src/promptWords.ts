@@ -1,12 +1,12 @@
 import {messageText, type PlayerView, type Prompt} from './game.ts';
 
-export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'choose']);
+export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'select card', 'choose', 'choose card']);
 const countable = 'animal|asteroid|card|director|fighter|floater|microbe|plant|resource|step';
 const one = new RegExp(`\\b1 (${countable})s\\b`, 'gi');
 const noun = new RegExp(`^(${countable})s?$`, 'i');
 
 function count(amount: string, name: string) {
-  const n = Number(amount) || 1;
+  const n = amount === 'a' || amount === undefined ? 1 : Number(amount);
   const word = name === 'megacredits' ? 'M€' : noun.exec(name)?.[1].toLowerCase();
   return n + ' ' + (word === undefined ? name.toLowerCase() : word + (n === 1 || word === 'M€' ? '' : 's'));
 }
@@ -43,6 +43,8 @@ const rules: Array<Rule> = [
   [/^Select between (\d+) and (\d+) cards to discard$/, 'Discard $1 to $2 cards'],
   [/^Select card to add (a|\d+) (.+)$/, (_, n, name) => 'Add ' + count(n, name) + ' to a card'],
   [/^Add (resource|microbe) to (?:card )?/, 'Add 1 $1 to '],
+  // Only Virus removes several animals, and it takes what a smaller card has.
+  [/^Select card to remove (\d\d|[2-9]) Animal\(s\)$/, 'Remove up to $1 animals from a card'],
   [/^Select card to remove (\d+) (.+?)\(s\)$/, (_, n, name) => 'Remove ' + count(n, name) + ' from a card'],
   [/^Select up to (\d+) cards to gain 1 resource each$/, 'Add 1 resource to each of up to $1 cards'],
   [/^Spend 1 science resource here to gain 1 resource on ANY CARD WITH A RESOURCE\.$/, 'Spend 1 science to add 1 resource to a card that has one'],
@@ -111,12 +113,14 @@ function fundedNow({color, game, turnWindow}: PlayerView) {
 export function promptTitle(prompt: Prompt, view?: PlayerView) {
   const title = messageText(prompt.title, view);
   // Mining tiles offer the bare name of each resource.
-  if (prompt.type === 'option' && prompt.buttonLabel === 'OK') return 'Increase ' + production(title) + ' 1 step';
+  if (prompt.type === 'option' && prompt.buttonLabel === 'OK' && /^(?:megacredits|steel|titanium|plants|energy|heat)$/.test(title)) return 'Increase ' + production(title) + ' 1 step';
   if (title === 'Select card(s) to buy' && prompt.cards?.length === 1) return 'Buy 1 card';
 
   // Lava Tube Settlement shares the title of Lava Flows.
   if (prompt.buttonLabel === 'Place city' && title.startsWith('Select either Tharsis Tholus')) return 'Place city on a volcano';
-  return title === 'Select how to pay for award' && view && fundedNow(view) || plainWords(title);
+  const words = plainWords(title);
+  if (prompt.director?.discarded) return words.replace(/^Play (.+) or discard it$/, 'Choose how to discard $1');
+  return title === 'Select how to pay for award' && view && fundedNow(view) || words;
 }
 
 /** Names the move on a button. The engine's defaults, such as “Save”, give way to the prompt's own words. */

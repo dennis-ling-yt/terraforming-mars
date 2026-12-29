@@ -211,7 +211,7 @@ test('a Director offer keeps paid discard separate from free discard through rev
     director: {spendable: 27, shortfall: 3, discarded: true},
     cards: [{name, warnings: ['preludeFizzle'], stage: true}]};
   const {tap, id, get, press, text, refresh, moves} = await turn(t, offer, async () => ({}));
-  assert.match(text(), /Play Industrial Complex or discard it/);
+  assert.match(text(), /Choose how to discard Industrial Complex/);
   const lens = id('details.' + name);
   assert.equal(native(lens.parentElement!.parentElement!).style.width, 331 / 3);
   await tap(lens);
