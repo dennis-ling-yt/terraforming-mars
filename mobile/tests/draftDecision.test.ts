@@ -221,6 +221,7 @@ test('a missing draft title keeps the usual heading fallback', async t => {
 });
 
 const changePick = 'You can change your selection until all players have selected a card.';
+const picked = 'Change your pick until everyone has picked.';
 test('a five-card offer and optional replacements keep the actual quantity and deadline', async t => {
   await bundledArt(t);
   const pack = [...cards, {name: 'Fish'}];
@@ -240,9 +241,9 @@ test('a five-card offer and optional replacements keep the actual quantity and d
     const scroll = id('turn.scroll');
     const quantity = count === 1 ? 'Change pick · 1 card' : 'Change pick · 2 cards';
     assert.equal(native(id('draft.arrow.0')).style.backgroundColor, '#69d6ff');
-    assert.ok(text(scroll).startsWith(quantity + 'Pass to Player 2' + changePick));
+    assert.ok(text(scroll).startsWith(quantity + 'Pass to Player 2' + picked));
     assert.equal(scroll.querySelector('[data-role="header"]')?.getAttribute('aria-label'),
-      quantity + '. Pass to Player 2. ' + changePick);
+      quantity + '. Pass to Player 2. ' + picked);
   }
 });
 
@@ -330,14 +331,14 @@ test('a missing viewer and incomplete seat keep the offer without a fabricated s
   assert.ok(id('select.Windmills') && !id('draft.arrow.0'));
 });
 
-test('unknown messages keep server wording and only standard card drafts add play order', async t => {
+test('unknown messages keep the server’s full text and only standard card drafts add play order', async t => {
   await bundledArt(t);
   const {render, id, text} = await draw(t, play(offer({title: {...title, message: 'Send a project to ${0}'}})));
   assert.match(text(id('turn.scroll')), /^Send a project to Player 2/);
   assert.ok(id('draft.ring.red') && !id('draft.arrow.0'));
   for (const next of [offer({min: 0}), offer({max: 2}), offer({optional: true})]) {
     await render(play(next));
-    assert.match(text(id('turn.scroll')), /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(text(id('turn.scroll')), /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('draft.arrow.0'));
   }
   for (const next of [
@@ -347,7 +348,7 @@ test('unknown messages keep server wording and only standard card drafts add pla
   ]) {
     await render(play(next));
     const turn = text(id('turn.scroll'));
-    assert.match(turn, /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(turn, /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('turn.scroll').contains(id('cards.seats')) && !id('draft.ring.red'));
   }
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {createElement as h} from 'react';
+import {size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 import {draw, native, screen} from './draw.ts';
 
@@ -43,6 +44,10 @@ for (const width of [320, 375, 440]) {
       const labels = id('review.labels');
       const scroller = id('review.columns');
       const table = native(labels.parentElement!).style;
+      const name = id('review.' + players[2].color).querySelector('span')!;
+      assert.equal(name.textContent, 'long_\u200bplayer_\u200bname');
+      assert.equal(native(name).style.maxWidth, '100%');
+      assert.equal(Reflect.get(native(name), 'numberOfLines'), undefined);
       assert.equal(table.display, 'grid');
       assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content) auto');
       assert.equal(scroller.parentElement, labels.parentElement);
@@ -61,6 +66,26 @@ for (const width of [320, 375, 440]) {
         assert.equal(style.gridRow, '1 / -1');
       }
     }
+  });
+}
+
+const third = (440 - 32 - 136) / 3;
+for (const [name, fontScale, scale] of [
+  ['nineteen9', 1, 1],
+  ['long_player_name', 1, 1],
+  ['commanders', 1, (third - 10) / 87],
+  ['AlexandertheBrave', 1, 5 / 6],
+  ['alexanderthebrave', 1.6, 1],
+] as const) {
+  test('Web Scores sets ' + name + ' only as small as its column needs at text size ' + fontScale, async t => {
+    web(t, capable);
+    Object.assign(screen, {width: 440, fontScale});
+    const view = game();
+    view.players[2].name = name;
+    const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    if (fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
+    const shown = native(id('review.green').querySelector('span')!).style.fontSize as number;
+    assert.ok(Math.abs(shown - size.body * scale) < 0.001, shown + ' instead of ' + size.body * scale);
   });
 }
 

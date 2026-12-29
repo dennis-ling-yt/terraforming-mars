@@ -8,7 +8,7 @@ import {useCloseCovered, useCovered} from './cover';
 import {CardSearch} from './navigation';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
-import {Control, InMenu} from './UI';
+import {Control} from './UI';
 import {rowPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridScroll} from './Mosaic';
@@ -70,7 +70,7 @@ function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'ch
         const disabled = index >= choices.length;
         const selected = filters.tags.includes(tag);
         return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
-          style={[s.icon, s.tag, pages?.styles[tag]]}
+          style={[s.icon, pages?.styles[tag]]}
           disabled={disabled}
           accessibilityLabel={boardTotals ? label(tag) + ' ×' + n : label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
           accessibilityHint={disabled ? 'Board total only' : 'Toggle filter by printed tag'}
@@ -193,18 +193,16 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   }
   function menu(id: 'actions' | 'sort', name: string) {
     const selected = id === 'actions' ? group !== 'all' : order !== (hand || handOffer ? 'type' : 'original');
-    return <InMenu key={id} value>
-      <Control ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
-        accessibilityLabel={name}
-        accessibilityState={{expanded: panel === id, selected}} style={s.icon}
-        onPress={guardNextPress(() => {
-          Keyboard.dismiss();
-          setPanel(id);
-        })}>
-        <Ionicons name={id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
-          size={20} color={selected ? c.cyan : c.revision} />
-      </Control>
-    </InMenu>;
+    return <Control key={id} ref={trigger[id]} testID={'filters.' + id} accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityState={{expanded: panel === id, selected}} style={s.icon}
+      onPress={guardNextPress(() => {
+        Keyboard.dismiss();
+        setPanel(id);
+      })}>
+      <Ionicons name={id === 'actions' ? 'flash-outline' : 'swap-vertical-outline'}
+        size={20} color={selected ? c.cyan : c.revision} />
+    </Control>;
   }
   function choice(dismiss: Close, id: string, text: string, selected: boolean, onPress: () => void, count?: number, disabled = false) {
     return <Control key={id} testID={'filters.' + id} accessibilityRole="radio" disabled={disabled}
@@ -232,6 +230,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     choices.some(tag => tag !== 'event' && (!boardTotals[tag] || filters.tags.includes(tag) &&
       visible.some(row => row.info.type === 'event' && row.info.tags.includes(tag))));
   const orderButton = sortable && menu('sort', 'Sort ' + title + ' · ' + ordering[order]);
+  const searched = !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'));
   const shown = editing && !board && query.trim()
     ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
   const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <>
@@ -270,13 +269,13 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         if (fallback) fallback.current = covered ? null : node;
       }} testID={editing ? 'filters.done' : 'filters.search'} accessibilityRole="button"
         accessibilityLabel={editing ? 'Done' : (compact ? 'Search and sort ' : 'Search ') + title}
-        accessibilityState={{expanded: editing, selected: editing ? undefined : !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'))}}
+        accessibilityState={{expanded: editing, selected: editing ? undefined : searched}}
         style={editing ? s.tool : s.icon} onPress={guardNextPress(editing ? () => {
           restore.current = true;
           change({...filters, query: ''});
           close();
         } : edit)}>
-        {editing ? <Text style={s.text}>Done</Text> : <Ionicons name="search-outline" size={20} color={c.revision} />}
+        {editing ? <Text style={s.text}>Done</Text> : <Ionicons name="search-outline" size={20} color={searched ? c.cyan : c.revision} />}
       </Control>
       {!editing && !compact && orderButton}
     </View>
@@ -343,7 +342,6 @@ const s = StyleSheet.create({
   wrap: {gap: layout.gap},
   live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
-  tag: {borderBottomWidth: 0},
   tags: {gap: 4, alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
   icon: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},

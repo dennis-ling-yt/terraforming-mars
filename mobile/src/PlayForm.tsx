@@ -24,6 +24,7 @@ import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoic
 import {orderStandardProjects} from './presentation';
 import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
+import {promptTitle} from './promptWords';
 import PlayMap from './PlayMap';
 import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
@@ -323,11 +324,12 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
-  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : messageText(prompt.title, view);
+  if (isDirectorOffer(prompt) && directorPreview(prompt, view).discarded) return 'Choose how to discard ' + prompt.cards![0].name;
+  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : promptTitle(prompt, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
-  return prompt.type === 'payment' && messageText(prompt.title, view).trim() === `Pay ${prompt.amount ?? 0} M€`;
+  return prompt.type === 'payment' && promptTitle(prompt, view) === `Pay ${prompt.amount ?? 0} M€`;
 }
 
 type Quote = Pick<Props, 'view' | 'prompt' | 'draft'>;
@@ -395,7 +397,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   }, visit, disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
-      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small, borderBottomWidth: 0}]}>
+      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small}]}>
       <Text style={[s.name, s.grow]}>{label}</Text>
       <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
     </Control>
@@ -541,8 +543,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
 }
 
 function optionLabel(option: Prompt, view: PlayerView) {
-  if (option.title === 'Skip removing plants') return 'Skip removal';
-  const title = messageText(option.title, view) || option.buttonLabel;
+  const title = promptTitle(option, view) || option.buttonLabel;
   return option.goal ? `${title} · ${option.goal.cost} M€` : fundingTitle(turnOptions(view), option, title);
 }
 
@@ -617,7 +618,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
   const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
-  const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
+  const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
     <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{visible}</Text>
@@ -631,7 +632,9 @@ export default function PlayForm(props: Props) {
 
   // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
   const scale = React.useContext(PhoneScale);
-  const singleColumn = useWindowDimensions().fontScale > 1.5;
+  const {height, fontScale} = useWindowDimensions();
+  const singleColumn = fontScale > 1.5;
+  const tile = [s.tile, height < 700 && s.shortTile];
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
 
@@ -707,7 +710,7 @@ export default function PlayForm(props: Props) {
               <Control key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
                 disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
-                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
+                style={pass ? s.turnPass : [tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
                 onPress={guardNextPress(() => {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
@@ -769,7 +772,7 @@ export default function PlayForm(props: Props) {
           const centered = !singleColumn && !paired && action === 'end';
           lines.push(<View key={'row.' + index} style={[s.tileRow, centered && {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap * scale / 4}]}>
             {rows[i]}
-            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={s.tile} />}
+            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={tile} />}
           </View>);
           if (paired) i++;
         }
@@ -832,7 +835,7 @@ export default function PlayForm(props: Props) {
             )}
             {prompt.purchaseCost !== undefined && max > 0 && (
               <Text style={s.body}>
-                Keep cards for {prompt.purchaseCost} M€ each.
+                {prompt.purchaseCost} M€ each
               </Text>
             )}
             {!props.opening && !project && max > 1 && (
@@ -997,6 +1000,7 @@ const s = StyleSheet.create({
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, opacity: 1, borderWidth: 0, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
+  shortTile: {minHeight: 60, paddingVertical: layout.gap, gap: 4},
   dimIcon: {opacity: 0.68},
   tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
   tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},

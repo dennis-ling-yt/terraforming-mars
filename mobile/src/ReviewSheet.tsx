@@ -20,6 +20,9 @@ const totalIndex = scoreLabels.length - 1;
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
 const unavailable = {value: '?', spoken: 'Unavailable'};
 
+// Lets a long name break at a capital or underscore before it breaks inside a word.
+const breakable = (name: string) => name.replace(/\p{Ll}(?=\p{Lu})|[_-]/gu, '$&\u200b');
+
 function Scores({data}: {data: Review}) {
   const {rows, moments, n, notes} = data;
   const showResponses = rows.some(r => r.responseValues);
@@ -32,10 +35,15 @@ function Scores({data}: {data: Review}) {
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum ||
     (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
+
   const missing = stacked ? [] : rows.filter(r => !r.scores).map(r => r.name);
   const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
   const overflow = visible < rows.length;
+
+  // A name part too long for its column is set up to a sixth smaller, so it stays whole. A wide letter takes 8.7 points.
+  const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(part => part.length)));
+  const nameSize = type.strong.fontSize * (stacked ? 1 : Math.min(1, Math.max(5 / 6, (column - 10) / (8.7 * scale * longest))));
 
   // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
   const grid = Platform.OS === 'web' && !stacked ? {
@@ -75,7 +83,9 @@ function Scores({data}: {data: Review}) {
     return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
-        <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
+        <Text style={[type.strong, {fontSize: nameSize, textAlign: 'center', maxWidth: '100%'}]}>
+          {breakable(header)}
+        </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
           <Text style={type.small}>Seat {seat}</Text>

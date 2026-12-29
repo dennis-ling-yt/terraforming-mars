@@ -231,7 +231,7 @@ test('known zeroes give exact counts and a separate cash gap, missing facts stay
   view.thisPlayer.megacredits = 0;
   const {get, id, render, text} = await draw(t, h(CardDetails, {card, advice: projectAdvice(view, card, true), onClose() {}}));
   assert.equal(text(id('reader.needed')), 'Still needed3 tags1 production');
-  assert.match(text(id('reader.funds')), /available 0 M€.*still needed 18 M€/);
+  assert.match(text(id('reader.funds')), /Available 0 M€.*Still needed 18 M€/);
   assert.match(spoken(get('[data-role="header"]')), /0 of 3 science tags.*energy production 0.*18 more megacredits/);
   const partial = {name: central.name, rebates: central.rebates, facts: {
     requirements: [{kind: 'science tag', target: 3}], losses: [{unit: 'energy', count: 1}],
@@ -261,7 +261,7 @@ test('negative production and usable funds are independent of the printed cost',
   view.thisPlayer.megacredits = 3;
   const {id, get, text} = await draw(t, h(CardDetails, {card, advice: projectAdvice(view, card, true), onClose() {}}));
   assert.match(text(id('reader.needed')), /production −4.*−3 needed/);
-  assert.match(text(id('reader.funds')), /available 3 M€.*still needed 7 M€/);
+  assert.match(text(id('reader.funds')), /Available 3 M€.*Still needed 7 M€/);
   assert.match(spoken(get('[data-role="header"]')), /production minus four.*7 more megacredits/);
 });
 

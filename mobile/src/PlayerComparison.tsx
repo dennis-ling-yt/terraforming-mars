@@ -14,7 +14,7 @@ import {playerState} from './standings';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
-import {shortName} from './shortName';
+import {fitNames} from './shortName';
 import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName, stripSpacing} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
@@ -263,7 +263,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
         const widths = group.map((field, j) => columnWidth(field, j, across));
         const spare = Math.max(0, (usableWidth - nameSpace - widths.reduce((a, b) => a + b, 0)) / widths.length);
         const sizes = widths.map(w => ({width: Math.floor(Math.max(w, Math.min(w + spare, usableWidth * ratio))), minWidth: layout.tap}));
-        const chars = (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - orderDiameter * textScale - 6) / (size.body * textScale * 0.62);
+        const names = fitNames(view, (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - orderDiameter * textScale - 6) / (size.body * textScale));
         const suffix = index ? '.' + index : '';
         return <View key={index}>
           <View style={all.row}>
@@ -278,7 +278,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
                 accessibilityState={{selected: active?.key === key}} onPress={() => {
                   if (visit.live && !locked) setSort(active?.key === key ? undefined : {key, production});
                 }}
-                style={[all.header, sizes[j], active?.key === key && all.sorted]}>
+                style={[all.header, all.sortable, sizes[j], active?.key === key && all.sorted]}>
                 {icon ? <BoardIcon name={icon} size={20 * scale} /> : <Text style={[type.small, heading]}>{text}</Text>}
               </Control>
             ))}
@@ -302,7 +302,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
                   <SeatMark seat={player} passed={passed} scale={textScale} />
                   <View style={all.grow}>
                     <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
-                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{shortName(view, player, chars)}</Text>
+                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{names[view.players.indexOf(player)]}</Text>
                     {!!general && <Text style={all.discount}>All −{general} M€</Text>}
                     {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
                   </View>
@@ -351,7 +351,8 @@ const all = StyleSheet.create({
   segment: {flex: 1, minHeight: layout.tap, justifyContent: 'center', alignItems: 'center'},
   row: {flexDirection: 'row', borderBottomWidth: 1, borderColor: c.line},
   header: {justifyContent: 'center', alignItems: 'center', minHeight: layout.tap},
-  sorted: {borderBottomWidth: 2, borderColor: c.mint, backgroundColor: c.revisionSurface},
+  sortable: {borderBottomWidth: 2, borderColor: 'transparent'},
+  sorted: {borderColor: c.cyan, backgroundColor: c.revisionSurface},
   playerColumn: {flex: 1, minWidth: 0},
   identity: {flexDirection: 'row', gap: 6, paddingVertical: 4, alignItems: 'center'},
   name: {color: c.white, fontSize: size.small, fontWeight: '600'},

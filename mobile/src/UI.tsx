@@ -96,8 +96,6 @@ export function Banner({title, tag}: {title: string; tag: string}) {
 type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
   Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean};
 
-export const InMenu = React.createContext(false);
-
 export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, visit, focusOffset = -2, ...props}: ControlProps & {
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
   visit?: {live: boolean};
@@ -106,8 +104,6 @@ export function Control({children, style, disabled = false, accessibilityState, 
   const current = usePressVisit(undefined, disabled, !!visit);
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
-  const menu = React.useContext(InMenu);
-  const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
   const link = Platform.OS === 'web' && props.accessibilityRole === 'link';
   return <Pressable
     aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
@@ -128,8 +124,6 @@ export function Control({children, style, disabled = false, accessibilityState, 
     accessibilityState={{...accessibilityState, disabled}}
     style={({pressed}) => [
       {minHeight: layout.tap, minWidth: layout.tap},
-      !menu && selected !== undefined && props.accessibilityRole !== 'tab' &&
-        {borderBottomWidth: 2, borderBottomColor: selected === true ? c.cyan : 'transparent'},
       disabled && {opacity: 0.7},
       style,
       focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: focusOffset},

@@ -5,6 +5,8 @@ import {draw, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {Seats} = await import('../src/Players.tsx');
+const {phoneScale} = await import('../src/design.ts');
+const {nameWidth} = await import('../src/shortName.ts');
 
 function game(count: number) {
   const players = ['red', 'yellow', 'green', 'black', 'blue'].slice(0, count).map((color, i) => ({
@@ -81,6 +83,38 @@ for (const count of [2, 3, 5]) {
     await render(row());
     assert.doesNotMatch(text(), /Passed/);
     assert.equal(text(id('order.ring.red')), '1');
+  });
+}
+
+for (const [width, fontScale, showVP] of [
+  [375, 1, 'yours'],
+  [375, 1.353, 'yours'],
+  [440, 1.353, 'all'],
+] as const) {
+  test('names fit beside their circles at ' + width + ', text ' + fontScale + ', VP ' + showVP, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game(5);
+    view.game.gameOptions.showVP = showVP;
+    ['Brave', 'First', 'Fourth', 'Fifth'].forEach((name, i) => Object.assign(view.players[i + 1], {name: 'Alexanderthe' + name}));
+    const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+    for (const {color} of view.players) {
+      const ring = id('order.ring.' + color);
+      const name = native(ring.nextElementSibling!);
+      const room = native(id('seat.' + color)).style.width - native(ring).style.width - 3;
+      assert.ok(nameWidth(ring.nextElementSibling!.textContent!) * name.style.fontSize * phoneScale(width) * fontScale <= room);
+    }
+  });
+}
+
+for (const [name, scrolls] of [['Alexandertheold', true], ['borealis', false]] as const) {
+  test('large text ' + (scrolls ? 'scrolls the strip before it squeezes look-alike names' : 'keeps every seat in view with one long name'), async t => {
+    Object.assign(screen, {width: 375, fontScale: 1.353});
+    const view = game(5);
+    if (scrolls) view.players[2].name = 'AlexandertheGreat';
+    view.players[1].name = name;
+    const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+    assert.equal(!!id('cards.overflow'), scrolls);
+    assert.match(id('order.ring.yellow').nextElementSibling!.textContent!, scrolls ? /^Al.*….+/ : /^bo.*…$/);
   });
 }
 
@@ -178,8 +212,8 @@ for (const width of [375, 440]) {
     for (const fontScale of [1, 1.6]) {
       screen.fontScale = fontScale;
       await render(row());
-      assert.match(text(id('seat.yellow')), /^2al…y1/);
-      assert.match(text(id('seat.green')), /^3al…y2/);
+      assert.match(text(id('seat.yellow')), /^2a.*…y1/);
+      assert.match(text(id('seat.green')), /^3a.*…y2/);
       assert.match(id('seat.yellow').getAttribute('aria-label')!, /^alexandramontgomery1,/);
       assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery2,/);
     }

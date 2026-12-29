@@ -302,7 +302,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
             <Control accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
               accessibilityState={{selected: n === current}} key={n}
               style={s.icon} onPress={() => jump(n)}>
-              <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
+              <Text style={[s.head, {color: n === current ? c.cyan : c.muted}]}>{n}</Text>
             </Control>
           ))}
         </ScrollView>}

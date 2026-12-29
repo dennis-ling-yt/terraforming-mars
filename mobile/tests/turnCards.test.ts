@@ -211,7 +211,7 @@ test('a Director offer keeps paid discard separate from free discard through rev
     director: {spendable: 27, shortfall: 3, discarded: true},
     cards: [{name, warnings: ['preludeFizzle'], stage: true}]};
   const {tap, id, get, press, text, refresh, moves} = await turn(t, offer, async () => ({}));
-  assert.match(text(), /Would you like to pay 12 M€ and one Director to play Industrial Complex/);
+  assert.match(text(), /Choose how to discard Industrial Complex/);
   const lens = id('details.' + name);
   assert.equal(native(lens.parentElement!.parentElement!).style.width, 331 / 3);
   await tap(lens);
@@ -228,7 +228,7 @@ test('a Director offer keeps paid discard separate from free discard through rev
   const paidStyle = native(paid).style;
   const freeHeight = native(free).style.minHeight;
   assert.ok(freeHeight >= layout.tap);
-  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + paidStyle.borderBottomWidth;
+  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + (paidStyle.borderBottomWidth ?? 0);
   assert.ok(60 + 2 * paidStyle.paddingVertical + borders + native(paid.parentElement!).style.gap + freeHeight <= 131);
   await tap(free);
   assert.equal(text(id('turn.submit')), 'Discard Prelude');

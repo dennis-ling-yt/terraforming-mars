@@ -4,7 +4,7 @@ import * as RN from 'react-native';
 import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {namedPlayerByColor, boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
+import {namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
@@ -24,6 +24,7 @@ import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
 import TurnRecap, {RecapHeading} from './TurnRecap';
+import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
@@ -652,7 +653,7 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
     players?.find(player => player.color === target.value) : undefined;
   const pass = recipient && distinctPlayer(players, recipient) ? recipient : undefined;
   const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
-  const note = optional ? deadline : undefined;
+  const note = optional ? plainWords(deadline) : undefined;
   return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + opponentName(pass), note].filter(Boolean).join('. ')};
 }
 
@@ -763,6 +764,10 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
   const choosingAction = draft.index === undefined && !!turnOptions(view)?.length;
   const stackedMenu = choosingAction && fontScale > 1.5;
   const inlineRecap = stackedMenu && fontScale > 2.5;
+
+  // The recap's tap area already spaces its one line, so all seven actions and Pass fit a short screen.
+  const shortMenu = choosingAction && height < 700;
+  const closeMenu = stackedMenu || shortMenu && !!recap?.closed;
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -833,7 +838,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
   // Allow for the extra leading in the native line boxes before each pair.
   const draftSpacing = drafting ? {marginTop: -4 / 3 * scale} : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
-  const serverTitle = offer?.label ?? questionTitle(prompt, view).trim();
+  const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
   const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (
@@ -891,7 +896,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : stackedMenu ? {gap: 4} : s.section}>
+              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
@@ -902,7 +907,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
                       {recapPanel}
                     </> : (
                       <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
-                        stackedMenu ? {gap: 4} : {display: 'contents'}}>
+                        stackedMenu || shortMenu ? {gap: 4} : {display: 'contents'}}>
                         {!titledPayment && !pickerHeading && question}
                         {recapPanel}
                       </View>
@@ -969,7 +974,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
           {compound.map((part, index) => {
             const partDraft = child(choice.draft, index);
             const valid = decide(view, part, partDraft).response;
-            const answer = !valid && !amountOnly(part, view) ? messageText(part.title, view)
+            const answer = !valid && !amountOnly(part, view) ? questionTitle(part, view)
               : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
               : part.type === 'amount' ? String(amount(part, partDraft))
               : part.type === 'card' && partDraft.cards?.length

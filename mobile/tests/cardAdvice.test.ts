@@ -313,7 +313,7 @@ test('Beam uses verified usable value for cash, titanium, mixed and Helion payme
     assert.deepEqual(result?.blockers.map(b => [b.text, b.icons]), [['0', ['tag-jovian']], ['−26', ['megacredits']]]);
     assert.match(result!.label, /0 of 1 Jovian tag.*26 more megacredits needed/);
     const detail = result!.blockers[1].detail;
-    assert.match(detail, /Cost 32 M€.*6 M€.*still needed 26 M€/);
+    assert.match(detail, /^(Available|Usable for this card) 6 M€ · Still needed 26 M€$/);
     if (megacredits !== 6) assert.match(detail, /Usable for this card/);
     assert.doesNotMatch(detail, /heat|titanium/);
   }

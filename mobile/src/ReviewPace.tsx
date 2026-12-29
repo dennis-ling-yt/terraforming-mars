@@ -116,7 +116,7 @@ export function Pace({data, current, jump}: {data: Review; current: number; jump
       {Array.from({length: n}, (_, i) => <Control key={i} accessibilityRole="button"
         accessibilityLabel={'Go to generation ' + (i + 1)} accessibilityState={{selected: i + 1 === current}}
         style={{minWidth: layout.tap, alignItems: 'center', justifyContent: 'center'}} onPress={() => pick(i + 1, true)}>
-        <Text style={[type.head, i + 1 === current && {color: c.mint}]}>{i + 1}</Text>
+        <Text style={[type.head, {color: i + 1 === current ? c.cyan : c.muted}]}>{i + 1}</Text>
       </Control>)}
     </View>}
     <View style={s.panel}>

@@ -46,6 +46,5 @@ export function DraftOptions({value, supported, otherPlayers, busy, onChange}: {
 }
 
 const style = StyleSheet.create({
-  // The filled circle already marks the choice, so the shared underline is hidden.
-  row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, borderBottomWidth: 0},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6},
 });
