@@ -176,3 +176,10 @@ test('the Protected Habitats effect and detail both include its three resource i
     assert.ok(cards['Protected Habitats'].description.includes(resource));
   }
 });
+
+// The texts are corrected by hand after `npm run cards`, which still writes these labels.
+test('no card text keeps the label of an icon or runs two sentences together', () => {
+  for (const [name, {description}] of Object.entries(cards)) {
+    assert.doesNotMatch(description, /(?:^|[.:] )(?:-?x|[+]|[+]\/- 2|-3|next card|steal|Copy A)(?= (?:Effect|Action|-?\d+ VP)|$)|-X [+]|[+]\/- 2 |[a-z] (?:Effect:|Action:|\d+ VP)/i, name + ': ' + description);
+  }
+});
