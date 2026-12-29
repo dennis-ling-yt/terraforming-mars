@@ -89,3 +89,45 @@ test('tile and nested source details return focus to their own trigger', async t
   t.mock.timers.tick(700);
   assert.ok(focused.at(-1) === tile);
 });
+
+test('expanded goals distinguish public scores at claim or funding from current standings', async t => {
+  const node = session();
+  const {game} = node.props.view;
+  const snapshot = [{color: 'blue', score: 0}, {color: 'red', score: 3}];
+  const scores = [{color: 'red', score: 5}, {color: 'blue', score: 7}];
+  game.milestones[0].snapshot = snapshot;
+  game.awards = [{name: 'Banker', scores, snapshot, color: 'red'}, {name: 'Miner', scores, color: 'red'}];
+  const {id, tap, text} = await draw(t, node);
+  await tap('tab.1');
+  assert.doesNotMatch(text(), /When claimed|When funded|weren’t saved/);
+  const detail = (name: string) => text(id('goal.' + name).parentElement!);
+  const closed = native(id('goal.Builder')).style;
+  assert.ok(closed.borderBottomWidth);
+  for (const name of ['Mayor', 'Gardener', 'Banker', 'Miner']) {
+    await tap('goal.' + name);
+    assert.ok(!id('goal.review.' + name));
+    const expanded = native(id('goal.' + name).nextElementSibling!).style;
+    assert.equal(expanded.borderBottomWidth, closed.borderBottomWidth);
+    assert.equal(expanded.borderBottomColor, closed.borderBottomColor);
+  }
+  assert.match(detail('Mayor'), /When claimedYou0Luna3/);
+  assert.match(detail('Gardener'), /Scores weren’t saved when claimed/);
+  assert.match(detail('Banker'), /When fundedNowYou07Luna35/);
+  assert.match(detail('Miner'), /Scores weren’t saved when funded.*NowYou7Luna5/);
+  await tap('goal.Banker');
+  assert.doesNotMatch(detail('Banker'), /When funded/);
+});
+
+test('final Miner standings still identify the projection used when funded', async t => {
+  const node = session();
+  const {game} = node.props.view;
+  game.phase = 'end';
+  game.awards = [{name: 'Miner', color: 'blue', scores: [{color: 'red', score: 3}, {color: 'blue', score: 2}],
+    snapshot: [{color: 'blue', score: 0}, {color: 'red', score: 1}]}];
+  const {Goals} = await import('../src/Goals.tsx');
+  const {tap, text, get} = await draw(t, h(Goals, {view: node.props.view}));
+  await tap('goal.Miner');
+  assert.match(text(), /Funding scores include production/);
+  assert.ok(get('[aria-label="You, When funded 0, Now 2"]'));
+  assert.ok(get('[aria-label="Luna, When funded 1, Now 3"]'));
+});

@@ -164,12 +164,18 @@ export function isProjectPicker(prompt?: Prompt) {
   return prompt?.type === 'projectCard' && prompt.title === 'Play project card';
 }
 
+export function hasMissingCards(prompt?: Prompt) {
+  const cards = prompt?.cards;
+  return cards !== undefined && (!Array.isArray(cards) || cards.some(card => typeof card?.name !== 'string' || !card.name.trim()));
+}
+
 export function projectOffer(view: PlayerView, name: string) {
   const options = turnOptions(view);
   if (!options) return;
   const hand = view.cardsInHand.find(c => c.name === name);
   if (!hand) return;
   const picker = options.find(isProjectPicker);
+  if (hasMissingCards(picker)) return;
   return {hand, picker, choice: picker?.cards?.find(c => c.name === name)};
 }
 
@@ -183,8 +189,15 @@ export function projectCheck(view: PlayerView, name: string): PlayCheck | undefi
   return hand.playCheck?.playable === playable ? hand.playCheck : {playable, requirements: []};
 }
 
+export function usedActions(view: PlayerView) {
+  const {actionsThisGeneration: actions = []} = view.thisPlayer;
+  return Array.isArray(actions) && actions.every(name => typeof name === 'string' && name.trim()) ? actions : undefined;
+}
+
 export function actionStatus(view: PlayerView, name: string): ActionStatus | undefined {
-  if (view.thisPlayer.actionsThisGeneration?.includes(name)) return 'Used this generation';
+  const used = usedActions(view);
+  if (!used) return;
+  if (used.includes(name)) return 'Used this generation';
   if (cardOption(view, 'played', name) >= 0) return 'Action ready';
 }
 
@@ -203,9 +216,9 @@ export function orderCards<T extends {card: Card; ready: boolean; cost?: number}
 function cardOption(view: PlayerView, section: CardSection, name: string) {
   return turnOptions(view)?.findIndex(option =>
     (section === 'hand' ? isProjectPicker(option)
-      : option.type === 'card' && option.selectBlueCardAction) &&
+      : option?.type === 'card' && option.selectBlueCardAction) &&
     (option.max ?? 1) === 1 && (option.min ?? 1) <= 1 &&
-    option.cards?.some(card => card.name === name && !card.isDisabled)) ?? -1;
+    !hasMissingCards(option) && option.cards?.some(card => card.name === name && !card.isDisabled)) ?? -1;
 }
 
 // Use the original option index, regardless of the order displayed in either tab.
@@ -214,7 +227,7 @@ export function cardShortcut(view: PlayerView, section: CardSection, name: strin
   const index = cardOption(view, section, name);
   if (index < 0) return;
   const project = section === 'hand';
-  if (!project && view.thisPlayer.actionsThisGeneration?.includes(name)) return;
+  if (!project && usedActions(view)?.includes(name) !== false) return;
   if (!(project ? view.cardsInHand : view.thisPlayer.tableau).some(card => card.name === name && !card.isDisabled)) return;
   if (draft.index !== undefined && (draft.index !== index || draft.children?.[index]?.cards?.length)) {
     return {label: 'Resume turn', draft};

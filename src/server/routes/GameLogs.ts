@@ -27,8 +27,8 @@ export class GameLogs {
     return newMessages;
   }
 
-  public getLogsForGameView(playerId: ParticipantId, game: IGame, generation: number | undefined): Array<LogMessage> {
-    const messagesForPlayer = (message: LogMessage) => {
+  public getVisibleLogs(playerId: ParticipantId, messages: ReadonlyArray<LogMessage>): Array<LogMessage> {
+    return messages.filter((message) => {
       try {
         if (message === undefined || message === null) {
           return false;
@@ -38,14 +38,16 @@ export class GameLogs {
         console.error('Error checking message for player', e);
         return false;
       }
-    };
+    });
+  }
 
+  public getLogsForGameView(playerId: ParticipantId, game: IGame, generation: number | undefined): Array<LogMessage> {
     // Default view keeps the payload small. An explicit generation request should
     // always return the full generation, including the current one.
     if (generation === undefined) {
-      return game.gameLog.filter(messagesForPlayer).slice(-50);
+      return this.getVisibleLogs(playerId, game.gameLog).slice(-50);
     }
-    return this.getLogsForGeneration(game.gameLog, generation).filter(messagesForPlayer);
+    return this.getVisibleLogs(playerId, this.getLogsForGeneration(game.gameLog, generation));
   }
 
   public getLogsForGameEnd(game: IGame): Array<string> {

@@ -6,6 +6,7 @@ import {PlacementType} from '../boards/PlacementType';
 import {Space} from '../boards/Space';
 import {CardName} from '../../common/cards/CardName';
 import {Message} from '../../common/logs/Message';
+import {TileType} from '@/common/TileType';
 
 type Options = {
   title?: string | Message,
@@ -45,7 +46,7 @@ export class PlaceOceanTile extends DeferredAction<Space | undefined> {
       title = this.options?.title ?? this.getTitle(on);
     }
 
-    return new SelectSpace(title, availableSpaces)
+    return new SelectSpace(title, availableSpaces, {tile: {tileType: TileType.OCEAN}, creditedPlayerId: this.creditedPlayer.id})
       .setButtonLabel('Place ocean')
       .andThen((space) => {
         this.creditedPlayer.game.addOcean(this.creditedPlayer, space);

@@ -9,43 +9,28 @@ export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | keyof Units | 
 export const boardIcons = {volcanic: 'volcano', ocean: 'oceans', card: 'cards'} as const;
 
 export const c = {
-  glassEdge: '#d8ecff45',
   controlEdge: '#899ab0',
-  glassTint: '#13233755',
-  clearGlassTint: '#09182938',
-  clearGlassShade: '#06112485',
   lens: '#fff2',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
   cardCheck: '#005445',
   selectedText: '#004c3f',
-  selectedTab: '#005849',
-  inspectIcon: '#294358',
-  inspectDivider: '#a4acb5',
-  inspectPressed: '#a8bbc7',
-  payoutSurface: '#fff0c7',
-  payoutBorder: '#998046',
-  payoutText: '#483013',
   caution: '#603306',
-  multiplier: '#384657d9',
-  bg: '#070b12',
+  bg: '#04060a',
   panel: '#1a2230',
+  stripe: '#ffffff08',
   raised: '#283242',
   line: '#39465a',
   muted: '#b2bfd2',
+  cyan: '#69d6ff',
+  passArrow: '#a4b3c4',
   body: '#d6deea',
   white: '#ffffff',
   hot: '#ff9886',
-  primary: '#b94026',
   mint: '#91e9ae',
   blocked: '#ff9e90',
   revision: '#c6deff',
   revisionSurface: '#253851',
-  backBorder: '#527194',
-  backText: '#e5f1ff',
-  cancelBorder: '#854c43',
-  cancelSurface: '#402627',
-  cancelText: '#ffb2a4',
   selected: '#16442e',
   ready: '#206038',
   warning: '#ffc294',
@@ -55,14 +40,13 @@ export const c = {
   error: '#542832',
   switchOn: '#318955',
   switchOff: '#68788e',
-  passBorder: '#ae614c',
   passSurface: '#392423',
-  endBorder: '#68788e',
   price: '#423121',
   cardText: '#30353d',
   cardLine: '#8693a6',
   effect: '#d5dfea',
   metal: '#c8cbd0',
+  multiplier: '#384657d9',
   minimum: '#ffcd40',
   maximum: '#ff6846',
   requirementEdge: '#704314',
@@ -90,18 +74,25 @@ export const playerColors: Record<string, string> = {
 };
 
 export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
-export const size = {title: 28, completion: 22, heading: 20, head: 16, body: 15, small: 13, caption: 11, compact: 10, fine: 9};
+export function phoneScale(width: number) {
+  return Math.min(1, Math.max(0.85, width / 440));
+}
+
+export const size = {
+  title: 28, completion: 22, heading: 20, stock: 18, amount: 17, head: 16, body: 15, metric: 14, feedback: 14,
+  small: 13, caption: 11, compact: 10, fine: 9,
+};
 export const display = {fontFamily: 'Prototype', color: c.white};
 export const uiEmphasis = {fontWeight: '600' as const, color: c.white};
 export const type = {
   title: {...display, fontSize: size.title, lineHeight: 34},
   heading: {...display, fontSize: size.heading, lineHeight: 26},
-  head: {...uiEmphasis, fontSize: size.head, lineHeight: 21},
-  strong: {...uiEmphasis, fontSize: size.body, lineHeight: 20},
+  head: {...display, fontSize: size.head, lineHeight: 21},
+  strong: {...display, fontSize: size.body, lineHeight: 20},
   body: {fontSize: size.body, lineHeight: 22, color: c.body},
   small: {fontSize: size.small, lineHeight: 18, color: c.muted},
   label: {
-    ...uiEmphasis,
+    ...display,
     fontSize: size.caption,
     lineHeight: 16,
     letterSpacing: 1,

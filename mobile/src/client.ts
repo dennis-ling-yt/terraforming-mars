@@ -54,13 +54,13 @@ export type PendingGame = {
 };
 export type Home = {
   supportsLinks?: boolean;
+  supportsStackRanking?: boolean;
   automaticTitles?: boolean;
   pending?: PendingGame[];
   marker?: string;
   name: string;
   games: Table[];
   supportsComputers?: boolean;
-  supportsStackRanking?: boolean;
   pilot?: boolean;
   beta?: boolean;
   simulatedAlerts?: SimulatedAlert[];
@@ -78,6 +78,22 @@ export const previousAlerts = alertRecovery({
     else await Store.deleteItemAsync(alertKey);
   },
 });
+
+// Only the opaque turn boundary is remembered. The table and seat select the preference.
+export function recapPreference(identity: string, value?: string) {
+  const id = key + '.recap.' + Array.from(identity, c => c.codePointAt(0)?.toString(16)).join('-');
+  try {
+    if (Platform.OS === 'web') {
+      if (value === undefined) return localStorage.getItem(id);
+      localStorage.setItem(id, value);
+    } else {
+      if (value === undefined) return Store.getItem(id);
+      Store.setItem(id, value, {keychainAccessible: Store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
+    }
+  } catch {
+    // If device storage is unavailable, the current session still owns the choice.
+  }
+}
 
 export async function recall() {
   return Platform.OS === 'web' ? null : Store.getItemAsync(key);

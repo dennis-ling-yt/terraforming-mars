@@ -18,6 +18,11 @@ final class MarsUITests: XCTestCase {
         let hostAlerts, guestAlerts: Bool?
         let homeReads: [String: Int]?
         let viewReads: [String: Int]?
+
+        var decision: String {
+            if let first = taps?.first, first.hasPrefix("option.") { return first }
+            return "turn.submit"
+        }
     }
     private func progress() throws -> Progress {
         let url = URL(string: "http://127.0.0.1:38835/qa")!
@@ -49,7 +54,7 @@ final class MarsUITests: XCTestCase {
     private func tap(_ id: String) {
         let e = find(id)
         XCTAssertTrue(e.isEnabled || e.wait(for: \.isEnabled, toEqual: true, timeout: 6), "Disabled control " + id)
-        if ["turn.submit", "stage.next", "stage.confirm", "stage.back", "stage.cancel", "Settings", "Refresh", "tab.0", "tab.1", "tab.3", "tab.4", "players.all", "Back to games"].contains(id) {
+        if ["turn.submit", "stage.next", "stage.confirm", "stage.back", "stage.cancel", "Settings", "Refresh", "tab.0", "tab.1", "tab.2", "tab.3", "tab.4", "players.all", "Back to games"].contains(id) {
             XCTAssertTrue(e.isHittable || e.wait(for: \.isHittable, toEqual: true, timeout: 5),
                           "Unreachable control " + id)
         }
@@ -83,9 +88,11 @@ final class MarsUITests: XCTestCase {
 
     private func comparePlayers() {
         tap("tab.4")
-        tap("players.all")
+        find("players.all")
         find("comparison.overview")
         find("comparison.sort.tr")
+        find("comparison.resources")
+        find("comparison.tags")
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'comparison.row.'"))
         for name in ["sol", "luna"] {
             XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.exists,
@@ -94,6 +101,7 @@ final class MarsUITests: XCTestCase {
     }
 
     private func openHistory() {
+        XCTAssertEqual(find("tab.3").label, "History")
         tap("tab.3")
         find("history.entries")
     }
@@ -262,8 +270,8 @@ final class MarsUITests: XCTestCase {
             let revision = try XCTUnwrap(state.revision)
             let taps = try XCTUnwrap(state.taps)
             print("Seat \(seat), decision \(revision), generation \(state.generation ?? 0), \(state.type ?? "")")
-            if !control("turn.submit").exists { refreshGame() }
-            find("turn.submit")
+            if !control(state.decision).exists { refreshGame() }
+            find(state.decision)
             if state.type == "initialCards" {
                 XCTAssertFalse(control("turn.submit").isEnabled)
                 tap("details." + (seat == 0 ? "CrediCor" : "Helion"))
@@ -280,24 +288,22 @@ final class MarsUITests: XCTestCase {
                         capture("Board")
                         tap("tab.0")
                         let cell = try XCTUnwrap(choices.first { $0.hasPrefix("map.") })
-                        let row = "list." + cell.dropFirst(4)
+                        XCTAssertFalse(control("map.list").exists)
+                        XCTAssertFalse(control("map.show").exists)
+                        capture("Legal spaces")
                         tap(cell)
+                        XCTAssertTrue(find(cell).isSelected)
                         XCTAssertTrue(find("stage.next").isEnabled)
-                        tap("map.list")
-                        find(row)
                         if cell == "map.04" {
-                            tap("list.06")
-                            find("A4 · Ocean reserve · Draw 1 card")
-                            tap("map.show")
+                            tap("map.06")
+                            checkPlacement("A4 · Ocean reserve. Now, before costs. Draw 1 card")
+                            XCTAssertFalse(find(cell).isSelected)
                             XCTAssertTrue(find("map.06").isSelected)
-                            tap("map.list")
-                            tap(row)
-                            find("A2 · Ocean reserve · 2 steel")
+                            tap(cell)
+                            checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
+                            XCTAssertFalse(find("map.06").isSelected)
                         }
                         XCTAssertTrue(find("stage.next").isEnabled)
-                        capture("Legal spaces")
-                        tap(row)
-                        tap("map.show")
                         XCTAssertTrue(find(cell).isSelected)
                         capture("Selected space")
                         checkedMap = true
@@ -327,6 +333,12 @@ final class MarsUITests: XCTestCase {
         button.tap()
     }
 
+    private func checkPlacement(_ label: String) {
+        let match = NSPredicate(format: "identifier == 'placement.result' AND label BEGINSWITH %@", label)
+        let result = app.descendants(matching: .any).matching(match).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8), "Missing placement result " + label)
+    }
+
     private func checkPayment(_ label: String, remaining: String, button: String = "turn.submit") {
         let cash = find(label)
         let submit = find(button)
@@ -337,8 +349,8 @@ final class MarsUITests: XCTestCase {
     }
 
     private func checkPreview(_ card: String) {
-        let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", card + " · Preview")).firstMatch
-        XCTAssertTrue(header.waitForExistence(timeout: 8), "Missing preview for " + card)
+        find(card)
+        find("Preview · No move submitted")
     }
 
     private func reviewTarget() {
@@ -388,12 +400,14 @@ final class MarsUITests: XCTestCase {
     }
 
     private func stageDirectorPurchase() {
+        checkPayment("From your balance · 12 of 20 M€", remaining: "8 M€ left", button: "stage.next")
+        tap("payment.custom")
         for _ in 0..<3 { counter("Increase Heat") }
         checkPayment("From your balance · 9 of 20 M€", remaining: "11 M€ left", button: "stage.next")
         capture("Director payment")
         tap("stage.next")
         tap("map.04")
-        find("A2 · Ocean reserve · 2 steel")
+        checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
         tap("stage.next")
         XCTAssertTrue(find("map.04").wait(for: \.isEnabled, toEqual: false, timeout: 8))
         find("map.06")
@@ -410,6 +424,8 @@ final class MarsUITests: XCTestCase {
     }
 
     private func asteroidPayment() {
+        tap("payment.split.1")
+        tap("payment.custom")
         counter("Increase Titanium")
         counter("Increase Heat")
         counter("Increase Heat")
@@ -423,6 +439,10 @@ final class MarsUITests: XCTestCase {
     }
 
     private func elevatorPayment() {
+        checkPayment("From your balance · 1 of 24 M€", remaining: "23 M€ left")
+        tap("payment.custom")
+        for _ in 0..<7 { counter("Decrease Steel") }
+        for _ in 0..<4 { counter("Decrease Titanium") }
         find("Add 3 M€ to pay.")
         XCTAssertFalse(find("turn.submit").isEnabled)
         counter("Increase Steel")
@@ -459,6 +479,7 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(alert.firstMatch.waitForExistence(timeout: 10), "Missing session expiration notice")
         XCTAssertEqual(find("auth.submit").label, "Sign in")
         XCTAssertFalse(control("turn.submit").exists)
+        XCTAssertFalse(control("option.0").exists)
         capture("Expired session")
         let name = seat == 0 ? "sol" : "luna"
         authenticate(name)
@@ -484,7 +505,7 @@ final class MarsUITests: XCTestCase {
         }
         tap("lobby.open")
         find("game.phase")
-        find("turn.submit")
+        find("option.0")
         let resumed = try progress()
         XCTAssertEqual(resumed.revision, revision)
         XCTAssertEqual(resumed.seat, seat)
@@ -494,8 +515,10 @@ final class MarsUITests: XCTestCase {
         continueAfterFailure = false
         try lobby(seat, alerts: alerts)
         if seat == 0 && !returning {
-            find("game.tr")
-            find("game.vp")
+            let owner = find("seat.red").label
+            XCTAssertTrue(owner.contains("sol (you), Seat 1") && owner.contains(" TR"))
+            XCTAssertTrue(owner.contains("victory points") || control("game.ownScore").label.contains("victory points"))
+            XCTAssertTrue(find("seat.green").label.contains("luna, Seat 2"))
             find("game.stock")
             checkTable("luna")
             tap("tab.1")
@@ -542,10 +565,10 @@ final class MarsUITests: XCTestCase {
                 }
                 find("Take your next action")
                 XCTAssertFalse(control("stage.confirm").exists)
-            } else if !control("turn.submit").exists {
+            } else if !control(state.decision).exists {
                 refreshGame()
             }
-            find("turn.submit")
+            find(state.decision)
             if revision == 12 {
                 reviewRecap()
             }
@@ -562,6 +585,7 @@ final class MarsUITests: XCTestCase {
                 }
                 tap(id)
             }
+            if revision == 12 { checkAction("Space Elevator") }
             switch revision {
             case 6:
                 asteroidPayment()
@@ -603,8 +627,8 @@ final class MarsUITests: XCTestCase {
             }
             let revision = try XCTUnwrap(state.revision)
             print("Seat \(seat), decision \(revision), Directors scenario")
-            if !control("turn.submit").exists { refreshGame() }
-            find("turn.submit")
+            if !control(state.decision).exists { refreshGame() }
+            find(state.decision)
             if revision == 11 {
                 XCTAssertFalse(find("turn.submit").isEnabled)
                 XCTAssertEqual(find("turn.submit").label, "Choose an outcome")
@@ -614,6 +638,8 @@ final class MarsUITests: XCTestCase {
                 capture("Optional Prelude")
             }
             for id in try XCTUnwrap(state.taps) { tap(id) }
+            if revision == 10 { checkAction("Board of Directors") }
+            if revision == 15 { checkAction("Focused Organization", staged: true) }
             if revision == 11 {
                 XCTAssertTrue(find("select.Great Aquifer").label.contains("Play for 12 M€ + 1 Director"))
                 XCTAssertEqual(find("turn.submit").label, "Continue · Great Aquifer")
@@ -670,26 +696,25 @@ final class MarsUITests: XCTestCase {
         let frame = visible.frame
 
         tap("cards.side.hand")
-        tap("filters.tags")
-        let tags = ["Plant", "Building", "Space", "Animal", "Science", "Microbe", "Jovian", "Earth", "City", "Power", "Wild"]
-        let tag = try XCTUnwrap(tags.map { $0.lowercased() }.first { control("filters.tag." + $0).exists })
-        tap("filters.tag." + tag)
-        tap("filters.apply")
+        let tags = find("filters.tagRow").descendants(matching: .button).allElementsBoundByIndex
+        let tag = try XCTUnwrap(tags.first { $0.isHittable }).identifier
+        tap(tag)
         tap("filters.search")
         let field = find("filters.query")
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("a")
-        tap("cards.side.board")
+        XCTAssertEqual(field.value as? String, "a")
+        field.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        find("filters.remove.query")
+        tap("cards.side.board")
         XCTAssertEqual(find(id).frame, frame)
         tap("tab.1")
         tap("tab.2")
         XCTAssertEqual(find(id).frame, frame)
         tap("cards.side.hand")
-        XCTAssertTrue(find("filters.remove." + tag).isSelected)
-        XCTAssertEqual(find("filters.query").value as? String, "a")
-        tap("filters.done")
+        XCTAssertTrue(find(tag).isSelected)
         find("filters.remove.query")
         tap("filters.search")
         XCTAssertEqual(find("filters.query").value as? String, "a")
@@ -712,8 +737,9 @@ final class MarsUITests: XCTestCase {
         app.swipeUp()
         tap("table.invite")
         let game = find("lobby.open")
-        XCTAssertTrue(game.label.contains("Atlas · Hard CPU"))
-        XCTAssertTrue(game.label.contains("Vega · Easy CPU"))
+        XCTAssertTrue(game.label.contains("Atlas"))
+        XCTAssertTrue(game.label.contains("Vega"))
+        XCTAssertFalse(game.label.contains("CPU"))
         game.tap()
         find("Choose a corporation")
         capture("Computer game opening")
@@ -772,14 +798,14 @@ final class MarsUITests: XCTestCase {
         tap("turn.submit")
         XCTAssertFalse(find("map.03").isEnabled)
         tap("map.04")
-        find("A2 · Ocean reserve · 2 steel")
-        tap("map.list")
-        tap("list.06")
-        find("A4 · Ocean reserve · Draw 1 card")
-        tap("map.show")
+        checkPlacement("A2 · Ocean reserve. Now, before costs. +2 steel")
+        XCTAssertTrue(find("map.04").isSelected)
+        tap("map.06")
+        checkPlacement("A4 · Ocean reserve. Now, before costs. Draw 1 card")
+        XCTAssertFalse(find("map.04").isSelected)
         XCTAssertTrue(find("map.06").isSelected)
         tap("map.07")
-        find("A5 · Ocean reserve")
+        checkPlacement("A5 · Ocean reserve")
         XCTAssertTrue(find("map.07").isSelected)
         XCTAssertFalse(find("map.06").isSelected)
         tap("map.04")
@@ -802,7 +828,7 @@ final class MarsUITests: XCTestCase {
         submitCard("Great Aquifer")
         XCTAssertTrue(find("map.04").isEnabled)
         XCTAssertTrue(find("map.06").isEnabled)
-        XCTAssertFalse(control("stage.next").exists, "An unselected ocean must leave the map unobstructed")
+        XCTAssertFalse(find("stage.next").isEnabled)
         tap("map.04")
         tap("stage.next")
         XCTAssertTrue(find("map.04").wait(for: \.isEnabled, toEqual: false, timeout: 8))
@@ -867,6 +893,12 @@ final class MarsUITests: XCTestCase {
         refreshGame()
     }
 
+    private func checkAction(_ name: String, staged: Bool = false) {
+        XCTAssertTrue(find("select." + name).label.hasSuffix("Undo selection"))
+        XCTAssertEqual(find("turn.submit").label, (staged ? "Continue · " : "Use ") + name)
+        XCTAssertTrue(find("turn.submit").isEnabled)
+    }
+
     private func submitCard(_ name: String) {
         tap("select." + name)
         tap("turn.submit")
@@ -917,7 +949,7 @@ final class MarsUITests: XCTestCase {
         submitCard("Supply Drop")
         submitCard("Mohole")
         refreshGame()
-        tap("Play project card")
+        tap("Play project")
         tap("select.Asteroid")
         asteroidPayment()
     }
@@ -1002,7 +1034,7 @@ final class MarsUITests: XCTestCase {
         }
         stageAsteroid()
         tap("stage.cancel")
-        tap("Play project card")
+        tap("Play project")
         tap("select.Asteroid")
         asteroidPayment()
         stageAsteroid()
@@ -1011,14 +1043,15 @@ final class MarsUITests: XCTestCase {
         coldReopen()
         find("Take your next action")
         XCTAssertFalse(control("stage.confirm").exists)
-        tap("Play project card")
+        tap("Play project")
         tap("select.Space Elevator")
         elevatorPayment()
         tap("turn.submit")
         refreshGame()
         reviewRecap()
-        tap("Perform an action from a played card")
-        submitCard("Space Elevator")
+        tap("Use Space Elevator")
+        checkAction("Space Elevator")
+        tap("turn.submit")
         find("Take your next action")
         tap("tab.2")
         find("Steel, stock 4, production +0, worth 2 megacredits each")
@@ -1075,14 +1108,15 @@ final class MarsUITests: XCTestCase {
         submitCard("Recession")
         tap("stage.confirm")
         refreshGame()
-        tap("Play project card")
+        tap("Play project")
         submitCard("Arctic Algae")
-        tap("Play project card")
+        tap("Play project")
         submitCard("Protected Habitats")
         refreshGame()
         reviewRecap()
-        tap("Perform an action from a played card")
-        submitCard("Focused Organization")
+        tap("Use Focused Organization")
+        checkAction("Focused Organization", staged: true)
+        tap("turn.submit")
         stageExchange()
         tap("stage.confirm")
         find("Select resource to gain")
@@ -1119,7 +1153,7 @@ final class MarsUITests: XCTestCase {
         let tabs = find("tab.2").frame
         let rows = try categories.map { title in
             let labels = app.staticTexts.matching(NSPredicate(format: "label == %@", title))
-            // The floating Cards tab also matches and can precede its score
+            // The Cards tab also matches and can precede its score
             // row in the accessibility tree. Use visual order inside the board.
             let candidates = labels.allElementsBoundByIndex.map { $0.frame }
             let match = candidates.filter { $0.minY >= header.maxY && $0.maxY < tabs.minY }
@@ -1156,12 +1190,13 @@ final class MarsUITests: XCTestCase {
 
     func testWiFiScoring() throws {
         startWiFi()
-        goal("Fund an award (8 M€)", "Landlord", "Fund")
+        XCTAssertEqual(find("Fund an award").value as? String, "8 M€")
+        goal("Fund an award", "Landlord", "Fund")
         XCTAssertTrue(control("choice.change").waitForNonExistence(timeout: 10))
-        find("Fund an award (14 M€)")
+        XCTAssertEqual(find("Fund an award").value as? String, "14 M€")
         coldReopen()
-        find("Fund an award (14 M€)")
-        goal("Claim a milestone", "Terraformer", "Claim")
+        XCTAssertEqual(find("Fund an award").value as? String, "14 M€")
+        goal("Claim milestone", "Terraformer", "Claim")
         tap("Pass for this generation")
         XCTAssertTrue(find("turn.submit").isEnabled)
         XCTAssertEqual(find("turn.submit").label, "Pass for this generation")

@@ -1,10 +1,12 @@
 import React from 'react';
-import {ActivityIndicator, Image, View, Text, StyleSheet, TextInput, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {Text, TextInput, View} from './Phone';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {c, layout, size, type} from './design';
-import {Glass, GlassControl} from './Glass';
+import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
+import {usePressVisit, useTap} from './gameSwipes';
+import {Covered} from './navigation';
 import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
@@ -23,10 +25,10 @@ export const styles = StyleSheet.create({
   icon: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: layout.radius,
   },
   button: {
     minHeight: 51,
+    borderRadius: layout.gap,
     paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
@@ -34,12 +36,14 @@ export const styles = StyleSheet.create({
     gap: 9,
   },
   row: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: layout.radius},
+  controlRow: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12},
   field: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: layout.radius,
     borderColor: c.controlEdge,
+    borderWidth: 1,
+    backgroundColor: c.panel,
     paddingRight: 4,
   },
   input: {
@@ -90,42 +94,113 @@ export function Banner({title, tag}: {title: string; tag: string}) {
     </View>
   );
 }
+type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
+  Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean};
+
+export const InMenu = React.createContext(false);
+
+export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, visit, focusOffset = -2, ...props}: ControlProps & {
+  children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
+  visit?: {live: boolean};
+  focusOffset?: number;
+}) {
+  const current = usePressVisit(undefined, React.useContext(Covered) || disabled);
+  const press = useTap(onPress);
+  const [focused, setFocused] = React.useState(false);
+  const menu = React.useContext(InMenu);
+  const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
+  const link = Platform.OS === 'web' && props.accessibilityRole === 'link';
+  return <Pressable
+    aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
+    aria-busy={accessibilityState?.busy} aria-expanded={accessibilityState?.expanded}
+    {...props} disabled={disabled} onPress={press && (event => {
+      if (current.live && (!visit || visit.live)) press(event);
+    })}
+    onKeyDown={link ? event => {
+      props.onKeyDown?.(event);
+      const {key, repeat, isComposing} = event.nativeEvent;
+
+      // A link without an href has no native Enter click on web.
+      if (!disabled && key === 'Enter' && !repeat && !isComposing && !event.defaultPrevented &&
+          event.currentTarget instanceof window.HTMLElement) event.currentTarget.click();
+    } : props.onKeyDown}
+    onFocus={event => {setFocused(true); props.onFocus?.(event);}}
+    onBlur={event => {setFocused(false); props.onBlur?.(event);}}
+    accessibilityState={{...accessibilityState, disabled}}
+    style={({pressed}) => [
+      {minHeight: layout.tap, minWidth: layout.tap},
+      !menu && selected !== undefined && props.accessibilityRole !== 'tab' &&
+        {borderBottomWidth: 2, borderBottomColor: selected === true ? c.cyan : 'transparent'},
+      disabled && {opacity: 0.7},
+      style,
+      focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: focusOffset},
+      pressed && !disabled && !pressCanceled && {opacity: 0.65},
+    ]}>
+    {typeof children === 'function' ? children(focused) : children}
+  </Pressable>;
+}
+
 export function Button({
   testID,
+  pressCanceled,
+  onBlur,
   accessibilityLabel,
   feedback,
   label,
   icon,
+  onPressIn,
+  onPressOut,
+  onKeyDown,
+  onKeyUp,
   onPress,
+  scaled = false,
+  move = false,
   soft = false,
   busy = false,
   disabled = false,
 }: {
   label: string;
   testID?: string;
+  pressCanceled?: boolean;
+  onBlur?: ControlProps['onBlur'];
   accessibilityLabel?: string;
   feedback?: string;
   icon?: Icon;
+  onPressIn?: ControlProps['onPressIn'];
+  onPressOut?: ControlProps['onPressOut'];
+  onKeyDown?: ControlProps['onKeyDown'];
+  onKeyUp?: ControlProps['onKeyUp'];
   onPress: (event: GestureResponderEvent) => void;
+  scaled?: boolean;
+  move?: boolean;
   soft?: boolean;
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const color = disabled ? c.muted : c.white;
+  const scale = phoneScale(useWindowDimensions().width);
+  const color = disabled || busy ? c.muted : soft ? c.white : c.ink;
+  const backgroundColor = disabled || busy ? c.raised : soft ? c.line : c.cyan;
   return (
-    <GlassControl
+    <Control
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      pressCanceled={pressCanceled}
+      onBlur={onBlur}
       accessibilityValue={feedback ? {text: feedback} : undefined}
       accessibilityState={busy ? {busy} : undefined}
       disabled={disabled || busy}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
       onPress={onPress}
       testID={testID}
-      style={s.button}
-      surface={soft ? c.line : c.primary}
+      style={[s.button, {backgroundColor, opacity: 1},
+        scaled && {minHeight: Math.max(layout.tap, 51 * scale), gap: 9 * scale}, move && {minHeight: 54 * scale}]}
     >
-      {icon && <Ionicons name={icon} size={20} color={feedback ? 'transparent' : color} />}
-      <Text style={{...type.strong, color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}}>
+      {icon && <Ionicons name={icon} size={scaled ? 20 * scale : 20} color={feedback ? 'transparent' : color} />}
+      <Text style={[type.strong, move && {fontSize: size.heading, lineHeight: 26},
+        {color, textAlign: 'center', flexShrink: 1, paddingVertical: 8, opacity: feedback || busy ? 0 : 1}]}>
         {label}
       </Text>
       {busy && <ActivityIndicator style={StyleSheet.absoluteFill} color={c.white} />}
@@ -135,40 +210,45 @@ export function Button({
           <Text accessibilityLiveRegion="polite" style={[type.strong, {color, flexShrink: 1}]}>{feedback}</Text>
         </View>
       )}
-    </GlassControl>
+    </Control>
   );
 }
 export function Tool({
   testID,
   label,
   icon,
+  onPressIn,
   onPress,
   disabled,
 }: {
   testID?: string;
   label: string;
   icon: Icon;
+  onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
 }) {
+  const scale = phoneScale(useWindowDimensions().width);
   return (
-    <GlassControl
+    <Control
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
       disabled={disabled}
+      onPressIn={onPressIn}
       onPress={onPress}
-      style={[s.icon, {width: layout.tap, height: layout.tap, borderRadius: layout.tap / 2}]}
+      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}]}
     >
-      <Ionicons size={21} name={icon} color={disabled ? c.muted : c.white} />
-    </GlassControl>
+      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled ? c.muted : c.white} />
+    </Control>
   );
 }
 export function Field({label, trailing, ...props}: React.ComponentProps<typeof TextInput> & {label: string; trailing?: React.ReactNode}) {
+  const [focused, setFocused] = React.useState(false);
   return (
     <View style={{gap: 7}}>
       <Text style={[s.text, {fontWeight: '600', fontSize: size.body}]}>{label}</Text>
-      <Glass style={s.field}>
+      <View style={[s.field, focused && {borderColor: c.revision}]}>
         <TextInput
           testID={`field.${label}`}
           autoCapitalize="none"
@@ -178,9 +258,17 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
           selectionColor={c.hot}
           style={s.input}
           {...props}
+          onFocus={Platform.OS === 'web' ? event => {
+            setFocused(true);
+            props.onFocus?.(event);
+          } : props.onFocus}
+          onBlur={Platform.OS === 'web' ? event => {
+            setFocused(false);
+            props.onBlur?.(event);
+          } : props.onBlur}
         />
         {trailing}
-      </Glass>
+      </View>
     </View>
   );
 }
@@ -215,65 +303,23 @@ export function Toggle({
   );
 }
 
-// Going back edits one decision. Cancel abandons the unsubmitted move.
-export function MoveControls({label, back, cancel, disabled, stage, backID, cancelID, accessibilityLabel}: {
-  label: string; back: () => void; cancel?: () => void; disabled?: boolean; stage?: boolean;
-  backID?: string; cancelID?: string; accessibilityLabel?: string;
-}) {
-  function guard(action: () => void) {
-    return (event: GestureResponderEvent) => {
-      pressGuard.record(pressTime(event), event.nativeEvent, 'action');
-      action();
-    };
-  }
-  const destination = label.replace(/^Back to /, '');
+export function Revision({label, style, children, onPress, visit, ...props}: ControlProps & {visit?: {live: boolean}; label: string; children?: React.ReactNode}) {
+  const icon: Icon = label.startsWith('Cancel') ? 'close-outline'
+    : label === 'Refresh' ? 'refresh-outline'
+    : label === 'Board' ? 'grid-outline'
+    : label.startsWith('Edit') ? 'create-outline'
+    : 'arrow-undo-outline';
   return (
-    <View style={move.row}>
-      <GlassControl glassInset={4} surface={c.revisionSurface} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} testID={backID ?? (stage ? 'stage.back' : 'payment.change')}
-        onPress={guard(back)} disabled={disabled} style={[move.button, disabled && move.dim]}>
-        <View style={move.previous}>
-          <Ionicons name="chevron-back" size={19} color={c.revision} />
-          <Text style={move.backLabel}>{destination.charAt(0).toUpperCase() + destination.slice(1)}</Text>
-        </View>
-      </GlassControl>
-      {cancel && <GlassControl glassInset={4} surface={c.cancelSurface} testID={cancelID ?? (stage ? 'stage.cancel' : 'payment.cancel')} accessibilityRole="button"
-        accessibilityLabel="Cancel move" disabled={disabled} onPress={guard(cancel)}
-        style={[move.button, disabled && move.dim]}>
-        <CancelLabel />
-      </GlassControl>}
-    </View>
-  );
-}
-
-export function CancelLabel() {
-  return <View style={move.cancel}><Text style={move.cancelLabel}>Cancel move</Text></View>;
-}
-
-const move = StyleSheet.create({
-  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6},
-  button: {minHeight: layout.tap, minWidth: layout.tap, maxWidth: '100%', justifyContent: 'center', borderRadius: 11},
-  previous: {flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36,
-    paddingVertical: 6, paddingLeft: 8, paddingRight: 13, borderWidth: 1, borderRadius: 11,
-    borderColor: c.backBorder},
-  backLabel: {...type.strong, fontWeight: '700', color: c.backText, flexShrink: 1},
-  cancelLabel: {...type.strong, color: c.cancelText, flexShrink: 1},
-  cancel: {paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderRadius: 12,
-    borderColor: c.cancelBorder, backgroundColor: c.cancelSurface},
-  dim: {opacity: 0.55},
-});
-
-export function Revision({label, style, children, onPress, ...props}: React.ComponentProps<typeof GlassControl> & {label: string}) {
-  return (
-    <GlassControl accessibilityRole="button" accessibilityLabel={children ? undefined : label} surface={c.revisionSurface} {...props}
+    <Control accessibilityRole="button" accessibilityLabel={children ? undefined : label} {...props} visit={visit}
       onPress={event => {
         pressGuard.record(pressTime(event), event.nativeEvent, 'action');
         onPress?.(event);
       }}
-      style={[s.row, {borderRadius: layout.radius, paddingVertical: 7, gap: 5, paddingHorizontal: 10,
+      style={[s.row, {paddingVertical: 7, gap: 5, paddingHorizontal: 10,
         justifyContent: 'center', flexShrink: 1}, style]}>
       {children}
-      <Ionicons accessible={false} name="arrow-undo-outline" size={17} color={props.disabled ? c.muted : c.revision} />
+      <Ionicons accessible={false} name={icon} size={17} color={props.disabled ? c.muted : c.revision} />
       <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
-    </GlassControl>
+    </Control>
   );
 }

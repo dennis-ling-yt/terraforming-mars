@@ -7,8 +7,7 @@ import {c, layout} from '../src/design.ts';
 import type {Home} from '../src/client.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 
-const {AccessibilityInfo, Platform, StyleSheet} = await import('react-native');
-const settings = new Map<string, (value: boolean) => void>();
+const {Platform, StyleSheet} = await import('react-native');
 const storage = new Map<string, string>();
 Object.assign(globalThis, {storage, require(name: string) {
   if (name === 'expo') return {requireOptionalNativeModule: (key: string) => key === 'ExpoGlassEffect'};
@@ -20,14 +19,6 @@ Object.assign(globalThis, {storage, require(name: string) {
 }});
 Object.assign(Platform, {Version: '26.1'});
 Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat(5))});
-Object.assign(AccessibilityInfo, {
-  isReduceTransparencyEnabled: async () => false, isDarkerSystemColorsEnabled: async () => false,
-  addEventListener(key: string, fn: (value: boolean) => void) {
-    settings.set(key, fn);
-    return {remove: () => settings.delete(key)};
-  },
-});
-const reduce = (value: boolean) => act(() => settings.get('reduceTransparencyChanged')!(value));
 const modules: Record<string, string> = {
   'react-native': `
     export const Linking = {}, Clipboard = {}, KeyboardAvoidingView = p => p.children;
@@ -92,17 +83,38 @@ async function app(t: TestContext, initial?: Home, read?: () => PlayerView) {
   return {...ui, label, button};
 }
 
-function surface(...nodes: HTMLElement[]) {
+function visible(target: HTMLElement) {
+  for (let parent: HTMLElement | null = target; parent && parent.tagName !== 'MAIN'; parent = parent.parentElement) {
+    assert.equal(native(parent).style.opacity ?? 1, 1);
+  }
+}
+
+function flat(...nodes: HTMLElement[]) {
+  for (const node of nodes) {
+    assert.equal(node.dataset.role, 'button');
+    assert.ok(!node.querySelector('[data-tint]'));
+    const style = native(node).style;
+    assert.ok(style.minHeight >= layout.tap && style.minWidth >= layout.tap);
+    assert.equal(style.borderWidth, undefined);
+    visible(node);
+  }
+}
+
+function controls(...nodes: HTMLElement[]) {
   for (const node of nodes) {
     assert.ok(node);
     const target = node.tagName === 'B' ? node.parentElement! : node;
-    const glass = target.querySelector(':scope > [data-tint]');
-    assert.ok(glass, node.dataset.id ?? node.getAttribute('aria-label') ?? node.textContent!);
-    assert.equal(native(target).style.backgroundColor, 'transparent');
-    if (target === node) assert.ok(native(target).style.minHeight >= layout.tap);
-    for (let parent: HTMLElement | null = target; parent && parent.tagName !== 'MAIN'; parent = parent.parentElement) {
-      assert.equal(native(parent).style.opacity ?? 1, 1);
+    assert.ok(!target.querySelector('[data-tint]'));
+    const style = native(target).style;
+    if (target === node) {
+      assert.ok(style.minHeight >= layout.tap && style.minWidth >= layout.tap);
+      assert.ok((style.borderRadius ?? 0) <= layout.radius);
+    } else {
+      assert.equal(style.borderWidth, 1);
+      assert.ok(style.borderColor);
+      assert.ok(native(node).style.minHeight >= layout.tap);
     }
+    visible(target);
   }
 }
 
@@ -113,7 +125,8 @@ const entry = {text: 'Played Mine', parts: [{text: 'Played '}, {text: 'Mine', ca
 const amount = {type: 'amount', title: 'Choose amount', buttonLabel: 'Select', min: 1, max: 2};
 const view = {
   thisPlayer: player, players: [player, {...player, name: 'leo', color: 'red'}], color: 'blue', requestId: 'choice',
-  recap: {sinceMove: false, entries: [entry]}, cardsInHand: [{name: 'Mine'}], preludeCardsInHand: [], draftedCards: [],
+  recap: {sinceMove: false, entries: [{...entry, history: {...entry.history, actor: 'red'}}]},
+  cardsInHand: [{name: 'Mine'}], preludeCardsInHand: [], draftedCards: [],
   waitingFor: {type: 'and', title: 'Choose', buttonLabel: 'Confirm', options: [amount, amount]},
   game: {generation: 2, phase: 'action', passedPlayers: [], gameOptions: {showVP: 'yours', boardName: 'Tharsis'},
     spaces: [{id: '36', tileType: 2, placement: {event: 'city'}, spaceType: 'land', bonus: []}],
@@ -122,20 +135,19 @@ const view = {
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.8], [440, 956, 1.8]]) {
   const size = width + ' at ' + fontScale;
-  test('native sign-in fields keep their focus chain across material changes, ' + size, async t => {
+  test('native sign-in fields keep their focus chain while editing, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {id, label, get, tap} = await app(t);
     const username = id('field.Username');
     const password = id('auth.password');
     const invite = label('Invite word');
-    surface(username, password, invite, label('Show password'), id('auth.submit'));
+    controls(username, password, invite);
+    flat(label('Show password'), id('auth.submit'));
     assert.ok(prop(password, 'secureTextEntry'));
     const focus = t.mock.method(password, 'focus');
     await typeIn(username, 'sol');
-    await reduce(true);
     assert.ok(!get('[data-tint]'));
     assert.equal(native(username.parentElement!).style.backgroundColor, c.panel);
-    await reduce(false);
     assert.equal(id('field.Username'), username);
     prop(username, 'onSubmitEditing')();
     assert.equal(focus.mock.callCount(), 1);
@@ -143,7 +155,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     prop(password, 'onSubmitEditing')();
     assert.equal(next.mock.callCount(), 1);
     await tap(label('Sign in instead'));
-    surface(id('auth.password'), label('Sign in'));
+    controls(id('auth.password'));
+    flat(label('Sign in'));
     assert.ok(state(id('auth.submit')).disabled);
     assert.ok(!label('Invite word'));
   });
@@ -151,23 +164,24 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
   test('My games, invites and dismissible failures, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {id, label, button, tap, get} = await app(t, home);
-    surface(id('lobby.open'), id('lobby.create'), id('lobby.finished'), id('lobby.join'), button('Join with a link'));
+    controls(id('lobby.open'), id('lobby.create'), id('lobby.finished'), button('Join with a link'));
+    flat(id('lobby.join'));
     assert.equal(native(id('lobby.open')).style.borderColor, c.hot);
     await tap('lobby.finished');
     assert.ok(state(id('lobby.finished')).expanded);
     await tap(label('Manage open seats'));
-    surface(label('Cancel game'), label('Share link'));
+    flat(label('Cancel game'), label('Share link'));
     await tap(button('Join with a link'));
     const link = id('field.Game link');
-    surface(link, label('Join game'));
+    controls(link);
+    flat(label('Join game'));
     assert.ok(prop(link, 'secureTextEntry') && state(label('Join game')).disabled);
     await typeIn(link, endpoint + '/join#' + 'a'.repeat(64));
     assert.ok(!state(label('Join game')).disabled);
     await tap(label('Cancel'));
     await tap('lobby.open');
     const error = get('[data-role="alert"]');
-    surface(error);
-    await reduce(true);
+    controls(error);
     assert.equal(native(error).style.backgroundColor, c.error);
     await tap(error);
     assert.ok(!get('[data-role="alert"]'));
@@ -179,12 +193,12 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(label('Friends'));
     await typeIn(id('field.Username'), 'leo');
     await tap(label('Save friend'));
-    surface(label('Remove leo'));
+    flat(label('Remove leo'));
     await tap(label('Back to games'));
     await tap('lobby.create');
     assert.ok(get('[aria-hidden="true"] [data-icon="link-outline"]'));
-    surface(button('Friends'), button('Add by username'), id('table.computer'), label('Regular draft'), label('No draft'),
-      label('Add open seat'), label('Remove open seat'));
+    controls(button('Friends'), button('Add by username'), id('table.computer'), label('Regular draft'), label('No draft'));
+    flat(label('Add open seat'), label('Remove open seat'));
     assert.ok(state(label('Remove open seat')).disabled && state(id('table.invite')).disabled);
     await tap(button('Add by username'));
     await typeIn(id('field.Username'), 'sol');
@@ -194,6 +208,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(button('leo'));
     assert.ok(state(button('leo')).checked);
     await tap('table.computer');
+    assert.doesNotMatch(text(), /Atlas · Computer/);
     await tap(label('Atlas · Hard'));
     assert.ok(state(label('Atlas · Hard')).checked);
     await tap(label('Add open seat'));
@@ -203,28 +218,61 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(label('No draft'));
     assert.ok(state(label('No draft')).checked && !state(label('Regular draft')).checked);
     assert.match(text(), /Draw your own projects.*5 players · No draft/);
-    await reduce(true);
     assert.ok(!get('[data-tint]'));
-    assert.equal(native(button('leo')).style.backgroundColor, c.revisionSurface);
+    assert.equal(native(button('leo')).style.borderBottomColor, c.cyan);
     await tap(label('Remove open seat'));
     assert.match(text(), /4 players · No draft/);
   });
 
+  test('Add by username aligns with Add computer when closed and open, ' + size, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {tap, label, id} = await app(t, home);
+    await tap('lobby.create');
+    const computer = native(id('table.computer')).style;
+    for (const expanded of [false, true]) {
+      const row = label('Add by username');
+      assert.equal(state(row).expanded, expanded);
+      assert.equal(row.firstElementChild?.getAttribute('data-icon'), expanded ? 'chevron-up' : 'person-add-outline');
+      assert.equal(row.querySelectorAll('[data-icon]').length, 1);
+      assert.equal(native(row).style.paddingHorizontal, computer.paddingHorizontal);
+      assert.equal(native(row).style.gap, computer.gap);
+      assert.ok(native(row).style.minHeight >= layout.tap);
+      await tap(row);
+    }
+  });
+
   test('updated tables default to Stack Ranking with mutually exclusive setup choices, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
-    const {tap, label, text} = await app(t, {...home, supportsStackRanking: true});
+    const {tap, label, text, get} = await app(t, {...home, supportsStackRanking: true});
     await tap('lobby.create');
     await tap(label('Add open seat'));
     const choices = ['Stack Ranking', 'Regular draft', 'No draft'].map(label);
-    surface(...choices);
+    controls(...choices);
     const selected = () => choices.filter(node => state(node).checked).map(node => node.getAttribute('aria-label'));
     assert.deepEqual(selected(), ['Stack Ranking']);
-    assert.match(text(), /Rank each pack, favorite first.*Lock it to see the next right away.*2 players · Stack Ranking/);
+    const help = 'Rank each pack you see, favorite first, without waiting for the others. Once everyone finishes, you get your highest remaining pick on each pass, then you choose what to buy.';
+    const update = 'Everyone needs the latest version of the app.';
+    assert.ok(text().includes(help + ' ' + update));
     for (const index of [1, 2, 0]) {
       await tap(choices[index]);
       assert.deepEqual(selected(), [choices[index].getAttribute('aria-label')]);
       assert.ok(text().includes('2 players · ' + choices[index].getAttribute('aria-label')));
+      assert.equal(text().includes(update), index === 0);
     }
+    await tap(label('Remove open seat'));
+    await tap(label('Add computer'));
+    assert.ok(text().includes(help) && !text().includes(update));
+    const add = label('Add computer');
+    const atlas = label('Remove Atlas').parentElement!;
+    assert.equal(add.firstElementChild?.getAttribute('data-icon'), 'hardware-chip-outline');
+    assert.equal(add.querySelectorAll('[data-icon]').length, 1);
+    assert.equal(native(add).style.gap, native(atlas).style.gap);
+    assert.equal(native(add).style.paddingHorizontal ?? 0, 0);
+    assert.ok(native(add).style.minHeight >= layout.tap);
+    await tap(label('Add by username'));
+    await typeIn(get('[data-id="field.Username"]'), 'lea');
+    await tap(label('Add to game'));
+    assert.ok(text().includes(help + ' ' + update));
   });
 
   test('settings distinguish alert destinations from unavailable messages, ' + size, async t => {
@@ -233,87 +281,119 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap(label('Settings'));
     const alert = get('[aria-label^="Open one from"]');
     const lost = get('[aria-label^="lost,"]');
-    surface(alert, id('reminder.12'), label('Sign out'));
+    controls(alert, id('reminder.12'));
+    flat(label('Sign out'));
     assert.equal(lost.dataset.role, 'text');
     assert.ok(!lost.querySelector('[data-tint]'));
     await tap(lost);
     assert.ok(id('settings.heading'));
-    await reduce(true);
-    assert.equal(native(id('reminder.12')).style.backgroundColor, c.revisionSurface);
+    assert.equal(native(id('reminder.12')).style.borderBottomColor, c.cyan);
     await tap(alert);
     assert.equal(get('[data-role="alert"]').getAttribute('aria-label'), 'Game unavailable');
   });
 
   test('turn links, scores, filters, comparison and goals, ' + size, async t => {
     Object.assign(screen, {width, height, fontScale});
-    const {id, tap, get, text, main} = await draw(t, h(PlaySession, {
+    const {id, tap, get, text} = await draw(t, h(PlaySession, {
       view, service: 'local', account: 'sol', table: 'one', title: 'Test', busy: false, delayed: true,
       save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
       onPreview: () => assert.fail(), onSubmit: () => assert.fail(),
     }));
-    surface(get('[aria-label="Updates delayed. Retry"]'), id('recap.toggle'), id('recap.all'), get('[data-role="link"]'),
-      id('part.0'), id('part.1'), id('turn.submit'));
+    flat(get('[aria-label="Updates delayed. Retry"]'), id('turn.submit'));
+    controls(id('recap.toggle'), id('recap.all'), get('[data-role="link"]'), id('part.0'), id('part.1'));
     await tap('recap.toggle');
     assert.ok(!id('recap.all'));
     await tap('tab.2');
-    surface(id('seat.blue'), id('seat.red'), id('filters.search'));
+    for (const key of ['filters.search', 'filters.sort']) {
+      const tool = id(key);
+      controls(tool);
+      assert.equal(native(tool).style.backgroundColor, undefined);
+      assert.equal(native(tool).style.borderWidth, undefined);
+    }
+    for (const seat of [id('seat.blue'), id('seat.red')]) {
+      assert.ok(!seat.querySelector('[data-tint]'));
+      assert.equal(seat.dataset.role, 'button');
+      assert.ok(native(seat).style.minHeight >= layout.tap);
+    }
     await tap('filters.search');
-    surface(id('filters.query'));
+    controls(id('filters.query'));
+    assert.ok(!get('[aria-label="Clear search"]'));
+    await typeIn(id('filters.query'), 'M');
+    const clear = get('[aria-label="Clear search"]');
+    flat(clear);
+    assert.equal(native(clear).style.backgroundColor, undefined);
     await tap('filters.done');
     await tap('cards.side.board');
-    surface(id('board.compare'), id('score.summary'));
+    assert.ok(!id('board.compare'));
+    controls(id('score.summary'));
     await tap('score.summary');
-    surface(id('score.victoryPoints'));
-    await tap('board.compare');
-    surface(id('player.red'), id('filters.close'));
-    await reduce(true);
+    controls(id('score.victoryPoints'));
     assert.ok(!get('[data-tint]'));
-    assert.equal(native(id('seat.blue')).style.backgroundColor, c.revisionSurface);
-    assert.equal(native(id('player.red')).style.backgroundColor, c.panel);
-    await reduce(false);
-    await tap('player.red');
+    assert.equal(native(id('seat.blue')).style.backgroundColor, undefined);
+    assert.ok(!id('game.underline'));
+    assert.equal(native(id('order.ring.blue').nextElementSibling!).style.color, c.cyan);
+    await tap('tab.4');
+    controls(id('comparison.row.red'));
+    assert.equal(native(id('comparison.row.red')).style.backgroundColor, undefined);
+    await tap('comparison.row.red');
     assert.ok(!get('aside') && state(id('tab.4')).selected);
     assert.ok(state(id('players.switch.red')).selected && id('board.red'));
     await tap('tab.1');
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 300));
     assert.ok(!id('map.36').querySelector('[data-tint]'));
-    const list = Array.from(main.querySelectorAll('button')).find(node => node.textContent === 'List')!;
-    surface(list, id('goal.Mayor'), id('goal.Banker'));
+    assert.ok(!get('[aria-label="List"]'));
+    controls(get('[aria-label="Zoom"]'), id('goal.Mayor'), id('goal.Banker'));
     await tap('goal.Mayor');
     assert.ok(state(id('goal.Mayor')).expanded);
     assert.match(text(), /Mayor/);
-    assert.notEqual(id('goal.Mayor').querySelector('[data-tint]')?.getAttribute('data-tint'),
-      id('goal.Banker').querySelector('[data-tint]')?.getAttribute('data-tint'));
-    await tap(list);
-    surface(id('list.36'));
-    await reduce(true);
-    assert.equal(native(id('list.36')).style.borderColor, c.controlEdge);
+    assert.ok(id('goal.Mayor').querySelector('[data-icon="remove"]'));
+    assert.ok(id('goal.Banker').querySelector('[data-icon="add"]'));
+    await tap(get('[aria-label="Zoom"]'));
+    controls(get('[aria-label="Fit"]'));
+    assert.equal(native(id('map.36')).style.width, 56);
   });
 }
 
-test('History keeps card and tile links separate without a disclosure', async t => {
+test('History exposes separate inline links for an action and its result without a disclosure', async t => {
   const tile = {id: '36', event: 'city'};
+  const older = {timestamp: 500, private: false, history: {...entry.history, turn: 'previous'}};
+  const locations: unknown[] = [];
   t.mock.method(globalThis, 'fetch', async () => Response.json([
-    {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, tile}}, entry,
+    {...entry, text: 'Placed a city', parts: undefined, history: {...entry.history, role: 'result', tile}},
+    {...entry, history: {...entry.history, role: 'action'}},
+    {...older, text: 'sol gained 2 steel'},
+    {...older, text: 'sol paid 4 M€'},
   ]));
-  const {get, main, text} = await draw(t, h(Activity, {
-    id: 'one', token: 'local', generation: 1, spaces: view.game.spaces, names: {blue: 'sol'},
-    foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate() {},
+  const {get, tap, text} = await draw(t, h(Activity, {
+    id: 'one', token: 'local', view, spaces: view.game.spaces, names: {blue: 'sol'},
+    foreground: true, visible: true, clearance: 0, expired: () => assert.fail(), locate: target => locations.push(target),
   }));
-  surface(get('[aria-label="Mine"]'), get('[aria-label="Show city on Mars"]'));
-  assert.match(text(), /sol · Action/);
-  assert.ok(!main.querySelector('[data-id="history.entry"] [data-role="button"]'));
+  const card = get('[aria-label="Mine"]');
+  const city = get('[aria-label="Show city on Mars"]');
+  controls(card, city);
+  assert.ok(!get('[aria-label="sol · Action"]'));
+  assert.ok(!get('[data-id="history.entry"] [data-role="button"]'));
+  const history = text(get('[data-id="history.entries"]'));
+  assert.match(history, /Gained 2 steel.*Paid 4 M€/);
+  assert.doesNotMatch(history, /Action|2 actions/);
+  await tap(card);
+  assert.ok(get('aside'));
+  assert.deepEqual(locations, []);
+  await tap(get('[aria-label="Close details"]'));
+  await tap(city);
+  assert.deepEqual(locations, [tile]);
+  assert.ok(!get('aside'));
 });
 
-test('payment info and the staged action retain separate glass targets', async t => {
+test('payment info and the staged action retain separate targets', async t => {
   const prompt: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play'};
   const {id, get, tap} = await draw(t, h(MoveActions, {
     busy: false, clearance: 0, staged: true, label: 'Confirm', onHeight() {}, onPress: () => assert.fail(),
   }, h(Payment, {view, draft: {}, prompt, card: {name: 'Mine', calculatedCost: 4}, onChange() {}})));
-  surface(id('payment.details'), id('payment.change'), id('stage.confirm'));
+  controls(id('payment.details'), id('payment.change'));
+  flat(id('stage.confirm'));
   await tap('payment.details');
   assert.ok(get('aside'));
-  await reduce(true);
   assert.ok(!get('[data-tint]'));
   await tap(get('[aria-label="Close details"]'));
   assert.ok(!get('aside'));
@@ -329,8 +409,7 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   await tap('lobby.open');
   await act(() => prop(id('turn.scroll'), 'refreshControl').props.onRefresh());
   const notice = get('[aria-label^="Opening choices changed"]');
-  surface(notice);
-  await reduce(true);
+  controls(notice);
   assert.equal(native(notice).style.backgroundColor, c.line);
   await tap(notice);
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
@@ -346,17 +425,102 @@ test('unavailable turn alerts are disabled for touch and accessibility without g
   assert.doesNotMatch(text(), /local build/);
 });
 
-test('reconnecting to an empty lobby keeps a single New game action', async t => {
+test('the empty lobby card and New game both open setup after reconnect', async t => {
   storage.set('mars.table.session.v1', 'local');
   let offline = true;
   t.mock.method(globalThis, 'fetch', async () => offline ? Response.error() : Response.json({...home, games: [], pending: []}));
   const {get, tap, text, id, main} = await draw(t, h(App));
   const retry = get('[aria-label="Try again"]');
-  surface(retry);
+  flat(retry);
   offline = false;
   await tap(retry);
-  assert.match(text(), /Your first game/);
+  const card = get('[aria-label="Start your first game"]');
+  assert.ok(card && card.dataset.role === 'button');
+  assert.match(text(card), /Start your first gamePlay against a computer, invite a friend, or share sol to join their game/);
+  assert.ok(card.querySelector('[data-icon="chevron-forward"]'));
   assert.ok(main.querySelector('[aria-hidden="true"] [data-icon="planet-outline"]'));
   assert.equal(main.querySelectorAll('[data-id="lobby.create"]').length, 1);
-  surface(id('lobby.create'));
+  flat(id('lobby.create'));
+  await tap(card);
+  assert.ok(id('table.invite'));
+  await tap(get('[aria-label="Back to games"]'));
+  await tap('lobby.create');
+  assert.ok(id('table.invite'));
+});
+
+test('mute switches identify automatic games like My games and name pending invitations', async t => {
+  const games = ['Mars 112233', 'Mars AABBCC', 'Mars 445566'].map((title, i) => ({
+    ...game, id: String(i), automatic: true, title, createdAt: 1234567890000,
+    names: [{name: 'sol', joined: 1}, {name: 'lea', joined: i < 2 ? 1 : 0}],
+  }));
+  const {tap, text, label, main} = await app(t, {...home, games, automaticTitles: true, pending: []});
+  const titles = Array.from(main.querySelectorAll('[data-id="lobby.open"]'), row =>
+    row.getAttribute('aria-label')!.slice(5).split(', Your move')[0]);
+  assert.equal(titles.length, 3);
+  assert.equal(new Set(titles).size, 3);
+  await tap(label('Settings'));
+  for (const title of titles) assert.ok(text().includes('Mute ' + title));
+  assert.doesNotMatch(text(), /Mars 112233|Mars AABBCC/);
+  assert.match(text(), /Mars 445566/);
+});
+
+test('the first game button describes the available ways to play', async t => {
+  const {id} = await app(t, {...home, games: [], pending: []});
+  assert.match(prop(id('lobby.first'), 'accessibilityHint'), /computer, invite a friend, or share sol/);
+});
+
+test('same-minute games in different sections have distinct mute switches', async t => {
+  const games = [true, false].map(turn => ({
+    ...game, id: String(turn), title: turn ? 'Mars 123456' : 'Mars 654321', turn, automatic: true,
+    createdAt: 1234567890000, names: [{name: 'sol', joined: 1}, {name: 'lea', joined: 1}],
+  }));
+  const {tap, label, main} = await app(t, {...home, games, pending: [], automaticTitles: true});
+  await tap(label('Settings'));
+  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute lea"]'), el => el.getAttribute('aria-label'));
+  assert.equal(switches.length, 2);
+  assert.equal(new Set(switches).size, 2);
+  assert.match(switches.join(' '), /Your move/);
+  assert.match(switches.join(' '), /Waiting for players/);
+});
+
+test('Open names the computer once and retains the date, position and own seat', async t => {
+  const opponent = 'Atlas · Normal CPU';
+  const games = ['a', 'b'].map(id => ({
+    ...game, id, automatic: true, title: 'Mars ABCDEF', createdAt: 1234567890000,
+    names: [{name: 'sol', joined: 1}, {name: opponent, joined: 1, computer: 'normal' as const}],
+  }));
+  const {main} = await app(t, {...home, games, automaticTitles: true, pending: []});
+  const rows = main.querySelectorAll('[data-id="lobby.open"]');
+  assert.equal(rows.length, 2);
+  rows.forEach((row, index) => {
+    const label = row.getAttribute('aria-label')!;
+    assert.equal(label.split('Atlas').length, 2);
+    assert.doesNotMatch(row.textContent!, /CPU/);
+    assert.match(label, /Open Atlas, .+?, game [12] of 2, Your move, sol$/);
+    assert.ok(label.includes('game ' + (index + 1) + ' of 2'));
+  });
+});
+
+test('A human who shares the short computer name keeps their account and rematch seat', async () => {
+  const {gameLabel, rematch} = await import('../src/friends.ts');
+  const table = {...game, phase: 'end', automatic: true, createdAt: 1234567890000, names: [
+    {name: 'sol', joined: 1}, {name: 'atlas', joined: 1}, {name: 'atlas_hard_cpu', joined: 1},
+    {name: 'Atlas · Hard CPU', joined: 1, computer: 'hard' as const},
+    {name: 'Vega · Easy CPU', joined: 1, computer: 'easy' as const},
+  ]};
+  assert.equal(gameLabel(table, 'sol'), 'atlas, atlas_hard_cpu, Atlas, Vega');
+  assert.deepEqual(rematch(table, 'sol'), {friends: ['atlas', 'atlas_hard_cpu'], computers: ['hard', 'easy']});
+});
+
+test('computer difficulty shows the checked choice in bright text alone', async t => {
+  const {tap, label} = await app(t, home);
+  await tap('lobby.create');
+  await tap('table.computer');
+  await tap(label('Atlas · Hard'));
+  for (const level of ['Easy', 'Normal', 'Hard']) {
+    const button = label('Atlas · ' + level);
+    assert.equal(state(button).checked, level === 'Hard');
+    assert.equal(native(button).style.borderBottomWidth, undefined);
+    assert.equal(native(button.firstElementChild!).style.color, level === 'Hard' ? c.cyan : c.muted);
+  }
 });

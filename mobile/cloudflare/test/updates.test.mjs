@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {download} from '../updates.mjs';
+import {download, releases} from '../updates.mjs';
 import {startPilot} from './stack.mjs';
 
 test('only live group sessions can read iOS releases with a separate expiring grant', async t => {
@@ -111,6 +111,7 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   assert.equal((await read(8)).status,404);
   assert.equal((await read(9)).status,404);
   assert.equal((await read(10)).status,404);
+  assert.equal((await read(11)).status,404);
   assert.equal((await read(7,false)).status,403);
   await post('/logout',{},token);
   assert.equal((await read(7)).status,403);
@@ -123,7 +124,30 @@ test('Friends accepts a second signed-in player, limits downloads to Build 7 and
   assert.deepEqual(await receipt.json(),{revision:1,packageDigest:'fixture'});
 });
 
-test('signed Friends manifests and identically named assets stay scoped to Builds 7, 8, and 9', async () => {
+test('release plans use the requested signer ledger and reject a different runtime', async () => {
+  let target;
+  const read = (runtime, returned) => releases(new Request('https://local.invalid/ios/releases', {
+    headers:runtime === undefined ? {} : {'X-Terraformars-Runtime':runtime},
+  }), {
+    MARS_UPDATES:{}, MARS_UPDATE_USERS:'*',
+    OTA_SIGNER:{fetch:url => {
+      target = url;
+      return Response.json({runtime:returned ?? url.split('/').at(-1)});
+    }},
+  });
+  const response = await read(undefined,'terraformars-ios-7');
+  assert.equal(target,'https://signer.internal/releases');
+  assert.equal((await response.json()).runtime,'terraformars-ios-7');
+  for (const build of [8,9,10,11]) {
+    const runtime='terraformars-ios-'+build;
+    assert.equal((await (await read(runtime)).json()).runtime,runtime);
+  }
+  assert.equal((await read('terraformars-ios-10','terraformars-ios-11')).status,503);
+  assert.equal((await read('terraformars-ios-12')).status,404);
+});
+
+test('signed Friends manifests and identically named assets stay scoped to each build', async () => {
+  const builds = [7,8,9,10,11];
   const origin = 'https://local.invalid/ios/';
   const grant = 'a'.repeat(64);
   const hash = 'b'.repeat(64);
@@ -143,19 +167,19 @@ test('signed Friends manifests and identically named assets stay scoped to Build
     'expo-platform':'ios','expo-protocol-version':'1','expo-runtime-version':'terraformars-ios-'+build,
     'expo-extra-params':'grant="'+key+'"','x-mars-grant':key,
   }}),env);
-  for (const build of [7,8,9,10]) {
+  for (const build of builds) {
     const manifest=await get(build);
     assert.equal(manifest.status,200);
     assert.ok((await manifest.text()).includes('"runtimeVersion":"terraformars-ios-'+build+'"'));
     assert.equal(await (await get(build,hash)).text(),'terraformars-ios-'+build+'/'+hash);
     assert.equal((await get(build,'manifest','c'.repeat(64))).status,403);
   }
-  for (const served of [7,8,9,10]) {
+  for (const served of builds) {
     current='terraformars-ios-'+served;
-    for (const requested of [7,8,9,10]) {
+    for (const requested of builds) {
       if (requested !== served) assert.equal((await get(requested)).status,503);
     }
   }
-  assert.equal((await get(11)).status,404);
-  assert.equal((await get(11,hash)).status,404);
+  assert.equal((await get(12)).status,404);
+  assert.equal((await get(12,hash)).status,404);
 });

@@ -1,9 +1,11 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import {c} from '../src/design.ts';
 import {bundledArt} from './bundledArt.ts';
 import type {PlayerView} from '../src/game.ts';
 import {SessionDrafts, tableKey, type TurnDraft} from '../src/turnDraft.ts';
@@ -33,6 +35,16 @@ function repick(count: number) {
       cards: [...cards.slice(count), ...cards.slice(0, count).map(card => ({...card, isDisabled: count === 1}))]}};
 }
 const pick = (...cards: string[]) => ({step: 0, draft: {cards}});
+const unsure = 'We couldn’t confirm your draft pick.';
+const changed = unsure + ' See your cards in Drafted.';
+
+// One text starts with the other, so compare the whole label of the notice on the open tab.
+function shownNotice(message: string) {
+  const visible = Array.from(document.querySelectorAll<HTMLElement>('button[aria-label*="draft pick"], button[aria-label*="still pending"]'))
+    .filter(node => !node.closest('[hidden]') && !node.querySelector('[hidden]'));
+  assert.deepEqual(visible.map(node => node.getAttribute('aria-label')), message ? [message] : []);
+  if (message) assert.equal(visible[0].textContent, message);
+}
 
 test('the same table and seat on two services keep independent picks', () => {
   const drafts = new SessionDrafts();
@@ -182,6 +194,49 @@ async function app(t: TestContext) {
 }
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test(`a rival board retry keeps the owner's draft at ${width}, scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const saved = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, tap, id, get, open, press, pull, selected, submit} = await app(t);
+    const round = (state: PlayerView) => ({...state, draftedCards: [{name: 'Mine'}, {name: 'Acquired Company'}],
+      waitingFor: {...state.waitingFor!, cards: state.waitingFor!.cards!.slice(2)}});
+    server.next = round(view);
+    await open();
+    await tap('select.Windmills');
+    const [key, actor, turn] = saved.mock.calls[0].arguments;
+    assert.deepEqual(JSON.parse(key).slice(1), ['sol', 'one']);
+    assert.deepEqual([actor.requestId, actor.color, actor.thisPlayer.name], ['pick', 'red', 'Player 0']);
+    assert.deepEqual(turn, pick('Windmills'));
+    await tap('tab.2');
+    for (const {name} of server.next.draftedCards!) {
+      await tap(get('[data-id="cards.scroll"] [data-id="details.' + name + '"]'));
+      assert.ok(id('reader.face') && !id('card.start'));
+      await press('Close details');
+    }
+    await openBoard(tap, 'blue');
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await pull('board.blue');
+    assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+    server.hold = undefined;
+    server.next = round(refreshed);
+    await press('Updates delayed. Retry');
+    assert.ok(id('board.stock.blue') && id('game.stock'));
+    await tap('players.all');
+    await tap('comparison.row.red');
+    assert.ok(id('board.red') && !id('board.stock.red'));
+    await tap('tab.2');
+    await tap('cards.side.board');
+    assert.ok(Reflect.get(native(id('cards.side.board')), 'accessibilityState').selected);
+    await tap('tab.0');
+    await tap('details.Fish');
+    await press('Close details');
+    selected('Windmills');
+    assert.equal(saved.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+    await submit();
+    assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Windmills']}}]);
+  });
+
   test('a double tap reopening a game cannot submit the restored draft at ' + width + ', scale ' + fontScale, async t => {
     Object.assign(screen, {width, height, fontScale});
     const {server, tap, get, id, open, back, selected, submit} = await app(t);
@@ -275,7 +330,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const original = proto.getBoundingClientRect;
     t.after(() => {proto.getBoundingClientRect = original;});
     proto.getBoundingClientRect = function() {
-      return {width: this.dataset.id === 'game.globals' ? 139 : 36};
+      const stat = width === 375 ? 36 : 48;
+      return {width: this.dataset.id === 'game.globals' ? 3 * stat + 20 : stat};
     };
     const buttons = Object.getPrototypeOf(get('[aria-label="Back to games"]'));
     const previous = buttons.getBoundingClientRect;
@@ -288,7 +344,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const page = native(id('game.globals').parentElement!).style.minWidth;
     assert.equal(margin, width === 375 ? page - 142 : 0);
     const row = id('game.stats');
-    const end = width === 375 ? 243 : 157;
+    const end = width === 375 ? 4 + 128 + 4 + 36 : 4 + 48;
     const report = Reflect.get(native(row), 'onContentSizeChange');
     await act(() => report(page + end, 44));
     assert.deepEqual(Reflect.get(native(row), 'snapToOffsets'), [0, end]);
@@ -300,12 +356,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(screen, {width, height, fontScale: 1});
     const {id, open, server, pull, press} = await app(t);
     await open();
-    const stats = ['phase', 'tr', 'temperature', 'oxygen', 'oceans'];
+    const stats = ['phase', 'temperature', 'oxygen', 'oceans'];
     await act(() => {
       for (const [i, key] of stats.entries()) {
-        measure(id('game.' + key), [18, 38, 44, 36, 55][i], 18);
+        measure(id('game.' + key), [18, 44, 36, 55][i], 18);
       }
-      if (id('game.vp')) measure(id('game.vp'), 38, 18);
+      assert.equal(id('seat.red').textContent, '1You26 TR');
       Reflect.get(native(id('game.stats')), 'onContentSizeChange')(width - 84, 42);
     });
     const gap = native(id('game.globals')).style.gap;
@@ -568,6 +624,43 @@ test('an alert switching accounts hides the previous seat while waiting for the 
   assert.deepEqual(server.moves, []);
 });
 
+test('a draft conflict points to the visible Drafted cards without guessing which pick counted', async t => {
+  const {server, open, tap, submit, id, get, text, press, notify} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.status = 409;
+  server.next = repick(1);
+  await submit();
+  checkReference(id('draft.reference'), ['Birds']);
+  shownNotice(changed);
+  assert.doesNotMatch(text(), /Check History/);
+  await tap('tab.3');
+  shownNotice(unsure);
+  await tap('tab.1');
+  shownNotice(unsure);
+  await tap('tab.0');
+  server.hold = Promise.resolve(Response.json({}, {status: 503}));
+  await notify();
+  assert.ok(get('[aria-label="Updates delayed. Retry"]'));
+  await press(changed);
+  shownNotice('');
+  assert.doesNotMatch(text(), /couldn’t confirm/);
+  assert.equal(server.moves.length, 1);
+});
+
+test('a draft conflict without a visible reference leaves the pick unconfirmed', async t => {
+  const {server, open, tap, submit, id, text} = await app(t);
+  await open();
+  await tap('select.Mine');
+  server.status = 409;
+  server.next = {...view, requestId: 'next'};
+  await submit();
+  assert.ok(!id('draft.reference'));
+  shownNotice(unsure);
+  assert.doesNotMatch(text(), /Check History/);
+  assert.equal(server.moves.length, 1);
+});
+
 test('a rejected draft remains editable after reopening without a second submission', async t => {
   const {server, tap, open, back, selected, submit} = await app(t);
   await open();
@@ -662,3 +755,339 @@ for (const release of [-100, -28]) {
     assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Birds']}}]);
   });
 }
+
+const kept = [{name: 'Mine'}, {name: 'Acquired Company'}];
+const later = {...view, draftedCards: kept, waitingFor: {...prompt, cards: cards.slice(2)}};
+const twins = [...view.players.slice(0, 4), {...view.thisPlayer, color: 'yellow'}];
+
+function checkReference(group: HTMLElement, names: string[]) {
+  assert.ok(group, 'missing Draft-only reference group');
+  assert.equal(group.querySelector('[data-role="header"]')?.textContent, 'Drafted · ' + names.length);
+  const bodies = Array.from(group.querySelectorAll<HTMLElement>('[data-id^="details."]'));
+  assert.deepEqual(bodies.map(body => body.dataset.id), names.map(name => 'details.' + name));
+  assert.ok(!group.querySelector('[data-id^="select."]'));
+  return bodies;
+}
+
+function readOnly(reader: HTMLElement) {
+  assert.ok(reader.querySelector('[data-id="reader.face"]'));
+  assert.ok(!reader.querySelector('[aria-label="Select card"], [aria-label="Undo selection"]'));
+  const done = reader.querySelector<HTMLElement>('[aria-label="Done"]');
+  assert.ok(done);
+  return done;
+}
+
+test('only an identified seat with accepted cards sees Drafted directly under the offer', async t => {
+  const {server, open, id, pull, tap, text} = await app(t);
+  await open();
+  assert.ok(!id('draft.reference'));
+  for (const changes of [
+    {thisPlayer: {...view.thisPlayer, color: 'orange'}}, {thisPlayer: {...view.thisPlayer, name: 'Unknown'}},
+    {players: view.players.slice(1)}, {players: twins},
+    {game: {...view.game, phase: 'initial_drafting'}},
+    {waitingFor: {...prompt, type: 'option'}},
+  ]) {
+    server.next = {...later, ...changes};
+    await pull('turn.scroll');
+    assert.ok(!id('draft.reference'));
+  }
+  server.next = later;
+  await pull('turn.scroll');
+  const group = id('draft.reference');
+  assert.ok(id('turn.scroll').contains(group));
+  assert.ok(id('cards.seats').compareDocumentPosition(id('cards.picker')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(group.previousElementSibling?.contains(id('cards.picker')));
+  checkReference(group, ['Mine', 'Acquired Company']);
+  await tap('tab.2');
+  assert.match(text(id('cards.scroll')), /Drafted · 2/);
+  assert.ok(id('cards.scroll').querySelector('[data-id="details.Mine"]'));
+  assert.ok(!id('cards.scroll').contains(group));
+});
+
+test('reading earlier picks leaves the unsent card intact through dismissal, refresh and return', async t => {
+  const saves = t.mock.method(SessionDrafts.prototype, 'save');
+  const {server, tap, id, open, back, selected, notify, get, press} = await app(t);
+  server.next = later;
+  await open();
+  await tap('select.Windmills');
+  const unchanged = () => {
+    selected('Windmills');
+    assert.equal(saves.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+  };
+  await tap(get('[data-id="cards.picker"] [data-id="details.Fish"]'));
+  await press('Close details');
+  unchanged();
+  const group = id('draft.reference');
+  const [mine, company] = checkReference(group, ['Mine', 'Acquired Company']);
+  await tap(mine);
+  const reader = group.querySelector<HTMLElement>('aside')!;
+  const done = readOnly(reader);
+  server.next = {...later, marker: 'new', players: refreshed.players};
+  await notify();
+  assert.ok(reader.isConnected);
+  unchanged();
+  const hit = (target: HTMLElement, delay: number) => act(() => {
+    touch = Math.max(touch, Date.now()) + delay;
+    Reflect.get(native(target), 'onPress')({nativeEvent: {timestamp: touch, pageX: 180, pageY: 550}});
+  });
+  await hit(done, 500);
+  await hit(id('turn.submit'), 45);
+  assert.ok(!get('aside'));
+  unchanged();
+  await act(() => {
+    company.click();
+    company.click();
+  });
+  assert.equal(group.querySelectorAll('aside').length, 1);
+  const next = group.querySelector<HTMLElement>('aside')!;
+  readOnly(next);
+  await act(() => Reflect.get(native(next), 'onRequestClose')());
+  assert.ok(!get('aside'));
+  unchanged();
+  await back();
+  await open();
+  checkReference(id('draft.reference'), ['Mine', 'Acquired Company']);
+  unchanged();
+});
+
+for (const [change, next] of [
+  ['another pack sharing Windmills', {...later, waitingFor: {...prompt, cards: [cards[0], cards[2]]}}],
+  ['a new request', {...later, requestId: 'new'}],
+  ['a new generation', {...later, game: {...view.game, generation: 3}}],
+  ['different accepted cards', {...later, draftedCards: [kept[0]]}],
+  ['research', {...later, game: {...view.game, phase: 'research'}}],
+  ['another seat', {...later, color: 'green', thisPlayer: view.players[2], draftedCards: [cards[0]]}],
+  ['another account', later],
+] satisfies Array<[string, PlayerView]>) {
+  test('an open drafted card and pick expire on ' + change, async t => {
+    const saves = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, open, id, tap, selected, notify, get} = await app(t);
+    server.next = later;
+    await open();
+    await tap('select.Windmills');
+    selected('Windmills');
+    await tap(checkReference(id('draft.reference'), ['Mine', 'Acquired Company'])[0]);
+    assert.ok(get('aside'));
+    server.next = next;
+    if (change === 'another account') {
+      server.home.name = 'luna';
+      const fresh = Promise.withResolvers<Response>();
+      server.hold = fresh.promise;
+      await act(async () => alerts.open('one'));
+      assert.ok(!id('draft.reference'));
+      assert.ok(!get('aside'));
+      await act(async () => { fresh.resolve(Response.json(next)); await settle(); });
+    } else {
+      await notify();
+    }
+    assert.ok(!get('aside'));
+    if (next.game.phase === 'research') assert.ok(!id('draft.reference'));
+    else checkReference(id('draft.reference'), next.draftedCards.map(card => card.name));
+    selected();
+    assert.equal(saves.mock.callCount(), 1);
+    assert.deepEqual(server.moves, []);
+  });
+}
+
+const nextOffer = {...later, requestId: 'next', draftedCards: [...kept, {name: 'Windmills'}]};
+const changeTitle = {...prompt.title, message: 'You can change your selection until all players have selected a card. Passing to ${0}'};
+
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 956, 1], [440, 956, 1.6]]) {
+  test('Change pick and move notices scale once with phone width at ' + width + ', accessibility ' + fontScale, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const {server, open, tap, submit, get} = await app(t);
+    await open();
+    await tap('select.Mine');
+    server.status = 409;
+    server.next = {...nextOffer, waitingFor: {...prompt, optional: true, title: changeTitle}};
+    await submit();
+
+    const scale = width / 440;
+    const note = get('[aria-label^="Change pick · "]').parentElement!.nextElementSibling!;
+    assert.match(note.textContent!, /until all players/);
+    assert.equal(native(note).style.fontSize, 15 * scale);
+    assert.equal(native(note).style.lineHeight, 22 * scale);
+    for (const tab of ['tab.0', 'tab.1', 'tab.2', 'tab.4', 'tab.3']) {
+      if (tab !== 'tab.0') await tap(tab);
+      const notice = Array.from(document.querySelectorAll<HTMLElement>('button[aria-label*="draft pick"]'))
+        .find(node => !node.closest('[hidden]') && !node.querySelector('[hidden]'))!;
+      assert.equal(native(notice).style.marginHorizontal, 16);
+      const label = native(notice.firstElementChild!).style;
+      assert.equal(label.fontSize, 13 * scale);
+      assert.equal(label.lineHeight, 21 * scale);
+      assert.equal(native(notice).style.padding, 13 * scale);
+      assert.ok(native(notice).style.minHeight >= 44);
+      if (tab === 'tab.3') {
+        assert.equal(native(notice.parentElement!).style.backgroundColor, c.bg);
+        await tap(notice);
+      }
+    }
+    shownNotice('');
+    await tap('tab.0');
+    shownNotice('');
+  });
+}
+
+for (const [change, reopened, expected] of [
+  ['the same offer', later, '“Draft” is still pending. Review before retrying.'],
+  ['the next offer', nextOffer, changed],
+  ['a chance to change the accepted pick', {...nextOffer, waitingFor: {...prompt, optional: true, title: changeTitle}}, changed],
+  ['the first offer of its draft', {...view, requestId: 'next'}, unsure],
+  ['a later draft', {...nextOffer, game: {...view.game, generation: 3}}, unsure],
+  ['a wait for other players', {...nextOffer, requestId: undefined, waitingFor: undefined}, unsure],
+  ['research', {...nextOffer, game: {...view.game, phase: 'research'}}, unsure],
+  ['a seat that shares its name', {...nextOffer, players: twins}, unsure],
+] satisfies Array<[string, PlayerView, string]>) {
+  test('a draft pick whose reply was lost says only what Turn can show after ' + change, async t => {
+    const {server, open, back, tap, submit, text} = await app(t);
+    server.next = later;
+    await open();
+    await tap('select.Windmills');
+    server.status = 503;
+    server.hold = Promise.resolve(Response.json({}, {status: 503}));
+    await submit();
+    assert.match(text(), /Move unconfirmed/);
+    await back();
+    server.hold = undefined;
+    server.next = reopened;
+    await open();
+    shownNotice(expected);
+    assert.equal(text().includes('Change pick'), reopened.waitingFor?.optional === true);
+    for (const tab of ['tab.1', 'tab.2']) {
+      await tap(tab);
+      shownNotice(expected === changed ? unsure : expected);
+    }
+    await tap('tab.0');
+    shownNotice(expected);
+    assert.equal(server.moves.length, 1);
+  });
+}
+
+test('a draft notice follows the Drafted section through automatic refreshes and leaves with its offer', async t => {
+  const {server, open, tap, submit, notify, text} = await app(t);
+  server.next = later;
+  await open();
+  await tap('select.Windmills');
+  server.status = 409;
+  server.next = nextOffer;
+  await submit();
+  for (const [marker, players, message] of [
+    ['third', refreshed.players, changed],
+    ['fourth', twins, unsure],
+    ['fifth', view.players, changed],
+  ] as const) {
+    server.next = {...nextOffer, marker, players};
+    await notify();
+    shownNotice(message);
+  }
+  server.next = {...nextOffer, marker: 'sixth', requestId: 'later'};
+  await notify();
+  shownNotice('');
+  assert.doesNotMatch(text(), /couldn’t confirm/);
+  assert.equal(server.moves.length, 1);
+});
+
+for (const count of [1, 2]) {
+  test('only the offer can edit a ' + count + '-card repick with overlapping drafted cards', async t => {
+    const saves = t.mock.method(SessionDrafts.prototype, 'save');
+    const {server, open, tap, id, selected, press} = await app(t);
+    server.next = repick(count);
+    await open();
+    const offer = id('cards.picker');
+    const inspect = (name: string) => tap(offer.querySelector<HTMLElement>('[data-id="details.' + name + '"]')!);
+    const names = ['Birds', 'Mine'].slice(0, count);
+    await inspect('Birds');
+    if (count === 1) {
+      await tap(readOnly(offer.querySelector<HTMLElement>('aside')!));
+      selected();
+      assert.equal(saves.mock.callCount(), 0);
+    } else {
+      await press('Select card');
+      selected('Birds');
+    }
+    await inspect('Fish');
+    await press('Select card');
+    const pending = count === 1 ? ['Fish'] : ['Birds', 'Fish'];
+    selected(...pending);
+    const group = id('draft.reference');
+    for (const body of checkReference(group, names)) {
+      await tap(body);
+      await tap(readOnly(group.querySelector<HTMLElement>('aside')!));
+      selected(...pending);
+      assert.equal(saves.mock.callCount(), count);
+      assert.deepEqual(server.moves, []);
+    }
+    await inspect(count === 1 ? 'Fish' : 'Birds');
+    await press('Undo selection');
+    selected(...(count === 1 ? [] : ['Fish']));
+    checkReference(id('draft.reference'), names);
+    assert.equal(saves.mock.callCount(), count + 1);
+    assert.deepEqual(server.moves, []);
+  });
+}
+
+test('G2 passes to atlas above both pairs and submits Windmills only after confirmation', async t => {
+  Object.assign(screen, {width: 440, height: 956, fontScale: 1});
+  const {server, id, get, open, tap, text, press, notify, selected, submit} = await app(t);
+  const colors = ['green', 'yellow', 'blue', 'black', 'red'];
+  const names = ['alexandramontgomery', 'terra', 'ares', 'sol', 'atlas'];
+  const players = colors.map((color, i) => ({...view.players[i], name: names[i], color,
+    terraformRating: [22, 22, 24, 26, 23][i], victoryPointsBreakdown: {...view.players[i].victoryPointsBreakdown, total: i === 3 ? 26 : 999}}));
+  server.next = {...later, players, color: 'black', thisPlayer: players[3],
+    game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'yours'}},
+    waitingFor: {...prompt, title: {...prompt.title, data: [{type: 2, value: 'red'}]},
+      cards: [{name: 'Windmills'}, {name: 'Designed Microorganisms'}]}};
+  await open();
+  const turn = id('turn.scroll');
+  assert.ok(!get('[data-art="backdrop"]'));
+  assert.match(text(turn), /^Keep 1 cardPass to atlas/);
+  assert.equal(turn.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to atlas');
+  assert.equal(text(id('game.ownScore')), '26 VP');
+  assert.ok(!turn.querySelector('[data-icon="arrow-forward"]'));
+  const order = Array.from(id('cards.seats').children, n => n.textContent);
+  assert.match(order[0]!, /^1alex.*…22 TR$/);
+  assert.deepEqual(order.slice(1), ['2terra22 TR', '3ares24 TR', '4You26 TR', '5atlas23 TR']);
+  for (const [i, color] of colors.entries()) {
+    const seat = id('seat.' + color);
+    const label = seat.getAttribute('aria-label')!;
+    assert.ok(label.includes(names[i]) && label.includes('Position ' + (i + 1) + ' of 5'));
+    assert.doesNotMatch(label, /Seat |999/);
+    if (i === 3) assert.match(label, /you/i);
+    assert.doesNotMatch(label, /victory points/);
+    const ring = native(id('draft.ring.' + color)).style;
+    assert.deepEqual([ring.width, ring.height, ring.borderWidth], [27, 27, 2]);
+    assert.equal(ring.borderColor, ['#96e891', '#ffde70', '#6eafff', '#ffffff', '#ff7475'][i]);
+    assert.equal(native(id('draft.ring.' + color).firstElementChild!).style.fontSize, 15);
+    if (i === 4) continue;
+    const arrow = id('draft.arrow.' + i);
+    const shaft = native(arrow).style;
+    assert.deepEqual([shaft.width, shaft.height, shaft.top + shaft.height / 2], [30, 1.5, 13.5]);
+    assert.equal(shaft.backgroundColor, i === 3 ? '#69d6ff' : '#a4b3c4');
+    assert.deepEqual(shaft.transform, [{scaleX: 1}]);
+    assert.equal(arrow.children.length, 2);
+    for (const [j, head] of Array.from(arrow.children).entries()) {
+      const stroke = native(head).style;
+      const side = j === 0 ? -1 : 1;
+      assert.equal(stroke.top, side * 2.5);
+      assert.equal(stroke.right + stroke.width / 2, 3);
+      assert.deepEqual(stroke.transform, [{rotate: -side * Math.atan2(5, 6) + 'rad'}]);
+      assert.equal(stroke.width, Math.hypot(6, 5));
+      assert.equal(stroke.height, shaft.height);
+      assert.equal(stroke.backgroundColor, shaft.backgroundColor);
+    }
+  }
+  await tap('select.Windmills');
+  selected('Windmills');
+  await tap('details.Windmills');
+  assert.ok(id('reader.face'));
+  await press('Close details');
+  await tap(checkReference(id('draft.reference'), ['Mine', 'Acquired Company'])[1]);
+  await tap(readOnly(id('draft.reference').querySelector<HTMLElement>('aside')!));
+  server.next = {...server.next, marker: 'updated'};
+  await notify();
+  selected('Windmills');
+  assert.deepEqual(server.moves, []);
+  await submit();
+  assert.deepEqual(server.moves, [{id: 'one', requestId: 'pick', action: {type: 'card', cards: ['Windmills']}}]);
+});

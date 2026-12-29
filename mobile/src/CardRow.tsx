@@ -1,22 +1,26 @@
+import {playerName} from './computers.ts';
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Platform, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type LayoutRectangle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {cardInfo} from './cards';
 import {boardResult, deficiencies, visibleCardNotes, type CardAdvice, type CardHint} from './cardAdvice';
-import {CardHintLine, Consequence, HintIcons} from './CardHintLine';
+import {CardHintLine, cardStripHeight, Consequence, HintIcons} from './CardHintLine';
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
+import {Covered} from './navigation';
+import {useTap} from './gameSwipes';
 import {guardNextPress} from './turnDraft';
+import {PhoneScale} from './Phone';
 import {BottomSheet, focusOn} from './FilterSheet';
-import {playLabels, pointsLabel, storedAmount, type ActionStatus} from './cardGuide';
+import {playLabels, pointsLabel, printedTags, storedAmount, type ActionStatus} from './cardGuide';
 import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
-import {Button, Revision} from './UI';
+import {Button, Control, Revision} from './UI';
 export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
 
 type Props = {
@@ -24,9 +28,13 @@ type Props = {
   width?: number;
   measurements?: CardSize;
   played?: boolean;
+  recap?: boolean;
+  dimFace?: boolean;
   selected?: boolean;
+  newUntil?: number;
   owner?: string;
   onPress?: () => void;
+  onTag?: (tag: string) => void;
   limit?: boolean;
   inspectOnly?: boolean;
   warnings?: React.ReactNode;
@@ -44,29 +52,45 @@ type Props = {
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
 
-function credits(amount: number) {
+export function credits(amount: number) {
   return amount + (amount === 1 ? ' megacredit' : ' megacredits');
 }
 
-function knownAdjustment({name, amount}: {name: string; amount: number}) {
-  return !!name && Number.isSafeInteger(amount) && amount > 0;
+export function knownAdjustments(rows: Card['savings']) {
+  return Array.isArray(rows) ? rows.filter(row => typeof row?.name === 'string' && row.name.trim() &&
+    Number.isSafeInteger(row.amount) && row.amount > 0) : undefined;
+}
+
+export function validAdjustments(rows: Card['savings'], discount?: number) {
+  if (rows === undefined) return true;
+  const valid = knownAdjustments(rows);
+  return !!valid && valid.length === rows.length && new Set(valid.map(row => row.name)).size === rows.length &&
+    (discount === undefined || !valid.length || valid.reduce((sum, row) => sum + row.amount, 0) === discount);
+}
+
+export function cardPrice(card: Card, cost: number | undefined) {
+  const info = cardInfo(card.name);
+  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
+  const quote = cost === undefined || !Number.isSafeInteger(cost) || cost < 0 || card.facts?.opening ||
+    info.type === 'corporation' || info.type === 'prelude' ? undefined : cost;
+  return {info, printed, quote};
 }
 
 function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = card.name.replace(/:SP$/, '');
-  const info = cardInfo(card.name);
+  const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
+  const spoken = played && rules ? [
+    rules.action, rules.ongoing, rules.points, rules.onPlay && 'On play, ' + rules.onPlay,
+  ].filter(Boolean).join(' · ') : effect;
   const standard = Object.hasOwn(standardDescriptions, card.name) ? standardDescriptions[card.name] : undefined;
   const kind = info.type || (standard ? 'Standard project' : 'Card');
   const locked = !!inspectOnly || (!!card.isDisabled && !!onPress);
   const unavailable = locked || !!limit;
   const status = advice?.label ?? playLabels(check)?.label ?? actionStatus;
-  const printed = info.cost ?? standardProjects.find(c => c.name === card.name)?.calculatedCost;
-  const cost = card.comparison ?? (played ? undefined : card.calculatedCost);
-  const quote = cost === undefined || !Number.isSafeInteger(cost) || cost < 0 || card.facts?.opening ||
-    openingPrice !== undefined || kind === 'corporation' || kind === 'prelude' ||
-    (reference && (printed === undefined || cost >= printed)) ? undefined : cost;
+  const quote = openingPrice !== undefined || (reference && (printed === undefined || valid === undefined || valid >= printed))
+    ? undefined : valid;
   const price =
     kind === 'corporation'
       ? info.startingMegaCredits
@@ -87,7 +111,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const preview = boardResult(card, !stale, advice);
   const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
     .filter(note => note.tone !== 'result' || preview);
-  if (preview?.detail) notes.push({text:preview.compact, detail:preview.detail, tone:'result'});
+  if (preview?.detail) notes.push({text: preview.compact, detail: preview.detail, tone: 'result'});
   const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
   const label = [
     name, owner, extra, kind,
@@ -99,11 +123,11 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
     status,
     locked ? 'Cannot select' : limit ? 'Selection full' : undefined,
     ...info.tags,
-    effect,
-    !effect?.includes('VP') && pointsLabel(info.face?.vp),
+    spoken,
+    !spoken?.includes('VP') && pointsLabel(info.face?.vp),
     ...condition.split(' · ').filter(rule => !notes.some(note => note.condition === rule) &&
       !advice?.blockers.some(hint => hint.condition === rule)),
-    card.facts?.owner && 'Current board · ' + card.facts.owner,
+    card.facts?.owner && 'Current board · ' + playerName(card.facts.owner),
     ...notes.map(note => note.speech ?? note.detail),
     quantity,
   ].filter(Boolean).join(', ').replace(/\., /g, '. ');
@@ -120,8 +144,6 @@ export function moveFocus(move: () => void) {
   return () => clearTimeout(timer);
 }
 
-// True inside a screen that something else covers. Card sheets there close, and nothing takes focus.
-export const Covered = React.createContext(false);
 export const FilterFocus = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function useSheet(identity = '') {
@@ -167,7 +189,8 @@ export const ChosenCard = React.createContext<{
   ref: React.RefObject<React.ComponentRef<typeof View> | null>; pick?: string;
 } | undefined>(undefined);
 
-export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[]) {
+export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: boolean, selection?: string | string[],
+  order?: React.RefObject<React.ComponentRef<typeof View> | null>, form?: React.RefObject<React.ComponentRef<typeof View> | null>) {
   // A restored draft can list picks in a different order from the grid.
   const latest = Array.isArray(selection) ? selection.at(-1) : undefined;
   const pick = typeof selection === 'string' ? selection : latest;
@@ -175,9 +198,16 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
   const [viewport, setViewport] = useState(0);
   const room = Math.max(0, viewport - clearance);
   const previous = React.useRef({room, pick});
+  const [aligned, setAligned] = useState<{y: number; offset: number; pick?: string; animated: boolean}>();
+  React.useLayoutEffect(() => {
+    if (aligned && aligned.pick === pick && anchor.offset === aligned.offset) {
+      ref.current?.scrollTo({y: aligned.y, animated: aligned.animated});
+    }
+  }, [aligned, anchor, ref, pick]);
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = {room, pick};
+    if (pick !== before.pick) setAligned(undefined);
     const card = chosen.current;
     const list = ref.current;
     if (!active || !card || !list || room <= 0) return;
@@ -185,55 +215,82 @@ export function useChosenCard({ref, anchor, clearance = 0}: GridScroll, active: 
     const content = list.getInnerViewRef?.();
     if (!content) return;
     let current = true;
-    card.measureLayout(content, (_, top, _width, height) => {
-      if (!current || chosen.current !== card || ref.current !== list) return;
-      const bottom = top + height;
 
-      // A pull temporarily moves the list below its resting edge.
-      const offset = Math.max(0, anchor.offset);
+    // A pull temporarily moves the list below its resting edge.
+    const offset = Math.max(0, anchor.offset);
+    card.measureLayout(content, (_, top, _width, height) => {
+      if (!current || chosen.current !== card || ref.current !== list || anchor.offset !== offset) return;
+      const bottom = top + height;
       const seen = top < offset + (before.room || room) && bottom > offset;
       if ((!seen && (before.room || !pick)) || bottom + layout.gap <= offset + room) return;
-      const y = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      const nearest = Math.max(0, Math.min(top - layout.gap, bottom + layout.gap - room));
+      let y = nearest;
+
+      // An automatic reveal can leave half a heading or rating above the offer.
+      const seats = order?.current?.getBoundingClientRect?.();
+      if (y > 0 && seats?.height) {
+        const origin = content.getBoundingClientRect().top;
+        const start = seats.top - origin - layout.gap;
+        const end = seats.bottom - origin + layout.gap;
+        const fitsOrder = bottom + layout.gutter <= start + room;
+        y = Math.min(top - layout.gap, fitsOrder ? start : Math.max(y, end));
+
+        const offer = form?.current?.getBoundingClientRect?.();
+        if (offer?.height && y > offer.top - origin) y = top - layout.gap;
+      }
       const reveal = (reduced: boolean) => {
-        if (current && chosen.current === card && ref.current === list && anchor.offset === offset) list.scrollTo({y, animated: reduced === false});
+        if (!current || chosen.current !== card || ref.current !== list || anchor.offset !== offset) return;
+
+        // Commit the extra scroll space before moving past a short pack's natural limit.
+        if (y > nearest) setAligned({y, offset, pick, animated: reduced === false});
+        else list.scrollTo({y, animated: reduced === false});
       };
       const read = AccessibilityInfo?.isReduceMotionEnabled;
       if ((pick || clearance) && typeof read === 'function') {
         void Promise.resolve().then(read).then(reveal, () => reveal(true));
       } else {
-        list.scrollTo({y, animated: false});
+        reveal(true);
       }
     });
     return () => { current = false; };
-  }, [active, anchor, ref, room, pick, clearance]);
+  }, [active, anchor, ref, room, pick, clearance, order, form, viewport]);
   const target = React.useMemo(() => ({ref: chosen, pick: latest}), [latest]);
-  return {chosen: target, setViewport};
+  return {chosen: target, setViewport, room, revealHeight: aligned && aligned.pick === pick ? aligned.y + viewport + layout.gap : 0};
 }
 
-// The divider belongs to the inspection target. The card face never
-// receives taps from the strip, including when a selection is at its limit.
+function PrintedTag({size, onPress}: {size: number; onPress: () => void}) {
+  const press = useTap(guardNextPress(onPress));
+  return <Pressable accessible={false} tabIndex={-1} pressRetentionOffset={0}
+    style={{width: size, height: size}} onPress={press} />;
+}
+
+// The lens keeps its full touch target above the printed strip.
 export function InspectCard({card, trigger, show}: {
   card: Card; trigger: React.RefObject<React.ComponentRef<typeof Pressable> | null>; show: () => void;
 }) {
+  const press = useTap(guardNextPress(show));
   return (
-    <Pressable accessibilityRole="button" ref={trigger} testID={'details.' + card.name}
-      accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={guardNextPress(show)}
-      style={({pressed}) => [s.inspect, pressed && {backgroundColor: c.inspectPressed}]}>
-      <View testID="card.picker" style={s.divider}>
-        <Ionicons allowFontScaling={false} name="information-circle-outline" size={17} color={c.inspectIcon} />
-      </View>
-    </Pressable>
+    <>
+      <Pressable accessible={false} tabIndex={-1} testID={`inspectStrip.${card.name}`} onPress={press}
+        style={{position: 'absolute', left: 0, right: layout.tap, bottom: 0, height: cardStripHeight, zIndex: 1}} />
+      <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
+        accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
+        style={({pressed}) => [s.inspect, pressed && s.pressed]}>
+        <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
+      </Pressable>
+    </>
   );
 }
 
 export function CardRow(props: Props) {
+  const covered = React.useContext(Covered);
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
   const target = React.useContext(ChosenCard);
-  const {card, onPress, selected, warnings, check, owner, played} = props;
+  const {card, onPress, onTag, selected, warnings, check, owner, played} = props;
   const chosen = target?.pick && target.pick !== card.name ? undefined : target?.ref;
   const marker = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
@@ -246,63 +303,69 @@ export function CardRow(props: Props) {
   const {width, measurements} = props.width === undefined ? cardGrid(window.width, window.fontScale) :
     {width: props.width, measurements: props.measurements ?? largeCard};
   const {name, info, price, effect, locked, unavailable, label, reduced, preview} = useDescription(props);
+  const tags = onTag && printedTags(info);
+  const [measured, setMeasured] = useState<{width: number; strip: LayoutRectangle}>();
+  const measureTags = React.useCallback((event: LayoutChangeEvent) => {
+    setMeasured({width, strip: event.nativeEvent.layout});
+  }, [width]);
+  const strip = measured && Math.abs(measured.width - width) < 1 ? measured.strip : undefined;
   const control = React.useId();
   const choose = !!onPress && !unavailable;
-  const read = guardNextPress(show);
-  const activate = choose ? guardNextPress(onPress) : read;
+  const inspectCard = useTap(guardNextPress(show));
+  const activate = useTap(guardNextPress(choose ? onPress : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
+  const fresh = props.newUntil !== undefined && props.newUntil > Date.now();
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
-  const face = (
-    <Pressable
-      accessibilityRole={choose ? 'checkbox' : 'button'}
-      ref={onPress ? undefined : trigger}
-      testID={onPress ? `select.${card.name}` : `details.${card.name}`}
-      accessibilityState={choose ? {checked: !!selected} : undefined}
-      aria-checked={choose ? !!selected : undefined}
-      accessibilityLabel={action}
-      accessibilityLabelledBy={choose ? control : undefined}
-      accessibilityHint={choose ? undefined : hint}
-      onPress={activate}
-      style={({pressed}) => [onPress && s.choice, pressed && {opacity: 0.75}]}>
-      {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
-        style={s.controlLabel} accessible={false}>{action}</Text>}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={onPress && s.printArea}>
-        <CardFace resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
-          reduced={reduced} effect={effect} measurements={measurements} form="column"
-          width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />
-        <CardHintLine width={width} picker={!!onPress} locked={locked} advice={props.advice}
-          conditions={props.conditions} result={card.facts?.result} preview={preview} />
-      </View>
-      {selected && <View testID="card.checked" pointerEvents="none" accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants" style={s.check}>
-        <Ionicons allowFontScaling={false} name="checkmark" size={17} color={c.white} />
-      </View>}
-    </Pressable>
-  );
-  const details = shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />;
-  const notice = warnings && <Pressable accessible={false} tabIndex={-1} onPress={read} style={s.warnings}>{warnings}</Pressable>;
-  if (!onPress) return (
-    <LinearGradient colors={plate.body} style={[s.box, {width}]}>
-      <View>{face}</View>
-      {notice}
-      {details}
-    </LinearGradient>
-  );
+  const face = <CardFace newUntil={fresh ? props.newUntil : undefined} resources={card.resources} bonus={card.bonusResource} info={info} name={name} cost={price}
+    onTagsLayout={onTag && measureTags}
+    reduced={reduced} effect={effect} measurements={measurements} form="column"
+    width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />;
   return (
-    <View style={[s.frame, {width}]}>
-      {/* The check extends above the border. Only the background is inset, so the
-          entire check is inside the face tap target, with one accessibility stop. */}
-      <LinearGradient colors={plate.body} pointerEvents="none" testID="card.outline"
-        style={[s.box, s.background, {width}, selected && s.selected]} />
-      {selected && chosen && <View ref={marker} testID="card.chosenMarker" collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
-      <View style={s.picker}>
-        <InspectCard card={card} trigger={trigger} show={show} />
-        {notice}
-        {face}
+    <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, selected && s.selected]}>
+      {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
+      <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
+        {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
+        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name} disabled={covered}
+          accessibilityRole="button" accessibilityLabel={name} accessibilityHint={hint}
+          style={[StyleSheet.absoluteFill, {zIndex: 1}]} onPress={guardNextPress(show)} /> : <Pressable
+          accessibilityRole={choose ? 'checkbox' : 'button'}
+          ref={onPress ? undefined : trigger}
+          testID={onPress ? `select.${card.name}` : `details.${card.name}`}
+          aria-checked={choose ? !!selected : undefined}
+          accessibilityState={choose ? {checked: !!selected} : undefined}
+          accessibilityLabel={fresh ? action + ', New in Hand' : action}
+          accessibilityLabelledBy={choose ? control : undefined}
+          accessibilityHint={choose ? undefined : hint}
+          accessibilityActions={played && tags ? [...new Set(tags)].map(name => ({name, label: 'Toggle ' + name + ' filter'})) : undefined}
+          onAccessibilityAction={played && tags ? ({nativeEvent: {actionName}}) => {
+            if (!covered && tags.includes(actionName)) onTag?.(actionName);
+          } : undefined}
+          onPress={activate}
+          style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
+          {choose && <Text nativeID={control} testID={check?.playable ? 'card.playStatus' : undefined}
+            style={s.controlLabel} accessible={false}>{action}</Text>}
+        </Pressable>}
+        {!!onPress && <Pressable accessible={false} tabIndex={-1} onPress={activate}
+          style={{position: 'absolute', left: 0, right: layout.tap, bottom: cardStripHeight, height: layout.tap - cardStripHeight, zIndex: 1}} />}
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={onPress && s.picker}>
+          {props.dimFace ? <View style={s.dimmed}>{face}</View> : face}
+          <CardHintLine width={width} picker={!!onPress} selected={selected} locked={locked} advice={props.advice}
+            conditions={props.conditions} result={card.facts?.result} preview={preview} />
+        </View>
+        {onTag && tags && strip && (
+          <View testID="card.tagStrip" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            onStartShouldSetResponder={() => true}
+            style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
+            {tags.map((tag, i) => (
+              <PrintedTag key={i} size={strip.height} onPress={() => onTag(tag)} />
+            ))}
+          </View>
+        )}
       </View>
-      {details}
-    </View>
+      {warnings && <Pressable accessible={false} tabIndex={-1} onPress={inspectCard} style={s.warnings}>{warnings}</Pressable>}
+      {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
+    </LinearGradient>
   );
 }
 
@@ -345,8 +408,8 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     remaining.push(note);
   }
   const funds = blocked && advice.blockers.find(hint => hint.funds)?.funds;
-  const savings = card.savings?.filter(knownAdjustment);
-  const rebates = quote !== undefined && !props.played && !props.reference ? card.rebates?.filter(knownAdjustment) : undefined;
+  const savings = knownAdjustments(card.savings);
+  const rebates = quote !== undefined && !props.played && !props.reference ? knownAdjustments(card.rebates) : undefined;
   const cue = pin ? 'Scroll for full rules' : !result ? 'Scroll for details' :
     result.kind === 'warning' ? 'Scroll for warning' : 'Scroll for result';
   const summary = (
@@ -405,7 +468,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         </View>}
       </View>}
       {!!extra && <Text style={s.stock}>{extra}</Text>}
-      {!!card.facts?.owner && <Text style={type.small}>Current board · {card.facts.owner}</Text>}
+      {!!card.facts?.owner && <Text style={type.small}>Current board · {playerName(card.facts.owner)}</Text>}
       {remaining.map(({detail, tone}, i) => (
         <Text key={i} style={[type.body, (tone === 'positive' || tone === 'result') && {color: c.mint},
           tone === 'warning' && {color: c.blocked}]}>{detail}</Text>
@@ -416,7 +479,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
     </View>
   );
   return (
-    <BottomSheet label="details" heading={header} onClose={props.onClose} topGap={topGap}
+    <PhoneScale value={1}><BottomSheet label="details" heading={header} onClose={props.onClose} topGap={topGap}
       header={overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
       footer={close => (
         <View onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
@@ -455,29 +518,26 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
         {!pin && summary}
       </ScrollView>
       {pin && summary}
-    </BottomSheet>
+    </BottomSheet></PhoneScale>
   );
 }
-const tabHeight = 15;
 const s = StyleSheet.create({
   box: {alignSelf: 'flex-start', borderRadius: layout.small, borderWidth: faceLayout.edge, borderColor: c.metal,
     backgroundColor: c.metal, overflow: 'hidden'},
-  frame: {alignSelf: 'flex-start'},
-  background: {position: 'absolute', alignSelf: 'stretch', top: tabHeight, bottom: 0, left: 0},
-  picker: {flexDirection: 'column-reverse', paddingHorizontal: faceLayout.edge, paddingBottom: faceLayout.edge},
-  choice: {paddingTop: tabHeight + faceLayout.edge},
-  printArea: {overflow: 'hidden', borderTopLeftRadius: layout.small - faceLayout.edge,
-    borderTopRightRadius: layout.small - faceLayout.edge},
-  check: {position:'absolute', alignSelf:'center', top:0, width:26, height:21, borderRadius:7,
-    alignItems:'center', justifyContent:'center', borderWidth:1, borderColor:c.mint, backgroundColor:c.selectedTab},
-  inspect: {width:'100%', height:28},
-  divider: {height:28, alignItems:'center', justifyContent:'center', borderTopWidth:1, borderColor:c.inspectDivider},
-  controlLabel: {position: 'absolute', top: 0, width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none'},
+  inspect: {position:'absolute', zIndex:1, right:0, bottom:0, width:layout.tap, height:layout.tap,
+    justifyContent:'flex-end', alignItems:'flex-end', padding:6},
+  picker: {minHeight: 2 * layout.tap, justifyContent: 'space-between'},
+  dimmed: {opacity: 0.68},
+
+  // The padding catches misses before they reach the card underneath.
+  tagStrip: {position: 'absolute', zIndex: 2, flexDirection: 'row', gap: faceLayout.tagGap, padding: layout.gap},
+  controlLabel: {position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden'},
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
-  selected: {borderColor: c.selectedCard, outlineWidth: 2, outlineColor: c.selectedTab},
+  selected: {borderColor:c.selectedCard},
   kind: {...type.label, color:c.cardText},
   printed: {flexGrow:1,padding:10,gap:6,justifyContent:'center'},
+  pressed: {opacity: 0.65},
   detail: {paddingVertical: 9, gap: 10},
   trailing: {marginLeft: 'auto', textAlign: 'right'},
   terms: {marginLeft: 'auto', maxWidth: '100%', justifyContent: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.gap, rowGap: 2},

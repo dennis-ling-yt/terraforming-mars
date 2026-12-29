@@ -1,4 +1,4 @@
-import type {Card, PlayCheck, PlayerView, Space} from './game.ts';
+import type {ActivityEntry, Card, PlayCheck, PlayerView, Space} from './game.ts';
 import {playLabels} from './cardGuide.ts';
 import {standardProjects} from './effects.ts';
 import {largeCard, layout, smallCard} from './design.ts';
@@ -93,6 +93,16 @@ export function placementTarget(spaces: Space[], target: PlacementLink) {
   if (space.tileType === undefined || !Number.isInteger(space.tileType) || !tileNames[space.tileType]) return;
   if (space.spaceType === 'colony' && !['c01', 'c02'].includes(space.id)) return;
   return space.id;
+}
+
+export function activityPlacement(entry: ActivityEntry, spaces: Space[], actor: string | undefined, locate?: (target: PlacementLink) => void) {
+  const target = !entry.private && entry.history?.tile;
+  if (!target || !locate) return;
+  const id = placementTarget(spaces, target);
+  const space = id ? spaces.find(space => space.id === id) : undefined;
+  if (space?.tileType === undefined) return;
+  return {tile: space.tileType, coordinate: space.a9 ?? space.id, locate,
+    actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined, open: () => locate(target)};
 }
 
 // The children stay in deal order for focus, including when measurements change.

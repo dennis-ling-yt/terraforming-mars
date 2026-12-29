@@ -39,10 +39,10 @@ function game() {
 }
 
 function entry(action: string, text: string, card?: string, cost?: number): ActivityEntry {
-  return {text: text + (card ?? ''), timestamp: 1000, private: false, history: {turn: 'one', actor: 'red', action, cost},
+  return {text: text + (card ?? ''), timestamp: 1000, private: false, history: {turn: 'one', actor: 'red', action, cost, role: card ? 'action' : undefined},
     parts: card ? [{text}, {card, text: card}] : undefined};
 }
-const placed = {...entry('second', 'Sol placed city tile at 36'), history: {...entry('second', '').history, tile}};
+const placed = {...entry('second', 'Sol placed city tile at 36'), history: {...entry('second', '').history, role: 'result' as const, tile}};
 const paired = [entry('second', 'Sol gained 2 plants'), placed, entry('second', 'Sol played ', 'Research Outpost', 16),
   entry('first', 'Sol gained 4 M€'), entry('first', 'Sol played ', 'Earth Catapult', 23)];
 
@@ -62,7 +62,7 @@ function play(view: PlayerView, delayed = false) {
     view, service: 'local', table: 'one', account: 'luna', title: 'Test', busy: false, delayed,
     onSubmit: () => assert.fail('Unexpected move'), save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
     onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, generation: view.game.generation,
+    history: route => h(Activity, {...route, id: 'one', token: 'local', foreground: true, view,
       expired, spaces: view.game.spaces, names: {red: 'Sol'}}),
   });
 }
@@ -71,20 +71,29 @@ const state = (node: Element) => Reflect.get(native(node), 'accessibilityState')
 const label = (node: Element) => node.getAttribute('aria-label')!;
 
 for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.8], [440, 956, 1.8]]) {
-  test(`paired History links open the recorded city and return to the same action at ${width} × ${fontScale}`, async t => {
+  test(`History action and result links open the recorded city and return to the same action at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     log(t);
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol · 2 actions.*Gained 2 plants.*Placed a city.*Played Research Outpost.*Gained 4 M€.*Played Earth Catapult/);
+    assert.match(text(list), /Sol.*Gained 2 plants.*Sol.*Played Research Outpost.*E8.*Sol.*Gained 4 M€.*Sol.*Played Earth Catapult/s);
     list.scrollTop = 100;
+    const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
+    assert.match(text(action), /Sol.*Played Research Outpost.*E8/);
+    if (fontScale > 1) {
+      assert.equal(native(action).style.flexDirection, 'row');
+      assert.ok(native(action).style.paddingTop >= layout.small);
+      assert.equal(native(action).style.gap, 12 * (screen.width / 440));
+    }
+    assert.doesNotMatch(text(action), /plants|Earth Catapult/);
     for (const [name, paid, printed] of [['Earth Catapult', 23, 23], ['Research Outpost', 16, 18]] as const) {
       const link = get(`[aria-label="${name}, ${paid} megacredits"]`);
-      assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
+      assert.equal(native(link.querySelector('span span')!).style.color, c.revision);
       assert.ok(native(link).style.minHeight >= layout.tap);
-      assert.ok(native(link).style.paddingHorizontal >= layout.small, 'keep the underline inside the curved edge');
+      assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
+      assert.ok(native(link).style.minWidth >= layout.tap);
       await tap(link);
       assert.ok(label(id('reader.face').firstElementChild!).includes('Printed price ' + printed + ' megacredits'));
       assert.equal(text(id('reader.summary')), '');
@@ -101,7 +110,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await act(() => measure(scroll, width, height - 140));
     assert.equal(offsets.at(-1), 220, 'land on the map with the scales above the viewport');
     assert.ok(state(id('map.36')).selected && !state(id('map.35')).selected);
-    assert.equal(native(id('map.36').firstElementChild!.children[1]).style.backgroundColor, c.minimum);
+    assert.equal(native(id('map.36').firstElementChild!.firstElementChild!).style.tintColor, c.minimum);
     await tap('map.36');
     const sheet = get('aside');
     assert.match(text(sheet), /Tharsis · E8.*City.*Sol.*Placed byResearch Outpost/);
@@ -117,6 +126,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
     assert.equal(list.scrollTop, 100);
+    assert.equal(get('[aria-label="Show city on Mars"]').closest('[data-id="history.entry"]'), action);
   });
 
   test(`Mars totals, track completion and goal review follow the current view at ${width} × ${fontScale}`, async t => {
@@ -132,7 +142,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await tap('tab.1');
     assert.equal(native(id('game.stats')).style.flex, 1);
     assert.equal(Reflect.get(native(id('game.stats')), 'horizontal'), true);
-    assert.match(text(id('game.stats')), /G(en )?11.*22.*24 VP.*8°.*14%.*6\/9/);
+    assert.match(text(id('game.stats')), /G(en )?11.*8°.*14%.*6\/9/);
+    assert.equal(text(id('seat.blue')), '1You22 TR');
+    assert.equal(text(id('game.ownScore')), '24 VP');
     assert.match(text(id('mars.scroll')), /Oceans 6 \/ 9.*Tharsis.*Milestones.*Mayor.*Awards/);
     assert.ok(!id('tracks.complete'));
     await tap('goal.Mayor');
@@ -150,22 +162,22 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
   });
 
-  test(`Turn offers the same top and bottom oceans on the map and list at ${width} × ${fontScale}`, async t => {
+  test(`Turn offers top and bottom oceans directly on the board at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
     const {id, tap, text, render} = await draw(t, play(view));
     await act(() => measure(id('map.board'), width - 2 * layout.gutter, 390));
     assert.ok(state(id('map.0')).disabled && state(id('turn.submit')).disabled);
-    assert.equal(label(id('map.show')), 'Map');
-    assert.equal(label(id('map.list')), 'List');
+    assert.ok(!id('map.show') && !id('map.list'));
+    const scroll = id('turn.scroll');
+    const heading = scroll.querySelector('[data-role="header"]')!;
+    assert.equal(native(heading).accessibilityHint, undefined);
+    assert.ok(!scroll.parentElement!.parentElement!.previousElementSibling, 'no empty pinned row');
     await tap('map.1');
     assert.ok(state(id('map.1')).selected);
-    await tap('map.list');
-    assert.ok(state(id('list.1')).checked && !id('list.0'));
-    assert.ok(native(id('list.60')).style.minHeight >= layout.tap);
-    await tap('list.60');
-    await tap('map.show');
+    await act(() => measure(scroll, width, 210));
+    await tap('map.60');
     assert.ok(state(id('map.60')).selected && !state(id('map.1')).selected);
     assert.match(text(id('turn.actions')), /60 · Ocean reserve.*Place ocean/);
     assert.ok(native(id('turn.actions')).style.marginBottom > 80);
@@ -198,9 +210,9 @@ test('History only offers adjacent generations and keeps the live header while b
   await tap(get('[aria-label="Go to generation 3"]'));
   assert.ok(previous() && !next());
   await tap(previous());
-  assert.equal(text(id('game.phase')), 'G3');
+  assert.equal(text(id('game.phase')), 'Gen 3');
   assert.match(text(), /History.*Generation 2/);
-  assert.deepEqual(reads, [1, 2, 3, 2]);
+  assert.deepEqual(reads, [1, 1, 2, 3, 2]);
 });
 
 test('a project and the Standard project with the same title have distinct spoken links and printed prices', async t => {
@@ -242,7 +254,7 @@ test('a duplicate event invalidates the highlight, tile and source together and 
   await tap(get('[aria-label="Close tile"]'));
   await tap('tab.3');
   assert.ok(!get('[aria-label="Show city on Mars"]'));
-  assert.match(text(id('history.entries')), /placed city tile at 36/);
+  assert.match(text(id('history.entries')), /Placed city tile at 36/);
 });
 
 test('a missing source cannot open a reader, even when a matching project is in hand', async t => {
@@ -263,7 +275,23 @@ test('a missing source cannot open a reader, even when a matching project is in 
   assert.ok(!get('aside') && !state(id('map.36')).selected);
 });
 
-test('List exposes the linked tile and its Standard project, then returns to the map', async t => {
+test('History keeps the highlighted tip clear of the tab bar when only the button fits', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  log(t, [placed]);
+  const {id, get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  await tap(get('[aria-label="Show city on Mars"]'));
+  const scroll = id('mars.scroll');
+  const offsets: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  const cell = id('map.36');
+  Object.assign(cell, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(190, 222, 38, 33)});
+  await act(() => measure(scroll, 375, 350));
+  const half = native(cell.firstElementChild!.firstElementChild!).style.height / 2;
+  assert.ok(offsets.at(-1)! + 350 - 94 >= 222 + 33 / 2 + half);
+});
+
+test('the zoomed board opens the linked tile and returns from its Standard project', async t => {
   const view = game();
   view.game.spaces[36].placement = {event: tile.event, source: 'City'};
   log(t, [placed]);
@@ -279,7 +307,6 @@ test('List exposes the linked tile and its Standard project, then returns to the
   });
   const tool = (title: string) => Array.from(id('map.board').querySelectorAll('button')).find(node => text(node) === title)!;
   const measureTile = function(this: HTMLElement, _parent: Element, done: (x: number, y: number, w: number, h: number) => void) {
-    if (this.dataset.id === 'list.36') done(0, 2400, 343, 52);
     if (this.dataset.id === 'map.36') done(392, 500, 56, 49);
   };
   const prototype = window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureTile};
@@ -297,23 +324,20 @@ test('List exposes the linked tile and its Standard project, then returns to the
   assert.equal(label(tool('Zoom')), 'Zoom');
   await tap(tool('Zoom'));
   assert.equal(label(tool('Fit')), 'Fit');
-  assert.equal(label(tool('List')), 'List');
+  assert.ok(!tool('List') && !tool('Back to map') && !get('[aria-label="List"]'));
   assert.ok(state(id('map.36')).selected);
   assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 94 >= 549);
   assert.ok(horizontal.at(-1)! <= 392 && horizontal.at(-1)! + 343 >= 448);
-  await tap(tool('List'));
-  assert.ok(state(id('list.36'))?.selected);
-  assert.ok(offsets.at(-1)! <= 2400 && offsets.at(-1)! + 350 - 94 >= 2452);
-  await tap('list.36');
+  await tap('map.36');
   await tap(get('[aria-label="Placed by City, Standard project"]'));
   assert.match(label(id('reader.face').firstElementChild!), /City, Standard project, Printed price 25/);
   await tap(get('[aria-label="Done"]'));
   await tap(get('[aria-label="Close tile"]'));
-  await tap(tool('Back to map'));
+  assert.ok(tool('Fit'));
   assert.ok(!state(id('map.36')).selected);
 });
 
-test('the placement List reads only the space and keeps the same helper line when checked', async t => {
+test('the space retains its accessible name and helper height when selected', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1});
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
@@ -323,17 +347,193 @@ test('the placement List reads only the space and keeps the same helper line whe
   const height = helper();
   const padding = Reflect.get(native(id('turn.scroll')), 'contentContainerStyle');
   assert.ok(Object.assign({}, ...padding).paddingBottom <= layout.gap);
-  await tap('map.list');
-  const cell = id('list.60');
-  assert.equal(label(cell), cell.firstElementChild!.textContent);
-  assert.ok(!state(cell).checked);
-  await tap('list.60');
-  assert.ok(state(cell).checked);
-  assert.equal(label(cell), cell.firstElementChild!.textContent);
+  const cell = id('map.60');
+  assert.equal(label(cell), '60 · Ocean reserve');
+  assert.ok(!state(cell).selected);
+  await tap(cell);
+  assert.ok(state(cell).selected);
+  assert.equal(label(cell), '60 · Ocean reserve');
   assert.ok(height && helper() === height);
   await tap('tab.1');
-  await tap(get('[data-id="mars.scroll"] [aria-label="List"]'));
-  assert.equal(label(id('list.36')), id('list.36').firstElementChild!.textContent);
+  assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'Seat 1, E8 · City · Sol');
+});
+
+test('every Tharsis space has a named button in Fit and Zoom without placement facts', async t => {
+  const view = game();
+  const board = steps(61).map<Space>(i => ({id: String(i + 3).padStart(2, '0'), spaceType: 'land', bonus: []}));
+  board.push({id: 'c01', spaceType: 'colony', bonus: []}, {id: 'c02', spaceType: 'colony', bonus: []});
+  view.game.spaces = board;
+  const spaces = board.map(s => s.id);
+  view.waitingFor = {type: 'space', title: 'Choose a space', buttonLabel: 'Place', spaces};
+  const {id, get, tap, text} = await draw(t, play(view));
+  await act(() => measure(id('map.board'), 343, 400));
+  for (const scale of ['Zoom', 'Fit']) {
+    const cells = Array.from(id('map.board').querySelectorAll('button[data-id^="map."]'));
+    assert.equal(cells.length, board.length);
+    assert.ok(!id('turn.scroll').querySelector('[data-id^="list."], [data-role="radio"]'));
+    assert.deepEqual(cells.filter(cell => !state(cell).disabled).map(cell => cell.getAttribute('data-id')), spaces.map(key => 'map.' + key));
+    for (const cell of cells) {
+      assert.equal(cell.getAttribute('data-role'), 'button');
+      assert.ok(label(cell));
+    }
+    await act(() => measure(id('turn.scroll'), 375, 190));
+    for (const key of ['03', '63', 'c01', 'c02']) {
+      await tap('map.' + key);
+      assert.ok(state(id('map.' + key)).selected);
+      assert.ok(text(id('turn.actions')).includes(label(id('map.' + key))));
+    }
+    await tap(get('[aria-label="' + scale + '"]'));
+    assert.ok(state(id('map.c02')).selected);
+  }
+});
+
+test('the first and last row highlights fit inside the board through rotation', async t => {
+  const view = game();
+  view.waitingFor = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['0', '60']};
+  const {id, get, tap, render} = await draw(t, play(view));
+  for (const [width, height, padding] of [[375, 667, 6], [440, 667, 6], [440, 956, 10], [667, 375, 8], [375, 667, 6]]) {
+    Object.assign(screen, {width, height, fontScale: 1.8});
+    await render(play(view));
+    await act(() => measure(id('map.board'), Math.min(width, layout.maxWidth) - 32, 400));
+    for (const zoom of [false, true]) {
+      if (zoom) await tap(get('[aria-label="Zoom"]'));
+      const row = native(id('map.board').lastElementChild!);
+      const {paddingVertical} = Object.assign({}, ...Reflect.get(row, 'contentContainerStyle'));
+      const size = zoom ? 56 : Math.min(56, Math.floor((width - 32) / 9));
+      for (const key of ['map.0', 'map.60']) {
+        await tap(key);
+        const cell = id(key);
+        assert.ok(state(cell).selected);
+        assert.equal(native(cell).style.width, size);
+        assert.equal(native(cell).style.height, Math.ceil(size * 0.866));
+        const ink = native(cell.firstElementChild!.firstElementChild!).style.height;
+        assert.ok(ink <= native(cell).style.height + paddingVertical * 2, key + ' at ' + width);
+      }
+      assert.equal(paddingVertical, zoom ? 10 : padding);
+    }
+    await tap(get('[aria-label="Fit"]'));
+  }
+});
+
+test('a pick without placement facts stays visible through zoom and lost height', async t => {
+  const view = game();
+  view.waitingFor = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  const {id, get, tap} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const vertical = t.mock.fn();
+  const horizontal = t.mock.fn();
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: vertical});
+  const panel = window.HTMLDivElement.prototype;
+  Object.assign(panel, {getInnerViewRef() {return this;}, scrollTo: horizontal});
+  t.after(() => {
+    Reflect.deleteProperty(panel, 'getInnerViewRef');
+    Reflect.deleteProperty(panel, 'scrollTo');
+  });
+  const bounds = function(this: HTMLElement, _parent: Element, done: (...values: number[]) => void) {
+    if (this.dataset.id === 'map.37') done(448, 160, 56, 49);
+    if (this.dataset.id === 'map.60') done(228, 300, 38, 33);
+  };
+  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof bounds}, 'measureLayout', bounds);
+  await act(() => {
+    measure(id('map.board'), 343, 400);
+    measure(scroll, 375, 350);
+  });
+  await tap('map.60');
+  vertical.mock.resetCalls();
+  await act(() => measure(scroll, 375, 334));
+  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 295 && y + 334 >= 338));
+  await tap('map.37');
+  horizontal.mock.resetCalls();
+  await tap(get('[aria-label="Zoom"]'));
+  assert.ok(horizontal.mock.calls.some(({arguments: [{x}]}) => x <= 448 && x + 343 >= 504));
+  assert.ok(state(id('map.37')).selected);
+});
+
+test('resizing a second map pans to the selected edge without scrolling the focused map', async t => {
+  const view = game();
+  const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+  const {id, tap, text} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const vertical = t.mock.fn();
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: vertical});
+  const [first, second] = scroll.querySelectorAll<HTMLElement>('[data-id="map.board"]');
+  await act(() => {
+    for (const board of [first, second]) measure(board, 343, 400);
+    measure(scroll, 375, 225);
+  });
+  await tap(second.querySelector<HTMLElement>('[aria-label="Zoom"]')!);
+  const edge = second.querySelector<HTMLElement>('[data-id="map.37"]')!;
+  const row = edge.parentElement!.parentElement!.parentElement!;
+  const pan = t.mock.fn();
+  Object.assign(row, {getInnerViewRef: () => row, scrollTo: pan});
+  Object.assign(edge, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(448, 600, 56, 49)});
+  await tap(edge);
+  assert.ok(vertical.mock.calls.some(({arguments: [{y}]}) => y <= 592 && y + 225 >= 657));
+  await tap(first.querySelector<HTMLElement>('[data-id="map.60"]')!);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
+  pan.mock.resetCalls();
+  vertical.mock.resetCalls();
+  await act(() => measure(second, 320, 400));
+  assert.equal(vertical.mock.callCount(), 0);
+  assert.ok(pan.mock.calls.some(({arguments: [{x}]}) => x <= 448 && x + 320 >= 504));
+  assert.ok(state(edge).selected);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
+});
+
+for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 1.35, 4], [375, 667, 1.8, 0], [440, 956, 1.8, 4]]) {
+  test(`compound space hint and selection leave room for the action at ${width} × ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const view = game();
+    const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+    view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+    const {id, tap, text} = await draw(t, play(view));
+    const boards = id('turn.scroll').querySelectorAll<HTMLElement>('[data-id="map.board"]');
+    await act(() => boards.forEach(board => measure(board, width - 2 * layout.gutter, 400)));
+    const actions = id('turn.actions');
+    const top = () => Reflect.get(native(actions), 'contentContainerStyle').paddingTop;
+    assert.equal(top(), 4);
+    await tap(boards[0].querySelector<HTMLElement>('[data-id="map.60"]')!);
+    assert.match(text(actions), /Choose an available space.*60 · Ocean reserve/);
+    assert.ok(state(id('turn.submit')).disabled);
+    assert.equal(top(), padding);
+    await tap(boards[1].querySelector<HTMLElement>('[data-id="map.37"]')!);
+    assert.equal(top(), 4);
+    assert.ok(!state(id('turn.submit')).disabled);
+    assert.equal(label(id('turn.submit')), 'Claim · Claim');
+  });
+}
+
+test('refocusing a selected space in the first map reveals its clipped tip', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  const view = game();
+  const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
+  view.waitingFor = {type: 'and', title: 'Claim spaces', buttonLabel: 'Claim', options: [claim, {...claim}]};
+  const {id, tap, text} = await draw(t, play(view));
+  const scroll = id('turn.scroll');
+  const calls: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => calls.push(y)});
+  const [first, second] = scroll.querySelectorAll<HTMLElement>('[data-id="map.board"]');
+  await act(() => {
+    for (const board of [first, second]) measure(board, 343, 400);
+    measure(scroll, 375, 225);
+  });
+  const tile = first.querySelector<HTMLElement>('[data-id="map.60"]')!;
+  Object.assign(tile, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, 300, 38, 33)});
+  await tap(tile);
+  const other = second.querySelector<HTMLElement>('[data-id="map.37"]')!;
+  Object.assign(other, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(100, 600, 38, 33)});
+  await tap(other);
+  assert.match(text(id('turn.actions')), /37/);
+  calls.length = 0;
+  await act(() => Reflect.get(native(scroll), 'onScroll')({nativeEvent: {contentOffset: {y: 298}}}));
+  await tap(tile);
+  assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0] <= 295 && calls[0] + 225 >= 338);
+  await act(() => measure(second, 320, 400));
+  assert.equal(calls.length, 1);
+  assert.ok(state(other).selected);
 });
 
 test('a space choice without any recorded options cannot enable the whole map', async t => {
@@ -342,8 +542,8 @@ test('a space choice without any recorded options cannot enable the whole map', 
   const {id, tap, text} = await draw(t, play(view));
   await act(() => measure(id('map.board'), 343, 400));
   assert.ok(state(id('map.1')).disabled);
-  await tap('map.list');
-  assert.ok(!id('list.1'));
+  await tap('map.1');
+  assert.ok(!state(id('map.1')).selected && state(id('turn.submit')).disabled);
   assert.match(text(id('map.board')), /0 available/);
 });
 
@@ -374,60 +574,104 @@ test('returning from History keeps a single row readable without waiting for idl
   await tap('tab.3');
   await tap('tab.2');
   const hand = id('cards.hand');
-  const assertPayout = () => {
-    const result = hand.querySelector<HTMLElement>('[data-id="card.result"]')!;
-    assert.equal(text(result), '+0');
-    assert.ok(result.querySelector('[data-art="megacredits"]'));
-  };
-  assertPayout();
+  assert.match(text(hand), /\+0/);
   const art = Array.from(hand.querySelectorAll('[data-art]')).filter(node => Reflect.get(native(node), 'onLoadStart'));
   const [image] = art;
   await act(() => Reflect.get(native(image), 'onLoadStart')());
-  assert.ok(!text(hand).includes('+0'));
+  assert.doesNotMatch(text(hand), /\+0/);
   await act(() => art.forEach(node => Reflect.get(native(node), 'onLoadEnd')()));
-  assertPayout();
+  assert.match(text(hand), /\+0/);
   const lens = id('details.Media Archives');
   screen.fontScale = 1.8;
   await render(play(view));
   assert.equal(id('details.Media Archives'), lens);
   await act(() => hand.querySelectorAll('[data-id^="details."]').forEach(node =>
     measure(node.parentElement!.parentElement!.parentElement!, 343, 180)));
-  assertPayout();
+  assert.match(text(hand), /\+0/);
 });
 
-test('a staged placement keeps the visible tile still and reveals only the covered edge', async t => {
-  const {default: PlayMap} = await import('../src/PlayMap.tsx');
+test('Awards shows a shared price only when the available funding choices agree', async t => {
   const view = game();
-  const vertical: number[] = [], horizontal: number[] = [];
-  const scroll = Object.assign(document.createElement('div'), {
-    getInnerViewRef() {return this;},
-    scrollTo({y}: {y: number}) {vertical.push(y);},
+  view.game.awards.unshift({name: 'Landlord', scores: []});
+  const fund = (title: string, cost: number) => ({type: 'option', title, buttonLabel: 'Fund',
+    goal: {action: 'Fund' as const, cost, description: title}});
+  const moves: unknown[] = [];
+  function page(price: number) {
+    const choices = [null!, fund('Landlord', 8), fund('Banker', price)];
+    const options = [{type: 'or', title: 'Fund an award', buttonLabel: '', options: choices}];
+    const waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: '', options};
+    return h(PlaySession, {...play(view).props, onSubmit: move => moves.push(move), view: {...view, waitingFor}});
+  }
+  const {id, tap, text, render} = await draw(t, page(8));
+  await tap('tab.1');
+  assert.match(text(id('mars.scroll')), /3 slots left · Fund 8\sM€/);
+  await render(page(14));
+  assert.doesNotMatch(text(id('mars.scroll')), /slots left · Fund/);
+  await tap('goal.Landlord');
+  await tap('goal.Banker');
+  assert.match(text(id('goal.review.Landlord')), /8 M€/);
+  assert.match(text(id('goal.review.Banker')), /14 M€/);
+  await tap('goal.review.Banker');
+  assert.equal(text(id('turn.submit')), 'Fund Banker · 14 M€');
+  assert.deepEqual(moves, []);
+  await act(async () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+  assert.deepEqual(moves, [{type: 'or', index: 0, response: {type: 'or', index: 2, response: {type: 'option'}}}]);
+});
+
+for (const [action, name, cost] of [['Claim', 'Mayor', 8], ['Fund', 'Banker', 20]] as const) {
+  test('Mars and Turn keep the original ' + action + ' choice after a missing first entry', async t => {
+    const view = game();
+    const goal = {type: 'option', title: name, buttonLabel: action, goal: {action, cost, description: name}};
+    view.waitingFor = {type: 'or', title: 'Take your next action', buttonLabel: '', options: [
+      {type: 'option', title: 'Pass for this generation', buttonLabel: ''},
+      {type: 'or', title: action, buttonLabel: '', options: [null!, goal]},
+    ]};
+    const moves: unknown[] = [];
+    const {id, get, tap, text} = await draw(t, h(PlaySession, {...play(view).props, onSubmit: move => moves.push(move)}));
+    assert.ok(id('option.0') && !Reflect.get(native(id('option.1')), 'disabled'));
+    await tap('tab.1');
+    await tap('goal.' + name);
+    assert.ok(text(id('goal.review.' + name)).includes(cost + ' M€'));
+    await tap('goal.review.' + name);
+    const label = action + ' ' + name + ' · ' + cost + ' M€';
+    assert.equal(text(id('turn.submit')), label);
+    await tap(get('[data-id="choice.change"][aria-label^="' + name + '"]'));
+    assert.ok(!id('option.0') && id('option.1'));
+    await tap('option.1');
+    assert.equal(text(id('turn.submit')), label);
+    assert.deepEqual(moves, []);
+    await act(async () => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'or', index: 1, response: {type: 'option'}}}]);
   });
-  const anchor = {offset: 175};
-  const ref = {current: scroll} as unknown as NonNullable<Parameters<typeof PlayMap>[0]['viewport']>['ref'];
-  const page = (height: number, selected?: string) => h(PlayMap, {view, allowed: ['1', '60'], selected,
-    onPick() {}, viewport: {height, ref, anchor}});
-  const {id, tap, get, render} = await draw(t, page(360));
-  await tap(get('[aria-label="Zoom"]'));
-  const strip = id('placement.pan');
-  Object.assign(strip, {getInnerViewRef: () => strip, scrollTo: ({x}: {x: number}) => horizontal.push(x)});
-  Reflect.get(native(strip), 'onScroll')({nativeEvent: {contentOffset: {x: 100}}});
-  const measureTile = function(this: HTMLElement, _parent: Element, done: (x: number, y: number, w: number, h: number) => void) {
-    if (this.dataset.id === 'map.60') done(370, 450, 56, 49);
-    if (this.dataset.id === 'list.60') done(0, 1680, 343, 52);
+}
+
+test('a duplicate or invalid funding offer cannot set a section price from the other award', async t => {
+  const view = game();
+  view.game.awards.unshift({name: 'Landlord', scores: []});
+  const fund = (title: string, cost: number) => ({type: 'option', title, buttonLabel: 'Fund',
+    goal: {action: 'Fund' as const, cost, description: title}});
+  const page = (duplicate: boolean) => {
+    const entries = duplicate ? [fund('Landlord', 8), fund('Landlord', 8)] : [fund('Landlord', 1.5)];
+    const options = [{type: 'or', title: 'Fund an award', buttonLabel: '', options: [...entries, fund('Banker', 14)]}];
+    return play({...view, waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: '', options}});
   };
-  t.mock.method(window.HTMLElement.prototype as HTMLElement & {measureLayout: typeof measureTile}, 'measureLayout', measureTile);
-  await render(page(360, '60'));
-  assert.deepEqual(vertical, []);
-  assert.deepEqual(horizontal, []);
-  await render(page(250, '60'));
-  assert.deepEqual(vertical, [249]);
-  assert.deepEqual(horizontal, []);
-  assert.ok(get('[aria-label="Fit"]') && !get('[aria-label="Clear highlight"]'));
-  await tap('map.list');
-  assert.equal(vertical.at(-1), 1482);
-  assert.ok(state(id('list.60')).checked);
-  await render(page(250, '0'));
-  assert.ok(!state(id('list.60')).checked);
-  assert.deepEqual(vertical, [249, 1482]);
+  const {id, tap, render, text} = await draw(t, page(true));
+  await tap('tab.1');
+  await tap('goal.Banker');
+  for (const duplicate of [true, false]) {
+    await render(page(duplicate));
+    assert.doesNotMatch(text(id('mars.scroll')), /slots left · Fund/);
+    assert.match(text(id('goal.review.Banker')), /14 M€/);
+  }
+});
+
+test('History stacks a printed card with space below the action at maximum text', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 2.4});
+  log(t);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]');
+  assert.ok(action);
+  assert.equal(native(action).style.flexDirection, 'column');
+  assert.equal(native(action).style.gap, 12 * (screen.width / 440));
 });

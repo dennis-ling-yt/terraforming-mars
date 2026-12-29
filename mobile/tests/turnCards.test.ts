@@ -88,9 +88,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       await tap('select.' + name);
     }
     assert.equal(id('select.Ecology Experts').dataset.role, 'button');
-    assert.match(text(), /2 of 10 · 3 M€ each.*42 M€ left.*Review opening/);
+    assert.match(text(), /2 of 10 · 3 M€ each.*42 M€ left.*Review opening/s);
     await press();
-    assert.match(text(), /Starts with 48 M€.*2 × 3 M€ = 6 M€.*42 M€ left/);
+    assert.doesNotMatch(text(id('review.0')), /Starts with|for projects|M€ left|Prelude effects apply later/);
+    assert.match(text(id('turn.actions')), /42 M€ left.*Confirm opening/);
     assert.deepEqual(order(id('review.1')), ['Donation', 'Supply Drop']);
     assert.deepEqual(order(id('review.2')), projects.slice(0, 2));
     const corp = id('review.0').querySelector('[data-id="details.ThorGate"]')!.parentElement!.parentElement!;
@@ -132,9 +133,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await press();
     const list = id('stage.scroll');
     const lens = id('details.Asteroid');
-    await tap('filters.tags');
     await tap('filters.tag.space');
-    await tap('filters.apply');
     await act(() => {
       measure(id('game.tabs'), width - 32, 87);
       measure(id('stage.actions'), width, 106);
@@ -150,11 +149,14 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(!get('aside') && !moves.length && id('stage.scroll') === list);
     const offsets = scroll(list, 315);
     await tap('select.Asteroid');
-    assert.match(text(), /Asteroid · Pay 14 M€/);
+    const details = id('payment.details');
+    assert.equal(text(details), '14Asteroid');
+    assert.equal(text(details.querySelector<HTMLElement>('[data-art="megacredits"]')!.parentElement!), '14');
+    assert.equal(details.getAttribute('aria-label'), 'Asteroid · Pay 14 M€');
     assert.equal(offsets.at(-1), 0);
     await press('stage.back');
     assert.equal(offsets.at(-1), 315);
-    assert.ok(id('details.Asteroid') === lens && id('filters.remove.space'));
+    assert.ok(id('details.Asteroid') === lens && Reflect.get(native(id('filters.tag.space')), 'accessibilityState').selected);
     await tap('stage.cancel');
     assert.deepEqual(moves, []);
     assert.equal(checked(id('select.Ecology Experts')), false);
@@ -174,7 +176,8 @@ test('zero projects remain legal and overspend blocks review until corrected', a
   await press();
   await tap('select.Mine');
   await press();
-  assert.match(text(), /7 × 3 M€ = 21 M€.*2 M€ left/);
+  assert.equal(order(id('review.2')).length, 7);
+  assert.match(text(id('turn.actions')), /2 M€ left.*Confirm opening/);
   assert.deepEqual(moves, []);
 });
 
@@ -225,7 +228,8 @@ test('a Director offer keeps paid discard separate from free discard through rev
   const paidStyle = native(paid).style;
   const freeHeight = native(free).style.minHeight;
   assert.ok(freeHeight >= layout.tap);
-  assert.ok(60 + 2 * (paidStyle.paddingVertical + paidStyle.borderWidth) + 10 + freeHeight <= 131);
+  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + paidStyle.borderBottomWidth;
+  assert.ok(60 + 2 * paidStyle.paddingVertical + borders + native(paid.parentElement!).style.gap + freeHeight <= 131);
   await tap(free);
   assert.equal(text(id('turn.submit')), 'Discard Prelude');
   await tap('select.' + name);
@@ -273,9 +277,7 @@ for (const stage of [false, true]) {
     await tap('select.' + (stage ? 'Mine' : 'Earth Catapult'));
     const latest = id(stage ? 'details.Mine' : 'details.Earth Catapult').parentElement!.parentElement!;
     let finish: () => void;
-    const marker = latest.querySelector('[data-id="card.chosenMarker"]');
-    assert.ok(marker);
-    Object.assign(marker, {measureLayout: (_: Element, done: (...values: number[]) => void) => {
+    Object.assign(latest.firstElementChild!, {measureLayout: (_: Element, done: (...values: number[]) => void) => {
       finish = () => done(0, 350, 110, 160);
     }});
     const resize = (by: number) => act(() => {
@@ -323,7 +325,7 @@ test('a nested discard names the cost before the reveal and keeps Back distinct 
   assert.match(text(id('stage.screen')), /Preview.*Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
   assert.deepEqual(order(id('stage.screen')), ['Mars University', 'Mine']);
   assert.equal(text(id('stage.confirm')), 'Confirm and draw');
-  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to card choice');
+  assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to cards');
   await press('stage.back');
   assert.equal(checked(id('select.Mine')), true);
   await press('stage.back');
@@ -344,7 +346,9 @@ test('staged action and target stay inspectable on review and recover after a fa
     return {boundary: 'draw'};
   });
   await tap('option.0');
-  await tap('select.Predators');
+  assert.equal(checked(id('select.Predators')), true);
+  assert.equal(text(id('turn.submit')), 'Continue · Predators');
+  assert.deepEqual(moves, []);
   await press();
   assert.match(id('select.Birds').getAttribute('aria-label')!, /Owned by Luna.*2 animals/);
   await tap('select.Birds');
@@ -382,12 +386,9 @@ test('a filtered project keeps its reader, price and one way to undo without los
     onChange: next => changes.push(next.cards ?? [])});
   const {tap, id, get, text, render, main} = await draw(t, form(['Mine']));
   const retained = id('details.Birds');
-  await tap('filters.tags');
   await tap('filters.tag.animal');
-  await tap('filters.apply');
-  assert.match(text(), /Selected outside these filters.*Mine · Pay 3 M€/);
-  assert.ok(id('select.Mine').contains(id('card.checked')));
-  assert.equal(Reflect.get(native(id('select.Mine')), 'accessibilityState').checked, true);
+  assert.match(text(), /Selected outside these filters.*Selected/);
+  assert.equal(id('payment.details').getAttribute('aria-label'), 'Mine · Pay 3 M€');
   assert.equal(main.querySelectorAll('[data-id="payment.details"]').length, 1);
   await tap('details.Mine');
   assert.match(text(get('aside')), /Play price3 M€/);
@@ -395,5 +396,5 @@ test('a filtered project keeps its reader, price and one way to undo without los
   assert.deepEqual(changes, [[]]);
   await render(form([]));
   assert.ok(id('details.Birds') === retained && !id('payment.details') && !id('details.Mine'));
-  assert.ok(id('filters.remove.animal'));
+  assert.ok(Reflect.get(native(id('filters.tag.animal')), 'accessibilityState').selected);
 });

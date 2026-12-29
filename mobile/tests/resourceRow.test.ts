@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
@@ -53,7 +54,9 @@ const label = (node: Element) => node.getAttribute('aria-label');
 function groups(stock: Element) {
   const items = Array.from(stock.querySelectorAll('[aria-label*=", stock "]'));
   assert.equal(items.length, 6);
-  assert.ok(!stock.closest('button') && !stock.querySelector('button'));
+  if (stock.getAttribute('data-id') === 'game.stock') assert.equal(stock.getAttribute('data-role'), 'button');
+  else assert.ok(!stock.closest('button'));
+  assert.ok(!stock.querySelector('button'));
   return items;
 }
 
@@ -73,7 +76,7 @@ function line(items: Element[]) {
     assert.ok(style.gap > unit.gap);
     const [symbol, stock, production] = item.children;
     assert.ok(native(production).style.fontSize < native(stock).style.fontSize);
-    width += native(symbol.querySelector('i')!).style.width + unit.gap * 2;
+    width += (unit.paddingRight ?? 0) + native(symbol.querySelector('i')!).style.width + unit.gap * 2;
     for (const text of [stock, production]) {
       const p = props(text);
       assert.equal(p.style.fontFamily, display.fontFamily);
@@ -85,7 +88,14 @@ function line(items: Element[]) {
     }
   }
   const panel = native(row.closest('[data-id="game.stock"]')!).style;
-  const available = screen.width - 2 * (panel.marginHorizontal + panel.borderWidth + native(row.parentElement!).style.marginHorizontal);
+  assert.equal(panel.backgroundColor, undefined);
+  assert.equal(panel.borderWidth, undefined);
+  const lines = native(row.closest('[data-id="game.stockLines"]')!).style;
+  assert.equal(lines.borderTopWidth, 1);
+  assert.equal(lines.borderBottomWidth, 1);
+  const available = screen.width - 2 * panel.marginHorizontal;
+  assert.equal(available, screen.width - 32);
+  assert.equal(native(row.parentElement!).style.marginHorizontal, undefined);
   return {row, width, available};
 }
 
@@ -115,14 +125,20 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       return {start, end};
     });
     const last = total - viewport;
+    const totalWidth = widths.reduce((sum, value) => sum + value);
     assert.ok(last > 0 && last < viewport);
     for (const offset of [0, last]) {
       const visible = bounds.filter(({start, end}) => end > offset && start < offset + viewport);
       assert.equal(visible.length, 5);
-      visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end <= 4));
+      assert.equal(visible[0].start, offset);
+      const spacing = Math.floor((viewport - Math.max(totalWidth - widths[0], totalWidth - widths[5])) / 4);
+      visible.slice(1).forEach(({start}, i) => assert.equal(start - visible[i].end, spacing));
       assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + viewport));
     }
+    assert.ok(!id('cards.overflow'));
+    screen.fontScale = 2;
     await tap('tab.2');
+    assert.ok(id('cards.overflow'));
     const seat = id('seat.red');
     const stride = native(seat).style.width + 2;
     assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), stride);
@@ -163,6 +179,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
         const badge = item.firstElementChild!.querySelector('span')!;
         assert.notEqual(props(badge).allowFontScaling, false);
         assert.equal(native(badge).style.backgroundColor, c.multiplier);
+        assert.equal(native(badge).style.marginTop, -native(item.firstElementChild!.querySelector('i')!).style.width * 0.46);
+        assert.equal(native(badge.parentElement!).style.alignItems, 'center');
+        assert.equal(native(item).style.alignItems, 'flex-start');
       }
       const {row, width: used, available} = line(items);
       assert.ok(used <= available, used + ' exceeds ' + available);
@@ -209,15 +228,16 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     Object.assign(view.game, {generation: 1, oceans: 2});
     const {id, tap, text, get, render} = await draw(t, play(view));
     await tap('tab.2');
-    await tap('seat.green');
+    assert.match(text(id('seat.' + view.color)), /You22 TR/);
+    assert.equal(text(id('game.ownScore')), '26 VP');
+    await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
     assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
-    assert.equal(text(id('players.menu')), 'North_Observatory');
+    assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
-    assert.equal(label(id('game.tr')), 'Your terraform rating 22');
-    assert.equal(text(id('game.vp')), '26 VP');
+    assert.equal(text(id('game.ownScore')), '26 VP');
     assert.match(text(), /1 in hand/);
     assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.ok(id('details.PhoboLog') && !id('cards.side.hand'));
@@ -273,7 +293,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
         const start = Math.floor(x / page) * page;
         assert.ok(x + widths[i] <= start + page, label(item)!);
         Object.assign(item, {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, widths[i])});
-        props(item).onFocus({currentTarget: item});
+        await act(() => props(item).onFocus({currentTarget: item}));
         assert.equal(positions.at(-1), start);
         x += widths[i] + (native(item).style.marginRight ?? 0) + (i < items.length - 1 ? gap : 0);
       }
@@ -314,7 +334,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       Object.assign(row, {getInnerViewRef: () => row, scrollTo: ({x}: {x: number}) => positions.push(x)});
       for (const [i, x, w] of [[5, used - 90, 90], [0, 0, 90], [0, 0, available + 50]]) {
         Object.assign(items[i], {measureLayout: (_: Element, done: (x: number, y: number, w: number) => void) => done(x, 0, w)});
-        props(items[i]).onFocus({currentTarget: items[i]});
+        await act(() => props(items[i]).onFocus({currentTarget: items[i]}));
       }
       assert.ok(positions[0] >= used - available);
       assert.equal(positions[1], 0);
@@ -327,14 +347,61 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       await tap('tab.2');
       Object.assign(id('cards.seats'), {scrollTo() {}});
       screen.fontScale = 3;
-      await tap('seat.green');
+      await openBoard(tap, 'green');
       const rival = groups(id('board.stock.green'))[0].parentElement!;
       assert.notEqual(rival, row);
       assert.equal(groups(stock)[0].parentElement, row);
       const name = id('players.menu');
       assert.match(label(name)!, /North_Observatory, Seat 2/);
-      assert.equal(name.querySelector('span')!.textContent, 'North_Observatory');
+      assert.equal(name.textContent, '1North_Observatory');
       assert.ok(!name.parentElement!.contains(rival), 'the selector stays outside the scrolling inventory');
     });
   }
 }
+
+test('large Draft keeps the first balance at the gutter and five whole balances at each limit', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  const {id} = await draw(t, play(game()));
+  const items = groups(id('game.stock'));
+  const {row, available} = line(items);
+  const widths = [74, 60, 61.5, 61.5, 61.5, 47.5];
+  await act(() => {
+    measure(row.parentElement!, available, 59.5);
+    items.forEach((item, i) => measure(item, widths[i], 40.5));
+  });
+  const gap = props(row).contentContainerStyle.gap;
+  const page = available - 16;
+  let x = 0;
+  const bounds = items.map((item, i) => {
+    const style = native(item).style;
+    const start = x + (style.marginLeft ?? 0);
+    const end = start + widths[i];
+    x = end + (style.marginRight ?? 0) + gap;
+    return {start, end};
+  });
+  assert.equal(bounds[0].start, 0);
+  const last = x - gap - page;
+  assert.ok(last > 0);
+  for (const offset of [0, last]) {
+    const visible = bounds.filter(({start, end}) => end > offset && start < offset + page);
+    assert.equal(visible.length, 5);
+    assert.ok(visible.every(({start, end}) => start >= offset && end <= offset + page));
+    visible.slice(1).forEach(({start}, i) => assert.ok(start - visible[i].end >= 2));
+  }
+});
+
+test('the enlarged rival Board leaves space after production on the narrow phone', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.6});
+  const {Inventory} = await import('../src/Players.tsx');
+  const {get} = await draw(t, h(Inventory, {player: game().players[1], owner: 'Rival', rival: false}));
+  const items = groups(get('[data-id="stock.megacredits"]').parentElement!);
+  const row = items[0].parentElement!;
+  await act(() => {
+    measure(row.parentElement!, 327, 46);
+    items.forEach((item, i) => measure(item, [87, 73, 66, 76, 70, 73][i], 34));
+  });
+  const gap = props(row).contentContainerStyle.gap;
+  for (const item of items.slice(0, -1)) {
+    assert.ok(gap + (native(item).style.marginRight ?? 0) >= 8);
+  }
+});

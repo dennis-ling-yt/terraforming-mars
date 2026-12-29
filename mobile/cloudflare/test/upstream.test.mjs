@@ -21,8 +21,7 @@ after(() => rm(directory, {recursive: true, force: true}));
 
 const card = (...cards) => ({type: 'card', cards});
 const view = state => engine.inspect(state, true).views[0];
-function opening(corp, hand = ['Giant Ice Asteroid']) {
-  let state = engine.create(['sol', 'luna']);
+function opening(corp, hand = ['Giant Ice Asteroid'], state = engine.create(['sol', 'luna'])) {
   const pack = [
     [[corp], ['Helion']],
     [['Donation', 'Supply Drop'], ['Business Empire', 'Power Generation']],
@@ -148,3 +147,54 @@ for (const [corp, rebate] of [['CrediCor', 4], ['Interplanetary Cinematics', 2]]
     assert.equal(state.tail[0].times.length, 2);
   });
 }
+
+function takeGoal(state, name) {
+  const menu = view(state).waitingFor.options;
+  const index = menu.findIndex(group => group.options?.some(o => o.title === name));
+  const choice = menu[index].options.findIndex(o => o.title === name);
+  return engine.play(state, 0, {type: 'or', index, response: {type: 'or', index: choice, response: {type: 'option'}}});
+}
+
+test('the phone keeps only public goal scores, across cold turns and later changes', () => {
+  const start = engine.create(['sol', 'luna']);
+  start.saved.players[0].terraformRating = 35;
+  const state = opening('CrediCor', undefined, start);
+  const before = view(state).game;
+  const claimed = takeGoal(state, 'Terraformer');
+  const funded = takeGoal(claimed, 'Miner');
+  const cold = JSON.parse(JSON.stringify(funded));
+  const atClaim = before.milestones.find(m => m.name === 'Terraformer').scores.map(({color, score}) => ({color, score}));
+  const atFunding = before.awards.find(a => a.name === 'Miner').scores;
+  assert.deepEqual(cold.goalScores, {Terraformer: [35, 20], Miner: atFunding.map(s => s.score)});
+  assert.equal(state.goalScores, undefined);
+  assert.deepEqual(claimed.goalScores, {Terraformer: [35, 20]});
+  cold.saved.players[0].steel += 2;
+  cold.saved.players[0].terraformRating++;
+  for (const {game} of engine.inspect(engine.loadTurn(cold), true).views) {
+    const milestone = game.milestones.find(m => m.name === 'Terraformer');
+    assert.deepEqual(milestone.snapshot, atClaim);
+    assert.deepEqual(milestone.scores, []);
+    const miner = game.awards.find(a => a.name === 'Miner');
+    assert.deepEqual(miner.snapshot, atFunding);
+    assert.equal(miner.scores[0].score, atFunding[0].score + 2);
+    assert.ok(game.awards.every(a => a.name === 'Miner' || !a.snapshot));
+  }
+  delete cold.goalScores;
+  const old = view(cold).game;
+  assert.ok([...old.milestones, ...old.awards].every(goal => !goal.snapshot));
+  assert.equal(engine.create(['luna', 'sol']).goalScores, undefined);
+});
+
+test('free Vitor funding records public values once, after the award picker survives a restart', () => {
+  const start = opening('Vitor');
+  const option = {type: 'option'};
+  const pending = engine.play(start, 0, {type: 'or', index: 0, response: option});
+  assert.equal(pending.goalScores, undefined);
+  const before = view(pending).game.awards[0];
+  const funded = engine.play(JSON.parse(JSON.stringify(pending)), 0, {type: 'or', index: 0, response: option});
+  const award = view(funded).game.awards.find(a => a.color);
+  assert.equal(award.name, before.name);
+  assert.deepEqual(award.snapshot, before.scores);
+  funded.goalScores[award.name][0] = 'private text';
+  assert.equal(view(funded).game.awards.find(a => a.color).snapshot, undefined);
+});

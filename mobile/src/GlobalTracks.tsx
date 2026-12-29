@@ -1,9 +1,9 @@
 import React from 'react';
-import {Platform, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Text, View} from './Phone';
+import {Platform, StyleSheet, useWindowDimensions} from 'react-native';
 import {boardIcons, c, layout, resources, size, type} from './design';
 import type {Game} from './game';
 import {GameIcon} from './GameIcon';
-import {useTransparency} from './Glass.tsx';
 import {globalScales, limits, marsComplete, type GlobalScale} from './turnGuide';
 
 type Cell = GlobalScale['cells'][number];
@@ -80,18 +80,10 @@ function Oceans({cells}: {cells: Cell[]}) {
 }
 
 function Completion() {
-  const [Blur] = React.useState(() => {
-    if (Platform.OS !== 'ios') return;
-    const expo = require('expo') as typeof import('expo');
-    if (!expo.requireOptionalNativeModule?.('ExpoBlur')) return;
-    return (require('expo-blur') as typeof import('expo-blur')).BlurView;
-  });
-  const visible = useTransparency(!!Blur);
   const message = 'Mars is terraformed!';
   return (
     <View testID="tracks.complete" pointerEvents="none" accessible accessibilityLabel={message}
-      style={[s.complete, !visible && s.opaque]}>
-      {visible && Blur && <Blur style={StyleSheet.absoluteFill} tint="systemUltraThinMaterialDark" intensity={85} />}
+      style={s.complete}>
       <GameIcon name="checkmark-circle" size={24} color={c.mint} />
       <Text style={s.message}>{message}</Text>
     </View>
@@ -148,8 +140,7 @@ const s = StyleSheet.create({
   stat: {flexGrow: 1, flexBasis: '28%', gap: 3},
   scales: {paddingHorizontal: inset, paddingVertical: 9, gap: 7, overflow: 'hidden'},
   complete: {position: 'absolute', inset: 0, zIndex: 3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: inset, gap: layout.gap},
-  opaque: {backgroundColor: c.panel},
+    paddingHorizontal: inset, gap: layout.gap, backgroundColor: c.panel},
   message: {...type.heading, fontSize: size.completion, flexShrink: 1, textAlign: 'center'},
   heading: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 6, rowGap: 2},
   status: {...type.small, letterSpacing: -0.2, color: c.body},

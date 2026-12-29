@@ -170,12 +170,12 @@ for (const [length, fontScale, counts] of [
   });
 }
 
-test('hand tools expose filters, availability and counts in four independent icon targets', async t => {
+test('hand tools expose filters, availability and counts in independent icon targets', async t => {
   const {id, tap, text} = await draw(t, h(Play, play(game())));
   await tap('tab.2');
-  for (const [tool, label] of [['tags', /Tags/i], ['ready', /Playable.*2/i], ['search', /Search Hand/], ['sort', /By type/]] as const) {
+  for (const [tool, label] of [['tag.animal', /Animal, 1 card/], ['ready', /Playable.*2/i], ['search', /Search Hand/], ['sort', /By type/]] as const) {
     const button = id('filters.' + tool);
-    assert.ok(button.querySelector('u'));
+    assert.ok(button.querySelector(tool === 'tag.animal' ? '[data-art="tag-animal"]' : 'u'));
     assert.match(button.getAttribute('aria-label')!, label);
     const style = native(button).style;
     assert.ok((style.minHeight ?? style.height) >= 44 && (style.minWidth ?? style.width) >= 44);
@@ -230,23 +230,50 @@ async function session(view: PlayerView, scope = identity) {
   return h(PlaySession, {...play(view), ...scope});
 }
 
+test('live Hand search keeps the current sort and tag and clears in one tap', async t => {
+  const {tap, id, get} = await draw(t, await session(game()));
+  await tap('tab.2');
+  await tap('filters.sort');
+  await tap('filters.order.cost');
+  await tap('filters.tag.building');
+  const list = id('cards.hand');
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await tap('filters.search');
+  const type = (value: string) => act(() => props(id('filters.query')).onChangeText(value));
+  await type('i');
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await type('in');
+  assert.deepEqual(order(list), ['Mine']);
+  const tag = id('filters.tag.building');
+  assert.ok(tag && !id('filters.query').parentElement!.contains(tag));
+  assert.ok(props(tag).accessibilityState.selected);
+  await tap(get('[aria-label="Clear search"]'));
+  assert.ok(!get('[aria-label="Clear search"]'));
+  assert.equal(Reflect.get(native(id('filters.query')), 'value'), '');
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  await type('in');
+  await tap('filters.done');
+  assert.ok(!id('filters.query') && props(id('filters.tag.building')).accessibilityState.selected);
+  assert.deepEqual(order(list), ['Mine', 'AI Central']);
+  assert.match(id('filters.sort').getAttribute('aria-label')!, /Lowest cost/);
+});
+
 test('sort and remaining filters survive drawing, playing, a new decision, an empty hand and refresh', async t => {
   const {render, tap, id, text} = await draw(t, await session(game()));
   await tap('tab.2');
   await tap('filters.sort');
   await tap('filters.order.cost');
-  await tap('filters.tags');
   await tap('filters.tag.animal');
   await tap('filters.tag.building');
-  await tap('filters.apply');
   await tap('filters.search');
   await act(() => props(id('filters.query')).onChangeText('i'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   const next = ['AI Central', 'Flooding', 'Mine', 'Sponsors'];
   await render(await session(game(next, 'play')));
   await tap('tab.2');
-  assert.ok(!id('filters.remove.animal'));
-  assert.ok(id('filters.remove.building'));
+  assert.ok(!id('filters.tag.animal'));
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.ok(id('filters.remove.query'));
   assert.deepEqual(order(id('cards.hand')), ['Mine', 'AI Central']);
   await tap('filters.clear');
@@ -263,25 +290,20 @@ test('sort and remaining filters survive drawing, playing, a new decision, an em
   assert.match(text(), /By type/);
 });
 
-test('tags lost while away from Cards or applying an open sheet stay removed', async t => {
+test('tags lost while away from Cards or filtering the open Hand stay removed', async t => {
   const waiting = {...game(), waitingFor: undefined};
   const {render, tap, id} = await draw(t, await session(waiting));
   await tap('tab.2');
-  await tap('filters.tags');
   await tap('filters.tag.animal');
   await render(await session({...waiting, cardsInHand: cards(['Mine', 'Research'])}));
-  await tap('filters.apply');
-  assert.ok(!id('filters.remove.animal'));
+  assert.ok(!id('filters.tag.animal'));
   assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research']);
-  await tap('filters.tags');
   await tap('filters.tag.science');
-  await tap('filters.apply');
-  await tap('filters.tags');
   await render(await session(game(['Mine'], 'new')));
-  assert.ok(!id('filters.apply'));
+  assert.ok(!id('filters.tag.science'));
   await render(await session(game(['Research', 'Mine'], 'another')));
   await tap('tab.2');
-  assert.ok(!id('filters.remove.science'));
+  assert.equal(props(id('filters.tag.science')).accessibilityState.selected, false);
   assert.deepEqual(order(id('cards.hand')), ['Research', 'Mine']);
 });
 
@@ -308,7 +330,7 @@ test('Playable first pauses in Hand order and resumes unless the user changed it
 });
 
 test('switching service, account, table or seat discards private choices even on return', async t => {
-  const {render, tap, id} = await draw(t, await session(game()));
+  const {render, tap, id, text, get} = await draw(t, await session(game()));
   for (const key of ['service', 'account', 'table', 'color', 'name', 'lost seat', 'logout']) {
     await tap('tab.2');
     await tap('filters.sort');
@@ -322,7 +344,12 @@ test('switching service, account, table or seat discards private choices even on
     else {
       await render(await session(next, {...identity, [key]: 'different'}));
       await tap('tab.2');
-      assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research', 'Fish', 'AI Central', 'Flooding']);
+      if (key === 'lost seat') {
+        assert.match(text(), /Cards unavailable/);
+        assert.ok(!id('cards.hand') && !get('[aria-label*="AI Central"]'));
+        await tap('cards.return');
+        assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+      } else assert.deepEqual(order(id('cards.hand')), ['Mine', 'Research', 'Fish', 'AI Central', 'Flooding']);
     }
     await render(await session(game()));
     await tap('tab.2');
@@ -359,22 +386,36 @@ test('the visible card and its offset survive a taller predecessor and a decisio
   assert.deepEqual(offsets, [200]);
 });
 
+test('Board search combines tags even when the first filter hides the second card', async t => {
+  const view = game();
+  const tableau = cards(['Research', 'Mine', 'Birds']);
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', view, cards: tableau,
+    player: {...view.thisPlayer, tableau}, draft: {}}));
+  await tap('filters.search');
+  await tap('filters.tag.science');
+  assert.deepEqual(order(id('cards.played')), ['Research']);
+  await tap('filters.tag.building');
+  await tap('filters.done');
+  assert.ok(props(id('filters.tag.science')).accessibilityState.selected);
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
+  assert.deepEqual(order(id('cards.played')), ['Research', 'Mine']);
+});
+
 test('a board refresh drops a lost tag without losing another tag or the surviving card target', async t => {
   const view = game();
   function board(names: string[]) {
     const tableau = cards(names);
     return h(CardList, {mode: 'played', cards: tableau, draft: {},
+      boardState: {anchor: {offset: 0}, filters: {...defaults, tags: ['animal', 'building']}},
       view: {...view, thisPlayer: {...view.thisPlayer, tableau}}});
   }
-  const {tap, id, render} = await draw(t, board(mixed));
-  await tap('filters.tags');
-  await tap('filters.tag.animal');
-  await tap('filters.tag.building');
-  await tap('filters.apply');
+  const {id, render} = await draw(t, board(mixed));
+  assert.ok(props(id('filters.tag.animal')).accessibilityState.selected);
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   const mine = id('details.Mine');
   await render(board(['Research', 'Mine']));
-  assert.ok(!id('filters.remove.animal'));
-  assert.ok(id('filters.remove.building'));
+  assert.ok(!id('filters.tag.animal'));
+  assert.ok(props(id('filters.tag.building')).accessibilityState.selected);
   assert.equal(id('details.Mine'), mine);
   assert.deepEqual(order(id('cards.played')), ['Mine']);
 });
@@ -382,9 +423,7 @@ test('a board refresh drops a lost tag without losing another tag or the survivi
 test('filtered hands rebalance by count when switching back to By type', async t => {
   const {id, tap} = await draw(t, h(Play, play(game(dozen))));
   await tap('tab.2');
-  await tap('filters.tags');
   await tap('filters.tag.space');
-  await tap('filters.apply');
   await tap('filters.sort');
   await tap('filters.order.cost');
   await tap('filters.sort');
@@ -394,4 +433,68 @@ test('filtered hands rebalance by count when switching back to By type', async t
   const positions = await layout(hand, [192, 110, 110, 110]);
   assert.deepEqual(positions.map(p => p.top), [0, 200, 0, 118]);
   assert.deepEqual(positions.map(p => p.left), [0, 0, 175.5, 175.5]);
+});
+
+for (const [drafted, preludes, suffix] of [
+  [2, 0, ' · 2 drafted'],
+  [0, 1, ' · 1 Prelude'],
+  [1, 2, ' · 1 drafted · 2 Preludes'],
+] as const) {
+  test('filtered Hand accounts for its separate groups' + suffix, async t => {
+    Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+    const view = game();
+    view.draftedCards = cards(['Windmills', 'Asteroid'].slice(0, drafted));
+    view.preludeCardsInHand = cards(['Great Aquifer', 'Donation'].slice(0, preludes));
+    const {id, tap, text} = await draw(t, h(Play, play(view)));
+    await tap('tab.2');
+    await tap('filters.tag.animal');
+    const total = 'Hand · ' + (5 + drafted + preludes);
+    assert.equal(text(id('cards.side.hand')), total);
+    const count = id('filters.count');
+    assert.equal(text(count), '1 of 5 projects' + suffix);
+    assert.equal(count.getAttribute('aria-label'), 'Hand, 1 of 5 projects' + suffix);
+    await tap('filters.search');
+    await act(() => props(id('filters.query')).onChangeText('none'));
+    assert.equal(text(id('filters.count')), '0 of 5 projects' + suffix);
+    await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
+    await tap('filters.clear');
+    assert.equal(text(id('cards.side.hand')), total);
+    assert.equal(text(id('filters.count')), '5 projects');
+  });
+}
+
+test('a single project picker counts only the offered project across search', async t => {
+  const view = game(['Mine']);
+  view.draftedCards = cards(['Windmills']);
+  view.preludeCardsInHand = cards(['Donation']);
+  const prompt = view.waitingFor!.options![0];
+  const {id, tap, text} = await draw(t, h(CardList, {view, mode: 'picker', prompt, cards: prompt.cards!,
+    onChange: () => assert.fail(), warnings: () => null, selected: []}));
+  assert.equal(id('filters.count').getAttribute('aria-label'), 'Play project card, 1 of 1 project');
+  await tap('filters.search');
+  await act(() => props(id('filters.query')).onChangeText('absent'));
+  assert.equal(text(id('filters.count')), '0 of 1 project');
+});
+
+test('project search names the cards to find', async t => {
+  const {id, tap} = await draw(t, h(Play, play(game())));
+  await tap('option.0');
+  await tap('filters.search');
+  assert.equal(Reflect.get(native(id('filters.query')), 'placeholder'), 'Find a project card');
+});
+
+test('selected tag buttons keep the same highlight when focus moves', async t => {
+  const view = game();
+  const tableau = cards(['Research', 'Mine', 'Birds']);
+  const {id, tap} = await draw(t, h(CardList, {mode: 'played', view, cards: tableau,
+    player: {...view.thisPlayer, tableau}, draft: {}}));
+  await tap('filters.search');
+  await tap('filters.tag.science');
+  await tap('filters.tag.building');
+  for (const tag of ['science', 'building']) {
+    const control = id('filters.tag.' + tag);
+    assert.equal(native(control).style.borderBottomWidth, 0);
+    assert.ok(control.querySelector('[data-icon="checkmark"]'));
+  }
+  assert.ok(!id('filters.tag.animal').querySelector('[data-icon="checkmark"]'));
 });

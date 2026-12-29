@@ -5,6 +5,7 @@ import {DeferredAction} from './DeferredAction';
 import {Priority} from './Priority';
 import {PlacementType} from '../boards/PlacementType';
 import {Message} from '../../common/logs/Message';
+import {TileType} from '@/common/TileType';
 
 export class PlaceCityTile extends DeferredAction<Space | undefined> {
   constructor(
@@ -26,7 +27,7 @@ export class PlaceCityTile extends DeferredAction<Space | undefined> {
       this.cb(undefined);
       return undefined;
     }
-    return new SelectSpace(title, spaces)
+    return new SelectSpace(title, spaces, {tile: {tileType: TileType.CITY}, creditedPlayerId: this.player.id})
       .setButtonLabel('Place city')
       .andThen((space) => {
         this.player.game.addCity(this.player, space);

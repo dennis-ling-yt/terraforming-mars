@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, Profiler} from 'react';
@@ -169,7 +170,7 @@ for (const width of [375, 440]) {
     const list = id('cards.scroll');
     assert.ok(list && list.closest('[aria-hidden="true"]'));
     assert.equal(Reflect.get(native(list.closest('[aria-hidden="true"]')!), 'pointerEvents'), 'none');
-    assert.ok(list.contains(id('cards.side.board')) && list.contains(id('cards.seats')));
+    assert.ok(list.contains(id('cards.side.board')) && !list.contains(id('cards.seats')));
     const {art, layout} = grid(id('cards.hand'));
     await act(() => {
       names.forEach((_, i) => layout(i, 140 + i));
@@ -184,24 +185,25 @@ for (const width of [375, 440]) {
     assert.ok(list.closest('[hidden]'));
     await tap('cards.side.hand');
     assert.equal(id('cards.scroll'), list);
-    assert.ok(list.contains(id('cards.seats')));
+    assert.ok(!list.contains(id('cards.seats')));
+    assert.ok(list.contains(id('cards.side.board')));
   });
 
-  test('a short overflowing Hand can scroll both control rows clear of the grid at ' + width, async t => {
+  test('a short overflowing Hand can scroll the side controls clear of the grid at ' + width, async t => {
     screen.width = width;
     const {id, tap} = await draw(t, play());
     await tap('tab.2');
     const list = id('cards.scroll');
     const inset = () => Reflect.get(native(list), 'contentContainerStyle').paddingBottom;
     const clearance = inset();
-    const height = width === 375 ? 542 : 789;
+    const height = width === 375 ? 496 : 743;
     const layout = (body: number) => act(() => {
       measure(list, width, height);
-      const layout = {y: 110, width, height: body};
+      const layout = {y: 64, width, height: body};
       native(id('cards.body')).onLayout({nativeEvent: {layout}});
     });
-    await layout(410);
-    assert.equal(inset(), width === 375 ? height - 410 : clearance);
+    await layout(380);
+    assert.equal(inset(), width === 375 ? height - 380 : clearance);
     await layout(774);
     assert.equal(inset(), clearance);
     await layout(150);
@@ -243,7 +245,7 @@ for (const width of [375, 440]) {
     await act(() => layout(0, 137));
     assert.deepEqual(offsets, [217]);
     assert.deepEqual(positions()[1], [0, 143]);
-    await tap('seat.red');
+    await openBoard(tap, 'red');
     assert.ok(id('players.switcher'));
     await tap('tab.2');
     await tap('tab.0');
@@ -339,11 +341,10 @@ for (const width of [375, 440]) {
     await tap('option.0');
     const picker = id('cards.picker');
     const tool = (name: string) => get('[data-id="cards.picker"] [data-id="filters.' + name + '"]');
-    for (const name of ['tags', 'ready', 'search', 'sort']) {
+    for (const name of ['tag.building', 'ready', 'search', 'sort']) {
       const button = tool(name);
-      assert.ok(button.querySelector('[data-icon]'), name);
-      if (name === 'tags') assert.equal(text(button), 'Tags');
-      else if (name === 'ready') assert.equal(text(button), 'Playable4');
+      assert.ok(button.querySelector(name === 'tag.building' ? '[data-art="tag-building"]' : '[data-icon]'), name);
+      if (name === 'ready') assert.equal(text(button), 'Playable4');
       else assert.doesNotMatch(text(button), /[a-z]/i);
       assert.ok(button.getAttribute('aria-label'));
       assert.ok(native(button).style.minWidth >= 44 && native(button).style.minHeight >= 44);
@@ -357,11 +358,9 @@ for (const width of [375, 440]) {
     assert.ok(!id('select.Asteroid'));
     await tap(tool('search'));
     await act(() => props(tool('query')).onChangeText('mine'));
-    await tap(tool('done'));
+    await act(() => Reflect.get(native(tool('query')), 'onSubmitEditing')());
     assert.deepEqual(order(picker), ['Titanium Mine']);
-    await tap(tool('tags'));
     await tap(tool('tag.building'));
-    await tap(tool('apply'));
     await tap('tab.2');
     assert.deepEqual(order(id('cards.hand')), names);
     await tap('tab.0');
@@ -382,13 +381,97 @@ for (const width of [375, 440]) {
     await current.finish([120, 140, 160, 150, 110]);
     assert.equal(current.positions()[1][1], 126);
     assert.deepEqual(order(picker), names);
-    await tap(tool('tags'));
+    await tap(tool('sort'));
     await tap('tab.2');
     assert.ok(!get('aside'));
     await tap('tab.0');
     assert.equal(id('select.Titanium Mine'), target);
   });
 }
+
+function dimmed(root: Element, selector = '[data-art^="tag-"]') {
+  let node = root.querySelector(selector);
+  assert.ok(node, selector);
+  while (node !== root) {
+    if (native(node).style.opacity < 1) return true;
+    node = node.parentElement!;
+  }
+  return false;
+}
+
+test('Turn dims only the blocked face and Playable keeps the bright project even above cash', async t => {
+  const view = game();
+  view.thisPlayer.megacredits = 2;
+  const offer = [
+    {name: 'Titanium Mine', calculatedCost: 7, warnings: ['deckTooSmall']},
+    {name: 'Asteroid', calculatedCost: 1, isDisabled: true},
+  ];
+  view.cardsInHand = offer.map(({name, calculatedCost}) => ({name, calculatedCost}));
+  view.waitingFor!.options = [{...prompt, cards: offer}];
+  const page = play(view);
+  const {id, get, tap, render} = await draw(t, page);
+  await tap('option.0');
+  const picker = id('cards.picker');
+  await grid(picker).finish([120, 140]);
+  assert.deepEqual(order(picker), ['Titanium Mine', 'Asteroid']);
+  const blocked = id('select.Asteroid');
+  const row = blocked.parentElement!;
+  assert.ok(dimmed(row));
+  assert.ok(!dimmed(id('select.Titanium Mine').parentElement!));
+  assert.ok(!dimmed(row, '[data-id="card.picker"]'));
+  assert.ok(!dimmed(row, '[data-id="details.Asteroid"]'));
+  assert.match(blocked.getAttribute('aria-label')!, /Cannot select/);
+  assert.equal(native(blocked).accessibilityHint, 'Open card details');
+  for (const target of [blocked, id('details.Asteroid')]) {
+    await tap(target);
+    assert.ok(!dimmed(id('reader.face')));
+    assert.ok(!get('aside [aria-label="Select card"]'));
+    await tap(get('[aria-label="Close details"]'));
+  }
+  for (const stale of [{delayed: true}, {confirmMove() {}}]) {
+    await render(h(PlaySession, {...page.props, ...stale}));
+    assert.ok(!dimmed(id('select.Asteroid').parentElement!));
+  }
+  await render(page);
+  assert.ok(dimmed(id('select.Asteroid').parentElement!));
+  assert.match(id('filters.ready').getAttribute('aria-label')!, /Playable 1/);
+  await tap('filters.ready');
+  assert.deepEqual(order(picker), ['Titanium Mine']);
+  await tap('select.Titanium Mine');
+  assert.ok(props(id('select.Titanium Mine')).accessibilityState.checked);
+  await tap('tab.2');
+  assert.ok(!dimmed(id('cards.hand').querySelector('[data-id="details.Asteroid"]')!.parentElement!));
+});
+
+test('dimming follows the direct offer on refresh and stays neutral without current evidence', async t => {
+  const view = game();
+  const list = (state: PlayerView, option = prompt, rows = option.cards!) => h(CardList, {
+    mode: 'picker', view: state, prompt: option, cards: rows, selected: [], onChange() {}, warnings: () => null,
+  });
+  const {id, render} = await draw(t, list(view));
+  const shaded = () => dimmed(id('select.Asteroid').parentElement!);
+  assert.ok(shaded());
+  const refreshed = {...prompt, cards: cards.map(({name, calculatedCost}) => ({name, calculatedCost}))};
+  await render(list({...view, waitingFor: {...view.waitingFor!, options: [refreshed]}}, refreshed));
+  assert.ok(!shaded());
+  for (const state of [
+    {...view, cardsInHand: []},
+    {...view, requestId: undefined},
+    {...view, color: 'red'},
+    {...view, thisPlayer: {...view.thisPlayer, isActive: false}},
+    {...view, game: {...view.game, phase: 'drafting'}},
+    {...view, waitingFor: prompt},
+  ]) {
+    await render(list(state));
+    assert.ok(!shaded());
+  }
+  await render(list(view, {...prompt}));
+  assert.ok(!shaded());
+  await render(list(view, {...prompt, type: 'card', title: 'Sell patents'}));
+  assert.ok(!shaded());
+  await render(list(view, prompt, cards.map(card => ({...card}))));
+  assert.ok(!shaded());
+});
 
 test('filtering and sorting a Hand keeps the same lens and never exposes a partial layout', async t => {
   const {id, tap} = await draw(t, play());
@@ -475,7 +558,7 @@ test('Turn search reveals matches above the footer and releases the keyboard for
   await act(() => listeners.get('keyboardWillShow')?.());
   assert.ok(id('game.tabs').hidden);
   await act(() => listeners.get('keyboardDidShow')?.());
-  assert.equal(offsets.at(-1), 180);
+  assert.equal(offsets.at(-1), 179);
   await tap('select.Titanium Mine');
   assert.equal(focused, false);
   await act(() => listeners.get('keyboardWillHide')?.());
@@ -491,7 +574,7 @@ test('an inline project payment stays with a selected card hidden by search', as
   assert.ok(!id('filters.sort'));
   await tap('filters.search');
   await act(() => props(id('filters.query')).onChangeText('raiders'));
-  await tap('filters.done');
+  await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
   assert.deepEqual(order(main), [names[0], names[3]]);
   assert.match(text(), /Selected outside these filters/);
   assert.equal(get('#payment').parentElement!.previousElementSibling, id('details.Titanium Mine').parentElement!.parentElement);
@@ -561,3 +644,136 @@ test('a missing cell callback uses late native bounds before exposing a row', as
   assert.deepEqual(positions()[1], [0, 106]);
   assert.equal(native(list).style.height, 326);
 });
+
+for (const width of [375, 440]) {
+  test('a late grid callback cannot block a restored pick after reflow and reentry at ' + width, async t => {
+    Object.assign(screen, {width, height: width === 375 ? 667 : 956, fontScale: 1});
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const moves: unknown[] = [];
+    const page = play(view, input => moves.push(input));
+    const restored = () => h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Windmills']}}});
+    const {id, tap, render} = await draw(t, restored());
+    const enabled = () => !Reflect.get(native(id('turn.submit')), 'disabled');
+    const first = grid(id('cards.picker'));
+    const delayed = native(first.list).onLayout;
+    const layout = (width: number) => ({nativeEvent: {layout: {width: width - 32, height: 288}}});
+    waiting(first.list);
+    await first.finish(pack.map(() => 140));
+    assert.ok(enabled());
+    await act(() => delayed(layout(width)));
+    assert.ok(enabled(), 'late measurement after initial cleanup');
+    const rotated = width === 375 ? 440 : 375;
+    await act(() => delayed(layout(rotated)));
+    waiting(first.list);
+    assert.ok(!enabled());
+    const pending = native(first.list).onLayout;
+    await first.finish(pack.map(() => 160));
+    await act(() => pending(layout(rotated)));
+    assert.ok(enabled(), 'late measurement after reflow');
+    await render(null);
+    screen.width = rotated;
+    await render(restored());
+    const again = grid(id('cards.picker'));
+    await act(() => pending(layout(width)));
+    waiting(again.list);
+    assert.ok(!enabled());
+    const reopened = native(again.list).onLayout;
+    await again.finish(pack.map(() => 160));
+    await act(() => reopened(layout(rotated)));
+    assert.ok(enabled() && props(id('select.Windmills')).accessibilityState.checked);
+    assert.deepEqual(moves, []);
+    await tap('turn.submit');
+    assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
+  });
+}
+
+test('an outgoing grid resize cannot block a fresh single-card pack', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+  const offer = {type: 'card' as const, min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+  const {id, tap, render} = await draw(t, play({...view, waitingFor: offer}));
+  const first = grid(id('cards.picker'));
+  await first.finish(pack.map(() => 140));
+  assert.ok(!first.list.hidden);
+  const next = play({...view, requestId: 'new', waitingFor: {...offer, cards: [{name: 'Asteroid'}]}});
+  await act(() => {
+    measure(first.list, 408, 288);
+    return render(next);
+  });
+  await tap('select.Asteroid');
+  assert.ok(props(id('select.Asteroid')).accessibilityState.checked);
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+});
+
+for (const [initial, rotated] of [[408, 343], [343, 408]]) {
+  test('a queued web width cannot resize a settled Draft grid from ' + initial, async t => {
+    const {Platform} = await import('react-native');
+    t.mock.property(Platform, 'OS', 'web');
+    Object.assign(screen, {width: initial + 32, fontScale: 1});
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    const view = game();
+    view.game.phase = 'drafting';
+    const pack = ['Birds', 'Mine', 'Windmills', 'Fish'];
+    view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: pack.map(name => ({name}))};
+    const moves: unknown[] = [];
+    const page = play(view, input => moves.push(input));
+    const {id, tap} = await draw(t, h(PlaySession, {...page.props, initial: {step: 0, draft: {cards: ['Windmills']}}}));
+    const {list, cells, finish} = grid(id('cards.picker'));
+    let live = initial;
+    Object.assign(list, {getBoundingClientRect: () => ({width: live})});
+    await finish(pack.map(() => 140));
+    for (const width of [rotated, initial]) {
+      const previous = live;
+      const delayed = native(list).onLayout;
+      live = width;
+      await act(() => measure(list, width, 288));
+      waiting(list);
+      assert.ok(Reflect.get(native(id('turn.submit')), 'disabled'));
+      await finish(pack.map(() => 160));
+      await act(() => delayed({nativeEvent: {layout: {width: previous, height: 288}}}));
+      assert.equal(native(cells[0]).style.width, (width - 8) / 2);
+      assert.ok(!list.hidden && props(id('select.Windmills')).accessibilityState.checked);
+      assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+    }
+    assert.deepEqual(moves, []);
+    await tap('turn.submit');
+    assert.deepEqual(moves, [{type: 'card', cards: ['Windmills']}]);
+  });
+}
+
+for (const [retained, request] of [['Mine', 'second'], ['Birds', 'second'], ['Birds', 'first']]) {
+  test('a retained Draft pick cannot edit a replacement pack using ' + retained + ' on request ' + request, async t => {
+    const moves: unknown[] = [];
+    const save = t.mock.fn();
+    pressGuard.record(-Infinity);
+    t.after(() => pressGuard.record(-Infinity));
+    function pack(requestId: string, names: string[]) {
+      const view = game();
+      view.requestId = requestId;
+      view.game.phase = 'drafting';
+      view.waitingFor = {type: 'card', min: 1, max: 1, title: 'Select a card', buttonLabel: 'Select', cards: names.map(name => ({name}))};
+      return h(PlaySession, {...play(view, input => moves.push([requestId, input])).props, save});
+    }
+    const {id, render, tap} = await draw(t, pack('first', ['Birds', 'Mine']));
+    const old = Reflect.get(native(id('select.' + retained)), 'onPress');
+    await render(pack(request, ['Birds', 'Fish']));
+    await tap('select.Birds');
+    await tap('select.Fish');
+    assert.ok(props(id('select.Fish')).accessibilityState.checked);
+    const saves = save.mock.callCount();
+    await act(() => old({nativeEvent: {timestamp: Date.now()}}));
+    assert.equal(save.mock.callCount(), saves);
+    assert.ok(props(id('select.Fish')).accessibilityState.checked);
+    assert.ok(!props(id('select.Birds')).accessibilityState.checked);
+    assert.deepEqual(moves, []);
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [[request, {type: 'card', cards: ['Fish']}]]);
+  });
+}

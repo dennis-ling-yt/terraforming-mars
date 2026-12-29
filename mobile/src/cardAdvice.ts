@@ -141,8 +141,9 @@ function gain(hand: Card, choice: Card): Consequence | undefined {
 
 // Older offers can still carry a matching full-track safeguard without a count.
 export function projectWarnings(card: Card, legacy?: Game) {
+  if (!Array.isArray(card.warnings)) return;
   const steps = direct.get(card.name);
-  return card.warnings?.filter(code => {
+  return card.warnings.filter(code => {
     if (code === 'decreaseOwnProduction' || code === 'selfTarget') return !losses.has(card.name) && !transfers.has(card.name);
     if (code === 'maxoceans') return !steps?.oceans || legacy?.oceans === limits.oceans;
     if (code === 'maxtemp') return !steps?.temperature || legacy?.temperature === limits.temperature;

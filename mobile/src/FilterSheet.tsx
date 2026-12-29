@@ -1,9 +1,11 @@
 import React from 'react';
-import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent} from 'react-native';
+import {Text, View} from './Phone';
+import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
-import {Glass} from './Glass';
-import {Tool} from './UI';
+import {keepTouch, useTap} from './gameSwipes';
+import {SheetVisibility} from './navigation';
+import {InMenu, Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 
 export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
@@ -29,6 +31,7 @@ type SheetProps = {
 export function BottomSheet({label, heading, onClose, closeID, topGap = layout.gap, header, children, footer}: SheetProps) {
   const {top, bottom} = useSafeAreaInsets();
   const parent = React.useContext(Nested);
+  const visibility = React.useContext(SheetVisibility);
   const nested = React.useRef(false);
   const closed = React.useRef(false);
   const start = React.useRef({x: 0, y: 0});
@@ -36,11 +39,13 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     Keyboard.dismiss();
     closed.current = false;
     if (parent) parent.current = true;
+    else visibility?.(true);
     return () => {
       closed.current = true;
       if (parent) parent.current = false;
+      else visibility?.(false);
     };
-  }, [parent]);
+  }, [parent, visibility]);
 
   function close(event?: GestureResponderEvent, action?: () => void) {
     if (nested.current || closed.current) return;
@@ -52,14 +57,15 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
     action?.();
   }
 
+  const dismiss = useTap(close);
   return (
     <Modal visible transparent onShow={() => {
       if (!nested.current && !closed.current) focusOn(heading.current);
     }} onRequestClose={() => close()}>
-      <View accessibilityViewIsModal style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
+      <View accessibilityViewIsModal onTouchStart={keepTouch} style={[s.shade, {paddingTop: top + topGap}]} onAccessibilityEscape={() => close()}
         onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-        <Glass style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <View style={[s.sheet, {paddingBottom: Math.max(bottom, layout.gutter)}]}>
           <View style={s.head} onStartShouldSetResponder={() => true}
             onResponderGrant={({nativeEvent: {pageX = 0, pageY}}) => {start.current = {x: pageX, y: pageY};}}
             onResponderRelease={event => {
@@ -74,7 +80,7 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
             {typeof children === 'function' ? children(close) : children}
             {footer?.(close)}
           </Nested>
-        </Glass>
+        </View>
       </View>
     </Modal>
   );
@@ -91,7 +97,7 @@ export function FilterSheet({title, inlineTitle, onClose, children, footer}: Pro
     <BottomSheet label={title} closeID="filters.close" heading={heading} header={inlineTitle && label} onClose={onClose} footer={footer}>
       {close => <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {!inlineTitle && label}
-        {typeof children === 'function' ? children(close) : children}
+        <InMenu value>{typeof children === 'function' ? children(close) : children}</InMenu>
       </ScrollView>}
     </BottomSheet>
   );
@@ -99,7 +105,7 @@ export function FilterSheet({title, inlineTitle, onClose, children, footer}: Pro
 
 const s = StyleSheet.create({
   shade: {flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: c.shade},
-  sheet: {borderWidth: 0, borderRadius: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  sheet: {backgroundColor: c.panel, overflow: 'hidden', borderTopLeftRadius: layout.radius, borderTopRightRadius: layout.radius,
     width: '100%', maxWidth: layout.maxWidth, maxHeight: '100%', paddingHorizontal: layout.gutter},
   head: {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: layout.gap},
   content: {gap: layout.gap, paddingBottom: layout.gap},

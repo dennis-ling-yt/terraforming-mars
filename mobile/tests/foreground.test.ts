@@ -42,7 +42,7 @@ const mocks: Record<string, string> = {
     export const View = p => p.children, Text = View, ScrollView = View,
       KeyboardAvoidingView = View, Modal = p => p.visible && p.children,
       ActivityIndicator = () => null, TextInput = ActivityIndicator;
-    export const StyleSheet = {create: styles => styles}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
+    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo-status-bar': 'export const StatusBar = () => null',
@@ -62,9 +62,17 @@ const mocks: Record<string, string> = {
   'expo-font': 'export const useFonts = () => [true]',
   './boardArt': 'export const boardArt = {font: 1}',
   './UI': `
+    export {Pressable as Control} from 'react-native';
+    export const InMenu = p => p.children;
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
+  './CardRow': 'export const CardRow = () => null',
+  './ActionResults': `
+    export const actionCard = () => undefined, describedAction = () => false;
+    export const ActionActor = () => null, ActionResults = () => null, Tile = () => null;
+  `,
+  './StockTable': 'export const stockInert = () => undefined',
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',
 };
@@ -73,7 +81,7 @@ const hooks = registerHooks({
     if (Object.hasOwn(mocks, name)) {
       return {shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(mocks[name])};
     }
-    if (name === './Activity' || name === './DraftOptions') return next(name + '.tsx', context);
+    if (name === './Phone' || name === './Activity' || name === './DraftOptions') return next(name + '.tsx', context);
     return next(name.startsWith('./') && !name.includes('.', 2) ? name + '.ts' : name, context);
   },
   load(url, context, next) {
@@ -90,7 +98,8 @@ test.after(() => hooks.deregister());
 const games = ['one', 'two'].map(id => ({id, joined: true, title: id, names: []}));
 const home = {name: 'sol', games, pilot: true, marker: 'lobby'};
 function view(marker: string, generation = 1) {
-  return {marker, color: 'red', requestId: 'choice', thisPlayer: {name: 'sol'},
+  return {marker, color: 'red', requestId: 'choice', thisPlayer: {name: 'sol', color: 'red'},
+    players: [{name: 'sol', color: 'red'}],
     game: {generation, phase: 'action'}, waitingFor: {type: 'card'}};
 }
 

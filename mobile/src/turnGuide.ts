@@ -1,8 +1,27 @@
-import type {Game, GlobalTrack, Prompt} from './game.ts';
+import type {Card, Game, GlobalTrack, PlayerView, Prompt} from './game.ts';
+
+export function completeOffer(cards?: Card[]): cards is Card[] {
+  return Array.isArray(cards) && cards.length > 0 && cards.every(card =>
+    typeof card?.name === 'string' && card.name.trim() && (card.isDisabled === undefined || typeof card.isDisabled === 'boolean')) &&
+    new Set(cards.map(card => card.name)).size === cards.length;
+}
+
+export function singleCardChoice({min = 1, max = 1}: Prompt) {
+  return min === 1 && max === 1;
+}
+
+export function draftPrompt({game, waitingFor}: PlayerView) {
+  return game?.phase === 'drafting' && waitingFor?.type === 'card' ? waitingFor : undefined;
+}
+
+export function availablePick(prompt: Prompt, name: string) {
+  const offers = prompt.cards?.filter(card => card.name === name);
+  return offers?.length === 1 && !offers[0].isDisabled;
+}
 
 export function isStandardPicker(prompt: Prompt) {
   return prompt.type === 'projectCard' &&
-    (typeof prompt.title === 'string' ? prompt.title : prompt.title.message) === 'Standard projects';
+    (typeof prompt.title === 'string' ? prompt.title : prompt.title?.message) === 'Standard projects';
 }
 
 // Match the original server options, independent of order and interpolated cost.
@@ -11,7 +30,7 @@ export function turnAction(menu: Prompt, option: Prompt) {
   if (menu.type !== 'or' || (menu.title !== 'Take your first action' && menu.title !== 'Take your next action')) {
     return undefined;
   }
-  const title = typeof option.title === 'string' ? option.title : option.title.message;
+  const title = typeof option.title === 'string' ? option.title : option.title?.message;
   switch (option.type) {
     case 'projectCard': return isStandardPicker(option) ? 'standard' : 'project';
     case 'card':
@@ -46,7 +65,7 @@ export function marsComplete(game: Pick<Game, 'temperature' | 'oxygenLevel' | 'o
 
 const parameters = ['temperature', 'oxygen', 'oceans'] as const;
 const rewardNames = new Map([['heatproduction', 'Heat production'], ['ocean', 'Ocean'], ['temperature', '+2°C']]);
-const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
+export const signed = (value: number) => (value > 0 ? '+' : '') + String(value).replace('-', '−');
 const stepCount = (count: number) => count + (count === 1 ? ' step' : ' steps');
 
 const validTrack = (track?: GlobalTrack) => Array.isArray(track?.steps) && track.steps.length > 0 &&
@@ -110,10 +129,11 @@ export const actionPriority: Record<TurnAction, number> = {
 };
 
 export function orderedChoices(prompt: Prompt, color: string) {
-  return (prompt.options ?? []).map((option, index): {option: Prompt; index: number; action?: TurnAction; ownLoss: boolean; finish: boolean; priority: number} => {
+  return (prompt.options ?? []).flatMap((option, index) => {
+    if (!option) return [];
     const action: TurnAction | undefined = turnAction(prompt, option);
     const ownLoss = option.loss?.target === color;
     const finish = action === 'end' || action === 'pass';
-    return {option, index, action, ownLoss, finish, priority: action ? actionPriority[action] : ownLoss ? 95 : 90};
+    return [{option, index, action, ownLoss, finish, priority: action ? actionPriority[action] : ownLoss ? 95 : 90}];
   }).sort((a, b) => a.priority - b.priority);
 }

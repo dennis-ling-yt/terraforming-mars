@@ -1,6 +1,8 @@
-import type {Game, PlayerView, Prompt} from './game.ts';
+import {playerName} from './computers.ts';
+import {namedPlayerByColor, viewerSeat, type Game, type PlayerView, type Prompt} from './game.ts';
 import type {Draft} from './decisions.ts';
-import {turnAction, limits} from './turnGuide.ts';
+import {turnOptions} from './cardGuide.ts';
+import {limits} from './turnGuide.ts';
 
 type Goal = Game['milestones'][number];
 type GoalAction = NonNullable<Prompt['goal']>['action'];
@@ -39,8 +41,13 @@ export function goalDescription(option: Prompt, view: PlayerView) {
   return (typeof option.title === 'string' && goalRule(view.game, option.title)) || option.goal.description;
 }
 
+export function projection(name: string) {
+  if (name === 'Miner') return 'production';
+  if (name === 'Thermalist') return 'stored energy and heat production';
+}
+
 export function isProjected(game: Game, name: string) {
-  if (name !== 'Miner' && name !== 'Thermalist') return false;
+  if (!projection(name)) return false;
   // Miner and Thermalist include production until the final production phase.
   return game.phase !== 'end' && !(game.phase === 'production' &&
     game.temperature >= limits.temperature && game.oceans >= limits.oceans && game.oxygenLevel >= limits.oxygenLevel);
@@ -51,33 +58,72 @@ export function remaining(game: Game, action: GoalAction) {
   return Math.max(0, slots[action] - goals.filter(g => g.playerName || g.color).length);
 }
 
+// Check the original offers before a shortcut can hide an invalid or ambiguous price.
+export function sharedGoalCost(options: Prompt[] | undefined, action: GoalAction) {
+  let cost: number | undefined;
+  const names = new Set<string>();
+  for (const group of options ?? []) {
+    if (group?.type !== 'or' || !group.options?.some(item => item?.goal?.action === action)) continue;
+    for (const item of group.options) {
+      if (!item) continue;
+      if (item.type !== 'option' || item.goal?.action !== action || typeof item.title !== 'string' ||
+        !item.title.trim() || names.has(item.title) || !Number.isSafeInteger(item.goal.cost) ||
+        item.goal.cost < 0 || (cost !== undefined && cost !== item.goal.cost)) return;
+      names.add(item.title);
+      cost = item.goal.cost;
+    }
+  }
+  return cost;
+}
+
+export function fundingTitle(options: Prompt[] | undefined, option: Prompt, title: string) {
+  if (option.type !== 'or' || !options?.includes(option)) return title;
+  if (!title.startsWith('Fund an award (') || !title.endsWith(' M€)')) return title;
+  const cost = sharedGoalCost(options, 'Fund');
+  return cost !== undefined && title === `Fund an award (${cost} M€)` ? title : 'Fund an award';
+}
+
 // Follow the server's original indexes, even if the menu uses a different order.
 // Never build a command here. The standard Turn confirmation owns that step.
 export function goalChoice(view: PlayerView, action: GoalAction, goal: Goal) {
-  const prompt = view.waitingFor;
-  if (goal.playerName || goal.color || !remaining(view.game, action) || !view.requestId ||
-      view.game.phase !== 'action' || !prompt?.options || prompt.optional) return;
-  for (const [index, group] of prompt.options.entries()) {
-    if (turnAction(prompt, group) !== (action === 'Claim' ? 'claim' : 'fund')) continue;
-    for (const [nested, option] of (group.options ?? []).entries()) {
-      if (option.type === 'option' && option.title === goal.name && option.goal?.action === action &&
-        Number.isFinite(option.goal.cost) && option.goal.cost >= 0) {
-        const draft: Draft = {index, children: {[index]: {index: nested}}};
-        return {cost: option.goal.cost, draft};
-      }
+  const options = turnOptions(view);
+  if (!uniqueViewer(view) || goal.scores.filter(entry => entry.color === view.color).length > 1 ||
+      goal.playerName || goal.color || !remaining(view.game, action) || !view.requestId ||
+      view.game.phase !== 'action' || !options || view.waitingFor?.optional) return;
+  let choice: {cost: number; draft: Draft} | undefined;
+  for (const [index, group] of options.entries()) {
+    if (group?.type !== 'or' || !group.options?.every(item => !item || item.goal?.action === action)) continue;
+    for (const [nested, option] of group.options.entries()) {
+      if (option?.title !== goal.name) continue;
+      if (choice || option.type !== 'option' || !option.goal || !Number.isSafeInteger(option.goal.cost) || option.goal.cost < 0) return;
+      choice = {cost: option.goal.cost, draft: {index, children: {[index]: {index: nested}}}};
     }
   }
+  return choice;
 }
 
-export function scoreName(view: PlayerView, color: string) {
-  return color === view.color ? 'You' : view.players.find(p => p.color === color)?.name ?? color;
+function uniqueViewer(view: PlayerView) {
+  return viewerSeat(view) && view.players.filter(p => p.color === view.color).length === 1;
+}
+
+export function scoreName(view: PlayerView, color: string, goal?: Goal) {
+  const player = namedPlayerByColor(view, color);
+  if (!player || goal && goal.scores.filter(score => score.color === color).length > 1) return color;
+  return viewerSeat(view, player) ? 'You' : playerName(player.name);
+}
+
+export function viewerProgress(view: PlayerView, goal: Goal) {
+  const scores = goal.scores.filter(score => score.color === view.color);
+  if (scores.length === 1 && uniqueViewer(view)) return scores[0];
 }
 
 export function awardStanding(view: PlayerView, goal: Goal) {
-  const mine = goal.scores.find(score => score.color === view.color);
-  if (!mine || goal.scores.length !== view.players.length) return;
+  const mine = viewerProgress(view, goal);
+  if (!mine || goal.scores.length !== view.players.length ||
+      new Set(view.players.map(p => p.color)).size !== view.players.length ||
+      !view.players.every(p => goal.scores.filter(score => score.color === p.color).length === 1)) return;
   const high = Math.max(...goal.scores.map(score => score.score));
   const leaders = goal.scores.filter(score => score.score === high);
-  const label = leaders.length > 1 ? leaders.length + ' tied' : scoreName(view, leaders[0].color);
+  const label = leaders.length > 1 ? leaders.length + ' tied' : scoreName(view, leaders[0].color, goal);
   return mine.score + '  /  ' + label + ' · ' + high;
 }

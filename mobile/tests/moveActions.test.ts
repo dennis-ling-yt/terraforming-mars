@@ -89,28 +89,17 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
         ],
       }, {...view, thisPlayer: player, players: [player], cardsInHand: [card]});
       const convert = target === 'heat option';
-      if (!convert) await tap('option.1');
-      if (convert) action('Take action', true);
-      else {
-        assert.ok(!id('turn.submit'), 'project selection has no disabled confirmation dock');
-        reachable(id('choice.change'));
+      assert.ok(!id('turn.submit'));
+      if (!convert) {
+        await tap('option.1');
+        action('Choose card', true);
       }
       const choice = reachable(id(convert ? 'option.0' : 'select.' + card.name));
-      const button = target === 'card strip' ? reachable(id('details.' + card.name)) : choice;
+      const button = target === 'card strip' ? choice.nextElementSibling! : choice;
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 175}});
       time += 500;
       await act(() => Reflect.get(native(button), 'onPress')(touch()));
-      if (target === 'card strip') {
-        time += 45;
-        assert.ok(id('reader.face') && !id('turn.submit') && !id('payment.details'));
-        assert.equal(Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(touch()), true);
-        assert.deepEqual(moves, []);
-        await press(main.querySelector<HTMLElement>('[aria-label="Close details"]')!);
-        assert.ok(!id('reader.face') && !id('payment.details'));
-        time += 500;
-        await act(() => Reflect.get(native(choice), 'onPress')(touch()));
-      }
-      const label = convert ? heat : 'Play Advanced Alloys · 9 M€';
+      const label = convert ? heat : 'Play Advanced Alloys';
       action(label);
       time += 45;
       await act(() => Reflect.get(native(id('turn.submit')), 'onPress')(touch()));
@@ -142,7 +131,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       const touch = () => ({nativeEvent: {timestamp: time, pageX: width / 2, pageY: height - 120}});
       time += 500;
       await act(() => Reflect.get(native(button), 'onPress')(touch()));
-      const label = choice === 'resume' ? pass : 'Play Advanced Alloys · 9 M€';
+      const label = choice === 'resume' ? pass : 'Play Advanced Alloys';
       action(label);
       await press('turn.submit', 45);
       assert.deepEqual(moves, []);
@@ -287,8 +276,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     action('Choose card', true);
     await refresh({...pick, optional: true, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]});
     assert.equal(id('select.Mine').dataset.role, 'button');
-    assert.match(id('select.Mine').textContent!, /Locked/);
-    assert.match(id('select.Mine').getAttribute('aria-label')!, /Cannot select/);
+    assert.equal(id('card.picker').textContent, 'Locked');
     action('Choose card', true);
     await tap('select.Birds');
     action('Draft');
@@ -330,8 +318,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       assert.equal(native(dock).style.backgroundColor ?? 'transparent', 'transparent');
       assert.equal(native(dock).style.borderTopWidth ?? 0, 0);
       assert.ok(list.contains(id('details.Birds')));
-      assert.equal(native(id('details.Birds')).style.width, '100%');
-      assert.equal(native(id('details.Birds')).style.height, 28);
+      assert.equal(native(id('details.Birds')).style.width, layout.tap);
     };
     await act(() => {
       measure(list, width, 410);
@@ -369,7 +356,7 @@ test('a goal launched on Mars returns there after restoring the same turn', asyn
     onBack() {}, onRematch() {}, async onRefresh() {}, onPreviewFailure: () => assert.fail(),
     onPreview: async () => assert.fail(), onSubmit: () => assert.fail(),
   });
-  const {id, tap, text, render} = await draw(t, page(1));
+  const {main, id, tap, text, render} = await draw(t, page(1));
   await tap('tab.1');
   await tap('goal.Mayor');
   await tap('goal.review.Mayor');
@@ -377,8 +364,13 @@ test('a goal launched on Mars returns there after restoring the same turn', asyn
   await tap('tab.2');
   await render(page(2));
   assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
-  assert.match(id('choice.change').getAttribute('aria-label')!, /Back to milestones/);
-  await tap('choice.cancel');
+  const [cancel, back] = main.querySelectorAll<HTMLElement>('[data-id="choice.change"]');
+  assert.equal(back.getAttribute('aria-label'), 'Mayor · 8 M€, Back to milestones');
+  assert.equal(cancel.getAttribute('aria-label'), 'Claim a milestone, Back to Mars');
+  await tap(back);
+  assert.ok(id('option.0') && Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
+  await tap('option.0');
+  await tap(main.querySelector<HTMLElement>('[data-id="choice.change"]')!);
   assert.equal(Reflect.get(native(id('tab.1')), 'accessibilityState').selected, true);
   assert.deepEqual(memory.restore('one', state), {step: 0, draft: {}});
 });
@@ -512,8 +504,11 @@ test('staged project search reveals matches above the keyboard and returning can
     measureLayout: (_: Element, done: (...values: number[]) => void) => done(0, 160, 240, 44)});
   await notify('keyboardWillShow');
   await notify('keyboardDidShow');
-  assert.equal(offsets.at(-1), 160);
+  assert.equal(offsets.at(-1), 159);
+  const height = () => Object.assign({}, ...[Reflect.get(native(id('stage.scroll')), 'contentContainerStyle')].flat()).minHeight;
+  assert.ok(height() > 159);
   await tap('select.Mine');
+  assert.equal(height(), 0);
   assert.equal(focused, false);
   await notify('keyboardWillHide');
   await press('stage.back');
@@ -567,6 +562,8 @@ test('payment and staged target are previews until a single guarded confirmation
   const {action, moves, previews, press, id, get, text, tap} = await turn(t, prompt, view, {...pick, buttonLabel: 'Discard'});
   action('Choose card', true);
   await tap('select.Mine');
+  action('Continue · Mine');
+  await tap(get('[aria-label^="Decrease Steel"]'));
   action('Continue · Mine', true);
   assert.match(text(), /Add 2 M€ to pay/);
   await tap(get('[aria-label^="Increase Steel"]'));

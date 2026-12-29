@@ -1,8 +1,10 @@
+import {targets} from './printedTargets.ts';
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import type {PlayerView, Prompt} from '../src/game.ts';
+import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const cards = (...names: string[]) => names.map(name => ({name}));
@@ -54,17 +56,17 @@ test('a short rival board fits the filters and the last public card at large typ
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
   const {id, tap} = await draw(t, play(game()));
   await tap('tab.2');
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   const content = Object.assign({}, ...Reflect.get(native(id('board.green')), 'contentContainerStyle'));
   const margin = native(id('players.switcher')).style.marginBottom ?? 0;
 
-  // The 44 pt selector and its outer margin together replace the old 46 pt seat bar.
   const height = native(id('players.all')).style.minHeight;
   assert.ok(height >= 44);
   const available = 667 - 155 - height - margin - content.paddingBottom + (20 - 8);
   assert.ok(available >= 391);
   assert.ok(content.paddingBottom > 20 + 62);
-  assert.equal(margin + (content.paddingTop ?? 0), 8);
+  assert.equal(margin, 0);
+  assert.equal(content.paddingTop, 6);
 });
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
@@ -79,7 +81,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       Object.assign(list, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
       const scroll = (y: number) => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});
       scroll(152);
-      await tap('seat.green');
+      await openBoard(tap, 'green');
       scroll(119);
       assert.deepEqual(offsets, []);
       await tap('tab.2');
@@ -101,9 +103,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.match(text(), /Hand · 5Board · 5/);
     assert.deepEqual(Array.from(hand.querySelectorAll('[data-role="header"]'), node => node.textContent),
       ['Preludes · 1', 'Drafted · 2']);
-    await tap(tool(hand, 'tags'));
-    await tap('filters.tag.science');
-    await tap('filters.apply');
+    await tap(tool(hand, 'tag.science'));
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
     for (const card of ['Loan', 'Flooding']) {
       await tap('details.' + card);
@@ -112,13 +112,14 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     }
     await tap('details.AI Central');
     assert.match(text(get('aside')), /Play price18 M€.*CrediCor after payment/);
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.ok(!get('aside') && !id('cards.side.hand') && hand.closest('[aria-hidden="true"]'));
     assert.doesNotMatch(text(), /Loan|Drafted|AI CENTRAL|Play price|after payment/i);
     assert.match(text(id('board.opening')), /PhoboLog · 2 Preludes/);
     assert.ok(!text().includes('Preludes · 1'));
     await tap('tab.2');
-    assert.ok(id('cards.scroll') === hand && tool(hand, 'remove.science'));
+    assert.equal(id('cards.scroll'), hand);
+    assert.ok(Reflect.get(native(tool(hand, 'tag.science')), 'accessibilityState').selected);
     assert.deepEqual(names(hand), ['Loan', 'AI Central', 'Flooding', 'Sponsors']);
   });
 
@@ -143,14 +144,14 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.ok(start.compareDocumentPosition(heading) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     assert.equal(native(corp).style.width, (width - 44) / 3);
     assert.equal(native(project).style.width, (width - 40) / 2);
-    await tap(tool(board, 'tags'));
-    await tap('filters.tag.earth');
-    await tap('filters.apply');
+    assert.ok(!tool(board, 'tags'));
+    await tap((await targets(board, 'Earth Catapult'))[0]);
     assert.deepEqual(names(board), ['Earth Catapult']);
     assert.equal(cell(id('details.Earth Catapult')), project);
     assert.equal(native(project).style.width, (width - 44) / 3);
     assert.match(text(board), /1 of 5 board cards.*Played · 1 of 2/);
-    await tap(tool(board, 'remove.earth'));
+    assert.ok(Reflect.get(native(tool(board, 'tag.earth')), 'accessibilityState').selected);
+    await tap(tool(board, 'tag.earth'));
     screen.fontScale = 2.4;
     await render(play(view));
     assert.equal(native(cell(id('details.CrediCor'))).style.width, width - 32);
@@ -170,11 +171,13 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const {tap, id, main, get, text, render} = await draw(t, play(view));
     await tap('tab.2');
     await tap('cards.side.board');
-    await tap('board.compare');
-    await tap('players.compare');
-    await tap('compare.energyProduction');
-    assert.match(label(get('aside [data-id^="player."]')), /Northern_Observatory_2.*Energy production 4/);
-    await tap('player.green');
+    assert.ok(!id('board.compare'));
+    await tap('tab.4');
+    await tap('comparison.resources');
+    await tap('comparison.by.production');
+    await tap('comparison.sort.energy');
+    assert.match(label(get('[data-id^="comparison.row."]')), /Northern_Observatory_2.*Energy, stock .*, production \+4/);
+    await tap('comparison.row.green');
     const stock = () => label(id('game.stock').querySelector('[aria-label^="Titanium, stock"]')!);
     assert.equal(label(id('board.stock.green').querySelector('[aria-label*="Titanium, stock"]')!),
       'Northern_Observatory_2, Titanium, stock 10, production +0, worth 4 megacredits each');
@@ -188,7 +191,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(names(cell(id('details.Fish')).parentElement!), ['Fish', 'Mine']);
     await tap(tool(board, 'search'));
     await act(() => Reflect.get(native(tool(board, 'query')), 'onChangeText')('fish'));
-    await tap(tool(board, 'done'));
+    await act(() => Reflect.get(native(tool(board, 'query')), 'onSubmitEditing')());
+    assert.ok(board.textContent?.includes('“fish”'));
+    assert.equal(label(tool(board, 'remove.query')), 'Remove search');
     Reflect.get(native(board), 'onScroll')({nativeEvent: {contentOffset: {y: 135}}});
     await tap('details.Fish');
     const fresh = structuredClone(view);
@@ -208,7 +213,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await tap('tab.2');
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     assert.match(text(), /My board.*Played · 2/);
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.deepEqual(names(id('board.green')), ['Fish']);
     await tap('details.Fish');
     await render(play({...fresh, players: [fresh.thisPlayer]}));
@@ -216,7 +221,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await render(play(fresh));
     await tap('tab.2');
-    await tap('seat.green');
+    await openBoard(tap, 'green');
     assert.ok(!get('aside') && !tool(id('board.green'), 'remove.query'));
   });
 }
@@ -240,11 +245,17 @@ for (const [section, name, action] of [['hand', 'AI Central', 'Review payment'],
   test(section + ' cannot start a move when the viewer no longer has a seat', async t => {
     const view = actions();
     view.players = view.players.slice(1);
-    const {tap, id} = await draw(t, play(view));
+    const {tap, id, text} = await draw(t, play(view));
     await tap('tab.2');
-    if (section === 'board') await tap('cards.side.board');
-    assert.doesNotMatch(label(id('details.' + name)), /Action ready|Playable/);
-    await tap('details.' + name);
+    assert.match(text(), /Hand unavailable/);
+    assert.ok(!id('cards.hand') && !id('details.AI Central'));
+    if (section === 'hand') return;
+    await tap('cards.side.board');
+    const board = id('board.green');
+    assert.ok(names(board).includes('Biofuels'));
+    const fish = board.querySelector<HTMLElement>('[data-id="details.Fish"]')!;
+    assert.doesNotMatch(label(fish), /Action ready|Playable/);
+    await tap(fish);
     assert.ok(!id('card.start'));
   });
 }
@@ -306,6 +317,115 @@ for (const staged of [false, true]) {
   });
 }
 
+for (const [side, list, card] of [['hand', 'cards.scroll', 'AI Central'], ['board', 'board.red', 'Robinson Industries']]) {
+  test('Keep browsing restores the scrolled ' + side + ' after Replace and a cover', async t => {
+    const view = actions();
+    const save = t.mock.fn();
+    const {tap, id, get, render, text} = await draw(t, play(view, {save}));
+    await tap('option.0');
+    await tap('tab.2');
+    if (side === 'board') await tap('cards.side.board');
+    const stock = text(id('game.stock'));
+    const scroller = id(list);
+    const offsets: number[] = [];
+    Object.assign(scroller, {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+    const scroll = (y: number) => Reflect.get(native(scroller), 'onScroll')({nativeEvent: {contentOffset: {y}}});
+    scroll(152);
+    const stale = Reflect.get(native(id('seat.green')), 'onPress');
+    await tap(scroller.querySelector<HTMLElement>('[data-id="details.' + card + '"]')!);
+    await tap('card.start');
+    assert.ok(id('draft.replace'));
+    assert.ok(!get('[data-id^="seat."][data-role="tab"]'));
+    await act(() => stale());
+    assert.equal(text(id('game.stock')), stock);
+    scroll(0);
+    await tap(get('[aria-label="Keep browsing"]'));
+    assert.equal(id('seat.green').dataset.role, 'button');
+    assert.ok(Reflect.get(native(id('cards.side.' + side)), 'accessibilityState').selected);
+    assert.deepEqual(offsets, [152]);
+    scroll(180);
+    await render(play(view, {save, covered: true}));
+    scroll(80);
+    await render(play(view, {save}));
+    assert.deepEqual(offsets, [152, 180]);
+    await tap('tab.0');
+    assert.equal(text(id('turn.submit')), 'Pass for this generation');
+    assert.equal(save.mock.callCount(), 1);
+  });
+}
+
+for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 667, 1.6], [440, 956, 1.6]]) {
+  test(`inspecting players preserves the staged payment and target at ${width}, scale ${fontScale}`, async t => {
+    Object.assign(screen, {width, height, fontScale});
+    const view = actions();
+    view.thisPlayer.titanium = 1;
+    view.players[1].plants = 3;
+    view.waitingFor!.options![1].cards = [{name: 'Asteroid', calculatedCost: 14, stage: true}];
+    const target: Prompt = {type: 'player', title: 'Remove plants', buttonLabel: 'Choose', players: ['green', 'red']};
+    const previews: Action[][] = [];
+    const moves: Action[] = [];
+    const save = t.mock.fn();
+    const options = {
+      save,
+      onPreview: async (actions: Action[]) => {
+        previews.push(actions);
+        return actions.length === 1 ? {prompt: target} : {};
+      },
+      onSubmit: (action: Action) => moves.push(action),
+    };
+    const {tap, id, get, render, text} = await draw(t, play(view, options));
+    let time = Date.now();
+    const press = (name: string) => act(async () => {
+      time = Math.max(time, Date.now()) + 500;
+      Reflect.get(native(id(name)), 'onPress')({nativeEvent: {timestamp: time}});
+    });
+    await tap('option.1');
+    await tap('select.Asteroid');
+    await tap('payment.split.1');
+    await tap('payment.custom');
+    await tap(get('[aria-label^="Increase Titanium"]'));
+    await press('turn.submit');
+    await tap(get('[data-role="radio"][aria-label="Northern_Observatory_2"]'));
+    await press('stage.next');
+    const project = {type: 'or', index: 1, response: {type: 'projectCard', card: 'Asteroid',
+      payment: {...emptyPayment(), titanium: 1, megacredits: 11}}};
+    const actionsToConfirm = [project, {type: 'player', player: 'green'}];
+    assert.deepEqual(previews, [[project], actionsToConfirm]);
+    const saves = save.mock.callCount();
+    await tap('tab.2');
+    const stale = Reflect.get(native(id('seat.red')), 'onPress');
+    await openBoard(tap, 'green');
+    const fresh = structuredClone(view);
+    fresh.players[1].megacredits = 51;
+    fresh.players.reverse();
+    await render(play(fresh, options));
+    await act(() => stale());
+    assert.match(text(id('board.stock.green')), /51/);
+    assert.ok(id('cards.scroll').closest('[aria-hidden="true"]'));
+    await tap('players.all');
+    await tap('comparison.row.red');
+    assert.ok(id('board.red'));
+    await tap('tab.2');
+    await tap('cards.side.board');
+    assert.match(text(), /My board/);
+    assert.match(label(id('seat.red')), /Northern_Observatory \(you\)/);
+    await tap('tab.0');
+    assert.equal(text(id('stage.confirm')), 'Confirm Asteroid');
+    assert.equal(save.mock.callCount(), saves);
+    assert.deepEqual(previews, [[project], actionsToConfirm]);
+    assert.deepEqual(moves, []);
+    await press('stage.confirm');
+    assert.deepEqual(moves, [{type: 'staged', actions: actionsToConfirm}]);
+    await render(play({...fresh, requestId: 'next'}, options));
+    assert.ok(!id('stage.confirm'));
+    assert.ok(!id('turn.submit') && !id('choice.change'));
+    for (const index of [0, 1, 2]) {
+      const choice = id('option.' + index);
+      assert.ok(choice && !Reflect.get(native(choice), 'accessibilityState').disabled);
+    }
+  });
+}
+
 test('a corporation action, a spent action and replacing a project use the offered option index', async t => {
   const view = actions();
   const saved: unknown[] = [];
@@ -335,7 +455,10 @@ test('a corporation action, a spent action and replacing a project use the offer
   await tap('details.Robinson Industries');
   await tap('card.start');
   assert.match(text(), /Replace AI Central/);
+  assert.equal(id('seat.green').dataset.role, 'button');
+  assert.ok(!get('[data-id^="seat."][data-role="tab"]'));
   await tap(get('[aria-label="Keep browsing"]'));
+  assert.equal(id('seat.green').dataset.role, 'button');
   assert.equal(saved.length, 1);
   await tap('details.Robinson Industries');
   await tap('card.start');
@@ -359,10 +482,25 @@ test('a corporation action, a spent action and replacing a project use the offer
   assert.deepEqual(saved[1], {index: 2, children: {2: {cards: ['Robinson Industries']}}});
   assert.equal(saved.length, 2);
   await tap('tab.2');
-  await tap('seat.green');
+  await openBoard(tap, 'green');
   const rival = id('board.green');
   assert.ok(!tool(rival, 'actions') && !tool(rival, 'ready'));
   await tap(rival.querySelector<HTMLElement>('[data-id="details.Fish"]')!);
   assert.ok(!id('card.start'));
-  assert.doesNotMatch(get('aside').outerHTML, /Action ready|Use action|Play price|Resume/);
+  assert.doesNotMatch(get('aside').outerHTML, /Action ready|Review action|Use action|Play price|Resume/);
+});
+
+test('a rival Board has one set of total tags while filtering by a printed tag', async t => {
+  const {id, tap} = await draw(t, play(game()));
+  await openBoard(tap, 'green');
+  const board = id('board.green');
+  const counts = () => board.querySelectorAll('[aria-label="Space ×1"]');
+  assert.equal(counts().length, 1);
+  await tap(tool(board, 'tag.space'));
+  assert.equal(counts().length, 1);
+  assert.ok(Reflect.get(native(tool(board, 'tag.space')), 'accessibilityState').selected);
+  await tap(tool(board, 'search'));
+  assert.equal(counts().length, 1);
+  await tap(tool(board, 'done'));
+  assert.equal(counts().length, 1);
 });

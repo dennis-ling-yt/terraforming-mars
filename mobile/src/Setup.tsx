@@ -1,14 +1,14 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {Text, View, useGap} from './Phone';
 import * as Native from 'react-native';
-import {Platform, Text, View} from 'react-native';
+import {Platform} from 'react-native';
 import {uuid} from 'expo';
 import * as Store from 'expo-secure-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {endpoint, RequestFailure, type Home, type PendingGame} from './client';
-import {Button, c, Field, styles as s, Tool} from './UI';
-import {GlassControl} from './Glass.tsx';
+import {Control, Button, c, Field, styles as s, Tool} from './UI';
 import {localDate} from './localDate.ts';
-import {friendFields} from './lobby';
+import {friendFields, hasPendingInvitation} from './lobby';
 import {canRetryCreation, frequentFriends, savedFriends} from './friends';
 import type {Difficulty} from './computers';
 
@@ -64,6 +64,7 @@ type Intent = {body: Attempt; fingerprint: string; matches: string[]};
 
 export function useCreation({
   home,
+  busy,
   run,
   api,
   done,
@@ -71,6 +72,7 @@ export function useCreation({
   selected,
 }: {
   home: Home;
+  busy: boolean;
   run: Run;
   api: Api;
   done: () => Promise<void>;
@@ -112,10 +114,12 @@ export function useCreation({
       if (result.state === 'unavailable') throw Error('Open seats are unavailable. Check again later.');
       if (result.id || result.state === 'cancelled') {
         const latest = await readHome();
-        if (result.id && ![...latest.games, ...(latest.pending ?? [])].some(g => g.id === result.id)) {
+        const game = latest.games.find(g => g.id === result.id);
+        if (result.id && !game && !latest.pending?.some(g => g.id === result.id)) {
           throw Error('Could not verify the previous game.');
         }
-        setResolved(saved.body.title + (result.id ? ' is in My games.' : ' was cancelled.'));
+        const name = game && hasPendingInvitation(game) ? game.title : 'The game';
+        setResolved(result.id ? name + ' is in My games.' : 'The previous game was cancelled.');
         await store.write();
         setAttempt(null);
       }
@@ -124,10 +128,11 @@ export function useCreation({
       throw error;
     }
   }
-  // The same foreground guard serializes opening, recovery, discard and send.
+
+  // The refresh that opened setup can still hold the foreground guard.
   useEffect(() => {
-    void run(read);
-  }, []);
+    if (!busy && attempt === undefined && !failed) void run(read);
+  }, [busy]);
   async function send(intent: Intent, first: boolean) {
     const {body} = intent;
     if (first) {
@@ -149,7 +154,7 @@ export function useCreation({
     }
     await store.write();
     setAttempt(null);
-    if (result.state === 'cancelled') return setResolved(body.title + ' was cancelled.');
+    if (result.state === 'cancelled') return setResolved('The previous game was cancelled.');
     await done();
   }
   function submit(form: Setup) {
@@ -176,6 +181,7 @@ export function useCreation({
       await send({body, matches, fingerprint}, true);
     });
   }
+  const computers = pending?.computers?.length ?? 0;
   const recovery = (
     <>
       {!!resolved && <Text style={s.muted}>{resolved}</Text>}
@@ -185,7 +191,7 @@ export function useCreation({
           <Text style={s.head}>Previous game unconfirmed</Text>
           {pending && (
             <Text style={s.text}>
-              {pending.title} · {pending.friends.join(', ')} · {pending.open} open
+              {[...pending.friends, computers > 0 && computers + (computers === 1 ? ' computer' : ' computers'), pending.open + ' open'].filter(Boolean).join(' · ')}
             </Text>
           )}
           <Text style={s.muted}>Check My games before creating another.</Text>
@@ -226,6 +232,7 @@ export function FriendChoices({
   toggle?: (name: string) => void;
   full?: boolean;
 }) {
+  const addRow = useGap(s.row);
   const [names, setNames] = useState<string[]>();
   const [error, setError] = useState(false);
   const [typed, setTyped] = useState('');
@@ -267,13 +274,13 @@ export function FriendChoices({
             {Array.from(shown).map(n => {
               const picked = selected?.includes(n);
               return (
-                <GlassControl
+                <Control
                   key={n}
                   accessibilityRole="checkbox"
                   accessibilityState={{checked: picked}}
                   disabled={busy || (full && !picked)}
                   onPress={() => toggle(n)}
-                  style={[s.row, {maxWidth: '100%', paddingHorizontal: 10, gap: 5, borderRadius: 24}]}
+                  style={[s.row, {maxWidth: '100%', paddingHorizontal: 10, gap: 5}]}
                 >
                   <Ionicons
                     name={picked ? 'checkmark-circle' : 'add-circle-outline'}
@@ -281,7 +288,7 @@ export function FriendChoices({
                     color={picked ? c.mint : c.white}
                   />
                   <Text style={[s.text, {flexShrink: 1}]}>{n}</Text>
-                </GlassControl>
+                </Control>
               );
             })}
           </View>
@@ -291,11 +298,11 @@ export function FriendChoices({
             <Text style={s.muted}>New usernames are checked when creating the game.</Text>
           )}
           {!full && (
-            <GlassControl style={s.controlRow} accessibilityRole="button" accessibilityLabel="Add by username"
+            <Control style={addRow} accessibilityRole="button" accessibilityLabel="Add by username"
               accessibilityState={{expanded: editing}} onPress={() => setEditing(!editing)}>
+              <Ionicons name={editing ? 'chevron-up' : 'person-add-outline'} size={20} color={c.mint} />
               <Text style={[s.text, {color: c.mint, flex: 1}]}>Add by username</Text>
-              <Ionicons name={editing ? 'chevron-up' : 'person-add-outline'} size={19} color={c.mint} />
-            </GlassControl>
+            </Control>
           )}
         </>
       ) : (

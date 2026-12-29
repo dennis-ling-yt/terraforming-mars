@@ -1,8 +1,15 @@
 import {cardShortcut, type CardSection} from './cardGuide.ts';
+import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
 import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
 
-export type Preview = {spaces?: Space[]; prompt?: Prompt; player?: Partial<PublicPlayer>; boundary?: 'draw' | 'handoff'};
+export type Preview = {
+  spaces?: Space[];
+  prompt?: Prompt;
+  placements?: PlayerView['placements'];
+  player?: Partial<PublicPlayer>;
+  boundary?: 'draw' | 'handoff';
+};
 // A preview cannot commit anything. Only a transient failure warrants
 // replaying the exact same choices against the same turn.
 export function previewRecovery(status?: number) {
@@ -21,10 +28,14 @@ export type Plan = {
 };
 export type Route = {from: CardSection; name: string; draft: Draft; conflict?: string; resume: boolean};
 
+export function needsPreview(plan: Plan) {
+  return plan.steps.length < plan.actions.length;
+}
+
 export function selectedAction(prompt: Prompt, draft: Draft) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
-    return draft.children?.[draft.index]?.cards?.[0] || messageText(option.title);
+    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, messageText(option.title));
   }
   return draft.cards?.[0] || messageText(prompt.title);
 }
@@ -61,10 +72,14 @@ export function queueStep(plan: Plan, response: Action, summary?: string): Plan 
 }
 
 export function projectedView(view: PlayerView, plan: Plan) {
-  const {prompt, player} = plan.steps[plan.steps.length - 1];
+  const {prompt, player, spaces, placements, boundary} = plan.steps[plan.steps.length - 1];
   const thisPlayer = {...view.thisPlayer, ...player};
-  const spaces = plan.steps[plan.steps.length - 1].spaces;
-  const game = spaces ? {...view.game, spaces} : view.game;
+
+  // An old step cannot restore spaces removed by a newer table view.
+  const live = spaces && prompt && new Set(view.game.spaces.map(space => space.id));
+  const game = spaces ? {...view.game, spaces: live && spaces.some(s => !live.has(s.id))
+    ? spaces.filter(s => live.has(s.id)) : spaces} : view.game;
   return {...view, thisPlayer, waitingFor: prompt, game,
-    players: view.players.map(p => p.color === view.color ? thisPlayer : p)};
+    placements: prompt && !boundary && plan.steps.length === plan.actions.length ? placements : undefined,
+    players: view.players.map(p => p.color === view.color ? {...p, ...player} : p)};
 }

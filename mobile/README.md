@@ -114,17 +114,21 @@ The full-game test uses the mobile decision code against the real engine with a 
 
 ## Card design system
 
-The Cards tab keeps Hand and Board separate. Each remembers its search, filters, sort order and scroll position. Board groups the corporation and Preludes above played projects by default. Each visible group normally uses three columns, or two for groups of two or four cards. Narrow spaces and larger text can reduce the column count.
+On Turn, tap the back arrow to revise the current step. When there are no earlier steps, the arrow returns to My games. Tap Games to leave mid-step and keep your choices for the same decision in this session.
 
-Tap a rival’s name in Cards to open their board in Players. Your resources stay pinned. The rival’s TR, tags and resources appear on their board. The corporation and Preludes start expanded above played projects. Each board remembers its own scroll position and whether you collapsed that section. Choose All to compare the table.
+The five tabs are Turn, Mars, Cards, Players and History. Tap a tab to open it. In the phone app, swipe left or right across the page or bottom bar to move one tab at a time. Swiping on the Hand and Board switch changes only that pair. Tap a space on the map to inspect it on Mars or select it during placement. Tap Zoom to pan across the board and Fit to see the full width. With a screen reader on, use the tabs directly.
 
-When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. The raised check marks a selection. Tap the 28-point icon strip to read the rules without changing your choice. Blocked cards still open for inspection. Confirm the move separately.
+The Cards tab keeps Hand and Board separate. Tap a printed tag to filter Hand or Board. Each remembers its search, filters, sort order and scroll position. The keyboard’s Search key keeps the filter. The × clears the text for another search. Done returns to the list without the search. Board groups the corporation and Preludes above played projects by default. Each visible group normally uses three columns, or two for groups of two or four cards. Narrow spaces and larger text can reduce the column count.
 
-In Stack Ranking, rank all four cards in each pack and lock it to continue. You can rank the next pack without waiting for other players. Purchases wait until the draft resolves. Use an updated client for Stack Ranking.
+Tap Players to open Overview for all players. Choose a rival to open their board. You can also tap the resource row at the top of the screen, then a rival’s row in the table. Back returns you to the tab you came from. Your resources stay pinned. The rival’s TR, tags and resources appear on their board. The corporation and Preludes start expanded above played projects. Each board remembers its own scroll position and whether you collapsed that section. Choose All to compare scores, resources and tags. The Resources view shows each amount followed by its production. Choose Stock or Production, then tap a resource to sort by it.
+
+When Hand is sorted By type, Play project card opens in the same order if it offers the full hand. Choose Offer order to see the original sequence. Tap a card in a picker to select it or undo the selection. The raised check marks a selection. Tap the bottom strip of a card or its magnifier to read the rules without changing your choice. Blocked cards still open for inspection. Confirm the move separately.
+
+In Stack Ranking, rank every card in a pack and lock it to continue. You can rank the next pack without waiting for other players. Purchases wait until the draft resolves. Use an updated client for Stack Ranking.
 
 During a signed-in session, returning to the same draft decision restores the unsubmitted pick or partial ranking. The app checks the seat, table, generation, request and offered cards before restoring a ranking. Signing out clears saved picks.
 
-History shows the newest actions and effects first. Selecting a location in History jumps to that tile. During placement, selecting a visible tile keeps the map still.
+History shows the newest actions and effects first. Selecting a location in History jumps to that tile. During placement, selecting a visible tile keeps the map still. On Mars, expand a claimed milestone or funded award to see the scores at that point in the game. Awards also show current standings. Older games may lack the earlier scores.
 
 `src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects keep their printed production changes and one-time gains alongside stored resources and action status. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Its author marked it free for personal use, so replace it or get permission before any public release. Captions and rules use the system font.
 

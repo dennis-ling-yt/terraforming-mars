@@ -1,8 +1,8 @@
 import {directorPreview} from './director.ts';
-import {isStandardPicker, turnAction} from './turnGuide.ts';
+import {availablePick, draftPrompt, isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
-import {emptyPayment, messageText} from './game.ts';
-import type {Card, InputResponse, PlayerView, Prompt, Units} from './game.ts';
+import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
+import type {Card, InputResponse, Payment, PlayerView, Prompt, Units} from './game.ts';
 
 // A draft belongs to one server request. Each nested choice has its own draft
 // so navigation and inspecting the map never change a pending answer.
@@ -12,6 +12,7 @@ export type Draft = {
   cards?: string[];
   value?: string;
   amount?: number;
+  split?: Payment;
   counts?: Record<string, number>;
 };
 export function child(draft: Draft, index: number): Draft {
@@ -53,7 +54,9 @@ export function selectedProject(prompt: Prompt, draft: Draft) {
 }
 
 export function spentAction(view: PlayerView, prompt: Prompt, name: string) {
-  return prompt.selectBlueCardAction && view.thisPlayer.actionsThisGeneration?.includes(name);
+  if (!prompt.selectBlueCardAction) return false;
+  const actions = view.thisPlayer.actionsThisGeneration;
+  return Array.isArray(actions) && actions.includes(name);
 }
 
 // Apply optional resources first, then fill the remainder with M€. Preserve
@@ -103,9 +106,84 @@ export function paymentFor(view: PlayerView, prompt: Prompt, draft: Draft, card?
   return {methods, payment, short, cost};
 }
 
+type Mix = {payment: Payment; value: number; metal: number; kinds: number};
+
+function isMetal(key: keyof Payment) {
+  return key === 'steel' || key === 'titanium';
+}
+
+function preferred(a: Mix, b: Mix) {
+  // Heat can also raise the temperature, so spend cash first for the same metal value.
+  return b.metal - a.metal || a.payment.heat - b.payment.heat ||
+    (a.metal ? a.value - b.value : b.value - a.value) || a.kinds - b.kinds;
+}
+
+function offers({methods, cost, payment}: ReturnType<typeof paymentFor>, card?: Card) {
+  const cash = {payment, value: 0, metal: 0, kinds: 0};
+  const totals = new Map<number, Mix[]>([[0, [cash]]]);
+  const single: Mix[] = [];
+
+  // Keep two ways to reach each value so equal-price alternatives still unlock Custom.
+  for (const {key, max, rate} of methods) {
+    if (!Number.isSafeInteger(rate) || rate <= 0) continue;
+
+    // The offer does not say which card holds the last required microbe.
+    const usable = key === 'microbes' && card?.name === 'Soil Enrichment' ? max - 1 : max;
+    const previous = [...totals.values()].flat();
+    for (const mix of previous) {
+      const limit = Math.min(usable, Math.ceil((cost - mix.value) / rate));
+      for (let n = 1; n <= limit; n++) {
+        const value = mix.value + n * rate;
+        const next = {
+          payment: {...mix.payment, [key]: n, megacredits: Math.min(payment.megacredits, Math.max(0, cost - value))},
+          value, metal: mix.metal + (isMetal(key) ? n * rate : 0), kinds: mix.kinds + 1,
+        };
+        if (next.kinds === 1 && value <= cost && n === Math.min(usable, Math.floor(cost / rate))) single.push(next);
+        const group = totals.get(value) ?? [];
+        group.push(next);
+        group.sort(preferred);
+        group.length = Math.min(group.length, 2);
+        totals.set(value, group);
+      }
+    }
+  }
+  const valid = [...totals.values()].flat().filter(m => m.value + payment.megacredits >= cost);
+  const exact = valid.filter(m => m.value <= cost).sort(preferred);
+  const excess = valid.filter(m => m.value > cost).sort((a, b) => a.value - b.value || preferred(a, b));
+  const best = exact[0] ?? excess[0];
+  if (!best) return {initial: [...totals.values()].flat().sort((a, b) => b.value - a.value)[0].payment, splits: []};
+  if (valid.length === 1) return {initial: best.payment, splits: []};
+
+  const choices = [best];
+  if (best !== cash && payment.megacredits === cost) choices.push(cash);
+  const other = single.sort(preferred).find(m => m.value + payment.megacredits >= cost &&
+    methods.some(({key}) => m.payment[key] && (!best.payment[key] || best.kinds > 1)));
+  if (other) choices.push(other);
+  if (choices.length < 3 && !other?.payment.heat) {
+    const moreHeat = exact.filter(m => m.metal === best.metal && m.payment.heat > best.payment.heat).at(-1);
+    if (moreHeat) choices.push(moreHeat);
+  }
+  if (choices.length < 3 && best.value < cost && excess[0]) choices.push(excess[0]);
+  return {initial: best.payment, splits: choices.map(m => m.payment)};
+}
+
+export function paymentPlan(view: PlayerView, prompt: Prompt, draft: Draft, card?: Card) {
+  const quote = paymentFor(view, prompt, {}, card);
+  const {initial, splits} = offers(quote, card);
+  const chosen = draft.split && splits.find(mix => Object.entries(mix).every(([key, n]) => draft.split?.[key as keyof Payment] === n));
+  const selected = draft.counts ? undefined : chosen ?? initial;
+  const resolved = paymentFor(view, prompt, {counts: selected ?? draft.counts}, card);
+  return {...resolved, splits, selected};
+}
+
 export function target(prompt: Prompt) {
   return prompt.payProduction?.cost ?? prompt.count ?? 0;
 }
+
+export function playerTargets(prompt: Prompt) {
+  return prompt.players?.filter((color, i, all) => color && all.indexOf(color) === i && all.lastIndexOf(color) === i) ?? [];
+}
+
 export function amount(prompt: Prompt, draft: Draft) {
   return draft.amount ?? (prompt.maxByDefault ? prompt.max : prompt.min) ?? 0;
 }
@@ -147,14 +225,15 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         return {pending: true};
       if (cards.length < min) return {needsCard: true};
       if (cards.length > max || new Set(cards).size !== cards.length ||
-          !cards.every(name => !spentAction(view, prompt, name) && prompt.cards?.some(c => c.name === name && !c.isDisabled)))
+          !cards.every(name => !spentAction(view, prompt, name) && (draftPrompt(view) === prompt ?
+            availablePick(prompt, name) : prompt.cards?.some(c => c.name === name && !c.isDisabled))))
         return {needsCard: true, issue: 'Choose an available card.'};
       return {response: {type, cards}};
     case 'projectCard':
     case 'payment': {
       const card = selectedProject(prompt, draft);
       if (type === 'projectCard' && !card) return {needsCard: true, issue: cards.length ? 'Choose an available project.' : undefined};
-      const {payment, short} = paymentFor(view, prompt, draft, card);
+      const {payment, short} = draft.counts ? paymentFor(view, prompt, draft, card) : paymentPlan(view, prompt, draft, card);
       if (short > 0) return {issue: `Add ${short} M€ to pay.`};
       return {response: card ? {type, card: card.name, payment} : {type, payment}};
     }
@@ -165,7 +244,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         ? {response: {type, spaceId: draft.value}}
         : {issue: 'Choose an available space.'};
     case 'player':
-      return draft.value && prompt.players?.includes(draft.value)
+      return draft.value && playerTargets(prompt).includes(draft.value)
         ? {response: {type, player: draft.value}}
         : {issue: 'Choose a player.'};
     case 'resource':
@@ -195,7 +274,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
 export function lossPreview(option: Prompt, view: PlayerView) {
   const loss = option.loss;
   if (!loss) return;
-  const player = view.players.find((p) => p.color === loss.target);
+  const player = playerByColor(view.players, loss.target);
   const before = player?.[loss.resource];
   if (before === undefined || loss.amount > before || loss.amount <= 0) return;
   const resource = loss.resource === 'megacredits' ? 'M€' : loss.resource;
@@ -222,10 +301,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
   }
   if (prompt.type === 'projectCard' && view && draft.cards?.length) {
     const chosen = selectedProject(prompt, draft);
-    if (chosen) {
-      const {cost} = paymentFor(view, prompt, draft, chosen);
-      return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + chosen.name.replace(/:SP$/, '') + ' · ' + cost + ' M€';
-    }
+    if (chosen) return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + chosen.name.replace(/:SP$/, '');
   }
   if (prompt.type === 'resource' && draft.value && prompt.include?.some(item => item === draft.value))
     return resourceChoice(prompt, draft.value as keyof Units);
@@ -244,12 +320,9 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     return prompt.options.map((part, i) => part.type === 'card' && part.title === 'Select card to discard'
       ? 'Discard ' + child(draft, i).cards?.join(', ') : buttonTitle(part, child(draft, i), view)).join(' · ');
   }
-  if (prompt.type === 'player' && view && draft.value) {
-    const target = view.players.find((p) => p.color === draft.value);
-    if (target) {
-      const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
-      return `${action} · ${target.name}${target.color === view.color ? ' (you)' : ''}`;
-    }
+  if (prompt.type === 'player' && view && draft.value && (!prompt.players || playerTargets(prompt).includes(draft.value))) {
+    const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
+    return `${action} · ${playerLabel(view, draft.value)}`;
   }
   if (prompt.goal && typeof prompt.title === 'string') {
     return `${prompt.goal.action} ${prompt.title} · ${prompt.goal.cost} M€`;

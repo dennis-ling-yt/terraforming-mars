@@ -10,6 +10,7 @@ import {github, origin, request, readExport, check, isCommit, route} from '../..
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hash = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const originalBase = '8fdc08b9aa7ed35c6d0d6c73a2eea3aaace71a95';
+const signedRuntimes = new Set(['terraformars-ios-8', 'terraformars-ios-9', 'terraformars-ios-10', 'terraformars-ios-11']);
 const git = (...args) => execFileSync('git', args, {encoding:'utf8',maxBuffer:32000000});
 const summary = s => appendFileSync(process.env.GITHUB_STEP_SUMMARY, s+'\n\n');
 const output = (k,v) => appendFileSync(process.env.GITHUB_OUTPUT,k+'='+v+'\n');
@@ -34,7 +35,7 @@ export function identity() {
 // not advance when a UI package is published or rolled back.
 export function nativeBase(plan) {
   if (plan.runtime === 'terraformars-ios-7') return originalBase;
-  check(['terraformars-ios-8','terraformars-ios-9','terraformars-ios-10'].includes(plan.runtime) && isCommit(plan.nativeBase), 'Unknown native baseline');
+  check(signedRuntimes.has(plan.runtime) && isCommit(plan.nativeBase), 'Unknown native baseline');
   return plan.nativeBase;
 }
 
@@ -107,7 +108,7 @@ async function plan() {
   const proof=await validatedMain(head,get);
   const info=identity();
   const runtime = info.runtimeVersion;
-  if (!['terraformars-ios-7','terraformars-ios-8','terraformars-ios-9','terraformars-ios-10'].includes(runtime)) {
+  if (runtime !== 'terraformars-ios-7' && !signedRuntimes.has(runtime)) {
     return summary('Use TestFlight. This runtime has no approved Friends policy.');
   }
   if (step==='auto') {

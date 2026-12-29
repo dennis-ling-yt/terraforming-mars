@@ -4,6 +4,7 @@ import {DeferredAction} from './DeferredAction';
 import {Priority} from './Priority';
 import {PlacementType} from '../boards/PlacementType';
 import {Space} from '../boards/Space';
+import {TileType} from '@/common/TileType';
 
 export class PlaceGreeneryTile extends DeferredAction<Space | undefined> {
   constructor(
@@ -22,7 +23,7 @@ export class PlaceGreeneryTile extends DeferredAction<Space | undefined> {
       return undefined;
     }
 
-    return new SelectSpace(this.getTitle(), filtered)
+    return new SelectSpace(this.getTitle(), filtered, {tile: {tileType: TileType.GREENERY}, creditedPlayerId: this.player.id})
       .setButtonLabel('Place greenery')
       .andThen((space) => {
         this.player.game.addGreenery(this.player, space);

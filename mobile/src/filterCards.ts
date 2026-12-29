@@ -6,7 +6,7 @@ export type CardGroup = 'all' | 'actions' | 'ready' | 'used';
 export type Filters = {tags: string[]; query: string; group: CardGroup; order: CardOrder | 'type'};
 export const defaults: Filters = {tags: [], query: '', group: 'all', order: 'original'};
 export const handDefaults: Filters = {...defaults, order: 'type'};
-type Item = {card: Card; info: Info; ready: boolean; status?: ActionStatus; cost?: number};
+type Item = {card: Card; info: Info; tags?: string[]; ready: boolean; status?: ActionStatus; cost?: number};
 
 export function toggleTag(selected: string[], tag: string) {
   return selected.includes(tag) ? selected.filter(t => t !== tag) : [...selected, tag];
@@ -25,20 +25,24 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   const {group, tags, order} = filters;
   const query = filters.query.trim().toLowerCase();
   const named = items.filter(row => row.card.name.toLowerCase().includes(query));
-  const tagged = (row: Item, selected: string[]) => !selected.length || selected.some(t => row.info.tags.includes(t));
+  const tagged = (row: Item, selected: string[]) => !selected.length || selected.some(t => (row.tags ?? row.info.tags).includes(t));
   const matches = named.filter(row => tagged(row, tags));
   const byGroup = (key: CardGroup) => matches.filter(row => inGroup(row, key)).length;
   const paused = !eligible && group === 'ready';
   const sort = !eligible && order === 'ready' ? 'original' : order;
-  const category = named.filter(row => inGroup(row, group));
-  const counts = new Map<string, number>();
-  for (const row of category) {
-    for (const tag of new Set(row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
   const matching = paused ? [] : matches.filter(row => inGroup(row, group));
   const visible = sort === 'type' ? byType(matching, ['automated', 'active', 'event']) : orderCards(matching, sort);
+  let counts: Map<string, number> | undefined;
   return {
-    visible, counts, byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
-    preview: (pending: string[]) => category.filter(row => tagged(row, pending)).length,
+    get counts() {
+      if (counts) return counts;
+      counts = new Map<string, number>();
+      for (const row of named) {
+        if (!inGroup(row, group)) continue;
+        for (const tag of new Set(row.tags ?? row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+      return counts;
+    },
+    visible, byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
   };
 }

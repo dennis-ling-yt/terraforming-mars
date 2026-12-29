@@ -1,5 +1,7 @@
 // A small, dependency-free boundary for the uploaded server's guest protocol.
 // Only the gateway needs the guest URLs. A seat ID grants control of that seat.
+import {playerName, type Difficulty} from './computers.ts';
+
 export type Seat = {id: string; name: string; color: string};
 export type CreatedGame = {
   id: string;
@@ -81,6 +83,7 @@ export type Card = {
   name: string;
   calculatedCost?: number;
   comparison?: number;
+  discount?: {tag?: string; amount: number}[];
   savings?: {name:string; amount:number}[];
   rebates?: {name:string; amount:number}[];
   resources?: number;
@@ -95,23 +98,43 @@ export type Card = {
 
 export type Message = {message: string; data: {type: number; value: string | number | string[]}[]};
 type Roster = Pick<PlayerView, 'color'> & {players: Pick<PublicPlayer, 'color' | 'name'>[]};
+
+export function playerByColor<T extends {color: string}>(players: readonly T[], color: string) {
+  const matches = players.filter(player => player.color === color);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function namedPlayerByColor(view: PlayerView, color?: string) {
+  const player = color ? playerByColor(view.players, color) : undefined;
+  return typeof player?.name === 'string' && player.name.trim() ? player : undefined;
+}
+
+export function playerLabel(roster: Roster, color: string) {
+  const player = playerByColor(roster.players, color);
+  if (!player?.name?.trim()) return color;
+  let name = playerName(player.name);
+  const lower = name.toLowerCase();
+  if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
+    const seat = seatNumber(color);
+    name += ', ' + (seat ? 'Seat ' + seat : color);
+  }
+  return name + (color === roster.color ? ' (you)' : '');
+}
+
 export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
-  if (!msg) return '';
-  if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data[0]?.value) === '1') {
+  if (typeof msg?.message !== 'string') return '';
+  if (msg.message === 'Gain ${0} units of a standard resource' && String(msg.data?.[0]?.value) === '1') {
     return 'Gain 1 standard resource';
   }
 
   // The Director preview relies on the original message key.
   const title = msg.message.replace(/^Would you like pay /, 'Would you like to pay ');
   return title.replace(/\$\{(\d+)\}/g, (token, index) => {
-    const item = msg.data[Number(index)];
+    const item = msg.data?.[Number(index)];
     const value = item?.value;
     // Only LogMessageDataType.PLAYER encodes a player as a color.
-    if (item?.type === 2 && roster) {
-      const player = roster.players.find((p) => p.color === value);
-      if (player) return player.name + (player.color === roster.color ? ' (you)' : '');
-    }
+    if (item?.type === 2 && roster && typeof value === 'string') return playerLabel(roster, value);
     return Array.isArray(value) ? value.join(', ') : String(value ?? token);
   });
 }
@@ -168,6 +191,7 @@ export type PublicPlayer = Units & {
   actionsThisGeneration?: string[];
   cardsInHandNbr: number;
   cardCost: number;
+  cardDiscount?: number;
   steelValue: number;
   titaniumValue: number;
   megacreditProduction: number;
@@ -180,6 +204,7 @@ export type PublicPlayer = Units & {
   terraformRating: number;
   lastCardPlayed?: string;
   tags: Record<string, number>;
+  victoryPointsByGeneration?: number[];
   victoryPointsBreakdown: Record<
     'total' | 'terraformRating' | 'milestones' | 'awards' | 'greenery' | 'city' | 'victoryPoints',
     number
@@ -192,7 +217,7 @@ export type PublicPlayer = Units & {
 type GoalPoints = {message: string; messageArgs?: string[]; victoryPoint: number};
 
 export type Space = {
-  placement?: {event:string; source?:string; actor?:string};
+  placement?: {event:string; source?:string; actor?:string; tileType?:number};
   id: string;
   a9?: string;
   spaceType: string;
@@ -201,11 +226,29 @@ export type Space = {
   tileType?: number;
   highlight?: 'noctis' | 'volcanic';
 };
+export const placementCategories = ['greenery', 'city', 'Capital', 'Commercial District'] as const;
+export type PlacementScores = Partial<Record<typeof placementCategories[number], string[]>>;
+export type PlacementOffer = {
+  path: number[];
+  spaces: string[];
+  tileType: number;
+  color: string;
+  bonuses: boolean;
+  rate?: number;
+  targets: Record<string, {
+    bonus?: number[];
+    oceans?: string[];
+    own?: PlacementScores;
+    rivals?: Record<string, PlacementScores>;
+    affected?: string[];
+  }>;
+};
 type Goal = {
   name: string;
   playerName?: string;
   color?: string;
   scores: {color: string; score: number; claimable?: boolean}[];
+  snapshot?: {color: string; score: number}[];
 };
 type GameOptions = {
   boardName: string;
@@ -223,6 +266,7 @@ export type Game = {
   name: string;
   phase: string;
   generation: number;
+  globalsPerGeneration?: {temperature: number; oxygen: number; oceans: number}[];
   step: number;
   expectedPurgeTimeMs: number;
   gameOptions: GameOptions;
@@ -240,23 +284,58 @@ export type Game = {
   discardPileSize: number;
 };
 export type ActivityPart = {text:string; card?:string; icon?:string};
+export type ActionEffect =
+  | {kind: 'payment'; player: string; unit: keyof Payment | 'energy'; amount: number}
+  | {kind: 'stock' | 'production'; player: string; unit: keyof Units; amount: number}
+  | {kind: 'tr' | 'draw'; player: string; amount: number}
+  | {kind: 'global'; unit: 'temperature' | 'oxygen' | 'oceans'; amount: number}
+  | {kind: 'tile'; player: string; space: string; tileType: number};
 export type ActivityEntry = {
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
-  history?: {turn?:string; action?:string; actor?:string; cost?:number; paid?: Partial<Payment>; tile?:{event:string; id:string}};
+  history?: {
+    turn?: string;
+    action?: string;
+    actor?: string;
+    role?: 'action' | 'result';
+    effects?: ActionEffect[];
+    counted?: boolean;
+    cost?: number;
+    paid?: Partial<Payment>;
+    tile?: {event: string; id: string};
+  };
+};
+export type TurnEntry = ActivityEntry & {
+  generation: number;
+  ordinal: number;
+  actor?: string;
+  kind?: 'card' | 'standard' | 'action' | 'pass' | 'end' | 'change';
+  change?: {unit: keyof Units; amount: number; production?: boolean; from?: string};
+};
+export type TurnWindow = {
+  scope: 'start' | 'turn' | 'history';
+  boundary?: string;
+  incomplete?: boolean;
+  entries: TurnEntry[];
+  actions: Record<string, number>;
 };
 export type PlayerView = {
   computerStatus?: 'playing' | 'paused';
   marker?: string;
   invitedNames?: string[];
   recap?: {sinceMove: boolean; entries: ActivityEntry[]};
+  turnWindow?: TurnWindow;
   id: string;
   color: string;
   requestId?: string;
   game: Game;
-  players: PublicPlayer[];
+  players: (PublicPlayer & {
+    computer?: Difficulty;
+    responseSummary?: {elapsedMs: number; responses: number};
+  })[];
   thisPlayer: PublicPlayer;
   waitingFor?: Prompt;
+  placements?: PlacementOffer[];
   dealtCorporationCards: Card[];
   dealtPreludeCards: Card[];
   dealtProjectCards: Card[];
@@ -280,6 +359,25 @@ export class StaleTurnError extends GameError {
     super(409, 'The turn has changed. Refresh the game before you play.');
     this.name = 'StaleTurnError';
   }
+}
+
+export function hasRequest(view: PlayerView) {
+  return typeof view.requestId === 'string' && !!view.requestId.trim();
+}
+
+export function boardKey(player: Pick<PublicPlayer, 'color' | 'name'>) {
+  return player.color + ':' + player.name;
+}
+
+export function boardSeat(view: PlayerView, key: string) {
+  const matches = view.players?.filter(player => boardKey(player) === key);
+  const seat = matches?.length === 1 ? matches[0] : undefined;
+  return seat?.color && seat.name?.trim() ? seat : undefined;
+}
+
+export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPlayer) {
+  return !!player && player.color === view.color && view.thisPlayer?.color === view.color && player.name === view.thisPlayer.name &&
+    !!boardSeat(view, boardKey(player));
 }
 
 // Unlike turn order, the seat assigned at creation never rotates.

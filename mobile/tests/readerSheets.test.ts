@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, Fragment} from 'react';
@@ -5,27 +6,7 @@ import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
 import type {ActivityEntry, PlayerView, Prompt} from '../src/game.ts';
 
-const {AccessibilityInfo, Keyboard, Platform, StyleSheet} = await import('react-native');
-let contrast: (value: boolean) => void;
-Object.assign(Platform, {Version: 26});
-Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat())});
-Object.assign(AccessibilityInfo, {
-  isReduceTransparencyEnabled: async () => false,
-  isDarkerSystemColorsEnabled: async () => false,
-  addEventListener(key: string, listener: typeof contrast) {
-    if (key === 'darkerSystemColorsChanged') contrast = listener;
-    return {remove() {}};
-  },
-});
-const load = globalThis.require;
-Object.assign(globalThis, {require(name: string) {
-  if (name === 'expo') return {requireOptionalNativeModule: () => true};
-  if (name === 'expo-glass-effect') return {
-    isGlassEffectAPIAvailable: () => true, isLiquidGlassAvailable: () => true,
-    GlassView: () => h('i', {'data-glass': true}),
-  };
-  return load(name);
-}});
+const {AccessibilityInfo, Keyboard} = await import('react-native');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
 const {CardRow} = await import('../src/CardRow.tsx');
@@ -62,8 +43,9 @@ function panel(modal: Element) {
   const sheet = shade.lastElementChild!;
   assert.equal(native(sheet).style.maxHeight, '100%');
   assert.ok(native(sheet).style.paddingBottom >= 20);
-  assert.ok(sheet.querySelector(':scope > [data-glass]'));
-  assert.equal(native(sheet).style.backgroundColor, 'transparent');
+  assert.equal(native(sheet).style.backgroundColor, c.panel);
+  assert.equal(native(sheet).style.borderWidth ?? 0, 0);
+  assert.equal(native(shade).style.backgroundColor, c.shade);
   return sheet;
 }
 
@@ -87,7 +69,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const close = id('filters.close');
     assert.ok(close.querySelector('[data-icon="close"]'));
     assert.equal(close.getAttribute('aria-label'), 'Close Standard projects');
-    assert.equal(native(close).style.borderRadius, layout.tap / 2);
+    assert.equal(native(close).style.backgroundColor, undefined);
+    assert.equal(native(close).style.borderWidth, undefined);
+    assert.equal(native(close).style.height, layout.tap);
     assert.equal(native(close).style.width, layout.tap);
     const base = panel(reference);
     await tap('details.Power Plant:SP');
@@ -95,13 +79,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const sheet = panel(reader);
     assert.match(text(reader), /ThorGate preview8 M€/);
     assert.doesNotMatch(text(reader), /Select card|Undo|Pay 8/);
-    await act(() => contrast(true));
-    for (const node of [base, sheet]) {
-      assert.equal(native(node).style.backgroundColor, c.panel);
-      assert.ok(!node.querySelector('[data-glass]'));
-    }
-    await act(() => contrast(false));
-    panel(reader);
+    assert.ok(base.contains(sheet));
     await act(() => {
       escapeSheet(reference);
       Reflect.get(native(reference), 'onRequestClose')();
@@ -163,14 +141,12 @@ test('reader picks and undo run once and the tap beneath cannot submit', async t
 for (const [entry, target] of [
   ['details.Fish', '[aria-label="Close details"]'],
   ['filters.sort', '[data-id="filters.order.name"]'],
-  ['filters.tags', '[data-id="filters.apply"]'],
   ['filters.actions', '[data-id="filters.action.actions"]'],
-  ['board.compare', '[data-id="player.red"]'],
 ]) {
   test('a second touch on ' + entry + ' cannot press the exposed control', async t => {
     const {main, id, tap, get} = await draw(t, play(game()));
     if (entry !== 'details.Fish') await tap('tab.2');
-    if (entry === 'filters.actions' || entry === 'board.compare') await tap('cards.side.board');
+    if (entry === 'filters.actions') await tap('cards.side.board');
     await tap(entry);
     const event = (pageX: number, timestamp: number) => ({nativeEvent: {pageX, pageY: 430, timestamp}});
     time += 500;
@@ -192,7 +168,7 @@ for (const closing of [false, true]) {
     await tap('tab.2');
     await tap('filters.search');
     await act(() => Reflect.get(native(id('filters.query')), 'onChangeText')('mine'));
-    await tap('filters.done');
+    await act(() => Reflect.get(native(id('filters.query')), 'onSubmitEditing')());
     await tap('details.Mine');
     await tap(get('[aria-label="Close details"]'));
     await act(() => t.mock.timers.tick(650));
@@ -239,7 +215,7 @@ test('own Board can start an action but a matching public card is read only', as
   await tap(get('[data-id="board.blue"] [data-id="details.Fish"]'));
   assert.equal(text(id('card.start')), 'Review action');
   await tap(get('[aria-label="Close details"]'));
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   await tap(get('[data-id="board.red"] [data-id="details.Fish"]'));
   assert.ok(id('reader.face') && !id('card.start'));
   assert.doesNotMatch(text(get('aside')), /Mine|Play price|Use action/);
@@ -251,11 +227,18 @@ test('Recap and History inspect only verified public names without a live quote'
   const view = game();
   view.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Drew a card'}]};
   const {tap, get, id, text, render, main} = await draw(t, play(view));
-  assert.match(text(), /Only you.*Drew a card/);
-  for (const page of [play(view), h(ActivityLine, {entry, visible: true})]) {
+  assert.doesNotMatch(text(), /Only you|Drew a card/);
+  await render(h(ActivityLine, {entry: view.recap.entries[1], visible: true}));
+  assert.match(text(), /Drew a card/);
+  assert.ok(!get('[data-role="link"]'));
+  for (const [page, expected] of [
+    [play(view), ['Mine', 'View all activity']],
+    [h(ActivityLine, {entry, visible: true}), ['Mine']],
+  ] as const) {
     await render(page);
-    assert.equal(main.querySelectorAll('[data-role="link"]').length, 1);
-    await tap(get('[data-role="link"]'));
+    const links = main.querySelectorAll('[data-role="link"]');
+    assert.deepEqual(Array.from(links, link => link.getAttribute('aria-label')), expected);
+    await tap(get('[data-role="link"][aria-label="Mine"]'));
     assert.match(text(id('reader.face')), /MINE/);
     assert.equal(text(id('reader.summary')), '');
     assert.ok(!id('card.start'));
@@ -300,8 +283,8 @@ function contact(element: Element) {
   };
 }
 
-for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sort', 'filters.actions',
-  'board.compare', 'payment.details', 'opening.browse.2']) {
+for (const name of ['details.Fish', 'details.Mine', 'filters.sort', 'filters.actions',
+  'payment.details', 'opening.browse.2']) {
   test(name + ' protects the open sheet from the second contact', async t => {
     const prompt: Prompt = name === 'payment.details' ? project : name === 'opening.browse.2'
       ? {type: 'initialCards', title: 'Opening', buttonLabel: 'Start', options: [
@@ -309,8 +292,8 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
         {...pick, title: 'Projects', min: 0, max: 2},
       ]} : pick;
     const {id, tap, get} = await draw(t, play(game(prompt)));
-    if (name === 'details.Mine' || name.startsWith('filters.') || name === 'board.compare') await tap('tab.2');
-    if (name === 'filters.actions' || name === 'board.compare') await tap('cards.side.board');
+    if (name === 'details.Mine' || name.startsWith('filters.')) await tap('tab.2');
+    if (name === 'filters.actions') await tap('cards.side.board');
     if (name === 'payment.details') await tap('select.Mine');
     const touch = contact(id(name));
     await touch.press();
@@ -318,15 +301,15 @@ for (const name of ['details.Fish', 'details.Mine', 'filters.tags', 'filters.sor
   });
 }
 
-for (const list of [false, true]) {
-  test('repeating the ' + (list ? 'list' : 'map') + ' touch cannot dismiss a tile or its source', async t => {
+for (const zoom of [false, true]) {
+  test('repeating the ' + (zoom ? 'zoomed map' : 'map') + ' touch cannot dismiss a tile or its source', async t => {
     const view = game();
     const {id, get, tap, text} = await draw(t, h(PlayMap, {view: {...view, game: {...view.game, spaces: [{
       id: '1', spaceType: 'land', bonus: [], tileType: 2, placement: {event: 'one', source: 'City'},
     }]}}}));
     await act(() => measure(id('map.board'), 343, 400));
-    if (list) await tap(get('[aria-label="List"]'));
-    const touch = contact(id(list ? 'list.1' : 'map.1'));
+    if (zoom) await tap(get('[aria-label="Zoom"]'));
+    const touch = contact(id('map.1'));
     await touch.press();
     touch.check(get('aside').firstElementChild!);
     const source = contact(Array.from(get('aside').querySelectorAll('button')).find(node => text(node).includes('Placed by'))!);
@@ -458,29 +441,39 @@ for (const target of ['player.red', 'View players']) {
   });
 }
 
-function checkInset(button: Element, gap: number) {
-  assert.ok(native(button).style.paddingVertical >= gap, "wrapped labels must stay inside the glass");
-  assert.ok(native(button).style.minHeight >= layout.tap);
-  const face = button.querySelector(':scope > div')!;
-  assert.ok(face);
-  assert.equal(native(face).style.top, gap);
-  assert.equal(native(face).style.bottom, gap);
-  assert.equal(Reflect.get(native(face), 'pointerEvents'), 'none');
+function checkTarget(button: Element, padding: number) {
+  const style = native(button).style;
+  assert.ok(style.minHeight >= layout.tap && style.minWidth >= layout.tap);
+  if (padding) assert.ok(style.paddingVertical >= padding);
+  else assert.equal(style.paddingVertical ?? 0, 0);
+  assert.equal(style.backgroundColor, undefined);
+  assert.equal(style.borderWidth, undefined);
+  assert.ok(!button.querySelector(':scope > div'));
 }
 
-test('History keeps a full target around compact inline glass, including reduced transparency', async t => {
+test('History keeps independent inline targets and blocks both links behind a covered screen', async t => {
   const entry = {text: 'Played Mine', timestamp: 1, private: false, parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
-  const {main} = await draw(t, h(ActivityLine, {entry, visible: true, placement: {tile: 2, open() {}}}));
-  const buttons = main.querySelectorAll('[data-role="link"]');
-  assert.equal(buttons.length, 2);
-  for (const solid of [false, true]) {
-    await act(() => contrast(solid));
-    for (const button of buttons) {
-      checkInset(button, 6);
-      assert.equal(!!button.querySelector('[data-glass]'), !solid);
-    }
+  const locate = t.mock.fn();
+  const history = () => h(ActivityLine, {entry, visible: true, history: true, placement: {tile: 2, open: locate}});
+  const {id, main, tap} = await draw(t, play(game(), {history}));
+  await tap('tab.3');
+  const links = main.querySelectorAll<HTMLElement>('[data-role="link"]');
+  assert.equal(links.length, 2);
+  for (const button of links) {
+    checkTarget(button, 0);
+    assert.equal(native(button).style.paddingHorizontal ?? 0, 0);
   }
-  await act(() => contrast(false));
+  await tap(links[0]);
+  assert.ok(id('reader.face'));
+  await tap('tab.0');
+  assert.ok(!id('reader.face'));
+  for (const button of links) await tap(button);
+  assert.ok(!id('reader.face'));
+  assert.equal(locate.mock.callCount(), 0);
+  await tap('tab.3');
+  assert.ok(!id('reader.face'));
+  await tap(links[1]);
+  assert.equal(locate.mock.callCount(), 1);
 });
 
 test('the seat mark has equal side padding and stacked Board controls have room between them', async t => {
@@ -493,55 +486,86 @@ test('the seat mark has equal side padding and stacked Board controls have room 
   await tap('cards.side.board');
   assert.ok(native(id('seat.red')).style.paddingHorizontal >= 5);
   assert.match(id('seat.red').getAttribute('aria-label')!, /lunar_cartographer/);
-  checkInset(id('board.compare'), 3);
-  checkInset(id('score.summary'), 3);
+  assert.ok(!id('board.compare'));
+  checkTarget(id('score.summary'), 3);
 });
 
 test('a wrapped Mars tool aligns with the right edge and keeps its full touch height', async t => {
   const {get} = await draw(t, h(PlayMap, {view: game(), highlight: '36'}));
   const zoom = get('[aria-label="Zoom"]');
   assert.equal(native(zoom.parentElement!).style.justifyContent, 'flex-end');
-  for (const label of ['Clear highlight', 'List', 'Zoom']) checkInset(get('[aria-label="' + label + '"]'), 3);
+  for (const label of ['Clear highlight', 'Zoom']) checkTarget(get('[aria-label="' + label + '"]'), 3);
 });
 
-test('inset glass highlights the compact face on press and restores it on release', async t => {
-  const {GlassControl} = await import('../src/Glass.tsx');
-  const calls: string[] = [];
-  const {id} = await draw(t, h(GlassControl, {testID: 'compact', glassInset: 6,
-    onPressIn: () => calls.push('in'), onPressOut: () => calls.push('out')}));
-  for (const solid of [false, true]) {
-    await act(() => contrast(solid));
-    const button = id('compact');
-    const edge = () => native(button.querySelector(':scope > div')!).style.borderColor;
-    const resting = edge();
-    assert.notEqual(resting, c.white);
-    await act(() => Reflect.get(native(button), 'onPressIn')({}));
-    assert.equal(edge(), c.white);
-    assert.equal(native(button).style.borderColor, 'transparent');
-    await act(() => Reflect.get(native(button), 'onPressOut')({}));
-    assert.equal(edge(), resting);
-  }
-  assert.deepEqual(calls, ['in', 'out', 'in', 'out']);
-  await act(() => contrast(false));
+test('clearing a Mars highlight keeps Zoom mounted with its full target', async t => {
+  const view = game();
+  const map = (highlight?: string) => h(PlayMap, {view, highlight});
+  const {get, render} = await draw(t, map('36'));
+  const zoom = get('[aria-label="Zoom"]');
+  await render(map());
+  assert.equal(get('[aria-label="Zoom"]'), zoom);
+  assert.ok(!get('[aria-label="Clear highlight"]'));
+  await render(map('36'));
+  checkTarget(zoom, 3);
+  assert.equal(native(zoom).style.opacity ?? 1, 1);
 });
 
-test('a release after the Mars highlight clears cannot carry over to the next tile', async t => {
-  const {GlassControl} = await import('../src/Glass.tsx');
-  const zoom = (glassInset: number) => h(GlassControl, {testID: 'zoom', glassInset});
-  const {id, render} = await draw(t, zoom(3));
-  const button = id('zoom');
-  await act(() => Reflect.get(native(button), 'onPressIn')({}));
-  await render(zoom(0));
-  await act(() => Reflect.get(native(button), 'onPressOut')?.({}));
-  await render(zoom(3));
-  assert.notEqual(native(button.querySelector(':scope > div')!).style.borderColor, c.white);
-});
-
-test('an underlined History card clears the rounded corners when its name wraps', async t => {
+test('an underlined History card keeps its touch area when its name wraps', async t => {
   const card = 'Beam From A Thorium Asteroid';
   const entry = {text: card, timestamp: 1, private: false, parts: [{text: card, card}]};
-  const {get} = await draw(t, h(ActivityLine, {entry, visible: true}));
+  const {get} = await draw(t, h(ActivityLine, {entry, visible: true, history: true}));
   const link = get('[data-role="link"]');
-  checkInset(link, 6);
-  assert.ok(native(link).style.paddingHorizontal >= 12);
+  checkTarget(link, 0);
+  assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
+  assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
+});
+
+test('bare Cards tools keep independent targets and return to the same search, sort and Compare controls', async t => {
+  const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {get, id, tap} = await draw(t, play(game()));
+  await tap('tab.2');
+  const hand = id('cards.scroll');
+  const tool = (key: string) => hand.querySelector<HTMLElement>('[data-id="filters.' + key + '"]')!;
+  const bare = (node: HTMLElement) => {
+    const style = native(node).style;
+    assert.ok(style.minHeight >= 44 && style.minWidth >= 44);
+    assert.equal(style.borderWidth, undefined);
+    assert.equal(style.backgroundColor, undefined);
+    assert.equal(style.borderRadius, undefined);
+  };
+  const search = tool('search');
+  const sort = tool('sort');
+  for (const target of [search, sort, id('cards.side.hand'), id('cards.side.board')]) bare(target);
+  await tap(search);
+  const input = tool('query');
+  assert.equal(tool('done'), search);
+  assert.equal(tool('sort'), sort);
+  assert.ok(tool('done').parentElement === input.parentElement);
+  await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
+  const clear = get('[data-id="cards.scroll"] [aria-label="Clear search"]');
+  bare(clear);
+  await tap(clear);
+  assert.ok(tool('query') === input);
+  await tap(tool('done'));
+  assert.ok(!tool('query') && !tool('remove.query'));
+  await act(() => t.mock.timers.tick(600));
+  assert.equal(focus.mock.calls.at(-1)?.arguments[0], search);
+  assert.equal(tool('search'), search);
+  async function sheet(trigger: HTMLElement) {
+    bare(trigger);
+    await tap(trigger);
+    bare(id('filters.close'));
+    await tap('filters.close');
+    await act(() => t.mock.timers.tick(600));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], trigger);
+  }
+  await sheet(sort);
+  await tap('cards.side.board');
+  assert.ok(!get('[data-id="board.blue"] [data-id="filters.tags"]'));
+  await sheet(get('[data-id="board.blue"] [data-id="filters.actions"]'));
+  assert.ok(!id('board.compare'));
+  await tap('cards.side.hand');
+  assert.equal(id('cards.scroll'), hand);
+  assert.equal(tool('search'), search);
 });

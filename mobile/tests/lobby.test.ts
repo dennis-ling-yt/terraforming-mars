@@ -72,7 +72,7 @@ test('offer alerts for a joined active beta game, never for an invitation, finis
 
 test('compare a lost payment only against the same seat and legal options, without assuming acceptance', () => {
   const view = {
-    thisPlayer: {name: 'sol'}, color: 'red', requestId: 'same',
+    thisPlayer: {name: 'sol', color: 'red'}, players: [{name: 'sol', color: 'red'}], color: 'red', requestId: 'same',
     waitingFor: {type: 'projectCard', cards: [{name: 'Comet', calculatedCost: 20}]},
   } as unknown as PlayerView;
   const prior = attemptedMove(view, 'Play Comet');

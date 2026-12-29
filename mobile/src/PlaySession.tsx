@@ -1,17 +1,57 @@
 import React, {useState} from 'react';
-import {AccessibilityInfo, Platform, View} from 'react-native';
+import {PhoneScale} from './Phone';
+import {c, phoneScale} from './design';
+import * as RN from 'react-native';
+import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
-import {GlassVisible} from './Glass.tsx';
-import {decisionKey, draftPrompt, hasSeat, pressGuard, tableKey} from './turnDraft';
+import {stockInert} from './StockTable';
+import {TabViewport} from './TabViewport.tsx';
+import {Covered, preference, SheetVisibility} from './navigation';
+import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
-import {marsComplete} from './turnGuide';
+import {draftPrompt, marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
+import {viewerSeat, type PlayerView} from './game';
+
+type RecapPreference = (key: string, value?: string) => string | null | undefined;
+
+function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, identity: string, preference?: RecapPreference) {
+  const {turnWindow, color} = view;
+  const current = view.game.generation;
+  const valid = Number.isSafeInteger(current) && current > 0;
+  const key = turnWindow?.boundary ?? turnWindow?.scope;
+  const opponents = turnWindow?.entries.filter(e => !e.private && e.actor && e.actor !== color &&
+    e.kind !== 'pass' && e.kind !== 'end');
+  const last = opponents?.at(-1);
+
+  // A pending play can gain public effects without adding another opponent row.
+  const completed = opponents?.filter(e => e.history?.effects).length;
+  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp, completed]);
+  const waiting = !view.waitingFor;
+  const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
+  const [hidden, hide] = useState(() => key && preference?.(identity) === marker ? marker : undefined);
+  const generation = valid ? current : prior.generation;
+  const reset = key !== prior.key || generation < prior.generation;
+  if (reset || generation !== prior.generation || waiting !== prior.waiting) {
+    remember({generation, key, waiting, reset: prior.reset + Number(reset)});
+    if (reset || (!waiting && marker !== hidden)) hide(undefined);
+  }
+  return {reset: prior.reset, closed: !!hidden, locate, toggle() {
+    hide(hidden ? undefined : marker);
+    if (key) preference?.(identity, hidden ? '' : marker);
+  }};
+}
+
+export type RecapState = ReturnType<typeof useRecap>;
+
+const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation> & Partial<Pick<PlayProps, Navigation>> & {
-  history?: (route: {visible: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
+type Props = Omit<PlayProps, Navigation | 'sheet' | 'recap'> & Partial<Pick<PlayProps, Navigation>> & {
+  recapPreference?: RecapPreference;
+  history?: (route: {visible: boolean; direct: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
 
 // A renewed decision resets the form. Only a change of viewer or table resets browsing.
@@ -19,29 +59,50 @@ export default function PlaySession({service, account, table, ...props}: Props &
   service: string; account: string; table: string;
 }) {
   const {color, thisPlayer} = props.view;
-  const identity = [tableKey(service, account, table), color, thisPlayer.name, hasSeat(props.view)];
-  return <Session key={JSON.stringify(identity)} {...props} />;
+  const identity = [tableKey(service, account, table), props.view.game.spectatorId, props.view.id, color, thisPlayer.name];
+  return <Session key={JSON.stringify(identity)} identity={JSON.stringify([tableKey(service, account, table), color])} {...props} />;
 }
 
-function Session(props: Props) {
-  const [filters, change] = useState(handDefaults);
-  const anchor = React.useRef<GridAnchor>({offset: 0});
-  const browsing = React.useRef<Browsing>({boards: new Map()});
-  const decision = decisionKey(props.view);
+function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) {
+  const covered = React.useContext(Covered);
+  return <Covered value={covered || sheet}>{children}</Covered>;
+}
+
+function newSeat() {
+  const anchor: GridAnchor = {offset: 0};
+  const browsing: Browsing = {boards: new Map(), lastStep: new PressGuard()};
+  return {filters: handDefaults, anchor, browsing};
+}
+
+function Session(props: Props & {identity: string}) {
+  const [{filters, anchor, browsing}, setSeat] = useState(newSeat);
+  const seated = viewerSeat(props.view);
+  const change = React.useCallback((filters: typeof handDefaults) =>
+    setSeat(seat => seat.anchor === anchor ? {...seat, filters} : seat), [anchor]);
+  const decision = JSON.stringify([seated, decisionKey(props.view)]);
   const drafting = !!draftPrompt(props.view);
-  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting});
+  const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting, seated});
+  const [history, setHistory] = useState<boolean>();
 
   // Keep the browsing surfaces and a returning draft list mounted across decisions.
   if (decision !== prior.decision) {
-    const {tab, side} = browsing.current;
-    const reading = tab === 1 || (tab === 2 && side === 'hand' && prior.waiting);
-    const keep = reading || prior.drafting && drafting;
-    setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting});
+    const {tab, side} = browsing;
+    const reading = tab === 2 && side === 'hand' && prior.waiting || tab === 4 && browsing.rosterSeat === null;
+    const keep = tab === 1 || prior.seated === seated && (reading || prior.drafting && drafting);
+    if (prior.seated !== seated) {
+      setSeat(newSeat());
+      setHistory(undefined);
+    }
+    setPrior({decision, key: keep ? prior.key : prior.key + 1, waiting: !props.view.waitingFor, drafting, seated});
   }
   const [top, setTop] = useState(0);
+  const [noticeHeight, measureNotice] = useState(0);
   const [clearance, setClearance] = useState(0);
-  const [history, setHistory] = useState<boolean>();
+  const [sheet, setSheet] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
+  const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
+  const recap = useRecap(props.view, setPlacement, props.identity, props.recapPreference);
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);
@@ -49,25 +110,88 @@ function Session(props: Props) {
     if (previous.current === false && complete) AccessibilityInfo.announceForAccessibility?.('Mars is terraformed!');
     previous.current = complete;
   }, [complete]);
-  return <View style={{flex: 1}} onStartShouldSetResponderCapture={pressGuard.captureRepeat}>
+  const {width, height, fontScale} = useWindowDimensions();
+  const [swipes] = useState(() => {
+    if (Platform.isTV) return;
+    if (Platform.OS === 'ios' && !Platform.isPad && !Platform.isVision && !Platform.isMacCatalyst) return new Swipes();
+    if (Platform.OS === 'android' && Math.min(width, height) < 600) return new Swipes();
+  });
+  React.useLayoutEffect(() => {
+    if (swipes) swipes.windowWidth = width;
+  }, [swipes, width]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    swipes.blocked = !!props.covered || props.busy || sheet || stockOpen;
+
+    // Closing a sheet or changing the header can be part of a committed tab switch.
+    return swipes.cancel;
+  }, [swipes, props.covered, props.busy, sheet, stockOpen, top, clearance]);
+  React.useLayoutEffect(() => swipes?.interrupt, [swipes, props.covered, props.busy, decision, width, height, fontScale]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    const reader = preference('screenReaderChanged', AccessibilityInfo?.isScreenReaderEnabled, enabled => {
+      swipes.interrupt();
+      swipes.reader = enabled !== false;
+    });
+    if (!reader) return;
+    swipes.active = !AppState || AppState.currentState === 'active';
+    const state = AppState?.addEventListener?.('change', value => {
+      swipes.interrupt();
+      swipes.active = value === 'active';
+    });
+
+    // A change can interrupt a drag even when motion is disabled.
+    const changes = ['reduceMotionChanged', 'reduceTransparencyChanged', 'darkerSystemColorsChanged'] as const;
+    const subscriptions = changes.map(name => {
+      try {
+        return AccessibilityInfo?.addEventListener?.(name, swipes.interrupt);
+      } catch {
+        return undefined;
+      }
+    });
+    return () => {
+      state?.remove();
+      reader();
+      subscriptions.forEach(subscription => subscription?.remove());
+    };
+  }, [swipes]);
+  const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
+  const historyInset = clearance + (props.notice ? noticeHeight : 0);
+  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
+    {/* Safari can read a title and the next line as a street name, for example Greenery Place. */}
+    {Platform.OS === 'web' && <style href="game-text" precedence="default">{`
+      a[x-apple-data-detectors], a[href^="x-apple-data-detectors:"] {
+        color: inherit !important;
+        text-decoration: none !important;
+      }
+    `}</style>}
     {history !== undefined && props.history && (
-      <View pointerEvents={history ? 'auto' : 'none'} aria-hidden={!history}
+      <View ref={stockInert(stockOpen)} pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
-        <GlassVisible value={history}>
-          {props.history({visible: history, locate: setPlacement, clearance})}
-        </GlassVisible>
+        <Covered value={!history || stockOpen || !!props.covered}>
+          <TabViewport clearance={historyInset}>
+            {props.history({visible: history, direct, locate: setPlacement, clearance: historyInset})}
+          </TabViewport>
+          {props.notice && <View style={{position: 'absolute', left: 0, right: 0, bottom: clearance, backgroundColor: c.bg}}
+            onLayout={event => measureNotice(event.nativeEvent.layout.height)}>
+            <Notice sheet={sheet}>{props.notice}</Notice>
+          </View>}
+        </Covered>
       </View>
     )}
-    <Play key={prior.key} {...props} decision={decision} browsing={browsing.current} hand={{filters, change, anchor: anchor.current}}
+    <Play key={prior.key} {...props} onStockOpen={setStockOpen} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
+      notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
+      feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={() => {
         setPlacement(undefined);
         props.clearPlacement?.();
       }}
-      onActivity={(visible = true) => {
+      onActivity={(visible = true, link = false) => {
         if (visible) props.onActivity?.();
+        setDirect(link);
         setHistory(visible);
       }} />
-  </View>;
+  </View></GameSwipes></SheetVisibility></PhoneScale>;
 }

@@ -90,7 +90,9 @@ test('a private draw separates public actions even after hiding the named draw f
   const rows = log.slice(log.findIndex(row => row.history?.cost === 11));
   assert.ok(rows.some(row => row.playerId === views[0].id));
   const rival = rows.filter(row => !row.playerId).map(row => activityEntry(row, views[1].players)).reverse();
-  assert.deepEqual(groups(rival).map(group => group.actions.length), [1, 1]);
+  assert.deepEqual(rival.map(row => row.history?.role), [undefined, 'action', undefined, 'action']);
+  assert.notEqual(rival[1].history.turn, rival[3].history.turn);
+  assert.deepEqual(groups(rival).map(({root, results}) => [root, ...results]), rival.map(row => [row]));
 });
 
 test('a final greenery retains the placing player without grouping it as a turn', () => {

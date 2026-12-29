@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import type {Card, PlayerView, Prompt} from '../src/game.ts';
 import {actionRules} from '../src/actionRules.ts';
-import {actionStatus, nextCards, playLabels, projectCheck, storedAmount, storedChange} from '../src/cardGuide.ts';
+import {actionStatus, cardShortcut, nextCards, playLabels, projectCheck, storedAmount, storedChange} from '../src/cardGuide.ts';
 
 const blocked: Card = {name: 'Lichen', playCheck: {playable: false, shortfall: 1,
   requirements: [{kind: 'temperature', current: -28, target: -24, max: false, satisfied: false}]}};
@@ -13,6 +13,15 @@ const menu = (options: Partial<Prompt>[]): PlayerView => ({
   thisPlayer: {tableau: [{name: used, resources: 4}], actionsThisGeneration: [used]},
   waitingFor: {type: 'or', title: 'Take your first action', options},
 } as PlayerView);
+
+test('unknown spent-action history does not claim an action was used or create a Board shortcut', () => {
+  const view = menu([{type: 'card', selectBlueCardAction: true, cards: [{name: used}]}]);
+  for (const history of ['Board of Directors elsewhere', {}, [42]]) {
+    view.thisPlayer.actionsThisGeneration = history as string[];
+    assert.equal(actionStatus(view, used), undefined);
+    assert.equal(cardShortcut(view, 'played', used, {}), undefined);
+  }
+});
 
 test('only a current project decision or a confirmed zero-play hand supplies a status', () => {
   const view = menu([]);

@@ -119,7 +119,7 @@ after a lost reply. The Mac plays luna and checks the submitted moves.
 
 | Scenario | What to inspect on the phone | Required partner output |
 | --- | --- | --- |
-| `opening` | Corporation details, map and list, bonus previews, blocked spaces, relaunch between oceans, and activity | `Verified opening, two oceans, handoff and activity.` |
+| `opening` | Corporation details, selecting A2 and A4 on the map, bonus previews, blocked spaces, relaunch between oceans, and activity | `Verified opening, two oceans, handoff and activity.` |
 | `projects` | Scroll ten projects, select from details and deselect, pay for Asteroid, press Home and return, reopen before targeting, check insufficient funds and read the recap | `Verified projectsComplete` |
 | `recovery` | Lose the paid Asteroid reply, relaunch into a temporary outage, retry, sign back in after expiry and finish targeting without paying twice | `Verified recoveryComplete` |
 | `directors` | Resolve Focused Organization, read the recap after the Mac plays Board of Directors, require both parts of the exchange, reopen before choosing a resource and check the five plants from Arctic Algae | `Verified directorsComplete` |

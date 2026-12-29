@@ -57,7 +57,7 @@ for (const width of [375, 440]) {
       assert.doesNotMatch(id('details.Uncatalogued').getAttribute('aria-label')!, /price|Playable|Blocked/);
     });
 
-    test('the raised selection keeps a wide warning above the independent reader strip at ' + profile, async t => {
+    test('the selection replaces a wide warning beside a separate lens at ' + profile, async t => {
       Object.assign(screen, {width, fontScale});
       const card = {name: 'Giant Ice Asteroid'};
       let taps = 0;
@@ -71,19 +71,28 @@ for (const width of [375, 440]) {
       assert.ok(height > 0 && height < 44);
       assert.equal(text(strip), '');
       assert.doesNotMatch(text(), /Ready/);
-      assert.equal(height, 28);
-      assert.equal(native(lens).style.width, '100%');
-      assert.equal(native(lens).style.height, height);
-      assert.equal(native(strip).style.borderTopWidth, 1);
-      assert.ok(native(main.firstElementChild!).style.width - 4 >= layout.tap);
-      assert.ok(!choice.contains(lens) && !lens.contains(choice));
-      assert.equal(id('card.checked'), null);
+      const {width: lensWidth, height: lensHeight, bottom, right} = native(lens).style;
+      assert.deepEqual([lensWidth, lensHeight, bottom, right], [44, 44, 0, 0]);
+      assert.equal(height / 2, native(lens).style.padding + 16 / 2);
+      assert.equal(native(choice).style.bottom, lensHeight);
+      assert.equal(native(choice.firstElementChild!).style.overflow, 'hidden');
+      const lower = choice.nextElementSibling!;
+      assert.equal(native(lower).style.right, lensWidth);
+      assert.equal(native(lower).style.height + height, lensHeight);
+      assert.equal(native(lower).style.bottom, height);
+      const details = id('inspectStrip.' + card.name);
+      const hit = native(details).style;
+      assert.deepEqual([hit.left, hit.right, hit.bottom, hit.height], [0, lensWidth, 0, height]);
+      await tap(details);
+      assert.ok(get('aside'));
+      assert.equal(taps, 0);
+      await tap(get('[aria-label="Close details"]'));
+      assert.ok(native(main.firstElementChild!).style.width - 4 - lensWidth >= layout.tap);
       await render(row(false, warning));
       assert.equal(native(strip).style.height, height);
-      const line = id('card.hint');
-      assert.equal(text(line), '1 of 2');
-      assert.ok(line.contains(id('card.triangle')));
-      assert.deepEqual(art(line), ['temperature', 'oceans']);
+      assert.equal(text(strip), '1 of 2');
+      assert.ok(id('card.triangle'));
+      assert.deepEqual(art(strip), ['temperature', 'oceans']);
       await tap(lens);
       assert.ok(get('aside'));
       assert.equal(taps, 0);
@@ -93,29 +102,30 @@ for (const width of [375, 440]) {
       await render(row(true, warning));
       assert.equal(native(strip).style.height, height);
       assert.equal(id('details.' + card.name), lens);
-      assert.equal(id('card.hint'), line);
-      assert.equal(text(line), '1 of 2');
-      assert.ok(line.contains(id('card.triangle')));
-      assert.deepEqual(art(line), ['temperature', 'oceans']);
+      assert.equal(id('card.hint'), null);
+      assert.equal(text(strip), 'Selected');
       assert.match(choice.getAttribute('aria-label')!, /Undo selection/);
-      assert.equal(native(id('card.outline')).style.borderColor, '#37e8bd');
-      const check = id('card.checked');
-      assert.ok(choice.contains(check));
-      assert.equal(Reflect.get(native(check), 'pointerEvents'), 'none');
-      assert.ok(check.querySelector('[data-icon="checkmark"]'));
-      assert.equal(native(check).style.backgroundColor, c.selectedTab);
-      assert.equal(native(check).style.top, 0);
-      assert.ok(native(check).style.height > native(choice).style.paddingTop);
-      assert.ok(native(line.querySelector('span')!).style.fontSize >= (fontScale === 1 ? 11 : 16));
-      await tap(check);
-      assert.equal(taps, 2);
+      assert.equal(native(main.firstElementChild!).style.borderColor, '#37e8bd');
+      const label = strip.querySelector('span')!;
+      assert.equal(native(label).style.color, '#004c3f');
+      assert.ok(native(label).style.fontSize >= (fontScale === 1 ? 11 : 16));
+      const group = label.parentElement!;
+      assert.ok(group.querySelector('[data-icon="checkmark-circle"]'));
+      assert.equal(native(group).style.justifyContent, 'center');
+      const rule = native(strip.firstElementChild!).style;
+      const inset = rule.paddingRight + native(group.parentElement!).style.marginRight;
+      assert.equal(inset / 2, 9);
       await render(row(true));
       assert.equal(native(strip).style.height, height);
-      assert.ok(id('card.checked'));
+      await tap(details);
+      assert.ok(get('aside'));
+      assert.equal(taps, 1);
+      await tap(get('[aria-label="Close details"]'));
+      await tap(lower as HTMLElement);
+      assert.equal(taps, 2);
       await render(row(false, warning));
-      assert.equal(text(id('card.hint')), '1 of 2');
-      assert.equal(id('card.checked'), null);
-      assert.equal(native(id('card.outline')).style.borderColor, c.metal);
+      assert.equal(text(strip), '1 of 2');
+      assert.equal(native(main.firstElementChild!).style.borderColor, c.metal);
       assert.equal(native(strip).style.height, height);
     });
   }
@@ -163,12 +173,9 @@ for (const width of [375, 440]) {
     const {id, main, text} = await draw(t, h(CardRow, {card: {name: 'Fish'}, conditions, onPress() {}}));
     await act(() => main.querySelectorAll('[data-id="card.measure"]').forEach((node, i) => measure(node, [37, 53, 15][i], 16)));
     const line = id('card.hint');
-    assert.equal(text(line), '−30°No target');
-    await act(() => main.querySelectorAll('[data-id="card.measure"]').forEach((node, i) => measure(node, [37, 109, 15][i], 16)));
-    assert.equal(text(line), '−30°+1');
+    assert.equal(text(line), width === 440 ? '−30°No target' : '−30°+1');
     assert.ok(native(line).style.paddingRight >= layout.gap);
-    assert.equal(native(id('details.Fish')).style.width, '100%');
-    assert.equal(native(id('details.Fish')).style.height, 28);
+    assert.equal(native(id('details.Fish')).style.width, layout.tap);
     assert.ok(Array.from(line.children).every(node => node.getAttribute('data-id') === 'card.measure'));
   });
 }
@@ -187,9 +194,7 @@ test('the three-column opening fits both deficits, and a blocked offer only open
   assert.equal(text(id('card.hint')), '00');
   assert.deepEqual(art(id('card.hint')), ['tag-science', 'production box', 'energy']);
   await render(row(true));
-  assert.ok(id('select.AI Central').contains(id('card.checked')));
-  assert.equal(text(id('card.hint')), '00');
-  assert.deepEqual(art(id('card.hint')), ['tag-science', 'production box', 'energy']);
+  assert.equal(text(id('card.picker')), 'Selected');
   assert.equal(native(id('card.picker')).style.height, height);
   await render(row(false, true));
   await tap('select.AI Central');
@@ -214,4 +219,22 @@ test('played cards retain production, output, resources and action status', asyn
   await render(board('Used this generation'));
   assert.match(text(fish), /7Used/);
   assert.match(id('details.Fish').getAttribute('aria-label')!, /Used this generation/);
+});
+
+test('card rows use the spacing reserved by the grid at 375', async t => {
+  const {PhoneScale} = await import('../src/Phone.tsx');
+  const {CardRows} = await import('../src/CardList.tsx');
+  const rows = ['Fish', 'Mine', 'Birds', 'AI Central'].map(name => ({card: {name}}));
+  const {main} = await draw(t, h(PhoneScale, {value: 375 / 440}, h(CardRows, {rows, flow: 'rows'})));
+  assert.equal(native(main.firstElementChild!).style.gap, cardGrid(375, 1, rows.length).gap);
+});
+
+test('payment warnings follow interface sizing outside the reader', async t => {
+  const {PhoneScale} = await import('../src/Phone.tsx');
+  const {Consequence} = await import('../src/CardHintLine.tsx');
+  const scale = 375 / 440;
+  const {id} = await draw(t, h(PhoneScale, {value: scale}, h(Consequence, {result: warning.consequence!})));
+  const label = native(id('card.triangle').nextElementSibling!).style;
+  assert.equal(label.fontSize, 15 * scale);
+  assert.equal(label.lineHeight, 22 * scale);
 });

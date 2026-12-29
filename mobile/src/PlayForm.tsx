@@ -1,26 +1,32 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {PhoneScale, Text, View} from './Phone';
+import {AccessibilityInfo, Platform, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Button, CancelLabel, MoveControls, styles} from './UI';
-import {guardNextPress, pressGuard, pressTime} from './turnDraft';
-import {GlassControl} from './Glass';
+import {Control, Button, Revision, styles} from './UI';
+import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
+import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
+import {Covered, type StepBack} from './navigation';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
-import {isProjectPicker, storedChange} from './cardGuide';
-import {goalDescription} from './goalRules';
-import {ProjectAdvice, CardDetails, moveFocus, useDetailFocus, useSheet} from './CardRow';
+import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions, usedActions} from './cardGuide';
+import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
+import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet, validAdjustments} from './CardRow';
+import {Coin, ProductionIcon} from './CardFace';
+import {standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
 import {GameIcon} from './GameIcon';
+import {boardArt} from './boardArt';
 import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
-import {isStandardPicker, orderedChoices} from './turnGuide';
+import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoice, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
-import {messageText} from './game';
+import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
-import PlayMap, {type MapModeProps} from './PlayMap';
+import PlayMap from './PlayMap';
+import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
-import {amount, pairedAmount, isDirectorOffer, offeredCards, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, target, type Decision, type Draft} from './decisions';
+import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, paymentPlan, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
 
 type Unit = keyof Units;
 const units = Object.keys(resources) as Unit[];
@@ -41,19 +47,36 @@ const warnings: Record<string, string> = {
   selfTarget: 'You will target yourself.',
 };
 
+function warningText(codes?: string[]) {
+  if (!Array.isArray(codes)) return [];
+  return codes.filter(code => typeof code === 'string' && code.trim() && code !== 'pass')
+    .map(code => Object.hasOwn(warnings, code) ? warnings[code] : code);
+}
+
 function Warnings({codes}: {codes?: string[]}) {
-  return (
-    codes?.filter(code => code !== 'pass').map((code) => (
-      <Text key={code} style={s.warning}>
-        {warnings[code] ?? code}
-      </Text>
-    )) ?? null
-  );
+  return warningText(codes).map((message, i) => <Text key={i} style={s.warning}>{message}</Text>);
+}
+
+function unavailableWarnings(option: Prompt, view: PlayerView, advice: React.ContextType<typeof ProjectAdvice>) {
+  const title = optionLabel(option, view);
+  const messages = warningText(option.warnings);
+  if (option.warning) messages.unshift(messageText(option.warning, view));
+  return [
+    ...messages.map(message => title + ' · ' + message),
+    ...(option.cards ?? []).flatMap(card => {
+      if (!Array.isArray(card.warnings)) return [];
+      const codes = isProjectPicker(option) ? offerWarnings(view, card, advice) : card.warnings;
+      return warningText(codes).map(message => card.name.replace(/:SP$/, '') + ' · ' + message);
+    }),
+  ];
 }
 
 function Counter({
+  production,
   resource,
-  unit,
+  method,
+  disabled,
+  reserved = 0,
   label,
   count,
   min,
@@ -61,46 +84,76 @@ function Counter({
   onChange,
 }: {
   resource?: string;
-  unit?: {rate: number; available: number};
+  production?: boolean;
+  disabled?: boolean;
+  method?: ReturnType<typeof paymentFor>['methods'][number];
+  reserved?: number;
   label: string;
   count: number;
   min: number;
   max: number;
-  onChange: (n: number) => void;
+  onChange: (n: number, event: GestureResponderEvent) => void;
 }) {
   const item = resource ? resources[resource as Unit] : undefined;
-  return (
-    <View style={[s.row, unit && {gap: 5}]}>
-      {item && <GameIcon name={item.icon} color={item.color} size={18} />}
-      {unit && item ? (
-        <View style={s.grow}>
-          <Text style={[type.strong, {fontSize: size.small}]}>{item.label} · {unit.rate} M€</Text>
-          <Text style={type.small}>{unit.available} available</Text>
-        </View>
-      ) : <Text style={[s.body, s.grow]}>{label}</Text>}
-      <GlassControl
+  const icon = production && resource ? <ProductionIcon name={resource} size={18} /> : item && <GameIcon name={item.icon} color={item.color} size={18} />;
+  const {width, fontScale} = useWindowDimensions();
+  const controls = (
+    <>
+      <Control
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
         accessibilityValue={{text: `${count} selected`}}
         style={s.counter}
-        surface={c.line}
-        disabled={count <= min}
-        onPress={() => onChange(count - 1)}
+        disabled={disabled || count <= min}
+        onPress={event => onChange(count - 1, event)}
       >
-        <Ionicons name="remove" color={count <= min ? c.muted : c.white} size={20} />
-      </GlassControl>
-      <Text style={s.amount}>{count}</Text>
-      <GlassControl
+        <Ionicons name="remove" allowFontScaling={method ? false : undefined} color={count <= min ? c.muted : c.white} size={20} />
+      </Control>
+      <Text style={[s.amount, method && {minWidth: Math.max(28, 11 * String(method.max).length * fontScale)}]}>{count}</Text>
+      <Control
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
         accessibilityValue={{text: `${count} selected`}}
         style={s.counter}
-        surface={c.line}
-        disabled={count >= max}
-        onPress={() => onChange(count + 1)}
+        disabled={disabled || count >= max}
+        onPress={event => onChange(count + 1, event)}
       >
-        <Ionicons name="add" color={count >= max ? c.muted : c.white} size={20} />
-      </GlassControl>
+        <Ionicons name="add" allowFontScaling={method ? false : undefined} color={count >= max ? c.muted : c.white} size={20} />
+      </Control>
+    </>
+  );
+  if (!method) return (
+    <View style={s.row} onTouchStart={keepTouch}>
+      {icon}
+      <Text style={[s.body, s.grow]}>{production ? label.replace('\nProduction ', '\n') : label}</Text>
+      {controls}
+    </View>
+  );
+  const stacked = width - 2 * layout.gutter < (method.key === 'titanium' ? 300 : 250) * fontScale;
+  const remaining = method.max - count;
+  const paid = count * method.rate;
+  return (
+    <View onTouchStart={keepTouch} style={s.method}>
+      <View style={s.methodLine}>
+        <View style={[s.grow, {marginRight: layout.gap}]} accessible accessibilityLiveRegion="polite"
+          accessibilityLabel={`${method.label}, ${remaining} of ${method.max} usable units left` + (reserved ? `, ${reserved} reserved` : '')}>
+          <View style={[s.row, {gap: 4}]}>
+            {icon}
+            <Text style={[type.head, s.grow]}>{method.label}</Text>
+          </View>
+          <Text style={[type.small, stacked && method.max >= 10 && {minHeight: 2 * type.small.lineHeight * fontScale}]}>
+            {remaining} of {method.max} left
+          </Text>
+          {reserved > 0 && <Text style={type.small}>{reserved} reserved</Text>}
+        </View>
+        {!stacked && controls}
+        <View style={s.grow} accessible accessibilityLiveRegion="polite"
+          accessibilityLabel={`${count} selected, ${credits(paid)} at ${credits(method.rate)} each`}>
+          <Text style={[type.head, s.credit]}>{paid} M€</Text>
+          <Text style={[type.small, {textAlign: 'right'}]}>{method.rate} M€ each</Text>
+        </View>
+      </View>
+      {stacked && <View style={[s.row, {justifyContent: 'center'}]}>{controls}</View>}
     </View>
   );
 }
@@ -115,82 +168,232 @@ type Props = {
   scroll?: GridScroll;
   opening?: boolean;
   openingPrice?: number;
-  returnTo?: {label: string; back: () => void; cancel?: () => void};
-  cancelMove?: () => void;
+  returnTo?: StepBack;
   disabled?: boolean;
-  mapViewport?: React.ComponentProps<typeof PlayMap>['viewport'];
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
-  mapMode?: MapModeProps;
+  onCardSpace?: (height: number) => void;
+  pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
+  placement?: ReturnType<typeof usePlacement> & {room: number};
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
 
-// Follow the selected branch without flattening an AND with multiple payments.
-export function activeChoice(props: Props): Props {
-  const {prompt, draft, onChange} = props;
-  const index = draft.index;
-  if (prompt.type !== 'or' || index === undefined || !prompt.options?.[index]) return props;
-  return activeChoice({
-    ...props,
-    prompt: prompt.options[index],
-    draft: child(draft, index),
-    onChange: (next) => onChange(withChild(draft, index, next)),
-  });
+export function usePlacement(view: PlayerView, prompt: Prompt | undefined, draft: Draft, active: boolean) {
+  // Several parts can have a map. Keep focus local and leave the saved answers alone.
+  const [focused, focus] = React.useState<Draft>();
+  let picker: {prompt: Prompt; draft: Draft} | undefined;
+  function visit(option: Prompt, answer: Draft) {
+    if (option.type === 'space' && answer.value && (!picker || answer === focused)) {
+      picker = {prompt: option, draft: answer};
+    } else if (option.type === 'and' || option.type === 'or') {
+      option.options?.forEach((part, i) => {
+        if (option.type === 'and' || i === answer.index) visit(part, child(answer, i));
+      });
+    }
+  }
+  if (prompt) visit(prompt, draft);
+  const selection = picker && placementSelection(view, picker.prompt, picker.draft);
+  return {active, focus, prompt: picker?.prompt, selection};
 }
 
-export function MoveActions({busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
+function branch({view, draft, onChange}: Props, prompt: Prompt, index: number): Props {
+  return {
+    view, prompt,
+    draft: child(draft, index),
+    onChange: (next) => onChange(withChild(draft, index, next)),
+  };
+}
+
+function cancelChoice({prompt, draft, returnTo, onChange}: Props) {
+  const goal = draft.index === undefined ? undefined : prompt.options?.[draft.index]?.goal;
+  const label = !goal ? 'Cancel' : goal.action === 'Fund' ? 'Back to awards' : 'Back to milestones';
+  return returnTo ?? {label, back: () => onChange({})};
+}
+
+function changeProject(onChange: Props['onChange']) {
+  return {label: 'Back to projects', back: () => onChange({cards: []})};
+}
+
+// Keep an AND intact for rendering, even when its last selected branch owns Back.
+export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepBack; project?: Card} {
+  const {prompt, draft} = props;
+  const options = prompt.options ?? [];
+  const index = draft.index;
+  if (prompt.type === 'or' && index !== undefined && options[index]) {
+    const next = path + '/' + index;
+    const choice = activeChoice(branch(props, options[index], index), next);
+    return choice.stepBack ? choice : {...choice, stepBack: {...cancelChoice(props), path: next}};
+  }
+  if (prompt.type === 'and') {
+    for (let i = options.length - 1; i >= 0; i--) {
+      const {stepBack} = activeChoice(branch(props, options[i], i), path + '/' + i);
+      if (stepBack) return {...props, stepBack};
+    }
+  }
+  if (prompt.type === 'projectCard' && draft.cards?.length) {
+    const project = selectedProject(prompt, draft);
+    if (project) return {...props, project, stepBack: {...changeProject(props.onChange), path: path + '/' + project.name}};
+  }
+  return props;
+}
+
+export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
+  inline?: boolean; action?: object; payments?: Quote[]; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
+  const empty = !staged && label === undefined && !React.Children.toArray(children).length;
+  const inactive = React.useContext(Covered) || sheet || busy || disabled || !label;
+  const response = payments.length ? JSON.stringify(decision?.response) : undefined;
+  const {height, fontScale} = useWindowDimensions();
+  const compact = fontScale > 2 && payments.length > 0;
+  const title = decision && 'needsCard' in decision ? 'Choose card' : label;
+  const short = title === 'Choose card' && height / fontScale < 250 ? 'Choose' :
+    compact && title?.match(/^(Continue|Build|Play) /)?.[1];
+  const confirmation = React.useMemo(() => ({action}), [action, response]);
+  const submit = useTurnPress((event, began) => {
+    if (pressGuard.accept(pressTime(event), event.nativeEvent, began)) onPress();
+  }, confirmation, inactive);
+  const content = <>
+    {children}
+    {payments.map((row, i) => <CashSummary key={i} {...row} number={payments.length > 1 ? i + 1 : undefined} />)}
+    {title && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
+      label={short || title} accessibilityLabel={title} busy={busy && !paused} disabled={disabled}
+      {...submit} />}
+  </>;
+  if (inline) return <View testID="turn.actions" onTouchStart={keepTouch} style={s.controls}>{content}</View>;
   return (
-    <ScrollView testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
+    <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
-      contentContainerStyle={s.controls}>
-      {children}
-      {label && <Button testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
-        label={decision && 'needsCard' in decision ? 'Choose card' : label} busy={busy && !paused} disabled={disabled}
-        onPress={event => {
-          if (!busy && !disabled && pressGuard.accept(pressTime(event), event.nativeEvent)) onPress();
-        }} />}
+      contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
+      {content}
     </ScrollView>
   );
 }
 
-type PaymentProps = Props & {hideBack?: boolean; card?: Card; covers?: boolean; issue?: string};
+type PaymentProps = Props & {hideBack?: boolean; cancel?: () => void; card?: Card; covers?: boolean};
 
-/** True when the payment summary needs two lines for each part. */
-export function useTallSummary() {
-  const {width, fontScale} = useWindowDimensions();
-  return width - 2 * layout.gutter < 200 * fontScale;
+export function usePaymentOverflow(list: boolean | number, padding: number, inset = 0, page?: string, picker?: Prompt, space?: number) {
+  const bounds = React.useMemo(() => ({height: 0, content: 0, offset: 0}), [list]);
+  const [edge, setEdge] = React.useState(0);
+  const [beside, setBeside] = React.useState(false);
+  const saved = React.useMemo<{content?: number}>(() => ({}), [bounds, picker]);
+
+  // A staged picker and its payment share the viewport but can deliver events after Back.
+  const visit = React.useMemo(() => ({live: false, space: 0}), [bounds, page, picker]);
+  React.useLayoutEffect(() => {
+    visit.live = true;
+    return () => {visit.live = false;};
+  }, [visit]);
+  React.useLayoutEffect(() => setEdge(0), [bounds]);
+
+  // The mounted list can still report the payment height when Back first restores the picker.
+  React.useLayoutEffect(() => {
+    visit.space = space ?? 0;
+    if (space !== undefined) update('content', saved.content ?? bounds.content);
+  }, [visit, picker, space]);
+  function update(field: keyof typeof bounds, value: number) {
+    if (!visit.live) return false;
+    bounds[field] = value;
+    setEdge(bounds.content - padding > bounds.height + Math.max(0, bounds.offset) ? bounds.height : 0);
+
+    if (space !== undefined) {
+      if (field === 'content') saved.content = value;
+      setBeside(visit.space > 0 && bounds.content - padding - bounds.height - bounds.offset + layout.gutter <= visit.space);
+    }
+    return true;
+  }
+  return {
+    layout: (height: number) => update('height', height),
+    content: (_: number, height: number) => update('content', height),
+    scroll: (y: number) => update('offset', y),
+    cue: (testID: string) => edge > inset && <View testID={testID} aria-hidden accessible={false} pointerEvents="none"
+      style={{position: 'absolute', top: edge - inset - layout.gutter, right: space && beside ? layout.gutter : 0}}>
+      <Ionicons name="chevron-down" size={layout.gutter} color={c.cyan} allowFontScaling={false} />
+    </View>,
+  };
 }
 
-// Every line keeps its height whatever the amounts, so the counters above never move. Large text always gets
-// the room that its longest line needs.
-export function CashSummary({view, prompt, draft, card, issue}: Omit<PaymentProps, 'onChange'>) {
-  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
+export function questionTitle(prompt: Prompt, view: PlayerView) {
+  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : messageText(prompt.title, view);
+}
+
+export function amountOnly(prompt: Prompt, view: PlayerView) {
+  return prompt.type === 'payment' && messageText(prompt.title, view).trim() === `Pay ${prompt.amount ?? 0} M€`;
+}
+
+type Quote = Pick<Props, 'view' | 'prompt' | 'draft'>;
+
+export function paymentRows({view, prompt, draft}: Quote): Quote[] {
+  const {index} = draft;
+  if (prompt.type === 'or' && index !== undefined && prompt.options?.[index]) {
+    return paymentRows({view, prompt: prompt.options[index], draft: child(draft, index)});
+  }
+  if (prompt.type === 'and') {
+    return prompt.options?.flatMap((part, i) => paymentRows({view, prompt: part, draft: child(draft, i)})) ?? [];
+  }
+  return prompt.type === 'payment' || (prompt.type === 'projectCard' && selectedProject(prompt, draft))
+    ? [{view, prompt, draft}] : [];
+}
+
+function money(value: number, scale: number) {
+  return value + (scale > 1 ? '\u00a0' : ' ') + 'M€';
+}
+
+function resourceTotal({methods, payment, cost}: ReturnType<typeof paymentFor>, fontScale: number) {
+  const names = methods.filter(({key}) => payment[key] > 0).map(({label}) => label.toLowerCase());
+  if (!names.length) return null;
+  const source = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
+  const amount = money(cost - payment.megacredits, fontScale);
+  return <Text style={s.link} accessibilityLabel={amount + ' from resources'}>{amount} from {source}</Text>;
+}
+
+export function CashSummary({view, prompt, draft, number}: Quote & {number?: number}) {
+  const plan = paymentPlan(view, prompt, draft, selectedProject(prompt, draft));
+  const {methods, payment, short, cost} = plan;
   const cash = payment.megacredits;
   const balance = view.thisPlayer.megacredits;
-  const paid = cost - short - cash;
-  const {fontScale} = useWindowDimensions();
-  const tall = useTallSummary();
+  const {width, fontScale} = useWindowDimensions();
+  const tall = width - 2 * layout.gutter < 230 * fontScale;
   return (
     <View style={{gap: 3}} accessibilityLiveRegion="polite">
-      {(!!issue || methods.length > 0) && (
-        <Text style={[issue || short < 0 ? s.warning : [s.link, {lineHeight: 20}], tall && {minHeight: 40 * fontScale}]}>
-          {issue || (short < 0 ? `You will overpay by ${-short} M€.` : `${paid} M€ from resources`)}
-        </Text>
-      )}
-      <Text
-        style={s.name}
+      {number && <Text style={type.strong}>{number} · {questionTitle(prompt, view)}</Text>}
+      {!!short ? <Text style={s.warning}>
+        {short > 0 ? `Add ${money(short, fontScale)} to pay.` : `You will overpay by ${money(-short, fontScale)}.`}
+      </Text> : !!methods.length && !tall && resourceTotal(plan, fontScale)}
+      <View accessible style={tall ? undefined : s.balance}
         accessibilityLabel={`From your balance · ${cash} of ${balance} M€`}
+        accessibilityHint={prompt.type === 'payment' ? 'Price ' + credits(cost) : undefined}
         accessibilityValue={{text: `${balance - cash} M€ left`}}
       >
-        Pay {cash} M€{tall ? '\n' : ' · '}{balance - cash} M€ left
-      </Text>
+        <View style={s.row}>
+          <GameIcon name="megacredits" size={20} color={c.gold} />
+          <Text style={type.head}>Pay {money(cash, fontScale)}</Text>
+        </View>
+        <Text style={[type.head, {color: c.mint}]}>{money(balance - cash, fontScale)} left</Text>
+      </View>
     </View>
+  );
+}
+
+function Split({label, checked, testID, disabled, select, editing}: {
+  editing: ReturnType<typeof usePressVisit>;
+  label: string; checked: boolean; testID: string; disabled?: boolean; select: () => void;
+}) {
+  const visit = React.useMemo(() => ({label, editing}), [label, editing]);
+  const press = useTurnPress(event => {
+    pressGuard.record(pressTime(event));
+    select();
+  }, visit, React.useContext(Covered) || disabled);
+  return (
+    <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
+      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small, borderBottomWidth: 0}]}>
+      <Text style={[s.name, s.grow]}>{label}</Text>
+      <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
+    </Control>
   );
 }
 
@@ -201,7 +404,8 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
   return {advice, warnings: codes?.length ? <Warnings codes={codes} /> : undefined};
 }
 
-export function Payment({view, prompt, draft, onChange, card, pinned, covers, issue, returnTo, hideBack, disabled}: PaymentProps) {
+export function Payment({view, prompt, draft, onChange, card, covers, returnTo, hideBack, cancel, disabled: locked}: PaymentProps) {
+  const change = returnTo ?? changeProject(onChange);
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
   const trigger = useDetailFocus(open);
@@ -214,99 +418,229 @@ export function Payment({view, prompt, draft, onChange, card, pinned, covers, is
       focusOn(trigger.current);
     });
   }, [covers, trigger]);
-  const {methods, payment, short, cost} = paymentFor(view, prompt, draft, card);
-  const cardLabel = card && card.name.replace(/:SP$/, '') + ' · Pay ' + cost + ' M€';
+  const plan = paymentPlan(view, prompt, draft, card);
+  const {methods, payment, short, cost, splits, selected} = plan;
+  const name = card?.name.replace(/:SP$/, '');
+  const cardLabel = name && name + ' · Pay ' + cost + ' M€';
+  const price = card && cardPrice(card, card.calculatedCost);
+  const printed = price?.quote === cost ? price.printed : undefined;
+  const reduced = printed !== undefined && printed > cost;
+  const savings = reduced && validAdjustments(card?.savings, printed - cost) ? card?.savings : undefined;
+  const discount = savings?.map(row => row.name + ' −' + row.amount).join(' · ');
+  const rebates = price?.quote === cost ? knownAdjustments(card?.rebates) : undefined;
+  const effect = card && Object.hasOwn(standardDescriptions, card.name) && standardDescriptions[card.name];
+  const balance = view.thisPlayer.megacredits;
+  const reserves = card?.reserveUnits ?? prompt.reserveUnits;
+  const reserved = reserves?.megacredits ?? 0;
+  const available = Math.max(0, balance - reserved);
+  const openValue = short + payment.megacredits;
+  const {width, fontScale} = useWindowDimensions();
+  const custom = !splits.length || !selected;
+  const edited = React.useRef<keyof typeof payment>(undefined);
+  const covered = React.useContext(Covered);
+  const amounts = JSON.stringify(payment);
+  const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
+  const editing = usePressVisit(quote, covered || open || locked);
+
+  // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
+  React.useEffect(() => {
+    const key = edited.current;
+    if (!key) return;
+    const method = methods.find(item => item.key === key);
+    if (!method || covered || open || Platform.OS !== 'ios') {
+      edited.current = undefined;
+      return;
+    }
+    const n = payment[key];
+    const cash = payment.megacredits;
+    const message = `${n} ${method.label} worth ${credits(n * method.rate)}, ${method.max - n} usable units left. ` +
+      `Pay ${credits(cash)}, ${credits(balance - cash)} left.` +
+      (short > 0 ? ` Add ${credits(short)}.` : short < 0 ? ` Overpaying by ${credits(-short)}.` : '');
+    const timer = setTimeout(() => {
+      edited.current = undefined;
+      AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [draft.counts, view, prompt, card, covered, open]);
+
+  // Block a quick confirmation without capturing the next tap on this counter.
+  function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
+    if (!editing.live) return;
+    pressGuard.record(pressTime(event));
+    edited.current = key;
+    onChange({...draft, split: undefined, counts: {...payment, [key]: count}});
+  }
+  if (!card && !methods.length && !reserved && cost <= available) return null;
   return (
-    <>
-      {card && !hideBack && <MoveControls label={returnTo?.label ?? 'Back to projects'} disabled={disabled}
-        back={returnTo?.back ?? (() => onChange({cards: []}))} cancel={returnTo?.cancel} />}
-      <View style={[s.card, card && s.payment]}>
-        {card ? (
-          <View style={[s.row, {flexWrap: 'wrap'}]}>
-            <GlassControl ref={trigger} accessibilityRole="button" testID="payment.details"
-              accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true))}
-              style={[styles.controlRow, {flexGrow: 1, flexShrink: 1}]}>
-              <Text style={[s.name, {flexShrink: 1}]}>{cardLabel}</Text>
-              <Ionicons name="information-circle-outline" size={20} color={c.mint} />
-            </GlassControl>
-            {open && <CardDetails card={card} advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
-          </View>
-        ) : <Text style={s.name}>Pay {cost} M€</Text>}
+    <View style={{gap: layout.small}}>
+      <View style={s.card}>
+        {card && (
+          <Control ref={trigger} accessibilityRole="button" testID="payment.details"
+            accessibilityLabel={cardLabel} accessibilityHint="View card details" onPress={guardNextPress(() => setOpen(true), editing)}
+            accessibilityValue={reduced ? {text: `Was ${credits(printed)}, ${credits(printed - cost)} off` +
+              (discount ? ', ' + discount : '')} : undefined}
+            style={[s.paymentRow, {paddingVertical: 5}]}>
+            <Coin amount={cost} reduced={reduced} width={Math.min(48, 32 * fontScale)} />
+            <View style={s.grow}>
+              <Text style={type.heading}>{name}</Text>
+              {reduced && <Text style={type.small}>{discount || money(printed - cost, fontScale) + ' off'}</Text>}
+            </View>
+            <Ionicons name="information-circle-outline" allowFontScaling={false} size={20} color={c.mint} />
+          </Control>
+        )}
+        {!card && cost > available && <Text style={s.name}>Cost {money(cost, fontScale)}</Text>}
         {advice?.consequence?.kind === 'warning' && <Consequence result={advice.consequence} />}
         {safeguards}
-        {methods.map(({key, label, rate, max}) => (
-          <Counter
-            key={key}
-            resource={key}
-            unit={{rate, available: max}}
-            label={`${label} · ${rate} M€ each · ${max} available`}
-            count={payment[key]}
-            min={0}
-            max={short + payment.megacredits > 0 ? max : payment[key]}
-            onChange={(n) => onChange({...draft, counts: {...draft.counts, [key]: n}})}
-          />
+        {!!effect && <Text style={s.body}>{effect}</Text>}
+        {reserved > 0 && <Text style={type.small} accessibilityLabel={`${available} of ${credits(balance)} available`}>
+          {money(available, fontScale)} available
+        </Text>}
+        {!!splits.length && <View onTouchStart={keepTouch}>
+          {splits.map((split, i) => {
+            const parts = methods.filter(({key}) => split[key]).map(({key, label}) => split[key] + ' ' + label.toLowerCase());
+            if (split.megacredits) parts.push(money(split.megacredits, fontScale));
+            const extra = methods.reduce((sum, {key, rate}) => sum + split[key] * rate, 0) - cost;
+            const label = parts.join(' + ') + (extra > 0 ? ' · Overpay ' + money(extra, fontScale) : '');
+            return <Split editing={editing} key={i} label={label} checked={split === selected} testID={'payment.split.' + i}
+              disabled={locked || open} select={() => onChange({...draft, counts: undefined, split})} />;
+          })}
+          <Split editing={editing} label="Custom" checked={custom} testID="payment.custom" disabled={locked || open}
+            select={() => onChange({...draft, split: undefined, counts: payment})} />
+        </View>}
+        {custom && !!methods.length && <View style={{gap: layout.small}}>
+          {methods.map(method => (
+            <Counter key={method.key} resource={method.key} method={method} disabled={locked || open}
+              reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
+              label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
+              count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
+              onChange={(n, event) => edit(method.key, n, event)} />
+          ))}
+        </View>}
+        {!!methods.length && !short && width - 2 * layout.gutter < 230 * fontScale && resourceTotal(plan, fontScale)}
+        {rebates?.map(({name, amount}) => (
+          <View key={name} style={[s.row, {gap: 4}]} accessible
+            accessibilityLabel={name + ' returns ' + credits(amount) + ' after payment'}>
+            <Ionicons name="return-down-back" size={size.head} color={c.gold} allowFontScaling={false} />
+            <Text style={[s.body, {flexShrink: 1, color: c.gold}]}>{name} +{amount} M€ after payment</Text>
+          </View>
         ))}
-        {!pinned && <CashSummary view={view} prompt={prompt} draft={draft} card={card} issue={issue} />}
       </View>
-    </>
+      {card && !hideBack && <View style={s.changes}>
+        <Revision label={change.label} testID="payment.change" disabled={locked} visit={editing} onPress={change.back} />
+        {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={editing} onPress={cancel} />}
+      </View>}
+      {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
+        advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
+    </View>
   );
 }
 
 function optionLabel(option: Prompt, view: PlayerView) {
   if (option.title === 'Skip removing plants') return 'Skip removal';
   const title = messageText(option.title, view) || option.buttonLabel;
-  return option.goal ? `${title} · ${option.goal.cost} M€` : title;
+  return option.goal ? `${title} · ${option.goal.cost} M€` : fundingTitle(turnOptions(view), option, title);
 }
 
-export function CancelMove({onPress, disabled, label}: {onPress: () => void; disabled?: boolean; label?: string}) {
-  return <Pressable testID="choice.change" accessibilityRole="button" accessibilityLabel={label ?? 'Cancel move'}
-    disabled={disabled} onPress={event => {
-      pressGuard.record(pressTime(event), event.nativeEvent, 'action');
-      onPress();
-    }} style={({pressed}) => [s.cancel, (pressed || disabled) && {opacity: 0.55}]}>
-    <CancelLabel />
-  </Pressable>;
+function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSelect: boolean):
+  {title?: string; value: string; select?: string; available?: number} | undefined {
+  const {cards, options} = option;
+  const player = view.thisPlayer;
+  switch (action) {
+    case 'project': {
+      if (!completeOffer(cards) || !completeOffer(view.cardsInHand) || option !== turnOptions(view)?.find(isProjectPicker)) return;
+      let playable = 0;
+      for (const card of cards) {
+        const check = projectCheck(view, card.name);
+        if (!check) return;
+        if (check.playable) playable++;
+      }
+      return {title: 'Play project', available: playable, value: playable + ' playable'};
+    }
+    case 'standard': {
+      if (!completeOffer(cards)) return;
+      const enabled = cards.filter(card => !card.isDisabled).length;
+
+      // The picker disables enabled offers with missing or invalid quotes.
+      if (offeredCards(option).filter(card => !card.isDisabled).length !== enabled) return;
+      return {available: enabled, value: enabled + ' available'};
+    }
+    case 'activate': {
+      if (option.selectBlueCardAction !== true || !completeOffer(cards) || !usedActions(view)) return;
+      const ready = cards.filter(card => !card.isDisabled && !spentAction(view, option, card.name));
+      const name = ready[0]?.name;
+      const select = canSelect && !option.optional && option.min === 1 && option.max === 1 && ready.length === 1 &&
+        player.tableau?.filter(card => card.name === name).length === 1 ? name : undefined;
+      return {title: select ? 'Use ' + select : 'Use card action', select, available: ready.length,
+        value: ready.length + (ready.length === 1 ? ' action' : ' actions')};
+    }
+    case 'fund': {
+      const cost = sharedGoalCost(turnOptions(view), 'Fund');
+      if (cost !== undefined && options?.every(Boolean)) return {title: 'Fund an award', value: cost + ' M€'};
+      return;
+    }
+    case 'claim': {
+      if (!options?.length || !options.every(item => item?.type === 'option' && typeof item.title === 'string' &&
+        item.title.trim() && item.goal?.action === 'Claim' && Number.isSafeInteger(item.goal.cost) && item.goal.cost >= 0)) return;
+      if (new Set(options.map(item => item.title)).size !== options.length) return;
+      return {title: 'Claim milestone', value: options.length + ' available'};
+    }
+    case 'plants': {
+      if (!option.spaces?.length) return;
+      const spend = Number(/^Convert ([1-9]\d*) plants into greenery$/.exec(messageText(option.title, view))?.[1]);
+      if (Number.isSafeInteger(spend) && Number.isSafeInteger(player.plants) && player.plants >= spend) {
+        return {title: 'Place greenery', value: `Use ${spend} of ${player.plants} plants`};
+      }
+      return;
+    }
+    case 'heat':
+      if (Number.isSafeInteger(player.heat) && player.heat >= 8) {
+        const raise = view.game.temperature < limits.temperature && !option.warnings?.includes('maxtemp');
+        return {title: raise ? 'Raise temperature' : 'Convert heat', value: `Use 8 of ${player.heat} heat`};
+      }
+      return;
+    case 'sell':
+      if (option.buttonLabel === 'Sell' && cards?.length) return {value: '1 M€ each'};
+  }
 }
 
-export function ChosenAction({option, view, onChange, label, disabled, cancel}: {
-  label?: string; option: Prompt; view: PlayerView; onChange: () => void; disabled?: boolean; cancel?: () => void;
+export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
+  label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
+  const visit = usePressVisit(option, React.useContext(Covered) || disabled);
   const title = optionLabel(option, view);
-  const heading = <Text accessibilityRole="header" style={[s.grow, s.name]}>{title}</Text>;
-  return label ? (
-    <>
-      <MoveControls label={label} back={onChange} disabled={disabled} cancel={cancel}
-        backID="choice.change" cancelID="choice.cancel" accessibilityLabel={title + ', ' + label} />
-      <Text accessibilityRole="header" style={s.name}>{title}</Text>
-    </>
-  ) : (
-    <View style={s.row}>
-      {heading}
-      <CancelMove onPress={onChange} disabled={disabled} label={title + ', Cancel'} />
-    </View>
+  const priceOnly = amountOnly(option, view);
+  const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
+  const visible = option.goal || priceOnly ? questionTitle(option, view) :
+    option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
+  const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
+  return (
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
+      <Text style={[s.grow, s.name]}>{visible}</Text>
+    </Revision>
   );
 }
 
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
+  const advice = React.useContext(ProjectAdvice);
+
+  // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
+  const scale = React.useContext(PhoneScale);
+  const singleColumn = useWindowDimensions().fontScale > 1.5;
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {
     return (
       <PlayForm
-        view={view}
-        prompt={options[index]}
+        {...branch(props, options[index], index)}
         paired={pairedAmount(prompt, draft)}
+        onCardSpace={props.onCardSpace}
         partRefs={props.partRefs}
         scroll={props.scroll}
         pinned={props.pinned && prompt.type === 'or'}
         handByType={props.handByType}
         disabled={props.disabled}
-        cancelMove={prompt.type === 'or' ? props.cancelMove : undefined}
-        mapViewport={prompt.type === 'or' ? props.mapViewport : undefined}
-        mapMode={prompt.type === 'or' ? props.mapMode : undefined}
-        draft={child(draft, index)}
-        onChange={(next) => onChange(withChild(draft, index, next))}
+        placement={props.placement}
       />
     );
   }
@@ -314,67 +648,127 @@ export default function PlayForm(props: Props) {
     switch (prompt.type) {
       case 'or': {
         const index = draft.index;
+        const cancel = cancelChoice(props);
         if (index !== undefined && options[index]) {
-          const goal = options[index].goal;
-          const destination = goal && props.cancelMove
-            ? goal.action === 'Fund' ? 'Back to awards' : 'Back to milestones'
-            : props.returnTo?.label;
+          const loss = !props.pinned && lossPreview(options[index], view);
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction option={options[index]} view={view} disabled={props.disabled}
-                  onChange={props.returnTo?.back ?? (() => onChange({}))} label={destination}
-                  cancel={goal ? props.cancelMove : undefined} />
+                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view}
+                  disabled={props.disabled} onChange={cancel.back} label={cancel.label} />
               )}
-              {!props.pinned && !!options[index].loss && <Text style={s.link}>{lossPreview(options[index], view)}</Text>}
+              {!!loss && <Text style={s.link}>{loss}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
               {subform(index)}
             </>
           );
         }
-        const choices = orderedChoices(prompt, view.color);
-        return choices.map(({option, index, action, finish, ownLoss}, position) => {
+        const menu = prompt === view.waitingFor && !!turnOptions(view)?.length;
+        const current = menu && advice && hasActiveTurn(view);
+        const ordered = orderedChoices(prompt, view.color).map(choice => {
+          const {option, index, action} = choice;
+          const missingChoice = menu && (hasMissingCards(option) ||
+            (option.type === 'or' && !option.options?.some(Boolean)));
+          const detail = current && action && !missingChoice ?
+            turnDetail(view, option, action, !prompt.optional && !draft.children?.[index]) : undefined;
+          return {...choice, missingChoice, detail};
+        });
+        const choices = ordered.filter(({detail, option, index, action}) => detail?.available !== 0 || prompt.optional || option.optional ||
+          !singleCardChoice(option) || draft.children?.[index] || ordered.length !== options.length ||
+          ordered.some(other => other.action === action && other.index !== index));
+        const rows = choices.map(({option, index, action, finish, ownLoss, missingChoice, detail}, position) => {
+          const end = action === 'end';
+          const endDetail = end ? 'Act again later' : undefined;
+          const endScope = end ? 'Ends this turn only.' : undefined;
+          if (menu && action) {
+            const pass = action === 'pass';
+            const {icon, color} = turnSymbols[action];
+            const title = detail?.title ?? optionLabel(option, view);
+            const value = endScope ?? detail?.value;
+            const select = detail?.select;
+            const symbol = <GameIcon name={icon} color={missingChoice ? c.muted : color} size={pass ? 19 : 21} />;
+            return (
+              <Control key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
+                disabled={missingChoice}
+                accessibilityValue={value ? {text: value} : undefined}
+                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
+                onPress={guardNextPress(() => {
+                  const next = {...draft, index};
+                  onChange(select ? withChild(next, index, {cards: [select]}) : next);
+                })}>
+                {pass ? !singleColumn && symbol : <View style={[s.tileTop, missingChoice && Object.hasOwn(boardArt, icon) && s.dimIcon]}>
+                  {symbol}
+                  {!!value && <Text style={[s.tileValue, {color}]}>{endDetail ?? value}</Text>}
+                </View>}
+                <Text style={[s.name, singleColumn && {lineHeight: 18}, pass && s.passTitle, missingChoice && s.unavailable]}>{title}</Text>
+                {pass && !singleColumn && <Ionicons name="chevron-forward" size={16} color={color} />}
+              </Control>
+            );
+          }
           const group = finish && !choices[position - 1]?.finish ? 'Finish playing'
-            : ownLoss && !choices[position - 1]?.ownLoss ? 'Your resources' : undefined;
+            : ownLoss && !choices[position - 1]?.ownLoss && playerByColor(view.players, view.color) ? 'Your resources' : undefined;
           const symbol = action && turnSymbols[action];
-          const consequence = action === 'end' ? 'Ends this turn only.' : storedChange(option, view);
+          const consequence = endScope ?? storedChange(option, view);
+          const loss = lossPreview(option, view);
           return (
             <React.Fragment key={index}>
               {!!group && <Text accessibilityRole="header" style={s.group}>{group}</Text>}
-              <GlassControl
+              <Control
                 accessibilityRole="button"
                 testID={`option.${index}`}
+                disabled={missingChoice}
                 accessibilityLabel={[optionLabel(option, view), goalDescription(option, view), consequence].filter(Boolean).join('. ')}
-                accessibilityHint={lossPreview(option, view)}
+                accessibilityHint={loss}
                 onPress={guardNextPress(() => onChange({...draft, index}))}
-                style={[s.choice, symbol && s.action, action === 'pass' && s.pass, action === 'end' && s.end]}
-                surface={action === 'pass' ? c.passSurface : action === 'end' ? c.bg : c.panel}
+                style={[s.choice, symbol && s.action, action === 'pass' && s.pass]}
               >
                 {symbol && (
-                  <View accessible={false} style={[s.symbol, {backgroundColor: symbol.color + '1f'}]}>
+                  <View accessible={false} style={s.symbol}>
                     <GameIcon name={symbol.icon} size={21} color={symbol.color} />
                   </View>
                 )}
                 <View style={[s.grow, {gap: 4}]}>
-                  <Text style={[s.name, action === 'pass' && {color: c.warning}]}>{optionLabel(option, view)}</Text>
-                  {!!consequence && <Text style={type.small}>{consequence}</Text>}
-                  {!!option.loss && <Text style={option.loss.target === view.color ? s.warning : s.link}>
-                    {lossPreview(option, view)}
+                  <Text style={[s.name, action === 'pass' && {color: c.warning}, missingChoice && s.unavailable]}>{optionLabel(option, view)}</Text>
+                  {!!consequence && <Text style={type.small}>{endDetail ?? consequence}</Text>}
+                  {!!loss && <Text style={option.loss?.target === view.color ? s.warning : s.link}>
+                    {loss}
                   </Text>}
                   {option.goal && <Text style={s.body}>{goalDescription(option, view)}</Text>}
                 </View>
-                <Ionicons name="chevron-forward" size={20} color={symbol?.color ?? c.mint} />
-              </GlassControl>
+                <Ionicons name="chevron-forward" size={20} color={missingChoice ? c.muted : symbol?.color ?? c.mint} />
+              </Control>
             </React.Fragment>
           );
         });
+        if (!menu) return rows;
+        const lines = [];
+        for (let i = 0; i < rows.length; i++) {
+          const {action, index} = choices[i];
+          if (!action || action === 'pass') {
+            lines.push(rows[i]);
+            continue;
+          }
+          const next = choices[i + 1]?.action;
+          const paired = !singleColumn && next && next !== 'pass';
+          const centered = !singleColumn && !paired && action === 'end';
+          lines.push(<View key={'row.' + index} style={[s.tileRow, centered && {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap * scale / 4}]}>
+            {rows[i]}
+            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={s.tile} />}
+          </View>);
+          if (paired) i++;
+        }
+        const notices = ordered.flatMap(choice => choices.includes(choice) ? [] : unavailableWarnings(choice.option, view, advice));
+        return <View style={{gap: layout.gap}}>
+          {lines}
+          {notices.map((notice, i) => <Text key={i} accessibilityRole="alert" accessibilityLabel={notice} style={s.warning}>{notice}</Text>)}
+        </View>;
       }
       case 'and':
         return options.map((option, index) => (
           <View key={index} style={s.stack} collapsable={false}
             ref={node => { if (node) props.partRefs?.set(index, node); else props.partRefs?.delete(index); }}>
-            <Text accessibilityRole="header" style={s.name}>{index + 1} · {messageText(option.title, view)}</Text>
+            <Text accessibilityRole="header" style={s.name}>{index + 1} · {questionTitle(option, view)}</Text>
             {subform(index)}
           </View>
         ));
@@ -398,7 +792,7 @@ export default function PlayForm(props: Props) {
                 const label = i ? 'Discard Prelude' : offer.paidLabel;
                 const checked = draft.cards !== undefined && (i ? !selected.length : selected.includes(card.name));
                 return (
-                  <GlassControl key={label} accessibilityRole="radio" accessibilityState={{checked}}
+                  <Control key={label} accessibilityRole="radio" accessibilityState={{checked}}
                     accessibilityLabel={i ? label : [label, offer.outcome, offer.placement, summary].filter(Boolean).join(' ')}
                     testID={i ? 'director.discard' : 'select.' + card.name} disabled={!i && card.isDisabled}
                     onPress={guardNextPress(() => onChange({cards: i ? [] : [card.name]}))}
@@ -410,7 +804,7 @@ export default function PlayForm(props: Props) {
                       {i === 0 && !!summary && <Text style={type.small}>{summary}</Text>}
                     </View>
                     <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
-                  </GlassControl>
+                  </Control>
                 );
               })}
             </>
@@ -433,7 +827,7 @@ export default function PlayForm(props: Props) {
                 {selected.length === max && max < cards.length ? ' · Deselect one to change' : ''}
               </Text>
             )}
-            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} scroll={props.scroll}
+            <CardList view={view} cards={cards} mode="picker" pinned={props.pinned} onCardSpace={props.onCardSpace} scroll={props.scroll}
               openingPrice={props.openingPrice} prompt={prompt} selected={selected} handByType={props.handByType}
               onChange={(cards) => onChange({cards})} warnings={codes => <Warnings codes={codes} />}
               payment={project && chosen && !props.pinned ? <Payment {...props} card={chosen} /> : null} />
@@ -441,7 +835,10 @@ export default function PlayForm(props: Props) {
         );
       }
       case 'payment':
-        return props.pinned ? null : <Payment {...props} />;
+        return props.pinned ? null : <>
+          {!!prompt.sourceCard && !amountOnly(prompt, view) && <Text style={s.link}>{prompt.sourceCard}</Text>}
+          <Payment {...props} />
+        </>;
       case 'option':
         return null;
       case 'amount':
@@ -457,17 +854,17 @@ export default function PlayForm(props: Props) {
       case 'player':
       case 'resource': {
         const delta = stockDelta(prompt, props.paired);
-        const values = prompt.players ?? prompt.include ?? [];
+        const values = prompt.type === 'player' ? playerTargets(prompt) : prompt.include ?? [];
         return [...values].sort((a, b) => Number(a === view.color) - Number(b === view.color)).map(value => {
           const label = prompt.type === 'player'
-            ? (view.players.find(p => p.color === value)?.name ?? value) + (value === view.color ? ' (you)' : '')
+            ? playerLabel(view, value)
             : resources[value as Unit]?.label ?? value;
           const stock = view.thisPlayer?.[value as Unit];
           const change = delta === undefined || stock === undefined ? undefined : 'Stock ' + stock + ' → ' + (stock + delta);
           return (
             <React.Fragment key={value}>
-              {value === view.color && <Text style={s.group}>Yourself</Text>}
-              <GlassControl
+              {value === view.color && playerByColor(view.players, value) && <Text style={s.group}>Yourself</Text>}
+              <Control
                 key={value}
                 accessibilityRole="radio"
                 accessibilityLabel={change ? label + ', ' + change : label}
@@ -478,7 +875,7 @@ export default function PlayForm(props: Props) {
                 <Text style={[s.name, s.grow]}>{label}</Text>
                 {change && <Text style={s.link}>{change}</Text>}
                 {draft.value === value && <Ionicons accessible={false} name="checkmark" size={20} color={c.mint} />}
-              </GlassControl>
+              </Control>
             </React.Fragment>
           );
         });
@@ -503,6 +900,7 @@ export default function PlayForm(props: Props) {
                 <Counter
                   key={key}
                   resource={key}
+                  production={production !== undefined}
                   label={resources[key].label + (change ? '\n' + change : '')}
                   count={count}
                   min={0}
@@ -514,18 +912,29 @@ export default function PlayForm(props: Props) {
           </>
         );
       }
-      case 'space':
+      case 'space': {
+        const placement = props.placement?.prompt === prompt ? props.placement : undefined;
         return (
           <PlayMap
             view={view}
             allowed={prompt.spaces}
             selected={draft.value}
-            pinned={props.pinned}
-            mode={props.mapMode}
-            viewport={props.mapViewport}
-            onPick={(value) => onChange({value})}
+            pinned={props.pinned || !!props.placement}
+            printedOnly={props.placement && Array.isArray(view.placements) && view.placements.some(o => o?.bonuses === false) ? id => {
+              const preview = placementSelection(view, prompt, {value: id})?.preview;
+              return !!preview && !preview.income;
+            } : undefined}
+            contributors={placement?.active ? placement.selection?.preview?.contributors : undefined}
+            viewport={placement?.selection && props.scroll ?
+              {ref: props.scroll.ref, height: placement.room, anchor: props.scroll.anchor} : undefined}
+            onPick={value => {
+              const answer = draft.value === value ? draft : {value};
+              props.placement?.focus(answer);
+              if (answer !== draft) onChange(answer);
+            }}
           />
         );
+      }
       default:
         return <Text style={s.warning}>This choice requires a newer version of the app.</Text>;
     }
@@ -540,21 +949,25 @@ export default function PlayForm(props: Props) {
 }
 
 const s = StyleSheet.create({
-  cancel: {minHeight: layout.tap, justifyContent: 'center', maxWidth: '58%'},
   actions: {flexGrow: 0, maxHeight: '50%'},
   controls: {paddingHorizontal: layout.gutter, paddingTop: 4, gap: layout.gap},
   grow: {flex: 1},
   row: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  changes: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
   stack: {gap: 10},
-  payment: {paddingHorizontal: 10, paddingVertical: 2, gap: 3},
+  paymentRow: {...styles.controlRow, paddingHorizontal: 0},
   card: {
-    gap: 8,
+    gap: layout.small,
     backgroundColor: c.panel,
     borderRadius: layout.radius,
-    borderColor: c.line,
-    borderWidth: 1,
-    padding: 15,
+    paddingVertical: layout.small,
+    paddingHorizontal: 10,
   },
+  balance: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
+    columnGap: layout.gap},
+  method: {gap: 4},
+  methodLine: {flexDirection: 'row', alignItems: 'center'},
+  credit: {color: c.mint, textAlign: 'right', fontVariant: ['tabular-nums']},
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -563,10 +976,20 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
+  unavailable: {color: c.muted},
+  tileRow: {flexDirection: 'row', gap: layout.gap},
+  stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
+  tile: {flex: 1, minWidth: layout.tap, minHeight: 70, opacity: 1, borderWidth: 0, borderRadius: layout.radius,
+    paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
+  dimIcon: {opacity: 0.68},
+  tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
+  tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},
+  turnPass: {flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, borderRadius: layout.radius,
+    paddingHorizontal: 12, paddingVertical: 8, backgroundColor: c.passSurface},
+  passTitle: {flex: 1, color: c.warning},
   action: {paddingVertical: 9, paddingHorizontal: 12, gap: 12},
-  symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius},
-  pass: {borderColor: c.passBorder},
-  end: {borderColor: c.endBorder},
+  symbol: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center'},
+  pass: {backgroundColor: c.passSurface},
   group: {...type.label, borderTopColor: c.line, borderTopWidth: 1, paddingTop: 16, marginTop: 6},
   name: type.strong,
   warning: {fontSize: size.small, lineHeight: 20, color: c.warning},
@@ -575,7 +998,6 @@ const s = StyleSheet.create({
   counter: {
     width: layout.tap,
     height: layout.tap,
-    borderRadius: layout.radius,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -7,11 +7,20 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {validation, locked, deliver, decision, agent, checkDelivery, signingKey} from '../scripts/ios-automatic.mjs';
 
+test('the standard app stays in portrait on both native platforms', t => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url))).expo;
+  const env = process.env;
+  t.after(() => { process.env = env; });
+  process.env = {};
+  assert.equal(configure({config}).orientation, 'portrait');
+});
+
 test('the next native build can opt into the signed receiver and still boots embedded', () => {
   const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url))).expo;
   Object.assign(process.env, {EXPO_PUBLIC_TABLE_URL: 'https://mars-table-beta.dennislingyt.workers.dev',
     EXPO_PUBLIC_MARS_BETA: '1', EXPO_PUBLIC_APNS_ENVIRONMENT: 'production', MARS_IOS_UPDATES: '1'});
   const app = configure({config});
+  assert.equal(app.orientation, 'portrait');
   assert.equal(app.ios.entitlements['aps-environment'], 'production');
   assert.equal(app.runtimeVersion, 'terraformars-ios-' + config.ios.buildNumber);
   assert.equal(app.updates.checkAutomatically, 'NEVER');

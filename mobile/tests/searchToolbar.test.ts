@@ -7,7 +7,7 @@ import {defaults, filterCards} from '../src/filterCards.ts';
 
 const {CardFilters} = await import('../src/CardFilters.tsx');
 
-test('search keeps Done below the seat strip when the keyboard leaves room for both rows', async t => {
+test('search starts at the top of the page with Done alongside the field at every height', async t => {
   screen.fontScale = 1.6;
   let viewport = 206;
   const anchor = {offset: 132};
@@ -26,14 +26,14 @@ test('search keeps Done below the seat strip when the keyboard leaves room for b
     measureLayout: (_: unknown, done: (...values: number[]) => void) => done(0, 186, 284, 44),
     getBoundingClientRect: () => ({top: 201 + 186 - anchor.offset}),
   });
-  Object.assign(id('filters.done'), {getBoundingClientRect: () => ({top: 201 + 133 - anchor.offset})});
+  assert.ok(input.parentElement === id('filters.done').parentElement);
   const focus = Reflect.get(native(input), 'onFocus');
   focus();
-  assert.ok(anchor.offset >= 132 && anchor.offset <= 133, String(anchor.offset));
+  assert.equal(anchor.offset, 185);
   anchor.offset = 164.5;
   focus();
-  assert.equal(anchor.offset, 133);
+  assert.equal(anchor.offset, 185);
   viewport = 90;
   focus();
-  assert.equal(anchor.offset, 186);
+  assert.equal(anchor.offset, 185);
 });

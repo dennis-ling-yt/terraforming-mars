@@ -10,7 +10,7 @@ const {RankPack} = await import('../src/RankPack.tsx');
 
 const hand = [{name: 'Mine'}, {name: 'Space Elevator'}];
 const board = [{name: 'Fish'}];
-const player = {color: 'blue', tableau: board, tags: {}};
+const player = {name: 'sol', color: 'blue', tableau: board, tags: {}};
 const view = {
   cardsInHand: hand, color: player.color, thisPlayer: player, players: [player],
   waitingFor: {type: 'or', title: 'Take your next action', options: [

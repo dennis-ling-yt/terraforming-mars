@@ -407,6 +407,30 @@ test('mixed payment / Spire science for a standard project', () => {
   assert.deepEqual(changes(before, measure(p)), {Spire: -1, megacredits: -9, energyProduction: 1});
 });
 
+for (const [name, metal] of [['Aquifer Pumping', 'steel'], ['Water Import From Europa', 'titanium']]) {
+  test(name + ' proposes metal before cash for the ocean action', () => {
+    const [, p] = fixture(name);
+    p.takeAction();
+    project(p, name);
+    const action = prompt(p).options.findIndex(o => o.type === 'card' && o.selectBlueCardAction && o.cards.some(c => c.name === name));
+    submit(p, branch(action, {cards: [name]}));
+    const v = view(p);
+    const {response} = decide(v, v.waitingFor, {});
+    assert.equal(response.payment[metal], 4);
+    assert.equal(response.payment.megacredits, 0);
+  });
+}
+
+test('Mine starts with steel when it covers the price', () => {
+  const [, p] = fixture('Mine');
+  p.takeAction();
+  const v = view(p);
+  const i = v.waitingFor.options.findIndex(o => o.type === 'projectCard' && o.cards.some(c => c.name === 'Mine'));
+  const {response} = decide(v, v.waitingFor, branch(i, {cards: ['Mine']}));
+  assert.equal(response.response.payment.steel, 2);
+  assert.equal(response.response.payment.megacredits, 0);
+});
+
 test('underpayment is rejected without consuming the request and a correct retry works', () => {
   const [, p] = fixture('Mine');
   p.takeAction();
@@ -415,8 +439,9 @@ test('underpayment is rejected without consuming the request and a correct retry
   const request = p.requestId;
   assert.ok(request);
   const i = v.waitingFor.options.findIndex(o => o.type === 'projectCard' && o.cards.some(c => c.name === 'Mine'));
-  const {response} = decide(v, v.waitingFor, branch(i, {cards: ['Mine']}));
+  const {response} = decide(v, v.waitingFor, branch(i, {cards: ['Mine'], counts: {}}));
   assert.ok(response);
+  assert.equal(response.response.payment.megacredits, 4);
   response.response.payment.megacredits--;
   assert.throws(() => p.process(response), /Did not spend enough to pay for card/);
   assert.equal(p.requestId, request);

@@ -95,6 +95,7 @@ for (const stale of [{delayed: true}, {confirmMove() {}}]) {
     assert.ok(spoken(get('aside [data-role="header"]')).includes(three));
     await render(play(view, stale));
     assert.ok(get('aside') === reader);
+    assert.doesNotMatch(text(reader) + spoken(id('details.' + media)), /Play price|Reduced from|after payment/);
     assert.doesNotMatch(reader.outerHTML + spoken(id('details.' + media)), /Playable|gain 3|Gain 3|events have|3 events played|If played now/);
     const next = offer(1);
     await render(play(next.view));
@@ -167,7 +168,7 @@ test('a rival event during a waiting read never becomes a prospective return', a
   assert.doesNotMatch(reader.outerHTML, /Playable|You gain|event has|If played now|Flooding|pays 0/);
 });
 
-test('selection is independent of the 28 point reader strip, including at the limit', async t => {
+test('selection is independent of the 44 point lens, including at the limit', async t => {
   const {view} = offer(3);
   const changes: string[][] = [];
   const prompt = {type: 'card', title: 'Choose cards', buttonLabel: 'Keep', max: 2,
@@ -177,7 +178,7 @@ test('selection is independent of the 28 point reader strip, including at the li
   const lens = id('details.' + media);
   const pick = id('select.' + media);
   const {width, height} = native(lens).style;
-  assert.deepEqual([width, height], ['100%', 28]);
+  assert.deepEqual([width, height], [44, 44]);
   const before = native(id('card.picker')).style.height;
   assert.ok(before > 0);
   assert.equal(spoken(lens), 'Inspect Media Archives');
@@ -187,8 +188,7 @@ test('selection is independent of the 28 point reader strip, including at the li
   await render(form([media, 'Fish']));
   assert.equal(id('details.' + media), lens);
   assert.equal(native(id('card.picker')).style.height, before);
-  assert.ok(pick.contains(id('card.checked')));
-  assert.equal(text(id('card.picker')), '');
+  assert.equal(text(id('card.picker')), 'Selected');
   await tap('details.Mine');
   assert.equal(get('[aria-label="Select card"]'), null);
   await tap(get('[aria-label="Done"]'));
@@ -436,6 +436,7 @@ test('a zero selection limit keeps the lens without offering a pick', async t =>
 });
 
 test('a narrow selected warning keeps the lens and line still with a readable border and label', async t => {
+  const {CardHintLine} = await import('../src/CardHintLine.tsx');
   const {projectAdvice} = await import('../src/cardAdvice.ts');
   const {view, choice} = offer(0);
   const advice = projectAdvice(view, choice, true);
@@ -444,17 +445,15 @@ test('a narrow selected warning keeps the lens and line still with a readable bo
   const height = native(id('card.picker')).style.height;
   const lens = id('details.' + media);
   assert.equal(text(id('card.hint')), '+0');
-  assert.ok(id('card.result').querySelector('[data-art="megacredits"]'));
+  assert.ok(id('card.triangle'));
   await render(row(true));
   assert.equal(native(id('card.picker')).style.height, height);
   assert.ok(id('details.' + media) === lens);
-  assert.ok(id('select.' + media).contains(id('card.checked')));
-  assert.equal(text(id('card.hint')), '+0');
+  assert.equal(text(id('card.picker')), 'Selected');
+  assert.equal(text(id('card.result')), '+0');
   assert.ok(id('card.triangle'));
-  assert.equal(native(id('card.outline')).style.borderColor, '#37e8bd');
-  assert.match(spoken(id('select.' + media)), /Warning.*zero megacredits.*Undo selection/);
-  assert.equal(native(lens).style.width, '100%');
-  assert.equal(native(lens).style.height, 28);
+  await render(h(CardHintLine, {width: 110, selected: true, picker: true}));
+  assert.ok(native(id('card.picker').firstElementChild!).style.width >= 60);
 });
 
 test('the reader gives amounts a separate aligned column and leads visually with the current price', async t => {

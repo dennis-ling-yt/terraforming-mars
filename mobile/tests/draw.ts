@@ -22,7 +22,7 @@ const element = `
         if (typeof p.ref === 'function') p.ref(e);
         else if (p.ref) p.ref.current = e;
       },
-      'data-id': p.testID, 'data-art': p.source, 'aria-label': p.accessibilityLabel,
+      'data-id': p.testID, 'data-art': p.source, 'aria-label': p.accessibilityLabel, tabIndex: p.tabIndex,
       'data-role': p.accessibilityRole, 'aria-hidden': p['aria-hidden'],
       hidden: style.opacity === 0 || style.display === 'none' || (p['aria-hidden'] && p.pointerEvents === 'none'),
       onClick: p.onPress && (e => {e.stopPropagation(); if (!p.disabled) p.onPress(e);}),
@@ -35,15 +35,15 @@ const mocks: Record<string, string> = {
       Image = element('i'), Pressable = element('button'), TextInput = element('b'), Switch = TextInput,
       RefreshControl = TextInput, ActivityIndicator = TextInput, Keyboard = {dismiss() {}},
       Platform = {OS:'ios'}, LayoutAnimation = {configureNext() {}},
-      AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled:async()=>false,
-        addEventListener:()=>({remove() {}})},
-      StyleSheet = {create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
+      AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled: async () => false,
+        addEventListener: () => ({remove() {}})},
+      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
-  '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name}), {glyphMap:{}})",
+  '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",
   'expo-linear-gradient': element + "export const LinearGradient = element('div')",
   './boardArt': `export const boardArt = new Proxy({}, {
-    get: (_, name) => name, getOwnPropertyDescriptor: () => ({configurable:true, enumerable:true, value:''}),
+    get: (_, name) => name, getOwnPropertyDescriptor: (_, name) => name === 'flash' ? undefined : ({configurable:true, enumerable:true, value:''}),
   })`,
 };
 const hooks = registerHooks({

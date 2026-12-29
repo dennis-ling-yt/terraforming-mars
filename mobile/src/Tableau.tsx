@@ -1,14 +1,16 @@
 import React, {useContext, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {CardDetails, CardRow, Covered} from './CardRow';
+import {Text, View} from './Phone';
+import {StyleSheet} from 'react-native';
+import {CardDetails, CardRow} from './CardRow';
+import {Covered} from './navigation';
 import {Mosaic, useCardGrid, type GridScroll} from './Mosaic';
 import {byType, openingTypes, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
-import {GlassControl} from './Glass';
+import {Control} from './UI';
 import {guardNextPress} from './turnDraft';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {BoardIcon} from './GameIcon';
-import {c, layout, size, tags, type, uiEmphasis} from './design';
+import {c, layout, size, tags, type, display} from './design';
 import type {PublicPlayer} from './game';
 
 type Props = {
@@ -19,9 +21,10 @@ type Props = {
   own?: boolean;
   roster?: boolean;
   filtered?: boolean;
-  controls?: (totals: React.ReactNode) => React.ReactNode;
+  controls?: (heading?: React.ReactNode) => React.ReactNode;
   scroll?: GridScroll;
   memory?: {reader?: string; openingCollapsed?: boolean};
+  onTag?: (tag: string) => void;
   shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
@@ -37,7 +40,7 @@ function openingLabel(player: PublicPlayer) {
   return parts.join(' · ');
 }
 
-export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, scroll, memory, roster, filtered}: Props) {
+export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, onTag, scroll, memory, roster, filtered}: Props) {
   const [collapsed, setCollapsed] = useState(memory?.openingCollapsed ?? false);
   // A filtered result should never disappear behind a previous collapse.
   const expanded = !roster || filtered || !collapsed;
@@ -51,19 +54,19 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   const summary = useCardGrid(start.length);
   const grid = useCardGrid(played.length);
   const [open, setOpen] = useState<{name: string; color: string} | undefined>(() =>
-    memory?.reader ? {name: memory.reader, color: player.color} : undefined);
+    memory?.reader && (!own || roster) ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
   if ((useContext(Covered) || !shown) && open) setOpen(undefined);
   React.useLayoutEffect(() => {
-    if (memory) memory.reader = shown?.card.name;
-  }, [memory, shown?.card.name]);
+    if (memory) memory.reader = !own || roster ? shown?.card.name : undefined;
+  }, [memory, own, roster, shown?.card.name]);
   if (!player.tableau.length) return;
   const total = player.tableau.filter(card => !openingTypes.includes(cardInfo(card.name).type)).length;
   const discounts = player.tableau.flatMap(card => card.savings ?? [])
     .filter(effect => ['Earth Catapult', 'Research Outpost', 'Anti-Gravity Technology'].includes(effect.name));
   const sources = [...new Map(discounts.map(effect => [effect.name,effect])).values()];
-  const counts = roster ? [] : Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
+  const counts = controls || roster ? [] : Object.entries(player.tags).filter(([name, count]) => count > 0 && (!own || name !== 'event'));
   const totals = counts.map(([name, count]) => (
     <View key={name} accessible accessibilityLabel={(tags[name]?.label ?? (name === 'event' ? 'Event' : name)) + ' ×' + count} style={s.tag}>
       <BoardIcon name={'tag-' + name} size={size.heading} />
@@ -71,7 +74,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
     </View>
   ));
   function draw({card, status}: BoardCard, {width, measurements}: typeof grid) {
-    return <CardRow key={card.name} card={card} played actionStatus={status} width={width} measurements={measurements}
+    return <CardRow key={card.name} card={card} played onTag={onTag} actionStatus={status} width={width} measurements={measurements}
       detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
   }
   const heading = <Text accessibilityRole="header" style={s.heading}>
@@ -82,7 +85,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   const label = roster && start.length ? openingLabel(player) : '';
   const opening = !!start.length && <>
     {roster && (filtered ? <Text accessibilityRole="header" style={s.heading}>{label}</Text> : (
-      <GlassControl testID="board.opening" accessibilityRole="button" accessibilityState={{expanded}}
+      <Control testID="board.opening" accessibilityRole="button" accessibilityState={{expanded}}
         accessibilityLabel={label + (expanded ? ', hide cards' : ', show cards')}
         style={s.opening} onPress={guardNextPress(toggleOpening)}>
         <Text style={s.label}>{label}</Text>
@@ -90,7 +93,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
           <Text style={[s.label, {color: c.mint}]}>{expanded ? 'Hide cards' : 'Show cards'}</Text>
           <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={size.small} color={c.mint} />
         </View>
-      </GlassControl>
+      </Control>
     ))}
     {expanded && <Mosaic grid={summary} scroll={played.length ? undefined : scroll}>
       {start.map(item => draw(item, summary))}
@@ -101,7 +104,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
         effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
       {beforeTools && opening}
-      {controls ? controls(roster ? toolLabel : totals) :
+      {controls ? controls(roster ? toolLabel : undefined) :
         <View style={s.tags}>{totals}</View>}
       {!beforeTools && opening}
       {!beforeTools && separateOpening && !!played.length && heading}
@@ -116,8 +119,8 @@ const s = StyleSheet.create({
   board: {gap: 4},
   roster: {gap: layout.gap},
   opening: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
-    alignContent: 'center', gap: layout.gap, borderRadius: layout.radius, paddingVertical: 5, paddingHorizontal: 11},
-  label: {...uiEmphasis, fontSize: size.small, flexShrink: 1},
+    alignContent: 'center', gap: layout.gap, paddingVertical: 5},
+  label: {...display, fontSize: size.small, flexShrink: 1},
   disclosure: {flexDirection: 'row', alignItems: 'center', gap: 4},
   tags: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, rowGap: 2, alignItems: 'center'},
   tag: {flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 24},

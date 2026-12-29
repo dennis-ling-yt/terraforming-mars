@@ -1,3 +1,4 @@
+import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
@@ -407,7 +408,7 @@ test('public comparisons and historical payouts cannot inherit a private payment
   const moves: unknown[] = [];
   const {get, id, text, render, tap} = await draw(t, play(view, moves));
   await tap('tab.2');
-  await tap('seat.red');
+  await openBoard(tap, 'red');
   assert.equal(id('cards.side.hand'), null);
   await tap('details.Media Archives');
   for (const comparison of [undefined, 6]) {

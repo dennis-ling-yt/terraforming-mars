@@ -1,5 +1,5 @@
 import React, {useId, useLayoutEffect, useRef, useState} from 'react';
-import {useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
+import {Platform, useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
 import {cardGrid, gridSize, placements} from './presentation';
 import {CardArt} from './GameIcon';
 
@@ -10,15 +10,22 @@ export type GridScroll = {
   clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
 };
 
-export function useCardGrid(visible: number, pairedPayment = false) {
+export function useCardGrid(visible: number, pairedPayment = false, onHeight?: (height: number) => void) {
   const {width, fontScale} = useWindowDimensions();
   const [available, setAvailable] = useState<number>();
   const grid = cardGrid(width, fontScale, visible, available);
   const paymentGroup = pairedPayment ? gridSize(width, fontScale, true, available).count : grid.count;
-  function onLayout({nativeEvent}: LayoutChangeEvent) {
-    if (nativeEvent.layout.width > 0) setAvailable(nativeEvent.layout.width);
+  const visit = React.useMemo(() => ({live: false}), [onHeight]);
+  useLayoutEffect(() => {
+    visit.live = true;
+    return () => {visit.live = false;};
+  }, [visit]);
+  function resize(width: number, height: number) {
+    if (!visit.live) return;
+    onHeight?.(height);
+    if (width > 0) setAvailable(width);
   }
-  return {...grid, fontScale, paymentGroup, onLayout};
+  return {...grid, fontScale, paymentGroup, visit, resize, onLayout: (event: LayoutChangeEvent) => resize(event.nativeEvent.layout.width, event.nativeEvent.layout.height)};
 }
 
 type Props = {
@@ -80,18 +87,27 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
     (!layout.expired && (layout.loading || (!position && multipleRows))));
 
   const report = React.useContext(GridPending);
+  const measureGrid = useRef<typeof onLayout | undefined>(undefined);
+
+  // Web can deliver a queued measurement after the grid has finished loading.
+  useLayoutEffect(() => {
+    measureGrid.current = onLayout;
+    return () => {measureGrid.current = undefined;};
+  });
+
   function onLayout(event: LayoutChangeEvent) {
-    const available = event.nativeEvent.layout.width;
+    const live = Platform.OS === 'web' ? list.current?.getBoundingClientRect?.().width : undefined;
+    const available = live && live > 0 && Number.isFinite(live) ? live : event.nativeEvent.layout.width;
     if (report && children.length > 1 && available > 0) {
       // Two size events can cancel each other before the next layout effect.
       const next = cardGrid(available, grid.fontScale, children.length, available);
       report(waiting || next.width !== width || next.count !== count);
     }
-    grid.onLayout(event);
+    grid.resize(available, event.nativeEvent.layout.height);
   }
   useLayoutEffect(() => {
-    if (!waiting || !report) return;
-    report(true);
+    if (!report) return;
+    report(waiting);
     return () => report(false);
   }, [waiting, report]);
 
@@ -134,7 +150,7 @@ export function Mosaic({grid, children, downColumns, scroll}: Props) {
 
   return (
     <CardArt value={track}>
-      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={onLayout}
+      <View ref={list} collapsable={false} experimental_accessibilityOrder={order} onLayout={event => grid.visit.live && measureGrid.current?.(event)}
         pointerEvents={waiting ? 'none' : 'auto'} aria-hidden={waiting}
         style={{height: position?.height, gap, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', opacity: waiting ? 0 : 1}}>
         {children.map((child, i) => (

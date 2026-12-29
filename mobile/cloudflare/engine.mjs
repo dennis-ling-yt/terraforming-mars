@@ -2,13 +2,15 @@
 // Only the caller persists the returned JSON and decides which seat may see it.
 import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mjs';
 import {beginRanking, nextPack, rankPack, resolveRanking} from './stack-ranking.mjs';
-import {recordHistory} from './history.mjs';
+import {projectPlacements} from './placements.mjs';
+import {phoneLog, recordHistory} from './history.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
+import {AwardScorer} from '../../src/server/awards/AwardScorer.ts';
 import {Game} from '../../src/server/Game.ts';
 import {Player} from '../../src/server/Player.ts';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
-import {activityEntry} from '../server/log.mjs';
+import {recapAllowed, recapRow, turnEnd, turnWindow} from '../server/log.mjs';
 import {phonePrompt} from '../server/turns.mjs';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {globalInitialize} from '../../src/server/globalInitialize.ts';
@@ -16,6 +18,7 @@ import {StrongRandom} from '../../src/common/utils/Random.ts';
 import {Timer} from '../../src/common/Timer.ts';
 import {Phase} from '../../src/common/Phase.ts';
 import {GameError} from '../src/game.ts';
+import {cardInfo} from '../src/cards.ts';
 import {checkEnvelope, checkResume, checkVitor, envelope, incompatible, preset} from './checkpoint.mjs';
 import {CardName} from '../../src/common/cards/CardName.ts';
 import {MAX_AWARDS} from '../../src/common/constants.ts';
@@ -172,7 +175,8 @@ export function create(names, draft = false, showVP = 'yours') {
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());
-  const state = envelope(game, 0, decisions(game), checkpoint(game));
+  const turnCuts = Object.fromEntries(seats.map(p => [p.color, null]));
+  const state = {...envelope(game, 0, decisions(game), checkpoint(game)), turnCuts};
   return stackRanking ? {...state, stackRanking: true} : state;
 }
 
@@ -185,13 +189,18 @@ export function preview(state, seatIndex, actions) {
   return copy(previewSteps(restore(state), seatIndex, actions));
 }
 
-export function play(state, seatIndex, action) {
+// Optional draft repicks also have request IDs, but nobody is waiting for them.
+export function requiredRequests(state, prompts = restore(state).players.map(p => p.getWaitingFor())) {
+  return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
+}
+
+export function play(state, seatIndex, action, onRequests) {
   if (action?.type === 'staged') {
     const review = preview(state, seatIndex, action.actions);
     if (review.prompt) throw new GameError(400, 'Finish choosing before you confirm.');
     // Only Table persists the result and runs bots, once the entire chain
     // succeeds. Each native command retains its revision and replay event.
-    return action.actions.reduce((next, cmd) => play(next, seatIndex, cmd), state);
+    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined), state);
   }
   const game = restore(state);
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
@@ -199,16 +208,45 @@ export function play(state, seatIndex, action) {
   }
   if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
-  if (state.ballot) return lockPack(game, state, seatIndex, action);
   const previous = game.players.map((p) => p.getWaitingFor());
+  onRequests?.(requiredRequests(state, previous));
+  if (state.ballot) return lockPack(game, state, seatIndex, action);
   const before = {
-    phase: game.phase, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
+    phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
+    claimed: game.claimedMilestones.length, funded: game.fundedAwards.length,
   };
   const cmd = copy(action);
   const outcome = recordPlay(game.players[seatIndex], cmd, state);
   const history = recordHistory(game.players[seatIndex], state, cmd);
   const finish = next => {
+    next.turnCuts = state.turnCuts;
+
+    // Tharsis goals have distinct names. Seat order stays fixed even when the first player changes.
+    // Count after replay so an older claim never acquires today's scores.
+    const scores = {...state.goalScores};
+    for (const {milestone} of game.claimedMilestones.slice(before.claimed)) {
+      scores[milestone.name] = game.players.map(p => milestone.getScore(p));
+    }
+    for (const {award} of game.fundedAwards.slice(before.funded)) {
+      const scorer = new AwardScorer(game, award);
+      scores[award.name] = game.players.map(p => scorer.get(p));
+    }
+    if (Object.keys(scores).length) next.goalScores = scores;
+
+    // World Government Advisor temporarily suspends the action while choosing a parameter.
+    const resumed = before.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION && state.tail.length;
+    if (before.phase === Phase.ACTION || resumed) {
+      const owner = before.active.color;
+      const end = game.gameLog.slice(before.logLength).findIndex(row => turnEnd(row, owner));
+
+      // A pass may already have started production. A silent handoff waits for every effect.
+      if (end >= 0 || before.active !== game.activePlayer) {
+        const length = end >= 0 ? before.logLength + end + 1 : game.gameLog.length;
+        const cut = {length, generation: before.generation, boundary: crypto.randomUUID()};
+        next.turnCuts = {...state.turnCuts, [owner]: cut};
+      }
+    }
     const result = history(outcome(next));
     if (state.stackRanking) {
       result.stackRanking = true;
@@ -283,13 +321,31 @@ function rankingPrompt(state, index, view) {
     index:pack.index, total:pack.total, generation:pack.generation, cards:pack.cards.map(name => ({name}))};
 }
 
-// Use the same visibility rules as Activity before limiting the result.
-export function recapFor(id, players, log, marker) {
-  const sinceMove = Number.isSafeInteger(marker) && marker >= 0 && marker <= log.length;
-  const gameLog = sinceMove ? log.slice(marker) : log;
-  const visible = new GameLogs().getLogsForGameView(id, {gameLog}, undefined);
-  if (!visible.length) return undefined;
-  return {sinceMove, entries: visible.slice(-3).map(entry => activityEntry(entry, players, true))};
+function visibleRows(id, log, marker, state) {
+  const rows = new GameLogs().getVisibleLogs(id, marker ? log.slice(marker) : log).filter(recapRow);
+
+  // A choice delegated to another seat can outlive the history grouper's pending prompt.
+  if (state.tail.length && state.saved.phase === Phase.ACTION) {
+    const unresolved = new Set(log.slice(state.saved.gameLog.length));
+    for (const [i, row] of rows.entries()) {
+      if (!row.history?.action || !unresolved.has(row)) continue;
+      const {action, turn, ...history} = row.history;
+      rows[i] = {...row, history};
+    }
+  }
+  return rows;
+}
+
+export function turnWindowFor(view, log, state) {
+  if (!recapAllowed(view)) return;
+  const cut = state.turnCuts?.[view.color];
+  const exact = Number.isSafeInteger(cut?.length) && cut.length > 0 && cut.length <= log.length &&
+    Number.isSafeInteger(cut.generation) && cut.generation > 0 && cut.generation <= view.game.generation &&
+    typeof cut.boundary === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(cut.boundary);
+  const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
+
+  const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
+  return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
 }
 
 export function inspect(state, phone = false) {
@@ -298,6 +354,12 @@ export function inspect(state, phone = false) {
     const view = Server.getPlayerModel(p);
     rankingPrompt(state, i, view);
     phonePrompt(view.waitingFor);
+    if (phone && state.goalScores) for (const goal of [...view.game.milestones, ...view.game.awards]) {
+      const scores = state.goalScores[goal.name];
+      if (goal.color && Array.isArray(scores) && scores.length === game.players.length && scores.every(Number.isFinite)) {
+        goal.snapshot = game.players.map(({color}, seat) => ({color, score: scores[seat]}));
+      }
+    }
     if (phone) for (const space of view.game.spaces) {
       const record = state.history?.placements?.[space.id];
       if (record && space.tileType === record.tileType) space.placement = record;
@@ -306,16 +368,11 @@ export function inspect(state, phone = false) {
     explainCards(p, view, state);
     describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
+    if (phone && view.requestId) view.placements = projectPlacements(p, view.waitingFor);
     return view;
   });
   if (!phone) return copy({views,log:game.gameLog});
-  const log = game.gameLog.map((entry,index) => {
-    const history = state.history?.rows?.[index];
-    if (!history || entry.playerId) return entry;
-    const pending = history.action && state.history.pending?.action === history.action;
-    return {...entry, history:pending ? {...history,turn:undefined,action:undefined} : history};
-  });
-  return copy({views, log});
+  return copy({views, log: phoneLog(game, state.history)});
 }
 
 // Project one seat through the same visibility boundary as a phone. Never

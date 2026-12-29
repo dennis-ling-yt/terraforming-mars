@@ -23,7 +23,8 @@ const modules: Record<string, string> = {
         return p.children;
       },
       ActivityIndicator = () => null, RefreshControl = ActivityIndicator, TextInput = ActivityIndicator,
-      Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {create: styles => styles}, Keyboard = {}, Linking = {},
+      useWindowDimensions = () => ({width: 440, height: 956, fontScale: 1}),
+      Platform = {OS:'ios'}, AccessibilityInfo = {announceForAccessibility() {}}, StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, Keyboard = {}, Linking = {},
       AppState = {currentState:'active', addEventListener: () => ({remove(){}})};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
@@ -37,6 +38,8 @@ const modules: Record<string, string> = {
   `,
   './Activity': 'export default () => null',
   './UI': `
+    export {Pressable as Control} from 'react-native';
+    export const InMenu = p => p.children;
     export const styles = {}, c = {}, Tool = p => {
       if (p.label === 'Settings') ui.settings = p.onPress;
       return null;
@@ -57,7 +60,8 @@ test.after(() => hooks.deregister());
 test('a notification waits for setup recovery and the opened game points to History after a move conflict', async t => {
   const home = {name: 'sol', games: [{id: 'one', joined: true, title: 'Mars', names: []}],
     beta: true, pushAvailable: true, automaticTitles: true};
-  const view = {color: 'red', thisPlayer: {name: 'sol'}, requestId: 'first', game: {generation: 1}, waitingFor: {type: 'card'}};
+  const view = {color: 'red', thisPlayer: {name: 'sol', color: 'red'}, players: [{name: 'sol', color: 'red'}],
+    requestId: 'first', game: {generation: 1}, waitingFor: {type: 'card'}};
   const setup = Promise.withResolvers<Response>();
   let reads = 0;
   let moved = false;
