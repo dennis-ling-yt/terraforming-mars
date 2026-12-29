@@ -1,7 +1,11 @@
 import React from 'react';
 import {AccessibilityInfo} from 'react-native';
+import type {Off} from './UI';
 
 export const CardSearch = React.createContext<{active: boolean; change: (active: boolean) => void} | undefined>(undefined);
+
+// The running check, for a control that the game screen does not hand it to.
+export const Check = React.createContext<Off>(false);
 
 // True on Turn while it shows the viewer's Drafted cards.
 export const DraftedShown = React.createContext(false);

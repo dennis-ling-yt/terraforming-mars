@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
-import {native, renders} from './draw.ts';
+import {measure, native, renders} from './draw.ts';
 import {KeptGames, pressGuard} from '../src/turnDraft.ts';
 import type {PlayerView} from '../src/game.ts';
 import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
@@ -87,6 +87,119 @@ test('a check shows only after 400 ms or at the first touch of a control it has 
   await run(() => Reflect.get(native(id('turn.submit')), 'onTouchStart')());
   assert.ok(off(ui) && ring());
   assert.notDeepEqual(look(), ready);
+});
+
+// Looks at another app and comes back.
+const back = ({run}: Pick<Screen, 'run'>) => run(() => {
+  for (const state of ['inactive', 'active']) listeners.forEach(change => change(state));
+});
+const city = {...destination, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
+  options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
+    cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
+
+for (const [name, view, choices] of [['a move', destination, []], ['a payment', city, ['option.0', 'select.City']]] as const) {
+  test(name + ' waits for the check after the app comes back', async t => {
+    const ui = await app(t, lobby);
+    await ui.open(view, 'Second');
+    for (const choice of choices) await ui.press(ui.id(choice));
+    const early = Reflect.get(native(ui.id('turn.submit')), 'onPress');
+    ui.take('/changes');
+    await back(ui);
+    const check = ui.take('/view');
+    assert.ok(off(ui) && !ui.button('Updating game'));
+    await ui.run(() => early({nativeEvent: {timestamp: Date.now() + 100000}}));
+    assert.ok(!check.signal.aborted);
+    assert.equal(ui.calls.length, 0);
+    await ui.run(() => t.mock.timers.tick(400));
+    assert.ok(off(ui) && ui.button('Updating game'));
+    await ui.run(() => check.reply(structuredClone(view)));
+    ui.take('/changes');
+    assert.ok(!off(ui) && !ui.button('Updating game'));
+    await ui.press(ui.id('turn.submit'));
+    assert.equal(ui.calls.at(-1)?.path, view === city ? '/preview' : '/move');
+  });
+}
+
+test('coming back without a connection reports it and allows moves after the next answer', async t => {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await back(ui);
+  await ui.reply('/view', {}, 503);
+  assert.ok(off(ui) && !ui.button('Updating game'));
+  await ui.run(() => t.mock.timers.tick(60000));
+  await ui.reply('/view', destination);
+  assert.ok(!off(ui));
+});
+
+test('a game opened from the list is not held by an older return to the app', async t => {
+  const ui = await left(t);
+  await back(ui);
+  ui.calls.length = 0;
+  await ui.reopen();
+  await ui.reply('/view', destination);
+  assert.ok(!off(ui));
+});
+
+const spaces = [
+  {id: '25', a9: 'D5', spaceType: 'land', bonus: [2, 2]},
+  {id: '26', a9: 'D6', spaceType: 'land', bonus: [2]},
+];
+const pick = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['25', '26']};
+const chosen = ({id}: Pick<Screen, 'id'>, space: string) =>
+  !!Reflect.get(native(id('map.' + space)), 'accessibilityState').selected;
+
+test('a chosen space keeps its result while a kept game is checked', async t => {
+  const ui = await app(t, lobby);
+  const view = {...destination, game: {...destination.game, spaces}, waitingFor: pick};
+  const board = () => ui.run(() => measure(ui.id('map.board'), 343, 400));
+  await ui.open(view, 'Second');
+  await board();
+  await ui.press(ui.id('map.26'));
+  const result = ui.id('placement.result').textContent;
+  ui.calls.length = 0;
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.calls.length = 0;
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  await board();
+  assert.equal(ui.id('placement.result')?.textContent, result);
+  assert.ok(off(ui));
+});
+
+test('a space can be chosen for a later step while a kept game is checked', async t => {
+  const ui = await app(t, lobby);
+  const view = {...city, game: {...city.game, spaces}};
+  await ui.open(view, 'Second');
+  for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
+  await ui.run(() => ui.calls.find(call => call.path === '/preview')?.reply({prompt: pick}));
+  ui.calls.length = 0;
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.calls.length = 0;
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  await ui.run(() => measure(ui.id('map.board'), 343, 400));
+  await ui.press(ui.id('map.26'));
+  assert.ok(chosen(ui, '26'));
+  assert.ok(Reflect.get(native(ui.id('stage.next')), 'disabled'));
+  await ui.reply('/view', structuredClone(view));
+  assert.ok(chosen(ui, '26'));
+  assert.ok(!Reflect.get(native(ui.id('stage.next')), 'disabled'));
+});
+
+test('a link to History that cannot open during a check shows the check', async t => {
+  const recap = {sinceMove: true, entries: [{text: 'terra played City', history: {actor: 'blue', action: 'x'}, marker: '1'}]};
+  const ui = await app(t, lobby);
+  await ui.open({...destination, recap}, 'Second');
+  ui.calls.length = 0;
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.calls.length = 0;
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  if (!ui.id('recap.all')) await ui.press(ui.id('recap.toggle'));
+  assert.ok(!ui.button('Updating game'));
+  await ui.press(ui.id('recap.all'));
+  assert.ok(ui.button('Updating game'));
 });
 
 for (const [change, answer] of Object.entries({
@@ -250,9 +363,6 @@ test('a notification for the open game closes it when the list no longer has it'
 });
 
 test('a preview can be tried again while updates are delayed', async t => {
-  const city = {...destination, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
-    options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
-      cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
   const ui = await app(t, lobby);
   await ui.open(city, 'Second');
   for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
@@ -291,9 +401,14 @@ test('a kept game cannot ask a paused computer to go on until its check succeeds
   await ui.press(ui.button('Back to games'));
   await ui.reply('/home', lobby);
   ui.take('/changes');
-  await ui.press(ui.get('[aria-label^="Open Second,"]'));
-  await ui.reply('/view', {}, 503);
   const retry = () => Reflect.get(native(ui.button('Retry computer turn')), 'disabled');
+  const color = () => native(ui.button('Retry computer turn')).style.backgroundColor;
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  assert.ok(retry());
+  const ready = color();
+  await ui.run(() => t.mock.timers.tick(400));
+  assert.notEqual(color(), ready);
+  await ui.reply('/view', {}, 503);
   assert.ok(retry());
   await ui.reply('/view', paused);
   assert.ok(!retry());
@@ -516,9 +631,6 @@ test('a session that ends while a move is on its way signs out after the player 
 
 test('a session that ends for a preview signs out while the game is read again', async t => {
   const ui = await app(t, lobby);
-  const city = {...destination, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
-    options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
-      cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
   await ui.open(city, 'Second');
   for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
   const take = (path: string) => ui.calls.splice(ui.calls.findIndex(call => call.path === path), 1)[0];

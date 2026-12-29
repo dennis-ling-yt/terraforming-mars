@@ -12,7 +12,7 @@ import {cardName, messageText, playerByColor, type Action, type PlayerView, type
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, useCovered} from './cover';
-import {type StepBack, useStepBack} from './navigation';
+import {Check, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, noIncome, place, PlacementResult} from './PlayMap';
 import {promptLabel, promptTitle} from './promptWords';
@@ -158,6 +158,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
   const covered = useCovered();
+  const check = React.useContext(Check);
   const projects = useProjectAdvice();
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
@@ -176,7 +177,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const nested = selectedOption && selectedOption.type !== 'option';
 
   // The card reader can select a card for this step while it covers the Back and Cancel controls.
-  const selection = usePressVisit(plan, busy);
+  // A choice stays on this phone, so it can also change while a check runs.
+  const selection = usePressVisit(plan, !!busy && !paused);
   const visit = usePressVisit(plan, sheet || busy);
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
@@ -197,7 +199,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
   const boundary = last?.boundary;
-  const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && !paused && !busy && !boundary);
+  const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && paused !== true && busy !== true && !boundary);
   const payment = paymentSummary(plan.actions[0]);
   const selfOnly = prompt?.type === 'player' && prompt.players?.length === 1 && prompt.players[0] === view.color &&
     !!playerByColor(view.players, view.color);
@@ -336,7 +338,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           signin: 'Your session expired. Sign in again to continue.',
           revise: 'This choice is no longer available. Go back to change it.',
         }[error]}</Text>
-        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
+        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy || check} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
         {(error === 'refresh' || error === 'signin') &&
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}

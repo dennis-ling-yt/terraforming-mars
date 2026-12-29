@@ -219,8 +219,8 @@ test('Draft opens with Recap folded and keeps a deliberate expansion until Turn 
   assert.equal(state(id('recap.toggle')).expanded, true);
   assert.equal(state(id('select.Birds')).checked, true);
   assert.ok(id('recap.all'));
-  assert.match(text(), /Event 51.*Event 50.*Event 49/);
-  assert.doesNotMatch(text(), /Event 48|Helion|60 entries/i);
+  assert.match(text(), /Event 51.*Event 50.*Event 49.*Event 48.*Event 1\./);
+  assert.doesNotMatch(text(), /Helion|60 entries/i);
   assert.ok(id('select.Birds'));
   await render(play(game(many)));
   assert.match(text(), /Event 51.*Hired Raiders/);

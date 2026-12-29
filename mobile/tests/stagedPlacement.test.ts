@@ -538,9 +538,14 @@ test('notices coexist with the result while covers, refresh and sign-out suppres
   const selected = label();
   assert.match(selected, /E6.*2 plants/);
   await render(page({notice: 'Review your choice'}));
+  t.mock.timers.enable({apis: ['setTimeout']});
   assert.match(text(id('stage.actions')), /Review your choice.*E6.*Continue/);
   for (const props of [{covered: true}, {refreshing: true}, {busy: true}, {delayed: true}]) {
     await render(page(props));
+    if ('refreshing' in props) {
+      assert.equal(label(), selected);
+      await act(() => t.mock.timers.tick(400));
+    }
     assert.equal(label(), '');
     assert.doesNotMatch(text(id('stage.actions')), /E6|Now/);
   }
@@ -647,8 +652,13 @@ test('pulling and refreshing keep the result height, reading position and announ
     event('onScrollEndDrag', -10);
     event('onScroll', 0);
   });
+  t.mock.timers.enable({apis: ['setTimeout']});
   for (const props of [{refreshing: true}, {busy: true}, {delayed: true}, {covered: true}]) {
     await render(page(props));
+    if ('refreshing' in props) {
+      assert.equal(label(), selected);
+      await act(() => t.mock.timers.tick(400));
+    }
     assert.equal(label(), '');
     assert.equal(native(id('turn.submit').previousElementSibling!).style.height, 80);
     await render(page());
@@ -760,12 +770,15 @@ test('nested solar B6 stays printed through refresh and Back', async t => {
   await tap('option.1');
   await layout();
   await tap('map.13');
+  t.mock.timers.enable({apis: ['setTimeout']});
   for (const refreshing of [false, true, false]) {
     await render(page({refreshing}));
+    await act(() => t.mock.timers.tick(400));
     assert.equal(id('map.13').getAttribute('aria-label'), 'B6 · Ocean reserve · 2 cards printed');
     assert.ok(state(id('map.13')).selected);
     assert.equal(label().includes('No placement income'), !refreshing);
   }
+  t.mock.timers.reset();
   assert.equal(speak.mock.callCount(), 1);
   await press('stage.next');
   const checking = text(id('stage.scroll'));

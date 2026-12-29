@@ -631,8 +631,11 @@ for (const zoom of [false, true]) {
     assert.equal(speak.mock.callCount(), 1);
     if (zoom) await tap(get('[aria-label="Zoom"]'));
     const name = (key: string) => id('map.' + key).getAttribute('aria-label');
+    t.mock.timers.enable({apis: ['setTimeout']});
     for (const refreshing of [false, true, false]) {
       await refresh(view, refreshing);
+      assert.match(label(), /No placement income/);
+      await act(() => t.mock.timers.tick(400));
       assert.equal(name('26'), 'D6 · Ocean reserve · 2 cards printed');
       assert.equal(name('25'), 'D5 · Ocean reserve · 2 plants printed');
       if (refreshing) assert.equal(label(), '');

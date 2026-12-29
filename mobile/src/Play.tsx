@@ -11,7 +11,7 @@ import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, useCovered, useLatest} from './cover';
 import {same} from './same';
-import {CardSearch, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {CardSearch, Check, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {printedTags, turnOptions} from './cardGuide';
@@ -565,7 +565,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {newestFirst(entries.slice(-3)).map((entry, i) => entry.display && locate ? (
+          {newestFirst(drafting ? entries : entries.slice(-3)).map((entry, i) => entry.display && locate ? (
             <View key={i}>
               {entry.display.actor && <ActionActor actor={entry.display.actor} name={names[entry.display.actor]} />}
               <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
@@ -682,8 +682,8 @@ function DraftOrder({view, active, recipient, ref}: {
   );
 }
 
-const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, refresh, onRefresh, refreshing, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, returnToMars, decision, recap}:
-  Pick<Props, 'view' | 'onRefresh' | 'refreshing' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'confirmMove' | 'decision' | 'recap'> & {
+const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, refresh, onRefresh, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, returnToMars, decision, recap}:
+  Pick<Props, 'view' | 'onRefresh' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'confirmMove' | 'decision' | 'recap'> & {
     resultLine?: (compact?: boolean) => React.ReactNode; busy: Off; paused: Off; handByType: boolean;
   clearance: number; returnToCards: () => void; returnToMars: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
@@ -750,7 +750,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const menu = !!turnOptions(view)?.length;
   const picked = menu && draft.index !== undefined;
   const choosingSpace = choice.prompt.type === 'space';
-  const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
+  const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && paused !== true && busy !== true);
   const opening = prompt.type === 'initialCards';
   const [footer, setFooter] = useState(0);
   const count = prompt.options?.length ?? 0;
@@ -1384,7 +1384,10 @@ export default function Play(props: Props) {
     }
     const blocked = i === 3 && props.busy;
     swipes?.finish(!blocked && i !== tab);
-    if (blocked) return false;
+    if (blocked) {
+      if (check) showCheck();
+      return false;
+    }
     if (!fromStock) setStockReturn(undefined);
     else if (!roster || !stockReturn) setStockReturn({tab, seat: rosterSeat, replacement});
     if (tab === 0 && i !== 0) props.onWaiting?.(false);
@@ -1535,7 +1538,7 @@ export default function Play(props: Props) {
   const resultLine = React.useMemo(() => line && ((compact = false) =>
     <ResultLine compact={compact} key={[width, fontScale, compact, line.expiresAt, JSON.stringify(line.resources),
       line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view]);
-  return <ShowCheck value={showCheck}><StockDisclosure value={disclosure}>
+  return <ShowCheck value={showCheck}><Check value={check}><StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
       <Covered value={finding}>
         <GameHeader hidden={finding} onMars={showScales} onStockLayout={measureStock} changes={changes} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios') && check}
@@ -1589,7 +1592,7 @@ export default function Play(props: Props) {
                         recap={<Recap view={view} recap={props.recap} onActivity={toHistory} />}
                         submit={(input, label) => props.onSubmit(input, label, () => saveTurn({step: 0, draft: {}}))} />
                     ) : <Turn view={view} handByType={hand?.filters.order === 'type'} recap={props.recap} decision={props.decision} notice={props.notice}
-                      refreshing={!!(props.refreshing || pulling)} delayed={props.delayed} busy={busy} paused={paused} sheet={props.sheet}
+                      delayed={props.delayed} busy={busy} paused={paused} sheet={props.sheet}
                       resultLine={resultLine} clearance={clearance} refresh={refresh} active={turnActive}
                       onRefresh={refreshGame} onActivity={toHistory} returnToCards={returnToCards} returnToMars={toMars}
                       onSubmit={props.onSubmit} confirmMove={props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />}
@@ -1675,7 +1678,7 @@ export default function Play(props: Props) {
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
     {Platform.OS === 'web' && <WhileStock table={table} open><RN.Pressable testID="stock.dismissTabs" accessible={false}
       tabIndex={-1} onPress={toggleStock} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} /></WhileStock>}
-  </StockDisclosure></ShowCheck>;
+  </StockDisclosure></Check></ShowCheck>;
 }
 
 const s = StyleSheet.create({
