@@ -57,7 +57,7 @@ for (const width of [375, 440]) {
     assert.equal(text(line), '');
     const resize = (w: number, h: number) => act(() => measure(line, w, h));
     await act(() => measure(changes, 200, 20));
-    assert.equal(text(line), '−25+1C1');
+    assert.equal(text(line), '-25+1C1');
     assert.deepEqual(Array.from(changes.querySelectorAll('[data-art],[data-icon]'), node => node.getAttribute('data-art') ?? node.getAttribute('data-icon')),
       ['megacredits', 'arrow-forward', 'production box', 'megacredits', 'city']);
     assert.equal(native(changes.querySelector('span')!).style.fontSize, 15);
@@ -109,7 +109,7 @@ test('dense losses keep every signed accessible detail and metal value even when
     measure(id('move.changes'), 700, 20);
   });
   assert.equal(text(id('move.line')), '');
-  assert.equal(id('move.changes').textContent, '−2'.repeat(6) + '+3'.repeat(6) + 'C1');
+  assert.equal(id('move.changes').textContent, '-2'.repeat(6) + '+3'.repeat(6) + 'C1');
   assert.equal(id('move.changes').querySelectorAll('[data-art="production box"]').length, 6);
   await render(play({...city, resources: {}}));
   await act(() => {
@@ -168,6 +168,22 @@ test('the line leaves the card search and the open resource table alone', async 
   await tap('filters.done');
   await size();
   assert.match(text(id('move.line')), /C1/);
+});
+
+test('a line that shrinks to its width may be higher than its space, but never after the space got smaller', async t => {
+  const pay = {type: 'payment', title: 'Pay the fee', buttonLabel: 'Pay', amount: 5, paymentOptions: {steel: true}};
+  const {id, text} = await draw(t, play(city, {view: {...view, waitingFor: pay}}));
+  const size = (width: number, height: number) => act(() => measure(id('move.changes'), width, height));
+  await act(() => measure(id('game.stockLines'), 343, 46));
+  const room = native(id('move.line')).style.height;
+  await act(() => measure(id('move.line'), 343, room));
+  await size(420, room / 0.82);
+  assert.match(text(id('move.line')), /C1/);
+  await size(100, room);
+  assert.match(text(id('move.line')), /C1/);
+  await act(() => measure(id('game.stockLines'), 343, 47));
+  assert.ok(native(id('move.line')).style.height < room);
+  assert.equal(text(id('move.line')), '');
 });
 
 test('a late timeout cannot keep changes on a remeasured total', async t => {
@@ -275,7 +291,7 @@ test('the actual Turn scroll event restores feedback after a picker resets the s
   assert.ok(!id('move.line'));
 });
 
-test('a pinned choice keeps the full result gap above expanded payment', async t => {
+test('a pinned choice gives the result its own empty part as well', async t => {
   Object.assign(screen, {width: 440, height: 850});
   const fee = {type: 'payment', title: 'Pay the fee', buttonLabel: 'Pay', amount: 5, paymentOptions: {steel: true}};
   const waitingFor = {type: 'or', title: 'Choose an effect', buttonLabel: 'Choose',
@@ -283,7 +299,7 @@ test('a pinned choice keeps the full result gap above expanded payment', async t
   const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor}}));
   await tap('option.0');
   assert.ok(id('choice.change') && id('payment.scroll'));
-  assert.equal(native(id('move.line')).style.height, 28);
+  assert.equal(native(id('move.line')).style.height, 6 + 31);
 });
 
 for (const width of [375, 440]) {

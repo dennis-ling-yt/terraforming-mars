@@ -46,7 +46,7 @@ import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
-import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
+import {completeOffer, draftPrompt, isStandardPicker, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, PlacementResult} from './PlayMap';
 
@@ -717,7 +717,7 @@ function DraftOrder({view, active, recipient, ref}: {
 
 const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, refresh, onRefresh, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, returnToMars, decision, recap}:
   Pick<Props, 'view' | 'onRefresh' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'confirmMove' | 'decision' | 'recap'> & {
-    resultLine?: (compact?: boolean) => React.ReactNode; busy: Off; paused: Off; handByType: boolean;
+    resultLine?: (room?: number) => React.ReactNode; busy: Off; paused: Off; handByType: boolean;
   clearance: number; returnToCards: () => void; returnToMars: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
 }) {
   const finding = React.useContext(CardSearch)?.active && active;
@@ -996,7 +996,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
       {!singlePage && moveActions()}
-      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
+      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(chosen ? pinnedRoom : paying ? layout.small : resultRoom)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
@@ -1074,9 +1074,9 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
 // A longer line shrinks down to this share of its size, then gives way.
 const smallestResult = 0.75;
 
-/* What the last move paid, gained and placed, drawn as in Recap. */
-function ResultLine({view, feedback, compact, table}: {
-  view: PlayerView; feedback: TimedFeedback; compact: boolean; table: StockState;
+/* What the last move paid, gained and placed, drawn as in Recap. `room` is the empty space below the header. */
+function ResultLine({view, feedback, room, table}: {
+  view: PlayerView; feedback: TimedFeedback; room: number; table: StockState;
 }) {
   const [gap, setGap] = useState<Bounds>();
   const [line, setLine] = useState<Bounds>();
@@ -1090,7 +1090,7 @@ function ResultLine({view, feedback, compact, table}: {
       const value = change?.[field];
       if (!value) continue;
       (value < 0 ? losses : gains).push(<View key={key + field} style={[s.row, {gap: 3}]}>
-        <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>{signed(value)}</Text>
+        <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>{(value > 0 ? '+' : '') + value}</Text>
         {field === 'production' ? <ProductionIcon name={key} size={14} /> : <BoardIcon name={key} size={16} />}
       </View>);
     }
@@ -1104,13 +1104,17 @@ function ResultLine({view, feedback, compact, table}: {
     </View>);
   }
   if ((!losses.length && !gains.length) || feedback.expiresAt <= Date.now()) return null;
-  const show = !open && fits(gap, line && {...line, width: line.width * smallestResult});
-  const scale = gap && line ? Math.min(1, gap.width / line.width) : 1;
+  const scale = gap && line?.width ? Math.min(1, gap.width / line.width) : 1;
+  const height = spare + room;
+
+  // The measured gap can be older than `height`.
+  const show = !open && fits(gap && {...gap, height: Math.min(gap.height, height)},
+    line && {width: line.width * smallestResult, height: line.height * scale});
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
   // Fills the space that is always empty between the rule under the stock and the screen's first content.
   return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} onLayout={measure(setGap)}
-    style={[s.result, {top: -spare, height: spare + (compact ? layout.small : resultRoom)}]}>
+    style={[s.result, {top: -spare, height}]}>
     <View testID="move.changes" onLayout={measure(setLine)}
       style={[s.changes, naturalWidth, {opacity: show ? 1 : 0}, scale < 1 && {transform: [{scale}]}]}>
       {losses}
@@ -1585,8 +1589,8 @@ export default function Play(props: Props) {
   const changes = React.useMemo(() => feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}, [feedback]);
   const line = tab === 0 && !turn.plan && !props.confirmMove && feedback &&
     (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ? feedback : undefined;
-  const resultLine = React.useMemo(() => line && ((compact = false) =>
-    <ResultLine table={table} compact={compact} key={[width, fontScale, compact, line.expiresAt, JSON.stringify(line.resources),
+  const resultLine = React.useMemo(() => line && ((room = resultRoom) =>
+    <ResultLine table={table} room={room} key={[width, fontScale, room, line.expiresAt, JSON.stringify(line.resources),
       line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view, table]);
   return <ShowCheck value={showCheck}><Check value={check}><StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
@@ -1734,6 +1738,9 @@ export default function Play(props: Props) {
 // Room for the result line: the Turn padding and the empty part of its heading above the letters.
 // The waiting screen starts with a panel, so its padding alone is this high.
 const resultRoom = layout.gutter + layout.small;
+
+// The same above a chosen action, whose row has its own empty part.
+const pinnedRoom = 31;
 
 const s = StyleSheet.create({
   result: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
