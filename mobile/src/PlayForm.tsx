@@ -26,7 +26,7 @@ import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import {promptTitle} from './promptWords';
 import PlayMap from './PlayMap';
-import {placementSelection} from './placementPreview';
+import {placementSelection, withholdsBonus} from './placementPreview';
 import {directorPreview} from './director';
 import {amount, pairedAmount, isDirectorOffer, offeredCards, spentAction, productionLimit, stockDelta, lossPreview, child, withChild, paymentFor, paymentPlan, playerTargets, selectedProject, target, type Decision, type Draft} from './decisions';
 
@@ -244,10 +244,10 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
+export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   inline?: boolean; action?: object; payments?: Quote[]; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
@@ -255,8 +255,9 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
   const {height, fontScale} = useWindowDimensions();
   const compact = fontScale > 2 && payments.length > 0;
-  const title = decision && 'needsCard' in decision ? 'Choose card' : label;
-  const short = title === 'Choose card' && height / fontScale < 250 ? 'Choose' :
+  const missing = decision && 'needs' in decision ? 'Choose ' + decision.needs : undefined;
+  const title = missing ?? label;
+  const short = missing && height / fontScale < 250 ? 'Choose' :
     compact && title?.match(/^(Continue|Build|Play) /)?.[1];
   const confirmation = React.useMemo(() => ({action}), [action, response]);
   const submit = useTurnPress((event, began) => {
@@ -274,7 +275,7 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
-      contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
+      contentContainerStyle={empty ? {...s.controls, paddingTop: 0} : s.controls}>
       {content}
     </ScrollView>
   );
@@ -621,10 +622,11 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
   const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
+  const placing = option.type === 'space';
   const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
-    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{visible}</Text>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, placing && s.placing]} disabled={disabled} onPress={onChange}>
+      <Text style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
     </Revision>
   );
 }
@@ -945,9 +947,9 @@ export default function PlayForm(props: Props) {
             allowed={prompt.spaces}
             selected={draft.value}
             pinned={props.pinned || !!props.placement}
-            printedOnly={props.placement && Array.isArray(view.placements) && view.placements.some(o => o?.bonuses === false) ? id => {
-              const preview = placementSelection(view, prompt, {value: id})?.preview;
-              return !!preview && !preview.income;
+            printedOnly={props.placement && withholdsBonus(view) ? id => {
+              const selection = placementSelection(view, prompt, {value: id});
+              return !!selection?.preview && selection.unpaid;
             } : undefined}
             contributors={placement?.active ? placement.selection?.preview?.contributors : undefined}
             viewport={placement?.selection && props.scroll ?
@@ -1002,6 +1004,7 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
+  placing: {paddingHorizontal: 0, paddingVertical: 0, minHeight: layout.tap},
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},

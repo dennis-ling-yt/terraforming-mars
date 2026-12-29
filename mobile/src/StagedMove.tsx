@@ -14,8 +14,8 @@ import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActi
 import {Covered, useCovered} from './cover';
 import {type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
-import {describe, PlacementResult} from './PlayMap';
-import {promptTitle} from './promptWords';
+import {describe, noIncome, place, PlacementResult} from './PlayMap';
+import {promptLabel, promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
 import {Button, Revision} from './UI';
@@ -110,9 +110,36 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
 }
 
+/** Finds the prompt and the answer that a draft has reached. */
+function reached(view: PlayerView, prompt: Prompt, draft: Draft) {
+  return activeChoice({view, prompt, draft, onChange() {}});
+}
+
+// Greenery always raises oxygen, so that part belongs to the tile.
+const tileOnly = new Set(['Ice Cap Melting', 'Permafrost Extraction', 'Subterranean Reservoir', 'Plantation']);
+
+/** Names a move by the tiles it places. The title stays the card's name when the card does more. */
+function placedMove(view: PlayerView, plan: Plan, draft: Draft) {
+  const placed = plan.steps.flatMap(({prompt, draft}) => {
+    const target = prompt && reached(view, prompt, draft).prompt;
+    return target?.type === 'space' ? [target] : [];
+  });
+
+  // The ocean at 0°C comes on top of a move, so it never names one by itself.
+  const own = placed.filter(prompt => prompt.title !== 'Select space for ocean from temperature increase');
+  if (!own.length || !view.waitingFor) return;
+  const {prompt} = reached(view, view.waitingFor, draft);
+  const only = own.length === 1 && (isStandardPicker(prompt) || prompt.selectBlueCardAction || tileOnly.has(plan.name));
+  const oceans = placed.length > 1 && placed.every(prompt => promptLabel(prompt, view) === 'Place ocean');
+  return {
+    title: only ? questionTitle(own[0], view) : undefined,
+    label: oceans ? `Place ${placed.length} oceans` : own.length === 1 ? promptLabel(own[0], view) : undefined,
+  };
+}
+
 function backLabel(view: PlayerView, prompt: Prompt | undefined, draft: Draft) {
   if (!prompt) return 'Back';
-  switch (activeChoice({view, prompt, draft, onChange() {}}).prompt.type) {
+  switch (reached(view, prompt, draft).prompt.type) {
     case 'projectCard':
     case 'payment': return 'Back to payment';
     case 'card': return 'Back to cards';
@@ -142,7 +169,9 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const paying = !!project;
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: 0, setSearchHeight};
-  const title = plan.name.replace(/:SP$/, '');
+  const name = plan.name.replace(/:SP$/, '');
+  const placed = prompt ? undefined : placedMove(view, plan, draft);
+  const title = placed?.title ?? name;
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
 
@@ -155,7 +184,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       if (selection.live) update(revisePlan(plan, draft));
     },
     returnTo: prompt.type === 'or' ? {
-      label: nested ? 'Back to options' : title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+      label: nested ? 'Back to options' : name === 'Robinson Industries' ? 'Change production' : 'Change choice',
       back: reset,
     } : undefined,
   };
@@ -177,7 +206,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const offer = view.waitingFor && isDirectorOffer(view.waitingFor) && plan.actions[0].type === 'card'
     ? directorPreview(view.waitingFor, view) : undefined;
   const paidFee = offer && plan.steps[0]?.prompt?.type === 'payment';
-  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : 'Confirm ' + title;
+  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : placed?.label ?? 'Confirm ' + name;
   // The parent is keyed by decision. A tab switch can re-render the parent
   // with new callbacks while an identical read is outstanding.
   const read = React.useRef(preview);
@@ -236,9 +265,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   }, [anchor, paying]);
   const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
-  const effect = placement.selection?.preview;
-  const printedOnly = !!effect && !effect.income;
-  const space = placing && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
+  const unpaid = placement.selection?.unpaid;
+  const space = placing && (prompt?.type === 'space' || unpaid) && placement.selection?.space;
 
   // The fee for drawing a Prelude names no card of its own.
   const question = nested && promptTitle(selectedOption, projected) || prompt &&
@@ -246,7 +274,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const heading = placing && question || title;
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
-    : space ? describe(space, projected, printedOnly)
+    : space ? unpaid ? place(space, projected) + ' · ' + noIncome : describe(space, projected)
     : cardSummary(projected, prompt, last.draft) ??
       (prompt.type === 'card' ? 'None' : buttonTitle(prompt, last.draft, projected))));
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
@@ -265,17 +293,16 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || placing) && {gap: layout.gap}]}>
       <View style={s.line}>
-        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
-        <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
+        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} style={s.edge} />
+        <Revision visit={visit} testID="stage.cancel" label="Cancel move" style={[s.edge, {marginLeft: 'auto'}]} disabled={busy} onPress={() => {
           abandon.current?.();
           cancel();
         }} />
       </View>
       <Text accessibilityRole="header" style={type.heading}>{heading}</Text>
-      {!placing && <Text style={type.small}>Preview · No move submitted</Text>}
       {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {!placing && previous.map((step, i) => {
-        const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
+        const target = step.prompt && reached(view, step.prompt, step.draft);
         const loss = target?.prompt.productionLoss;
         if (loss && target?.prompt.type === 'player' && target.draft.value) {
           const name = scoreName(view, target.draft.value);
@@ -353,6 +380,7 @@ const s = StyleSheet.create({
   full: {flex: 1},
   body: {paddingHorizontal: layout.gutter, paddingBottom: layout.gutter, gap: 12},
   line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
+  edge: {paddingHorizontal: 0},
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
   warning: {...type.body, color: c.warning},

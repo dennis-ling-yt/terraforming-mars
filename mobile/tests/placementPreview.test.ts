@@ -94,7 +94,7 @@ test('only a current legal selection resolves, and a private rival stays a bare 
     income: {color: 'red', printed: [{unit: 'plants', amount: 1}], megacredits: 2, oceans: ['34']},
     scores: [{color: 'red', category: 'greenery', sources: ['26']}, {color: 'red', category: 'city', sources: ['18']}],
     affected: ['35'], contributors: ['34', '18', '35'],
-  }});
+  }, unpaid: false});
   assert.deepEqual(view, original);
   target.rivals = {green: {city: ['35']}};
   assert.doesNotMatch(JSON.stringify(select()), /green"/);
@@ -284,7 +284,7 @@ test('a reserved cube cannot contribute as a city or ocean, even with a matching
   Object.assign(spaces[4], cube);
   assert.deepEqual(selected()?.preview?.contributors, ['34', '18']);
   Object.assign(spaces[3], cube);
-  assert.deepEqual(selected(), {space: spaces[0], preview: undefined});
+  assert.deepEqual(selected(), {space: spaces[0], preview: undefined, unpaid: false});
   assert.deepEqual(decide(view, prompt, draft), {response});
 });
 

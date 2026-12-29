@@ -100,11 +100,8 @@ export function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
 
-export function describe(space: Space, view: PlayerView, printedOnly = false) {
-  const name = terrain(space);
-  const type = space.tileType;
-  const owner = namedPlayerByColor(view, space.color)?.name ?? space.color;
-  const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
+function printed(space: Space, printedOnly = false) {
+  return space.tileType === undefined ? [...new Set(space.bonus)].map((b) => {
     const count = space.bonus.filter((item) => item === b).length;
     const name = bonuses[b] ?? 'Bonus';
     if (name === 'Card' && !printedOnly) return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
@@ -112,14 +109,25 @@ export function describe(space: Space, view: PlayerView, printedOnly = false) {
     const plural = count > 1 && (name === 'Plant' || name === 'Card');
     return count + ' ' + name.toLowerCase() + (plural ? 's' : '');
   }).join(' + ') : '';
-  return [location(space), name, owner && playerName(owner), printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
+}
+
+export const noIncome = 'No placement income';
+
+export function place(space: Space, view: PlayerView) {
+  const owner = namedPlayerByColor(view, space.color)?.name ?? space.color;
+  return [location(space), terrain(space), owner && playerName(owner)].filter(Boolean).join(' · ');
+}
+
+export function describe(space: Space, view: PlayerView, printedOnly = false) {
+  const bonus = printed(space, printedOnly);
+  return [place(space, view), printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
 }
 
 export function PlacementResult({view, selection, active}: {
   active: boolean;
   view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
 }) {
-  const {space, preview} = selection;
+  const {space, preview, unpaid} = selection;
   const {fontScale, height} = useWindowDimensions();
   const scale = React.useContext(PhoneScale);
   const size = Math.round(16 * scale * fontScale);
@@ -132,7 +140,7 @@ export function PlacementResult({view, selection, active}: {
     return owner + tile + ' ' + location(item);
   }
   const oceans = (count: number) => count === 1 ? 'ocean ' : 'oceans ';
-  const where = preview ? location(space) + ' · ' + terrain(space) : describe(space, view);
+  const where = preview ? location(space) + ' · ' + terrain(space) : place(space, view);
   const income = preview?.income;
   const gains = income?.printed.map(({amount, unit}) => ({
     icon: unit,
@@ -144,7 +152,7 @@ export function PlacementResult({view, selection, active}: {
   const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
   const now = income && (gains.length || cash) ?
     (income.color === view.color ? 'Now' : 'Now for ' + scoreName(view, income.color)) + ', before costs' :
-    preview && !income ? 'No placement income' : '';
+    unpaid ? noIncome : preview ? '' : printed(space);
   const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
   const scores = preview?.scores.map(({color, category, sources}, i) => {
     const first = preview.scores[i - 1]?.color !== color;
@@ -187,9 +195,6 @@ export function PlacementResult({view, selection, active}: {
     reserved.current = event.nativeEvent.layout.height;
   };
   if (!active) return <View style={{height: reserved.current}} />;
-  if (!preview) {
-    return <Text onLayout={measure} style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
-  }
 
   // Keep complete lines above the action when the compact picker wraps.
   const enlarged = fontScale > 1.2;
@@ -205,7 +210,7 @@ export function PlacementResult({view, selection, active}: {
       <View style={[wrap, {justifyContent: 'space-between'}]}>
         <Text style={[result, {color: c.minimum}]}>{where}</Text>
         {!!now && <View style={wrap}>
-          <Text style={[result, {color: c.mint}]}>{now}</Text>
+          <Text style={[result, {color: unpaid ? c.muted : c.mint}]}>{now}</Text>
           {gains.map(gain => <View key={gain.icon} style={s.gain}>
             <GameIcon name={gain.icon} size={size} color={c.white} />
             <Text style={result}>{gain.text}</Text>

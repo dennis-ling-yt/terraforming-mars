@@ -322,7 +322,7 @@ test('a nested discard names the cost before the reveal and keeps Back distinct 
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
   await tap('select.Mine');
   await press('stage.next');
-  assert.match(text(id('stage.screen')), /Preview.*Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
+  assert.match(text(id('stage.screen')), /Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
   assert.deepEqual(order(id('stage.screen')), ['Mars University', 'Mine']);
   assert.equal(text(id('stage.confirm')), 'Confirm and draw');
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to cards');

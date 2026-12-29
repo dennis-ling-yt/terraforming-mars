@@ -193,7 +193,7 @@ export function amount(prompt: Prompt, draft: Draft) {
 export type Decision =
   | {response: InputResponse; issue?: never}
   | {response?: never; issue: string}
-  | {response?: never; issue?: string; needsCard: true}
+  | {response?: never; issue?: string; needs: 'card' | 'space'}
   | {response?: never; issue?: never; pending: true};
 export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision {
   const {type, min = 1, max = 1, options = []} = prompt;
@@ -224,16 +224,16 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'card':
       if (isDirectorOffer(prompt) && draft.cards === undefined)
         return {pending: true};
-      if (cards.length < min) return {needsCard: true};
+      if (cards.length < min) return {needs: 'card'};
       if (cards.length > max || new Set(cards).size !== cards.length ||
           !cards.every(name => !spentAction(view, prompt, name) && (draftPrompt(view) === prompt ?
             availablePick(prompt, name) : prompt.cards?.some(c => c.name === name && !c.isDisabled))))
-        return {needsCard: true, issue: 'Choose an available card.'};
+        return {needs: 'card', issue: 'Choose an available card.'};
       return {response: {type, cards}};
     case 'projectCard':
     case 'payment': {
       const card = selectedProject(prompt, draft);
-      if (type === 'projectCard' && !card) return {needsCard: true, issue: cards.length ? 'Choose an available project.' : undefined};
+      if (type === 'projectCard' && !card) return {needs: 'card', issue: cards.length ? 'Choose an available project.' : undefined};
       const {payment, short} = draft.counts ? paymentFor(view, prompt, draft, card) : paymentPlan(view, prompt, draft, card);
       if (short > 0) return {issue: `Add ${short} M€ to pay.`};
       return {response: card ? {type, card: card.name, payment} : {type, payment}};
@@ -243,7 +243,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'space':
       return draft.value && prompt.spaces?.includes(draft.value) && view.game.spaces.some(space => space.id === draft.value)
         ? {response: {type, spaceId: draft.value}}
-        : {issue: 'Choose an available space.'};
+        : {needs: 'space'};
     case 'player':
       if (!draft.value) return {pending: true};
       return playerTargets(prompt).includes(draft.value)

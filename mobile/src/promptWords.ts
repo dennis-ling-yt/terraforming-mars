@@ -79,6 +79,7 @@ const rules: Array<Rule> = [
   [/^Select space next to greenery for special tile$/, 'Place Ecological Zone next to greenery'],
   [/^Select space reserved for ocean to place greenery tile$/, 'Place greenery on an ocean space'],
   [/^Select a land space to place an ocean tile$/, 'Place ocean on land'],
+  [/^Add an ocean$/, 'Place ocean'],
   [/^Select space for (first|second) ocean$/, 'Place the $1 ocean'],
   [/^Select space for ocean from temperature increase$/, 'Place ocean for the temperature increase'],
   [/^Select space for (.+?)(?: tile)?$/, 'Place $1'],

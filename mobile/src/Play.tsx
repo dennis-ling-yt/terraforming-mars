@@ -876,7 +876,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const body = (
     <>
       <HeaderBack step={back} />
-      {chosen && !finding && <View style={s.pinned}>
+      {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
@@ -965,7 +965,6 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   function moveActions() {
     return (
       <MoveActions inline={singlePage} payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
-        flushTop={height < 700 && fontScale > 1.5 && !!compound && showIssue && !!placement.selection}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;
