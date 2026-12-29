@@ -186,7 +186,7 @@ for (const width of [375, 440]) {
 
 test('a staged question repeats neither the page title nor its own instruction', async t => {
   const view = structuredClone(before) as unknown as PlayerView;
-  const page = (name: string, prompt: Prompt) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps: [{prompt, draft: {}}]},
+  const page = (name: string, prompt: Prompt, draft: Plan['steps'][number]['draft'] = {}) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps: [{prompt, draft}]},
     draft: {}, clearance: 0, paused: false, busy: false, recover: () => assert.fail(), refresh: async () => {},
     preview: () => assert.fail(), update() {}, cancel: () => assert.fail(), submit: () => assert.fail()});
   const {id, text, render} = await draw(t, page('Aquifer Pumping', {type: 'payment', title: 'Select how to pay for Aquifer Pumping action',
@@ -198,6 +198,10 @@ test('a staged question repeats neither the page title nor its own instruction',
   assert.doesNotMatch(text(), /Choose a player/);
   assert.equal(id('stage.next').getAttribute('aria-label'), 'Choose player');
   assert.ok(Reflect.get(native(id('stage.next')), 'disabled'));
+  await render(page('Flooding', {type: 'or', title: 'Select an option', buttonLabel: 'Save', options: [
+    {type: 'player', title: 'Select adjacent player to remove 4 M€ from', buttonLabel: 'Remove credits', players: ['red', 'blue']},
+    {type: 'option', title: 'Do nothing', buttonLabel: 'Save'}]}, {index: 0}));
+  assert.equal(id('stage.next').getAttribute('aria-label'), 'Choose player');
 });
 
 test('only the first Director payment is headed Board of Directors', async t => {
