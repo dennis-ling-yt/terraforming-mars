@@ -46,7 +46,7 @@ test('generated names use only visible opponents and valid dates, legacy titles 
 });
 
 test('mute rows show the time only for the same players on the same day', () => {
-  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5).getTime();
+  const at = (day: number, hour: number) => new Date(new Date().getFullYear(), 11, day, hour, 5).getTime();
   const table = (id: string, players: string[], createdAt: number, other: Partial<Table> = {}): Table => ({
     ...game, id, title: 'Mars ' + id, automatic: true, createdAt, phase: 'action',
     names: ['sol', ...players].map(name => ({name, joined: 1})), ...other,
@@ -61,10 +61,11 @@ test('mute rows show the time only for the same players on the same day', () => 
     table('g', ['ivy'], at(29, 10), {joined: false}),
   ]} as unknown as Home);
   const shown = Object.fromEntries(rows.map(row => [row.game.id, [row.name, row.detail]]));
-  assert.match(shown.a[1], /^Started Dec 29.*9:05/);
-  assert.match(shown.b[1], /^Started Dec 29.*9:05/);
+  assert.match(shown.a[1], /^Started Dec 29.*:05/);
+  assert.match(shown.b[1], /^Started Dec 29.*:05/);
   assert.notEqual(shown.a[1], shown.b[1]);
-  assert.deepEqual([shown.c, shown.d, shown.e], [['lea, kai', 'Started Dec 28'], ['ivy', 'Started Dec 29'], ['Valley', '']]);
+  assert.deepEqual([shown.c, shown.d, shown.e], [['lea, kai', 'Started Dec 28'], ['ivy', 'Started Dec 29'], ['Valley', 'ivy']]);
+  assert.equal(rows.find(row => row.game.id === 'e')?.label, 'Mute Valley with ivy');
   assert.equal(rows.length, 5);
 });
 

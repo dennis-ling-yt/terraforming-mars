@@ -448,17 +448,21 @@ for (const [cause, changes, reason] of [
   });
 }
 
-for (const optOut of [false, true]) {
-  test('allowing notifications again ' + (optOut ? 'respects an opt-out' : 'brings back the saved preference') + ' after a restart', async t => {
+for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device', true], ['device', false], ['lobby', false]] as const) {
+  const optOut = ended === 'opt-out';
+  test('allowing notifications again ' + (optOut ? 'respects an opt-out' : 'brings back the choice the ' + ended + ' reply ended') +
+      (restart ? ' after a restart' : ''), async t => {
     storage.clear();
     await remember('local');
     let enabled = true;
+    let hold: Promise<void> | undefined;
     const devices: unknown[] = [];
     t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
       if (new URL(url).pathname === '/device') {
         const {device} = JSON.parse(body);
         devices.push(device);
         enabled = !!device;
+        await hold;
       }
       return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
     });
@@ -471,17 +475,28 @@ for (const optOut of [false, true]) {
     await tap(get('[aria-label="Settings"]'));
     if (optOut) await act(() => prop(toggle(), 'onValueChange')(false));
     storage.set('denied', 'yes');
-    if (!optOut) await act(phone.revoke);
+    if (!optOut) {
+      // The lobby can say the registration is gone before the reply that removed it.
+      let reply = () => {};
+      if (ended === 'lobby') hold = new Promise(resolve => { reply = resolve; });
+      await act(async () => { void phone.revoke(); });
+      if (ended === 'lobby') {
+        await tap(get('[aria-label="Refresh"]'));
+        await act(reply);
+      }
+    }
     await foreground();
     assert.equal(prop(toggle(), 'value'), false);
     assert.equal(prop(toggle(), 'disabled'), true);
     assert.deepEqual(devices, [null]);
 
     // iOS can close the app while the player is in Settings.
-    await render(null);
-    await render(h(App));
-    await tap(get('[aria-label="Settings"]'));
-    assert.deepEqual(devices, [null]);
+    if (restart) {
+      await render(null);
+      await render(h(App));
+      await tap(get('[aria-label="Settings"]'));
+      assert.deepEqual(devices, [null]);
+    }
     storage.delete('denied');
     await foreground();
     assert.equal(prop(toggle(), 'disabled'), false);
@@ -524,7 +539,7 @@ test('the empty lobby card and New game both open setup after reconnect', async 
 
 test('Mute a game names the players, then the start, and speaks both', async t => {
   const games = [0, 1].map(i => ({
-    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(2026, 11, 28 + i, 9).getTime(), muted: i === 1,
+    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(new Date().getFullYear(), 11, 28 + i, 9).getTime(), muted: i === 1,
     names: ['sol', 'lea', 'kai'].map(name => ({name, joined: 1})),
   }));
   const {tap, text, label, main} = await app(t, {...home, games: [...games, game], automaticTitles: true, pending: []});

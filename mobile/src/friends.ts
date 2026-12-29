@@ -67,7 +67,9 @@ export function gameSections(home: Home) {
   });
 }
 
-/* Lists the games a player can mute, each named by its players and when it started. */
+/* Lists the games a player can mute, each named by its players and when it started.
+
+A game with its own title has no start date, so its players take that line. */
 export function muteRows(home: Home) {
   const rows = gameSections(home).flatMap(section => section.rows).filter(({game}) => game.joined && !game.solo);
   const players = (row: typeof rows[number]) => row.name.split(', ').sort().join();
@@ -76,11 +78,13 @@ export function muteRows(home: Home) {
     const others = rows.filter(other => other !== row && players(other) === players(row));
     const date = others.some(other => day(other) === day(row)) ? row.date : day(row);
 
+    const named = row.generated ? '' : opponentNames(row.game, home.name);
+
     // Games dealt in the same minute need what sets them apart in My games.
-    const detail = [date && 'Started ' + date, row.position, others.some(other => other.title === row.title) && row.section]
+    const detail = [date && 'Started ' + date, named, row.position, others.some(other => other.title === row.title) && row.section]
       .filter(Boolean).join(', ').replace(/^g/, 'G');
     const spoken = 'Mute ' + (row.generated && row.game.names.length > 1 ? 'the game with ' : '') + row.name;
-    return {game: row.game, name: row.name, detail, label: [spoken, detail.replace('Started', 'started')].filter(Boolean).join(', ')};
+    return {game: row.game, name: row.name, detail, label: [spoken, detail.replace('Started', 'started')].filter(Boolean).join(named ? ' with ' : ', ')};
   });
 }
 
