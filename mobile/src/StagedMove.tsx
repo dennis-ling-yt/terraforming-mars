@@ -7,14 +7,13 @@ import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
-import {cardEffect} from './effects';
 import {scoreName} from './goalRules';
 import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
-import {describe, PlacementResult} from './PlayMap';
+import {describe, noIncome, place, PlacementResult} from './PlayMap';
 import {promptLabel, promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
@@ -110,30 +109,36 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
 }
 
-// These cards only place their tile. Greenery always raises oxygen, so that part belongs to the tile.
-const tileOnly = /^Place (?:1 ocean|greenery · \+1% oxygen)$/;
+/** Finds the prompt and the answer that a draft has reached. */
+function reached(view: PlayerView, prompt: Prompt, draft: Draft) {
+  return activeChoice({view, prompt, draft, onChange() {}});
+}
 
-/** Names a move by the tile it places. The title stays the card's name when the card does more. */
+// Greenery always raises oxygen, so that part belongs to the tile.
+const tileOnly = new Set(['Ice Cap Melting', 'Permafrost Extraction', 'Subterranean Reservoir', 'Plantation']);
+
+/** Names a move by the tiles it places. The title stays the card's name when the card does more. */
 function placedMove(view: PlayerView, plan: Plan, draft: Draft) {
   const placed = plan.steps.flatMap(({prompt, draft}) => {
-    const choice = prompt && activeChoice({view, prompt, draft, onChange() {}});
-    return choice?.prompt.type === 'space' && choice.draft.value ? [choice.prompt] : [];
+    const target = prompt && reached(view, prompt, draft).prompt;
+    return target?.type === 'space' ? [target] : [];
   });
-  const last = placed.at(-1);
-  if (!last || !view.waitingFor) return;
-  const {prompt} = activeChoice({view, prompt: view.waitingFor, draft, onChange() {}});
-  const only = placed.length === 1 &&
-    (isStandardPicker(prompt) || prompt.selectBlueCardAction || tileOnly.test(cardEffect(plan.name) ?? ''));
-  const label = promptLabel(last, view);
+
+  // The ocean at 0°C comes on top of a move, so it never names one by itself.
+  const own = placed.filter(prompt => prompt.title !== 'Select space for ocean from temperature increase');
+  if (!own.length || !view.waitingFor) return;
+  const {prompt} = reached(view, view.waitingFor, draft);
+  const only = own.length === 1 && (isStandardPicker(prompt) || prompt.selectBlueCardAction || tileOnly.has(plan.name));
+  const oceans = placed.length > 1 && placed.every(prompt => promptLabel(prompt, view) === 'Place ocean');
   return {
-    title: only ? questionTitle(last, view) : undefined,
-    label: placed.length > 1 && label === 'Place ocean' ? `Place ${placed.length} oceans` : label,
+    title: only ? questionTitle(own[0], view) : undefined,
+    label: oceans ? `Place ${placed.length} oceans` : own.length === 1 ? promptLabel(own[0], view) : undefined,
   };
 }
 
 function backLabel(view: PlayerView, prompt: Prompt | undefined, draft: Draft) {
   if (!prompt) return 'Back';
-  switch (activeChoice({view, prompt, draft, onChange() {}}).prompt.type) {
+  switch (reached(view, prompt, draft).prompt.type) {
     case 'projectCard':
     case 'payment': return 'Back to payment';
     case 'card': return 'Back to cards';
@@ -259,9 +264,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   }, [anchor, paying]);
   const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
-  const effect = placement.selection?.preview;
-  const printedOnly = !!effect && !effect.income;
-  const space = placing && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
+  const unpaid = placement.selection?.unpaid;
+  const space = placing && (prompt?.type === 'space' || unpaid) && placement.selection?.space;
 
   // The fee for drawing a Prelude names no card of its own.
   const question = nested && promptTitle(selectedOption, projected) || prompt &&
@@ -269,7 +273,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const heading = placing && question || title;
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
-    : space ? describe(space, projected, printedOnly)
+    : space ? unpaid ? place(space, projected) + ' · ' + noIncome : describe(space, projected)
     : cardSummary(projected, prompt, last.draft) ??
       (prompt.type === 'card' ? 'None' : buttonTitle(prompt, last.draft, projected))));
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
@@ -289,7 +293,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || placing) && {gap: layout.gap}]}>
       <View style={s.line}>
         <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} style={s.edge} />
-        <Revision visit={visit} testID="stage.cancel" label="Cancel move" style={s.edge} disabled={busy} onPress={() => {
+        <Revision visit={visit} testID="stage.cancel" label="Cancel move" style={[s.edge, {marginLeft: 'auto'}]} disabled={busy} onPress={() => {
           abandon.current?.();
           cancel();
         }} />
@@ -297,7 +301,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       <Text accessibilityRole="header" style={type.heading}>{heading}</Text>
       {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {!placing && previous.map((step, i) => {
-        const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
+        const target = step.prompt && reached(view, step.prompt, step.draft);
         const loss = target?.prompt.productionLoss;
         if (loss && target?.prompt.type === 'player' && target.draft.value) {
           const name = scoreName(view, target.draft.value);

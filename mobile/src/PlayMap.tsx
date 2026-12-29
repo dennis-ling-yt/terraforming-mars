@@ -109,7 +109,9 @@ function printed(space: Space, printedOnly = false) {
   }).join(' + ') : '';
 }
 
-function place(space: Space, view: PlayerView) {
+export const noIncome = 'No placement income';
+
+export function place(space: Space, view: PlayerView) {
   const owner = namedPlayerByColor(view, space.color)?.name ?? space.color;
   return [location(space), terrain(space), owner && playerName(owner)].filter(Boolean).join(' · ');
 }
@@ -123,7 +125,7 @@ export function PlacementResult({view, selection, active}: {
   active: boolean;
   view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
 }) {
-  const {space, preview} = selection;
+  const {space, preview, unpaid} = selection;
   const {fontScale, height} = useWindowDimensions();
   const scale = React.useContext(PhoneScale);
   const size = Math.round(16 * scale * fontScale);
@@ -138,10 +140,6 @@ export function PlacementResult({view, selection, active}: {
   const oceans = (count: number) => count === 1 ? 'ocean ' : 'oceans ';
   const where = preview ? location(space) + ' · ' + terrain(space) : place(space, view);
   const income = preview?.income;
-
-  // The engine grants no placement bonus while the World Government acts.
-  const unpaid = preview ? !income : view.game.phase === 'solar' ||
-    Array.isArray(view.placements) && view.placements.some(offer => offer?.bonuses === false);
   const gains = income?.printed.map(({amount, unit}) => ({
     icon: unit,
     text: unit === 'cards' ? 'Draw ' + amount : '+' + amount,
@@ -152,7 +150,7 @@ export function PlacementResult({view, selection, active}: {
   const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
   const now = income && (gains.length || cash) ?
     (income.color === view.color ? 'Now' : 'Now for ' + scoreName(view, income.color)) + ', before costs' :
-    unpaid ? 'No placement income' : preview ? '' : printed(space);
+    unpaid ? noIncome : preview ? '' : printed(space);
   const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
   const scores = preview?.scores.map(({color, category, sources}, i) => {
     const first = preview.scores[i - 1]?.color !== color;

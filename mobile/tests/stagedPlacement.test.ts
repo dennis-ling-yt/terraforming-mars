@@ -735,7 +735,8 @@ for (const kind of ['solar', 'missing', 'draw']) {
     assert.ok(!id('stage.confirm'));
     await act(async () => pending.resolve(kind === 'draw' ? {boundary: 'draw'} : {}));
     const confirmation = text(id('stage.scroll'));
-    assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
+    const chosen = kind === 'solar' ? 'B6 · Ocean reserve · No placement income' : expected;
+    assert.ok(checking.includes(chosen) && confirmation.includes(chosen), checking + '\n' + confirmation);
     assert.equal(text(id('stage.confirm')), kind === 'draw' ? 'Confirm and draw' : 'Place ocean');
     assert.equal(text(id('stage.scroll')).includes('reveals a card'), kind === 'draw');
     assert.deepEqual(read.mock.calls[1].arguments[0], [{type: 'card', cards: [name]}, space('13')]);
@@ -771,7 +772,7 @@ test('nested solar B6 stays printed through refresh and Back', async t => {
   assert.ok(!id('stage.confirm'));
   await act(async () => pending.resolve({}));
   const confirmation = text(id('stage.scroll'));
-  const expected = 'B6 · Ocean reserve · 2 cards printed';
+  const expected = 'B6 · Ocean reserve · No placement income';
   assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
   assert.deepEqual(read.mock.calls[1].arguments[0], [
     {type: 'card', cards: [advisor]}, {type: 'or', index: 1, response: space('13')},
@@ -780,7 +781,7 @@ test('nested solar B6 stays printed through refresh and Back', async t => {
   await tap('stage.back');
   await layout();
   assert.ok(state(id('map.13')).selected);
-  assert.equal(id('map.13').getAttribute('aria-label'), expected);
+  assert.equal(id('map.13').getAttribute('aria-label'), 'B6 · Ocean reserve · 2 cards printed');
   assert.equal(read.mock.callCount(), 2);
   assert.equal(submit.mock.callCount(), 0);
 });
@@ -874,10 +875,13 @@ for (const run of [
   {name: 'Subterranean Reservoir', from: pickCard, tile: 'ocean', title: 'Place ocean', button: 'Place ocean'},
   {name: 'Aquifer Pumping', from: {...pickCard, selectBlueCardAction: true}, tile: 'ocean', title: 'Place ocean', button: 'Place ocean'},
   {name: 'Early Settlement', from: pickCard, tile: 'city', title: 'Early Settlement', button: 'Place city'},
+  {name: 'Land Claim', from: pickCard, tile: 'claim', title: 'Land Claim', button: 'Claim a space', space: 'No placement income'},
+  {name: 'Asteroid', from: standard, tile: 'ocean from temperature increase', title: 'Asteroid', button: 'Confirm Asteroid'},
   {name: 'Commercial District', from: pickCard, tile: 'Commercial District', title: 'Commercial District', button: 'Place Commercial District'},
 ]) {
   test('the confirmation names the placement of ' + run.name, async t => {
-    const prompt = {type: 'space', title: 'Select space for ' + run.tile + ' tile', buttonLabel: 'Save', spaces: ['33', '34']};
+    const title = 'Select space for ' + run.tile + (/claim|increase/.test(run.tile) ? '' : ' tile');
+    const prompt = {type: 'space', title, buttonLabel: 'Save', spaces: ['33', '34']};
     const cards = [{name: run.name, stage: true, calculatedCost: 0}];
     const {start, get, id, text, layout, tap, press, submit} = await game(t, [{prompt}, {}], {waitingFor: {...run.from, cards}});
     await start(run.name);
@@ -886,8 +890,30 @@ for (const run of [
     await press('stage.next');
     assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), run.title);
     assert.equal(text(id('stage.confirm')), run.button);
-    assert.match(text(id('stage.scroll')), /E5 · Ocean reserve/);
+    assert.ok(text(id('stage.scroll')).includes('E5 · Ocean reserve · ' + (run.space ?? '2 plants')));
     await press('stage.confirm');
     assert.equal(submit.mock.calls[0].arguments[1], run.button);
+  });
+}
+
+const extra = 'ocean from temperature increase';
+for (const run of [
+  {name: 'Greenery', from: standard, tiles: ['greenery tile', extra], title: 'Place greenery', button: 'Place greenery'},
+  {name: 'Comet', from: pickCard, tiles: ['ocean tile', extra], title: 'Comet', button: 'Place 2 oceans'},
+  {name: 'Project Eden', from: pickCard, tiles: ['city tile', 'ocean tile'], title: 'Project Eden', button: 'Confirm Project Eden'},
+]) {
+  test('the confirmation names every tile of ' + run.name, async t => {
+    const steps = run.tiles.map((tile, i) => ({prompt: {type: 'space', title: 'Select space for ' + tile,
+      buttonLabel: /ocean/.test(tile) ? 'Place ocean' : 'Save', spaces: [['33', '34'][i]]}}));
+    const cards = [{name: run.name, stage: true, calculatedCost: 0}];
+    const {start, get, id, text, layout, tap, press} = await game(t, [...steps, {}], {waitingFor: {...run.from, cards}});
+    await start(run.name);
+    for (const spot of ['33', '34']) {
+      await layout();
+      await tap('map.' + spot);
+      await press('stage.next');
+    }
+    assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), run.title);
+    assert.equal(text(id('stage.confirm')), run.button);
   });
 }
