@@ -130,6 +130,10 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const paddingLeft = overflow ? 0 : Math.max(0, gap - left);
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
+  // The Home symbol ends before its tap area does. The space from there to the first value holds the small spinner.
+  const homeEdge = layout.tap / 2 + 11 * scale;
+  const beside = layout.tap - homeEdge + edgeGap + paddingLeft;
+
   // Keep the compact size for these values even after the smaller measurements fit.
   React.useLayoutEffect(() => {
     if (draft && measured && overflow && currentSizing.current === sizing) setReduced(draftSize);
@@ -229,7 +233,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
               pressGuard.record(time, event.nativeEvent, 'action');
               stepBack.back();
             }} />}
-        {updating && !nested && <ActivityIndicator size="small" style={[s.checking, {left: leading + 26}]} color={c.hot} accessibilityLabel="Updating game" />}
+        {updating && !nested && <ActivityIndicator size="small" style={[s.checking, {left: leading + homeEdge + beside / 2 - 10,
+          transform: [{scale: Math.min(0.6, (beside - 4) / 20)}]}]} color={c.hot} accessibilityLabel="Updating game" />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
@@ -301,8 +306,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 }, same);
 
 const s = StyleSheet.create({
-  // Beside the corner of the Home symbol, so a check moves nothing and never covers the way out.
-  checking: {position: 'absolute', top: 4, width: 16, height: 16, pointerEvents: 'none', transform: [{scale: 0.6}]},
+  // Between the Home symbol and the first value, so a check moves nothing and never covers the way out.
+  checking: {position: 'absolute', top: 4 + layout.tap / 2 - 10, width: 20, height: 20, pointerEvents: 'none'},
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
