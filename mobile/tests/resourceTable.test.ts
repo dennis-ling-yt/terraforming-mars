@@ -257,6 +257,8 @@ test('the disclosure sits on the divider away from Heat and the horizontal overf
     assert.equal(style.marginLeft, -style.width / 2);
     assert.equal(style.bottom, -style.height / 2);
     assert.equal(Reflect.get(native(indicator), 'pointerEvents'), 'none');
+    const cut = native(indicator.previousElementSibling as HTMLElement).style;
+    assert.ok(cut.backgroundColor && !style.backgroundColor && cut.width === style.width && cut.bottom === -cut.height / 2);
     await tap('game.stock');
   }
 });

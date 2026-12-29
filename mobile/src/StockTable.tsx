@@ -58,14 +58,15 @@ type Props = {
   view: PlayerView; table: StockState; clearance: number; close: () => void;
 };
 
-// Waits out of sight while closed, so a tap only has to show it. An open table always has the current game.
+// Waits out of sight while closed, so a tap only has to show it.
+//
+// It is prepared a moment after the game appears. An open table always has the current game.
 export function StockTable({view: current, table: state, clearance, close: dismiss, closed, select: choose}: Props) {
   const open = useCover(state);
   const place = React.useSyncExternalStore(state.subscribe, () => state.place);
   const settled = React.useDeferredValue(place);
-  const [early, setEarly] = React.useState(Platform.OS === 'ios');
-  React.useEffect(() => afterScreen(() => setEarly(false)), []);
-  const ready = React.useDeferredValue(!early, false);
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => afterScreen(() => setReady(true)), []);
   const behind = React.useDeferredValue(current);
   const view = open ? current : behind;
   const select = useLatest(choose);

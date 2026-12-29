@@ -4,7 +4,7 @@ import {Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'r
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
-import {useCloseCovered, useCovered} from './cover';
+import {CurrentCover, useCloseCovered, useCovered} from './cover';
 import {CardSearch} from './navigation';
 import {same} from './same';
 import {keepTouch} from './gameSwipes';
@@ -110,6 +110,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const {width, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
   const covered = useCovered();
+  const cover = useContext(CurrentCover);
   const fallback = useContext(FilterFocus);
   useCloseCovered(!!panel && panel !== 'search', () => setPanel(undefined));
   const trigger = {
@@ -145,7 +146,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   // iOS prepares the keyboard before it draws anything else, so the search is on screen first.
   React.useEffect(() => {
     if (Platform.OS === 'web' || !editing) return;
-    const frame = requestAnimationFrame(() => field.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      if (!cover?.covered) field.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [editing]);
   const {ref, anchor, clearance, noticeHeight = 0, setSearchHeight} = scroll ?? {};
@@ -193,8 +196,17 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useEffect(() => {
     if (covered || !editing || !ref) return;
     if (Keyboard.isVisible?.()) reveal();
-    const listener = Keyboard.addListener?.('keyboardDidShow', reveal);
-    return () => listener?.remove();
+
+    // The screen makes room on the same event, so the list has its final height one frame later.
+    let frame = 0;
+    const listener = Keyboard.addListener?.('keyboardDidShow', () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(reveal);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      listener?.remove();
+    };
   }, [covered, editing, ref, reveal]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const unit = !board && total === 1 ? 'project' : noun;

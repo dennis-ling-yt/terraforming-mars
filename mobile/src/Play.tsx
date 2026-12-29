@@ -242,7 +242,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, 
   return {ref, onScroll, minHeight, scroll};
 }
 
-const Board = React.memo(function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard}: Browse & {visible: boolean}) {
+const Board = React.memo(function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard, hand}: Browse & {visible: boolean; hand: GridAnchor}) {
   const finding = React.useContext(CardSearch)?.active && visible && active;
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
@@ -267,9 +267,17 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
   }, [boards, key, state, visited, visible, player.tableau]);
   // Your own board is one tap from your hand, so it is drawn before you ask for it, once the game is on screen.
   React.useEffect(() => {
-    if (!own || roster || Platform.OS === 'web') return;
-    return afterScreen(() => setVisited(true), 700);
-  }, [own, roster]);
+    if (!own || roster || Platform.OS !== 'ios') return;
+
+    // It takes a few frames, which would show while the hand scrolls.
+    let stop: ReturnType<typeof afterScreen>;
+    const wait = () => {
+      const offset = hand.offset;
+      stop = afterScreen(() => hand.offset === offset ? setVisited(true) : wait(), 700);
+    };
+    wait();
+    return () => stop?.();
+  }, [own, roster, hand]);
   if (!visited && !visible) return null;
   if (!visited) setVisited(true);
   return (
@@ -373,7 +381,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
         </Layer>
         {[view.thisPlayer, ...view.players.filter(p => !viewerSeat(view, p) && boardSeat(view, boardKey(p)))].map(seat => (
           <Board key={boardKey(seat)} {...props} player={seat} roster={!viewerSeat(view, seat) || props.roster && own}
-            visible={!showHand && boardKey(seat) === boardKey(player)} />
+            hand={anchor} visible={!showHand && boardKey(seat) === boardKey(player)} />
         ))}
       </View>
     </>
@@ -566,7 +574,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const grouped = entries.every(e => e.history?.action && e.history.actor);
   const count = grouped ? new Set(entries.map(e => e.history?.actor + ':' + e.history?.action)).size : entries.length;
   return (
-    <View style={[{width: '100%'}, hidden && s.hidden]}>
+    <View collapsable={false} style={[{width: '100%'}, hidden && s.hidden]}>
       <RecapHeading count={count} ungrouped={!grouped} expanded={expanded} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
@@ -1259,6 +1267,7 @@ export default function Play(props: Props) {
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
 
   // Lay out the private hand behind Turn so its first visible frame has the final columns and art.
+  // An iPhone does that a moment after Turn is on screen.
   const [mounted, setMounted] = useState(() => {
     const tabs = tab === 1 ? [0, 1] : [0];
     if (tab === 4) tabs.push(4);
@@ -1272,15 +1281,9 @@ export default function Play(props: Props) {
   }
 
   // The hand and the map are the slowest tabs to draw, so they are drawn before the player asks for them.
-  React.useEffect(() => {
-    const prepare = (tab: number) => setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]);
-    const hand = handSize(view) ? afterScreen(() => prepare(2)) : undefined;
-    const map = view.game.spaces?.length ? afterScreen(() => prepare(1), 300) : undefined;
-    return () => {
-      hand?.();
-      map?.();
-    };
-  }, []);
+  const prepare = (tab: number, wait?: number) => afterScreen(() => setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]), wait);
+  React.useEffect(() => handSize(view) ? prepare(2) : undefined, []);
+  React.useEffect(() => view.game.spaces?.length ? prepare(1, 300) : undefined, []);
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const {width, fontScale} = useWindowDimensions();

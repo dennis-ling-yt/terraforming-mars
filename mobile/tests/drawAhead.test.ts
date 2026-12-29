@@ -59,6 +59,27 @@ test('a game opened while the last one is still being taken apart starts anew', 
   assert.ok(ui.id('game.header'));
 });
 
+test('a game taken apart in the background closes its sheets and no longer reads itself again', async t => {
+  const ui = await app(t);
+  await ui.open({...before, cardsInHand: [{name: 'Birds', calculatedCost: 10}], waitingFor: {type: 'or', title: 'Take your first action',
+    buttonLabel: 'Choose', options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
+      cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}});
+  const watch = ui.take('/changes');
+  for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
+  const preview = ui.take('/preview');
+  await ui.press(ui.id('tab.2'));
+  await ui.press(ui.id('filters.sort'));
+  assert.ok(ui.main.querySelector('aside'));
+  const work = hold(t);
+  await ui.run(() => watch.reply({changed: true}));
+  await ui.reply('/view', {}, 404);
+  assert.ok(ui.id('game.header') && !ui.main.querySelector('aside'));
+  const paths = ui.calls.map(call => call.path);
+  await ui.run(() => preview.reply({}, 409));
+  assert.deepEqual(ui.calls.map(call => call.path), paths);
+  await ui.run(later(work));
+});
+
 test('an opened game shows Turn first and has the hidden tabs ready after it', async t => {
   const ui = await app(t);
   const work = hold(t);
@@ -70,6 +91,21 @@ test('an opened game shows Turn first and has the hidden tabs ready after it', a
   await ui.run(later(work));
   assert.deepEqual(hidden.filter(ui.id), hidden);
   for (const name of hidden) assert.ok(ui.id(name).closest('[aria-hidden="true"]'));
+  assert.ok(!ui.id('board.red'));
+  await ui.run(later(work));
+  assert.ok(ui.id('board.red').closest('[aria-hidden="true"]'));
+});
+
+test('your board is not drawn ahead while the hand scrolls', async t => {
+  const ui = await app(t);
+  const work = hold(t);
+  await ui.open({...before, cardsInHand: [{name: 'Birds', calculatedCost: 10}]});
+  await ui.press(ui.id('tab.2'));
+  await ui.run(() => Reflect.get(native(ui.id('cards.scroll')), 'onScroll')({nativeEvent: {contentOffset: {y: 40}}}));
+  await ui.run(later(work));
+  assert.ok(!ui.id('board.red'));
+  await ui.run(later(work));
+  assert.ok(ui.id('board.red'));
 });
 
 test('Players keeps its rows between visits and builds them again only to undo a sort', async t => {
@@ -77,13 +113,38 @@ test('Players keeps its rows between visits and builds them again only to undo a
   await ui.open();
   await ui.press(ui.id('tab.4'));
   const page = ui.id('comparison');
+  const scrolls: Array<unknown> = [];
+  t.mock.method(window.HTMLElement.prototype, 'scrollTo', function(this: HTMLElement, to: unknown) {
+    if (this.contains(page)) scrolls.push(to);
+  });
   await ui.press(ui.id('tab.0'));
   await ui.press(ui.id('tab.4'));
   assert.ok(ui.id('comparison') === page);
+  assert.deepEqual(scrolls, [{y: 0, animated: false}]);
   await ui.press(ui.id('comparison.sort.tr'));
   assert.ok(Reflect.get(native(ui.id('comparison.sort.tr')), 'accessibilityState').selected);
   await ui.press(ui.id('tab.0'));
   await ui.press(ui.id('tab.4'));
   assert.ok(ui.id('comparison') !== page);
   assert.ok(!Reflect.get(native(ui.id('comparison.sort.tr')), 'accessibilityState').selected);
+});
+
+test('the iPhone keyboard gets its room once it is up and gives it back as it leaves', async t => {
+  const {Keyboard} = await import('react-native');
+  const prior = Keyboard.addListener;
+  t.after(() => {Keyboard.addListener = prior;});
+  const events = new Map<string, (event: object) => void>();
+  Object.assign(Keyboard, {addListener: (name: string, listener: () => void) => {
+    events.set(name, listener);
+    return {remove: () => events.delete(name)};
+  }});
+  const ui = await app(t);
+  const page = () => ui.main.querySelector<HTMLElement>('[data-id="lobby.header"]')!.parentElement!;
+  const room = () => native(page()).style.paddingBottom;
+  await ui.run(() => native(page()).onLayout({nativeEvent: {layout: Object.assign({width: 440, height: 860}, {y: 60})}}));
+  assert.equal(room(), 0);
+  await ui.run(() => events.get('keyboardDidShow')!({endCoordinates: {screenY: 600}}));
+  assert.equal(room(), 320);
+  await ui.run(() => events.get('keyboardWillHide')!({}));
+  assert.equal(room(), 0);
 });

@@ -1,7 +1,7 @@
 import * as Native from 'react-native';
 import {Text, TextInput, View, PhoneScale, useGap} from './Phone';
 import {computerNames, difficulties, type Difficulty} from './computers';
-import React, {useState, useRef, useEffect, useLayoutEffect, useReducer} from 'react';
+import React, {useState, useRef, useEffect, useLayoutEffect, useMemo, useReducer} from 'react';
 import {
   AppState,
   ScrollView,
@@ -30,6 +30,7 @@ import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import {afterScreen} from './afterScreen';
+import {Cover, Covered} from './cover';
 import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
@@ -1472,7 +1473,9 @@ function AppContent({ready}: {ready: boolean}) {
             onPreviewFailure={error => {
               const recovery = previewRecovery(error instanceof RequestFailure || error instanceof StaleTurnError ? error.status : undefined);
               if (recovery === 'signin' && error instanceof RequestFailure) expired(error);
-              if (recovery === 'refresh') void refresh();
+
+              // The player may have left the game before this answer came.
+              if (recovery === 'refresh' && shown.current) void refresh();
               return recovery;
             }}
             onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
@@ -1663,20 +1666,28 @@ function AppContent({ready}: {ready: boolean}) {
   );
 }
 
-// Holds the open game. On an iPhone the lobby is drawn before the game behind it is taken apart, which takes several frames.
+// Holds the open game.
+//
+// Taking a game apart takes several frames, so an iPhone draws the lobby first.
 function GameStage({children: game}: {children: React.ReactNode}) {
   const open = !!game;
   const [visit, setVisit] = useState({open, count: 0});
   if (open !== visit.open) setVisit({open, count: visit.count + Number(open)});
-  const [size, setSize] = useState<{width: number; height: number}>();
+  const size = useRef<{width: number; height: number}>(undefined);
   const last = useRef<React.ReactNode>(undefined);
   const [, clear] = useState(0);
-  useEffect(() => {
+  const cover = useMemo(() => new Cover(), [visit.count]);
+  useLayoutEffect(() => {
     if (Platform.OS !== 'ios') return;
     if (game) {
       last.current = game;
       return;
     }
+    if (!last.current) return;
+
+    // Sheets and the keyboard are drawn above the lobby, so they cannot wait with the rest of the game.
+    cover.set(true);
+    Keyboard.dismiss();
     return afterScreen(() => {
       last.current = undefined;
       clear(n => n + 1);
@@ -1687,8 +1698,10 @@ function GameStage({children: game}: {children: React.ReactNode}) {
 
   // The last size stays, so nothing in the hidden game is laid out again.
   return <View key={visit.count} collapsable={false} pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
-    onLayout={open ? event => setSize(event.nativeEvent.layout) : undefined}
-    style={open ? s.wrap : {position: 'absolute', top: 0, left: 0, ...size, transform: [{translateX: '100%'}]}}>{game || last.current}</View>;
+    onLayout={open ? event => {size.current = event.nativeEvent.layout;} : undefined}
+    style={open ? s.wrap : {position: 'absolute', top: 0, left: 0, ...size.current, transform: [{translateX: '100%'}]}}>
+    <Covered value={false} by={cover}>{game || last.current}</Covered>
+  </View>;
 }
 
 // Makes room for the iPhone keyboard once it is in place.
@@ -1699,10 +1712,10 @@ function KeyboardRoom({children}: {children: React.ReactNode}) {
   const [keyboard, setKeyboard] = useState<number>();
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
-    const moved = Keyboard.addListener?.('keyboardDidChangeFrame', ({endCoordinates}) => setKeyboard(endCoordinates.screenY || undefined));
+    const shown = Keyboard.addListener?.('keyboardDidShow', ({endCoordinates}) => setKeyboard(endCoordinates.screenY || undefined));
     const hidden = Keyboard.addListener?.('keyboardWillHide', () => setKeyboard(undefined));
     return () => {
-      moved?.remove();
+      shown?.remove();
       hidden?.remove();
     };
   }, []);

@@ -43,7 +43,7 @@ const mocks: Record<string, string> = {
     export const View = p => p.children, Text = View, ScrollView = View,
       KeyboardAvoidingView = View, Modal = p => p.visible && p.children,
       ActivityIndicator = () => null, TextInput = ActivityIndicator;
-    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
+    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {dismiss() {}}, Linking = {};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo-status-bar': 'export const StatusBar = () => null',
