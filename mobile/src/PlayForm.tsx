@@ -251,7 +251,7 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
 }) {
   const disabled = !!decision && !decision.response || paused;
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
-  const inactive = !!(sheet || busy || disabled || !label);
+  const inactive = sheet || !label || busy || disabled;
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
   const {height, fontScale} = useWindowDimensions();
   const compact = fontScale > 2 && payments.length > 0;
@@ -396,7 +396,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   const press = useTurnPress(event => {
     pressGuard.record(pressTime(event));
     select();
-  }, visit, !!disabled);
+  }, visit, disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
       testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small}]}>
@@ -450,7 +450,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const cover = React.useContext(CurrentCover);
   const amounts = JSON.stringify(payment);
   const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
-  const editing = usePressVisit(quote, !!(open || locked));
+  const editing = usePressVisit(quote, open || locked);
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {
@@ -616,7 +616,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
 export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
   label?: string; disabled?: Off; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
-  const visit = usePressVisit(option, !!disabled);
+  const visit = usePressVisit(option, disabled);
   const title = optionLabel(option, view);
   const priceOnly = amountOnly(option, view);
   const spoken = priceOnly && option.sourceCard ? cardName(option.sourceCard) + ', ' + title : title;

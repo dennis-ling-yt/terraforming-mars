@@ -53,13 +53,11 @@ test('a reopened game is on screen at once and can be played only after its chec
 });
 
 test('a check shows only after 400 ms or at the first touch of a control it has turned off', async t => {
-  const {StyleSheet} = await import('react-native');
   const ui = await left(t);
   const {reopen, id, button, run, reply, take, press} = ui;
   const ring = () => !!button('Updating game');
   const look = () => ['turn.submit', 'tab.3'].map(name => {
-    const style: unknown = Reflect.get(native(id(name)), 'style');
-    const {opacity, backgroundColor} = StyleSheet.flatten(typeof style === 'function' ? style({pressed: false}) : style);
+    const {opacity, backgroundColor} = native(id(name)).style;
     return {opacity, backgroundColor};
   });
   await reopen();

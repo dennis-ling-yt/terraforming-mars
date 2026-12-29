@@ -379,6 +379,18 @@ test('a previous payment cannot cancel a reopened payment for the same decision'
   assert.deepEqual(saved(), current);
 });
 
+test('a check leaves the way from a card to its payment in place', async t => {
+  const {id, tap, render, page} = await game(t, actions);
+  await tap('tab.2');
+  await tap('details.Mine');
+  const start = id('card.start');
+  await render(page({busy: true, refreshing: true}));
+  assert.equal(id('card.start'), start);
+  await tap('card.start');
+  assert.ok(id('payment.details'));
+  assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+});
+
 test('a card shortcut has one way back from payment', async t => {
   const {id, tap} = await game(t, actions);
   await tap('tab.2');

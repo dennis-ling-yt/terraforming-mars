@@ -19,7 +19,7 @@ import {viewerSeat, type PlayerView} from './game';
 
 type RecapPreference = (key: string, value?: string) => string | null | undefined;
 
-function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, identity: string, preference?: RecapPreference) {
+function useRecap(view: PlayerView, decision: string, locate: (target: PlacementLink) => void, identity: string, preference?: RecapPreference) {
   const {turnWindow} = view;
   const current = view.game.generation;
   const valid = Number.isSafeInteger(current) && current > 0;
@@ -42,7 +42,6 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, ide
 
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
-  const decision = React.useMemo(() => decisionKey(view), [view]);
   const [unfolded, unfold] = useState<string>();
   const closed = asked ? unfolded !== decision : !!hidden;
   const toggle = useLatest(() => {
@@ -85,7 +84,8 @@ function Session(props: Props & {identity: string}) {
   const seated = viewerSeat(props.view);
   const change = React.useCallback((filters: typeof handDefaults) =>
     setSeat(seat => seat.anchor === anchor ? {...seat, filters} : seat), [anchor]);
-  const decision = JSON.stringify([seated, decisionKey(props.view)]);
+  const request = decisionKey(props.view);
+  const decision = JSON.stringify([seated, request]);
   const drafting = !!draftPrompt(props.view);
   const [prior, setPrior] = useState({decision, key: 0, waiting: !props.view.waitingFor, drafting, seated});
   const [history, setHistory] = useState<boolean>();
@@ -108,7 +108,7 @@ function Session(props: Props & {identity: string}) {
   const [table] = useState(() => new StockState());
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
-  const recap = useRecap(props.view, setPlacement, props.identity, props.recapPreference);
+  const recap = useRecap(props.view, request, setPlacement, props.identity, props.recapPreference);
   const {game} = props.view;
   const complete = [game.temperature, game.oxygenLevel, game.oceans].every(Number.isFinite) ? marsComplete(game) : undefined;
   const previous = React.useRef(complete);

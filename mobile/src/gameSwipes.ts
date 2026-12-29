@@ -1,6 +1,7 @@
 import React from 'react';
 import type {GestureResponderEvent, KeyDownEvent, KeyUpEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
 import {type Cover, CurrentCover, useCoverVisit} from './cover.ts';
+import type {Off} from './UI';
 import {pointerPress, pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
@@ -24,7 +25,8 @@ export function keepTouch(event: GestureResponderEvent) {
 
 // With `retire`, a callback saved before something covered the screen stays dead after it returns.
 // That renders the component each time, so only controls that send, pay or undo ask for it.
-export function usePressVisit(action?: object | string, covered = false, retire = false) {
+export function usePressVisit(action?: object | string, off: Off = false, retire = false) {
+  const covered = !!off;
   const cover = React.useContext(CurrentCover);
   const returned = useCoverVisit(retire);
   const visit = React.useMemo(() => {
@@ -38,7 +40,8 @@ export function usePressVisit(action?: object | string, covered = false, retire 
   return visit;
 }
 
-export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
+export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, off: Off = false) {
+  const covered = !!off;
   const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
   const visit = usePressVisit(action, covered, !covered);
   const [pressCanceled, setPressCanceled] = React.useState(false);

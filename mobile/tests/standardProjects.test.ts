@@ -448,7 +448,7 @@ test('the open reference and reader resolve only fresh, unique standard quotes f
     {...power, facts: {opening: true}}];
   const free = {name: power.name, calculatedCost: 0};
   for (const next of [play(duplicate), play(partial), play(other), play(inactive), play({...turn([power]), requestId: undefined}),
-    play(turn([power]), {delayed: true}), play(turn([power]), {confirmMove() {}}), play(turn([power]), {refreshing: true}),
+    play(turn([power]), {delayed: true}), play(turn([power]), {confirmMove() {}}),
     ...invalid.map(card => play(turn([card]))), play(turn([power, free])), play(turn([free, power])),
     play(turn([power, null!])), play(turn([null!, power])), play(waiting)]) {
     await render(next);
@@ -456,6 +456,10 @@ test('the open reference and reader resolve only fresh, unique standard quotes f
     assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
     assert.doesNotMatch(text(reader), /Play price|after payment|ThorGate/);
   }
+  await render(play(turn([power]), {refreshing: true}));
+  assert.match(text(reader), /Play price8 M€/);
+  await act(() => new Promise(done => setTimeout(done, 420)));
+  assert.doesNotMatch(text(reader), /Play price/);
   await render(play(turn([power])));
   assert.match(text(reader), /Play price8 M€/);
   await render(play(turn([power]), {covered: true}));

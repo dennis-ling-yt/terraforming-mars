@@ -1,6 +1,6 @@
 import React, {useRef, useState} from 'react';
 import {Text, View} from './Phone';
-import {AccessibilityInfo, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, LayoutAnimation, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardHintLine} from './CardHintLine';
 import {CardDetails, InspectCard, useAdviceChecked, useDetailFocus, useSheet} from './CardRow';
@@ -10,20 +10,19 @@ import {cardInfo} from './cards';
 import {cardEffect} from './effects';
 import {c, faceLayout, layout, phoneScale, plate, size, type} from './design';
 import type {Card, InputResponse, Prompt} from './game';
-import {keepTouch, usePressVisit, useTap, useTurnPress} from './gameSwipes';
+import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
 import {useCovered} from './cover';
 import {preference} from './navigation';
 import {cardGrid} from './presentation';
 import {guardNextPress, pressGuard, pressTime, validRanking} from './turnDraft';
-import {Button, type Off, Revision} from './UI';
+import {Button, Control, type Off, Revision} from './UI';
 
 function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   visit: ReturnType<typeof usePressVisit>;
-  card: Card; rank: number; swap: boolean; grid: ReturnType<typeof cardGrid>; busy: boolean; pick: () => void;
+  card: Card; rank: number; swap: boolean; grid: ReturnType<typeof cardGrid>; busy: Off; pick: () => void;
 }) {
   const [open, setOpen] = useSheet(card.name);
   const trigger = useDetailFocus(open);
-  const choose = useTap(guardNextPress(pick, visit));
   const scale = phoneScale(useWindowDimensions().width);
   const {width, measurements} = grid;
   const info = cardInfo(card.name);
@@ -35,14 +34,13 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   return (
     <View style={{width}}>
       <LinearGradient colors={plate.body} style={[s.tile, !!rank && {borderColor: c.selectedCard}, swap && {borderColor: c.warning}]}>
-        <Pressable testID={'rank.' + card.name} accessibilityRole="button" accessibilityLabel={label}
-          accessibilityState={{selected: !!rank, disabled: busy}} disabled={busy} onPress={choose}
-          style={({pressed}) => pressed && {opacity: 0.75}}>
+        <Control testID={'rank.' + card.name} accessibilityRole="button" accessibilityLabel={label}
+          accessibilityState={{selected: !!rank}} disabled={busy} onPress={guardNextPress(pick, visit)} style={{opacity: 1}}>
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <CardFace info={info} name={card.name} cost={info.cost} effect={effect} form="column" width={width} measurements={measurements} />
             <CardHintLine width={width} picker result={card.facts?.result} preview={result} />
           </View>
-        </Pressable>
+        </Control>
         <InspectCard card={card} trigger={trigger} show={() => setOpen(true)} />
       </LinearGradient>
       {!!rank && <View pointerEvents="none" style={[s.badge, {top: -badge * 0.7, width: badge, height: badge, borderRadius: badge / 2},
@@ -92,7 +90,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
     change(next);
   }
   const inactive = useCovered() || !active || busy;
-  const visit = usePressVisit(JSON.stringify([order, swap]), !!inactive);
+  const visit = usePressVisit(JSON.stringify([order, swap]), inactive);
   function pick(name: string) {
     if (!visit.live) return;
     if (full && (!swap || name === swap)) {
@@ -109,7 +107,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
   const press = useTurnPress((event, began) => {
     if (blocked || !pressGuard.accept(pressTime(event), event.nativeEvent, began)) return;
     submit({type: 'rankPack', generation, index, cards: order}, lock);
-  }, saved, !!blocked);
+  }, saved, blocked);
   const badge = 30 * scale;
   return (
     <View style={{flex: 1, paddingBottom: clearance}}>
@@ -122,7 +120,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
           : full ? 'Tap two cards to swap them, or lock this pack.' : 'Tap each card to rank it. Your picks move into order.'}</Text>
         <View style={[s.grid, {columnGap: grid.gap, rowGap: badge, paddingTop: badge * 0.8}]} testID="ranking.grid">
           {sorted.map(card => <RankCard key={card.name} card={card} grid={grid} rank={order.indexOf(card.name) + 1}
-            visit={visit} swap={card.name === swap} busy={!!inactive} pick={() => pick(card.name)} />)}
+            visit={visit} swap={card.name === swap} busy={inactive} pick={() => pick(card.name)} />)}
         </View>
       </ScrollView>
       <ScrollView testID="ranking.controls" onTouchStart={keepTouch} scrollsToTop={false} keyboardShouldPersistTaps="handled" style={s.dock} contentContainerStyle={s.controls}>

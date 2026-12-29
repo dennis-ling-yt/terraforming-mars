@@ -14,12 +14,12 @@ import {same} from './same';
 import {CardSearch, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
-import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
+import {printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, useProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import {ActionActor, ActionResults} from './ActionResults';
-import {presentRows} from './activitySummary';
+import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
@@ -385,7 +385,7 @@ const Mars = React.memo(function Mars({view, onChoose, highlight, dismiss, viewp
   const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
   const book = useDetailFocus(reference);
   const blocked = !!sheet || reading || paused;
-  const visit = usePressVisit(view, !!blocked || !onChoose);
+  const visit = usePressVisit(view, sheet || reading || !onChoose);
   const choose = React.useMemo(() => onChoose && ((draft: Draft) => {if (visit.live) onChoose(draft);}), [onChoose, visit]);
   return (
     <View style={s.section}>
@@ -406,7 +406,7 @@ function ProjectsLink({ref, view, reading: scrolling, blocked: paused, open}: {
   const covered = useCovered();
   const reading = scrolling && !covered;
   const blocked = covered || paused;
-  const press = useTurnPress(guardNextPress(open), view, !!blocked);
+  const press = useTurnPress(guardNextPress(open), view, blocked);
   return <Control ref={ref} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
     focusOffset={Platform.OS === 'web' ? 2 : undefined}
     disabled={blocked}
@@ -543,9 +543,10 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   compact?: boolean;
   view: PlayerView; locate?: RecapState['locate']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
 }) {
-  // Later moves must not push the choices down during the same decision.
   // The preview holds three lines, which can all come from the engine. A draft reads the whole turn instead.
-  const recent = drafting && view.turnWindow || view.recap;
+  const recent = drafting && view.turnWindow ? {entries: opponents(view)} : view.recap;
+
+  // Later moves must not push the choices down during the same decision.
   const [snapshot] = useState(recent);
   const recap = onActivity ? snapshot : recent;
   const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
@@ -621,7 +622,8 @@ function GamePull({ready, list, detach, ...control}: React.ComponentProps<typeof
     style={{position: 'absolute', alignSelf: 'center', transform: [{translateY: (control.progressViewOffset ?? 0) - 40}]}} />;
 }
 
-function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Pick<Props, 'busy' | 'notice' | 'attemptedAction'> & {
+function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedAction, clearance}: Pick<Props, 'notice' | 'attemptedAction'> & {
+  busy: Off;
   confirmMove: () => void;
   refresh: Refresh; active: boolean; clearance: number;
 }) {
@@ -745,7 +747,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const chosen = !project && !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
 
   // The action that was picked has its own title and Cancel, so nothing else sits above its choices.
-  const picked = !!turnOptions(view)?.length && draft.index !== undefined;
+  const menu = !!turnOptions(view)?.length;
+  const picked = menu && draft.index !== undefined;
   const choosingSpace = choice.prompt.type === 'space';
   const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
   const opening = prompt.type === 'initialCards';
@@ -770,7 +773,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
     if (drafting) setMeasured(display);
   }, [drafting, display]);
   const title = review ? 'Confirm opening' : opening ? 'Review opening' : drafting ? 'Draft' : buttonTitle(prompt, draft, view);
-  const choosingAction = draft.index === undefined && !!turnOptions(view)?.length;
+  const choosingAction = menu && !picked;
   const stackedMenu = choosingAction && fontScale > 1.5;
   const inlineRecap = stackedMenu && fontScale > 2.5;
 
@@ -1445,7 +1448,8 @@ export default function Play(props: Props) {
   const update = React.useCallback((next: TurnDraft) => {
     if (input.live && !table.covered) saveTurn(next);
   }, [input, table, saveTurn]);
-  const choosing = !props.busy && current;
+  // These only start a choice on this phone, so they stay while a check runs.
+  const choosing = current && (!props.busy || !!check);
   const fromMars = choosing && !turn.plan && turn.draft.index === undefined;
   const chooseGoal = React.useMemo(() => fromMars ? (next: Draft) => {
     update({...turn, fromMars: true, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
@@ -1570,7 +1574,7 @@ export default function Play(props: Props) {
                 (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
                 <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
                   <Text style={type.heading}>Turn unavailable</Text>
-                  <Revision testID="turn.refresh" label="Refresh" onPress={props.onRefresh} disabled={props.busy} />
+                  <Revision testID="turn.refresh" label="Refresh" onPress={props.onRefresh} disabled={busy} />
                   {props.notice}
                 </ScrollView>
               ) : i === 0 && view.waitingFor ? (
@@ -1579,7 +1583,7 @@ export default function Play(props: Props) {
                     {view.waitingFor.type === 'rankPack' ? (
                       <RankPack key={props.decision} prompt={view.waitingFor} order={turn.draft.cards ?? []}
                         change={cards => update({step: 0, draft: {cards}})} sending={!!busy && !paused}
-                        busy={!!props.confirmMove || !currentRankPack(view) || busy || paused}
+                        busy={!!props.confirmMove || !currentRankPack(view) || paused || busy}
                         clearance={clearance} refresh={refresh('rank', turnActive && !props.sheet)} active={turnActive && !props.sheet}
                         notice={props.notice} resultLine={resultLine?.()}
                         recap={<Recap view={view} recap={props.recap} onActivity={toHistory} />}
@@ -1595,7 +1599,7 @@ export default function Play(props: Props) {
                     recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
                     update={plan => saveTurn({...turn, plan})} cancel={cancelPlan}
                     submit={props.onSubmit} notice={props.notice} sheet={props.sheet} />}
-                  {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
+                  {props.confirmMove && <Unconfirmed {...props} busy={busy} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
                 </PublishBack>
               ) : (
                 <>
@@ -1645,7 +1649,7 @@ export default function Play(props: Props) {
                         <Recap view={view} recap={props.recap} />
                       </Waiting>
                         : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />
-                        : <Mars paused={busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
+                        : <Mars paused={paused || busy} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
                           offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                           viewport={mapView} />}
                     </ScrollView>

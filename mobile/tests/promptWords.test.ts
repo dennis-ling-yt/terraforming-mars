@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 import type {PlayerView, Prompt} from '../src/game.ts';
-import {plainWords, promptLabel, promptTitle} from '../src/promptWords.ts';
+import {activityText, plainWords, promptLabel, promptTitle} from '../src/promptWords.ts';
 import {raw} from './rawPrompt.ts';
 
 const server = fileURLToPath(new URL('../../src/server/', import.meta.url));
@@ -140,4 +140,9 @@ test('an award payment names the award that was just funded', () => {
   assert.equal(title(both, ['Sol funded Banker award', 'Sol funded Miner award', 'Sol gained 1 TR']), 'Fund Miner');
   assert.equal(title(both), 'Fund an award');
   assert.equal(title(both, ['Sol funded Banker award'], true), 'Fund an award');
+});
+
+test('a log line without separate card names shows no engine marks', () => {
+  assert.equal(activityText('luna used Power Plant:SP standard project'), 'luna used Power Plant standard project');
+  assert.equal(activityText('Atlas · Hard CPU drew 1 card(s)'), 'Atlas drew 1 card');
 });

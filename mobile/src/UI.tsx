@@ -94,6 +94,7 @@ export function Banner({title, tag}: {title: string; tag: string}) {
   );
 }
 // Whether a control is off. During the first moment of a check it is off but keeps its look, since most checks end at once.
+// In a chain of || a value that can be 'check' goes last, so that a control with another reason to be off looks off.
 export type Off = boolean | 'check';
 
 // Shows at once that a check is running, so a touch on a control that only looks ready gets an answer.

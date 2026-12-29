@@ -49,7 +49,7 @@ const divider = StyleSheet.hairlineWidth;
 // Measure the actual glyphs and every possible remainder in the same font as the visible line.
 function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width: number; opening: boolean; scale: number}) {
   const fontSize = size.caption * scale;
-  const [widths, setWidths] = useMeasured<Array<number>>(JSON.stringify([fontSize, reasons]), []);
+  const [widths, setWidths] = useMeasured<Array<number>>(JSON.stringify([fontSize, reasons], ['text', 'icons', 'production']), []);
   const total = reasons.length;
   const textHint = opening && reasons.some(hint => !hint.icons.length);
   const inset = textHint ? layout.gap : 0;

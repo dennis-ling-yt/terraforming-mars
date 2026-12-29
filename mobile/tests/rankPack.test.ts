@@ -155,3 +155,25 @@ test('ranking keeps the complete lock control above the tabs and Recap within th
   assert.equal(native(controls).style.flexShrink, 0);
   assert.equal(native(controls).style.maxHeight, '50%');
 });
+
+test('a pack answers a touch during a check, and a delayed one stays grey while it is read again', async t => {
+  const view = game();
+  view.game.phase = 'drafting';
+  view.requestId = 'first';
+  const cards = ['Mine', 'AI Central', 'Giant Ice Asteroid', 'Media Archives'].map(name => ({name}));
+  view.waitingFor = {type: 'rankPack', title: 'Rank your top pick first', buttonLabel: 'Lock pack', index: 0, total: 3, generation: 3, cards};
+  const {id, get, render, tap} = await draw(t, play(view));
+  for (const {name} of cards) await tap('rank.' + name);
+  const color = () => native(id('ranking.lock')).style.backgroundColor;
+  const ready = color();
+  await render(play(view, {busy: true, refreshing: true}));
+  assert.equal(color(), ready);
+  assert.ok(!get('[aria-label="Updating game"]'));
+  await act(() => Reflect.get(native(id('rank.Mine')), 'onTouchStart')());
+  assert.ok(get('[aria-label="Updating game"]'));
+  assert.notEqual(color(), ready);
+  await render(play(view, {delayed: true}));
+  assert.notEqual(color(), ready);
+  await render(play(view, {delayed: true, busy: true, refreshing: true}));
+  assert.notEqual(color(), ready);
+});

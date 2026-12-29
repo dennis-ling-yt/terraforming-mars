@@ -1,3 +1,4 @@
+import {inLog} from './computers.ts';
 import {cardName, messageText, type PlayerView, type Prompt} from './game.ts';
 
 export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'select card', 'choose', 'choose card']);
@@ -133,4 +134,10 @@ export function promptLabel(prompt: Prompt, view?: PlayerView) {
 
   // Where a tile may go is in the heading. The button only needs the tile.
   return (prompt.type === 'space' ? title.replace(/^(Place .+?) (?:on|next to|for) .+$/, '$1') : title) || 'Confirm';
+}
+
+/** Says a line of the log without the engine's marks. */
+export function activityText(text: string) {
+  return cardName(text).replace(inLog, '$1').replace(/\b((?:[Dd]rew|[Bb]ought|[Kk]ept|[Dd]iscarded) \d+) card\(s\)/g,
+    (_, draw: string) => draw + (draw.endsWith(' 1') ? ' card' : ' cards'));
 }

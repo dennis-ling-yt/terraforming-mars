@@ -49,7 +49,7 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
   const extra = boardTotals ? Object.keys(boardTotals).filter(tag => boardTotals[tag] > 0 && !choices.includes(tag)) : [];
 
   // The chosen tags explain which cards are missing, so they come first and stay in view.
-  const keys = [...filters.tags.filter(tag => choices.includes(tag)), ...choices.filter(tag => !filters.tags.includes(tag)), ...extra];
+  const keys = [...new Set([...filters.tags.filter(tag => choices.includes(tag)), ...choices]), ...extra];
   const {width, fontScale} = useWindowDimensions();
   const place = ['tags', width, fontScale, !!boardTotals].join('/');
   const [available, setAvailable] = useMeasured(place, 0);

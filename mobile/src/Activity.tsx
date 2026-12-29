@@ -1,4 +1,4 @@
-import {activityText} from './computers.ts';
+import {activityText} from './promptWords.ts';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';

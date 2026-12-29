@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
 import ActivityLine from './ActivityLine';
-import type {DisplayEntry} from './activitySummary';
+import {type DisplayEntry, ownVerb} from './activitySummary';
 import {actorLine, verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
 import {cardName, type ActionEffect, type ActivityEntry, type Payment, type Space} from './game';
@@ -17,7 +17,8 @@ import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
-import {activityText, playerName} from './computers';
+import {playerName} from './computers';
+import {activityText} from './promptWords';
 
 // A reference to a source on a later gain is not a second play of that card.
 export function actionCard(entry: DisplayEntry) {
@@ -221,8 +222,8 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
 // Only the seat that owns the cards receives their names.
 function ownCards(note: ActivityEntry) {
   const names = verifiedParts(note)?.filter(p => p.card).map(p => p.text).join(', ');
-  const verb = note.text.includes(' discarded ') ? 'Discarded ' : note.text.startsWith('You drew ') ? 'Drew ' : '';
-  return 'Only you · ' + verb + names;
+  const verb = ownVerb(note.text);
+  return 'Only you · ' + (verb === 'discarded' ? 'Discarded ' : verb === 'drew' ? 'Drew ' : '') + names;
 }
 
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {

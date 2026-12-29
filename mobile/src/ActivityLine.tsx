@@ -1,4 +1,5 @@
-import {activityText, playerName} from './computers.ts';
+import {playerName} from './computers.ts';
+import {activityText} from './promptWords.ts';
 import React from 'react';
 import {Text, View} from './Phone';
 import {guardNextPress} from './turnDraft';
