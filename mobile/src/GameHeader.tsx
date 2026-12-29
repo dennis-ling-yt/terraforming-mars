@@ -8,7 +8,7 @@ import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
 import {Control, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
-import {Inventory, rowPages, Seats, StockDisclosure, stripSpacing, useRowStops} from './Players';
+import {Inventory, rowPages, Seats, useStockDisclosure, stripSpacing, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
@@ -33,7 +33,7 @@ const gamesWidth = 58;
 export function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
-  const table = React.useContext(StockDisclosure);
+  const table = useStockDisclosure();
   const closeLabel = Platform.OS === 'web' && table?.open ? 'Close resource table' : undefined;
   const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
 
@@ -220,7 +220,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
             contentContainerStyle={[s.stats, {gap, paddingLeft, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-              {retry && <Control visit={table?.visit} onPress={table?.open ? table.toggle : retry} disabled={busy}
+              {retry && <Control visit={table?.unchanged} onPress={table?.open ? table.toggle : retry} disabled={busy}
                 accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Updates delayed. Retry'}
                 {...remember('retry')} style={[s.retry, {maxWidth: page || undefined, marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
                 <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
@@ -231,7 +231,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
                 {track('temperature', '°', ' degrees Celsius')}
                 {track('oxygenLevel', '%', ' percent oxygen')}
                 {track('oceans', '', ' oceans')}
-                {onMars && <Control testID="game.scales" visit={table?.visit} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Show scales on Mars'}
+                {onMars && <Control testID="game.scales" visit={table?.unchanged} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Show scales on Mars'}
                   onPress={table?.open ? table.toggle : guardNextPress(onMars)} style={StyleSheet.absoluteFill} />}
               </MeasuredRow>
             </MeasuredRow>
@@ -256,7 +256,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
-        onPress={table && (event => guardNextPress(() => table.toggle(event))(event))}
+        onPress={table?.toggle}
         style={s.stock}>
         <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
           paddingVertical: strip}]}>

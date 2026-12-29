@@ -11,7 +11,8 @@ import {cardEffect} from './effects';
 import {c, faceLayout, layout, phoneScale, plate, size, type} from './design';
 import type {Card, InputResponse, Prompt} from './game';
 import {keepTouch, usePressVisit, useTap, useTurnPress} from './gameSwipes';
-import {Covered, preference} from './navigation';
+import {useCovered} from './cover';
+import {preference} from './navigation';
 import {cardGrid} from './presentation';
 import {guardNextPress, pressGuard, pressTime, validRanking} from './turnDraft';
 import {Button, Revision} from './UI';
@@ -90,7 +91,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
     setSwap(undefined);
     change(next);
   }
-  const inactive = React.useContext(Covered) || busy || !active;
+  const inactive = useCovered() || busy || !active;
   const visit = usePressVisit(JSON.stringify([order, swap]), inactive);
   function pick(name: string) {
     if (!visit.live) return;

@@ -42,7 +42,7 @@ import {Lobby, CopyButton} from './LobbyView';
 import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
-import {Covered, DraftedShown} from './navigation';
+import {DraftedShown} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
@@ -466,7 +466,7 @@ function PilotAlerts({
 function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; retry: () => void}) {
   const activate = useTurnPress((event, began) => {
     if (pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
-  }, view, React.useContext(Covered) || busy);
+  }, view, busy);
   return <Button label="Retry computer turn" soft disabled={busy} {...activate} />;
 }
 

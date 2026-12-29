@@ -12,6 +12,28 @@ export const screen = {width: 375, height: 667, fontScale: 1};
 Object.assign(globalThis, {window, document: window.document, screen, react: React, require: String,
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
+
+type Fiber = {type: unknown; flags: number; stateNode: unknown; alternate: Fiber | null;
+  child: Fiber | null; sibling: Fiber | null; return: Fiber | null};
+
+// The components that rendered since the list was last emptied, each with the element that holds it.
+export const renders: Array<{name: string; within?: HTMLElement}> = [];
+
+// React reports each commit to this hook. A component that kept its last result has no work flag.
+function collect(fiber: Fiber | null, before: Fiber | null | undefined, within?: HTMLElement) {
+  if (fiber === before) return;
+  for (let next = fiber; next; next = next.sibling) {
+    const type = next.type as {name?: string; type?: {name?: string}; render?: {name?: string}} | string | null;
+    const held = next.stateNode instanceof window.HTMLElement ? next.stateNode as HTMLElement : within;
+    if (type && typeof type !== 'string') {
+      const name = type.name || type.type?.name || type.render?.name;
+      if (name && (!next.alternate || next.flags & 1)) renders.push({name, within});
+    }
+    if (!next.alternate || next.child !== next.alternate.child) collect(next.child, next.alternate?.child, held);
+  }
+}
+Object.assign(globalThis, {__REACT_DEVTOOLS_GLOBAL_HOOK__: {supportsFiber: true, inject: () => 1, onCommitFiberUnmount() {},
+  onPostCommitFiberRoot() {}, onCommitFiberRoot: (_: number, root: {current: Fiber}) => collect(root.current, root.current.alternate)}});
 const {createRoot} = require('react-dom/client');
 const element = `
   const element = kind => p => {

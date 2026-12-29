@@ -6,7 +6,6 @@ import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 import {usePressVisit, useTap} from './gameSwipes';
-import {Covered} from './navigation';
 import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
@@ -104,7 +103,7 @@ export function Control({children, style, disabled = false, accessibilityState, 
   visit?: {live: boolean};
   focusOffset?: number;
 }) {
-  const current = usePressVisit(undefined, React.useContext(Covered) || disabled);
+  const current = usePressVisit(undefined, disabled, !!visit);
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
   const menu = React.useContext(InMenu);
@@ -153,12 +152,14 @@ export function Button({
   onKeyDown,
   onKeyUp,
   onPress,
+  visit,
   scaled = false,
   move = false,
   soft = false,
   busy = false,
   disabled = false,
 }: {
+  visit?: {live: boolean};
   label: string;
   testID?: string;
   pressCanceled?: boolean;
@@ -181,7 +182,7 @@ export function Button({
   const color = disabled || busy ? c.muted : soft ? c.white : c.ink;
   const backgroundColor = disabled || busy ? c.raised : soft ? c.line : c.cyan;
   return (
-    <Control
+    <Control visit={visit}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       pressCanceled={pressCanceled}

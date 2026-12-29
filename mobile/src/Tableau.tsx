@@ -1,8 +1,8 @@
-import React, {useContext, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {StyleSheet} from 'react-native';
 import {CardDetails, CardRow} from './CardRow';
-import {Covered} from './navigation';
+import {useCloseCovered} from './cover';
 import {Mosaic, useCardGrid, type GridScroll} from './Mosaic';
 import {byType, openingTypes, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
@@ -57,7 +57,8 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
     memory?.reader && (!own || roster) ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
-  if ((useContext(Covered) || !shown) && open) setOpen(undefined);
+  if (!shown && open) setOpen(undefined);
+  useCloseCovered(!!shown, () => setOpen(undefined));
   React.useLayoutEffect(() => {
     if (memory) memory.reader = !own || roster ? shown?.card.name : undefined;
   }, [memory, own, roster, shown?.card.name]);

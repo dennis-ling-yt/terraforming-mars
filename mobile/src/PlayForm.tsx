@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
 import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
-import {Covered, type StepBack} from './navigation';
+import {useCovered} from './cover';
+import {type StepBack} from './navigation';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
@@ -81,8 +82,10 @@ function Counter({
   count,
   min,
   max,
+  visit,
   onChange,
 }: {
+  visit?: {live: boolean};
   resource?: string;
   production?: boolean;
   disabled?: boolean;
@@ -103,6 +106,7 @@ function Counter({
         accessibilityRole="button"
         accessibilityLabel={`Decrease ${label}`}
         accessibilityValue={{text: `${count} selected`}}
+        visit={visit}
         style={s.counter}
         disabled={disabled || count <= min}
         onPress={event => onChange(count - 1, event)}
@@ -114,6 +118,7 @@ function Counter({
         accessibilityRole="button"
         accessibilityLabel={`Increase ${label}`}
         accessibilityValue={{text: `${count} selected`}}
+        visit={visit}
         style={s.counter}
         disabled={disabled || count >= max}
         onPress={event => onChange(count + 1, event)}
@@ -245,7 +250,7 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
-  const inactive = React.useContext(Covered) || sheet || busy || disabled || !label;
+  const inactive = sheet || busy || disabled || !label;
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
   const {height, fontScale} = useWindowDimensions();
   const compact = fontScale > 2 && payments.length > 0;
@@ -387,7 +392,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   const press = useTurnPress(event => {
     pressGuard.record(pressTime(event));
     select();
-  }, visit, React.useContext(Covered) || disabled);
+  }, visit, disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
       testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small, borderBottomWidth: 0}]}>
@@ -437,10 +442,10 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const {width, fontScale} = useWindowDimensions();
   const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
-  const covered = React.useContext(Covered);
+  const covered = useCovered();
   const amounts = JSON.stringify(payment);
   const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
-  const editing = usePressVisit(quote, covered || open || locked);
+  const editing = usePressVisit(quote, open || locked);
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {
@@ -509,7 +514,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
         </View>}
         {custom && !!methods.length && <View style={{gap: layout.small}}>
           {methods.map(method => (
-            <Counter key={method.key} resource={method.key} method={method} disabled={locked || open}
+            <Counter visit={editing} key={method.key} resource={method.key} method={method} disabled={locked || open}
               reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
               label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
               count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
@@ -606,7 +611,7 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
 export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
   label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
-  const visit = usePressVisit(option, React.useContext(Covered) || disabled);
+  const visit = usePressVisit(option, disabled);
   const title = optionLabel(option, view);
   const priceOnly = amountOnly(option, view);
   const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;

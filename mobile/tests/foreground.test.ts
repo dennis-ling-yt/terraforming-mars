@@ -72,7 +72,10 @@ const mocks: Record<string, string> = {
     export const actionCard = () => undefined, describedAction = () => false;
     export const ActionActor = () => null, ActionResults = () => null, Tile = () => null;
   `,
-  './StockTable': 'export const stockInert = () => undefined',
+  './StockTable': `
+    export const UnderStock = p => p.children;
+    export class StockState {subscribe = () => () => undefined; set() {}}
+  `,
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',
 };

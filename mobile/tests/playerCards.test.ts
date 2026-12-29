@@ -239,7 +239,7 @@ test('Compare never labels a replacement as the owner or sorts by the former pri
   assert.ok(!first.isConnected, 'a pending press must not transfer to a replacement');
 });
 
-test('a second score tap cannot press a control through the table', async t => {
+test('a quick second score tap closes the table and presses nothing behind it', async t => {
   screen.fontScale = 1.6;
   const view = game();
   view.game.gameOptions.showVP = 'all';
@@ -250,8 +250,9 @@ test('a second score tap cannot press a control through the table', async t => {
   await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 0)));
   assert.ok(id('stock.row.yellow') && props(id('tab.2')).accessibilityState.selected);
   const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
-  assert.ok(blocked(event(283, 105)));
-  assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
+  assert.ok(!blocked(event(283, 105)));
+  await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 105)));
+  assert.ok(!id('stock.row.yellow') && props(id('tab.2')).accessibilityState.selected);
 });
 
 test('a stock refresh leaves a manually scrolled seat row alone', async t => {

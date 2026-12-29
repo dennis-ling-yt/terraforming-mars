@@ -4,7 +4,6 @@ import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {ActionActor, ActionResults, describedAction, Tile} from './ActionResults';
-import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
 import {c, layout, type} from './design';
@@ -37,11 +36,10 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
 export function RecapHeading({count, expanded, toggle, ungrouped}: {
   count: number; expanded: boolean; toggle: () => void; ungrouped?: boolean;
 }) {
-  const covered = React.useContext(Covered);
   const total = ungrouped ? count === 1 ? '1 entry' : count + ' entries' :
     count === 1 ? '1 action' : count + ' actions';
   const verb = expanded ? 'Hide' : 'Show';
-  return <Control testID="recap.toggle" disabled={covered} accessibilityRole="button" accessibilityState={{expanded}}
+  return <Control testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded}}
     accessibilityLabel={verb + ' Recap, ' + total} onPress={guardNextPress(toggle)}
     style={{minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: layout.gap}}>
     <Text style={[type.head, {flexShrink: 1}]}>Recap{!expanded && ' · ' + total}</Text>
@@ -97,7 +95,6 @@ type LineProps = {
 } & Omit<React.ComponentProps<typeof ActionResults>, 'entry' | 'compact'>;
 
 const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, ...targets}: LineProps) {
-  const covered = React.useContext(Covered);
   const described = (entry.display || describedAction(entry)) && !!seat;
   const placed = seat && entry.text.startsWith(seat.name + ' placed ');
   const line = described ? entry : visibleLine(entry, entry.parts && !verifiedParts(entry) ? undefined : seat?.name, viewer);
@@ -105,7 +102,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const tile = placed && placement && !entry.parts && entry.history?.tile;
   const body = tile ? <Tile {...targets} justifyContent="flex-end"
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
-    <ActivityLine recap flat entry={line} visible={!covered} placement={placement} />;
+    <ActivityLine recap flat entry={line} visible placement={placement} />;
   return <View testID="recap.entry" style={[
     {paddingTop: first ? 10 : 0, marginTop: first ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},

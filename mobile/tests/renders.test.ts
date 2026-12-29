@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act, createElement as h} from 'react';
+import {draw, native, renders} from './draw.ts';
+import {before} from './nextGameApp.ts';
+import type {PlayerView} from '../src/game.ts';
+
+const {default: PlaySession} = await import('../src/PlaySession.tsx');
+
+const names = ['Mine', 'Birds', 'Research', 'Comet'];
+const game = () => {
+  const cards = names.map(name => ({name, calculatedCost: 4}));
+  const thisPlayer = {...before.thisPlayer, tableau: [{name: 'Helion'}, {name: 'Algae'}]};
+  return {...structuredClone(before), thisPlayer, cardsInHand: cards, waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
+    options: [{type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards}]}} as unknown as PlayerView;
+};
+const unexpected = () => assert.fail();
+const handlers = {service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false, onSubmit: unexpected, save() {},
+  onBack: unexpected, onRematch: unexpected, async onRefresh() {}, onPreview: unexpected, onPreviewFailure: unexpected};
+
+// The header, the table and the wrappers that hide the screen behind it.
+const around = ['GameHeader', 'Tool', 'Seats', 'SeatMark', 'Inventory', 'StockIcon', 'BoardIcon', 'BoardImage',
+  'UnderStock', 'WhileStock', 'StockTable', 'ResourceCell', 'Control', 'View', 'Text'];
+
+// Only the elements outside `game.header`, `stock.table` and the closed table's own dismissal count as tab contents.
+function contents(id: (name: string) => HTMLElement) {
+  const own = [id('game.header'), id('stock.table')].filter(Boolean);
+  return renders.filter(({name, within}) => !around.includes(name) || (['Control', 'Text'].includes(name) && within?.isConnected &&
+    !own.some(item => item.contains(within)))).map(item => item.name);
+}
+
+for (let tab = 0; tab < 5; tab++) {
+  test('opening and closing the resource table renders no contents of tab ' + tab, async t => {
+    const {id, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+    for (const other of [0, 1, 2, 3, 4, tab]) await tap('tab.' + other);
+    for (const open of [true, false]) {
+      renders.length = 0;
+      await tap('game.stock');
+      assert.equal(!!id('stock.table'), open);
+      assert.ok(renders.length);
+      assert.deepEqual(contents(id), tab === 1 ? ['ProjectsLink', 'Control', 'Text'] : []);
+    }
+  });
+}
+
+for (const control of ['game.stock', 'seat.green']) {
+  test('ten quick taps on ' + control + ' each toggle the resource table', async t => {
+    const view = game();
+    view.players.push({...view.thisPlayer, name: 'Luna', color: 'green'});
+    const {id, main} = await draw(t, h(PlaySession, {...handlers, view}));
+    for (let i = 0; i < 10; i++) {
+      const event = {nativeEvent: {pageX: 120, pageY: 130, timestamp: Date.now() + 1000 + i * 60}};
+      assert.ok(!Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture')(event));
+      await act(() => Reflect.get(native(id(control)), 'onPress')(event));
+      assert.equal(!!id('stock.table'), i % 2 === 0, 'tap ' + (i + 1));
+    }
+  });
+}

@@ -13,7 +13,6 @@ import {BoardIcon} from './GameIcon';
 import {ProductionIcon} from './CardFace';
 import {c, layout, type} from './design';
 import {Control} from './UI';
-import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
 import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
@@ -110,7 +109,6 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   bounds?: ViewStyle;
   inline?: 'center' | 'top'; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
 }) {
-  const covered = React.useContext(Covered);
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
   const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
@@ -118,7 +116,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const symbol = 'tile-' + tile?.replaceAll(' ', '-');
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
-  return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
+  return link ? <Control onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},
       inline === 'center' && (bounds ?? extended)]}>{content}</Control>
@@ -206,7 +204,6 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
   const actor = entry.history?.actor && targets.names[entry.history.actor];
   const price = entry.history?.effects || compact && entry.display?.changes ? undefined : entry.history?.cost;
   const label = card?.name === 'Sell Patents' ? card.verb : card?.name.replace(/:SP$/, '');
-  const covered = React.useContext(Covered);
 
   // Rechecking an old placement can change the results without changing the card.
   const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,
@@ -226,7 +223,7 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
     {paddingVertical: titleInset, marginVertical: -titleInset};
   const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
   return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
-    {card && (compact || !card.printed || price !== undefined && !entry.history?.tile) ? <Control ref={trigger} onLayout={links.measure('title')} disabled={covered} accessibilityRole="link"
+    {card && (compact || !card.printed || price !== undefined && !entry.history?.tile) ? <Control ref={trigger} onLayout={links.measure('title')} accessibilityRole="link"
       accessibilityLabel={reference + label + (Object.hasOwn(standardDescriptions, card.name) ? ', Standard project' : '') + (price !== undefined ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}
       style={[{maxWidth: '100%', justifyContent: 'center'},

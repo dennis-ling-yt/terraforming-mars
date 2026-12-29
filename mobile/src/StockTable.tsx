@@ -9,29 +9,51 @@ import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
+import {Cover, useCover} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {playerState} from './standings';
 import {shortName} from './shortName';
 
-export function stockInert(open: boolean) {
-  if (Platform.OS !== 'web') return;
-  return (node: unknown) => {
-    if (node instanceof window.HTMLElement) node.inert = open;
-  };
+// Whether the resource table is open, and where the header puts it.
+// A tap changes this alone, so the game under the table does not render.
+export class StockState extends Cover {
+  place: {top: number; heading?: StockColumn[]} = {top: 0};
+
+  measure(place: Partial<StockState['place']>) {
+    const next = {...this.place, ...place};
+    if (next.top === this.place.top && next.heading === this.place.heading) return;
+    this.place = next;
+    this.notify();
+  }
 }
 
-export function StockTable({view, top, clearance, close, heading, select}: {
-  select: (player: PublicPlayer) => void;
-  heading?: StockColumn[];
-  view: PlayerView; top: number; clearance: number; close: () => void;
+// Shows its children only while the table is open, or only while it is closed.
+export function WhileStock({table, open, children}: {table: StockState; open: boolean; children: React.ReactNode}) {
+  return useCover(table) === open ? children : undefined;
+}
+
+// Keeps readers, focus and touches off the screen behind the open table.
+export function UnderStock({table, hidden, ...props}: React.ComponentProps<typeof View> & {table: StockState; hidden: boolean}) {
+  const open = useCover(table);
+  const inert = Platform.OS === 'web' ? (node: unknown) => {
+    if (node instanceof window.HTMLElement) node.inert = open;
+  } : undefined;
+  return <View ref={inert} pointerEvents={hidden || open ? 'none' : 'auto'} aria-hidden={hidden || open} {...props} />;
+}
+
+export function StockTable({view, table: state, clearance, close, closed, select}: {
+  select: (player: PublicPlayer) => void; closed: () => void;
+  view: PlayerView; table: StockState; clearance: number; close: () => void;
 }) {
+  const {top, heading} = React.useSyncExternalStore(state.subscribe, () => state.place);
   const {width, fontScale} = useWindowDimensions();
   const visit = usePressVisit(view);
   const web = Platform.OS === 'web';
   const table = React.useRef<React.ComponentRef<typeof View>>(null);
   React.useLayoutEffect(() => {
     if (web) focusOn(table.current);
-  }, [web]);
+    return closed;
+  }, [web, closed]);
   React.useEffect(() => {
     if (!web) return;
     const escape = (event: KeyboardEvent) => {

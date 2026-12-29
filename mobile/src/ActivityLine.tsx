@@ -7,7 +7,7 @@ import {Control, styles as s, c} from './UI';
 import {layout, type} from './design';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
-import {Covered} from './navigation';
+import {Covered} from './cover';
 import {ProductionIcon} from './CardFace';
 import {BoardIcon} from './GameIcon';
 import {boardArt} from './boardArt';
@@ -24,14 +24,13 @@ function CardLink({name, cost, leading, history, afterText, source, flat}: {
   name: string; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
-  const covered = React.useContext(Covered);
   const [open, setOpen] = useSheet(name);
   const trigger = useDetailFocus(open);
   const label = name.replace(/:SP$/, '');
   return (
     <>
       <Control
-        ref={trigger} disabled={covered}
+        ref={trigger}
         accessibilityRole="link"
         onPress={guardNextPress(() => setOpen(true))}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
@@ -74,7 +73,6 @@ function PlacementLink({tile, coordinate, open, actor, disabled, history}: Place
 export default function ActivityLine({entry, placement, visible, recap, history, flat}: {
   recap?: boolean; history?: boolean; flat?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
 }) {
-  const covered = React.useContext(Covered) || !visible;
   const parts = verifiedParts(entry);
   const paid = entry.history?.paid;
   const tender =
@@ -83,7 +81,7 @@ export default function ActivityLine({entry, placement, visible, recap, history,
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={covered} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={!visible} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
@@ -129,14 +127,14 @@ export default function ActivityLine({entry, placement, visible, recap, history,
   return (
     <>
       {cardIndex >= 0 || production >= 0 || delta ? (
-        <Covered value={covered}>
+        <Covered value={!visible}>
           <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
         </Covered>
       ) : (
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}
       {!!tender && <Text pointerEvents="none" style={s.muted}>Paid {tender}</Text>}
-      {placement && <PlacementLink {...placement} history={history} disabled={covered} />}
+      {placement && <PlacementLink {...placement} history={history} disabled={!visible} />}
     </>
   );
 }

@@ -15,7 +15,6 @@ import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
 import {shortName} from './shortName';
-import {Covered} from './navigation';
 import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName, stripSpacing} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
@@ -28,8 +27,7 @@ export function PlayerSwitcher({view, player, select}: {
   view: PlayerView; player?: PublicPlayer; select: (player?: PublicPlayer) => void;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const covered = React.useContext(Covered);
-  const visit = usePressVisit(view, covered);
+  const visit = usePressVisit(view);
   const name = (p: PublicPlayer) => viewerSeat(view, p) ? 'You' : opponentName(p);
 
   // Reserve the All button and gaps before measuring the player labels.
@@ -69,7 +67,7 @@ export function PlayerSwitcher({view, player, select}: {
     const active = seat === player;
     const unique = !seat || boardSeat(view, boardKey(seat));
     return (
-      <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={covered || !unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
+      <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={!unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
         style={[all.tab, {paddingVertical}, !seat && all.allButton]}>
@@ -91,7 +89,7 @@ export function PlayerSwitcher({view, player, select}: {
       </View>
       {tab()}
       {!menu ? view.players.map(tab) : (
-        <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
+        <Control testID="players.menu" ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true), visit)}
           accessibilityLabel={player ? 'Choose a player, ' + describe(player) : 'Choose a player'}
           style={[all.tab, all.menu, {paddingVertical}]}>
@@ -170,7 +168,6 @@ function discounts(player: PublicPlayer) {
 export function AllPlayers({view, select, browsing}: {
   view: PlayerView; select: (player: PublicPlayer) => void; browsing?: {comparison?: ComparisonState};
 }) {
-  const covered = React.useContext(Covered);
   const [mode, setMode] = useState<Mode>(browsing?.comparison?.mode ?? 'overview');
   const [sort, setSort] = useState(browsing?.comparison?.sort);
   React.useLayoutEffect(() => {
@@ -178,7 +175,7 @@ export function AllPlayers({view, select, browsing}: {
   }, [browsing, mode, sort]);
   const production = !!sort?.production;
   const {width, height, fontScale} = useWindowDimensions();
-  const visit = usePressVisit(view, covered);
+  const visit = usePressVisit(view);
   const seated = viewerSeat(view);
   const publicScores = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
   const fields = columns(mode, production, publicScores);
@@ -236,7 +233,7 @@ export function AllPlayers({view, select, browsing}: {
     <View testID="comparison">
       <View style={all.segments}>
         {(Object.keys(modes) as Mode[]).map(key => (
-          <Control key={key} disabled={covered} testID={'comparison.' + key} accessibilityRole="tab"
+          <Control key={key} testID={'comparison.' + key} accessibilityRole="tab"
             accessibilityLabel={modes[key]}
             accessibilityState={{selected: key === mode}} onPress={() => {
               if (!visit.live) return;
@@ -253,7 +250,7 @@ export function AllPlayers({view, select, browsing}: {
         {['Stock', 'Production'].map(label => {
           const rate = label === 'Production';
           const selected = !!active && production === rate;
-          return <Control key={label} disabled={covered} testID={'comparison.by.' + label.toLowerCase()} accessibilityRole="radio"
+          return <Control key={label} testID={'comparison.by.' + label.toLowerCase()} accessibilityRole="radio"
             accessibilityLabel={'Sort by ' + label.toLowerCase()} accessibilityState={{checked: selected}}
             onPress={() => {
               if (visit.live) setSort({key: active?.key ?? 'megacredits', production: rate});
@@ -270,13 +267,13 @@ export function AllPlayers({view, select, browsing}: {
         const suffix = index ? '.' + index : '';
         return <View key={index}>
           <View style={all.row}>
-            <Control testID={'comparison.reset' + suffix} accessibilityRole="button" disabled={covered || !active}
+            <Control testID={'comparison.reset' + suffix} accessibilityRole="button" disabled={!active}
               accessibilityLabel={active ? 'Restore turn order' : 'Player'} onPress={() => {if (visit.live) setSort(undefined);}}
               style={[all.header, all.playerColumn, {alignItems: 'flex-start'}]}>
               <Text style={[type.small, heading]}>{active ? 'Reset' : 'Player'}</Text>
             </Control>
             {group.map(({key, label, icon, text, locked}, j) => (
-              <Control key={key} disabled={covered || locked} testID={'comparison.sort.' + key} accessibilityRole="button"
+              <Control key={key} disabled={locked} testID={'comparison.sort.' + key} accessibilityRole="button"
                 accessibilityLabel={locked ? label : active?.key === key ? label + ', descending. Restore turn order' : 'Sort by ' + label}
                 accessibilityState={{selected: active?.key === key}} onPress={() => {
                   if (visit.live && !locked) setSort(active?.key === key ? undefined : {key, production});
@@ -293,7 +290,7 @@ export function AllPlayers({view, select, browsing}: {
             const passed = state === 'Passed';
             const status = (overview || passed) && state;
             return (
-              <Control key={unique ? boardKey(player) : i} disabled={covered || !unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
+              <Control key={unique ? boardKey(player) : i} disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
                 accessibilityLabel={[seatLabel(view, player), status, general && 'All cards, ' + general + ' megacredits off',
                   ...group.map(f => f.resource ?
                   stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +

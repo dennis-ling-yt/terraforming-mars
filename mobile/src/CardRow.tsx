@@ -11,7 +11,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
 import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
-import {Covered} from './navigation';
+import {CurrentCover, useCloseCovered} from './cover';
 import {useTap} from './gameSwipes';
 import {guardNextPress} from './turnDraft';
 import {PhoneScale} from './Phone';
@@ -147,10 +147,10 @@ export function moveFocus(move: () => void) {
 export const FilterFocus = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function useSheet(identity = '') {
-  const covered = React.useContext(Covered);
   const [shown, setShown] = useState<string>();
-  const open = !covered && shown === identity;
+  const open = shown === identity;
   if (!open && shown !== undefined) setShown(undefined);
+  useCloseCovered(open, () => setShown(undefined));
   return [open, (show: boolean) => setShown(show ? identity : undefined)] as const;
 }
 
@@ -159,7 +159,7 @@ export function useSheet(identity = '') {
 export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
-  const covered = React.useContext(Covered);
+  const cover = React.useContext(CurrentCover);
   const fallback = React.useContext(FilterFocus);
   React.useEffect(() => {
     const closed = previous.current && !open;
@@ -175,12 +175,14 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
     if (!closed) return;
     const moved = left?.current;
     if (left) left.current = false;
-    if (covered || moved) return;
-    const cancel = moveFocus(() => focusOn(trigger.current ?? fallback?.current ?? null));
+    if (cover?.covered || moved) return;
+    const cancel = moveFocus(() => {
+      if (!cover?.covered) focusOn(trigger.current ?? fallback?.current ?? null);
+    });
     return () => {
       if (trigger.current || !fallback?.current) cancel();
     };
-  }, [open, left, covered, fallback]);
+  }, [open, left, cover, fallback]);
   return trigger;
 }
 
@@ -283,7 +285,7 @@ export function InspectCard({card, trigger, show}: {
 }
 
 export function CardRow(props: Props) {
-  const covered = React.useContext(Covered);
+  const cover = React.useContext(CurrentCover);
   const [shown, setShown] = useSheet(props.card.name);
   const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
   const own = React.useRef(false);
@@ -325,7 +327,7 @@ export function CardRow(props: Props) {
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
-        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name} disabled={covered}
+        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name}
           accessibilityRole="button" accessibilityLabel={name} accessibilityHint={hint}
           style={[StyleSheet.absoluteFill, {zIndex: 1}]} onPress={guardNextPress(show)} /> : <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -338,7 +340,7 @@ export function CardRow(props: Props) {
           accessibilityHint={choose ? undefined : hint}
           accessibilityActions={played && tags ? [...new Set(tags)].map(name => ({name, label: 'Toggle ' + name + ' filter'})) : undefined}
           onAccessibilityAction={played && tags ? ({nativeEvent: {actionName}}) => {
-            if (!covered && tags.includes(actionName)) onTag?.(actionName);
+            if (!cover?.covered && tags.includes(actionName)) onTag?.(actionName);
           } : undefined}
           onPress={activate}
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>

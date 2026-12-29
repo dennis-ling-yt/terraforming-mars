@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {GameSwipes, keepTouch, useTap} from './gameSwipes';
+import {Cover, useCover} from './cover';
 import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
 import {BoardIcon} from './GameIcon';
@@ -111,15 +112,26 @@ function Arrow({testID, scale = 1, direction, color, style}: {
 
 export type StockColumn = {width: number; rate: number};
 export const StockDisclosure = React.createContext<{
-  open: boolean; tab: number; visit: {live: boolean}; toggle: (event?: GestureResponderEvent) => void;
+  state: Cover; tab: number; visit: {live: boolean}; toggle: (event?: GestureResponderEvent) => void;
   onColumns: (columns?: Array<StockColumn>) => void;
 } | undefined>(undefined);
+
+const closed = new Cover();
+export function useStockDisclosure() {
+  const table = React.useContext(StockDisclosure);
+  const open = useCover(table?.state ?? closed);
+  if (!table) return;
+  const {state, visit} = table;
+
+  // A control that only closes the table must not run its usual action once the table is open.
+  return {...table, open, unchanged: {get live() {return visit.live && state.covered === open;}}};
+}
 
 export function Seats({view, player, select: onSelect, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
 }) {
-  const table = React.useContext(StockDisclosure);
+  const table = useStockDisclosure();
   const select = table?.toggle ?? onSelect;
   const swipes = React.useContext(GameSwipes);
   const {width, fontScale} = useWindowDimensions();
@@ -227,7 +239,8 @@ export function Seats({view, player, select: onSelect, draft}: {
       onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) {
-          guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
+          if (!table) guardNextPress(() => onSelect?.(seat))(event);
+          else table.toggle(event);
         }
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize, !draft && {paddingBottom}, inline && {flexDirection: 'row', gap: layout.gap}]}>
@@ -480,7 +493,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     onColumns?.(fits ? widths.map((width, i) => ({width, rate: rates[i]})) : undefined);
   }, [onColumns, measured, available, overflow, widths, rates]);
   const disclosure = React.useContext(StockDisclosure);
-  const tap = useTap(disclosure && onColumns && !web && overflow ? guardNextPress(disclosure.toggle, disclosure.visit) : undefined);
+  const tap = useTap(disclosure && onColumns && !web && overflow ? disclosure.toggle : undefined);
   const touching = React.useRef(false);
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);

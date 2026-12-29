@@ -11,7 +11,8 @@ import {scoreName} from './goalRules';
 import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
-import {Covered, type StepBack, useStepBack} from './navigation';
+import {Covered, useCovered} from './cover';
+import {type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
 import {guardNextPress} from './turnDraft';
@@ -128,7 +129,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const [error, setError] = useState<PreviewRecovery>();
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
-  const covered = React.useContext(Covered);
+  const covered = useCovered();
   const projects = React.useContext(ProjectAdvice);
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
@@ -145,8 +146,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const nested = selectedOption && selectedOption.type !== 'option';
 
   // The card reader can select a card for this step while it covers the Back and Cancel controls.
-  const selection = usePressVisit(plan, covered || busy);
-  const visit = usePressVisit(plan, covered || !!sheet || busy);
+  const selection = usePressVisit(plan, busy);
+  const visit = usePressVisit(plan, !!sheet || busy);
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
     view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => {
@@ -217,7 +218,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const refreshTarget = useTurnPress(() => {
     update(undefined);
     void refresh();
-  }, plan, !noTarget || covered || !!sheet || busy);
+  }, plan, !noTarget || !!sheet || busy);
   const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path,
     project ? prompt : choice?.project ? choice.prompt : picker, picker ? (decision?.issue ? 0 : spaceBesideCard) : undefined);
   React.useLayoutEffect(() => {
@@ -311,7 +312,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
             ' production · ' + current + ' → ' + (current - loss.amount) : 'You are the only eligible player.'}
         </Text>}
-        <Covered value={covered || !!project}>
+        <Covered value={!!project}>
           <ChosenCard value={chosenCard}>
             <View style={project && {display: 'none'}}>
               <PlayForm {...form} disabled={busy} choicePinned={nested} onCardSpace={measureCard ? setSpaceBesideCard : undefined}

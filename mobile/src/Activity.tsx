@@ -8,7 +8,7 @@ import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
-import {Covered} from './navigation';
+import {Covered} from './cover';
 import {CardRow} from './CardRow';
 import {ActionActor, ActionResults, actionCard, describedAction, Tile} from './ActionResults';
 import {presentRows, type DisplayEntry} from './activitySummary';
@@ -43,7 +43,6 @@ type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
 };
 
 function Log({id, token, viewer, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
-  const covered = React.useContext(Covered);
   const [log, setLog] = useState<{
     id: string; token: string; viewer?: string; attempt?: number; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token, viewer});
@@ -89,7 +88,7 @@ function Log({id, token, viewer, generation, live, revision, foreground, visible
   );
   if (!log.entries) return retry || <LogPart style={{marginTop: layout.gap}}><ActivityIndicator color={c.mint} /></LogPart>;
   if (!log.entries.length) return retry || <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
-  return <>{retry}<Covered value={covered || !visible}>
+  return <>{retry}<Covered value={!visible}>
     <Entries key={viewer} {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </Covered></>;
 }

@@ -4,7 +4,8 @@ import {Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'r
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
-import {CardSearch, Covered} from './navigation';
+import {useCloseCovered, useCovered} from './cover';
+import {CardSearch} from './navigation';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control, InMenu} from './UI';
@@ -100,9 +101,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const noun = board ? 'board cards' : 'projects';
   const {width, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
-  const covered = useContext(Covered);
+  const covered = useCovered();
   const fallback = useContext(FilterFocus);
-  if (covered && panel && panel !== 'search') setPanel(undefined);
+  useCloseCovered(!!panel && panel !== 'search', () => setPanel(undefined));
   const trigger = {
     actions: useDetailFocus(panel === 'actions'),
     sort: useDetailFocus(panel === 'sort'), search: useDetailFocus(panel === 'search'),

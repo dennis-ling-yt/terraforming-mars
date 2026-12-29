@@ -5,9 +5,10 @@ import {c, phoneScale} from './design';
 import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
-import {stockInert} from './StockTable';
+import {StockState, UnderStock} from './StockTable';
 import {TabViewport} from './TabViewport.tsx';
-import {Covered, preference, SheetVisibility} from './navigation';
+import {Covered, useCovered} from './cover';
+import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
@@ -49,7 +50,7 @@ const {AccessibilityInfo, AppState, Platform, View, useWindowDimensions} = RN;
 
 type PlayProps = React.ComponentProps<typeof Play>;
 type Navigation = 'onActivity' | 'clearPlacement' | 'covered';
-type Props = Omit<PlayProps, Navigation | 'sheet' | 'recap'> & Partial<Pick<PlayProps, Navigation>> & {
+type Props = Omit<PlayProps, Navigation | 'sheet' | 'recap' | 'stock'> & Partial<Pick<PlayProps, Navigation>> & {
   recapPreference?: RecapPreference;
   history?: (route: {visible: boolean; direct: boolean; locate: (target: PlacementLink) => void; clearance: number}) => React.ReactNode;
 };
@@ -64,7 +65,7 @@ export default function PlaySession({service, account, table, ...props}: Props &
 }
 
 function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) {
-  const covered = React.useContext(Covered);
+  const covered = useCovered();
   return <Covered value={covered || sheet}>{children}</Covered>;
 }
 
@@ -99,7 +100,7 @@ function Session(props: Props & {identity: string}) {
   const [noticeHeight, measureNotice] = useState(0);
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
-  const [stockOpen, setStockOpen] = useState(false);
+  const [table] = useState(() => new StockState());
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const recap = useRecap(props.view, setPlacement, props.identity, props.recapPreference);
@@ -121,11 +122,16 @@ function Session(props: Props & {identity: string}) {
   }, [swipes, width]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
-    swipes.blocked = !!props.covered || props.busy || sheet || stockOpen;
+    swipes.blocked = !!props.covered || props.busy || sheet;
 
     // Closing a sheet or changing the header can be part of a committed tab switch.
     return swipes.cancel;
-  }, [swipes, props.covered, props.busy, sheet, stockOpen, top, clearance]);
+  }, [swipes, props.covered, props.busy, sheet, top, clearance]);
+  React.useLayoutEffect(() => {
+    if (!swipes) return;
+    swipes.under = table;
+    return table.subscribe(swipes.cancel);
+  }, [swipes, table]);
   React.useLayoutEffect(() => swipes?.interrupt, [swipes, props.covered, props.busy, decision, width, height, fontScale]);
   React.useLayoutEffect(() => {
     if (!swipes) return;
@@ -166,10 +172,10 @@ function Session(props: Props & {identity: string}) {
       }
     `}</style>}
     {history !== undefined && props.history && (
-      <View ref={stockInert(stockOpen)} pointerEvents={history && !stockOpen ? 'auto' : 'none'} aria-hidden={!history || stockOpen}
+      <UnderStock table={table} hidden={!history}
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
-        <Covered value={!history || stockOpen || !!props.covered}>
+        <Covered value={!history || !!props.covered} by={table}>
           <TabViewport clearance={historyInset}>
             {props.history({visible: history, direct, locate: setPlacement, clearance: historyInset})}
           </TabViewport>
@@ -178,9 +184,9 @@ function Session(props: Props & {identity: string}) {
             <Notice sheet={sheet}>{props.notice}</Notice>
           </View>}
         </Covered>
-      </View>
+      </UnderStock>
     )}
-    <Play key={prior.key} {...props} onStockOpen={setStockOpen} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
+    <Play key={prior.key} {...props} stock={table} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
       notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}

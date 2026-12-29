@@ -474,7 +474,7 @@ test('Recap links keep focus, costs and the scroll anchor and stop responding wh
   assert.ok(state(id('map.34')).selected);
   await tap('tab.2');
   for (const link of links) {
-    assert.ok(state(link).disabled);
+    assert.ok(link.closest('[aria-hidden="true"]'));
     await tap(link);
   }
   assert.ok(state(id('tab.2')).selected && !id('reader.face'));

@@ -9,7 +9,8 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {CardSearch, Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {Covered, useCloseCovered, useCovered} from './cover';
+import {CardSearch, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
@@ -30,9 +31,9 @@ import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, draftColor, opponentName, seatName, Seats, type StockColumn, StockDisclosure, Waiting} from './Players';
+import {BoardSummary, draftColor, opponentName, seatName, Seats, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparison';
-import {stockInert, StockTable} from './StockTable';
+import {StockState, StockTable, UnderStock, WhileStock} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -101,7 +102,7 @@ type Props = {
 
   covered: boolean;
   sheet?: boolean;
-  onStockOpen?: (open: boolean) => void;
+  stock?: StockState;
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
@@ -381,31 +382,37 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
   const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end';
   const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
   const book = useDetailFocus(reference);
-  const covered = React.useContext(Covered);
+  const covered = useCovered();
   const blocked = !!(covered || sheet || paused || reading);
   const visit = usePressVisit(view, blocked || !onChoose);
-
-  const projects = useTurnPress(guardNextPress(() => showReference(true)), view, blocked);
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
       <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view}
         onChoose={onChoose && (draft => {if (visit.live) onChoose(draft);})} />
-      {playing && <Control ref={book} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
-        focusOffset={Platform.OS === 'web' ? 2 : undefined}
-        disabled={blocked}
-        style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && !covered && !sheet && !paused && {opacity: 1}]}
-        {...projects}
-        onKeyDown={projects.onKeyDown && (event => {
-          if (event.nativeEvent.key === 'Enter') projects.onKeyDown?.(event);
-        })}
-        onKeyUp={undefined}>
-        <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
-      </Control>}
+      {playing && <ProjectsLink ref={book} view={view} reading={reading && !covered && !sheet && !paused} blocked={blocked}
+        open={() => showReference(true)} />}
       {playing && reference && <StandardProjects view={paused ? undefined : view} close={() => showReference(false)} />}
     </View>
   );
+}
+
+function ProjectsLink({ref, view, reading, blocked, open}: {
+  ref: React.Ref<React.ComponentRef<typeof View>>; view: PlayerView; reading: boolean; blocked: boolean; open: () => void;
+}) {
+  const press = useTurnPress(guardNextPress(open), view, blocked);
+  return <Control ref={ref} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
+    focusOffset={Platform.OS === 'web' ? 2 : undefined}
+    disabled={blocked}
+    style={[{alignSelf: 'flex-start', justifyContent: 'center'}, reading && {opacity: 1}]}
+    {...press}
+    onKeyDown={press.onKeyDown && (event => {
+      if (event.nativeEvent.key === 'Enter') press.onKeyDown?.(event);
+    })}
+    onKeyUp={undefined}>
+    <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
+  </Control>;
 }
 
 function stageName(index: number, count: number) {
@@ -517,11 +524,10 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
 
 function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
-  const covered = React.useContext(Covered);
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
-  return <Covered value={covered || !!hidden}>
+  return <Covered value={!!hidden}>
     {!drafting && view.turnWindow && recap
       ? <TurnRecap key={recap.reset} {...recap} view={view} hidden={hidden} />
       : <PreviewRecap compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
@@ -536,7 +542,6 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const [snapshot] = useState(view.recap);
   const recap = onActivity ? snapshot : view.recap;
   const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
-  const covered = React.useContext(Covered);
   if (!recap) return null;
   const names = Object.fromEntries(view.players.filter(p => namedPlayerByColor(view, p.color)).map(p => [p.color, p.name]));
   const {rows, links} = presentRows(recap.entries, names, entry => activityPlacement(entry, view.game.spaces, entry.history?.actor, locate)?.tile, view.color);
@@ -558,11 +563,11 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
             </View>
           ) : (
             <View key={i}>
-              <ActivityLine entry={entry} visible={!covered} placement={activityPlacement(entry, view.game.spaces,
+              <ActivityLine entry={entry} visible placement={activityPlacement(entry, view.game.spaces,
                 view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />
             </View>
           ))}
-          {onActivity && <Control disabled={covered} testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
+          {onActivity && <Control testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow, {textDecorationLine: 'underline'}]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
@@ -574,11 +579,10 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
 }
 
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
-function Layer({hidden, under = false, children}: {hidden: boolean; under?: boolean; children: React.ReactNode}) {
-  const covered = React.useContext(Covered) || under;
+function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
-      <Covered value={covered || hidden}>{children}</Covered>
+      <Covered value={hidden}>{children}</Covered>
     </View>
   );
 }
@@ -1059,7 +1063,7 @@ const minimumRowHeight = 51;
 function NextGame({offer: {message, action, announce}, bottom, height, measure}: {
   offer: NextGameOffer; bottom: number; height: number; measure: (height: number) => void;
 }) {
-  const activate = useTurnPress(action?.press, action, React.useContext(Covered));
+  const activate = useTurnPress(action?.press, action);
   React.useEffect(() => {
     if (announce && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
   }, [message, announce]);
@@ -1090,40 +1094,36 @@ export default function Play(props: Props) {
     if (tags.length !== hand.filters.tags.length) hand.change({...hand.filters, tags});
   }, [hand, view.cardsInHand]);
   const [tab, setActive] = useState(browsing?.tab ?? 0);
-  const [stockColumns, setStockColumns] = useState<StockColumn[]>();
-  const [stockBottom, setStockBottom] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-  const stockOpen = expanded && seated && !props.sheet;
-  const inert = stockInert(stockOpen);
+  const [ownStock] = useState(() => new StockState());
+  const table = props.stock ?? ownStock;
   const stockTrigger = useRef<HTMLElement | null>(null);
   const focusBoard = useRef(false);
-  React.useLayoutEffect(() => {
-    if (stockOpen) return;
+  const stockClosed = React.useCallback(() => {
     if (!focusBoard.current) stockTrigger.current?.focus();
     stockTrigger.current = null;
-  }, [stockOpen]);
-  if (expanded && !stockOpen) setExpanded(false);
-  const {onStockOpen} = props;
-  React.useLayoutEffect(() => {
-    if (!stockOpen || !onStockOpen) return;
-    onStockOpen(true);
-    return () => onStockOpen(false);
-  }, [stockOpen, onStockOpen]);
+  }, []);
+
+  // A new decision, a sheet or a lost seat closes the table.
+  const stockAllowed = seated && !props.sheet;
+  React.useLayoutEffect(() => () => table.set(false), [table, props.decision, stockAllowed]);
 
   // Keep seat cells mounted under a reader so closing it preserves the scrolled rival.
-  const stockVisit = usePressVisit(props.decision + '/' + tab + '/' + stockOpen, !seated || !!props.sheet);
-  const disclosure = seated ? {open: stockOpen, tab, visit: stockVisit, onColumns: setStockColumns, toggle: (event?: GestureResponderEvent) => {
+  const stockVisit = usePressVisit(props.decision + '/' + tab, !stockAllowed);
+  const toggleStock = React.useCallback((event?: GestureResponderEvent) => {
     if (!stockVisit.live) return;
-    if (!stockOpen && Platform.OS === 'web') {
+    if (!table.covered && Platform.OS === 'web') {
       const trigger = event?.currentTarget ?? document.activeElement;
       if (trigger instanceof window.HTMLElement) stockTrigger.current = trigger;
     }
-    setExpanded(!stockOpen);
-  }} : undefined;
+    table.set(!table.covered);
+  }, [table, stockVisit]);
+  const disclosure = React.useMemo(() => seated ? {state: table, tab, visit: stockVisit, toggle: toggleStock,
+    onColumns: (heading?: React.ComponentProps<typeof StockTable>['table']['place']['heading']) => table.measure({heading}),
+  } : undefined, [seated, table, tab, stockVisit, toggleStock]);
   const [rosterSeat, setRosterSeat] = useState(browsing?.rosterSeat ?? null);
   const [replacement, setReplace] = useState<Pick<Route, 'name' | 'from'>>();
   const [stockReturn, setStockReturn] = useState<StockReturn & {replacement?: typeof replacement} | undefined>(browsing?.stockReturn);
-  const tabVisit = usePressVisit(tab + '/' + stockOpen);
+  const tabVisit = usePressVisit(String(tab));
   const [overviewVisit, setOverviewVisit] = useState(0);
   const roster = tab === 4;
   const viewed = roster && seated && rosterSeat ? boardSeat(view, rosterSeat) : undefined;
@@ -1169,6 +1169,7 @@ export default function Play(props: Props) {
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
   const [step, setStep] = useState(0);
   const index = tabs.findIndex(([id]) => id === tab);
+  const measureStock = React.useCallback((top: number) => table.measure({top}), [table]);
   const {position, lift} = useTabMotion(index, searching ? 0 : step);
   const TabContent = RN.Animated?.View ?? View;
   const tabClearance = bottom + barHeight + tabGap;
@@ -1258,8 +1259,8 @@ export default function Play(props: Props) {
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
   const setTab = (i: number, direct = false, fromStock = false) => {
-    if (stockOpen) {
-      setExpanded(false);
+    if (table.covered) {
+      table.set(false);
       if (!fromStock) return false;
     }
     const blocked = i === 3 && props.busy;
@@ -1307,14 +1308,14 @@ export default function Play(props: Props) {
   }, [props.placement, highlight, tab]);
   // The current preview can finish while the table covers the controls that requested it.
   const promptVisit = usePressVisit(props.decision, !seated);
-  const input = usePressVisit(turn, stockOpen);
+  const input = usePressVisit(turn);
   const saveTurn = (next: TurnDraft) => {
     if (!promptVisit.live) return;
     setTurn(next);
     if (hasRequest(view)) props.save(next);
   };
   const update = (next: TurnDraft) => {
-    if (input.live) saveTurn(next);
+    if (input.live && !table.covered) saveTurn(next);
   };
   const chooseGoal = props.busy || !current || turn.plan || turn.draft.index !== undefined ? undefined : (next: Draft) => {
     update({...turn, fromMars: true, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
@@ -1352,7 +1353,6 @@ export default function Play(props: Props) {
   if (replacement && (props.confirmMove || !replace?.conflict)) setReplace(undefined);
   const [decision, setDecision] = useState(props.decision);
   if (decision !== props.decision) {
-    setExpanded(false);
     setDecision(props.decision);
     if (stockReturn?.replacement) setStockReturn({...stockReturn, replacement: undefined});
     setTurn(seated && props.initial || {step: 0, draft: {}});
@@ -1365,7 +1365,7 @@ export default function Play(props: Props) {
   }
   React.useLayoutEffect(() => {
     if (!swipes) return;
-    swipes.page = stockOpen || typing || replace ? undefined : {index, count: tabs.length, select: i => setTab(tabs[i][0])};
+    swipes.page = typing || replace ? undefined : {index, count: tabs.length, select: i => setTab(tabs[i][0])};
   });
   React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rosterSeat, typing, replacement, tab === 0 && turn, !!props.confirmMove]);
   const chooseCard = props.busy || !current ? undefined : (route: Route) => {
@@ -1406,36 +1406,36 @@ export default function Play(props: Props) {
       feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
   return <StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
-      {!finding && <GameHeader onMars={showScales} onStockLayout={setStockBottom} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
+      {!finding && <GameHeader onMars={showScales} onStockLayout={measureStock} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
         view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} />}
-      {!finding && roster && seated && !replace && <View ref={inert} pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}>
-        <Covered value={!!props.covered || stockOpen}>
+      {!finding && roster && seated && !replace && <UnderStock table={table} hidden={props.covered}>
+        <Covered value={props.covered} by={table}>
           <PlayerSwitcher view={view} player={viewed} select={inspectPlayer} />
         </Covered>
-      </View>}
-      {replace && <View ref={inert} style={s.grow} pointerEvents={stockOpen ? 'none' : 'auto'} aria-hidden={stockOpen}>
-        <Covered value={stockOpen || !!props.covered}>
+      </UnderStock>}
+      {replace && <UnderStock table={table} hidden={props.covered} style={s.grow}>
+        <Covered value={props.covered} by={table}>
           <ScrollView contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
             <Text style={s.heading}>Replace {replace.conflict}?</Text>
             <Text style={s.body}>Starting {replace.name} clears the current selection, payment and targets.</Text>
-            <Button testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
-            <Button testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
+            <Button visit={promptVisit} testID="draft.resume" label={'Resume ' + replace.conflict} soft onPress={resumeTurn} />
+            <Button visit={promptVisit} testID="draft.replace" disabled={!chooseCard} label={'Replace with ' + replace.name} onPress={event => {
               abandonPreview.current?.();
               update({step: 0, draft: replace.draft, from: replace.from});
               resumeTurn(event);
             }} />
-            <Button soft label={keepBrowsing.label} onPress={guardNextPress(keepBrowsing.back)} />
+            <Button visit={promptVisit} soft label={keepBrowsing.label} onPress={guardNextPress(keepBrowsing.back)} />
           </ScrollView>
         </Covered>
-      </View>}
-      <View ref={inert} pointerEvents={stockOpen || props.covered ? 'none' : 'auto'} aria-hidden={stockOpen || props.covered}
+      </UnderStock>}
+      <UnderStock table={table} hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
-        <CardSearch value={{active: finding, change: setFinding}}><ProjectAdvice value={projects}>{mounted.map(i => (
-          <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace} under={props.covered || stockOpen}>
+        <Covered value={props.covered} by={table}><CardSearch value={{active: finding, change: setFinding}}><ProjectAdvice value={projects}>{mounted.map(i => (
+          <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace}>
             {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
               (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
               <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
@@ -1522,13 +1522,17 @@ export default function Play(props: Props) {
               </>
             )}
           </Layer>
-        ))}</ProjectAdvice></CardSearch>
+        ))}</ProjectAdvice></CardSearch></Covered>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
-      </View>
-      {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
-      {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} select={player => showBoard(player, true)} />}
+      </UnderStock>
+      {offer && <WhileStock table={table} open={false}>
+        <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />
+      </WhileStock>}
+      {disclosure && <WhileStock table={table} open>
+        <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed} select={player => showBoard(player, true)} />
+      </WhileStock>}
     </TabViewport>
-    <View ref={inert} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
+    <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
       style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
         const {width, height} = event.nativeEvent.layout;
         if (swipes) {
@@ -1553,7 +1557,7 @@ export default function Play(props: Props) {
           accessibilityLabel={pending ? 'Your turn' : name}
           accessibilityState={{selected}} disabled={disabled}
           onPress={() => {
-            if (i === 4 && !stockOpen) {
+            if (i === 4 && !table.covered) {
               if (browsing) browsing.comparison = undefined;
               setRosterSeat(null);
               setOverviewVisit(n => n + 1);
@@ -1573,11 +1577,11 @@ export default function Play(props: Props) {
           </TabContent>
         </Control>;
       })}
-    </View>
+    </UnderStock>
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
-    {Platform.OS === 'web' && disclosure?.open && <RN.Pressable testID="stock.dismissTabs" accessible={false}
-      tabIndex={-1} onPress={disclosure.toggle} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} />}
+    {Platform.OS === 'web' && <WhileStock table={table} open><RN.Pressable testID="stock.dismissTabs" accessible={false}
+      tabIndex={-1} onPress={toggleStock} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} /></WhileStock>}
   </StockDisclosure>;
 }
 
