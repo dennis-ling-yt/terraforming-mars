@@ -467,13 +467,12 @@ export class Directory extends DurableObject {
     const {promise, resolve} = Promise.withResolvers();
     const wait = {name, id, wake: resolve, until: now + waitMs};
     this.waits.set(key, wait);
-    const timer = setTimeout(resolve, waitMs);
+    const timer = setTimeout(() => resolve(true), waitMs);
     try {
       let update = await latest();
-      if (!update.changed) {
-        await promise;
-        update = await latest();
-      }
+
+      // After a full wait without a call to wake up, the phone's next check reads the table anyway.
+      if (!update.changed && !await promise) update = await latest();
       if (update.changed && !game && home === true) update.home = await this.home(key, name);
       check(this.sql.exec('SELECT 1 FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray().length,
         'Sign in again to continue.', 401);
