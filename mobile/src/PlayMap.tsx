@@ -99,15 +99,19 @@ export function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
 
-function printed(space: Space, printedOnly = false) {
-  return space.tileType === undefined ? [...new Set(space.bonus)].map((b) => {
-    const count = space.bonus.filter((item) => item === b).length;
+function bonusText(bonus: Space['bonus'], printedOnly = false) {
+  return [...new Set(bonus)].map((b) => {
+    const count = bonus.filter((item) => item === b).length;
     const name = bonuses[b] ?? 'Bonus';
     if (name === 'Card' && !printedOnly) return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
     if (count === 1 && !printedOnly) return name;
     const plural = count > 1 && (name === 'Plant' || name === 'Card');
     return count + ' ' + name.toLowerCase() + (plural ? 's' : '');
-  }).join(' + ') : '';
+  }).join(' + ');
+}
+
+function printed(space: Space, printedOnly = false) {
+  return space.tileType === undefined ? bonusText(space.bonus, printedOnly) : '';
 }
 
 export const noIncome = 'No placement income';
@@ -376,7 +380,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
         <View style={s.line}>
           <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
-          <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
+          <Text style={type.strong}>{bonusText(space.bonus, true) || 'None'}</Text>
         </View>
         {space.tileType !== undefined && (link ?
           <Control ref={sourceTrigger} accessibilityRole="button"

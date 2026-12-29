@@ -172,6 +172,10 @@ test('a World Government confirmation stays visible unless the action records th
   const measured = {...root, history: {...root.history, effects: [{kind: 'global' as const, unit: 'oxygen' as const, amount: 1}]}};
   assert.equal(presentRows([root, oxygen], names, () => undefined).rows.length, 2);
   assert.equal(presentRows([measured, oxygen], names, () => undefined).rows.length, 1);
+  assert.deepEqual(['increased oxygen level', 'increased temperature', 'placed an ocean']
+    .map(step => summary(row('acted as World Government and ' + step, 'blue', 2), names)?.changes), [
+    [{kind: 'global', unit: 'oxygen', amount: 1}], [{kind: 'global', unit: 'temperature', amount: 2}], [{kind: 'global', unit: 'oceans', amount: 1}],
+  ]);
 });
 
 test('a bracketed price without payment metadata uses only the recorded resources', () => {

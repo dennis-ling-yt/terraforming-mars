@@ -174,7 +174,8 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);
   if (government) {
     const global = government[1] === 'placed an ocean' ? 'oceans' : government[1] === 'increased temperature' ? 'temperature' : 'oxygen';
-    return {actor, title: 'World Government · ' + government[1], global};
+    // One step of the scale, as the rules set it.
+    return {actor, title: 'World Government', global, changes: [{kind: 'global', unit: global, amount: global === 'temperature' ? 2 : 1}]};
   }
   if (body === 'found life!') return {actor, title: 'Found life'};
   if (body.startsWith('revealed and discarded ') && card) return {actor, title: 'Revealed and discarded', card};
@@ -314,7 +315,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     const plays = action ? roots.get(action) ?? [] : [];
     const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
     const repeated = !included.has(entries[i]);
-    if (repeated && (index < 0 || h?.tile || !display?.changes)) return index;
+    if (repeated && (index < 0 || h?.tile || display?.global || !display?.changes)) return index;
     const play = list[index]?.display;
     if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
     if (display && (display.actor !== h?.actor || ends(display))) return i;
