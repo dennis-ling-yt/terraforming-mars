@@ -1044,6 +1044,54 @@ test('Recap keeps results in log order after their play across a turn split', as
   assert.deepEqual(Array.from(entries, text), ['LunaPlayed Mine', 'Played Nuclear Power', 'Production-2', 'Production+3']);
 });
 
+test('Recap finishes the acting seat’s formula before naming other players once per group', async t => {
+  const view = game([row('Luna played Noctis City', {kind: 'card', actor: 'green',
+    parts: [{text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'}],
+    history: {...first, role: 'action', tile, effects: [
+      {kind: 'production', player: 'red', unit: 'megacredits', amount: 1},
+      {kind: 'payment', player: 'green', unit: 'megacredits', amount: -16},
+      {kind: 'stock', player: 'green', unit: 'plants', amount: 2},
+      {kind: 'stock', player: 'blue', unit: 'megacredits', amount: 2},
+      {kind: 'stock', player: 'red', unit: 'steel', amount: 3},
+      {kind: 'tile', player: 'green', tileType: 2, space: '34'},
+    ]}})]);
+  view.players.push({...view.players[0], name: 'Orion', color: 'blue'});
+  const {get, id, text} = await draw(t, play(view));
+  assert.match(text(id('recap.entry')), /Noctis City-16\+2E8You\+1\+3Orion\+2/);
+  const speech = [...id('recap.entry').querySelectorAll('[aria-label]')].map(el => el.getAttribute('aria-label'));
+  assert.deepEqual(speech.filter(s => s?.includes('Mars') || /[+-]\d/.test(s ?? '')), [
+    'paid -16 megacredits', '+2 plants', 'Show city on Mars', 'You +1 megacredits production', 'You +3 steel', 'Orion +2 megacredits',
+  ]);
+  const group = get('[aria-label="You +1 megacredits production"]').parentElement!;
+  assert.equal(text(group), 'You+1+3');
+  assert.equal(native(group).style.flexWrap, 'wrap');
+});
+
+test('a tile owned by a different player names its owner when spoken', async t => {
+  const view = game([row('Luna played Noctis City', {kind: 'card', actor: 'green',
+    parts: [{text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'}],
+    history: {...first, role: 'action', tile, effects: [
+      {kind: 'stock', player: 'red', unit: 'plants', amount: 2},
+      {kind: 'tile', player: 'red', tileType: 2, space: '34'},
+    ]}})]);
+  const {get} = await draw(t, play(view));
+  assert.ok(get('[aria-label="You, Show city on Mars"]'));
+});
+
+test('a Recap title is centered in the same line with or without gains', async t => {
+  const {id} = await draw(t, play(game([
+    row('Luna used Convert Heat standard action', {actor: 'green', ordinal: 1}),
+    row('Luna gained 2 heat', {actor: 'green', ordinal: 2}),
+  ])));
+  const rows = id('recap.panel').querySelectorAll('[data-id="recap.entry"]');
+  assert.equal(rows.length, 2);
+  for (const entry of rows) {
+    const style = native(entry.lastElementChild!).style;
+    assert.equal(style.minHeight, 44);
+    assert.equal(style.alignContent, 'center');
+  }
+});
+
 test('a long Recap title, costs with the arrow, and gains wrap independently', async t => {
   const name = 'Domed Crater';
   const view = game([row('Luna played ' + name, {kind: 'card', actor: 'green',
