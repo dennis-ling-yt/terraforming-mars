@@ -84,11 +84,14 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   const placed = recalled.every(Boolean) ? placements(recalled, count, width, gap, downColumns) : undefined;
 
   // Draw the cards in view first and the rest right after. A scrolled list needs every height to tell which those are.
+  // Cards that are on already stay on.
   const window = useWindowDimensions();
   const every = scroll && placed ? false : scrolled || !!scroll && scroll.anchor.offset > 0 || children.some(child => child.props.selected);
   const ready = layout.order === arrangement && (layout.expired || layout.initial && !layout.loading);
   const [started, setStarted] = useState('');
   const whole = every || started === arrangement;
+  const [shown] = useState(() => new Set<React.Key | null>());
+  const [drawn] = useState(() => new Set<React.Key | null>());
   React.useEffect(() => {
     if (!ready || started === arrangement) return;
 
@@ -100,8 +103,13 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     scroll && placed ? inView(scroll.anchor, placed) :
       firstCells(children.length, count, Math.ceil((window.height - above) / shortCard), downColumns);
   const key = arrangement + cells.length;
-  const [shown] = useState(() => new Set<React.Key | null>());
-  useLayoutEffect(() => cells.forEach(i => shown.add(children[i].key)));
+  useLayoutEffect(() => {
+    drawn.clear();
+    for (const i of cells) {
+      drawn.add(children[i].key);
+      shown.add(children[i].key);
+    }
+  });
   const waitingCells = [...parked, ...children.filter((_, i) => !cells.includes(i))].filter(child => shown.has(child.key));
   const [pending] = useState(() => new Set<string>());
   const multipleRows = children.length > count;
@@ -128,7 +136,8 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     const y = anchor.top ?? above;
     const offset = anchor.offset + moved(anchor, cardsAt(y, placed, recalled));
     const top = Math.min(offset - y, placed.height - window.height);
-    return placed.positions.flatMap((card, i) => card.top + recalled[i] > top - above && card.top < top + window.height ? [i] : []);
+    return placed.positions.flatMap((card, i) => drawn.has(children[i].key) ||
+      card.top + recalled[i] > top - above && card.top < top + window.height ? [i] : []);
   }
 
   function readHeights() {
@@ -136,8 +145,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     const sizes = recalled.slice();
     cells.forEach((i, at) => {
       const height = Math.ceil(nodes?.[at]?.getBoundingClientRect?.().height ?? 0);
-      if (!height) return;
-      heights.set(sizeKey(i), height);
+      if (height) heights.set(sizeKey(i), height);
       sizes[i] = height;
     });
     return sizes;
@@ -224,7 +232,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     if (!position || !scroll || !content || !node) return;
     const {anchor} = scroll;
     let current = true;
-    list.current?.measureLayout(content, (_, y) => {
+    const settle = (_: number, y: number) => {
       if (!current) return;
       const cards = cardsAt(y, position, sizes);
       const shift = moved(anchor, cards);
@@ -235,7 +243,12 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
       restored.current = true;
       anchor.cards = cards;
       anchor.top = y;
-    });
+    };
+
+    // `measureLayout` answers later in a browser, which could show the old position first.
+    const [top, start] = [list.current, content].map(node => Platform.OS === 'web' ? node?.getBoundingClientRect?.().top : undefined);
+    if (top !== undefined && start !== undefined) settle(0, top - start);
+    else list.current?.measureLayout(content, settle);
     return () => { current = false; };
   });
 
