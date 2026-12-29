@@ -19,6 +19,9 @@ test('a viewer action in an earlier generation keeps all later plays, including 
 });
 
 test('short action wording retains recorded quantities without supplying a price', () => {
+  assert.equal(summary(row('bought 1 card(s)', 'blue', 1), names)?.title, 'Bought a card');
+  assert.equal(summary(row('bought 3 card(s)', 'blue', 1), names)?.title, 'Bought cards');
+  assert.equal(summary(row('gained 2 M€', 'blue', 1), names)?.title, 'Received credits');
   const rows = [
     ['used Convert Heat standard action', 'Converted heat'], ['claimed Builder milestone', 'Claimed Builder'],
     ['funded Banker award', 'Funded Banker'], ['sold 1 patents', 'Sold 1 patent'], ['sold 2 patents', 'Sold 2 patents'],

@@ -1009,7 +1009,7 @@ test('a passive Tharsis Republic gain leaves the rival who played Research Outpo
   view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
   const {id, text} = await draw(t, play(view));
   const entries = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
-  assert.deepEqual(Array.from(entries, text), ['MarsPlayed Research Outpost', 'LunaSource unknown+1', 'Played Mine']);
+  assert.deepEqual(Array.from(entries, text), ['MarsPlayed Research Outpost', 'LunaProduction rose+1', 'Played Mine']);
 });
 
 test('an Arctic Algae gain without a kind or history leaves the rival who used Aquifer first', async t => {

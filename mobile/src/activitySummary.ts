@@ -115,7 +115,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (body === 'passed' || body === 'ended turn') return {actor, title: body === 'passed' ? 'Passed' : 'Ended turn'};
   const purchase = /^(bought|drew|kept) (\d+) (?:project )?card(?:s|\(s\))?$/.exec(body);
   if (purchase) {
-    const title = purchase[1] === 'bought' ? 'Bought' : purchase[1] === 'kept' ? 'Kept' : 'Drew';
+    const title = purchase[1] === 'bought' ? (purchase[2] === '1' ? 'Bought a card' : 'Bought cards') : purchase[1] === 'kept' ? 'Kept' : 'Drew';
     return {actor, title, play: purchase[1] === 'bought', merge: purchase[1] === 'drew',
       changes: [{kind: 'draw', player: actor, amount: Number(purchase[2])}]};
   }
@@ -141,7 +141,8 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
     else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
     else if (from) return;
-    else if (!entry.history?.action) title = 'Source unknown';
+    else if (!entry.history?.action && production) title = amount < 0 ? 'Production fell' : 'Production rose';
+    else if (!entry.history?.action && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
     else title = production ? 'Production' : unit === 'TR' ? 'Terraform rating' : verb === 'lost' ? 'Lost' : 'Gained';
     return {actor, title, card: source || tags ? card : undefined, merge: !from || ocean || !!source, bonus: ocean || !!tags || !!discard,
       changes: [unit === 'TR' ? {kind: 'tr', player: actor, amount} :
