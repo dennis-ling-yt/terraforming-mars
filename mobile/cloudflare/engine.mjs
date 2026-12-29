@@ -64,6 +64,11 @@ function checkpoint(game) {
       if (card.warnings.size) warnings.push([seat, index, card.name, [...card.warnings]]);
     });
   });
+
+  // A restored game sets up its decks afresh. Drop what a discarded card was warned about, so that
+  // it is the same card if a game that goes on in memory deals it again.
+  const {drawPile, discardPile} = game.projectDeck;
+  for (const card of [...drawPile, ...discardPile]) card.clearWarnings();
   return {saved: copy(game.serialize()), warnings, tail: []};
 }
 
@@ -408,7 +413,6 @@ export function inspect(state, phone = false, seats) {
   const {phase, generation, activePlayer} = game;
   const summary = {phase, generation, active: activePlayer.name,
     pending: pendingRequests(state, game.players.map(p => phase === Phase.END ? undefined : p.getWaitingFor()))};
-  if (!views.length) return {views, summary};
   return {...copy({views, log: phone ? phoneLog(game, state.history) : game.gameLog}), summary};
 }
 

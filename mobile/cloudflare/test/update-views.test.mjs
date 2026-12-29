@@ -18,7 +18,7 @@ async function start(t, draft) {
 
 // How a check is answered at once, or that it waits.
 async function soon(answer) {
-  return Promise.race([answer, delay(300).then(() => 'waits')]);
+  return Promise.race([answer, delay(300, 'waits')]);
 }
 
 test('a rival\'s move brings the new view of the seat that waits, and of no other', async t => {
@@ -46,7 +46,7 @@ test('a rival\'s move brings the new view of the seat that waits, and of no othe
 
   // The next check by the same phone ends the one before.
   await changes(0);
-  assert.deepEqual(await next, {changed: false});
+  assert.deepEqual(await soon(next), {changed: false});
 });
 
 test('a phone that does not ask for views is answered as before', async t => {
@@ -117,5 +117,5 @@ test('a change in the list of games brings the list, but not after signing out',
   const ended = [api(0, 'changes', {marker, home: true}, 401), api(1, 'changes', {id, marker, view: true, base: version}, 401)];
   assert.equal(await soon(Promise.race(ended)), 'waits');
   for (const seat of [0, 1]) await api(seat, 'logout');
-  for (const {message} of await Promise.all(ended)) assert.equal(message, 'Sign in again to continue.');
+  for (const answer of ended) assert.equal((await soon(answer)).message, 'Sign in again to continue.');
 });

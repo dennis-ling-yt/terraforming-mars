@@ -9,7 +9,7 @@ import {serve} from '../local.mjs';
 
 // Stay below the ephemeral range. Otherwise a parallel test's outgoing connection
 // can take the port before workerd binds it, or while a restart has it closed.
-// Test files run side by side in processes of their own, so each one takes its own ports.
+// Test files run side by side in processes of their own, so start each one at ports of its own.
 let last = process.pid * 16;
 async function availablePort() {
   for (;;) {

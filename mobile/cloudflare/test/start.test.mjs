@@ -17,6 +17,7 @@ test('signing in, the list of games and a check for changes do not wait for the 
   assert.equal(await ready(), true);
   const {marker} = await api(0, 'view', {id});
   await stack.restart();
+  await api(null, 'ready', {held: true});
   await api(null, 'login', users[0]);
   assert.equal((await api(0, 'home')).games[0].title, 'Start');
   await api(1, 'join', {id});
@@ -34,7 +35,10 @@ test('the first look at a game after a quiet period shows the finished view on d
   await delay(500);
   await stack.restart();
   await api(null, 'ready', {held: true});
-  for (const seat of [0, 1]) assert.deepEqual(await api(seat, 'view', {id}), views[seat]);
+  for (const seat of [0, 1]) {
+    assert.deepEqual(await api(seat, 'view', {id}), views[seat]);
+    assert.deepEqual(await api(seat, 'changes', {id, marker: 'any', view: true}), {changed: true, view: views[seat]});
+  }
   assert.equal((await api(null, 'ready')).ready, false);
   await api(0, 'activity', {id, generation: 1});
   assert.equal((await api(null, 'ready')).ready, true);

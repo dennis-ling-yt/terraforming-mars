@@ -6,6 +6,7 @@ import {activityEntry} from '../../server/log.mjs';
 import {needsAction} from '../../server/turns.mjs';
 import {SeededRandom} from '../../../src/common/utils/Random.ts';
 import {Game as Rules} from '../../../src/server/Game.ts';
+import {Server} from '../../../src/server/models/ServerModel.ts';
 export {Directory};
 
 let restores = 0;
@@ -13,6 +14,14 @@ const {deserialize} = Rules;
 Rules.deserialize = (...args) => {
   restores++;
   return deserialize.apply(Rules, args);
+};
+
+// Nobody can build the view of the player with this name.
+let unshown;
+const {getPlayerModel} = Server;
+Server.getPlayerModel = player => {
+  if (player.name === unshown) throw Error('Lost');
+  return getPlayerModel.call(Server, player);
 };
 
 // Deal the same games every time.
@@ -26,6 +35,7 @@ function seed(value) {
 
 let timers = true;
 const written = {game: 0, views: 0};
+let batches = 0;
 
 // Whatever the service would write to its logs.
 const logs = [];
@@ -39,9 +49,10 @@ export class Table extends Game {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = {exec: (query, ...values) => {
-      if (this.lost.views && query.startsWith('INSERT OR REPLACE INTO views')) throw Error('Lost');
+      const [, name] = query.match(/^(?:INSERT OR REPLACE INTO|UPDATE) (game|views) .*\?/) ?? [];
+      if (name && this.take(name)) throw Error('Lost');
       const cursor = ctx.storage.sql.exec(query, ...values);
-      for (const name of ['views', 'game']) if (query.includes(name + ' VALUES')) written[name] += cursor.rowsWritten;
+      if (name) written[name] += cursor.rowsWritten;
       return cursor;
     }};
   }
@@ -106,33 +117,37 @@ export class Table extends Game {
   }
 
   alarm(info) {
+    batches++;
     return this.noted({path: 'alarm', retry: !!info?.isRetry}, () => super.alarm(info));
   }
 
   async persist(...args) {
-    if (this.take('write')) throw Error('Lost');
     await super.persist(...args);
     if (!this.take('hold')) return;
     const {promise, resolve} = Promise.withResolvers();
     this.release = resolve;
     await promise;
+    this.release = undefined;
   }
 
   build(...args) {
     super.build(...args);
-    if (this.take('build')) throw Error('Lost');
+    if (!this.take('build')) return;
+    this.kept.views[0] = '{"half":';
+    throw Error('Lost');
   }
 
-  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, count, sql}) {
+  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, count, query}) {
+    const {sql} = this.ctx.storage;
     Object.assign(this.lost, lost);
     if (step) this.prepare();
     if (seat) return this.seat(...seat);
     if (release) this.release();
-    if (count) return {restores, logs, written};
-    if (sql) return this.sql.exec(...sql).toArray();
+    if (count) return {restores, logs, written, batches, held: !!this.release};
+    if (query) return sql.exec(...query).toArray();
     if (fresh) return this.fresh();
     if (row) return this.row();
-    if (replace) for (const [column, text] of Object.entries(replace)) this.sql.exec('UPDATE game SET ' + column + '=?', text);
+    if (replace) for (const [column, text] of Object.entries(replace)) sql.exec('UPDATE game SET ' + column + '=?', text);
     if (restart) {
       await this.ctx.storage.sync();
       this.ctx.abort();
@@ -141,7 +156,7 @@ export class Table extends Game {
       const table = this.metadata();
       for (const player of table.players) Object.assign(player, {computer: 'normal', strategyVersion: 1});
       table.computerStatus = 'playing';
-      this.sql.exec('UPDATE game SET meta=? WHERE id=1', JSON.stringify(table));
+      sql.exec('UPDATE game SET meta=? WHERE id=1', JSON.stringify(table));
       await this.ctx.storage.setAlarm(Date.now());
     }
     return this.runs;
@@ -154,6 +169,7 @@ export default {
     const {id, ...body} = await request.json();
     if (body.seed !== undefined) seed(body.seed);
     if (body.timers !== undefined) timers = body.timers;
+    if (body.unshown !== undefined) unshown = body.unshown;
     if (body.choices) return Response.json(choices(body.choices, 'normal').slice(0, 32));
     if (!id) return Response.json({});
     const answer = env.TABLE.getByName(id).fixture(body);

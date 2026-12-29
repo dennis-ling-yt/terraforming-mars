@@ -21,6 +21,13 @@ async function start(t) {
     return api(seat, 'move', {id, requestId: current.requestId, action: action ?? opening(current)}, status);
   };
 
+  // The first Prelude of whoever is next.
+  const prelude = async () => {
+    const seat = (await view(0)).requestId ? 0 : 1;
+    const [action] = await api(null, 'fixture', {choices: await view(seat)});
+    await move(seat, 200, action);
+  };
+
   // Every answer comes from the stored game.
   async function check() {
     const {seats} = await fixture({fresh: true});
@@ -28,19 +35,26 @@ async function start(t) {
       const {version, ...answer} = await view(seat);
       const expected = seats.find(p => p.name === name);
       assert.deepEqual(answer, expected.view);
+      assert.equal(answer.thisPlayer.name, name);
       assert.deepEqual(await api(seat, 'activity', {id, generation: 1}), expected.pages[0]);
     }
   }
-  return {api, id, fixture, view, move, check};
+  return {api, id, fixture, view, move, prelude, check};
 }
 
-test('a save put back by hand is shown, also one with the same revision', async t => {
+for (const restarted of [false, true]) {
+test('a save put back by hand is shown, also one with the same revision' + (restarted ? ', after a restart' : ''), async t => {
   const {fixture, view, move, check} = await start(t);
+  const put = async save => {
+    await fixture({step: true});
+    await fixture({replace: save});
+    if (restarted) await fixture({restart: true});
+  };
   const before = await fixture({row: true});
   await move(0);
   const west = await fixture({row: true});
   const [first] = await Promise.all([view(0), check()]);
-  await fixture({replace: before});
+  await put(before);
   await check();
   assert.ok((await view(0)).waitingFor);
   await move(1);
@@ -48,14 +62,15 @@ test('a save put back by hand is shown, also one with the same revision', async 
   await check();
   assert.equal(second.marker, first.marker);
   assert.notEqual(second.version, first.version);
-  await fixture({replace: west});
+  await put(west);
   await check();
   assert.deepEqual(await view(0), first);
-  await fixture({step: true, replace: before});
+  await put(before);
   await check();
   const {data} = await fixture({seat: ['/changes', 'west', undefined, {marker: '0:2'}]});
   assert.deepEqual(data, {changed: false});
 });
+}
 
 test('a save that seats other people than its metadata is refused', async t => {
   const {id, api, fixture, check} = await start(t);
@@ -75,12 +90,23 @@ test('a save that seats other people than its metadata is refused', async t => {
 test('a move whose write fails changes nothing, and another one takes its place', async t => {
   const {fixture, move, check} = await start(t);
   const before = await fixture({row: true});
-  await fixture({lost: {write: true}});
+  await fixture({lost: {game: true}});
   await move(0, 500);
   assert.deepEqual(await fixture({row: true}), before);
   await check();
   await move(1);
   assert.equal(JSON.parse((await fixture({row: true})).state).revision, 1);
+  await check();
+});
+
+test('a move after which the other player could not open the game is refused', async t => {
+  const {api, fixture, move, check} = await start(t);
+  const before = await fixture({row: true});
+  await api(null, 'fixture', {unshown: 'east'});
+  await move(0, 500);
+  await api(null, 'fixture', {unshown: null});
+  assert.deepEqual(await fixture({row: true}), before);
+  await move(0);
   await check();
 });
 
@@ -111,18 +137,30 @@ test('work after an answer uses the game as it is by then', async t => {
   await api(null, 'fixture', {timers: true});
   await Promise.all([view(0), view(1), move(0)]);
   await move(1);
-  await delay(60);
+  await delay(500);
+  const {state} = await fixture({row: true});
+  const [{row}] = await fixture({query: ['SELECT row FROM views']});
+  assert.ok(row.includes('\n' + state + '\n'));
+  const {restores} = await fixture({count: true});
+  await Promise.all([view(0), view(1)]);
+  assert.equal((await fixture({count: true})).restores, restores);
   await check();
 });
 
 test('an answer held after its write is whole, and the next one shows the later move', async t => {
-  const {api, id, fixture, view, move, check} = await start(t);
+  const {id, fixture, view, move, check} = await start(t);
   const seat = (path, name, body, version) => fixture({seat: [path, name, {enabled: false, reminder: 0, sleep: false, zone: 'UTC', version}, {id, ...body}]});
   const held = async call => {
     const {seats} = await fixture({fresh: true, lost: {hold: true}});
     const answer = call();
-    await delay(100);
-    return {seats, answer, release: () => fixture({release: true})};
+    for (let i = 0; i < 100 && !(await fixture({count: true})).held; i++) await delay(20);
+    assert.ok((await fixture({count: true})).held);
+
+    // Another move, and a request that starts from it, before the held one goes on.
+    return {seats, answer, release: async () => {
+      await view(0);
+      await fixture({release: true});
+    }};
   };
   const own = (seats, name) => seats.find(p => p.name === name);
 
@@ -131,16 +169,31 @@ test('an answer held after its write is whole, and the next one shows the later 
   await read.release();
   const {data: {version, ...answer}} = await read.answer;
   assert.deepEqual(answer, own(read.seats, 'west').view);
-  assert.notEqual((await view(0)).version, version);
+  const changes = async base => (await fixture({seat: ['/changes', 'west', undefined, {marker: 'any', view: true, base}]})).data;
+  assert.deepEqual(await changes(version), {changed: true, view: await view(0)});
   await check();
 
   const history = await held(() => seat('/activity', 'east', {generation: 1}, 100));
-  const {requestId, waitingFor} = await view(0);
-  const action = opening({waitingFor});
-  const first = api(0, 'move', {id, requestId, action});
-  await first;
+  await move(0);
   await history.release();
   assert.deepEqual((await history.answer).data, own(history.seats, 'east').pages[0]);
+  await check();
+});
+
+test('a move held after its write answers with its own save, and the next check with the later one', async t => {
+  const {api, id, fixture, view, move, check} = await start(t);
+  const {requestId, waitingFor} = await view(0);
+  await fixture({lost: {hold: true}});
+  const held = api(0, 'move', {id, requestId, action: opening({waitingFor})});
+  for (let i = 0; i < 100 && !(await fixture({count: true})).held; i++) await delay(20);
+  const {seats} = await fixture({fresh: true});
+  await move(1);
+  await view(0);
+  await fixture({release: true});
+  const {version, ...answer} = await held;
+  assert.deepEqual(answer, seats.find(p => p.name === 'west').view);
+  const {data} = await fixture({seat: ['/changes', 'west', undefined, {marker: 'any', view: true, base: version}]});
+  assert.deepEqual(data, {changed: true, view: await view(0)});
   await check();
 });
 
@@ -177,12 +230,18 @@ test('a prepared table restores the game once for a move, to prove its save', as
       assert.equal(await restores(run), expected + !prepared, name + (prepared ? ' prepared' : ''));
     }
   }
+
+  // After a lost move, nothing prepared is trusted.
+  await fixture({replace: before});
+  await fixture({step: true});
+  const body = {requestId, action: {type: 'staged', actions}};
+  assert.equal(await restores(() => fixture({seat: ['/move', names[seat], undefined, body, true]})), 3);
 });
 
 test('only a whole views row, made by this service for this game, is ever shown', async t => {
-  const {api, id, fixture, view, move, check} = await start(t);
-  const read = async () => (await fixture({sql: ['SELECT row FROM views']}))[0].row;
-  const write = row => fixture({sql: ['INSERT OR REPLACE INTO views VALUES (1,?)', row]});
+  const {api, id, fixture, view, move, prelude, check} = await start(t);
+  const read = async () => (await fixture({query: ['SELECT row FROM views']}))[0].row;
+  const write = row => fixture({query: ['INSERT OR REPLACE INTO views VALUES (1,?)', row]});
   const restart = () => fixture({restart: true});
   await fixture({step: true});
   const older = await read();
@@ -195,13 +254,17 @@ test('only a whole views row, made by this service for this game, is ever shown'
   const [build] = key.split('\n');
   assert.match(build, /^[0-9a-f]{64}$/);
   const without = texts.map(text => JSON.stringify({...JSON.parse(text), waitingFor: undefined, requestId: undefined}));
+  const [, facts, save] = key.split('\n');
+  const [, olderFacts, olderSave, olderViews] = older.split('\n');
   const damaged = {
     'an older save': older,
+    'an older save with the facts of this one': [build, facts, olderSave, olderViews].join('\n'),
+    'the facts of an older save with this one': [build, olderFacts, save, olderViews].join('\n'),
     empty: '',
     null: null,
     'half a row': row.slice(0, row.length / 2),
     'half the views': row.slice(0, at + 1000),
-    'the views of an older save, made by another build': '0'.repeat(64) + key.slice(64) + older.slice(older.lastIndexOf('\n') + 1),
+    'the views of an older save, made by another build': '0'.repeat(64) + key.slice(64) + olderViews,
     'a missing seat': key + JSON.stringify(texts.slice(1)),
     'two seats swapped': key + JSON.stringify([...texts].reverse()),
     'an empty view': key + JSON.stringify(['{}', texts[1]]),
@@ -233,7 +296,10 @@ test('only a whole views row, made by this service for this game, is ever shown'
   assert.ok(await read() === row);
   assert.deepEqual(await fixture({row: true}), game);
   await check();
-  await fixture({sql: ['DROP TABLE views']});
+  await prelude();
+  assert.equal(JSON.parse((await fixture({row: true})).state).revision, JSON.parse(game.state).revision + 1);
+  await check();
+  await fixture({query: ['DROP TABLE views']});
   await check();
   await restart();
   await check();
@@ -242,8 +308,8 @@ test('only a whole views row, made by this service for this game, is ever shown'
 
 test('a game opens when the table for finished views cannot be made', async t => {
   const {fixture, move, check} = await start(t);
-  await fixture({sql: ['DROP TABLE views']});
-  await fixture({sql: ['CREATE VIEW views AS SELECT 1 AS id, NULL AS row']});
+  await fixture({query: ['DROP TABLE views']});
+  await fixture({query: ['CREATE INDEX views ON game (id)']});
   await fixture({restart: true});
   await check();
   await fixture({step: true});

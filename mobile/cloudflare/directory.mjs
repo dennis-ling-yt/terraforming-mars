@@ -476,9 +476,10 @@ export class Directory extends DurableObject {
         await promise;
         update = await latest();
       }
+      if (update.changed && !game && home === true) update.home = await this.home(key, name);
       check(this.sql.exec('SELECT 1 FROM sessions WHERE digest=? AND expires>?', key, Date.now()).toArray().length,
         'Sign in again to continue.', 401);
-      return update.changed && !game && home === true ? {changed: true, home: await this.home(key, name)} : update;
+      return update;
     } finally {
       clearTimeout(timer);
       if (this.waits.get(key) === wait) this.waits.delete(key);

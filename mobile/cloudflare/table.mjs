@@ -223,9 +223,13 @@ export class Table extends DurableObject {
 
   // Finish what the next requests need just after an answer, so that nobody waits for it.
   prepareSoon() {
-    this.timer ??= setTimeout(() => {
-      this.timer = undefined;
-      if (!this.unprepared) this.prepare();
+    if (this.unprepared || Date.now() < this.preparing) return;
+
+    // A canceled request can lose its timeout callback. Do not count on it for longer than this.
+    this.preparing = Date.now() + 1000;
+    setTimeout(() => {
+      this.preparing = 0;
+      this.prepare();
     }, 20);
   }
 
@@ -237,7 +241,7 @@ export class Table extends DurableObject {
       if (table.computerStatus === 'playing') return;
       const seats = table.players.flatMap((p, i) => p.joined && !p.computer && !this.kept.views[i] ? [i] : []);
       if (seats.length) this.build(table, seats);
-      rules().warm(this.state(table));
+      if (table.players.some(p => !p.computer && p.pending)) rules().warm(this.state(table));
       if (!this.kept.stored && this.kept.views.some(Boolean)) {
         this.sql.exec('INSERT OR REPLACE INTO views VALUES (1,?)',
           this.key() + JSON.stringify(table.players.map((_, i) => this.kept.views[i] ?? null)));
@@ -284,7 +288,7 @@ export class Table extends DurableObject {
     else await this.ctx.storage.setAlarm(due);
   }
 
-  async progress(table, state, actor, move, {seats = [], limit, careful} = {}) {
+  async progress(table, state, actor, move, {limit, careful} = {}) {
     const prior = move?.prior ?? state;
 
     // An older writer may have advanced the game without recording its waits.
@@ -296,7 +300,10 @@ export class Table extends DurableObject {
     const next = rules().advance(state, table.players, limit, careful);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
-    const {views, log, summary} = rules().inspect(next.state, true, seats);
+
+    // Never save a game that one of the people in it could not open.
+    const people = table.players.flatMap((p, i) => p.computer ? [] : [i]);
+    const {views, log, summary} = rules().inspect(next.state, true, people);
     boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
     await this.persist(table, next.state, actor);
@@ -448,12 +455,12 @@ export class Table extends DurableObject {
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const result = await this.progress(table, next, name, move, {seats: [index], careful});
+        const result = await this.progress(table, next, name, move, {careful});
         const view = publicView(result.views[index], result.log, shown(table), result.state);
         return JSON.parse(versioned(name, JSON.stringify(view)));
       }
       check(path === '/activity', 'Unknown route.', 404);
-      if (!this.kept.log) this.build(table, [index]);
+      if (!this.kept.log) this.build(table, []);
       const {log} = this.kept;
       if (updated) await this.persist(table);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,

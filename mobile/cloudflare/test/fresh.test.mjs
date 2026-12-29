@@ -9,7 +9,7 @@ import {group} from './qa-group.mjs';
 const names = ['west', 'east', 'south', 'north', 'middle'];
 
 // Whole games take minutes. Run them by hand with SPEED_STEPS=100000, and other games with SPEED_SEED.
-const steps = Number(process.env.SPEED_STEPS ?? 45);
+const steps = Number(process.env.SPEED_STEPS ?? 0);
 const seed = Number(process.env.SPEED_SEED ?? 0.4);
 
 function same(actual, expected, title) {
@@ -48,11 +48,12 @@ async function compare({api, fixture, id, held, keep}, title) {
   }
 }
 
-for (const {title, people, computers = [], draft} of [
+for (const {title, people, computers = [], draft, moves = 45} of [
   {title: 'two people', people: 2},
+  {title: 'a person and two computers', people: 1, computers: ['hard', 'easy']},
   {title: 'three people and two computers in a draft', people: 3, computers: ['hard', 'normal'], draft: true},
   {title: 'two people and a computer in Stack Ranking', people: 2, computers: ['easy'], draft: 'stack'},
-  {title: 'five people in Stack Ranking', people: 5, draft: 'stack'},
+  {title: 'five people in Stack Ranking', people: 5, draft: 'stack', moves: 80},
 ]) {
   for (const prepared of ['always', 'never', 'until a restart']) {
     test(title + ' always see the stored game, prepared ' + prepared, async t => {
@@ -68,20 +69,27 @@ for (const {title, people, computers = [], draft} of [
         await compare(table, 'joined by ' + names[seat]);
       }
       let old;
-      for (let step = 1; step <= steps; step++) {
+      let saves = 0;
+      const phases = new Set();
+      for (let step = 0; step < (steps || moves);) {
         const at = 'step ' + step;
         if (prepared === 'until a restart' && random.next() < 0.3) await table.fixture({restart: true});
         if (prepared === 'always') await table.fixture({step: true});
         const {seats, expected: {phase, pending}} = await compare(table, at);
+        phases.add(phase);
         if (phase === 'end') break;
         const waiting = seats.flatMap(({reads}, i) => reads && pending[i] ? [i] : []);
         if (!waiting.length) {
           await delay(10);
           continue;
         }
+        step++;
         const {name, view} = seats[pick(waiting)];
         const seat = names.indexOf(name);
-        if (random.next() < 0.1) await api(seat, 'mute', {id, muted: random.next() < 0.5});
+        if (random.next() < 0.1) {
+          await api(seat, 'mute', {id, muted: random.next() < 0.5});
+          saves++;
+        }
         if (old) await api(seat, 'move', {id, requestId: old, action: {type: 'option'}}, 409);
         const actions = await api(null, 'fixture', {choices: view});
         actions.unshift(...actions.splice(0, 3).sort(() => random.next() - 0.5));
@@ -96,6 +104,7 @@ for (const {title, people, computers = [], draft} of [
             const {version, ...answer} = await response.json();
             assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(answer)).digest('hex'));
             old = view.requestId;
+            saves++;
             break;
           }
           assert.equal(response.status, 400, at);
@@ -104,9 +113,12 @@ for (const {title, people, computers = [], draft} of [
         assert.equal(old, view.requestId, at);
       }
 
-      // One more row for each save and each player who joins.
-      const {written} = await table.fixture({count: true});
-      assert.ok(written.views <= written.game + people - 1);
+      assert.ok(!draft || phases.has('drafting'), [...phases].join());
+
+      // One row for each save, as before, and at most one more for its views.
+      const {written, batches} = await table.fixture({count: true});
+      assert.equal(written.game, 1 + people - 1 + saves + batches);
+      assert.ok(written.views <= written.game);
       assert.equal(written.views > 0, prepared !== 'never');
     });
   }

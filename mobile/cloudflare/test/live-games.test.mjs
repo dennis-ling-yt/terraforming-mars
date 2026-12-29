@@ -105,10 +105,13 @@ function outpost() {
 
 test('a move restores once, a staged move twice, and a careful one before every step', () => {
   const {state, asteroid, build, place} = outpost();
-  for (const {actions, careful} of [{actions: [asteroid], careful: 2}, {actions: [build, place], careful: 3}]) {
+  for (const {actions, expected} of [
+    {actions: [asteroid], expected: 2},
+    {actions: [build, place], expected: 3},
+  ]) {
     const staged = {type: 'staged', actions};
     assert.equal(count(() => engine.play(cold(state), 0, staged)).restores, 2);
-    assert.equal(count(() => engine.play(cold(state), 0, staged, undefined, true)).restores, careful);
+    assert.equal(count(() => engine.play(cold(state), 0, staged, undefined, true)).restores, expected);
   }
   assert.equal(count(() => engine.play(cold(state), 0, asteroid)).restores, 1);
 });
@@ -134,8 +137,40 @@ test('a preview, a rejected command or a failed computer view never reaches the 
   };
   for (const [name, use] of Object.entries(used)) {
     const same = cold(state);
+    engine.warm(same);
     use(same);
     reset();
     assert.equal(JSON.stringify(engine.play(same, 0, build)), expected, name);
   }
+});
+
+test('a discarded card is dealt again without what its last owner was warned about', () => {
+  let {state} = outpost();
+  const {saved} = state;
+  saved.temperature = 8;
+
+  // The other seat starts the next generation, so nobody looks at the dealt card before the save.
+  saved.first = saved.players[1].id;
+  saved.projectDeck.discardPile = [];
+  saved.projectDeck.drawPile.length = 7;
+  state = cold(state);
+  const both = {live: state, cold: state};
+  const step = (seat, choose) => {
+    for (const kind of ['live', 'cold']) {
+      const [view] = engine.computerViews(cold(both[kind]), [seat]);
+      both[kind] = engine.play(kind === 'live' ? both.live : cold(both.cold), seat, choose(view.waitingFor));
+    }
+    assert.deepEqual(both.live.warnings, both.cold.warnings);
+  };
+  const option = (title, response) => ({options}) => ({type: 'or', index: options.findIndex(o => o.title === title), response});
+  step(0, option('Sell patents', card('Asteroid')));
+  assert.deepEqual(both.live.saved.projectDeck.discardPile, ['Asteroid']);
+  step(0, option('Pass for this generation', {type: 'option'}));
+  step(1, option('Pass for this generation', {type: 'option'}));
+  const megacredits = Math.min(3, both.live.saved.players[1].megaCredits);
+  step(0, () => card());
+  step(1, () => card('Asteroid'));
+  step(1, () => ({type: 'payment', payment: {...emptyPayment(), megacredits}}));
+  assert.equal(both.live.saved.phase, 'action');
+  assert.deepEqual(both.live.saved.players[1].cardsInHand, ['Asteroid']);
 });
