@@ -154,6 +154,24 @@ test('a burst catches up from the applied view and stops on the final board', as
   assert.equal(calls.length, 0);
 });
 
+test('a check that finds the same game renders nothing and keeps its moves', async t => {
+  const {run, respond, open, calls, tick, state} = await render(t);
+  await open();
+  const before = ui.play;
+  await respond('/changes', {changed: true});
+  await respond('/view', view('start'));
+  assert.equal(ui.play, before);
+  await tick(1000);
+  await respond('/changes', {changed: true});
+  await respond('/view', {...view('next'), players: [{name: 'sol', color: 'red'}, {name: 'eli', color: 'blue'}]});
+  assert.notEqual(ui.play.view, before.view);
+  assert.equal(ui.play.view.thisPlayer, before.view.thisPlayer, 'unchanged parts stay the same objects');
+  assert.equal(ui.play.view.players[0], before.view.players[0]);
+  await run(() => {void ui.play.onSubmit({type: 'card', cards: []}, 'Choose');});
+  assert.deepEqual(calls.filter(call => call.path === '/move').length, 1);
+  await state('background');
+});
+
 test('background cancels a read, resume and reconnect catch up once, and late errors cannot sign out', async t => {
   const {open, respond, take, state, tick, run, calls} = await render(t);
   await open();

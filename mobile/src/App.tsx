@@ -39,6 +39,7 @@ import {moveFeedback, type TimedFeedback} from './moveFeedback';
 import Activity from './Activity';
 import {attemptedMove, draftChanged, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
+import {share} from './same';
 import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
@@ -553,8 +554,10 @@ function AppContent() {
   const [startup, setStartup] = useState<Startup>('checking');
   const [creatingAccount, setCreatingAccount] = useState(true);
   const [token, setToken] = useState(''),
-    [home, setHome] = useState<Home>(),
+    [home, storeHome] = useState<Home>(),
     [screen, setScreen] = useState<Screen>('home');
+  const setHome = React.useCallback((next: React.SetStateAction<Home | undefined>) =>
+    storeHome(prev => share(prev, typeof next === 'function' ? next(prev) : next)), []);
   usePublishedLinks(home);
   const [game, setGame] = useState<Table>(),
     [view, replaceView] = useState<PlayerView>();
@@ -577,15 +580,26 @@ function AppContent() {
     return () => clearTimeout(timer);
   }, [feedback]);
 
-  // Invalidate callbacks before React commits the replacement.
-  function setView(next: PlayerView | undefined) {
+  // Parts of the game that did not change stay the same objects, so nothing that shows them renders.
+  // A background check that finds nothing new also keeps the game and the moves it allows.
+  // Any other replacement invalidates callbacks before React commits it.
+  // Returns whether the game on screen was kept.
+  const shown = useRef<PlayerView | undefined>(undefined);
+  function setView(received: PlayerView | undefined, automatic = false) {
+    readingSource.current = undefined;
+    let next = share(shown.current, received);
+    if (next && next === shown.current) {
+      if (automatic && live.current && !live.current.waiting) return true;
+      next = {...next};
+    }
+    shown.current = next;
     live.current = undefined;
     if (typeof catchUp.current === 'object') catchUp.current = false;
-    readingSource.current = undefined;
     revoke();
     setWait(previous => previous && next && home && stillWaiting(previous, next, home.name) ? next : undefined);
     setFeedback(undefined);
     replaceView(next);
+    return false;
   }
   const names = React.useMemo(() => Object.fromEntries((view?.players ?? []).map(p => [p.color, p.name])), [view?.players]);
   const [operation, setOperation] = useState<Operation | undefined>('read'),
@@ -630,8 +644,7 @@ function AppContent() {
     } else {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
-    setSavedTurn(account ? drafts.restore(tableKey(endpoint, account, id), next) : undefined);
-    setView(next);
+    if (!setView(next, automatic)) setSavedTurn(account ? drafts.restore(tableKey(endpoint, account, id), next) : undefined);
     setDelayed(false);
   }
   async function clear(expired = false) {
@@ -1365,7 +1378,7 @@ function AppContent() {
                     confirmedWait(view, next, home.name, submitted.requestId)) {
                   orderChanged.current = false;
                   setOffer(undefined);
-                  setWait(next);
+                  setWait(shown.current);
                 }
                 if (hosted && period && period === activePeriod.current) {
                   const result = moveFeedback(view, next, home.name, submitted);
