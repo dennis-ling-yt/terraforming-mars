@@ -322,6 +322,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     return prompt.options.map((part, i) => part.type === 'card' && part.title === 'Select card to discard'
       ? 'Discard ' + child(draft, i).cards?.join(', ') : buttonTitle(part, child(draft, i), view)).join(' · ');
   }
+  if (prompt.type === 'player' && view && !draft.value) return 'Choose player';
   if (prompt.type === 'player' && view && draft.value && (!prompt.players || playerTargets(prompt).includes(draft.value))) {
     return `${promptLabel(prompt, view)} · ${playerLabel(view, draft.value)}`;
   }

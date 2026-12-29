@@ -319,6 +319,7 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
+  if (isDirectorOffer(prompt) && directorPreview(prompt, view).discarded) return 'Choose how to discard ' + prompt.cards![0].name;
   return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : promptTitle(prompt, view);
 }
 

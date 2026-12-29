@@ -118,9 +118,7 @@ export function promptTitle(prompt: Prompt, view?: PlayerView) {
 
   // Lava Tube Settlement shares the title of Lava Flows.
   if (prompt.buttonLabel === 'Place city' && title.startsWith('Select either Tharsis Tholus')) return 'Place city on a volcano';
-  const words = plainWords(title);
-  if (prompt.director?.discarded) return words.replace(/^Play (.+) or discard it$/, 'Choose how to discard $1');
-  return title === 'Select how to pay for award' && view && fundedNow(view) || words;
+  return title === 'Select how to pay for award' && view && fundedNow(view) || plainWords(title);
 }
 
 /** Names the move on a button. The engine's defaults, such as “Save”, give way to the prompt's own words. */

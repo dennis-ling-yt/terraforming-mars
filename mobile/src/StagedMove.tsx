@@ -238,7 +238,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
 
   // The fee for drawing a Prelude names no card of its own.
   const question = nested && promptTitle(selectedOption, projected) || prompt &&
-    (offer && amountOnly(prompt, projected) ? 'Board of Directors' : questionTitle(prompt, projected));
+    (offer && plan.steps.length === 1 && amountOnly(prompt, projected) ? 'Board of Directors' : questionTitle(prompt, projected));
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
     : space ? describe(space, projected, printedOnly)

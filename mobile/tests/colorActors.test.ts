@@ -198,6 +198,21 @@ test('a staged question repeats neither the page title nor its own instruction',
   assert.ok(Reflect.get(native(id('stage.next')), 'disabled'));
 });
 
+test('only the first Director payment is headed Board of Directors', async t => {
+  const view = structuredClone(before) as unknown as PlayerView;
+  const name = 'Huge Asteroid';
+  view.waitingFor = {type: 'card', title: {message: 'Would you like to pay 12 M€ and one Director to play ${0}', data: [{type: 3, value: name}]},
+    buttonLabel: 'Buy', min: 0, max: 1, cards: [{name}]};
+  const pay = (amount: number): Prompt => ({type: 'payment', title: 'Select how to pay ' + amount + ' M€', buttonLabel: 'Pay', amount, paymentOptions: {heat: true}});
+  const page = (steps: Plan['steps']) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps},
+    draft: {}, clearance: 0, paused: false, busy: false, recover: () => assert.fail(), refresh: async () => {},
+    preview: () => assert.fail(), update() {}, cancel: () => assert.fail(), submit: () => assert.fail()});
+  const {text, render} = await draw(t, page([{prompt: pay(12), draft: {}}]));
+  assert.match(text(), /Board of Directors/);
+  await render(page([{prompt: pay(12), draft: {}}, {prompt: pay(5), draft: {}}]));
+  assert.doesNotMatch(text(), /Board of Directors/);
+});
+
 test('a saved loss option resolves its message against the current roster', async t => {
   const view = structuredClone(before) as unknown as PlayerView;
   const prompt: Prompt = {type: 'or', title: 'Remove plants', buttonLabel: 'Choose', options: [
