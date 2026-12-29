@@ -185,7 +185,7 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
       const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
       const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
       const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-      const spokenUnit = e.kind === 'draw' && Math.abs(e.amount) === 1 ? 'card' : unit;
+      const spokenUnit = Math.abs(e.amount) === 1 && (e.kind === 'draw' || unit === 'oceans') ? unit.slice(0, -1) : unit;
       const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
       return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
         {label}

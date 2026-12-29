@@ -427,7 +427,6 @@ test('an outdated computer turn sends the player Home when the service then refu
   await ui.press(ui.button('Retry computer turn'));
   await ui.reply('/retry-computer', {}, 409);
   await ui.reply('/view', {}, 403);
-  await ui.reply('/view', {}, 403);
   assert.ok(!ui.button('Retry computer turn'));
   assert.ok(ui.get('[aria-label^="Open First,"]'));
 });
@@ -438,8 +437,10 @@ test('an outdated computer turn leaves no error behind when the read after it fa
   ui.take('/changes');
   await ui.press(ui.button('Retry computer turn'));
   await ui.reply('/retry-computer', {}, 409);
-  assert.ok(Reflect.get(native(ui.button('Retry computer turn')), 'disabled'));
+  const off = () => Reflect.get(native(ui.button('Retry computer turn')), 'disabled');
+  assert.ok(off());
   await ui.reply('/view', {}, 503);
+  assert.ok(off());
   await ui.reply('/view', destination);
   assert.ok(!ui.button('Retry computer turn'));
   assert.doesNotMatch(ui.text(), /Request failed/);

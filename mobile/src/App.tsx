@@ -1449,9 +1449,14 @@ function AppContent({ready}: {ready: boolean}) {
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker}, signal).catch(error => {
                       if (!(error instanceof RequestFailure) || error.status !== 409) throw error;
 
-                      // The computers went on in the meantime. This read keeps Retry off, and the usual check handles its failure.
-                      return api<PlayerView>('/view', {id: game.id}, signal).catch(() => {
-                        if (!signal.aborted) catchUp.current = true;
+                      // The computers went on in the meantime. Retry stays off until the current turn is read.
+                      return api<PlayerView>('/view', {id: game.id}, signal).catch(failure => {
+                        if (signal.aborted || failure instanceof RequestFailure && failure.status === 401) throw failure;
+                        if (refused(failure)) dropGame(game.id, home.name, failure);
+                        else {
+                          catchUp.current = true;
+                          setDelayed(true);
+                        }
                       });
                     });
                     if (next) showView(game.id, next);
