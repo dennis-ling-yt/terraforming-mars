@@ -162,9 +162,11 @@ export function Seats({view, player, select: onSelect, draft}: {
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
 
-  // Room for four or five letters. With less the strip scrolls, so a long name stays recognizable.
-  const letters = Math.min(2.9, Math.max(0, ...fitNames(view, Infinity).map(nameWidth)));
-  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : Math.max(4 + 54 * scale, ring + 5 + letters * size.small * scale));
+  // Look-alike names need four or five letters. The strip scrolls before it squeezes them to “A…v” or “Aav”.
+  const full = fitNames(view, Infinity);
+  const squeezed = !ordered && fitNames(view, ((available + 2) / count - ring - 7) / (size.small * scale))
+    .some((name, i) => name !== full[i] && name.length < 4 && !name.endsWith('…'));
+  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale, squeezed ? ring + 5 + 2.9 * size.small * scale : 0);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
