@@ -16,7 +16,7 @@ window.HTMLElement.prototype.measureLayout = () => {};
 // A card the filters hide and the closed resource table stay drawn out of sight.
 // These tests ask what a player can see, unless they name one of the two.
 export const parked = '[data-id="card.parked"]';
-const unseen = parked + ', [data-id="stock.closed"]';
+const unseen = parked + ', [data-id="stock.closed"], [data-id="choice.ready"]';
 for (const type of [window.Element, window.DocumentFragment]) {
   const all = type.prototype.querySelectorAll;
   type.prototype.querySelectorAll = function(query: string) {

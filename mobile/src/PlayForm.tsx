@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {Activity, useState} from 'react';
 import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Platform, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -634,6 +634,16 @@ export default function PlayForm(props: Props) {
   const singleColumn = useWindowDimensions().fontScale > 1.5;
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
+
+  // Most turns play a card, so the turn menu draws that list out of sight. Leaving the list starts a new one.
+  const picker = prompt === view.waitingFor && turnOptions(view)?.length ? options.findIndex(option => isProjectPicker(option) && !hasMissingCards(option)) : -1;
+  const [opened, setOpened] = useState({index: draft.index, count: 0});
+  if (opened.index !== draft.index) setOpened({index: draft.index, count: opened.count + Number(opened.index === picker)});
+  const picking = picker >= 0 && draft.index === picker;
+  const projects = picker >= 0 && <View testID={picking ? undefined : 'choice.ready'} aria-hidden={!picking || undefined}
+    style={!picking && {display: 'none'}}>
+    <Activity key={opened.count + '/' + !!props.handByType} mode={picking ? 'visible' : 'hidden'}>{subform(picker)}</Activity>
+  </View>;
   function subform(index: number) {
     return (
       <PlayForm
@@ -665,7 +675,7 @@ export default function PlayForm(props: Props) {
               {!!loss && <Text style={s.link}>{loss}</Text>}
               {!!storedChange(options[index], view) && <Text style={s.link}>{storedChange(options[index], view)}</Text>}
               {options[index].goal && <Text style={s.body}>{goalDescription(options[index], view)}</Text>}
-              {subform(index)}
+              {!picking && subform(index)}
             </>
           );
         }
@@ -949,6 +959,7 @@ export default function PlayForm(props: Props) {
       {!!prompt.warning && <Text style={s.warning}>{messageText(prompt.warning, view)}</Text>}
       <Warnings codes={prompt.warnings} />
       {content()}
+      {projects}
     </View>
   );
 }

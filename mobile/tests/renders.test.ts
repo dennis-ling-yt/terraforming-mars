@@ -12,7 +12,8 @@ const game = () => {
   const cards = names.map(name => ({name, calculatedCost: 4}));
   const thisPlayer = {...before.thisPlayer, tableau: [{name: 'Helion'}, {name: 'Algae'}]};
   return {...structuredClone(before), thisPlayer, cardsInHand: cards, waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: 'Choose',
-    options: [{type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards}]}} as unknown as PlayerView;
+    options: [{type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards},
+      {type: 'option', title: 'Pass for this generation', buttonLabel: 'Pass'}]}} as unknown as PlayerView;
 };
 const unexpected = () => assert.fail();
 const handlers = {service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false, onSubmit: unexpected, save() {},
@@ -73,4 +74,22 @@ test('a filter or a move by someone else draws no card again', async t => {
     assert.ok(id('cards.hand') && renders.length);
     assert.equal(cards(), 0);
   }
+});
+
+test('choosing to play a card draws no card again, and leaving the list drops its filter', async t => {
+  const view = game();
+  view.waitingFor!.options![0].cards = names.map(name => ({name, calculatedCost: 4, isDisabled: name === 'Birds'}));
+  const {main, tap} = await draw(t, h(PlaySession, {...handlers, view}));
+  const shown = () => main.querySelectorAll('[data-id^="select."]').length;
+  assert.equal(shown(), 0);
+  renders.length = 0;
+  await tap('option.0');
+  assert.equal(renders.filter(({name}) => name === 'CardRow').length, 0);
+  assert.equal(shown(), 4);
+  await tap('filters.ready');
+  assert.equal(shown(), 3);
+  await tap('choice.change');
+  assert.equal(shown(), 0);
+  await tap('option.0');
+  assert.equal(shown(), 4);
 });
