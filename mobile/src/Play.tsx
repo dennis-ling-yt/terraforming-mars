@@ -742,7 +742,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const inlineRecap = stackedMenu && fontScale > 2.5;
 
   // The recap's tap area already spaces its one line, so all seven actions and Pass fit a short screen.
-  const shortMenu = choosingAction && height < layout.short;
+  const shortMenu = choosingAction && height < 700;
   const closeMenu = stackedMenu || shortMenu && !!recap?.closed;
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
@@ -814,7 +814,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   // Allow for the extra leading in the native line boxes before each pair.
   const draftSpacing = drafting ? {marginTop: -4 / 3 * scale} : undefined;
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
-  const serverTitle = offer?.label ?? questionTitle(prompt, view).trim();
+  const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
   const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
   const question = (

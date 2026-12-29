@@ -1,6 +1,6 @@
 import {messageText, type PlayerView, type Prompt} from './game.ts';
 
-const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'choose']);
+export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'choose']);
 const countable = 'animal|asteroid|card|director|fighter|floater|microbe|plant|resource|step';
 const one = new RegExp(`\\b1 (${countable})s\\b`, 'gi');
 const noun = new RegExp(`^(${countable})s?$`, 'i');
@@ -15,10 +15,6 @@ function production(name: string) {
   return (name === 'megacredits' ? 'M€' : name.replace(/^plants$/, 'plant')) + ' production';
 }
 
-function capital(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 type Rule = [RegExp, string | ((...found: Array<string>) => string)];
 
 // The engine's instructions and what the player does. Anything else keeps its full text.
@@ -31,7 +27,6 @@ const rules: Array<Rule> = [
   [/^You can change your selection until all players have selected a card\.( Passing to )?/, (_, pass) =>
     'Change your pick until everyone has picked.' + (pass ? ' Pass the rest to ' : '')],
   [/^Select (corporation|CEO)$/, 'Choose a $1'],
-  [/^Select a card$/, 'Choose a card'],
   [/^Select 2 Prelude cards$/, 'Choose 2 Preludes'],
   [/^Select prelude card to play$/, 'Play a Prelude'],
   [/^Would you like to pay 12 M€ and one Director to play (.+)$/, 'Play $1 or discard it'],
@@ -41,30 +36,26 @@ const rules: Array<Rule> = [
   [/^Select how to (?:pay|spend) (\d+) M€$/, 'Pay $1 M€'],
   [/^Select how to pay for milestone$/, 'Claim a milestone'],
   [/^Select how to pay for award$|^Select award to fund$/, 'Fund an award'],
-  [/^Select how to pay for TR increase$/, 'Raise TR'],
-  [/^Select how to pay for placement bonus ocean$/, 'Place a bonus ocean'],
-  [/^Select how to pay for placement bonus temperature$/, 'Raise temperature for the placement bonus'],
-  [/^Select how to pay for (.+?)(?: action)?$/, (_, name) => capital(name)],
+  [/^Select how to pay for (.+?)(?: action)?$/, '$1'],
   [/^Fund (?!an award)(.+) award$/, 'Fund $1'],
 
   [/^Select (?:(a|\d+) )?card(?:s|\(s\))? to discard$/, (_, n) => 'Discard ' + count(n, 'card')],
   [/^Select between (\d+) and (\d+) cards to discard$/, 'Discard $1 to $2 cards'],
   [/^Select card to add (a|\d+) (.+)$/, (_, n, name) => 'Add ' + count(n, name) + ' to a card'],
-  [/^Gain 1 card resource$/, 'Add 1 resource to a card'],
   [/^Add (resource|microbe) to (?:card )?/, 'Add 1 $1 to '],
-  [/^Select card to remove (\d+) (.+?)(?:\(s\)| from)$/, (_, n, name) => 'Remove ' + count(n, name) + ' from a card'],
+  [/^Select card to remove (\d+) (.+?)\(s\)$/, (_, n, name) => 'Remove ' + count(n, name) + ' from a card'],
   [/^Select up to (\d+) cards to gain 1 resource each$/, 'Add 1 resource to each of up to $1 cards'],
   [/^Spend 1 science resource here to gain 1 resource on ANY CARD WITH A RESOURCE\.$/, 'Spend 1 science to add 1 resource to a card that has one'],
   [/^Spend 1 science resource here /, 'Spend 1 science '],
   [/^Select a standard resource to gain$/, 'Gain a standard resource'],
   [/^Select resource to gain$/, 'Choose a resource to gain'],
   [/^Select resource to discard$/, 'Discard 1 standard resource'],
-  [/^Gain (\d+) units of a standard resource$/, 'Gain $1 of one standard resource'],
   [/^Gain plant$/, 'Gain 1 plant'],
   [/^Select a resource to gain 1 unit of production$/, 'Choose which production to increase'],
   [/^Select amount of (.+) production to decrease$/, 'Decrease $1 production'],
-  [/^Select amount of (.+) to (spend|remove)$/, (_, name, verb) => capital(verb) + ' ' + name],
-  [/^(Increase|Decrease) (megacredits|plants) production/, (_, verb, name) => verb + ' ' + production(name)],
+  [/^Select amount of (.+) to spend$/, 'Spend $1'],
+  [/^Select amount of (.+) to remove$/, 'Remove $1'],
+  [/^Increase (megacredits|plants) production/, (_, name) => 'Increase ' + production(name)],
 
   [/^Choose (\d+) unit\(s\) of production to lose$/, 'Lose $1 production'],
   [/^Select player to decrease (.+) production by (\d+) step\(s\)$/, (_, name, n) => 'Choose who loses ' + n + ' ' + production(name)],
@@ -87,10 +78,8 @@ const rules: Array<Rule> = [
   [/^Select space reserved for ocean to place greenery tile$/, 'Place greenery on an ocean space'],
   [/^Select a land space to place an ocean tile$/, 'Place ocean on land'],
   [/^Select space for (first|second) ocean$/, 'Place the $1 ocean'],
-  [/^Select space for ocean from (temperature increase|placement bonus)$/, 'Place ocean for the $1'],
-  [/^Select space for .+ to place an ocean$/, 'Place ocean'],
+  [/^Select space for ocean from temperature increase$/, 'Place ocean for the temperature increase'],
   [/^Select space for (.+?)(?: tile)?$/, 'Place $1'],
-  [/^Select an Ocean tile to remove from board$/, 'Remove an ocean'],
   [/^Place any final greenery from plants$/, 'Place final greenery'],
   [/^Don't place a greenery$/, 'Don’t place greenery'],
 
@@ -105,7 +94,8 @@ const rules: Array<Rule> = [
 export function plainWords(text: string) {
   const known = text.trim();
   const rule = rules.find(([form]) => form.test(known));
-  const words = !rule ? known : typeof rule[1] === 'string' ? known.replace(rule[0], rule[1]) : known.replace(rule[0], rule[1]);
+  // The cast picks one overload. `replace` takes a function here too.
+  const words = rule ? known.replace(rule[0], rule[1] as string) : known;
   return words.replace(/\b(\d+) ([^\d()]+)\(s\)/g, (_, n, name) => count(n, name))
     .replace(one, '1 $1').replace('ANY CARD', 'any card').replace(/ M€\.$/, ' M€');
 }

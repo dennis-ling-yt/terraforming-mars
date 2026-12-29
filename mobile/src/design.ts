@@ -73,7 +73,7 @@ export const playerColors: Record<string, string> = {
   neutral: '#acbac3', bronze: '#cc9966',
 };
 
-export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365, short: 700};
+export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
 export function phoneScale(width: number) {
   return Math.min(1, Math.max(0.85, width / 440));
 }

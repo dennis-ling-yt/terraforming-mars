@@ -3,7 +3,7 @@ import {availablePick, draftPrompt, isStandardPicker, turnAction} from './turnGu
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
 import type {Card, InputResponse, Payment, PlayerView, Prompt, Units} from './game.ts';
-import {promptLabel, promptTitle} from './promptWords.ts';
+import {generic, promptLabel, promptTitle} from './promptWords.ts';
 
 // A draft belongs to one server request. Each nested choice has its own draft
 // so navigation and inspecting the map never change a pending answer.
@@ -266,7 +266,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
           return {issue: 'You cannot reduce production that far.'};
       }
       if (Object.values(counts).reduce((a, b) => a + b, 0) !== target(prompt))
-        return {issue: `Select exactly ${target(prompt)}.`};
+        return {issue: `Choose exactly ${target(prompt)}.`};
       return {response: {type, units: counts}};
     }
     default:
@@ -344,8 +344,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
       return view ? directorPreview(prompt, view).paidLabel : 'Play for 12 M€ + 1 Director';
     }
     if (n === 1 && prompt.selectBlueCardAction) return 'Use ' + draft.cards![0];
-    const label = prompt.buttonLabel?.trim().toLowerCase();
-    if (n && (!label || ['save', 'confirm', 'choose', 'choose card', 'select', 'select card', 'ok'].includes(label))) return 'Select';
+    if (n && generic.has(prompt.buttonLabel?.trim().toLowerCase() ?? '')) return 'Select';
   }
   return promptLabel(prompt, view);
 }

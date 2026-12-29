@@ -11,16 +11,15 @@ const server = fileURLToPath(new URL('../../src/server/', import.meta.url));
 // Rules this app never turns on. A new folder is read until it is added here.
 const off = new Set(['ares', 'automa', 'ceos', 'colonies', 'community', 'delta', 'moon', 'pathfinders', 'promo', 'starwars', 'turmoil',
   'underworld', 'venusNext']);
-const unused = /^(?:BuildColony|ChooseAlliedParty|ChoosePolicyBonus|ChoosePoliticalAgenda|Colonies|ColoniesHandler|GiveColonyBonus|IncreaseColonyTrack|RemoveColonyFromGame|SelectColony|SelectClaimedUndergroundToken|SelectGlobalEvent)\.ts$/;
+const unused = /^(?:BuildColony|ChooseAlliedParty|ChoosePolicyBonus|ChoosePoliticalAgenda|Colonies|ColoniesHandler|CorrosiveRainDeferredAction|GiveColonyBonus|IncreaseColonyTrack|RemoveColonyFromGame|RemoveOceanTile|SelectCardDeferred|SelectColony|SelectClaimedUndergroundToken|SelectGlobalEvent)\.ts$/;
 const prompt = (title: Prompt['title'], more: Partial<Prompt> = {}): Prompt => ({type: 'option', buttonLabel: 'Confirm', title, ...more});
-const literal = (node: ts.Node): node is ts.StringLiteralLike => ts.isStringLiteralLike(node);
 
 // Fills in each value once as one and once as several.
 function samples(node: ts.Node): Array<string> {
-  if (literal(node)) return [node.text.replace(/\$\{\d+\}/g, 'Luna')];
+  if (ts.isStringLiteralLike(node)) return [node.text.replace(/\$\{\d+\}/g, 'Luna')];
   if (ts.isTemplateExpression(node)) return ['1', '3'].map(n => node.head.text + node.templateSpans.map(span =>
     (/count|amount|qty|quantity|length/i.test(span.expression.getText()) ? n : 'Microbe') + span.literal.text).join(''));
-  if (ts.isCallExpression(node) && node.expression.getText() === 'message' && literal(node.arguments[0])) {
+  if (ts.isCallExpression(node) && node.expression.getText() === 'message' && ts.isStringLiteralLike(node.arguments[0])) {
     const text = node.arguments[0].text;
     const values = [...node.arguments[1]?.getText().matchAll(/\)?\s*\.(\w+)\(/g) ?? []].map(match => match[1])
       .filter(name => ['number', 'string', 'rawString'].includes(name) || /^(?:player|card|cardName|award|milestone|tileType)$/.test(name));

@@ -48,7 +48,7 @@ export function nameWidth(name: string) {
 export function fitNames(view: PlayerView, room: number) {
   const names = view.players.map(player => shortName(view, player, Infinity));
   const long = view.players.filter((_, i) => nameWidth(names[i]) > room);
-  let limit = Math.max(3, ...names.map(name => Array.from(name).length));
+  let limit = Math.max(3, Math.min(Math.ceil(room / 0.28), Math.max(...names.map(name => Array.from(name).length))));
   while (limit > 3 && long.some(player => nameWidth(shortName(view, player, limit)) > room)) limit--;
   return view.players.map((player, i) => {
     const name = long.includes(player) ? shortName(view, player, limit) : names[i];

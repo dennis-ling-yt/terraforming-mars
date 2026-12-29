@@ -628,7 +628,7 @@ export default function PlayForm(props: Props) {
   const scale = React.useContext(PhoneScale);
   const {height, fontScale} = useWindowDimensions();
   const singleColumn = fontScale > 1.5;
-  const tile = [s.tile, height < layout.short && s.shortTile];
+  const tile = [s.tile, height < 700 && s.shortTile];
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {

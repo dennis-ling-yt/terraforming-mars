@@ -8,7 +8,7 @@ import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
-import {playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
+import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
@@ -105,7 +105,7 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
   if (prompt.type !== 'card' || !draft.cards?.length) return;
   const title = promptTitle(prompt, view);
   const names = draft.cards.join(', ');
-  return prompt.buttonLabel === 'Discard' || /^Discard \d+ cards?$/.test(title)
+  return prompt.buttonLabel === 'Discard' || /^Select (?:a |\d+ )?cards? to discard$/i.test(messageText(prompt.title, view))
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
 }
 
