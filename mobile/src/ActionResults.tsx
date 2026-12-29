@@ -4,10 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
 import ActivityLine from './ActivityLine';
-import {type DisplayEntry, ownVerb} from './activitySummary';
+import {type DisplayEntry, ownVerb, payments} from './activitySummary';
 import {actorLine, verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
-import {cardName, type ActionEffect, type ActivityEntry, type Payment, type Space} from './game';
+import {cardName, type ActionEffect, type ActivityEntry, type Space} from './game';
 import {boardArt} from './boardArt';
 import {BoardIcon} from './GameIcon';
 import {ProductionIcon} from './CardFace';
@@ -137,12 +137,7 @@ function recordedResults(entry: DisplayEntry, targets: Pick<Targets, 'spaces' | 
   const h = entry.history;
   if (h?.effects) return [...h.effects, ...gains];
   if (!h?.actor || h.role !== 'action' && !entry.display?.play) return gains;
-  const items: typeof gains = [];
-  if (h.cost) items.push({kind: 'payment', player: h.actor, unit: 'megacredits', amount: -h.cost});
-  for (const [unit, amount] of Object.entries(h.paid ?? {})) {
-    if (amount > 0) items.push({kind: 'payment', player: h.actor, unit: unit as keyof Payment, amount: -amount});
-  }
-  items.push(...gains);
+  const items = [...payments(entry), ...gains];
   const placement = activityPlacement(entry, targets.spaces, h.actor, targets.locate);
   if (placement && h.tile) items.push({kind: 'tile', player: h.actor, tileType: placement.tile, space: h.tile.id});
   return items;

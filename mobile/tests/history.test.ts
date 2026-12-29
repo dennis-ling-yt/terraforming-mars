@@ -1123,7 +1123,7 @@ test('History hides a counted draw only beside its public effects and keeps sour
   const list = text(id('history.entries'));
   assert.doesNotMatch(list, /drew 2 card|1 TR from Research|Drew\+2/i);
   assert.equal(id('history.entries').querySelectorAll('[aria-label="+2 cards"]').length, 1);
-  assert.ok(!id('history.entries').querySelector('[aria-label="+1 tr"]'));
+  assert.equal(id('history.entries').querySelectorAll('[aria-label="+1 tr"]').length, 1, 'the totals leave out this rating');
   assert.match(list, /Luna.*Drew\+1.*Sol.*Drew\+3.*Only you.*You drew Mine.*Luna.*From Mine\+2.*Research.*\+2/);
 });
 

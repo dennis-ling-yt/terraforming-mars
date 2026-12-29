@@ -115,6 +115,35 @@ test('the names of your own cards join the public line before them and nothing e
   assert.equal(presentRows([own], names, () => undefined, 'blue').rows.length, 1);
 });
 
+test('your card names never join a purchase of another player', () => {
+  const bought = {...row('bought 1 card(s)', 'red', 1), history: {actor: 'red'}};
+  const own = {...bought, text: 'You bought Mine', actor: undefined, private: true, history: undefined, ordinal: 2,
+    parts: [{text: 'You bought '}, {text: 'Mine', card: 'Mine'}]};
+  assert.equal(presentRows([bought, own], names, () => undefined, 'blue').rows.length, 2);
+  assert.equal(presentRows([bought, own], names, () => undefined, undefined, 'blue').rows.length, 2);
+});
+
+test('an amount that the totals of its action leave out keeps its line', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Research', 1, {...history, role: 'action', effects: [{kind: 'draw', player: 'blue', amount: 2}]});
+  const rating = {...row('gained 1 TR from Research', 'blue', 2, 'change'), history: {...history, role: 'result' as const},
+    parts: [{text: 'Luna gained 1 TR from '}, {text: 'Research', card: 'Research'}]};
+  assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 2);
+  root.history!.effects!.push({kind: 'tr', player: 'blue', amount: 1});
+  assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 1);
+  const raid = played('Hired Raiders', 1, {...history, role: 'action', effects: [{kind: 'stock', player: 'red', unit: 'megacredits', amount: 6}]});
+  const both = {...row('gained 6 M€ by discarding 3 cards', 'red', 2), history: {coveredBy: 'a'}};
+  assert.equal(presentRows([raid, both], names, () => undefined).rows.length, 2);
+});
+
+test('a purchase that joins an action without totals keeps its price', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Inventors’ Guild', 1, {...history, role: 'action'});
+  const {rows} = presentRows([root, {...row('bought 1 card(s)', 'blue', 2), history: {...history, paid: {megacredits: 3}}}], names, () => undefined);
+  assert.deepEqual(rows.map(r => r.display?.changes), [[{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -3},
+    {kind: 'draw', player: 'blue', amount: 1}]]);
+});
+
 test('steps of the engine are not listed', () => {
   const steps = ['Generation 3', 'First player this generation is Luna', 'Final greenery placement', 'This game id was abc'];
   const entries = steps.map((text, i) => ({...row('', 'blue', i), text, actor: undefined}));

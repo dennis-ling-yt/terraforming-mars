@@ -38,6 +38,7 @@ type Props = Targets & {
 type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   generation: number;
   viewer?: string;
+  owner?: string;
   live: boolean;
   firstBottom: (value: number) => void;
 };
@@ -102,10 +103,10 @@ function LogPart(props: React.ComponentProps<typeof View>) {
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
-  entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
+const Entries = React.memo(function Entries({entries, spaces, locate, names, owner, year, firstBottom}: {
+  entries: ActivityEntry[]; year: number; owner?: string; firstBottom: LogProps['firstBottom'];
 } & Targets) {
-  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile);
+  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile, undefined, owner);
   const rows = groups(actions.reverse());
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
@@ -308,7 +309,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
         </ScrollView>}
       </View>
       <Picking value={menu}>
-        <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} key={current} visible={visible && !menu} generation={current}
+        <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} owner={view.color} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
           firstBottom={setFirst} revision={current === generation ? revision : undefined} />
       </Picking>

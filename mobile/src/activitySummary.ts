@@ -195,9 +195,9 @@ function sameTotal(change: Change, effect: Change): effect is Counted {
 // The service links a rival's line to an action. The action must also show the same amount here.
 function coveredChange(entry: DisplayEntry, source: DisplayEntry) {
   const play = source.display;
-  const change = entry.display?.changes?.[0];
+  const [change, other] = entry.display?.changes ?? [];
   const effects = source.history?.effects;
-  if (!play || !change || change.kind === 'tile' || change.kind === 'global' || !effects) return;
+  if (!play || !change || other || change.kind === 'tile' || change.kind === 'global' || !effects) return;
   const total = (c: Counted) => effects.find(e => sameTotal(c, e) && e.amount === c.amount);
   const {victim} = entry.display ?? {};
   if (!victim) return change.player === play.actor ? undefined : total(change);
@@ -216,22 +216,30 @@ function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
   }
 }
 
+/* What an entry's own record says was paid for it. */
+export function payments({history: h}: ActivityEntry): Array<Change> {
+  const player = h?.actor;
+  if (!player) return [];
+  return Object.entries({...h.cost && {megacredits: h.cost}, ...h.paid}).filter(([, amount]) => amount > 0)
+    .map(([unit, amount]) => ({kind: 'payment', player, unit: unit as keyof Payment, amount: -amount}));
+}
+
 /* What a line that names the viewer's own cards says was done with them. */
 export function ownVerb(text: string) {
   return /^You (bought|drew) /.exec(text)?.[1] ?? (/^\S+ discarded /.test(text) ? 'discarded' : undefined);
 }
 
 // The log names your own cards right after the public line that only counts them.
-function namesCards(entry: ActivityEntry, line?: DisplayEntry) {
+function namesCards(entry: ActivityEntry, line?: DisplayEntry, owner?: string) {
   const change = line?.display?.changes?.[0];
-  if (!entry.private || !line || line.private || change?.kind !== 'draw') return false;
+  if (!entry.private || !line || line.private || owner && line.display?.actor !== owner || change?.kind !== 'draw') return false;
   const verb = ownVerb(entry.text);
   return !!verb && line.display?.title.toLowerCase().startsWith(verb === 'discarded' ? 'exchanged' : verb) === true &&
     verifiedParts(entry)?.filter(p => p.card).length === Math.abs(change.amount);
 }
 
 // Both feeds enter in log order. The same action id can cover several opening cards.
-export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string) {
+export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string, owner = viewer) {
   const {rows, links} = actionRows(entries);
   const included = new Set(rows);
   const list = entries.map((entry): T & DisplayEntry => {
@@ -295,7 +303,8 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     const action = actions[i];
     const plays = action ? roots.get(action) ?? [] : [];
     const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
-    if (!included.has(entries[i])) return index;
+    // A result with an amount is checked against the totals below, like any other line of its action.
+    if (!included.has(entries[i]) && (h?.role !== 'result' || h.tile || !display?.changes)) return index;
     const play = list[index]?.display;
     if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
     if (display && (display.actor !== h?.actor || ends(display))) return i;
@@ -317,6 +326,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
+    if (!measured && display.purchase) addChanges(play, payments(entry));
     addChanges(play, missing.map(c => c.kind === 'resource' && display.victim ? {...c, player: display.victim} : c));
     if (h?.tile && !h.action) placed.set(root, [...placed.get(root) ?? links(entries[index]), h.tile]);
     return index;
@@ -329,7 +339,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       return false;
     }
     const at = place(entry, i);
-    const host = namesCards(entry, list[i - 1]) ? list[shown[i - 1]] : undefined;
+    const host = namesCards(entry, list[i - 1], owner) ? list[shown[i - 1]] : undefined;
     if (host) (host.notes ??= []).push(entry);
     shown.push(host ? shown[i - 1] : at);
     return !host && at === i;
