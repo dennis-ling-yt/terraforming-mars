@@ -41,6 +41,23 @@ function directResult(line, row, card, multiple, spaces, placements) {
   return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
 }
 
+// Only plain gains are redundant. Named triggers carry information the totals lack.
+function rivalGain(line, actor, effects) {
+  if (line.playerId !== undefined || !actor || !effects) return;
+  const [owner, quantity, unit] = line.data;
+  if (owner?.type !== LogMessageDataType.PLAYER || owner.value === actor ||
+      quantity?.type !== LogMessageDataType.RAW_STRING) return;
+  const amount = Number(quantity.value);
+  if (!Number.isSafeInteger(amount) || amount <= 0) return;
+  if (line.message === '${0} gained ${1}:i:tr:') {
+    return effects.find(e => e.kind === 'tr' && e.player === owner.value && e.amount === amount);
+  }
+  if (line.message !== '${0} gained ${1}${2}') return;
+  const kind = unit?.type === LogMessageDataType.PRODUCTION ? 'production' :
+    unit?.type === LogMessageDataType.RESOURCE ? 'stock' : undefined;
+  return effects.find(e => e.kind === kind && e.player === owner.value && e.unit === unit.value && e.amount === amount);
+}
+
 export function phoneLog(game, history) {
   if (!history?.rows) return game.gameLog;
 
@@ -61,6 +78,7 @@ export function phoneLog(game, history) {
   const published = new Map();
   const incomplete = new Set();
   const counts = [];
+  const rivals = [];
 
   // Check continuity before seat filtering so a hidden event also ends the run.
   let root;
@@ -69,6 +87,10 @@ export function phoneLog(game, history) {
     root = undefined;
     const row = history.rows[index];
     if (!row || line.playerId !== undefined) return line;
+    if (Number.isSafeInteger(row.coveredBy)) {
+      rivals.push([index, row.coveredBy]);
+      return line;
+    }
     const {turn, action, actor, cost, paid, tile} = row;
     const boundary = line.message === '${0} passed' || line.message === '${0} ended turn';
     const pending = action && history.pending?.action === action;
@@ -101,6 +123,15 @@ export function phoneLog(game, history) {
   });
   for (const row of counts) {
     if (published.get(row.action) === row.actor && !incomplete.has(row.action)) row.counted = true;
+  }
+  const covered = new Set();
+  for (const [index, source] of rivals) {
+    const root = lines[source]?.history;
+    if (!root?.action || published.get(root.action) !== root.actor) continue;
+    const gain = rivalGain(lines[index], root.actor, root.effects);
+    if (!gain || covered.has(gain)) continue;
+    covered.add(gain);
+    lines[index] = {...lines[index], history: {coveredBy: root.action}};
   }
   return lines;
 }
@@ -249,7 +280,27 @@ export function recordHistory(player, state, cmd) {
       pending: pending ? {...group, source, turn: turnId} : undefined,
       last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
-    effects?.(next, lines, projectIndex);
+    const index = effects?.(next, lines, projectIndex);
+    if (index === undefined) return next;
+
+    // A later choice can change the total again. Recheck it when projecting the finished action.
+    const root = rows[index];
+    if (!root?.action) return next;
+    let totals;
+    let earlier;
+    const matched = new Set();
+    for (const [i, line] of lines.entries()) {
+      if (rows[offset + i] || line.playerId !== undefined || line.data[0]?.value === root.actor) continue;
+      totals ??= publicEffects(game, root.outcomes ?? next.history.collecting?.values);
+      const gain = rivalGain(line, root.actor, totals);
+      if (!gain || matched.has(gain)) continue;
+      if (!start && (prior.index === undefined || prior.index === index)) {
+        earlier ??= publicEffects(game, prior.values);
+        if (!earlier || earlier.some(e => e.player === gain.player && e.kind === gain.kind && e.unit === gain.unit)) continue;
+      }
+      matched.add(gain);
+      rows[offset + i] = {coveredBy: index};
+    }
     return next;
   };
 }

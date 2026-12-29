@@ -3,6 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
+import {recapPreview} from '../../server/log.mjs';
 import {actionRows} from '../../src/activityGroups.ts';
 import {emptyPayment} from '../../src/game.ts';
 import {deal, projectStep, projectTable} from '../../tests/native/projects.mjs';
@@ -425,4 +426,71 @@ test('Ecology Experts leaves the nested project payment and production with Clou
     assert.equal(line.history.action, plays.at(-1).history.action);
     assert.equal(line.history.counted, undefined);
   }
+});
+
+test('only a measured public rival gain gets a source, including after a resumed city placement', () => {
+  const start = opening('Donation', 'Tharsis Republic');
+  const build = project(start, 'Research Outpost', 18);
+  const pending = play(start, build);
+  const place = {type: 'space', spaceId: prompt(pending).spaces[0]};
+  const original = cold(pending);
+  const next = play(pending, place);
+  assert.deepEqual(pending, original);
+  for (const state of [next, play(pending, place), play(start, {type: 'staged', actions: [build, place]})]) {
+    const {log, views} = read(state);
+    const index = log.findIndex(line => line.history?.effects?.some(e => e.kind === 'tile' && e.space === place.spaceId));
+    const line = log.findLastIndex(row => row.message === '${0} gained ${1}${2}' && row.data[0].value === 'green');
+    assert.ok(line > index && index >= 0);
+    const action = log[index].history.action;
+    assert.deepEqual(log[line].history, {coveredBy: action});
+    assert.equal(state.history.rows[line].coveredBy, index);
+    assert.equal(state.saved.gameLog[line].history, undefined);
+    const window = engine.turnWindowFor(views[1], log, state);
+    assert.equal(window.entries.find(e => e.history?.coveredBy)?.change.production, true);
+    assert.equal(window.actions.green, undefined);
+    const preview = recapPreview(window).entries.filter(e => !e.private && e.history?.actor !== views[1].color);
+    assert.ok(preview.some(e => e.text === 'luna gained 1 M€ production'));
+  }
+  const gain = Object.keys(next.history.rows).find(k => next.history.rows[k].coveredBy !== undefined);
+  const index = next.history.rows[gain].coveredBy;
+  for (const damage of [
+    state => delete state.history.rows[index].outcomes,
+    state => delete state.history.rows[gain].coveredBy,
+    state => {state.history.rows[index].outcomes = [['production', 1, 'megacredits', 2]];},
+    state => {state.saved.gameLog[gain].playerId = state.saved.players[1].id;},
+    state => {state.saved.gameLog[index].playerId = state.saved.players[0].id;},
+    state => {state.history.rows[gain].coveredBy = 0;},
+  ]) {
+    const damaged = cold(next);
+    damage(damaged);
+    assert.equal(read(damaged).log[gain].history?.coveredBy, undefined);
+  }
+  delete pending.history.collecting;
+  assert.ok(!read(play(pending, place)).log.some(row => row.history?.coveredBy));
+});
+
+test('a single city can cover both stock and production without counting a rival action', () => {
+  const start = opening('Donation', 'Tharsis Republic');
+  start.saved.players[1].playedCards.push({name: 'Rover Construction', resourceCount: 0});
+  const pending = play(start, project(start, 'Research Outpost', 18));
+  const place = {type: 'space', spaceId: prompt(pending).spaces[0]};
+  const next = play(pending, place);
+  const {log, views} = read(next);
+  const source = log.findIndex(row => row.history?.effects?.some(e => e.kind === 'tile'));
+  const linked = log.filter(line => line.history?.coveredBy === log[source].history.action);
+  assert.equal(linked.length, 2);
+  const {entries, actions} = engine.turnWindowFor(views[1], log, next);
+  assert.equal(actions.green, undefined);
+  assert.deepEqual(entries.filter(e => e.history?.coveredBy).map(e => e.text).sort(),
+    ['luna gained 1 M€ production', 'luna gained 2 M€']);
+
+  // An extra unmeasured sentence cannot consume the same credit a second time.
+  const repeat = log.indexOf(linked[1]);
+  next.history.rows[next.saved.gameLog.length] = {coveredBy: source};
+  next.saved.gameLog.push(cold(next.saved.gameLog[repeat]));
+  assert.equal(read(next).log.at(-1).history?.coveredBy, undefined);
+  pending.history.collecting.values.push(['stock', 1, 'megacredits', 2]);
+  const combined = read(play(pending, place)).log.filter(line => line.history?.coveredBy);
+  assert.equal(combined.length, 1);
+  assert.equal(combined[0].data[1].value, '1');
 });

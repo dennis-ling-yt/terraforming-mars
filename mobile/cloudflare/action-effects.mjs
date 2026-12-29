@@ -155,5 +155,6 @@ export function recordEffects(player, state, {start, turn, action, spaces, offse
         rows[i] = {...row, outcomes: []};
       }
     }
+    return index;
   };
 }
