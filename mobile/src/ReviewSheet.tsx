@@ -20,6 +20,9 @@ const totalIndex = scoreLabels.length - 1;
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
 const unavailable = {value: '?', spoken: 'Unavailable'};
 
+// Lets a long name break at a capital or underscore before it breaks inside a word.
+const breakable = (name: string) => name.replace(/\p{Ll}(?=\p{Lu})|[_-]/gu, '$&\u200b');
+
 function Scores({data}: {data: Review}) {
   const {rows, moments, n, notes} = data;
   const showResponses = rows.some(r => r.responseValues);
@@ -28,7 +31,10 @@ function Scores({data}: {data: Review}) {
   const scale = Math.max(1, fontScale);
   const labelWidth = 136 * scale;
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
-  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
+
+  // Leave room for the longest part of a name, so it breaks between parts.
+  const longest = (header: string) => Math.max(...breakable(header).split('\u200b').map(part => part.length));
+  const minimum = Math.max(68, ...rows.map(({header}) => 10 + Math.max(8 * Math.min(10, header.length), 7 * Math.min(12, longest(header)))),
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum ||
     (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
@@ -76,8 +82,7 @@ function Scores({data}: {data: Review}) {
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>
-          {/* A long name breaks at a capital or underscore before it breaks inside a word. */}
-          {header.replace(/\p{Ll}(?=\p{Lu})|[_-]/gu, '$&\u200b')}
+          {breakable(header)}
         </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />

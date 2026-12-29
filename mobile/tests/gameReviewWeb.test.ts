@@ -46,6 +46,7 @@ for (const width of [320, 375, 440]) {
       const name = id('review.' + players[2].color).querySelector('span')!;
       assert.equal(name.textContent, 'long_\u200bplayer_\u200bname');
       assert.equal(native(name).style.maxWidth, '100%');
+      assert.equal(Reflect.get(native(name), 'numberOfLines'), undefined);
       assert.equal(table.display, 'grid');
       assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content) auto');
       assert.equal(scroller.parentElement, labels.parentElement);
@@ -64,6 +65,17 @@ for (const width of [320, 375, 440]) {
         assert.equal(style.gridRow, '1 / -1');
       }
     }
+  });
+}
+
+for (const [width, name, visible] of [[440, 'tenletters', 3], [440, 'AlexandertheBrave', 2], [375, 'AlexandertheBrave', 2], [440, 'long_player_name', 3]] as const) {
+  test('Web Scores gives the longest part of ' + name + ' room at ' + width, async t => {
+    web(t, capable);
+    screen.width = width;
+    const view = game();
+    view.players[2].name = name;
+    const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    assert.equal(native(id('review.red')).style.width, (width - 32 - 136) / visible);
   });
 }
 

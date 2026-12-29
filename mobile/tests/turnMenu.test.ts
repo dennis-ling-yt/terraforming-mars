@@ -423,14 +423,15 @@ for (const [height, close] of [[667, true], [956, false]] as const) {
         {actor: 'red', kind: 'card', generation: 1, ordinal: 1, text: 'Luna played Mine', timestamp: 1, private: false},
       ]}} as unknown as PlayerView;
     const root = menu([pass, sell, standard, fund, projects, action, heat, claim]);
-    Object.assign(screen, {width: 440, height, fontScale: 1});
+    Object.assign(screen, {width: close ? 375 : 440, height, fontScale: 1});
     const {id, tap} = await draw(t, page(root, state));
     const gap = () => native(id('option.7').closest('[data-id="turn.scroll"]')!.firstElementChild!).style.gap;
-    assert.equal(gap(), 14);
+    const scale = phoneScale(screen.width);
+    assert.equal(gap(), 14 * scale);
     await tap('recap.toggle');
-    assert.equal(gap(), close ? 4 : 14);
+    assert.equal(gap(), (close ? 4 : 14) * scale);
     const {minHeight, paddingVertical} = native(id('option.7')).style;
-    assert.ok(close ? minHeight === 60 && paddingVertical === 8 : minHeight === 70 && paddingVertical === 10);
+    assert.deepEqual([minHeight, paddingVertical], close ? [60, 8] : [70, 10]);
   });
 }
 
