@@ -108,7 +108,7 @@ function view(marker: string, generation = 1) {
 
 async function render(t: TestContext, initial: object = home, status = 200) {
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
-  const calls: {path: string; body: {id?: string; marker?: string; generation?: number};
+  const calls: {path: string; body: {id?: string; marker?: string; generation?: number; base?: string};
     signal: AbortSignal; reply: (value: unknown, status?: number) => void}[] = [];
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) =>
     new Promise<Response>(resolve => calls.push({
@@ -593,4 +593,57 @@ test('going back shows a usable lobby before it is checked again', async t => {
   await respond('/view', view('second'));
   await run(() => check.reply({...home, games: []}));
   assert.equal(ui.play.view.marker, 'second');
+});
+
+test('a service that sends versions answers a change in one trip and an unchanged check without a copy', async t => {
+  const {run, take, respond, state, calls} = await render(t);
+  take('/changes');
+  await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+  const first = take('/view');
+  assert.ok(!('base' in first.body));
+  await run(() => first.reply({...view('start'), version: 'a'}));
+  const changes = take('/changes');
+  assert.deepEqual(changes.body, {id: 'one', marker: 'start', view: true, base: 'a'});
+  await run(() => changes.reply({changed: true, view: {...view('rival'), version: 'b'}}));
+  assert.equal(ui.play.view.marker, 'rival');
+  assert.equal(take('/changes').body.base, 'b');
+  assert.equal(calls.length, 0);
+  const known = ui.play.view;
+  await state('inactive');
+  await state('active');
+  const check = take('/view');
+  assert.equal(check.body.base, 'b');
+  await run(() => check.reply({version: 'b'}));
+  assert.equal(ui.play.view, known);
+  assert.ok(!ui.play.delayed);
+});
+
+test('an answer without a game never replaces another version', async t => {
+  const {run, take, state} = await render(t);
+  take('/changes');
+  await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+  await run(() => take('/view').reply({...view('start'), version: 'a'}));
+  take('/changes');
+  await state('inactive');
+  await state('active');
+  await run(() => take('/view').reply({version: 'b'}));
+  assert.ok(ui.play.delayed);
+  assert.equal(ui.play.view.marker, 'start');
+});
+
+test('joining shows the game that the answer holds, or reads it from an older service', async t => {
+  for (const together of [true, false]) {
+    await t.test(String(together), async t => {
+      const {run, take, respond, calls} = await render(t, {...home, games: [{...games[0], joined: false}]});
+      take('/changes');
+      await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+      const join = take('/join');
+      assert.deepEqual(join.body, {id: 'one', view: true, supportsStackRanking: true});
+      await run(() => join.reply(together ? {view: view('start')} : {}));
+      if (!together) await respond('/view', view('start'));
+      assert.equal(ui.play.view.marker, 'start');
+      take('/changes');
+      assert.equal(calls.length, 0);
+    });
+  }
 });

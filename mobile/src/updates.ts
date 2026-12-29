@@ -1,4 +1,4 @@
-import {request, RequestFailure} from './client.ts';
+import {request, RequestFailure, type ViewAnswer} from './client.ts';
 
 export function retryDelay(failures: number) {
   return Math.min(15000, 1000 * 2 ** failures);
@@ -11,9 +11,12 @@ export function followChanges(
   id: string | undefined,
   marker: string | undefined,
   catchUp: boolean,
-  read: (signal: AbortSignal, recovering: boolean) => Promise<string | undefined | null>,
+  read: (signal: AbortSignal, recovering: boolean, answer?: ViewAnswer) => Promise<string | undefined | null>,
   expired: (error: RequestFailure) => void,
   delayed?: (late: boolean) => void,
+
+  // The version on screen. A service that sent one can answer with the changed game itself.
+  version?: () => string | undefined,
 ) {
   const controller = new AbortController();
   const {signal} = controller;
@@ -34,9 +37,9 @@ export function followChanges(
       schedule(refresh, retryDelay(failures++));
     }
   }
-  async function refresh(changed = false) {
+  async function refresh(changed = false, answer?: ViewAnswer) {
     try {
-      const next = await read(signal, recovering);
+      const next = await read(signal, recovering, answer);
       if (signal.aborted) return;
       delayed?.(false);
       if (next === null) return;
@@ -58,11 +61,13 @@ export function followChanges(
     if (!marker) return schedule(refresh, 15000);
     const start = Date.now();
     try {
-      const result = await request<{changed: boolean}>(token, '/changes', {id, marker}, signal);
+      const base = version?.();
+      const result = await request<{changed: boolean; view?: ViewAnswer}>(token, '/changes',
+        {id, marker, ...base && {view: true, base}}, signal);
       if (signal.aborted) return;
       const elapsed = Date.now() - start;
       if (result.changed || (!id && Date.now() - lastRead >= 90000)) {
-        void refresh(result.changed);
+        void refresh(result.changed, result.view);
       } else if (elapsed < 1000) {
         // A delayed canceled request can displace a healthy wait after recovery.
         schedule(check, retryDelay(quickReplies++));

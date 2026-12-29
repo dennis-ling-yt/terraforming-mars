@@ -1,6 +1,7 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
 import {alertRecovery} from './alertRecovery.ts';
+import type {PlayerView} from './game.ts';
 export const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
 export const beta = endpoint.startsWith('https://') && process.env.EXPO_PUBLIC_MARS_BETA === '1';
 // Only the isolated development app can contact a Mac test fixture over Wi-Fi.
@@ -116,6 +117,19 @@ export class RequestFailure extends Error {
 export function moveNeedsRefresh(error: unknown): boolean {
   return !(error instanceof RequestFailure) || error.status >= 500 ||
     error.status === 408 || error.status === 409;
+}
+
+// Reads a game. When the service still has the version of `known`, it sends no copy and `known` is the answer.
+// `known` must be this account's own view of the same game.
+export async function requestView(token: string, id: string, known?: PlayerView, signal?: AbortSignal) {
+  return currentView(await request<ViewAnswer>(token, '/view', {id, base: known?.version}, signal), known);
+}
+
+export type ViewAnswer = PlayerView | {version: string; game?: undefined};
+export function currentView(answer: ViewAnswer, known?: PlayerView): PlayerView {
+  if (answer.game) return answer;
+  if (known?.version && known.version === answer.version) return known;
+  throw new Error('Could not load this game.');
 }
 
 export async function request<T>(token: string, path: string, body: object = {}, signal?: AbortSignal): Promise<T> {

@@ -329,6 +329,9 @@ export type PlayerView = {
   id: string;
   color: string;
   requestId?: string;
+
+  // The same version always means the same view for the same seat. Older services send none.
+  version?: string;
   game: Game;
   players: (PublicPlayer & {
     computer?: Difficulty;

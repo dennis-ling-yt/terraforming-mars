@@ -27,7 +27,7 @@ import {layout, phoneScale, size} from './design';
 import {DraftOptions, draftLabel} from './DraftOptions';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
-import {beta, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, type Home, type Table} from './client';
+import {beta, currentView, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, requestView, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
@@ -713,12 +713,15 @@ function AppContent() {
     showView(g.id, next, {account});
     setScreen('game');
   }
-  const open = async (g: Table, account: string) => {
-    if (!g.joined) await api('/join', {id: g.id});
+  const open = async (g: Table, account: string, known?: PlayerView) => {
+    if (!g.joined) {
+      const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true});
+      if (view) return showJoined(g, view, account);
+    }
 
     // This read also answers a check that leaving the last screen asked for.
     catchUp.current = false;
-    showJoined(g, await api<PlayerView>('/view', {id: g.id}), account);
+    showJoined(g, await requestView(token, g.id, known), account);
   };
 
   // Shows a game from earlier in this session at once. It counts as updating until the service answers,
@@ -730,7 +733,7 @@ function AppContent() {
     return run(async () => {
       showJoined(g, view, account);
       try {
-        await open(g, account);
+        await open(g, account, view);
       } catch (e) {
         if (e instanceof RequestFailure && e.status === 401) throw e;
         if (!(e instanceof RequestFailure) || (e.status !== 403 && e.status !== 404)) {
@@ -802,7 +805,7 @@ function AppContent() {
   }, [arrival,link,home,foreground,busy,screen,cycle]);
   const refresh = () =>
     run(async () => {
-      if (screen === 'game' && game) showView(game.id, await api<PlayerView>('/view', {id: game.id}));
+      if (screen === 'game' && game) showView(game.id, await requestView(token, game.id, shown.current));
       else await reload();
     }, 'read');
   const reconnect = () =>
@@ -905,11 +908,12 @@ function AppContent() {
       return true;
     }
     let deviceVersion = deviceWrites.current;
-    const stop = followChanges(token, id, marker, needsView, async (signal, recovering) => {
+    const stop = followChanges(token, id, marker, needsView, async (signal, recovering, answer) => {
       if (id) {
         readingSource.current = signal;
         if (!live.current?.delayed) revoke();
-        const next = await request<PlayerView>(token, '/view', {id}, signal);
+        const known = shown.current;
+        const next = answer ? currentView(answer, known) : await requestView(token, id, known, signal);
         const check = typeof catchUp.current === 'object' ? catchUp.current : undefined;
         if (check && (!home || !sourceUpdate(check.snapshot, next, home.name))) {
           throw new Error('Couldn’t check this game.');
@@ -940,7 +944,7 @@ function AppContent() {
         live.current = undefined;
       }
       setDelayed(current => late && typeof current === 'string' ? 'switch' : late);
-    });
+    }, () => id && shown.current?.version);
     stopUpdates.current = stop;
     return () => {
       stop();
