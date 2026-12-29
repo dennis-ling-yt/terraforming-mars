@@ -1447,11 +1447,11 @@ function AppContent({ready}: {ready: boolean}) {
                   <RetryComputer view={view} busy={!!delayed || busy && !reading} reading={reading} retry={() => live.current === source && !failedRead.current && run(async signal => {
                     kept.drop(tableKey(endpoint, home.name, game.id));
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker}, signal).catch(error => {
-                      // The computers went on in the meantime, so the current turn is the answer.
+                      // The computers went on in the meantime. The next check reads the current turn.
                       if (!(error instanceof RequestFailure) || error.status !== 409) throw error;
-                      return api<PlayerView>('/view', {id: game.id}, signal);
+                      catchUp.current = true;
                     });
-                    showView(game.id, next);
+                    if (next) showView(game.id, next);
                   })} />
                 </View>
               )}

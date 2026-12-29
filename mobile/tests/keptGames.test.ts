@@ -420,6 +420,30 @@ test('a computer that already went on shows the current turn instead of an instr
   assert.doesNotMatch(ui.text(), /Refresh to continue/);
 });
 
+test('an outdated computer turn sends the player Home when the service then refuses the game', async t => {
+  const ui = await app(t, lobby);
+  await ui.open({...destination, computerStatus: 'paused'}, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Retry computer turn'));
+  await ui.reply('/retry-computer', {}, 409);
+  await ui.reply('/view', {}, 403);
+  assert.ok(!ui.button('Retry computer turn'));
+  assert.ok(ui.get('[aria-label^="Open First,"]'));
+});
+
+test('an outdated computer turn leaves no error behind when the read after it fails once', async t => {
+  const ui = await app(t, lobby);
+  await ui.open({...destination, computerStatus: 'paused'}, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Retry computer turn'));
+  await ui.reply('/retry-computer', {}, 409);
+  await ui.reply('/view', {}, 503);
+  await ui.run(() => t.mock.timers.tick(5000));
+  await ui.reply('/view', destination);
+  assert.ok(!ui.button('Retry computer turn'));
+  assert.doesNotMatch(ui.text(), /Request failed/);
+});
+
 test('opening a game that fails to load still checks the list that Back left', async t => {
   const ui = await app(t, lobby);
   await ui.open(destination, 'Second');
