@@ -289,7 +289,7 @@ test('History keeps the highlighted tip clear of the tab bar when only the butto
   Object.assign(cell, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(190, 222, 38, 33)});
   await act(() => measure(scroll, 375, 350));
   const half = native(cell.firstElementChild!.firstElementChild!).style.height / 2;
-  assert.ok(offsets.at(-1)! + 350 - 94 >= 222 + 33 / 2 + half);
+  assert.ok(offsets.at(-1)! + 350 - 84 >= 222 + 33 / 2 + half);
 });
 
 test('the zoomed board opens the linked tile and returns from its Standard project', async t => {
@@ -327,7 +327,7 @@ test('the zoomed board opens the linked tile and returns from its Standard proje
   assert.equal(label(tool('Fit')), 'Fit');
   assert.ok(!tool('List') && !tool('Back to map') && !get('[aria-label="List"]'));
   assert.ok(state(id('map.36')).selected);
-  assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 94 >= 549);
+  assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 84 >= 549);
   assert.ok(horizontal.at(-1)! <= 392 && horizontal.at(-1)! + 343 >= 448);
   await tap('map.36');
   await tap(get('[aria-label="Placed by City, Standard project"]'));

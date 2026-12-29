@@ -505,7 +505,7 @@ function position(list: HTMLElement, heading: HTMLElement, height = 52) {
     });
     const content = Reflect.get(native(list), 'contentContainerStyle');
     assert.ok(content.minHeight >= 460);
-    assert.ok(content.paddingBottom >= 94);
+    assert.ok(content.paddingBottom >= 84);
     await act(() => Reflect.get(native(list), 'onContentSizeChange')(375, content.minHeight));
   };
   return {offsets, ready, scroll: (value: number) => act(() => scroll(value)),
@@ -635,7 +635,7 @@ test('a long generation menu stays below visible controls and clear of the tabs 
   assert.ok(anchor(), 'the expanded menu must not release the older row');
   assert.ok(menu.contains(get('[aria-label="Go to generation 1"]')));
   assert.ok(menu.contains(get('[aria-label="Go to generation 80"]')));
-  assert.ok(native(menu).style.maxHeight >= 44 && native(menu).style.maxHeight <= 460 - 94 - 124);
+  assert.ok(native(menu).style.maxHeight >= 44 && native(menu).style.maxHeight <= 460 - 84 - 124);
   assert.equal(Reflect.get(native(list), 'scrollEnabled'), false);
   assert.equal(id('history.controls'), heading);
   assert.ok(!id('comparison.table'));

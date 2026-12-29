@@ -180,6 +180,17 @@ for (const width of [375, 440]) {
   });
 }
 
+test('a hint that is drawn again is complete in its first frame', async t => {
+  const conditions = [{text: '−31°', icons: ['temperature'], detail: 'Below 2°C'}];
+  const row = h(CardRow, {card: {name: 'Fish'}, conditions, onPress() {}});
+  const {id, main, text, render} = await draw(t, row);
+  assert.equal(text(id('card.hint')), 'See rules');
+  await act(() => main.querySelectorAll('[data-id="card.measure"]').forEach(node => measure(node, 37, 16)));
+  await render(null);
+  await render(row);
+  assert.equal(text(id('card.hint')), '−31°');
+});
+
 test('the three-column opening fits both deficits, and a blocked offer only opens details', async t => {
   const conditions = [
     {text: '0', icons: ['tag-science'], detail: '0 of 3 science tags.'},

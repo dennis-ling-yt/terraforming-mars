@@ -21,7 +21,7 @@ import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
 import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
-import {offMars, placementTarget, spaceName, tileNames} from './presentation';
+import {contentWidth, offMars, placementTarget, spaceName, tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
@@ -452,7 +452,7 @@ const MapCell = React.memo(function MapCell({space, size, seat, label, active, f
 
 export default React.memo(function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned}: Props) {
   const window = useWindowDimensions();
-  const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
+  const [width, setWidth] = useState(contentWidth(window.width));
   const [mapTop, setMapTop] = useState(0);
   const [zoom, setZoom] = useState(false);
   // Leave room for a wrapped placement hint above the last row without shrinking the hexes.

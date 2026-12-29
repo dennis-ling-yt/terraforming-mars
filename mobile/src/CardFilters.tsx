@@ -10,6 +10,7 @@ import {same} from './same';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
+import {useMeasured} from './useMeasured';
 import {evenPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridAnchor, GridScroll} from './Mosaic';
@@ -49,9 +50,11 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
 
   // The chosen tags explain which cards are missing, so they come first and stay in view.
   const keys = [...filters.tags.filter(tag => choices.includes(tag)), ...choices.filter(tag => !filters.tags.includes(tag)), ...extra];
-  const [available, setAvailable] = useState(0);
-  const [widths, setWidths] = useState<Record<string, number>>({});
-  const scale = phoneScale(useWindowDimensions().width);
+  const {width, fontScale} = useWindowDimensions();
+  const place = ['tags', width, fontScale, !!boardTotals].join('/');
+  const [available, setAvailable] = useMeasured(place, 0);
+  const [widths, setWidths] = useMeasured<Record<string, number>>(place + '/widths', {});
+  const scale = phoneScale(width);
   const gap = s.tags.gap;
   const sizes = keys.map(tag => widths[tag] ?? layout.tap);
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;

@@ -64,7 +64,7 @@ test('a short rival board fits the filters and the last public card at large typ
   assert.ok(height >= 44);
   const available = 667 - 155 - height - margin - content.paddingBottom + (20 - 8);
   assert.ok(available >= 391);
-  assert.ok(content.paddingBottom > 20 + 62);
+  assert.ok(content.paddingBottom > 20 + 52);
   assert.equal(margin, 0);
   assert.equal(content.paddingTop, 6);
 });

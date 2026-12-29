@@ -1084,6 +1084,8 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
 
 const minimumRowHeight = 51;
 
+const tabBarHeight = (width: number, fontScale: number) => Math.max(52, Math.round(56 * phoneScale(width)), 26 + 13.5 * fontScale);
+
 // The bar draws again only for its own tab, size and turn mark.
 const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, pending, visit, select, onHeight}: {
   table: StockState; tab: number; bottom: number; searching: boolean; busy: Off; pending: boolean;
@@ -1104,7 +1106,7 @@ const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, 
   const labelWidth = Math.max(playersWidth, historyWidth);
   const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
   const caption = Math.min(size.compact * fontScale, 15, tabWidth / (5.2 * scale));
-  const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
+  const tabHeight = tabBarHeight(width, fontScale);
   return <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
     style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
       const {width, height} = event.nativeEvent.layout;
@@ -1261,7 +1263,7 @@ export default function Play(props: Props) {
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const {width, fontScale} = useWindowDimensions();
-  const [barHeight, setBarHeight] = useState(62);
+  const [barHeight, setBarHeight] = useState(tabBarHeight(width, fontScale));
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
   const index = tabs.findIndex(([id]) => id === tab);
   const measureStock = React.useCallback((top: number, spare: number) => table.measure({top, spare}), [table]);
