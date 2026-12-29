@@ -28,3 +28,28 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   }
   return numbered();
 }
+
+// Letter widths of the semibold system font at its smallest size here, in multiples of the font size.
+const widths = [[/[ijl| ]/, 0.28], [/[Ifrt.,']/, 0.42], [/[1“”-]/, 0.52], [/[sxz]/, 0.56], [/[ackvyJ_]/, 0.58], [/[eFL]/, 0.6],
+  [/[bdghnopquEPST2357]/, 0.66], [/[ABKRVXYZ04689]/, 0.73], [/[CDGHNOQU]/, 0.78], [/w/, 0.82], [/[mM…]/, 0.92], [/[\u0000-\uffff]/, 1]] as const;
+
+/* Estimates how wide a name can be, in multiples of its font size. */
+export function nameWidth(name: string) {
+  return Array.from(name).reduce((sum, letter) => sum + (widths.find(([letters]) => letters.test(letter))?.[1] ?? 1.5), 0);
+}
+
+/*
+ * Names each player in at most `room` font sizes, so no letter that tells two players apart is cut off.
+ *
+ * Shortened names share one length, which keeps them different from each other.
+ */
+export function fitNames(view: PlayerView, room: number) {
+  const names = view.players.map(player => shortName(view, player, Infinity));
+  const long = view.players.filter((_, i) => nameWidth(names[i]) > room);
+  let limit = Math.max(3, ...long.map(player => Array.from(playerName(player.name)).length));
+  while (limit > 3 && long.some(player => nameWidth(shortName(view, player, limit)) > room)) limit--;
+  return view.players.map((player, i) => {
+    const name = long.includes(player) ? shortName(view, player, limit) : names[i];
+    return nameWidth(name) > room ? name.replace('…', '') : name;
+  });
+}

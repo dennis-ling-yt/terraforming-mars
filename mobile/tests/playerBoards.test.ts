@@ -428,8 +428,8 @@ test('matching rival names keep distinct endings, labels and board targets', asy
   const green = id('seat.green');
   assert.match(label(blue), /^martian_researcher_1, Seat /);
   assert.match(label(green), /^martian_researcher_2, Seat /);
-  assert.match(text(blue), /^2mar.*…_1/);
-  assert.match(text(green), /^3mar.*…_2/);
+  assert.match(text(blue), /^2ma.*…_1/);
+  assert.match(text(green), /^3ma.*…_2/);
   assert.notEqual(text(blue).split('…')[1][1], text(green).split('…')[1][1]);
   assert.ok(view.players.every(p => native(id('seat.' + p.color)).style.width >= 44));
   await tap('seat.blue');

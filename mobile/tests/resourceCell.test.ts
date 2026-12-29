@@ -5,7 +5,7 @@ import {draw, native} from './draw.ts';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
 
 const {ResourceCell, resourceCellWidth} = await import('../src/ResourceCell.tsx');
-const {shortName} = await import('../src/shortName.ts');
+const {fitNames, nameWidth, shortName} = await import('../src/shortName.ts');
 
 const players = ['Sol', 'Northern1Base', 'Northern2Base', 'Northern3Base', 'you'].map((name, i) => ({
   name, color: ['red', 'green', 'blue', 'yellow', 'black'][i], steel: [1, 100, 2, 0, undefined][i],
@@ -27,6 +27,22 @@ test('short names keep the differing part and distinguish the viewer from a play
   assert.deepEqual(pair.map(player => shortName(roster, player, 6)), ['ale…er', 'ale…ry']);
   assert.equal(shortName(view, {...players[2], name: '😀abcde'}, 4), '😀ab…');
 });
+
+for (const names of [
+  ['AlexandertheBrave', 'AlexandertheFirst', 'AlexandertheGreat', 'AlexandertheFourth'],
+  ['martian_researcher_1', 'martian_researcher_2', 'Luna', 'Atlas'],
+  ['MMMMWWWWMMMM1', 'MMMMWWWWMMMM2', 'WMWMWMWM', 'Moonlit Expedition'],
+]) {
+  test('shortened names fit their room and stay different: ' + names[0], () => {
+    const roster = {...view, players: [players[0], ...names.map((name, i) => ({...players[i + 1], name}))]};
+    for (let room = 2.5; room < 14; room += 0.1) {
+      const shown = fitNames(roster, room);
+      assert.equal(new Set(shown.map(name => name.toLowerCase())).size, 5);
+      for (const name of shown) assert.ok(nameWidth(name) <= room, name);
+    }
+    assert.deepEqual(fitNames(roster, 14), ['You', ...names]);
+  });
+}
 
 test('same widths align all stocks and productions including unavailable values', async t => {
   const cell = (player: PublicPlayer) => h(ResourceCell, {players, player, resource: 'steel', testID: 'pair'});

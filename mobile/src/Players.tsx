@@ -14,7 +14,7 @@ import {playerColor} from './PlayMap';
 import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances, stockLabel} from './inventory';
-import {shortName} from './shortName';
+import {fitNames, nameWidth} from './shortName';
 import type {TimedFeedback} from './moveFeedback';
 
 const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
@@ -174,9 +174,12 @@ export function Seats({view, player, select: onSelect, draft}: {
 
   const inline = !draft && !overflow && seats.every(({seat, own}) => {
     const name = own ? 'You' : opponentName(seat);
-    const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
+    const identity = ring + (3 + nameWidth(name) * size.small) * scale;
     return identity + score + 10 + layout.gap <= stride - gap;
   });
+
+  const titles = fitNames(view, ordered ? (stride - gap - 4) / (size.body * scale) :
+    (stride - gap - ring - 5 - (inline ? score + layout.gap : 0)) / (size.small * scale));
 
   const {inset, reserve} = stripSpacing(width, fontScale);
   const below = draft ? 0 : inset + (player ? reserve : 0);
@@ -213,11 +216,7 @@ export function Seats({view, player, select: onSelect, draft}: {
     const passed = status === 'Passed';
     const order = <SeatMark seat={seat} index={numbered ? i : undefined} scale={scale} draft={ordered} passed={passed}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
-    const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
-
-    // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
-    const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
-    const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
+    const title = titles[i];
     const muted = passed && {opacity: 0.76};
     const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];

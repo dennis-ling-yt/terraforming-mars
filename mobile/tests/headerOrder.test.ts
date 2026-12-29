@@ -178,8 +178,8 @@ for (const width of [375, 440]) {
     for (const fontScale of [1, 1.6]) {
       screen.fontScale = fontScale;
       await render(row());
-      assert.match(text(id('seat.yellow')), /^2al…y1/);
-      assert.match(text(id('seat.green')), /^3al…y2/);
+      assert.match(text(id('seat.yellow')), /^2a.*…y1/);
+      assert.match(text(id('seat.green')), /^3a.*…y2/);
       assert.match(id('seat.yellow').getAttribute('aria-label')!, /^alexandramontgomery1,/);
       assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery2,/);
     }

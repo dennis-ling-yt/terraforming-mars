@@ -75,7 +75,7 @@ function Scores({data}: {data: Review}) {
     return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
-        <Text style={[type.strong, {textAlign: 'center'}]}>{header}</Text>
+        <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>{header}</Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
           <Text style={type.small}>Seat {seat}</Text>
