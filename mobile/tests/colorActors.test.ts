@@ -124,6 +124,7 @@ test('a repeated target cannot stay selected or be submitted while another is av
   const {get, tap, text} = await draw(t, h(PlayForm, {view, prompt, draft, onChange: change}));
   assert.doesNotMatch(text(), /Yourself|sol/);
   assert.ok(!decide(view, prompt, draft).response);
+  assert.equal(buttonTitle(prompt, {}, view), 'Choose player');
   await tap(get('[aria-label="luna"]'));
   assert.deepEqual(change.mock.calls[0]?.arguments, [{value: 'blue'}]);
   assert.deepEqual(decide(view, prompt, {value: 'blue'}).response, {type: 'player', player: 'blue'});
@@ -195,6 +196,7 @@ test('a staged question repeats neither the page title nor its own instruction',
     buttonLabel: 'Decrease', players: ['red', 'blue']}));
   assert.match(text(), /Choose who loses 1 plant production/);
   assert.doesNotMatch(text(), /Choose a player/);
+  assert.equal(id('stage.next').getAttribute('aria-label'), 'Choose player');
   assert.ok(Reflect.get(native(id('stage.next')), 'disabled'));
 });
 
