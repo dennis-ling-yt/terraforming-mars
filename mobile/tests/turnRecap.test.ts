@@ -1065,6 +1065,8 @@ test('Recap finishes the acting seat’s formula before naming other players onc
   const group = get('[aria-label="You +1 megacredits production"]').parentElement!;
   assert.equal(text(group), 'You+1+3');
   assert.equal(native(group).style.flexWrap, 'wrap');
+  assert.equal(text(group.parentElement!), 'You+1+3Orion+2');
+  assert.equal(native(group.parentElement!).style.justifyContent, 'flex-end');
 });
 
 test('a tile owned by a different player names its owner when spoken', async t => {
@@ -1079,7 +1081,7 @@ test('a tile owned by a different player names its owner when spoken', async t =
 });
 
 test('a Recap title is centered in the same line with or without gains', async t => {
-  const {id} = await draw(t, play(game([
+  const {id, get} = await draw(t, play(game([
     row('Luna used Convert Heat standard action', {actor: 'green', ordinal: 1}),
     row('Luna gained 2 heat', {actor: 'green', ordinal: 2}),
   ])));
@@ -1090,6 +1092,9 @@ test('a Recap title is centered in the same line with or without gains', async t
     assert.equal(style.minHeight, 44);
     assert.equal(style.alignContent, 'center');
   }
+  const number = get('[aria-label="+2 heat"]').firstElementChild!;
+  const name = rows[1].lastElementChild!.firstElementChild!;
+  assert.equal(native(number).style.lineHeight, native(name).style.lineHeight);
 });
 
 test('a long Recap title, costs with the arrow, and gains wrap independently', async t => {

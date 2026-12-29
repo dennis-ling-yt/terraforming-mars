@@ -55,6 +55,7 @@ const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
 // The printed production box is 25 points tall. Extend links into the surrounding padding.
 const line = 26;
 const titleHeight = 18;
+const resultType = {...type.strong, lineHeight: titleHeight};
 const titleInset = (layout.tap - titleHeight) / 2;
 const inset = (layout.tap - line) / 2;
 const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 2, maxWidth: '100%'} as const;
@@ -87,8 +88,10 @@ function useRecapLinks(spaces: PlacementLink[]) {
   } : undefined;
   const tiles = spaces.flatMap(({id}) => {
     const r = frames[id];
-    const offset = r?.parent ? frames[r.parent] : undefined;
-    return r ? [{...r, id, x: r.x + (offset?.x ?? 0), y: r.y + (offset?.y ?? 0)}] : [];
+    if (!r) return [];
+    const group = r.parent ? frames[r.parent] : undefined;
+    const outer = group?.parent ? frames[group.parent] : undefined;
+    return [{...r, id, x: r.x + (group?.x ?? 0) + (outer?.x ?? 0), y: r.y + (group?.y ?? 0) + (outer?.y ?? 0)}];
   });
   const links = frames.title ? [...tiles, {...frames.title, id: 'title'}] : tiles;
   function bounds(id: string) {
@@ -119,7 +122,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const place = tile === 'ocean' || tiles.length > 1 ? ' ' + (space?.a9 ?? effect.space) : '';
   const symbol = 'tile-' + tile?.replaceAll(' ', '-');
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
-  const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
+  const content = <><BoardIcon name={icon} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={prefix + 'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},
@@ -167,43 +170,49 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
   const top = !compact && (!printed && !!entry.display?.card || targets.tiles.length > 1) && gains.some(e => e.kind === 'tile');
   const alignTop = top && {alignItems: 'flex-start'} as const;
   const linked = compact && targets.tiles.length > 0;
-  const formula = <>
-    {[costs, own, ...others.values()].map((side, i) => {
-      if (!side.length) return null;
-      const inline = compact && i === 1 && !costs.length;
-      const group = inline || !i ? undefined : 'gains' + i;
-      const items = side.map((e, j) => {
-        const other = 'player' in e && e.player !== actor ? playerName(targets.names[e.player] ?? e.player) : '';
-        const label = other && (!i || !j) ? <Text accessible={false} style={[type.small, {flexShrink: 1, marginRight: 2}]}>{other}</Text> : null;
-        if (e.kind === 'tile') {
-          return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space, group)}
-            style={[row, alignTop, {minHeight: top ? layout.tap : line, maxWidth: '100%'}, linked && extended]}>
-            {label}
-            <Tile owner={other} bounds={links.bounds(e.space)} inline={top ? 'top' : 'center'} effect={e} justifyContent={justifyContent} {...targets} />
-          </View>;
-        }
-        const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
-        const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
-        const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-        const spokenUnit = e.kind === 'draw' && Math.abs(e.amount) === 1 ? 'card' : unit;
-        const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
-        return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
+  const sections = [costs, own, ...others.values()].map((side, i) => {
+    if (!side.length) return null;
+    const inline = compact && i === 1 && !costs.length;
+    const group = inline || !i ? undefined : 'gains' + i;
+    const items = side.map((e, j) => {
+      const other = 'player' in e && e.player !== actor ? playerName(targets.names[e.player] ?? e.player) : '';
+      const label = other && (!i || !j) ? <Text accessible={false} style={[type.small, {flexShrink: 1, marginRight: 2}]}>{other}</Text> : null;
+      if (e.kind === 'tile') {
+        return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space, group)}
+          style={[row, alignTop, {minHeight: top ? layout.tap : line, maxWidth: '100%'}, linked && extended]}>
           {label}
-          <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
-          {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
+          <Tile owner={other} bounds={links.bounds(e.space)} inline={top ? 'top' : 'center'} effect={e} justifyContent={justifyContent} {...targets} />
         </View>;
-      });
-      if (inline) return items;
-      const split = compact && !i && items.length > 1;
-      return <React.Fragment key={i}>
-        {split && items.slice(0, -1)}
-        <View pointerEvents={i ? 'box-none' : 'none'} onLayout={group && side.some(e => e.kind === 'tile') ? links.measure(group) : undefined}
-          style={[wrap, i > 0 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
-          {split ? items.at(-1) : items}
-          {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
-        </View>
-      </React.Fragment>;
-    })}
+      }
+      const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
+      const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
+      const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
+      const spokenUnit = e.kind === 'draw' && Math.abs(e.amount) === 1 ? 'card' : unit;
+      const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+      return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
+        {label}
+        <Text style={[resultType, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
+        {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
+      </View>;
+    });
+    if (inline) return items;
+    const split = compact && !i && items.length > 1;
+    return <React.Fragment key={i}>
+      {split && items.slice(0, -1)}
+      <View pointerEvents={i ? 'box-none' : 'none'} onLayout={group && side.some(e => e.kind === 'tile') ? links.measure(group, i > 1 ? 'others' : undefined) : undefined}
+        style={[wrap, i > 0 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
+        {split ? items.at(-1) : items}
+        {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
+      </View>
+    </React.Fragment>;
+  });
+  const formula = <>
+    {sections[0]}
+    {sections[1]}
+    {!!others.size && <View pointerEvents="box-none" style={[wrap, alignTop, {justifyContent, columnGap: 10}]}
+      onLayout={linked && gains.some(e => e.kind === 'tile' && e.player !== actor) ? links.measure('others') : undefined}>
+      {sections.slice(2)}
+    </View>}
   </>;
   return compact ? formula : <View pointerEvents="box-none" style={[wrap, alignTop]}>{formula}</View>;
 }
