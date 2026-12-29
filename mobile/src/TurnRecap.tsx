@@ -90,6 +90,12 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   </View>;
 }
 
+/* The space around a line under its player's name, with a rule after the player's last one. */
+export const groupedLine = (first: boolean, last: boolean) => [
+  {paddingTop: first ? 10 : 0, marginTop: first ? 0 : 2},
+  last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
+];
+
 type LineProps = {
   entry: TurnEntry & DisplayEntry; actor: string; seat?: PlayerView['thisPlayer']; viewer?: string; first: boolean; last: boolean;
 } & Omit<React.ComponentProps<typeof ActionResults>, 'entry' | 'compact'>;
@@ -103,10 +109,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const body = tile ? <Tile {...targets} justifyContent="flex-end"
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
     <ActivityLine recap flat entry={line} placement={placement} />;
-  return <View testID="recap.entry" style={[
-    {paddingTop: first ? 10 : 0, marginTop: first ? 0 : 2},
-    last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
-  ]}>
+  return <View testID="recap.entry" style={groupedLine(first, last)}>
     {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <View style={entry.kind === 'change' || tile ? {alignItems: 'flex-end'} : {minHeight: layout.tap, justifyContent: 'center'}}>

@@ -23,7 +23,7 @@ import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
-import TurnRecap, {RecapHeading} from './TurnRecap';
+import TurnRecap, {groupedLine, RecapHeading} from './TurnRecap';
 import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
@@ -565,17 +565,22 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {newestFirst(drafting ? entries : entries.slice(-3)).map((entry, i) => entry.display && locate ? (
-            <View key={i}>
-              {entry.display.actor && <ActionActor actor={entry.display.actor} name={names[entry.display.actor]} />}
-              <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
-            </View>
-          ) : (
-            <View key={i}>
-              <ActivityLine entry={entry} placement={activityPlacement(entry, view.game.spaces,
-                view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />
-            </View>
-          ))}
+          {newestFirst(drafting ? entries : entries.slice(-3)).map((entry, i, all) => {
+            const actor = entry.display?.actor;
+            const first = !i || actor !== all[i - 1].display?.actor;
+            const last = i < all.length - 1 && actor !== all[i + 1].display?.actor;
+            return entry.display && locate ? (
+              <View key={i} style={groupedLine(first, last)}>
+                {actor && first && <ActionActor actor={actor} name={names[actor]} />}
+                <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
+              </View>
+            ) : (
+              <View key={i}>
+                <ActivityLine entry={entry} placement={activityPlacement(entry, view.game.spaces,
+                  view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />
+              </View>
+            );
+          })}
           {onActivity && <Control testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
             <Text style={[s.mint, s.grow]}>View all activity</Text>
