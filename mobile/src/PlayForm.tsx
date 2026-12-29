@@ -1006,7 +1006,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 0,
     minHeight: 56,
   },
-  placing: {paddingVertical: 0, minHeight: layout.tap},
+  // One line fills the row, and more lines keep the same space above them for the result of a move.
+  placing: {paddingVertical: (layout.tap - type.heading.lineHeight) / 2, minHeight: layout.tap},
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},

@@ -417,3 +417,17 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(controls(), before);
   });
 }
+
+test('a placement title on several lines keeps its space for the result of a move', async t => {
+  const placing = {type: 'space', title: {message: 'Convert ${0} plants into greenery', data: [{type: 1, value: '8'}]}, buttonLabel: 'Place greenery',
+    spaces: ['14']} as Prompt;
+  const menu = {type: 'or', title: 'Take your next action', buttonLabel: 'Continue', options: [placing, {type: 'option', title: 'Gain heat', buttonLabel: 'Gain'}]};
+  const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor: menu} as PlayerView}));
+  await tap('option.0');
+  assert.ok(id('move.line'));
+  const row = native(id('choice.change')).style;
+  const title = native(id('choice.change').querySelector('span')!).style;
+
+  // One line fills the row exactly, so only a title that grows makes the row taller.
+  assert.equal(2 * row.paddingVertical + title.lineHeight, row.minHeight);
+});

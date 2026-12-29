@@ -132,12 +132,13 @@ test('the Web keyboard leaves results inside the visible viewport without changi
   assert.equal(area().paddingTop, 8);
   assert.equal(area().marginTop, 12);
 
-  // The first focus saw the whole list. Typing measures the field again while the keyboard is up.
+  // The browser adds the field to the list's height at every moment, so no measured height can go out of date.
   const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight;
-  assert.equal(minimum(), 373 + 64.5 + 44 + 1);
-  Object.assign(list, {measure: (done: (...values: number[]) => void) => done(0, 0, 375, 200)});
-  await act(() => Reflect.get(native(input), 'onLayout')({nativeEvent: {layout: {width: 196, height: 44}}}));
-  assert.equal(minimum(), 373 + 64.5 + 44 + 1);
+  for (const height of [373, 200, 1000, 373]) {
+    Object.assign(list, {measure: (done: (...values: number[]) => void) => done(0, 0, 375, height)});
+    await act(() => Reflect.get(native(input), 'onLayout')({nativeEvent: {layout: {width: 196, height: 44}}}));
+    assert.equal(minimum(), 'calc(100% + 109.5px)');
+  }
   viewport.scale = 2;
   await act(() => {viewport.dispatchEvent(new window.Event('resize'));});
   assert.equal(area().maxHeight, undefined);
