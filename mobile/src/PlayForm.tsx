@@ -180,7 +180,7 @@ type Props = {
   choicePinned?: boolean;
   onCardSpace?: (height: number) => void;
   pickerHeading?: React.RefObject<React.ComponentRef<typeof View> | null>;
-  placement?: ReturnType<typeof usePlacement> & {room: number};
+  placement?: ReturnType<typeof usePlacement> & {room: number; onTitle?: (top: number) => void};
   paired?: number;
   partRefs?: Map<number, React.ComponentRef<typeof View>>;
 };
@@ -614,8 +614,8 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
   }
 }
 
-export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
-  label?: string; disabled?: Off; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
+export function ChosenAction({option, view, onChange, onTitle, label = 'Cancel', disabled, pickerHeading}: {
+  onTitle?: (top: number) => void; label?: string; disabled?: Off; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
   const visit = usePressVisit(option, disabled);
   const title = optionLabel(option, view);
@@ -627,7 +627,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
     <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, placing && s.placing]} disabled={disabled} onPress={onChange}>
-      <Text style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
+      <Text onLayout={onTitle && placing ? (e => onTitle(e.nativeEvent.layout.y)) : undefined} style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
     </Revision>
   );
 }
@@ -682,7 +682,7 @@ export default function PlayForm(props: Props) {
           return (
             <>
               {!props.choicePinned && (
-                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view}
+                <ChosenAction pickerHeading={props.pickerHeading} option={options[index]} view={view} onTitle={props.placement?.onTitle}
                   disabled={props.disabled} onChange={cancel.back} label={cancel.label} />
               )}
               {!!loss && <Text style={s.link}>{loss}</Text>}
@@ -1006,8 +1006,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 0,
     minHeight: 56,
   },
-  // One line fills the row, and more lines keep the same space above them for the result of a move.
-  placing: {paddingVertical: (layout.tap - type.heading.lineHeight) / 2, minHeight: layout.tap},
+  placing: {paddingVertical: 0, minHeight: layout.tap},
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},

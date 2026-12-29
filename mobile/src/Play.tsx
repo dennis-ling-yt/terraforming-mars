@@ -845,6 +845,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
   const [minHeight, setSearchHeight] = useState<ListHeight>(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
+  const [titleTop, setTitleTop] = useState(placingTop);
+  const onTitle = (top: number) => setTitleTop(Math.min(placingTop, top));
   const order = useRef<React.ComponentRef<typeof View>>(null);
   const {chosen: chosenCard, setViewport, room, revealHeight} = useChosenCard(scroll, active && !swapped && !review,
     drafting ? draft.cards : budget?.name, order, form);
@@ -918,7 +920,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
     <>
       <HeaderBack step={back} />
       {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
-        <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
+        <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} onTitle={onTitle} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
         {review && budget && <ScrollView testID="opening.review" {...refresh('turn' + step, active && !reference)}
@@ -964,7 +966,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={handByType} choicePinned={!!chosen || !!project || (finding && !!pickerHeading)}
                           disabled={busy} returnTo={cancel}
-                          placement={{...placement, room}} />
+                          placement={{...placement, room, onTitle}} />
                       </GridPending>
                     </View>
                     {drafted &&
@@ -998,7 +1000,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
       {!singlePage && moveActions()}
-      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen ? layout.small : !chosen && !pickerHeading ? resultRoom : choosingSpace ? placingRoom : chosenRoom)}
+      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen ? layout.small : !chosen && !pickerHeading ? resultRoom : choosingSpace ? resultRoom + titleTop : chosenRoom)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
@@ -1744,9 +1746,11 @@ export default function Play(props: Props) {
 // The waiting screen starts with a panel, so its padding alone is this high.
 const resultRoom = layout.gutter + layout.small;
 
-// The same down to the letters of a chosen action, or of the title of a placement.
+// The same down to the letters of a chosen action.
 const chosenRoom = 38;
-const placingRoom = 31;
+
+// How far the title of a placement stands below the top of its row. With large text it can fill the row.
+const placingTop = 9;
 
 const s = StyleSheet.create({
   result: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
