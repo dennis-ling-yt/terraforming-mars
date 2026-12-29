@@ -74,9 +74,7 @@ function publicView(view, log, table, state) {
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
-function boardSummary(table, views, prior, move) {
-  // On creation the first waits have not started yet. Automatic batches have no human move.
-  const required = move?.required ?? (table.phase && table.responseRevision !== undefined ? requiredRequests(prior) : undefined);
+function boardSummary(table, views, prior, seat, required) {
   const now = Date.now();
   table.phase = views[0].game.phase;
   table.generation = views[0].game.generation;
@@ -92,7 +90,7 @@ function boardSummary(table, views, prior, move) {
     if (!tracked.has(player)) {
       delete player.responseTime;
     } else {
-      player.responseTime = responseTimeFor(player, player.joined && pending, player === move?.seat, now);
+      player.responseTime = responseTimeFor(player, player.joined && pending, player === seat, now);
     }
     player.pending = pending;
   });
@@ -168,16 +166,20 @@ export class Table extends DurableObject {
     else await this.ctx.storage.setAlarm(due);
   }
 
-  async progress(table, state, actor, move) {
+  async progress(table, state, actor, move, {limit, careful} = {}) {
     const prior = move?.prior ?? state;
 
     // An older writer may have advanced the game without recording its waits.
     if (table.responseRevision !== prior.revision) delete table.responseRevision;
-    const next = advance(state, table.players);
+
+    // On creation the first waits have not started yet. Automatic batches have no human move.
+    // Ask before the computers move on from the game that `prior` stands at.
+    const required = move?.required ?? (table.phase && table.responseRevision !== undefined ? requiredRequests(prior) : undefined);
+    const next = advance(state, table.players, limit, careful);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
     const {views, log} = inspect(next.state,true);
-    boardSummary(table, views, prior, move);
+    boardSummary(table, views, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
     await this.persist(table, next.state, actor);
     return {views, log, state: next.state};
@@ -198,7 +200,7 @@ export class Table extends DurableObject {
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
       if (draft === 'stack') table.stackRanking = true;
       // A link game starts while its host can be away.
-      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined));
+      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined), undefined, {limit: 12});
       return {};
     });
   }
@@ -208,11 +210,12 @@ export class Table extends DurableObject {
       job.requestId === requestId && job.kind === kind && job.version === version);
   }
 
-  async alarm() {
+  async alarm(info) {
     const table = this.metadata();
     if (table.computerStatus === 'playing') {
       const state = loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
-      await this.progress(table, state);
+      // The batch before a retry can have run out of CPU time.
+      await this.progress(table, state, undefined, undefined, {careful: !!info?.isRetry});
       // persist reschedules the next batch or the earliest human alert.
       await this.env.DIRECTORY.getByName('friends').computerChanged(table.id);
       return;
@@ -248,7 +251,7 @@ export class Table extends DurableObject {
     await this.persist(this.metadata());
   }
 
-  seat(path, name, profile, body) {
+  seat(path, name, profile, body, careful) {
     return respond(async () => {
       const table = this.metadata();
       const index = table.players.findIndex(p => p.name === name);
@@ -302,13 +305,13 @@ export class Table extends DurableObject {
           check(state.requestIds[index] && state.requestIds[index] === body.requestId,
             'This turn has changed. Refresh to continue.', 409);
           move = {prior: state, seat};
-          next = play(state, index, body.action, required => {move.required = required;});
+          next = play(state, index, body.action, required => {move.required = required;}, careful);
         } else {
           check(table.computerStatus === 'paused' &&
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const result = await this.progress(table, next, name, move);
+        const result = await this.progress(table, next, name, move, {careful});
         return publicView(result.views[index], result.log, table, result.state);
       }
       const {views, log} = inspect(state,true);

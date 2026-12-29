@@ -109,6 +109,18 @@ function restore(state) {
   }
 }
 
+// Games in memory, each tied to the one envelope it stands at. Nothing changes an envelope
+// once it exists, so its object identity is the key and no entry can be out of date.
+const games = new WeakMap();
+
+// Whoever takes a game files it again only when it still stands at an envelope. A game left
+// changed by a rejection, a preview or an exception is then never used a second time.
+function take(state, careful) {
+  const game = games.get(state);
+  games.delete(state);
+  return careful || !game ? restore(state) : game;
+}
+
 function checkEvent(event, players) {
   if (!Number.isInteger(event.seat) || !isCommand(event.cmd) || !Array.isArray(event.times) ||
       !event.times.every(Number.isSafeInteger) || !Array.isArray(event.timers) || event.timers.length !== players) {
@@ -180,36 +192,44 @@ export function create(names, draft = false, showVP = 'yours') {
   return stackRanking ? {...state, stackRanking: true} : state;
 }
 
-export function preview(state, seatIndex, actions) {
+export function preview(state, seatIndex, actions, careful) {
   if (state.ballot) throw new GameError(400, 'Finish ranking this pack first.');
   checkSteps(actions, isCommand);
   if (!Number.isInteger(seatIndex) || !state.requestIds[seatIndex]) {
     throw new GameError(409, 'There is no pending choice for this player.');
   }
-  return copy(previewSteps(restore(state), seatIndex, actions));
+  return copy(previewSteps(take(state, careful), seatIndex, actions));
 }
 
 // Optional draft repicks also have request IDs, but nobody is waiting for them.
-export function requiredRequests(state, prompts = restore(state).players.map(p => p.getWaitingFor())) {
+export function requiredRequests(state) {
+  const game = take(state);
+  const required = pendingRequests(state, game.players.map(p => p.getWaitingFor()));
+  games.set(state, game);
+  return required;
+}
+
+function pendingRequests(state, prompts) {
   return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
 }
 
-export function play(state, seatIndex, action, onRequests) {
+// A careful play restores the game from its envelope before every command, whatever is in memory.
+export function play(state, seatIndex, action, onRequests, careful) {
   if (action?.type === 'staged') {
-    const review = preview(state, seatIndex, action.actions);
+    const review = preview(state, seatIndex, action.actions, careful);
     if (review.prompt) throw new GameError(400, 'Finish choosing before you confirm.');
     // Only Table persists the result and runs bots, once the entire chain
     // succeeds. Each native command retains its revision and replay event.
-    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined), state);
+    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined, careful), state);
   }
-  const game = restore(state);
+  const game = take(state, careful);
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
     throw new GameError(400, 'Invalid seat.');
   }
   if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
-  onRequests?.(requiredRequests(state, previous));
+  onRequests?.(pendingRequests(state, previous));
   if (state.ballot) return lockPack(game, state, seatIndex, action);
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
@@ -254,6 +274,7 @@ export function play(state, seatIndex, action, onRequests) {
         result.ballot = beginRanking(game.generation, game.players.map(p => p.draftHand.map(c => c.name)));
       }
     }
+    games.set(result, game);
     return result;
   };
   try {
@@ -286,7 +307,9 @@ function lockPack(game, state, seat, action) {
   if (!rows) {
     const requestIds = state.requestIds.slice();
     requestIds[seat] = nextPack(ballot, seat) ? crypto.randomUUID() : null;
-    return {...state, revision, requestIds, ballot};
+    const next = {...state, revision, requestIds, ballot};
+    games.set(next, game);
+    return next;
   }
   // A short deck can leave only one card per player. Otherwise the engine
   // assigns the final leftover automatically and creates the purchase offers.
@@ -301,7 +324,9 @@ function lockPack(game, state, seat, action) {
   }
   if (game.phase !== Phase.RESEARCH) throw incompatible();
   const {ballot: completed, ...prior} = state;
-  return {...prior, ...envelope(game, revision, decisions(game), checkpoint(game))};
+  const next = {...prior, ...envelope(game, revision, decisions(game), checkpoint(game))};
+  games.set(next, game);
+  return next;
 }
 
 function rankingPrompt(state, index, view) {
@@ -377,9 +402,9 @@ export function inspect(state, phone = false) {
 
 // Project one seat through the same visibility boundary as a phone. Never
 // provide the policy with a Game instance or any other player's prompt.
-export function computerViews(state, indices) {
-  const game = restore(state);
-  return indices.map(index => {
+export function computerViews(state, indices, careful) {
+  const game = take(state, careful);
+  const views = indices.map(index => {
     const view = privateModel(game.players[index]);
     const passing = view.waitingFor?.title;
     rankingPrompt(state, index, view);
@@ -387,6 +412,8 @@ export function computerViews(state, indices) {
     if (view.waitingFor?.type === 'rankPack') view.waitingFor.title = passing;
     return view;
   });
+  games.set(state, game);
+  return views;
 }
 
 function privateModel(player) {

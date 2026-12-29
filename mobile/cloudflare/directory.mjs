@@ -38,6 +38,9 @@ export class Directory extends DurableObject {
   waits = new Map();
   grants = new Map();
 
+  // Tables whose last move or computer retry was lost. The next one runs in small batches.
+  careful = new Set();
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -400,11 +403,16 @@ export class Directory extends DurableObject {
     check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
     try {
-      result = await this.table(body.id).seat(path, name, profile, body);
+      result = await this.table(body.id).seat(path, name, profile, body, this.careful.has(body.id));
     } catch (error) {
       tableFailure(body.id, path, 500);
       throw error;
     } finally {
+      if (path === '/move' || path === '/retry-computer') {
+        if (!result || result.status >= 500) this.careful.add(body.id);
+        else if (result.status === 200) this.careful.delete(body.id);
+      }
+
       // A table can commit even when its RPC reply is lost.
       if (!result || result.status === 200 || result.status >= 500) {
         if (path === '/join') {
