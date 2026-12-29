@@ -41,8 +41,9 @@ function directResult(line, row, card, multiple, spaces, placements) {
   return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
 }
 
-// These name no player, so only the command that wrote them says which action they belong to.
-const unnamed = new Set([
+// The public totals hold no amount for these, so only the command that wrote them says which action they belong to.
+const uncounted = new Set([
+  '${0} added ${1}${2} to ${3}',
   'Discarded ${0} cards ${1}',
   'Drew and discarded ${0}',
   '${0} for ${1} is blocking 1:i:tr:',
@@ -146,7 +147,7 @@ export function phoneLog(game, history) {
     const root = lines[source]?.history;
     if (!root?.action || published.get(root.action) !== root.actor) continue;
     if (lines[index].playerId !== undefined) continue;
-    if (!unnamed.has(lines[index].message)) {
+    if (!uncounted.has(lines[index].message)) {
       const change = rivalChange(lines[index], root.actor, root.effects);
       if (!change || covered.has(change)) continue;
       covered.add(change);
@@ -214,7 +215,7 @@ export function recordHistory(player, state, cmd) {
   const resumed = !start && effects && game.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION &&
     state.tail.length && typeof prior.turn === 'string' && prior.turn;
   if (resumed) group = {actor: game.players[prior.seat].color, generation, action: prior.action, turn: prior.turn};
-  const solo = !resumed && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
+  const solo = !resumed && !final && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
 
   // An action already records what it paid. Outside one, the log only counts the cards that were bought.
   let bought;
@@ -235,7 +236,7 @@ export function recordHistory(player, state, cmd) {
     let projectIndex;
     let turnId = group.turn;
     let segments = 0;
-    let started = first || prelude || !!previous || !!resumed;
+    let started = first || prelude || final || !!previous || !!resumed;
     for (const [i, line] of lines.entries()) {
       if (line.playerId !== undefined) {
         // A rival's filtered log must not join actions across a private entry.
@@ -326,7 +327,7 @@ export function recordHistory(player, state, cmd) {
     const matched = new Set();
     for (const [i, line] of lines.entries()) {
       if (rows[offset + i] || line.playerId !== undefined || line.data[0]?.value === root.actor) continue;
-      if (unnamed.has(line.message)) {
+      if (uncounted.has(line.message)) {
         rows[offset + i] = {coveredBy: index};
         continue;
       }

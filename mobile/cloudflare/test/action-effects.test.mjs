@@ -103,8 +103,16 @@ test('the mandatory first action and final greenery each have their own placemen
   delete final.rules;
   delete final.resume;
   const spaceId = prompt(final).options[0].spaces[0];
-  const result = effects(play(final, choose(0, {type: 'space', spaceId}))).at(-1);
+  const {spaces} = read(final).views[0].game;
+  const water = spaces.find(s => s.id === String(Number(spaceId) + 1).padStart(2, '0'));
+  final.saved.board.spaces.find(s => s.id === water.id).tile = {tileType: 1};
+  const placed = play(final, choose(0, {type: 'space', spaceId}));
+  const result = effects(placed).at(-1);
   assert.ok(result.some(e => e.kind === 'tile' && e.space === spaceId));
+
+  // The ocean bonus carries the number of the greenery, whose totals already hold it.
+  const bonus = read(placed).log.find(line => line.message.endsWith('ocean(s)'));
+  assert.equal(bonus.history.action, read(placed).log.find(line => line.history?.tile?.id === spaceId).history.action);
   assert.ok(result.some(e => e.kind === 'payment' && e.unit === 'plants' && e.amount === -8));
 });
 
@@ -525,6 +533,15 @@ for (const {name, cost, line, change} of [
     assert.equal(read(damaged).log.filter(row => row.history?.coveredBy).length, 0);
   });
 }
+
+test('an animal that a rival adds for a new city is linked to that city', () => {
+  const start = opening('Donation', 'Tharsis Republic');
+  start.saved.players[1].playedCards.push({name: 'Pets', resourceCount: 0});
+  const pending = play(start, project(start, 'Research Outpost', 18));
+  const {log} = read(play(pending, {type: 'space', spaceId: prompt(pending).spaces[0]}));
+  const city = log.find(line => line.data[1]?.value === 'Research Outpost');
+  assert.deepEqual(log.find(line => line.message === '${0} added ${1}${2} to ${3}').history, {coveredBy: city.history.action});
+});
 
 test('cards that a search discards in the open are linked to its action', () => {
   const message = 'Discarded ${0} cards ${1}';
