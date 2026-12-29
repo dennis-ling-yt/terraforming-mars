@@ -109,8 +109,8 @@ const hooks = registerHooks({
 });
 test.after(() => hooks.deregister());
 
-export async function draw(t: TestContext, node: React.ReactNode) {
-  const root = createRoot(main);
+export async function draw(t: TestContext, node: React.ReactNode, place: HTMLElement = main) {
+  const root = createRoot(place);
   t.after(() => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
     return act(() => root.unmount());
@@ -120,15 +120,16 @@ export async function draw(t: TestContext, node: React.ReactNode) {
     root.render(next);
   });
   await render(node);
-  const get = (query: string) => main.querySelector<HTMLElement>(query)!;
+  const get = (query: string) => place.querySelector<HTMLElement>(query)!;
   const id = (name: string) => get('[data-id="' + name + '"]');
   const tap = (target: string | HTMLElement) => act(() => (typeof target === 'string' ? id(target) : target).click());
-  const text = (node: HTMLElement = main) => {
+  const text = (node: HTMLElement = place) => {
     const copy = node.cloneNode(true) as HTMLElement;
     copy.querySelectorAll('[hidden]').forEach(e => e.remove());
     return copy.textContent!;
   };
-  return {main, render, get, id, tap, text};
+  const close = () => act(() => root.unmount());
+  return {close, main: place, render, get, id, tap, text};
 }
 
 export function native(element: Element) {

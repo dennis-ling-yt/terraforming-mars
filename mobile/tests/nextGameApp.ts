@@ -35,7 +35,7 @@ const hooks = registerHooks({
     return {shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(base + modules[name])};
   },
 });
-const {default: App} = await import('../src/App.tsx');
+export const {default: App} = await import('../src/App.tsx');
 const {AccessibilityInfo} = await import('react-native');
 test.after(() => hooks.deregister());
 
