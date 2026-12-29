@@ -8,6 +8,9 @@ import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './moni
 
 const rules = () => require('./rules.mjs');
 
+// The build replaces this with the hash of the whole Worker.
+const build = 'MARS_BUILD_ID';
+
 function changeMarker(revision, {players, computerStatus, phase}) {
   // A player can pass before using Vitor. Refresh open action menus once, in any generation.
   const menu = phase === 'action' ? ':v2' : '';
@@ -53,10 +56,13 @@ function shown({players, computerStatus, phase, responseRevision}) {
 
 // The same view of the same seat has the same version whenever it is built.
 const encoder = new TextEncoder();
-function versioned(name, view) {
-  const text = JSON.stringify(view);
+function versioned(name, text) {
   const version = sha256(encoder.encode(name + '\n' + text)).toHex();
   return text.slice(0, -1) + ',"version":"' + version + '"}';
+}
+
+function genuine(name, text) {
+  return versioned(name, text.replace(/,"version":"[0-9a-f]{64}"}$/, '}')) === text;
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
@@ -136,6 +142,11 @@ export class Table extends DurableObject {
     this.live = env.MARS_LOCAL !== 'pilot';
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS game (id INTEGER PRIMARY KEY, state TEXT, meta TEXT)');
+
+    // Finished views for the first request after a quiet period. A game opens without them.
+    try {
+      this.sql.exec('CREATE TABLE IF NOT EXISTS views (id INTEGER PRIMARY KEY, row TEXT)');
+    } catch { /* Every use of the table expects this. */ }
   }
 
   // The lobby and most alarms work from metadata alone. Any other request starts at
@@ -150,10 +161,30 @@ export class Table extends DurableObject {
   current() {
     const row = this.sql.exec('SELECT state, meta FROM game WHERE id=1').one();
     const table = JSON.parse(row.meta);
-    if (this.kept?.text !== row.state) this.kept = {text: row.state, views: []};
+    const other = this.kept?.text !== row.state;
+    if (other) this.kept = {text: row.state};
     const facts = JSON.stringify(shown(table));
-    if (this.kept.shown !== facts) Object.assign(this.kept, {shown: facts, views: []});
+    if (this.kept.shown !== facts) Object.assign(this.kept, {shown: facts, views: [], stored: false});
+    if (other) this.readViews(table);
     return table;
+  }
+
+  // Views on disk start with everything that decides them.
+  key() {
+    return [build, this.kept.shown, this.kept.text, ''].join('\n');
+  }
+
+  // Uses the views on disk only if they are whole and prepare() wrote them for exactly this game.
+  readViews({players}) {
+    try {
+      const {row} = this.sql.exec('SELECT row FROM views WHERE id=1').one();
+      const key = this.key();
+      if (!row.startsWith(key)) return;
+      const views = JSON.parse(row.slice(key.length));
+      if (views.length === players.length && views.every((text, i) => text === null || genuine(players[i].name, text))) {
+        Object.assign(this.kept, {views, stored: true});
+      }
+    } catch { /* No views, or damaged ones. Build them again. */ }
   }
 
   parsed() {
@@ -173,7 +204,9 @@ export class Table extends DurableObject {
     const state = this.state(table);
     const {views, log} = rules().inspect(state, true, seats);
     this.kept.log = log;
-    for (const i of seats) this.kept.views[i] = versioned(table.players[i].name, publicView(views[i], log, shown(table), state));
+    this.kept.stored = false;
+    for (const i of seats) this.kept.views[i] = versioned(table.players[i].name,
+      JSON.stringify(publicView(views[i], log, shown(table), state)));
   }
 
   // Finish what the next requests need just after an answer, so that nobody waits for it.
@@ -184,7 +217,7 @@ export class Table extends DurableObject {
     }, 20);
   }
 
-  // Never writes the game, so a failure in here costs only the time that it would have saved.
+  // Never writes the game row, so a failure in here costs only the time that it would have saved.
   prepare() {
     let table;
     try {
@@ -193,6 +226,11 @@ export class Table extends DurableObject {
       const seats = table.players.flatMap((p, i) => p.joined && !p.computer && !this.kept.views[i] ? [i] : []);
       if (seats.length) this.build(table, seats);
       rules().warm(this.state(table));
+      if (!this.kept.stored && this.kept.views.some(Boolean)) {
+        this.sql.exec('INSERT OR REPLACE INTO views VALUES (1,?)',
+          this.key() + JSON.stringify(table.players.map((_, i) => this.kept.views[i] ?? null)));
+        this.kept.stored = true;
+      }
     } catch {
       this.kept = undefined;
       this.unprepared = true;
@@ -387,7 +425,8 @@ export class Table extends DurableObject {
           'This turn has changed. Refresh to continue.', 409);
         }
         const result = await this.progress(table, next, name, move, {seats: [index], careful});
-        return JSON.parse(versioned(name, publicView(result.views[index], result.log, shown(table), result.state)));
+        const view = publicView(result.views[index], result.log, shown(table), result.state);
+        return JSON.parse(versioned(name, JSON.stringify(view)));
       }
       check(path === '/activity', 'Unknown route.', 404);
       if (!this.kept.log) this.build(table, [index]);

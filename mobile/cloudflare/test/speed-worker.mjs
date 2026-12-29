@@ -25,6 +25,7 @@ function seed(value) {
 }
 
 let timers = true;
+const written = {game: 0, views: 0};
 
 // Whatever the service would write to its logs.
 const logs = [];
@@ -34,6 +35,16 @@ for (const level of ['log', 'info', 'warn', 'error']) console[level] = (...args)
 export class Table extends Game {
   runs = [];
   lost = {};
+
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = {exec: (query, ...values) => {
+      if (this.lost.views && query.startsWith('INSERT OR REPLACE INTO views')) throw Error('Lost');
+      const cursor = ctx.storage.sql.exec(query, ...values);
+      for (const name of ['views', 'game']) if (query.includes(name + ' VALUES')) written[name] += cursor.rowsWritten;
+      return cursor;
+    }};
+  }
 
   prepareSoon() {
     if (timers) super.prepareSoon();
@@ -112,12 +123,13 @@ export class Table extends Game {
     if (this.take('build')) throw Error('Lost');
   }
 
-  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, count}) {
+  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, count, sql}) {
     Object.assign(this.lost, lost);
     if (step) this.prepare();
     if (seat) return this.seat(...seat);
     if (release) this.release();
-    if (count) return {restores, logs};
+    if (count) return {restores, logs, written};
+    if (sql) return this.sql.exec(...sql).toArray();
     if (fresh) return this.fresh();
     if (row) return this.row();
     if (replace) for (const [column, text] of Object.entries(replace)) this.sql.exec('UPDATE game SET ' + column + '=?', text);

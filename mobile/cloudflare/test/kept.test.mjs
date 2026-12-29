@@ -178,3 +178,69 @@ test('a prepared table restores the game once for a move, to prove its save', as
     }
   }
 });
+
+test('only a whole views row, made by this service for this game, is ever shown', async t => {
+  const {api, id, fixture, view, move, check} = await start(t);
+  const read = async () => (await fixture({sql: ['SELECT row FROM views']}))[0].row;
+  const write = row => fixture({sql: ['INSERT OR REPLACE INTO views VALUES (1,?)', row]});
+  const restart = () => fixture({restart: true});
+  await fixture({step: true});
+  const older = await read();
+  await move(0);
+  await fixture({step: true});
+  const row = await read();
+  const views = [await view(0), await view(1)];
+  const at = row.lastIndexOf('\n') + 1;
+  const [key, texts] = [row.slice(0, at), JSON.parse(row.slice(at))];
+  const [build] = key.split('\n');
+  assert.match(build, /^[0-9a-f]{64}$/);
+  const without = texts.map(text => JSON.stringify({...JSON.parse(text), waitingFor: undefined, requestId: undefined}));
+  const damaged = {
+    'an older save': older,
+    empty: '',
+    null: null,
+    'half a row': row.slice(0, row.length / 2),
+    'half the views': row.slice(0, at + 1000),
+    'the views of an older save, made by another build': '0'.repeat(64) + key.slice(64) + older.slice(older.lastIndexOf('\n') + 1),
+    'a missing seat': key + JSON.stringify(texts.slice(1)),
+    'two seats swapped': key + JSON.stringify([...texts].reverse()),
+    'an empty view': key + JSON.stringify(['{}', texts[1]]),
+    'a view without its decision': key + JSON.stringify(without),
+    'an object': key + '{"length":2}',
+  };
+  for (const [name, bad] of Object.entries(damaged)) {
+    assert.ok(bad !== row, name);
+    await write(bad);
+    await restart();
+    await check();
+  }
+  await write(row);
+  await restart();
+  const {restores} = await fixture({count: true});
+  assert.deepEqual([await view(0), await view(1)], views);
+  assert.equal((await fixture({count: true})).restores, restores);
+
+  // The older row stays if it cannot be replaced, and the game goes on without it.
+  await move(1);
+  const game = await fixture({row: true});
+  await fixture({lost: {views: true}, step: true});
+  assert.ok(await read() === row);
+  assert.deepEqual(await fixture({row: true}), game);
+  await check();
+  await fixture({sql: ['DROP TABLE views']});
+  await check();
+  await restart();
+  await check();
+  await api(0, 'mute', {id, muted: true});
+});
+
+test('a game opens when the table for finished views cannot be made', async t => {
+  const {fixture, move, check} = await start(t);
+  await fixture({sql: ['DROP TABLE views']});
+  await fixture({sql: ['CREATE VIEW views AS SELECT 1 AS id, NULL AS row']});
+  await fixture({restart: true});
+  await check();
+  await fixture({step: true});
+  await move(0);
+  await check();
+});

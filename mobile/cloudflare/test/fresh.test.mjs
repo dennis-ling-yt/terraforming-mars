@@ -94,6 +94,11 @@ for (const {title, people, computers = [], draft} of [
         }
         assert.equal(old, view.requestId, at);
       }
+
+      // One more row for each save and each player who joins.
+      const {written} = await table.fixture({count: true});
+      assert.ok(written.views <= written.game + people - 1);
+      assert.equal(written.views > 0, prepared !== 'never');
     });
   }
 }

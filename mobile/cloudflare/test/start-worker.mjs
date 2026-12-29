@@ -1,6 +1,14 @@
-import gateway from '../worker.mjs';
+import gateway, {Table as Game} from '../worker.mjs';
 import {getBehaviorExecutor} from '../../../src/server/behavior/BehaviorExecutor.ts';
-export {Directory, Table} from '../worker.mjs';
+export {Directory} from '../worker.mjs';
+
+let held = false;
+
+export class Table extends Game {
+  prepareSoon() {
+    if (!held) super.prepareSoon();
+  }
+}
 
 // Say whether this process has set up the rules.
 function ready() {
@@ -12,5 +20,9 @@ function ready() {
 }
 
 export default {
-  fetch: (request, env) => new URL(request.url).pathname === '/ready' ? Response.json({ready: ready()}) : gateway.fetch(request, env),
+  async fetch(request, env) {
+    if (new URL(request.url).pathname !== '/ready') return gateway.fetch(request, env);
+    ({held = held} = await request.json());
+    return Response.json({ready: ready()});
+  },
 };

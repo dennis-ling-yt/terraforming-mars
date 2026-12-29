@@ -1,5 +1,6 @@
 // A local-only build. No Wrangler account, provider credentials or remote bindings.
 import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
@@ -42,11 +43,13 @@ const cardManifests = {
 
 export async function bundle(dest = output, entry = 'worker.mjs') {
   await mkdir(dest, {recursive: true});
-  const {metafile} = await build({
+  const outfile = resolve(dest, 'worker.mjs');
+  const {metafile, outputFiles: [{text}]} = await build({
     metafile: true,
+    write: false,
     absWorkingDir: root,
     entryPoints: [entry],
-    outfile: resolve(dest, 'worker.mjs'),
+    outfile,
     bundle: true,
     format: 'esm',
     platform: 'neutral',
@@ -62,6 +65,9 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
       'process.env.THROW_STATE_ERRORS': 'undefined',
     },
   });
+
+  // Views kept on disk belong to the code that made them.
+  await writeFile(outfile, text.replace('MARS_BUILD_ID', createHash('sha256').update(text).digest('hex')));
   return Object.keys(metafile.inputs);
 }
 
