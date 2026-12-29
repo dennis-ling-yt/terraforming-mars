@@ -192,7 +192,8 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           return;
         }
         // Leave room to drag the whole field out of view even when the keyboard closes on a short result list.
-        setSearchHeight?.(Math.max(beforeKeyboard.current, viewport) + y + height + s.search.borderWidth);
+        beforeKeyboard.current = Math.max(beforeKeyboard.current, viewport);
+        setSearchHeight?.(beforeKeyboard.current + y + height + s.search.borderWidth);
         node.scrollTo({y: Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y - s.search.borderWidth), animated: false});
       });
     });
