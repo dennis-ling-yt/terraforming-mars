@@ -1067,13 +1067,14 @@ function AppContent() {
         listener.remove();
       };
     }
-    restoreFor.current = '';
+
+    // Whatever ends the registration, an opt-out here aside, the next return to the app may restore it.
+    restoreFor.current = home.name;
     void previousAlerts.remember(home.name);
     let current = true;
     const stop = watchDevice(async (device) => {
       await api('/device', {device, refresh: true});
       if (!device && current) {
-        restoreFor.current = home.name;
         deviceWrites.current++;
         setHome((prev) => prev && {...prev, enabled: false});
       }
