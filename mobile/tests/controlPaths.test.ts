@@ -316,9 +316,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       onPreview: () => assert.fail(), onSubmit: () => assert.fail(),
     }));
     flat(get('[aria-label="Updates delayed. Retry"]'), id('turn.submit'));
-    controls(id('recap.toggle'), id('recap.all'), get('[data-role="link"]'), id('part.0'), id('part.1'));
-    await tap('recap.toggle');
     assert.ok(!id('recap.all'));
+    await tap('recap.toggle');
+    controls(id('recap.toggle'), id('recap.all'), get('[data-role="link"]'), id('part.0'), id('part.1'));
     await tap('tab.2');
     for (const key of ['filters.search', 'filters.sort']) {
       const tool = id(key);

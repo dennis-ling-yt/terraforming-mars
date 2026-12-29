@@ -366,7 +366,7 @@ test('a goal launched on Mars returns there after restoring the same turn', asyn
   assert.equal(text(id('turn.submit')), 'Claim Mayor · 8 M€');
   const [cancel, back] = main.querySelectorAll<HTMLElement>('[data-id="choice.change"]');
   assert.equal(back.getAttribute('aria-label'), 'Mayor · 8 M€, Back to milestones');
-  assert.equal(cancel.getAttribute('aria-label'), 'Claim a milestone, Back to Mars');
+  assert.equal(cancel.getAttribute('aria-label'), 'Take your first action. Claim a milestone, Back to Mars');
   await tap(back);
   assert.ok(id('option.0') && Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
   await tap('option.0');
@@ -389,7 +389,7 @@ test('ordinary actions keep their meaning, selection limits and Cancel', async t
     action(['Copy', 'Discard'].includes(label) ? label : 'Select');
     assert.equal(id('select.Birds').dataset.role, 'button');
     assert.match(id('choice.change').textContent!, /Cancel/);
-    assert.equal(id('choice.change').getAttribute('aria-label'), 'Keep a card, Cancel');
+    assert.equal(id('choice.change').getAttribute('aria-label'), 'Take your first action. Keep a card, Cancel');
     await tap('choice.change');
     assert.ok(id('option.0'));
   }

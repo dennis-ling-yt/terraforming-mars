@@ -121,6 +121,11 @@ export function playerLabel(roster: Roster, color: string) {
   return name + (color === roster.color ? ' (you)' : '');
 }
 
+// Two standard projects share their names with cards, so the engine marks them.
+export function cardName(name: string) {
+  return name.replace(/:SP$/, '');
+}
+
 export function messageText(msg?: Message | string, roster?: Roster): string {
   if (typeof msg === 'string') return msg;
   if (typeof msg?.message !== 'string') return '';
@@ -135,7 +140,7 @@ export function messageText(msg?: Message | string, roster?: Roster): string {
     const value = item?.value;
     // Only LogMessageDataType.PLAYER encodes a player as a color.
     if (item?.type === 2 && roster && typeof value === 'string') return playerLabel(roster, value);
-    return Array.isArray(value) ? value.join(', ') : String(value ?? token);
+    return Array.isArray(value) ? value.map(cardName).join(', ') : cardName(String(value ?? token));
   });
 }
 

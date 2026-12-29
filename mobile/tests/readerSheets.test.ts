@@ -227,6 +227,7 @@ test('Recap and History inspect only verified public names without a live quote'
   const view = game();
   view.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Drew a card'}]};
   const {tap, get, id, text, render, main} = await draw(t, play(view));
+  await tap('recap.toggle');
   assert.doesNotMatch(text(), /Only you|Drew a card/);
   await render(h(ActivityLine, {entry: view.recap.entries[1]}));
   assert.match(text(), /Drew a card/);
@@ -236,6 +237,7 @@ test('Recap and History inspect only verified public names without a live quote'
     [h(ActivityLine, {entry}), ['Mine']],
   ] as const) {
     await render(page);
+    if (id('recap.toggle')) await tap('recap.toggle');
     const links = main.querySelectorAll('[data-role="link"]');
     assert.deepEqual(Array.from(links, link => link.getAttribute('aria-label')), expected);
     await tap(get('[data-role="link"][aria-label="Mine"]'));
@@ -388,8 +390,9 @@ for (const label of ['Cards', 'Mars', 'Recent activity', 'View all activity', 'S
     const entry = {text: 'Placed a city', timestamp: 1, private: false};
     if (label === 'View all activity') view.recap = {sinceMove: true, entries: [entry]};
     else if (label !== 'Show city on Mars') delete view.waitingFor;
-    const {get, main} = await draw(t, play(view, {history: () => h(ActivityLine, {entry,
+    const {get, main, tap} = await draw(t, play(view, {history: () => h(ActivityLine, {entry,
       placement: {tile: 2, open() {}}})}));
+    if (label === 'View all activity') await tap('recap.toggle');
     const selector = '[aria-label="' + label + '"]';
     if (label === 'Show city on Mars') await act(() => get('[data-id="tab.3"]').click());
     const touch = contact(get(selector));
@@ -510,13 +513,13 @@ test('clearing a Mars highlight keeps Zoom mounted with its full target', async 
   assert.equal(native(zoom).style.opacity ?? 1, 1);
 });
 
-test('an underlined History card keeps its touch area when its name wraps', async t => {
+test('a History card keeps its touch area when its name wraps', async t => {
   const card = 'Beam From A Thorium Asteroid';
   const entry = {text: card, timestamp: 1, private: false, parts: [{text: card, card}]};
   const {get} = await draw(t, h(ActivityLine, {entry, history: true}));
   const link = get('[data-role="link"]');
   checkTarget(link, 0);
-  assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
+  assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, undefined);
   assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
 });
 

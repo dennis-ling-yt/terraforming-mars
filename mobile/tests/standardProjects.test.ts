@@ -386,7 +386,7 @@ for (const [width, fontScale] of [[440, 1], [375, 1.8]]) {
     assert.equal(label(link), 'Standard projects');
     assert.equal(link.dataset.role, 'link');
     assert.ok(native(link).style.minHeight >= 44);
-    assert.equal(native(link.firstElementChild!).style.textDecorationLine, 'underline');
+    assert.equal(native(link.firstElementChild!).style.textDecorationLine, undefined);
     assert.equal(native(link).style.backgroundColor, undefined);
     t.mock.timers.enable({apis: ['setTimeout']});
     await tap(link);

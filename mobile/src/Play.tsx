@@ -4,7 +4,7 @@ import * as RN from 'react-native';
 import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
+import {cardName, namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
@@ -416,7 +416,7 @@ function ProjectsLink({ref, view, reading: scrolling, blocked: paused, open}: {
       if (event.nativeEvent.key === 'Enter') press.onKeyDown?.(event);
     })}
     onKeyUp={undefined}>
-    <Text style={[s.mint, {textDecorationLine: 'underline'}]}>Standard projects</Text>
+    <Text style={s.mint}>Standard projects</Text>
   </Control>;
 }
 
@@ -447,7 +447,7 @@ function StandardProjects({name, view, close}: {name?: string; view?: PlayerView
         !validAdjustments(quote.rebates)) return {card, reference: true};
     return {card: {name: card.name, calculatedCost: price, savings: quote.savings, rebates: quote.rebates}, reference: false};
   });
-  const quoted = rows.filter(row => !row.reference).map(row => row.card.name.replace(/:SP$/, ''));
+  const quoted = rows.filter(row => !row.reference).map(row => cardName(row.card.name));
   const mixed = quoted.length > 0 && rows.some(row => row.reference && row.card.calculatedCost !== undefined);
   return (
     <FilterSheet title="Standard projects" onClose={close} inlineTitle={compact}>
@@ -550,8 +550,9 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   if (!recap) return null;
   const names = Object.fromEntries(view.players.filter(p => namedPlayerByColor(view, p.color)).map(p => [p.color, p.name]));
   const {rows, links} = presentRows(recap.entries, names, entry => activityPlacement(entry, view.game.spaces, entry.history?.actor, locate)?.tile, view.color);
-  const entries = rows.filter(entry => entry.display?.actor !== view.color && !entry.private && entry.history?.actor !== view.color &&
-    !view.players.some(p => entry.text === p.name + ' passed' || entry.text === p.name + ' ended turn'));
+  const entries = rows.filter(({display, history, text, private: hidden}) => !hidden && history?.actor !== view.color &&
+    (!display || display.actor && display.actor !== view.color) &&
+    !view.players.some(p => text === p.name + ' passed' || text === p.name + ' ended turn'));
   if (!entries.length) return null;
   const grouped = entries.every(e => e.history?.action && e.history.actor);
   const count = grouped ? new Set(entries.map(e => e.history?.actor + ':' + e.history?.action)).size : entries.length;
@@ -574,7 +575,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
           ))}
           {onActivity && <Control testID="recap.all" accessibilityRole="link" accessibilityLabel="View all activity"
             onPress={guardNextPress(onActivity)} style={styles.controlRow}>
-            <Text style={[s.mint, s.grow, {textDecorationLine: 'underline'}]}>View all activity</Text>
+            <Text style={[s.mint, s.grow]}>View all activity</Text>
             <Ionicons name="arrow-forward" color={c.mint} size={18} />
           </Control>}
         </>
@@ -741,7 +742,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
   const chosen = !project && !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
 
-  // While a space is chosen, the placement's own title and Cancel are all that sits above the map.
+  // The action that was picked has its own title and Cancel, so nothing else sits above its choices.
+  const picked = !!turnOptions(view)?.length && draft.index !== undefined;
   const choosingSpace = choice.prompt.type === 'space';
   const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
   const opening = prompt.type === 'initialCards';
@@ -815,8 +817,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const projectTitle = useRef<React.ComponentRef<typeof View>>(null);
-  const pickerHeading = !project && draft.index !== undefined && (choosingSpace || !turn.from && isProjectPicker(choice.prompt) &&
-    turnOptions(view)?.[draft.index] === choice.prompt) ? projectTitle : undefined;
+  const pickerHeading = !project && draft.index !== undefined && (choosingSpace || picked) ? projectTitle : undefined;
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
   const showPayment = paying && !unconfirmed;
@@ -845,11 +846,11 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
-  const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable || choosingSpace} onActivity={onActivity} />;
+  const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity} />;
   const question = (
     <>
       {prompt.sourceCard && !choosingSpace && !amountOnly(prompt, view) &&
-        !(fee?.sourceCard === prompt.sourceCard && amountOnly(fee, view)) && <Text style={s.mint}>{prompt.sourceCard}</Text>}
+        !(fee?.sourceCard === prompt.sourceCard && amountOnly(fee, view)) && <Text style={s.mint}>{cardName(prompt.sourceCard)}</Text>}
       {offer ? <View style={{gap: 4}}>
         <View style={[s.draftRow, {columnGap: 8 * scale, rowGap: 4 * scale}]}>
           <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={promptTitle}
@@ -865,7 +866,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
         {inlineRecap ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
-      {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && !amountOnly(fee, view) && <Text style={s.mint}>{fee.sourceCard}</Text>}
+      {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && !amountOnly(fee, view) && <Text style={s.mint}>{cardName(fee.sourceCard)}</Text>}
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}
     </>
   );
@@ -966,7 +967,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
     return (
       <MoveActions inline={singlePage} payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
-        decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
+        decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + cardName(candidate.name) : title} onPress={() => {
           if (!result.response) return;
           if (opening && !review) update({step: count, draft});
           else if (candidate?.stage) update({...turn, plan: {name: candidate.name, actions: [result.response], steps: []}});

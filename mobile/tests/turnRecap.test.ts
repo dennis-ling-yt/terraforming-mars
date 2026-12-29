@@ -77,10 +77,11 @@ test('long links in Recap keep their inset, reader dismissal and pending project
   const card = 'Beam From A Thorium Asteroid';
   const view = game([row(card, {actor: 'green', parts: [{text: card, card}]})]);
 
-  // A card choice keeps Recap visible. The project payment picker hides it.
-  view.waitingFor!.options = [{type: 'card', title: 'Choose a project', buttonLabel: 'Choose', min: 1, max: 1, cards: cards('Mine')}];
+  // A choice that opens by itself folds Recap. One picked from the menu hides it.
+  view.waitingFor = {type: 'card', title: 'Choose a project', buttonLabel: 'Choose', min: 1, max: 1, cards: cards('Mine')};
   const {get, tap, id} = await draw(t, play(view));
-  await tap('option.0');
+  assert.equal(state(id('recap.toggle')).expanded, false);
+  await tap('recap.toggle');
   const project = id('select.Mine');
   assert.ok(project);
   assert.ok(!id('recap.panel').hidden);
@@ -1235,6 +1236,17 @@ test('a missing turn boundary starts after the last play, never a later passive 
   assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
   await tap('recap.toggle');
   assert.match(text(panel), /1 action.*Show/);
+});
+
+test('an action picked from the menu shows neither the menu title nor Recap', async t => {
+  const view = game(plays);
+  view.waitingFor!.options!.push({type: 'card', title: 'Sell patents', buttonLabel: 'Sell', min: 0, max: 1, cards: cards('Mine')});
+  const {id, tap, text} = await draw(t, play(view));
+  await tap('option.1');
+  assert.doesNotMatch(text(id('turn.scroll')), /Take your next action/);
+  assert.equal(native(id('recap.panel')).style.display, 'none');
+  await tap('choice.change');
+  assert.match(text(id('turn.scroll')), /Take your next action.*Hired Raiders/);
 });
 
 test('without any viewer play only the current generation appears, with matching conversion gains', async t => {

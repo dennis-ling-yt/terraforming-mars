@@ -1,7 +1,7 @@
 import {directorPreview} from './director.ts';
 import {availablePick, draftPrompt, isStandardPicker, turnAction} from './turnGuide.ts';
 import {cardInfo} from './cards.ts';
-import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
+import {cardName, emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
 import type {Card, InputResponse, Payment, PlayerView, Prompt, Units} from './game.ts';
 import {generic, promptLabel, promptTitle} from './promptWords.ts';
 
@@ -303,7 +303,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
   }
   if (prompt.type === 'projectCard' && view && draft.cards?.length) {
     const chosen = selectedProject(prompt, draft);
-    if (chosen) return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + chosen.name.replace(/:SP$/, '');
+    if (chosen) return (chosen.name.endsWith(':SP') ? 'Build ' : 'Play ') + cardName(chosen.name);
   }
   if (prompt.type === 'resource' && draft.value && prompt.include?.some(item => item === draft.value))
     return resourceChoice(prompt, draft.value as keyof Units);

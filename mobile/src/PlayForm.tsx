@@ -22,7 +22,7 @@ import {Consequence} from './CardHintLine';
 import {resources, c, type, layout, size, turnSymbols} from './design';
 import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoice, type TurnAction} from './turnGuide';
 import {orderStandardProjects} from './presentation';
-import {messageText, playerByColor, playerLabel} from './game';
+import {cardName, messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
 import {promptTitle} from './promptWords';
 import PlayMap from './PlayMap';
@@ -68,7 +68,7 @@ function unavailableWarnings(option: Prompt, view: PlayerView, advice: ReturnTyp
     ...(option.cards ?? []).flatMap(card => {
       if (!Array.isArray(card.warnings)) return [];
       const codes = isProjectPicker(option) ? offerWarnings(view, card, advice) : card.warnings;
-      return warningText(codes).map(message => card.name.replace(/:SP$/, '') + ' · ' + message);
+      return warningText(codes).map(message => cardName(card.name) + ' · ' + message);
     }),
   ];
 }
@@ -327,7 +327,7 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 export function questionTitle(prompt: Prompt, view: PlayerView) {
   const offered = isDirectorOffer(prompt) && directorPreview(prompt, view).discarded && prompt.cards?.[0];
   if (offered) return 'Choose how to discard ' + offered.name;
-  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : promptTitle(prompt, view);
+  return amountOnly(prompt, view) ? cardName(prompt.sourceCard || 'Payment') : promptTitle(prompt, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
@@ -429,7 +429,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   }, [covers, trigger]);
   const plan = paymentPlan(view, prompt, draft, card);
   const {methods, payment, short, cost, splits, selected} = plan;
-  const name = card?.name.replace(/:SP$/, '');
+  const name = card && cardName(card.name);
   const cardLabel = name && name + ' · Pay ' + cost + ' M€';
   const price = card && cardPrice(card, card.calculatedCost);
   const printed = price?.quote === cost ? price.printed : undefined;
@@ -619,7 +619,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const visit = usePressVisit(option, disabled);
   const title = optionLabel(option, view);
   const priceOnly = amountOnly(option, view);
-  const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
+  const spoken = priceOnly && option.sourceCard ? cardName(option.sourceCard) + ', ' + title : title;
   const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
   const placing = option.type === 'space';
@@ -863,7 +863,7 @@ export default function PlayForm(props: Props) {
       }
       case 'payment':
         return props.pinned ? null : <>
-          {!!prompt.sourceCard && !amountOnly(prompt, view) && <Text style={s.link}>{prompt.sourceCard}</Text>}
+          {!!prompt.sourceCard && !amountOnly(prompt, view) && <Text style={s.link}>{cardName(prompt.sourceCard)}</Text>}
           <Payment {...props} />
         </>;
       case 'option':

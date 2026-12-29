@@ -498,8 +498,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await back('Back to actions');
     assert.ok(text(id('turn.scroll')).includes(title));
     await tap('option.2');
-    assert.ok(text(id('turn.scroll')).includes(title));
-    assert.equal(label(id('choice.change')), 'Standard projects, Cancel');
+    assert.ok(!text(id('turn.scroll')).includes(title));
+    assert.equal(label(id('choice.change')), title + '. Standard projects, Cancel');
   });
 }
 

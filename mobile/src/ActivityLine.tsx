@@ -4,7 +4,7 @@ import {Text, View} from './Phone';
 import {guardNextPress} from './turnDraft';
 import {Control, styles as s, c} from './UI';
 import {layout, type} from './design';
-import type {ActivityEntry, ActivityPart} from './game';
+import {cardName, type ActivityEntry, type ActivityPart} from './game';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {ProductionIcon} from './CardFace';
 import {BoardIcon} from './GameIcon';
@@ -14,7 +14,7 @@ import {cardInfo} from './cards';
 import {verifiedParts} from './activityGroups';
 import {tileNames} from './presentation';
 
-const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underline'} as const;
+const link = {color: c.revision, fontWeight: '700'} as const;
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
@@ -24,7 +24,7 @@ function CardLink({name, cost, leading, history, afterText, source, flat}: {
   const [wrapped, setWrapped] = React.useState(false);
   const [open, setOpen] = useSheet(name);
   const trigger = useDetailFocus(open);
-  const label = name.replace(/:SP$/, '');
+  const label = cardName(name);
   return (
     <>
       <Control

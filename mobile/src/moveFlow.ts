@@ -2,6 +2,7 @@ import {cardShortcut, type CardSection} from './cardGuide.ts';
 import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
 import type {Action, PlayerView, Prompt, PublicPlayer, Space} from './game.ts';
+import {cardName} from './game.ts';
 import {promptTitle} from './promptWords.ts';
 
 export type Preview = {
@@ -36,7 +37,7 @@ export function needsPreview(plan: Plan) {
 export function selectedAction(prompt: Prompt, draft: Draft, view: PlayerView) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
-    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, promptTitle(option, view));
+    return cardName(draft.children?.[draft.index]?.cards?.[0] ?? '') || fundingTitle(prompt.options, option, promptTitle(option, view));
   }
   return draft.cards?.[0] || promptTitle(prompt, view);
 }

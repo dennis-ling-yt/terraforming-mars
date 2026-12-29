@@ -194,6 +194,7 @@ test('History is the fifth game tab from Waiting and Recap. Results opens All in
   view.waitingFor = {type: 'option', title: 'Choose', buttonLabel: 'Pass'};
   view.recap = {sinceMove: true, entries: [{text: 'A short recap', private: false, timestamp: 1}]};
   await render(play(view));
+  await tap('recap.toggle');
   assert.match(text(), /A short recap/);
   await tap('recap.all');
   assert.ok(state(id('tab.3'))?.selected);
@@ -582,6 +583,7 @@ test('Waiting and Recap target History once, before the first response, even for
   view.marker = 'recap';
   view.recap = {sinceMove: true, entries: [entry('A short recap')]};
   await render(play(view));
+  await tap('recap.toggle');
   await tap('recap.all');
   assert.deepEqual(offsets, [0, 0]);
   await act(() => pending.shift()!(Response.json({}, {status: 503})));

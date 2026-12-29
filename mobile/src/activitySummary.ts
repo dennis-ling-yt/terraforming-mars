@@ -27,7 +27,7 @@ const goal = /^(claimed|funded) (.+) (milestone|award)$/;
 
 // The engine also logs its own steps. None of these is something a player did.
 const engineStep = new RegExp('^(?:Generation \\d+|Final greenery placement|Final greenery phase is skipped .+|Good luck .+!|' +
-  '(?:First player this generation is|This game id was|The id of this game is|This game was a clone from game) .+)$');
+  '(?:There are not enough cards|The \\w+ discard pile has been|First player this generation is|This game id was|The id of this game is|This game was a clone from game) .+)$');
 
 function ownPlay(e: TurnEntry, name: string) {
   if (e.kind === 'change' || e.history?.role === 'result') return false;

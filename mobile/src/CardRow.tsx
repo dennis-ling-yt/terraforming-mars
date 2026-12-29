@@ -9,7 +9,7 @@ import {CardHintLine, cardStripHeight, Consequence, HintIcons} from './CardHintL
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
-import type {Card, PlayCheck} from './game';
+import {cardName, type Card, type PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {CurrentCover, useCloseCovered} from './cover';
 import {usePressVisit, useTap} from './gameSwipes';
@@ -90,7 +90,7 @@ export function cardPrice(card: Card, cost: number | undefined) {
 }
 
 function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
-  const name = card.name.replace(/:SP$/, '');
+  const name = cardName(card.name);
   const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
@@ -292,7 +292,7 @@ export function InspectCard({card, trigger, show}: {
       <Pressable accessible={false} tabIndex={-1} testID={`inspectStrip.${card.name}`} onPress={press}
         style={{position: 'absolute', left: 0, right: layout.tap, bottom: 0, height: cardStripHeight, zIndex: 1}} />
       <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-        accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
+        accessibilityLabel={'Inspect ' + cardName(card.name)} onPress={press}
         style={({pressed}) => [s.inspect, pressed && s.pressed]}>
         <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
       </Pressable>

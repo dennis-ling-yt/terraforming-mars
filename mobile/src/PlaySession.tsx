@@ -12,6 +12,7 @@ import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
 import type {GridAnchor} from './Mosaic';
+import {turnOptions} from './cardGuide';
 import {draftPrompt, marsComplete} from './turnGuide';
 import type {PlacementLink} from './presentation';
 import {viewerSeat, type PlayerView} from './game';
@@ -38,12 +39,17 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, ide
     remember({generation, key, waiting, reset: prior.reset + Number(reset)});
     if (reset || (!waiting && marker !== hidden)) hide(undefined);
   }
+
+  // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
+  const asked = !waiting && !turnOptions(view)?.length;
+  const [unfolded, unfold] = useState<string>();
+  const closed = asked ? unfolded !== key : !!hidden;
   const toggle = useLatest(() => {
+    if (asked) return unfold(closed ? key : undefined);
     hide(hidden ? undefined : marker);
     if (key) preference?.(identity, hidden ? '' : marker);
   });
   const {reset: count} = prior;
-  const closed = !!hidden;
   return React.useMemo(() => ({reset: count, closed, locate, toggle}), [count, closed, locate, toggle]);
 }
 

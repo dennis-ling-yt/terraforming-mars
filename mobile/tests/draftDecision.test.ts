@@ -662,7 +662,7 @@ test('Draft Recap links only current public placements and leaves the pick intac
   await tap('recap.toggle');
   assert.equal(main.querySelectorAll(city).length, 1);
   assert.equal(id('recap.all').getAttribute('data-role'), 'link');
-  assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, 'underline');
+  assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, undefined);
   assert.match(text(id('turn.scroll')), /Player 2PlacedE8/);
   assert.doesNotMatch(text(id('turn.scroll')), /Private note/);
   await tap(get(city));
@@ -673,5 +673,15 @@ test('Draft Recap links only current public placements and leaves the pick intac
   stale.game.spaces[0].placement = {event: 'old'};
   await render(play(stale));
   assert.ok(!get(city));
-  assert.match(text(id('turn.scroll')), /Player 2Placed city tile at 34/);
+  assert.match(text(id('turn.scroll')), /Player 2Placed city tile at E8/);
+});
+
+test('Draft shows no Recap box when no opponent did anything', async t => {
+  await bundledArt(t);
+  const table = structuredClone(view);
+  Object.assign(table.game, {awards: [], milestones: []});
+  const entries = ['Generation 2', 'First player this generation is Player 2'].map(text => ({text, timestamp: 1, private: false}));
+  table.recap = {sinceMove: true, entries};
+  const {main} = await draw(t, play(table));
+  assert.equal(main.querySelector('[data-testid="recap.toggle"]'), null);
 });

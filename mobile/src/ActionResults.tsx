@@ -7,7 +7,7 @@ import ActivityLine from './ActivityLine';
 import type {DisplayEntry} from './activitySummary';
 import {actorLine, verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
-import type {ActionEffect, ActivityEntry, Payment, Space} from './game';
+import {cardName, type ActionEffect, type ActivityEntry, type Payment, type Space} from './game';
 import {boardArt} from './boardArt';
 import {BoardIcon} from './GameIcon';
 import {ProductionIcon} from './CardFace';
@@ -237,7 +237,7 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
   const card = actionCard(entry);
   const actor = entry.history?.actor && targets.names[entry.history.actor];
   const price = entry.history?.effects || compact && entry.display?.changes ? undefined : entry.history?.cost;
-  const label = card?.name === 'Sell Patents' ? card.verb : card?.name.replace(/:SP$/, '');
+  const label = card?.name === 'Sell Patents' ? card.verb : card && cardName(card.name);
 
   // Rechecking an old placement can change the results without changing the card.
   const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,

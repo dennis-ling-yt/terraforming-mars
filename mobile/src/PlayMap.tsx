@@ -4,7 +4,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {namedPlayerByColor, seatNumber, viewerSeat, type PlayerView, type Space} from './game';
+import {cardName, namedPlayerByColor, seatNumber, viewerSeat, type PlayerView, type Space} from './game';
 
 import {useLatest} from './cover';
 import {same} from './same';
@@ -356,7 +356,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   const standard = source && Object.hasOwn(standardDescriptions,source);
   const link = source && (standard || cardInfo(source).type);
-  const name = source?.replace(/:SP$/, '');
+  const name = source && cardName(source);
   const actor = space.color;
   const owner = namedPlayerByColor(view, actor);
   const title = terrain(space);
