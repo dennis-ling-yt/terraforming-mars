@@ -399,6 +399,7 @@ test('a stale press cannot edit a new decision or exit while unconfirmed, updati
   assert.equal(Reflect.get(native(arrow('Back to actions')), 'disabled'), true);
   assert.ok(!Reflect.get(native(get('[aria-label="Back to games"]')), 'disabled'));
   await render(page({refreshing: true}));
+  await act(() => new Promise(done => setTimeout(done, 420)));
   assert.ok(get('[aria-label="Updating game"]'));
   assert.ok(!Reflect.get(native(get('[aria-label="Back to games"]')), 'disabled'));
   await render(page({confirmMove: () => assert.fail()}));

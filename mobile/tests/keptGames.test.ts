@@ -35,7 +35,6 @@ test('a reopened game is on screen at once and can be played only after its chec
   const {reopen, id, text, button, run, take, calls, press} = ui;
   await reopen();
   assert.match(text(), /terra/);
-  assert.ok(button('Updating game'));
   assert.ok(off(ui));
   const submit = Reflect.get(native(id('turn.submit')), 'onPress');
   await run(() => submit({nativeEvent: {timestamp: Date.now() + 100000}}));
@@ -51,6 +50,45 @@ test('a reopened game is on screen at once and can be played only after its chec
   assert.equal(calls.length, 0);
   await press(id('turn.submit'));
   assert.equal(Reflect.get(take('/move').body, 'requestId'), destination.requestId);
+});
+
+test('a check shows only after 400 ms or at the first touch of a control it has turned off', async t => {
+  const {StyleSheet} = await import('react-native');
+  const ui = await left(t);
+  const {reopen, id, button, run, reply, take, press} = ui;
+  const ring = () => !!button('Updating game');
+  const look = () => ['turn.submit', 'tab.3'].map(name => {
+    const style: unknown = Reflect.get(native(id(name)), 'style');
+    const {opacity, backgroundColor} = StyleSheet.flatten(typeof style === 'function' ? style({pressed: false}) : style);
+    return {opacity, backgroundColor};
+  });
+  await reopen();
+  await reply('/view', structuredClone(destination));
+  take('/changes');
+  const ready = look();
+  await press(button('Back to games'));
+  await reply('/home', lobby);
+  take('/changes');
+  await reopen();
+  assert.ok(off(ui) && !ring());
+  assert.deepEqual(look(), ready);
+  await run(() => t.mock.timers.tick(399));
+  assert.ok(!ring());
+  await run(() => t.mock.timers.tick(1));
+  assert.ok(off(ui) && ring());
+  assert.notDeepEqual(look(), ready);
+  await reply('/view', structuredClone(destination));
+  take('/changes');
+  assert.ok(!off(ui) && !ring());
+  assert.deepEqual(look(), ready);
+
+  await press(button('Back to games'));
+  await reply('/home', lobby);
+  take('/changes');
+  await reopen();
+  await run(() => Reflect.get(native(id('turn.submit')), 'onTouchStart')());
+  assert.ok(off(ui) && ring());
+  assert.notDeepEqual(look(), ready);
 });
 
 for (const [change, answer] of Object.entries({

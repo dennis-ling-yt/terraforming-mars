@@ -123,6 +123,7 @@ test('a held read ends during the next drag without hiding its ring or announcin
     .filter(node => !node.closest('[hidden], [aria-hidden="true"]'));
   await drag();
   await act(() => Reflect.get(list(), 'onScrollEndDrag')(event));
+  await act(() => t.mock.timers.tick(400));
   assert.equal(updates().length, 1);
   await drag();
   await act(async () => held.resolve(Response.json(view)));

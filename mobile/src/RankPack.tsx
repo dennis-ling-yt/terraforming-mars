@@ -15,7 +15,7 @@ import {useCovered} from './cover';
 import {preference} from './navigation';
 import {cardGrid} from './presentation';
 import {guardNextPress, pressGuard, pressTime, validRanking} from './turnDraft';
-import {Button, Revision} from './UI';
+import {Button, type Off, Revision} from './UI';
 
 function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   visit: ReturnType<typeof usePressVisit>;
@@ -56,7 +56,7 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
 
 export function RankPack({prompt, order: saved, change, submit, busy, sending, clearance, refresh, active, notice, resultLine, recap}: {
   prompt: Prompt; order: string[]; change: (cards: string[]) => void;
-  submit: (input: InputResponse, title: string) => void; busy: boolean; sending?: boolean; clearance: number;
+  submit: (input: InputResponse, title: string) => void; busy: Off; sending?: boolean; clearance: number;
   refresh?: Partial<React.ComponentProps<typeof ScrollView>>;
   active: boolean; notice?: React.ReactNode; resultLine?: React.ReactNode; recap?: React.ReactNode;
 }) {
@@ -91,8 +91,8 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
     setSwap(undefined);
     change(next);
   }
-  const inactive = useCovered() || busy || !active;
-  const visit = usePressVisit(JSON.stringify([order, swap]), inactive);
+  const inactive = useCovered() || !active || busy;
+  const visit = usePressVisit(JSON.stringify([order, swap]), !!inactive);
   function pick(name: string) {
     if (!visit.live) return;
     if (full && (!swap || name === swap)) {
@@ -109,7 +109,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
   const press = useTurnPress((event, began) => {
     if (blocked || !pressGuard.accept(pressTime(event), event.nativeEvent, began)) return;
     submit({type: 'rankPack', generation, index, cards: order}, lock);
-  }, saved, blocked);
+  }, saved, !!blocked);
   const badge = 30 * scale;
   return (
     <View style={{flex: 1, paddingBottom: clearance}}>
@@ -122,7 +122,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
           : full ? 'Tap two cards to swap them, or lock this pack.' : 'Tap each card to rank it. Your picks move into order.'}</Text>
         <View style={[s.grid, {columnGap: grid.gap, rowGap: badge, paddingTop: badge * 0.8}]} testID="ranking.grid">
           {sorted.map(card => <RankCard key={card.name} card={card} grid={grid} rank={order.indexOf(card.name) + 1}
-            visit={visit} swap={card.name === swap} busy={inactive} pick={() => pick(card.name)} />)}
+            visit={visit} swap={card.name === swap} busy={!!inactive} pick={() => pick(card.name)} />)}
         </View>
       </ScrollView>
       <ScrollView testID="ranking.controls" onTouchStart={keepTouch} scrollsToTop={false} keyboardShouldPersistTaps="handled" style={s.dock} contentContainerStyle={s.controls}>
@@ -132,7 +132,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
             <Text style={type.strong}>Pack {index + 1} of {total}</Text>
             <Text style={type.small}>{order.length} of {cards.length} ranked</Text>
           </View>
-          <Revision visit={visit} testID="ranking.undo" label={correction} disabled={inactive || (!swap && !undo.length && !order.length)}
+          <Revision visit={visit} testID="ranking.undo" label={correction} disabled={!swap && !undo.length && !order.length || inactive}
             onPress={() => {
               if (swap) return setSwap(undefined);
               update(undo.at(-1) ?? order.slice(0, -1));

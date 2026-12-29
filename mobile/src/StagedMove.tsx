@@ -18,14 +18,14 @@ import {describe, noIncome, place, PlacementResult} from './PlayMap';
 import {promptLabel, promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
-import {Button, Revision} from './UI';
+import {Button, type Off, Revision} from './UI';
 
 type Props = {
   plan: Plan;
   draft: Draft;
   view: PlayerView;
-  busy: boolean;
-  paused: boolean;
+  busy: Off;
+  paused: Off;
   sheet?: boolean;
   clearance: number;
   notice?: React.ReactNode;
@@ -176,8 +176,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const nested = selectedOption && selectedOption.type !== 'option';
 
   // The card reader can select a card for this step while it covers the Back and Cancel controls.
-  const selection = usePressVisit(plan, busy);
-  const visit = usePressVisit(plan, !!sheet || busy);
+  const selection = usePressVisit(plan, !!busy);
+  const visit = usePressVisit(plan, !!(sheet || busy));
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
     view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => {
@@ -251,7 +251,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const refreshTarget = useTurnPress(() => {
     update(undefined);
     void refresh();
-  }, plan, !noTarget || !!sheet || busy);
+  }, plan, !!(!noTarget || sheet || busy));
   const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path,
     project ? prompt : choice?.project ? choice.prompt : picker, picker ? (decision?.issue ? 0 : spaceBesideCard) : undefined);
   React.useLayoutEffect(() => {

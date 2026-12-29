@@ -7,7 +7,7 @@ import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
-import {Control, Tool} from './UI';
+import {Control, type Off, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
 import {Inventory, rowPages, Seats, useStockDisclosure, stripSpacing, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
@@ -19,7 +19,7 @@ import type {TimedFeedback} from './moveFeedback';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
-  onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
+  onBack: () => void; retry?: () => void; busy: Off; updating?: Off;
 
   // True while a sheet above the header has its own way out. Nothing else stops a player from leaving the game.
   sheet?: boolean;
@@ -237,7 +237,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
       style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: barTop, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
-        <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && (busy || updating) && !table?.open} style={{zIndex: 1}}
+        <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && !table?.open && (busy || updating)} style={{zIndex: 1}}
           onPressIn={event => {contact.start = pressContact(event);}}
           onPress={event => {
             const time = pressTime(event);
@@ -251,7 +251,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
             pressGuard.record(time, event.nativeEvent, 'action');
             stepBack.back();
           }} />
-        {updating && <CheckRing size={Math.min(layout.tap, 36 * scale)} left={leading} />}
+        {updating === true && <CheckRing size={Math.min(layout.tap, 36 * scale)} left={leading} />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 

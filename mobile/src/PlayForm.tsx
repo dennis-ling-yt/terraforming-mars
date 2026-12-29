@@ -2,7 +2,7 @@ import React, {Activity, useState} from 'react';
 import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Platform, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Control, Button, Revision, styles} from './UI';
+import {Control, Button, type Off, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
 import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
 import {CurrentCover, useCovered} from './cover';
@@ -89,7 +89,7 @@ function Counter({
   visit?: {live: boolean};
   resource?: string;
   production?: boolean;
-  disabled?: boolean;
+  disabled?: Off;
   method?: ReturnType<typeof paymentFor>['methods'][number];
   reserved?: number;
   label: string;
@@ -109,7 +109,7 @@ function Counter({
         accessibilityValue={{text: `${count} selected`}}
         visit={visit}
         style={s.counter}
-        disabled={disabled || count <= min}
+        disabled={count <= min || disabled}
         onPress={event => onChange(count - 1, event)}
       >
         <Ionicons name="remove" allowFontScaling={method ? false : undefined} color={count <= min ? c.muted : c.white} size={20} />
@@ -121,7 +121,7 @@ function Counter({
         accessibilityValue={{text: `${count} selected`}}
         visit={visit}
         style={s.counter}
-        disabled={disabled || count >= max}
+        disabled={count >= max || disabled}
         onPress={event => onChange(count + 1, event)}
       >
         <Ionicons name="add" allowFontScaling={method ? false : undefined} color={count >= max ? c.muted : c.white} size={20} />
@@ -175,7 +175,7 @@ type Props = {
   opening?: boolean;
   openingPrice?: number;
   returnTo?: StepBack;
-  disabled?: boolean;
+  disabled?: Off;
   // The turn screen shows the chosen action above the scrolling area.
   choicePinned?: boolean;
   onCardSpace?: (height: number) => void;
@@ -246,12 +246,12 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
 
 export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   inline?: boolean; action?: object; payments?: Quote[]; sheet?: boolean;
-  busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
+  busy: Off; paused?: Off; clearance: number; children?: React.ReactNode; decision?: Decision;
   label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
-  const disabled = paused || (!!decision && !decision.response);
+  const disabled = !!decision && !decision.response || paused;
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
-  const inactive = sheet || busy || disabled || !label;
+  const inactive = !!(sheet || busy || disabled || !label);
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
   const {height, fontScale} = useWindowDimensions();
   const compact = fontScale > 2 && payments.length > 0;
@@ -267,7 +267,7 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
     {children}
     {payments.map((row, i) => <CashSummary key={i} {...row} number={payments.length > 1 ? i + 1 : undefined} />)}
     {title && <Button move testID={staged ? decision ? 'stage.next' : 'stage.confirm' : 'turn.submit'}
-      label={short || title} accessibilityLabel={title} busy={busy && !paused} disabled={disabled}
+      label={short || title} accessibilityLabel={title} busy={!!busy && !paused} disabled={disabled}
       {...submit} />}
   </>;
   if (inline) return <View testID="turn.actions" onTouchStart={keepTouch} style={s.controls}>{content}</View>;
@@ -390,13 +390,13 @@ export function CashSummary({view, prompt, draft, number}: Quote & {number?: num
 
 function Split({label, checked, testID, disabled, select, editing}: {
   editing: ReturnType<typeof usePressVisit>;
-  label: string; checked: boolean; testID: string; disabled?: boolean; select: () => void;
+  label: string; checked: boolean; testID: string; disabled?: Off; select: () => void;
 }) {
   const visit = React.useMemo(() => ({label, editing}), [label, editing]);
   const press = useTurnPress(event => {
     pressGuard.record(pressTime(event));
     select();
-  }, visit, disabled);
+  }, visit, !!disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
       testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small}]}>
@@ -450,7 +450,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const cover = React.useContext(CurrentCover);
   const amounts = JSON.stringify(payment);
   const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
-  const editing = usePressVisit(quote, open || locked);
+  const editing = usePressVisit(quote, !!(open || locked));
 
   // Live regions are Android only. Let VoiceOver finish speaking and coalesce rapid edits.
   React.useEffect(() => {
@@ -513,14 +513,14 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
             const extra = methods.reduce((sum, {key, rate}) => sum + split[key] * rate, 0) - cost;
             const label = parts.join(' + ') + (extra > 0 ? ' · Overpay ' + money(extra, fontScale) : '');
             return <Split editing={editing} key={i} label={label} checked={split === selected} testID={'payment.split.' + i}
-              disabled={locked || open} select={() => onChange({...draft, counts: undefined, split})} />;
+              disabled={open || locked} select={() => onChange({...draft, counts: undefined, split})} />;
           })}
-          <Split editing={editing} label="Custom" checked={custom} testID="payment.custom" disabled={locked || open}
+          <Split editing={editing} label="Custom" checked={custom} testID="payment.custom" disabled={open || locked}
             select={() => onChange({...draft, split: undefined, counts: payment})} />
         </View>}
         {custom && !!methods.length && <View style={{gap: layout.small}}>
           {methods.map(method => (
-            <Counter visit={editing} key={method.key} resource={method.key} method={method} disabled={locked || open}
+            <Counter visit={editing} key={method.key} resource={method.key} method={method} disabled={open || locked}
               reserved={reserves && Object.hasOwn(reserves, method.key) ? reserves[method.key as Unit] : 0}
               label={`${method.label} · ${method.rate} M€ each · ${method.max} available`}
               count={payment[method.key]} min={0} max={openValue > 0 ? method.max : payment[method.key]}
@@ -614,9 +614,9 @@ function turnDetail(view: PlayerView, option: Prompt, action: TurnAction, canSel
 }
 
 export function ChosenAction({option, view, onChange, label = 'Cancel', disabled, pickerHeading}: {
-  label?: string; disabled?: boolean; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
+  label?: string; disabled?: Off; option: Prompt; view: PlayerView; onChange: () => void; pickerHeading?: Props['pickerHeading'];
 }) {
-  const visit = usePressVisit(option, disabled);
+  const visit = usePressVisit(option, !!disabled);
   const title = optionLabel(option, view);
   const priceOnly = amountOnly(option, view);
   const spoken = priceOnly && option.sourceCard ? cardName(option.sourceCard) + ', ' + title : title;
