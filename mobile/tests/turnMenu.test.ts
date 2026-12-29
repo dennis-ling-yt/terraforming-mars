@@ -415,14 +415,14 @@ test('the 375 pt conversion row has room for the full stock at default size', as
   assert.ok(column - 2 * (borderWidth + paddingHorizontal) - icon.width - top.gap >= 116);
 });
 
-test('a folded Recap leaves room for seven actions and Pass on a short screen', async t => {
-  const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand};
-  const state = {...view, players: [{...view.thisPlayer, tableau: [{name: 'Mine'}]}, {...player, color: 'red', name: 'Luna', tableau: [{name: 'Mine'}]}],
-    turnWindow: {scope: 'boundary', boundary: 'b', incomplete: false, entries: [
-      {actor: 'red', kind: 'card', generation: 1, ordinal: 1, text: 'Luna played Mine', timestamp: 1, private: false},
-    ]}} as unknown as PlayerView;
-  const root = menu([pass, sell, standard, fund, projects, action, heat, claim]);
-  for (const [height, close] of [[667, true], [956, false]] as const) {
+for (const [height, close] of [[667, true], [956, false]] as const) {
+  test((close ? 'a folded Recap leaves room for seven actions and Pass' : 'the menu keeps its spacing') + ' on a screen ' + height + ' points tall', async t => {
+    const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand};
+    const state = {...view, players: [{...view.thisPlayer, tableau: [{name: 'Mine'}]}, {...player, color: 'red', name: 'Luna', tableau: [{name: 'Mine'}]}],
+      turnWindow: {scope: 'boundary', boundary: 'b', incomplete: false, entries: [
+        {actor: 'red', kind: 'card', generation: 1, ordinal: 1, text: 'Luna played Mine', timestamp: 1, private: false},
+      ]}} as unknown as PlayerView;
+    const root = menu([pass, sell, standard, fund, projects, action, heat, claim]);
     Object.assign(screen, {width: 440, height, fontScale: 1});
     const {id, tap} = await draw(t, page(root, state));
     const gap = () => native(id('option.7').closest('[data-id="turn.scroll"]')!.firstElementChild!).style.gap;
@@ -431,8 +431,8 @@ test('a folded Recap leaves room for seven actions and Pass on a short screen', 
     assert.equal(gap(), close ? 4 : 14);
     const {minHeight, paddingVertical} = native(id('option.7')).style;
     assert.ok(close ? minHeight === 60 && paddingVertical === 8 : minHeight === 70 && paddingVertical === 10);
-  }
-});
+  });
+}
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
   test('End Turn keeps its place and tile width before the full Pass row at ' + width, async t => {

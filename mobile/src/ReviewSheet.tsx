@@ -77,7 +77,7 @@ function Scores({data}: {data: Review}) {
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>
           {/* A long name breaks at a capital or underscore before it breaks inside a word. */}
-          {header.replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=[_-])/gu, '\u200b')}
+          {header.replace(/\p{Ll}(?=\p{Lu})|[_-]/gu, '$&\u200b')}
         </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />

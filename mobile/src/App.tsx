@@ -1168,7 +1168,7 @@ function AppContent() {
               disabled={busy}
               style={[s.icon, {flexGrow: 1, paddingHorizontal: 8}]}
             >
-              <Text style={{fontWeight: '600', color: !busy && home.reminder === n ? c.cyan : c.muted}}>
+              <Text style={{fontWeight: '600', color: home.reminder === n ? c.cyan : c.muted}}>
                 {n ? n + 'h' : 'Off'}
               </Text>
             </Control>
