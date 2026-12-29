@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {createElement as h} from 'react';
+import {size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 import {draw, native, screen} from './draw.ts';
 
@@ -68,14 +69,15 @@ for (const width of [320, 375, 440]) {
   });
 }
 
-for (const [width, name, visible] of [[440, 'tenletters', 3], [440, 'AlexandertheBrave', 2], [375, 'AlexandertheBrave', 2], [440, 'long_player_name', 3]] as const) {
-  test('Web Scores gives the longest part of ' + name + ' room at ' + width, async t => {
+for (const [name, scale] of [['tenletters', 1], ['long_player_name', 1], ['AlexandertheBrave', 11 / 12]] as const) {
+  test('Web Scores keeps three columns and every part of ' + name + ' whole', async t => {
     web(t, capable);
-    screen.width = width;
+    screen.width = 440;
     const view = game();
     view.players[2].name = name;
     const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
-    assert.equal(native(id('review.red')).style.width, (width - 32 - 136) / visible);
+    assert.equal(native(id('review.red')).style.width, (440 - 32 - 136) / 3);
+    assert.equal(native(id('review.green').querySelector('span')!).style.fontSize, size.body * scale);
   });
 }
 

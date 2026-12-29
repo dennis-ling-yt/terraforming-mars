@@ -31,13 +31,14 @@ function Scores({data}: {data: Review}) {
   const scale = Math.max(1, fontScale);
   const labelWidth = 136 * scale;
   const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
-
-  // Leave room for the longest part of a name, so it breaks between parts.
-  const longest = (header: string) => Math.max(...breakable(header).split('\u200b').map(part => part.length));
-  const minimum = Math.max(68, ...rows.map(({header}) => 10 + Math.max(8 * Math.min(10, header.length), 7 * Math.min(12, longest(header)))),
+  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum ||
     (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
+
+  // Eleven letters fit the narrowest column. A longer part of a name is set a little smaller, so it stays whole.
+  const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(part => part.length)));
+  const nameSize = type.strong.fontSize * Math.min(1, 11 / Math.min(14, longest));
   const missing = stacked ? [] : rows.filter(r => !r.scores).map(r => r.name);
   const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
@@ -81,7 +82,7 @@ function Scores({data}: {data: Review}) {
     return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
-        <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>
+        <Text style={[type.strong, {fontSize: nameSize, textAlign: 'center', maxWidth: '100%'}]}>
           {breakable(header)}
         </Text>
         <View style={s.row}>
