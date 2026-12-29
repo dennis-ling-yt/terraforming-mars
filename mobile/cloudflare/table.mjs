@@ -241,6 +241,8 @@ export class Table extends DurableObject {
 
   // Never writes the game row, so a failure in here costs only the time that it would have saved.
   prepare() {
+    // A delayed timer can come after another one has failed.
+    if (this.unprepared) return;
     let table;
     try {
       table = this.current();
@@ -418,12 +420,11 @@ export class Table extends DurableObject {
         seat.joined = true;
         await this.persist(table);
         if (body.view !== true) return {};
-        try {
-          return {view: JSON.parse(this.view(this.current(), index))};
-        } catch {
-          // The seat has joined. Loading the game says what is wrong with it.
-          return {};
-        }
+
+        // Find the seat again in the game as it now is. If it cannot be shown, loading it says why.
+        const {supportsStackRanking} = body;
+        const {status, data} = await this.seat('/view', name, undefined, {supportsStackRanking});
+        return status === 200 ? {view: data} : {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {

@@ -134,6 +134,67 @@ test('work after an answer that fails is reported without the game, and is not t
   await check();
 });
 
+test('a timer that is lost holds up no other, and does nothing if it comes after a failure', async t => {
+  const {api, fixture, move, view, check} = await start(t);
+  const rows = async () => (await fixture({query: ['SELECT id FROM views']})).length;
+  await move(0);
+  await api(null, 'fixture', {timers: true});
+  await fixture({lost: {timer: true}});
+  await Promise.all([view(0), view(1)]);
+  await delay(100);
+  assert.equal(await rows(), 0);
+  await delay(1000);
+  await fixture({lost: {views: true}});
+  await view(0);
+  for (let i = 0; i < 100 && !(await fixture({count: true})).logs.length; i++) await delay(20);
+  assert.equal((await fixture({count: true})).logs.length, 1);
+  await fixture({late: true});
+  assert.equal(await rows(), 0);
+  await check();
+});
+
+test('views are finished once the computers stop, without a request', async t => {
+  const {api, fixture, move} = await start(t);
+  const rows = async () => (await fixture({query: ['SELECT id FROM views']})).length;
+  await move(0);
+  const {meta} = await fixture({row: true});
+  await fixture({replace: {meta: JSON.stringify({...JSON.parse(meta), computerStatus: 'playing'})}});
+  await fixture({step: true});
+  assert.equal(await rows(), 0);
+  await api(null, 'fixture', {timers: true});
+  await fixture({batch: true});
+  for (let i = 0; i < 100 && !await rows(); i++) await delay(20);
+  assert.equal(await rows(), 1);
+});
+
+test('joining shows the game as it is after the join is saved, to a seat that is still in it', async t => {
+  const {fixture, view, move, check} = await start(t);
+  const before = await fixture({row: true});
+  const state = JSON.parse(before.state);
+  const table = JSON.parse(before.meta);
+  const joined = async replace => {
+    await fixture({lost: {hold: true}});
+    const answer = fixture({seat: ['/join', 'east', undefined, {view: true}]});
+    while (!(await fixture({count: true})).held) await delay(20);
+    await fixture({replace});
+    await fixture({release: true});
+    return (await answer).data;
+  };
+
+  // The same game in which the two people have changed places.
+  state.saved.players.forEach((p, i, {length}) => {p.name = table.players[length - 1 - i].name;});
+  const players = table.players.toReversed();
+  const {view: shown} = await joined({state: JSON.stringify(state), meta: JSON.stringify({...table, players})});
+  assert.equal(shown.thisPlayer.name, 'east');
+  assert.deepEqual(shown, await view(1));
+
+  players.find(p => p.name === 'east').joined = false;
+  assert.deepEqual(await joined({meta: JSON.stringify({...table, players})}), {});
+  await fixture({replace: before});
+  await move(1);
+  await check();
+});
+
 test('work after an answer uses the game as it is by then', async t => {
   const {api, fixture, move, check, view} = await start(t);
   await api(null, 'fixture', {timers: true});

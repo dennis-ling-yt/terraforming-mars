@@ -72,11 +72,11 @@ for (const {title, draft, person, seats, before} of [
     const careful = playOn(start, players, 60, true);
     assert.ok(careful.batches.every(b => b.choices <= 12));
     assert.equal(careful.batches.reduce((n, b) => n + b.restores, 0), before);
-    for (const limit of [12, 60]) {
+    for (const {limit, largest} of [{limit: 12, largest: 12}, {largest: 60}]) {
       reset();
       const live = playOn(start, players, limit);
       assert.ok(live.batches.every(b => b.restores === 1));
-      assert.ok(person || live.batches.some(b => b.choices === limit));
+      assert.ok(person || live.batches.some(b => b.choices === largest));
       for (const [revision, save] of live.saves) {
         if (careful.saves.has(revision)) assert.equal(save, careful.saves.get(revision), 'revision ' + revision);
       }

@@ -58,7 +58,11 @@ export class Table extends Game {
   }
 
   prepareSoon() {
-    if (timers) super.prepareSoon();
+    if (!timers) return;
+    const {setTimeout} = globalThis;
+    if (this.take('timer')) globalThis.setTimeout = call => {this.late = call;};
+    super.prepareSoon();
+    globalThis.setTimeout = setTimeout;
   }
 
   row() {
@@ -137,12 +141,14 @@ export class Table extends Game {
     throw Error('Lost');
   }
 
-  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, count, query}) {
+  async fixture({lost, computers, step, restart, fresh, row, replace, seat, release, late, batch, count, query}) {
     const {sql} = this.ctx.storage;
     Object.assign(this.lost, lost);
     if (step) this.prepare();
     if (seat) return this.seat(...seat);
     if (release) this.release();
+    if (late) this.late();
+    if (batch) await this.alarm();
     if (count) return {restores, logs, written, batches, held: !!this.release};
     if (query) return sql.exec(...query).toArray();
     if (fresh) return this.fresh();
