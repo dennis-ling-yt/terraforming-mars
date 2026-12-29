@@ -128,6 +128,18 @@ export function placements(heights: number[], count: number, width: number, gap:
   return {positions, height: Math.max(0, Math.max(...columns) - gap)};
 }
 
+// The cells in the first rows of the grid, whichever way `placements` fills it.
+export function firstCells(total: number, count: number, rows: number, downColumns = false) {
+  const cells: number[] = [];
+  if (!downColumns) return Array.from({length: Math.min(total, count * rows)}, (_, i) => i);
+  for (let column = 0, start = 0; column < count; column++) {
+    const end = start + Math.ceil((total - start) / (count - column));
+    for (let i = start; i < Math.min(end, start + rows); i++) cells.push(i);
+    start = end;
+  }
+  return cells;
+}
+
 export function fitBlockers(width: number, widths: ReadonlyArray<number>, moreWidth: (n: number) => number, gap: number) {
   let used = 0;
   let count = 0;

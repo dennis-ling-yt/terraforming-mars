@@ -12,6 +12,7 @@ import {Inventory, rowPages, Seats, useStockDisclosure, stripSpacing, useRowStop
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
+import {same} from './same';
 import type {TimedFeedback} from './moveFeedback';
 
 type Props = {
@@ -30,7 +31,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export const GameHeader = React.memo(function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const table = useStockDisclosure();
@@ -268,7 +269,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
       </Control>}
     </View>
   );
-}
+}, same);
 
 const s = StyleSheet.create({
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},

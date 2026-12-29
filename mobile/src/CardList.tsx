@@ -171,37 +171,39 @@ function List(props: Props) {
         <CardRows flow="rows" rows={outside.map(cardRow)} payment={picker?.payment} />
       </>}
       {mode === 'played' && board ? (
-        <Tableau onTag={onTag} controls={controls} roster={roster} filtered={result.filtered} memory={boardState} player={board} cards={rows} own={!rival}
+        <Tableau onTag={onTag} controls={controls} roster={roster} filtered={result.filtered} memory={boardState} player={board} cards={rows} hidden={result.hidden} own={!rival}
           grouped={rival && result.sort === 'original'} separateOpening={roster || result.sort === 'original'}
           scroll={props.scroll} />
       ) : (
         <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
-          onCardSpace={picker?.onCardSpace} payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} />
+          onCardSpace={picker?.onCardSpace} payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} hidden={result.hidden.map(cardRow)} />
       )}
     </View>
   </Shortcut>;
 }
 
-export function CardRows({rows, payment, flow, scroll, feedback, onCardSpace}: {
+export function CardRows({rows, hidden = [], payment, flow, scroll, feedback, onCardSpace}: {
   onCardSpace?: (height: number) => void;
   feedback?: TimedFeedback;
   rows: Array<React.ComponentProps<typeof CardRow>>;
+  hidden?: Array<React.ComponentProps<typeof CardRow>>;
   payment?: React.ReactNode;
   flow?: 'columns' | 'shortest' | 'rows';
   scroll?: GridScroll;
 }) {
   const [height, setHeight] = useState(0);
-  const grid = useCardGrid(rows.length, !!payment && !flow, onCardSpace && !payment ? setHeight : undefined);
-  const {paymentGroup, width, gap, measurements} = grid;
+  const grid = useCardGrid(rows.length, !!payment && !flow, onCardSpace && !payment ? setHeight : undefined, hidden.length);
+  const {paymentGroup, gap} = grid;
   React.useLayoutEffect(() => {
     onCardSpace?.(rows.length === 1 && grid.count > 1 ? Math.max(height, 2 * layout.tap) : 0);
   }, [onCardSpace, rows.length, grid.count, height]);
-  const cards = rows.map(props => <CardRow key={props.card.name} {...props}
+  const draw = (props: typeof rows[number], {width, measurements}: typeof grid.parked) => <CardRow key={props.card.name} {...props}
     newUntil={feedback?.hand?.includes(props.card.name) ? feedback.expiresAt : undefined}
-    measurements={measurements} width={width} />);
+    measurements={measurements} width={width} />;
+  const cards = rows.map(row => draw(row, grid));
   const opening = !flow && rows.every(({card}) => openingTypes.includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {
-    return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll}>{cards}</Mosaic>;
+    return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll} parked={hidden.map(row => draw(row, grid.parked))}>{cards}</Mosaic>;
   }
   const pair = rows.length === 2 && rows.every(({card}) => cardInfo(card.name).type === 'corporation');
   const chosen = rows.findIndex(item => item.selected);

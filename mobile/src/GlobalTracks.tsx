@@ -90,7 +90,7 @@ function Completion() {
   );
 }
 
-export function GlobalTracks({game}: {game: Game}) {
+export const GlobalTracks = React.memo(function GlobalTracks({game}: {game: Game}) {
   const scales = globalScales(game);
   if (!scales) {
     return (
@@ -122,7 +122,7 @@ export function GlobalTracks({game}: {game: Game}) {
   ));
   if (marsComplete(game)) rows.push(<Completion key="complete" />);
   return <View testID="tracks" style={[s.panel, s.scales]}>{rows}</View>;
-}
+});
 
 // The whole map must stay on screen below this panel on a 440pt wide iPhone,
 // which leaves about 186pt for the panel.

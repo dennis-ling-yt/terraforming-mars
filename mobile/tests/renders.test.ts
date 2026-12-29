@@ -56,3 +56,21 @@ for (const control of ['game.stock', 'seat.green']) {
     }
   });
 }
+
+test('a filter or a move by someone else draws no card again', async t => {
+  const view = game();
+  const page = (next: PlayerView) => h(PlaySession, {...handlers, view: next});
+  const cards = () => renders.filter(({name}) => name === 'CardRow').length;
+  renders.length = 0;
+  const {id, tap, render} = await draw(t, page(view));
+  await tap('tab.2');
+  assert.ok(cards());
+  const moved = structuredClone(view);
+  moved.players[1].megacredits++;
+  for (const change of [() => tap('filters.ready'), () => tap('filters.ready'), () => render(page(moved))]) {
+    renders.length = 0;
+    await change();
+    assert.ok(id('cards.hand') && renders.length);
+    assert.equal(cards(), 0);
+  }
+});

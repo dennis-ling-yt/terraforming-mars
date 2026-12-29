@@ -10,6 +10,7 @@ import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveAct
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, useCloseCovered, useCovered, useLatest} from './cover';
+import {same} from './same';
 import {CardSearch, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
@@ -529,7 +530,7 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   );
 }
 
-function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
+const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
@@ -539,7 +540,7 @@ function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 
       ? <TurnRecap key={recap.reset} {...recap} view={view} hidden={hidden} />
       : <PreviewRecap compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
-}
+}, same);
 
 function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   compact?: boolean;
@@ -672,7 +673,7 @@ function DraftOrder({view, active, recipient, ref}: {
   );
 }
 
-function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, returnToMars, decision, recap}:
+const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing, active, sheet, notice: shared, delayed, onSubmit, onActivity, busy, paused, prompt, turn, update, confirmMove, returnToCards, returnToMars, decision, recap}:
   Pick<Props, 'view' | 'hand' | 'onRefresh' | 'refreshing' | 'sheet' | 'notice' | 'delayed' | 'onSubmit' | 'onActivity' | 'busy' | 'confirmMove' | 'decision' | 'recap'> & {
     resultLine?: (compact?: boolean) => React.ReactNode; paused: boolean;
   clearance: number; returnToCards: () => void; returnToMars: () => void; refresh: Refresh; active: boolean; prompt: Prompt; turn: TurnDraft; update: (turn: TurnDraft) => void;
@@ -1019,7 +1020,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
       </View>
     </View>
   );
-}
+}, same);
 
 
 function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: TimedFeedback; compact: boolean}) {
@@ -1069,6 +1070,68 @@ function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: Time
 }
 
 const minimumRowHeight = 51;
+
+// The bar draws again only for its own tab, size and turn mark.
+const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, pending, visit, select, onHeight}: {
+  table: StockState; tab: number; bottom: number; searching: boolean; busy: boolean; pending: boolean;
+  visit: React.ComponentProps<typeof Control>['visit']; select: (tab: number) => void; onHeight: (height: number) => void;
+}) {
+  const swipes = React.useContext(GameSwipes);
+  const {width, fontScale} = useWindowDimensions();
+  const [step, setStep] = useState(0);
+  const index = tabs.findIndex(([id]) => id === tab);
+  const {position, lift} = useTabMotion(index, searching ? 0 : step);
+  const TabContent = RN.Animated?.View ?? View;
+  const scale = phoneScale(width);
+  const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
+
+  // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
+  const [playersWidth, setPlayersWidth] = useState(0);
+  const [historyWidth, setHistoryWidth] = useState(0);
+  const labelWidth = Math.max(playersWidth, historyWidth);
+  const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
+  const caption = Math.min(size.metric * fontScale, 15, tabWidth / (5.2 * scale));
+  const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
+  return <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
+    style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
+      const {width, height} = event.nativeEvent.layout;
+      if (swipes) {
+        swipes.interrupt();
+        swipes.barWidth = width;
+      }
+      setStep(width / tabs.length);
+      onHeight(height);
+    }} onTouchStart={swipes && (event => {
+      keepTouch(event);
+      swipes.begin(event, swipes.page, swipes.barWidth);
+    })}>
+    <TabContent testID="game.pill" pointerEvents="none" aria-hidden
+      style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
+    {tabs.map(([i, name, icon], index) => {
+      const selected = !searching && tab === i;
+      const disabled = searching || (i === 3 && busy);
+      const color = selected ? c.cyan : c.muted;
+      const waiting = i === 0 && pending;
+      const translateY = lift[index] ?? 0;
+      return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={visit}
+        accessibilityLabel={waiting ? 'Your turn' : name}
+        accessibilityState={{selected}} disabled={disabled}
+        onPress={() => select(i)}
+        style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
+        <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
+          <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
+          <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
+            onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
+              const update = i === 4 ? setPlayersWidth : setHistoryWidth;
+              update(event.nativeEvent.layout.width);
+            } : undefined}
+            style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'}, fit]}>{name}</Text>
+          {waiting && <View style={s.pending} />}
+        </TabContent>
+      </Control>;
+    })}
+  </UnderStock>;
+});
 
 function NextGame({offer: {message, action, announce}, bottom, height, measure}: {
   offer: NextGameOffer; bottom: number; height: number; measure: (height: number) => void;
@@ -1177,11 +1240,8 @@ export default function Play(props: Props) {
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
   const [barHeight, setBarHeight] = useState(62);
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
-  const [step, setStep] = useState(0);
   const index = tabs.findIndex(([id]) => id === tab);
   const measureStock = React.useCallback((top: number) => table.measure({top}), [table]);
-  const {position, lift} = useTabMotion(index, searching ? 0 : step);
-  const TabContent = RN.Animated?.View ?? View;
   const tabClearance = bottom + barHeight + tabGap;
   const clearance = searching ? layout.gap : tabClearance;
   const [noticeHeight, setNoticeHeight] = useState(0);
@@ -1212,7 +1272,9 @@ export default function Play(props: Props) {
     setReady(undefined);
   }, []);
 
-  const retry = props.delayed && !props.confirmMove ? props.onRefresh : undefined;
+  const refreshGame = useLatest(props.onRefresh);
+  const goBack = useLatest(props.onBack);
+  const retry = props.delayed && !props.confirmMove ? refreshGame : undefined;
   const [stepBack, publishBack] = useState<StepBack>();
   const [waitingScrolled, setWaitingScrolled] = useState<number>();
   const read = useLatest(async (list: string) => {
@@ -1296,11 +1358,19 @@ export default function Play(props: Props) {
     setActive(i);
     return true;
   });
-  const showScales = () => {
+  const showScales = useLatest(() => {
     setMapEntry(0);
     map.current?.scrollTo?.({y: 0, animated: false});
     setTab(1);
-  };
+  });
+  const pressTab = useLatest((i: number) => {
+    if (i === 4 && !table.covered) {
+      if (browsing) browsing.comparison = undefined;
+      setRosterSeat(null);
+      setOverviewVisit(n => n + 1);
+    }
+    setTab(i);
+  });
   const [reading, setReading] = useState(false);
   const webScroll = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   React.useEffect(() => () => clearTimeout(webScroll.current), []);
@@ -1340,22 +1410,13 @@ export default function Play(props: Props) {
     setTab(0);
   } : undefined, [fromMars, turn, update, setTab]);
   const abandonPreview = useRef<() => void>(null);
-  const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
+  const keepBrowsing = React.useMemo(() => ({label: 'Keep browsing', back: () => setReplace(undefined)}), []);
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   const {width, fontScale} = useWindowDimensions();
   const search = React.useMemo(() => ({active: finding, change: setFinding}), [finding]);
   const mapView = React.useMemo(() => ({ref: map, height: mapHeight - listInset, top: mapTop}), [mapHeight, listInset]);
   const toTurn = React.useCallback(() => {setTab(0);}, [setTab]);
 
-  const scale = phoneScale(width);
-  const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
-  // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
-  const [playersWidth, setPlayersWidth] = useState(0);
-  const [historyWidth, setHistoryWidth] = useState(0);
-  const labelWidth = Math.max(playersWidth, historyWidth);
-  const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
-  const caption = Math.min(size.metric * fontScale, 15, tabWidth / (5.2 * scale));
-  const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const turnActive = tab === 0 && !turn.plan && !props.confirmMove && !props.covered && !replace;
@@ -1404,31 +1465,33 @@ export default function Play(props: Props) {
     setTab(4, false, fromStock);
   };
   const destination = roster && stockReturn && tabs.find(([i]) => i === stockReturn.tab);
-  const playerBack = stockReturn && destination ? {
-    label: 'Back to ' + destination[1],
-    back() {
-      if (!setTab(stockReturn.tab)) return;
-      setRosterSeat(stockReturn.seat);
-      setReplace(stockReturn.replacement);
-    },
-  } : undefined;
-  const returnToCards = () => {
+  const leavePlayers = useLatest(() => {
+    if (!stockReturn || !setTab(stockReturn.tab)) return;
+    setRosterSeat(stockReturn.seat);
+    setReplace(stockReturn.replacement);
+  });
+  const playerBack = destination ? {label: 'Back to ' + destination[1], back: leavePlayers} : undefined;
+  const returnToCards = useLatest(() => {
     setSide(turn.from === 'played' ? 'board' : 'hand');
     setTab(2);
-  };
+  });
+  const toMars = useLatest(() => {setTab(1);});
+  const toHistory = useLatest(() => {setTab(3, true);});
   const cancelPlan = () => {
     update({step: 0, draft: {}});
     if (turn.from) returnToCards();
   };
-  const resultLine = tab === 0 && feedback && !turn.plan && !props.confirmMove &&
-    (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ?
-    (compact = false) => <ResultLine compact={compact} key={[width, fontScale, compact, feedback.expiresAt, JSON.stringify(feedback.resources),
-      feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
+  const changes = React.useMemo(() => feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}, [feedback]);
+  const line = tab === 0 && !turn.plan && !props.confirmMove && feedback &&
+    (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ? feedback : undefined;
+  const resultLine = React.useMemo(() => line && ((compact = false) =>
+    <ResultLine compact={compact} key={[width, fontScale, compact, line.expiresAt, JSON.stringify(line.resources),
+      line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view]);
   return <StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
-      {!finding && <GameHeader onMars={showScales} onStockLayout={measureStock} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
+      {!finding && <GameHeader onMars={showScales} onStockLayout={measureStock} changes={changes} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
-        view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
+        view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={goBack} player={view.thisPlayer} roster={roster}
         actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
         draftRoster={turnActive && !!draftPrompt(view)} />}
       {!finding && roster && seated && !replace && <UnderStock table={table} hidden={props.covered}>
@@ -1472,9 +1535,13 @@ export default function Play(props: Props) {
                       busy={props.busy || paused || !!props.confirmMove || !currentRankPack(view)}
                       clearance={clearance} refresh={refresh('rank', turnActive && !props.sheet)} active={turnActive && !props.sheet}
                       notice={props.notice} resultLine={resultLine?.()}
-                      recap={<Recap view={view} recap={props.recap} onActivity={() => setTab(3, true)} />}
+                      recap={<Recap view={view} recap={props.recap} onActivity={toHistory} />}
                       submit={(input, label) => props.onSubmit(input, label, () => saveTurn({step: 0, draft: {}}))} />
-                  ) : <Turn {...props} refreshing={!!(props.refreshing || pulling)} resultLine={resultLine} paused={paused} onActivity={() => setTab(3, true)} clearance={clearance} returnToCards={returnToCards} returnToMars={() => setTab(1)} refresh={refresh} active={turnActive} prompt={view.waitingFor} turn={turn} update={update} />}
+                  ) : <Turn view={view} hand={hand} recap={props.recap} decision={props.decision} notice={props.notice}
+                    refreshing={!!(props.refreshing || pulling)} delayed={props.delayed} busy={props.busy} paused={paused} sheet={props.sheet}
+                    resultLine={resultLine} clearance={clearance} refresh={refresh} active={turnActive}
+                    onRefresh={refreshGame} onActivity={toHistory} returnToCards={returnToCards} returnToMars={toMars}
+                    onSubmit={props.onSubmit} confirmMove={props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />}
                 </Layer>
                 {turn.plan && !props.confirmMove && <StagedMove
                   plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
@@ -1552,52 +1619,8 @@ export default function Play(props: Props) {
         <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed} select={player => showBoard(player, true)} />
       </WhileStock>}
     </TabViewport>
-    <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
-      style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
-        const {width, height} = event.nativeEvent.layout;
-        if (swipes) {
-          swipes.interrupt();
-          swipes.barWidth = width;
-        }
-        setStep(width / tabs.length);
-        setBarHeight(height);
-      }} onTouchStart={swipes && (event => {
-        keepTouch(event);
-        swipes.begin(event, swipes.page, swipes.barWidth);
-      })}>
-      <TabContent testID="game.pill" pointerEvents="none" aria-hidden
-        style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
-      {tabs.map(([i, name, icon], index) => {
-        const selected = !searching && tab === i;
-        const disabled = searching || (i === 3 && props.busy);
-        const color = selected ? c.cyan : c.muted;
-        const pending = i === 0 && newTurn;
-        const translateY = lift[index] ?? 0;
-        return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={tabVisit}
-          accessibilityLabel={pending ? 'Your turn' : name}
-          accessibilityState={{selected}} disabled={disabled}
-          onPress={() => {
-            if (i === 4 && !table.covered) {
-              if (browsing) browsing.comparison = undefined;
-              setRosterSeat(null);
-              setOverviewVisit(n => n + 1);
-            }
-            setTab(i);
-          }}
-          style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
-          <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
-            <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
-            <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-              onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
-                const update = i === 4 ? setPlayersWidth : setHistoryWidth;
-                update(event.nativeEvent.layout.width);
-              } : undefined}
-              style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'}, fit]}>{name}</Text>
-            {pending && <View style={s.pending} />}
-          </TabContent>
-        </Control>;
-      })}
-    </UnderStock>
+    <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={!!props.busy} pending={newTurn} visit={tabVisit}
+      select={pressTab} onHeight={setBarHeight} />
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
     {Platform.OS === 'web' && <WhileStock table={table} open><RN.Pressable testID="stock.dismissTabs" accessible={false}

@@ -119,16 +119,16 @@ test('only the owner score follows inspection, public scores disappear again aft
   assert.ok(!id('game.tr') && !id('game.vp'));
   const next = structuredClone(view);
   next.game.gameOptions.showVP = 'all';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.equal(text(id('game.scoreKey')), 'TR / VP');
   assert.match(row(), /20 \/ 0.*21 \/ 813/);
   assert.doesNotMatch(row() + spoken(), /712/);
   next.game.gameOptions.showVP = 'none';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.ok(!id('game.scoreKey'));
   assert.doesNotMatch(row() + spoken(), /VP|victory|\/|712|813/);
   next.game.phase = 'end';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.match(row(), /20 \/ 712.*21 \/ 813/);
   assert.deepEqual(spoken().match(/\d+ (?:victory points|VP)/g), ['712 victory points', '813 victory points']);
   await render(play(view));
@@ -187,7 +187,7 @@ test('same-color replacements never receive private scores, resources or ownersh
       view.game.phase = 'end';
       view.game.gameOptions.showVP = 'none';
     } else view.game.gameOptions.showVP = mode;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     const seat = id('seat.blue');
     assert.equal(seat.dataset.role, 'text');
     assert.equal(props(seat).accessibilityState, undefined);
@@ -579,10 +579,10 @@ test('wide stats keep their units, score separation and checks for each target i
   Object.assign(view.game, {generation: 12, temperature: -30, oxygenLevel: 14, oceans: 9});
   view.thisPlayer.terraformRating = 105;
   view.thisPlayer.victoryPointsBreakdown.total = 128;
-  const {id, text, get, render} = await draw(t, play(view));
+  const {id, text, get, render} = await draw(t, play(structuredClone(view)));
   for (const width of [375, 440]) {
     screen.width = width;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     assert.match(text(id('game.stats')), /12.*-30°\/8°14%\/14%9\/9/);
     assert.equal(id('game.ownScore').textContent, '128 VP');
     assert.equal(text(id('seat.blue')), '1You105 TR');
@@ -605,7 +605,7 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.ok(!get('[aria-label="Game activity"]'));
   }
   view.game.gameOptions.showVP = 'none';
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.ok(!id('game.ownScore'));
   assert.doesNotMatch(text(), /128 VP/);
 });
@@ -613,7 +613,7 @@ test('wide stats keep their units, score separation and checks for each target i
 test('each global keeps its target through zero, completion and unavailable readings', async t => {
   const view = game();
   Object.assign(view.game, {temperature: 0, oxygenLevel: 0, oceans: 0});
-  const {id, text, render} = await draw(t, play(view));
+  const {id, text, render} = await draw(t, play(structuredClone(view)));
   for (const [key, target] of [['temperature', '/8°'], ['oxygen', '/14%'], ['oceans', '/9']]) {
     const stat = id('game.' + key);
     assert.equal(text(stat), '0' + (key === 'temperature' ? '°' : key === 'oxygen' ? '%' : '') + target);
@@ -623,12 +623,12 @@ test('each global keeps its target through zero, completion and unavailable read
     assert.doesNotMatch(label(stat), /complete|unavailable/);
   }
   Object.assign(view.game, {temperature: 8, oxygenLevel: 13, oceans: 8});
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.equal(text(id('game.globals')), '8°/8°13%/14%8/9');
   assert.match(label(id('game.temperature')), /8 degrees Celsius, target 8 degrees Celsius, complete$/);
   assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 1);
   Object.assign(view.game, {temperature: undefined, oxygenLevel: NaN, oceans: Infinity});
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.equal(text(id('game.globals')), '?/8°?/14%?/9');
   assert.match(label(id('game.temperature')), /temperature unavailable, target 8 degrees Celsius/i);
   assert.match(label(id('game.oxygen')), /oxygen unavailable, target 14 percent/i);
@@ -1049,7 +1049,7 @@ for (const width of [375, 440]) {
     const view = game();
     view.thisPlayer.victoryPointsBreakdown.total = 55;
     Object.assign(screen, {width, fontScale: 1.35});
-    const {id, main, tap, render, text} = await draw(t, play(view));
+    const {id, main, tap, render, text} = await draw(t, play(structuredClone(view)));
     const rule = () => id('game.scoreRule');
     const stats = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
     const sizeStats = (sizes: number[], height: number) => act(() => {
@@ -1069,12 +1069,12 @@ for (const width of [375, 440]) {
     assert.equal(native(id('game.globals')).style.gap, 8);
     assert.ok(!rule());
     screen.fontScale = 1;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     assert.ok(!rule());
     assert.equal(text(id('game.ownScore')), '55 VP');
     assert.match(text(id('seat.blue')), /You20 TR/);
     screen.fontScale = 1.01;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     await sizeStats([16, 36, 57, 65, 54], 31);
     assert.equal(native(id('game.globals')).style.gap, width === 440 ? 32.5 : 19.5);
     assert.ok(!rule());
@@ -1087,7 +1087,7 @@ for (const width of [375, 440]) {
     assert.ok(!rule());
     for (const showVP of ['all', 'none'] as const) {
       view.game.gameOptions.showVP = showVP;
-      await render(play(view));
+      await render(play(structuredClone(view)));
       assert.ok(!rule() && !id('game.ownScore'));
     }
   });

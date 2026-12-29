@@ -13,6 +13,18 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
 
+// A card the filters hide stays drawn out of sight, and these tests ask what a player can see.
+export const parked = '[data-id="card.parked"]';
+for (const type of [window.Element, window.DocumentFragment]) {
+  const all = type.prototype.querySelectorAll;
+  type.prototype.querySelectorAll = function(query: string) {
+    return [...all.call(this, query)].filter((node: Element) => !node.closest(parked) || query === parked);
+  };
+  type.prototype.querySelector = function(query: string) {
+    return this.querySelectorAll(query)[0] ?? null;
+  };
+}
+
 type Fiber = {type: unknown; flags: number; stateNode: unknown; alternate: Fiber | null;
   child: Fiber | null; sibling: Fiber | null; return: Fiber | null};
 

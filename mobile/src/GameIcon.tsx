@@ -6,20 +6,26 @@ import {c, size as textSize, type GameGlyph} from './design';
 
 export const CardArt = React.createContext<((id: string, event: 'mount' | 'start' | 'end') => void) | undefined>(undefined);
 
+// Art that has loaded once draws again without a wait.
+export const loadedArt = new Set<unknown>();
+
 export function BoardImage(props: React.ComponentProps<typeof Image>) {
   const observer = React.useContext(CardArt);
 
   // iOS loads PNGs from the app bundle synchronously. Waiting for JS events costs a blank frame.
   const bundled = observer && Platform.OS === 'ios' && props.source &&
     /^file:.*\.app\/.*\.png$/.test(Image.resolveAssetSource?.(props.source)?.uri ?? '');
-  const track = bundled ? undefined : observer;
+  const track = bundled || loadedArt.has(props.source) ? undefined : observer;
   const id = React.useId();
   React.useLayoutEffect(() => {
-    if (!track) return;
+    if (!track || loadedArt.has(props.source)) return;
     track(id, 'mount');
     return () => track(id, 'end');
   }, [track, id, props.source]);
-  return <Image {...props} onLoadStart={track && (() => track(id, 'start'))} onLoadEnd={track && (() => track(id, 'end'))} />;
+  return <Image {...props} onLoadStart={track && (() => track(id, 'start'))} onLoadEnd={track && (() => {
+    loadedArt.add(props.source);
+    track(id, 'end');
+  })} />;
 }
 
 export function BoardIcon({name, size}: {name: string; size: number}) {

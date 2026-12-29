@@ -38,10 +38,13 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, ide
     remember({generation, key, waiting, reset: prior.reset + Number(reset)});
     if (reset || (!waiting && marker !== hidden)) hide(undefined);
   }
-  return {reset: prior.reset, closed: !!hidden, locate, toggle() {
+  const toggle = useLatest(() => {
     hide(hidden ? undefined : marker);
     if (key) preference?.(identity, hidden ? '' : marker);
-  }};
+  });
+  const {reset: count} = prior;
+  const closed = !!hidden;
+  return React.useMemo(() => ({reset: count, closed, locate, toggle}), [count, closed, locate, toggle]);
 }
 
 export type RecapState = ReturnType<typeof useRecap>;

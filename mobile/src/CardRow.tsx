@@ -164,6 +164,9 @@ export function useSheet(identity = '') {
   const open = shown === identity;
   if (!open && shown !== undefined) setShown(undefined);
   useCloseCovered(open, () => setShown(undefined));
+
+  // A card a filter hides keeps its state, but its details must not open again with it.
+  React.useLayoutEffect(() => () => setShown(undefined), []);
   return [open, (show: boolean) => setShown(show ? identity : undefined)] as const;
 }
 

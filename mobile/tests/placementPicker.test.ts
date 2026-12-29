@@ -657,7 +657,7 @@ test('each volcano and Noctis keep symbols on the map and names in spoken labels
   for (const [id, a9] of sites) {
     spaces.push({id, a9, spaceType: 'land', bonus: [2, 2], highlight: id === '31' ? 'noctis' : 'volcanic'});
   }
-  const {id, get, tap, text, layout, refresh} = await mount(t, view);
+  const {id, get, tap, text, layout, refresh} = await mount(t, structuredClone(view));
   await tap('tab.1');
   await layout();
   const cell = (key: string) => id('mars.scroll').querySelector<HTMLElement>('[data-id="map.' + key + '"]')!;
@@ -678,7 +678,7 @@ test('each volcano and Noctis keep symbols on the map and names in spoken labels
     await tap(get('[aria-label="Back to Mars"]'));
   }
   for (const [key] of sites) Object.assign(spaces.find(s => s.id === key)!, {tileType: 2, color: 'red'});
-  await refresh({...view});
+  await refresh(structuredClone(view));
   for (const [key, position, name] of sites) {
     assert.equal(text(cell(key)), '1');
     assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name + ' · City'));

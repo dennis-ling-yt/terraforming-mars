@@ -1,14 +1,16 @@
 import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {beforeEach, test} from 'node:test';
 import {act, createElement as h, Profiler} from 'react';
-import {draw, measure, native, screen} from './draw.ts';
+import {draw, measure, native, parked, screen} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
 import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {CardList, CardRows} = await import('../src/CardList.tsx');
+const {loadedArt} = await import('../src/GameIcon.tsx');
 const {pressGuard} = await import('../src/turnDraft.ts');
+beforeEach(() => loadedArt.clear());
 const names = ['Titanium Mine', 'Viral Enhancers', 'Asteroid', 'Hired Raiders', 'Release of Inert Gases'];
 const cards = names.map((name, i) => ({name, calculatedCost: [7, 9, 14, 1, 14][i], isDisabled: i === 2}));
 const prompt: Prompt = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards};
@@ -583,7 +585,7 @@ test('an inline project payment stays with a selected card hidden by search', as
   assert.deepEqual(removed, [[]]);
 });
 
-test('cards added back by clearing filters wait for their own printed symbols', async t => {
+test('cards added back by clearing filters show at once with symbols that already loaded', async t => {
   const {id, tap} = await draw(t, play());
   await tap('tab.2');
   const hand = id('cards.hand');
@@ -591,11 +593,30 @@ test('cards added back by clearing filters wait for their own printed symbols', 
   await tap('filters.ready');
   await grid(hand).finish([120, 140, 150, 130]);
   await tap('filters.ready');
-  const {list, cells, layout} = grid(hand);
+  const {list, layout} = grid(hand);
   await act(() => [100, 130, 170, 190, 100].forEach((height, i) => layout(i, height)));
-  waiting(list);
-  await act(() => cells[2].querySelectorAll('[data-art]').forEach(image => props(image).onLoadEnd?.()));
   assert.ok(!list.hidden);
+  assert.equal(props(list).pointerEvents, 'auto');
+});
+
+test('a card the filters hide cannot be seen or reached and comes back with its current state', async t => {
+  const {main, id, tap, render} = await draw(t, play());
+  await tap('tab.2');
+  const hand = id('cards.hand');
+  await grid(hand).finish([100, 130, 170, 190, 100]);
+  await tap('filters.ready');
+  const [hidden, ...others] = main.querySelectorAll(parked);
+  assert.ok(hidden && !others.length);
+  assert.equal(hidden.getAttribute('aria-hidden'), 'true');
+  assert.equal(native(hidden).style.display, 'none');
+  assert.ok(!order(hand).some(name => hidden.innerHTML.includes('details.' + name)));
+  const [name] = names.filter(name => !order(hand).includes(name));
+  const next = game();
+  next.cardsInHand = next.cardsInHand.filter(card => card.name !== name);
+  await render(play(next));
+  assert.equal(main.querySelectorAll(parked).length, 0);
+  await tap('filters.ready');
+  assert.ok(!order(hand).includes(name));
 });
 
 test('a restored pick cannot submit until the grid and its art are visible', async t => {

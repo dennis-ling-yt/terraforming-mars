@@ -7,6 +7,7 @@ import {Control, Button} from './UI';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
 import type {Game, PlayerView} from './game';
+import {same} from './same';
 import {turnOptions} from './cardGuide';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, projection, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
 import {guardNextPress} from './turnDraft';
@@ -98,7 +99,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   );
 }
 
-export function Goals(props: Props & {
+export const Goals = React.memo(function Goals(props: Props & {
   reading?: boolean;
   scroll?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   offset?: React.RefObject<number>;
@@ -148,7 +149,7 @@ export function Goals(props: Props & {
       })}
     </>
   );
-}
+}, same);
 
 const s = StyleSheet.create({
   section: {gap: 7},
