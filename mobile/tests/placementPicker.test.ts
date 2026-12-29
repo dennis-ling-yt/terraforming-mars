@@ -194,8 +194,7 @@ test('missing evidence restores the printed label and a verified empty placement
   await tap('map.26');
   assert.ok(result());
   await refresh({...view, placements: undefined});
-  assert.match(text(id('turn.actions')), /D6 · Land · Plant/);
-  assert.equal(native(id('turn.actions').firstElementChild!).style.lineHeight, 18 * (screen.width / 440));
+  assert.equal(label(), 'D6 · Land. Plant');
   assert.doesNotMatch(text(id('turn.actions')), /Now|At scoring|Luna/);
   assert.equal(native(id('map.18')).style.opacity, 0.35);
   offer.tileType = 10;
@@ -222,7 +221,7 @@ test('a compound form shows only the most recently picked result, even when revi
   await tap(at('map.25', 0));
   assert.match(label(), /D5.*2 M€/);
   await refresh({...view, placements: undefined});
-  assert.match(text(id('turn.actions')), /D5 · Land · 2 plants/);
+  assert.match(text(id('turn.actions')), /D5 · Land2 plants/);
   assert.ok(state(at('map.25', 0)).selected && state(at('map.26', 1)).selected);
 });
 
@@ -326,7 +325,7 @@ test('solar oceans explicitly give no placement income even without a scoring ne
   view.game.phase = 'solar';
   spaces[2].spaceType = 'ocean';
   Object.assign(offer, {tileType: 1, bonuses: false, rate: undefined, targets: {'26': {}}});
-  const {layout, tap, label, speak, result, text} = await mount(t, view);
+  const {layout, tap, label, speak, result, text, refresh} = await mount(t, view);
   await layout();
   await tap('map.26');
   assert.equal(label(), 'D6 · Ocean reserve. No placement income');
@@ -334,6 +333,12 @@ test('solar oceans explicitly give no placement income even without a scoring ne
   await tap('map.26');
   assert.match(text(result()), /No placement income/);
   assert.equal(speak.mock.callCount(), 1);
+
+  // Without facts, the space still shows no gain that the engine won't pay.
+  for (const changes of [{placements: undefined}, {placements: [{...offer, targets: {}}], game: {...view.game, phase: 'action' as const}}]) {
+    await refresh({...view, ...changes});
+    assert.equal(label(), 'D6 · Ocean reserve. No placement income');
+  }
 });
 
 test('private cities share one line per owner in the result and speech', async t => {

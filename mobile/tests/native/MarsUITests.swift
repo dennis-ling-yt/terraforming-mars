@@ -348,13 +348,8 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
-    private func checkPreview(_ card: String) {
-        find(card)
-        find("Preview · No move submitted")
-    }
-
     private func reviewTarget() {
-        checkPreview("Asteroid")
+        find("Asteroid")
         find("Remove 2 plants from luna")
         capture("Asteroid target before payment")
         tap("Skip removal")
@@ -597,7 +592,7 @@ final class MarsUITests: XCTestCase {
                 tap("turn.submit")
             case 9:
                 tap("turn.submit")
-                checkPreview("Hired Raiders")
+                find("Hired Raiders")
                 stageTarget("Steal 2 steel from sol")
                 XCTAssertEqual(try progress().revision, 9)
                 tap("stage.confirm")

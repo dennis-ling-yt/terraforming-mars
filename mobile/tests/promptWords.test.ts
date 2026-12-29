@@ -122,6 +122,7 @@ test('a button names its move instead of the engine’s default', () => {
   assert.equal(space('Select space for Natural Preserve tile'), 'Place Natural Preserve');
   assert.equal(space('Select space adjacent to a city tile'), 'Place Industrial Center');
   assert.equal(space('Select space for claim'), 'Claim a space');
+  assert.equal(space('Add an ocean'), 'Place ocean');
   assert.equal(space('Select a land space to place an ocean tile', 'Place ocean'), 'Place ocean');
   assert.equal(promptLabel(prompt('Do nothing')), 'Do nothing');
   assert.equal(promptLabel(prompt('steel', {buttonLabel: 'OK'})), 'Increase steel production 1 step');

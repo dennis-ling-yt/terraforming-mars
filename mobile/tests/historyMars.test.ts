@@ -337,14 +337,12 @@ test('the zoomed board opens the linked tile and returns from its Standard proje
   assert.ok(!state(id('map.36')).selected);
 });
 
-test('the space retains its accessible name and helper height when selected', async t => {
+test('the space retains its accessible name when selected', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1});
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
   const {id, tap, get} = await draw(t, play(view));
   await act(() => measure(id('map.board'), 343, 400));
-  const helper = () => native(id('turn.actions').firstElementChild!).style.lineHeight;
-  const height = helper();
   const padding = Reflect.get(native(id('turn.scroll')), 'contentContainerStyle');
   assert.ok(Object.assign({}, ...padding).paddingBottom <= layout.gap);
   const cell = id('map.60');
@@ -353,7 +351,6 @@ test('the space retains its accessible name and helper height when selected', as
   await tap(cell);
   assert.ok(state(cell).selected);
   assert.equal(label(cell), '60 · Ocean reserve');
-  assert.ok(height && helper() === height);
   await tap('tab.1');
   assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'Seat 1, E8 · City · Sol');
 });
@@ -481,8 +478,8 @@ test('resizing a second map pans to the selected edge without scrolling the focu
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
 });
 
-for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 1.35, 4], [375, 667, 1.8, 0], [440, 956, 1.8, 4]]) {
-  test(`compound space hint and selection leave room for the action at ${width} × ${fontScale}`, async t => {
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [375, 667, 1.8], [440, 956, 1.8]]) {
+  test(`compound space selection leaves room for the action at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
@@ -494,9 +491,9 @@ for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 
     const top = () => Reflect.get(native(actions), 'contentContainerStyle').paddingTop;
     assert.equal(top(), 4);
     await tap(boards[0].querySelector<HTMLElement>('[data-id="map.60"]')!);
-    assert.match(text(actions), /Choose an available space.*60 · Ocean reserve/);
+    assert.match(text(actions), /60 · Ocean reserve.*Choose space$/);
     assert.ok(state(id('turn.submit')).disabled);
-    assert.equal(top(), padding);
+    assert.equal(top(), 4);
     await tap(boards[1].querySelector<HTMLElement>('[data-id="map.37"]')!);
     assert.equal(top(), 4);
     assert.ok(!state(id('turn.submit')).disabled);

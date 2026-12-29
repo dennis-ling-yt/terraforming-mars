@@ -194,6 +194,7 @@ export type Decision =
   | {response: InputResponse; issue?: never}
   | {response?: never; issue: string}
   | {response?: never; issue?: string; needsCard: true}
+  | {response?: never; issue?: never; needsSpace: true}
   | {response?: never; issue?: never; pending: true};
 export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision {
   const {type, min = 1, max = 1, options = []} = prompt;
@@ -243,7 +244,7 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
     case 'space':
       return draft.value && prompt.spaces?.includes(draft.value) && view.game.spaces.some(space => space.id === draft.value)
         ? {response: {type, spaceId: draft.value}}
-        : {issue: 'Choose an available space.'};
+        : {needsSpace: true};
     case 'player':
       if (!draft.value) return {pending: true};
       return playerTargets(prompt).includes(draft.value)

@@ -312,7 +312,7 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
   assert.notEqual(native(dock).style.position, 'absolute');
   assert.equal(native(dock).style.marginBottom, 20 + 90 + 12);
   await act(async () => props(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 1000}}));
-  assert.match(text(), /Preview.*Pay 8 M€/);
+  assert.match(text(), /Power Plant.*Pay 8 M€/);
   await act(() => measure(id('stage.actions'), 375, 88));
   const actions = id('stage.actions');
   assert.equal(actions.previousElementSibling, id('stage.scroll'));

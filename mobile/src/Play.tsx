@@ -937,7 +937,6 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   function moveActions() {
     return (
       <MoveActions inline={singlePage} payments={payments} action={turn} sheet={sheet} busy={busy} paused={paused || !hasRequest(view) || drafting && (!identified || measured !== display || preparing)}
-        flushTop={height < 700 && fontScale > 1.5 && !!compound && showIssue && !!placement.selection}
         clearance={opening ? 0 : clearance} onHeight={setFooter}
         decision={result} label={choosingAction ? undefined : candidate?.stage ? 'Continue · ' + candidate.name : title} onPress={() => {
           if (!result.response) return;

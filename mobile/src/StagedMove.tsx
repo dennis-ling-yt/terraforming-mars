@@ -7,6 +7,7 @@ import {CardRows, choiceCard} from './CardList';
 import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
+import {cardEffect} from './effects';
 import {scoreName} from './goalRules';
 import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
@@ -14,7 +15,7 @@ import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActi
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
-import {promptTitle} from './promptWords';
+import {promptLabel, promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
 import {Button, Revision} from './UI';
@@ -109,6 +110,27 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
 }
 
+// These cards only place their tile. Greenery always raises oxygen, so that part belongs to the tile.
+const tileOnly = /^Place (?:1 ocean|greenery · \+1% oxygen)$/;
+
+/** Names a move by the tile it places. The title stays the card's name when the card does more. */
+function placedMove(view: PlayerView, plan: Plan, draft: Draft) {
+  const placed = plan.steps.flatMap(({prompt, draft}) => {
+    const choice = prompt && activeChoice({view, prompt, draft, onChange() {}});
+    return choice?.prompt.type === 'space' && choice.draft.value ? [choice.prompt] : [];
+  });
+  const last = placed.at(-1);
+  if (!last || !view.waitingFor) return;
+  const {prompt} = activeChoice({view, prompt: view.waitingFor, draft, onChange() {}});
+  const only = placed.length === 1 &&
+    (isStandardPicker(prompt) || prompt.selectBlueCardAction || tileOnly.test(cardEffect(plan.name) ?? ''));
+  const label = promptLabel(last, view);
+  return {
+    title: only ? questionTitle(last, view) : undefined,
+    label: placed.length > 1 && label === 'Place ocean' ? `Place ${placed.length} oceans` : label,
+  };
+}
+
 function backLabel(view: PlayerView, prompt: Prompt | undefined, draft: Draft) {
   if (!prompt) return 'Back';
   switch (activeChoice({view, prompt, draft, onChange() {}}).prompt.type) {
@@ -141,7 +163,9 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const paying = !!project;
   const [minHeight, setSearchHeight] = useState(0);
   const scroll = {ref: scroller, anchor, clearance: 0, setSearchHeight};
-  const title = plan.name.replace(/:SP$/, '');
+  const name = plan.name.replace(/:SP$/, '');
+  const placed = prompt ? undefined : placedMove(view, plan, draft);
+  const title = placed?.title ?? name;
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
 
@@ -154,7 +178,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       if (selection.live) update(revisePlan(plan, draft));
     },
     returnTo: prompt.type === 'or' ? {
-      label: nested ? 'Back to options' : title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+      label: nested ? 'Back to options' : name === 'Robinson Industries' ? 'Change production' : 'Change choice',
       back: reset,
     } : undefined,
   };
@@ -176,7 +200,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const offer = view.waitingFor && isDirectorOffer(view.waitingFor) && plan.actions[0].type === 'card'
     ? directorPreview(view.waitingFor, view) : undefined;
   const paidFee = offer && plan.steps[0]?.prompt?.type === 'payment';
-  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : 'Confirm ' + title;
+  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : placed?.label ?? 'Confirm ' + name;
   // The parent is keyed by decision. A tab switch can re-render the parent
   // with new callbacks while an identical read is outstanding.
   const read = React.useRef(preview);
@@ -264,14 +288,13 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || placing) && {gap: layout.gap}]}>
       <View style={s.line}>
-        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
-        <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
+        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} style={s.edge} />
+        <Revision visit={visit} testID="stage.cancel" label="Cancel move" style={s.edge} disabled={busy} onPress={() => {
           abandon.current?.();
           cancel();
         }} />
       </View>
       <Text accessibilityRole="header" style={type.heading}>{heading}</Text>
-      {!placing && <Text style={type.small}>Preview · No move submitted</Text>}
       {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {!placing && previous.map((step, i) => {
         const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
@@ -352,6 +375,7 @@ const s = StyleSheet.create({
   full: {flex: 1},
   body: {paddingHorizontal: layout.gutter, paddingBottom: layout.gutter, gap: 12},
   line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
+  edge: {paddingHorizontal: 0},
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
   warning: {...type.body, color: c.warning},

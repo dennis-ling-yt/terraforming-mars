@@ -239,10 +239,10 @@ export function activeChoice(props: Props, path = ''): Props & {stepBack?: StepB
   return props;
 }
 
-export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false, flushTop}: {
+export function MoveActions({inline, action, payments = [], sheet, busy, paused, clearance, children, decision, label, onHeight, onPress, staged = false}: {
   inline?: boolean; action?: object; payments?: Quote[]; sheet?: boolean;
   busy: boolean; paused?: boolean; clearance: number; children?: React.ReactNode; decision?: Decision;
-  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean; flushTop?: boolean;
+  label?: string; onHeight?: (height: number) => void; onPress: () => void; staged?: boolean;
 }) {
   const disabled = paused || (!!decision && !decision.response);
   const empty = !staged && label === undefined && !React.Children.toArray(children).length;
@@ -250,8 +250,9 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
   const response = payments.length ? JSON.stringify(decision?.response) : undefined;
   const {height, fontScale} = useWindowDimensions();
   const compact = fontScale > 2 && payments.length > 0;
-  const title = decision && 'needsCard' in decision ? 'Choose card' : label;
-  const short = title === 'Choose card' && height / fontScale < 250 ? 'Choose' :
+  const missing = decision && ('needsCard' in decision ? 'Choose card' : 'needsSpace' in decision ? 'Choose space' : undefined);
+  const title = missing ?? label;
+  const short = missing && height / fontScale < 250 ? 'Choose' :
     compact && title?.match(/^(Continue|Build|Play) /)?.[1];
   const confirmation = React.useMemo(() => ({action}), [action, response]);
   const submit = useTurnPress((event, began) => {
@@ -269,7 +270,7 @@ export function MoveActions({inline, action, payments = [], sheet, busy, paused,
     <ScrollView onTouchStart={keepTouch} testID={staged ? 'stage.actions' : 'turn.actions'} scrollsToTop={false}
       keyboardShouldPersistTaps="handled" onLayout={e => onHeight?.(e.nativeEvent.layout.height)}
       style={[s.actions, {marginBottom: clearance}]}
-      contentContainerStyle={empty || flushTop ? {...s.controls, paddingTop: 0} : s.controls}>
+      contentContainerStyle={empty ? {...s.controls, paddingTop: 0} : s.controls}>
       {content}
     </ScrollView>
   );
@@ -613,10 +614,11 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
   const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
+  const placing = option.type === 'space';
   const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
-    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
-      <Text style={[s.grow, s.name]}>{visible}</Text>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, placing && {paddingHorizontal: 0}]} disabled={disabled} onPress={onChange}>
+      <Text style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
     </Revision>
   );
 }
