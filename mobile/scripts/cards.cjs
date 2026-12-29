@@ -44,7 +44,9 @@ for (const c of cards) {
     parts.push('plants, animals, or microbes.');
   }
   if (typeof c.victoryPoints === 'number') parts.push(c.victoryPoints + ' VP');
-  const description = [...new Set(parts.map((s) => s.trim()))].join(' ').trim();
+  // A printed "x" stands for an amount on the card, and a line may lack its period.
+  const description = [...new Set(parts.map((s) => s.trim()))].filter((s) => s !== 'x').join('\n')
+    .replace(/([a-z])\n(?=Effect:|Action:|\d+ VP)/g, '$1. ').replaceAll('\n', ' ').trim();
   const printed = face(c);
   const difference = lost(c, printed);
   if (difference) throw Error(difference);
