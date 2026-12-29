@@ -6,7 +6,7 @@ import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {bundledArt} from './bundledArt.ts';
-import {draw, native} from './draw.ts';
+import {draw, native, renders} from './draw.ts';
 import {App} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -204,6 +204,9 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
     for (const ui of [live, fresh]) await ui.tap('game.stock');
     compared++;
     await act(() => fresh.close());
+
+    // The log of renders holds the elements of every closed screen.
+    renders.length = 0;
   }
   return {moves, compared};
 }
