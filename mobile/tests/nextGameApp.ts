@@ -72,10 +72,10 @@ export async function app(t: TestContext, lobby: object = home) {
     announcements.push(message);
   };
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
-  const calls: {path: string; body: object; signal: AbortSignal; reply: (data: unknown, status?: number) => void}[] = [];
-  t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>(resolve => {
+  const calls: {path: string; body: object; signal: AbortSignal; reply: (data: unknown, status?: number) => void; fail: () => void}[] = [];
+  t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     calls.push({path: new URL(url).pathname, body: JSON.parse(String(init.body)), signal: init.signal!,
-      reply: (data, status = 200) => resolve(Response.json(data, {status}))});
+      reply: (data, status = 200) => resolve(Response.json(data, {status})), fail: () => reject(new Error('Aborted'))});
   }));
   const ui = await draw(t, h(App));
   const run = async (job: () => void) => {

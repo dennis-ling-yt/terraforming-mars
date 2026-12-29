@@ -625,6 +625,9 @@ function AppContent({ready}: {ready: boolean}) {
 
   // The operation the screen waits for. Leaving the game aborts it, and nothing it finds later reaches the screen.
   const active = useRef<AbortController | undefined>(undefined);
+
+  // Moves still on their way after the player left, by game. Each ends when its answer is in or can no longer come.
+  const sending = useRef(new Map<string, Promise<void>>());
   const deviceWrites = useRef(0);
 
   // Registrations reach the service in the order they were asked for, so the last choice holds.
@@ -729,6 +732,8 @@ function AppContent({ready}: {ready: boolean}) {
     const check = catchUp.current;
     catchUp.current = false;
     try {
+      // Read too early, the game could still offer the decision that this move is answering.
+      await sending.current.get(g.id);
       if (!g.joined) {
         const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true}, signal);
         if (view) return showJoined(g, view, account);
@@ -807,6 +812,7 @@ function AppContent({ready}: {ready: boolean}) {
     active.current?.abort();
     active.current = undefined;
     setOperation(undefined);
+    setPending(undefined);
     stopUpdates.current?.();
     leaveGame();
     setError('');
@@ -887,7 +893,8 @@ function AppContent({ready}: {ready: boolean}) {
     if (!pending || !home || busy || active.current) return;
     setPending(undefined);
     run(async signal => {
-      const [lobby, view] = [api<Home>('/home', {}, signal), api<PlayerView>('/view', {id: pending.id}, signal)];
+      const [lobby, view] = [api<Home>('/home', {}, signal),
+        Promise.resolve(sending.current.get(pending.id)).then(() => api<PlayerView>('/view', {id: pending.id}, signal))];
       view.catch(() => {});
       const latest = await lobby;
       if (latest.name !== home.name) leaveGame();
@@ -1363,11 +1370,11 @@ function AppContent({ready}: {ready: boolean}) {
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
         {home && screen !== 'game' && (
-          <View style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
+          <View testID="lobby.header" onStartShouldSetResponderCapture={pressGuard.captureRepeat} style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
             {screen === 'home' ? (
               <View aria-hidden><Ionicons name="planet" color={c.hot} size={27} /></View>
             ) : (
-              <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={busy && operation !== 'read'} />
+              <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={operation === 'action'} />
             )}
             <Text
               testID={screen === 'settings' ? 'settings.heading' : undefined}
@@ -1463,10 +1470,21 @@ function AppContent({ready}: {ready: boolean}) {
                 let next: PlayerView;
                 kept.drop(tableKey(endpoint, home.name, game.id));
 
+                const move = api<PlayerView>('/move', submitted);
+
                 // A move that is on its way when the player leaves can still arrive. The next opening finds out.
-                signal.addEventListener('abort', () => attempts.current.set(game.id, attemptedMove(view, title)));
+                signal.addEventListener('abort', () => {
+                  const attempt = attemptedMove(view, title);
+                  attempts.current.set(game.id, attempt);
+                  const sent = move.then(() => {
+                    if (attempts.current.get(game.id) === attempt) attempts.current.delete(game.id);
+                  }, () => {}).then(() => {
+                    if (sending.current.get(game.id) === sent) sending.current.delete(game.id);
+                  });
+                  sending.current.set(game.id, sent);
+                });
                 try {
-                  next = await api<PlayerView>('/move', submitted);
+                  next = await move;
                 } catch (e) {
                   if (live.current !== source) return;
                   if (!moveNeedsRefresh(e)) throw e;
