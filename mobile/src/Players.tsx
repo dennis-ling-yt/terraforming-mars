@@ -344,14 +344,13 @@ function pageMargins(widths: number[], viewport: number, gap: number, keepGap = 
   return {leading, margins, first};
 }
 
-export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset: number | 'flush' = 0) {
+export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset = 0) {
   if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
   const sizes = keys.map(key => widths[key]);
   const {leading, margins, first} = pageMargins(sizes, viewport, gap);
 
   // Distribute spare space before the shared track without moving the last scroll stop.
-  const spread = !leading || !inset ? 0 : inset === 'flush' ? leading / first :
-    Math.min(leading / first, (leading + inset - gap) / (first + 1));
+  const spread = !leading || !inset ? 0 : Math.min(leading / first, (leading + inset - gap) / (first + 1));
   for (let i = 0; i < first; i++) margins[i] += spread;
   const startGap = leading - first * spread;
   const styles: Record<string, ViewStyle> = {};
@@ -371,6 +370,76 @@ export function rowPages(keys: string[], widths: Record<string, number>, viewpor
   stops[stops.length - 1] = end;
   for (const key of keys) targets[key] = Math.min(targets[key], end);
   return {styles, stops, targets, widths};
+}
+
+type RowPage = {from: number; to: number; room: number};
+
+/* Splits a row into pages of whole items, at most `most` on each. The last page starts early enough to be full too. */
+function wholePages(sizes: number[], viewport: number, gap: number, most: number) {
+  const pages: RowPage[] = [];
+  for (let from = 0; from < sizes.length; from = pages[pages.length - 1].to + 1) {
+    const page = {from, to: from, room: viewport - sizes[from]};
+    while (page.to < sizes.length - 1 && page.to - from + 1 < most && sizes[page.to + 1] + gap <= page.room) {
+      page.room -= sizes[++page.to] + gap;
+    }
+    pages.push(page);
+  }
+  const end = pages[pages.length - 1];
+  while (end.from > 0 && end.to - end.from + 1 < most && sizes[end.from - 1] + gap <= end.room) {
+    end.room -= sizes[--end.from] + gap;
+  }
+  return pages;
+}
+
+/* Shares the free space of every page between the gaps, and tells how much wider than the others the widest gap is. */
+function evenGaps(pages: RowPage[], gap: number) {
+  const end = pages[pages.length - 1];
+  const shared = pages.filter(({from, to}) => to > from);
+  const even = shared.length ? Math.min(...shared.map(({from, to, room}) => room / (to - from))) : 0;
+  const margins = Array.from({length: end.to + 1}, () => even);
+  for (const [i, {from, to, room}] of pages.entries()) {
+    const excess = room - (to - from) * even - even - gap;
+    if (excess <= 0) continue;
+
+    // Part of the next item would show. Only gaps that no other page shows can grow to push it out.
+    const first = i && to === end.to ? Math.max(from, pages[i - 1].to) : from;
+    const until = to === end.to ? to : Math.min(to, end.from);
+    if (first < until) for (let j = first; j < until; j++) margins[j] += excess / (until - first);
+    else {
+      const beside = to === end.to ? from - 1 : to;
+      margins[beside] = Math.max(margins[beside], even + excess);
+    }
+  }
+  return {pages, margins, uneven: Math.max(...margins) - even};
+}
+
+/*
+ * Lays out a row that does not fit with the same gap between all its items.
+ *
+ * Every stop shows whole items only.
+ */
+export function evenPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number) {
+  if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
+  const sizes = keys.map(key => widths[key]);
+  let best = evenGaps(wholePages(sizes, viewport, gap, sizes.length), gap);
+  for (let most = best.pages[0].to; best.uneven > gap && most > 1; most--) {
+    const next = evenGaps(wholePages(sizes, viewport, gap, most), gap);
+    if (next.uneven < best.uneven) best = next;
+  }
+  const {pages, margins} = best;
+  margins[margins.length - 1] = 0;
+  let x = 0;
+  const starts = sizes.map((width, i) => {
+    const start = x;
+    x += width + margins[i] + gap;
+    return start;
+  });
+  const stops = pages.map(({from}, i) => i === pages.length - 1 ? x - gap - viewport : starts[from]);
+  return {
+    stops, widths,
+    styles: Object.fromEntries(keys.map((key, i) => [key, {marginLeft: 0, marginRight: margins[i]}])) as Record<string, ViewStyle>,
+    targets: Object.fromEntries(keys.map((key, i) => [key, stops[pages.findIndex(({from, to}) => i >= from && i <= to)]])),
+  };
 }
 
 export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages> | null, content?: number) {
@@ -654,7 +723,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   const details = sources(points, category);
   return (
     <View>
-      <View style={s.row}>
+      <View style={[s.row, {minHeight: layout.tap}]}>
         <Text style={[s.body, s.grow]}>{label}</Text>
         {!!details.length && (
           <Control
@@ -748,7 +817,7 @@ export function BoardSummary({view, player, roster = false, hidden, showTotals =
       {points && ended && !scoreBreakdown(points) ? <Text style={s.body}>Breakdown unavailable</Text> :
         points && (ended || expanded) && <View style={s.panel}>
           <Text style={type.strong}>Score breakdown</Text>
-          {scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}
+          <View>{scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}</View>
         </View>}
     </View>
   );
@@ -838,10 +907,10 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   );
 }
 
-export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch, children}: {
+export function Waiting({view, onPlayers, onRematch, children}: {
   children?: React.ReactNode;
   onRematch: () => void;
-  view: PlayerView; onCards: () => void; onMars: () => void; onActivity: () => void; onPlayers: (player?: PublicPlayer) => void;
+  view: PlayerView; onPlayers: (player?: PublicPlayer) => void;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
   if (view.game.phase === 'end') return <Results view={view} onPlayers={onPlayers} onRematch={onRematch} />;
@@ -852,9 +921,6 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
       {children}
-      <Button scaled soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
-      <Button scaled soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
-      <Button scaled soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
     </View>
   );
 }

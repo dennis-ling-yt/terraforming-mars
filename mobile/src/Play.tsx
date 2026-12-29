@@ -1585,7 +1585,7 @@ export default function Play(props: Props) {
                     feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
                     player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={toTurn} boards={browsing?.boards}
                     draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
-                    <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
+                    <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : i === 0 ? 'waiting.scroll' : undefined}
                       contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                       onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                       {...refresh('tab' + i, bodyTab === i && !props.covered && !replace, i === 1 ? {
@@ -1622,8 +1622,7 @@ export default function Play(props: Props) {
                       style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
                       contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
                       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-                      {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={toMars}
-                        onPlayers={showBoard} onActivity={toHistory}>
+                      {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onPlayers={showBoard}>
                         <Recap view={view} recap={props.recap} />
                       </Waiting>
                         : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />

@@ -19,7 +19,7 @@ for (const width of [375, 440]) {
       const boards: Array<string> = [];
       const select = (player?: PublicPlayer) => boards.push(player?.color ?? 'all');
       const {id, render, tap, main, get} = await draw(t, h(Waiting, {
-        view, onPlayers: select, onCards: assert.fail, onActivity: assert.fail, onMars: assert.fail, onRematch: assert.fail,
+        view, onPlayers: select, onRematch: assert.fail,
       }));
       function check(place: string) {
         const row = id('player.red');

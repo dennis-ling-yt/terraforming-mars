@@ -129,7 +129,7 @@ for (const draft of [false, true]) {
     go.focus();
     assert.ok(button('Your move in 1 game'));
     await run(() => measure(id('next.row'), screen.width - 32, 112));
-    const scroll = button('Recent activity').parentElement!.parentElement!;
+    const scroll = id('waiting.scroll');
     const inset = Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom;
     const margin = native(scroll).style.marginBottom;
     assert.ok(margin >= native(id('next.row')).style.bottom + 112);

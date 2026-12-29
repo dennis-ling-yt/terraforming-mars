@@ -10,7 +10,7 @@ import {same} from './same';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
-import {rowPages, useRowStops} from './Players';
+import {evenPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridAnchor, GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
@@ -46,7 +46,9 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
 }) {
   // A Board can earn tags with no printed card to filter, or show two symbols on one card.
   const extra = boardTotals ? Object.keys(boardTotals).filter(tag => boardTotals[tag] > 0 && !choices.includes(tag)) : [];
-  const keys = choices.concat(extra);
+
+  // The chosen tags explain which cards are missing, so they come first and stay in view.
+  const keys = [...filters.tags.filter(tag => choices.includes(tag)), ...choices.filter(tag => !filters.tags.includes(tag)), ...extra];
   const [available, setAvailable] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const scale = phoneScale(useWindowDimensions().width);
@@ -54,7 +56,7 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
   const sizes = keys.map(tag => widths[tag] ?? layout.tap);
   const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
   const viewport = available - (overflow ? size.head : 0);
-  const pages = rowPages(keys, widths, overflow ? viewport : 0, gap, 0, 'flush');
+  const pages = evenPages(keys, widths, overflow ? viewport : 0, gap);
   const {scroll, focus, blur} = useRowStops(viewport, overflow && !pages ? null : pages);
   const latest = filters.tags.at(-1);
   const previous = React.useRef<string[]>([]);
@@ -68,9 +70,9 @@ const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters
     onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
     <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
       keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
-      {keys.map((tag, index) => {
+      {keys.map(tag => {
         const n = (boardTotals ?? counts)[tag] ?? 0;
-        const disabled = index >= choices.length;
+        const disabled = extra.includes(tag);
         const selected = filters.tags.includes(tag);
         return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
           style={[s.icon, pages?.styles[tag]]}

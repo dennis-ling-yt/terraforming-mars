@@ -22,7 +22,6 @@ for (const feedback of [false, true]) {
     const label = feedback ? 'Your move in 3 games' : 'Your move in 1 game';
     assert.ok(text().includes(label));
     assert.ok(button(label));
-    assert.ok(button('Cards') && button('Mars') && button('Recent activity'));
     assert.ok(!watch.signal.aborted);
     assert.equal(calls.length, 0);
     const go = button('Next game');
@@ -30,7 +29,7 @@ for (const feedback of [false, true]) {
     assert.ok(native(go).style.minHeight >= 44);
     const row = id('next.row');
     await run(() => measure(row, 343, 78));
-    const scroll = button('Recent activity').parentElement!.parentElement!;
+    const scroll = id('waiting.scroll');
     const inset = Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom;
     const margin = native(scroll).style.marginBottom;
     assert.ok(margin >= native(row).style.bottom + 78);
@@ -73,7 +72,7 @@ test('the waiting list keeps its measured viewport through Cards and a recount, 
   const move = await submit();
   await run(() => move.reply(waiting));
   const watch = take('/changes');
-  const list = () => button('Recent activity').parentElement!.parentElement!;
+  const list = () => id('waiting.scroll');
   const scroll = list();
   const viewport = () => [native(scroll).style.marginBottom,
     Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom];
@@ -139,7 +138,7 @@ for (const result of ['empty', 'blocked']) {
       assert.equal(text(id('next.row')), 'Go back to My games to open the next game.');
       assert.equal(minimum(), 51);
       assert.ok(!button('Next game'));
-      const margin = () => native(button('Recent activity').parentElement!.parentElement!).style.marginBottom;
+      const margin = () => native(id('waiting.scroll')).style.marginBottom;
       const held = margin();
       await run(() => measure(id('next.row'), 343, 57));
       assert.equal(margin(), held - (114 - 57));

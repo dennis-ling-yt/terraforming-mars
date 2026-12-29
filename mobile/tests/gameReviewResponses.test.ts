@@ -132,7 +132,7 @@ const {Waiting, BoardSummary} = await import('../src/Players.tsx');
 const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 
 function results(view: PlayerView) {
-  return h(Waiting, {view, onCards() {}, onMars() {}, onActivity() {}, onPlayers() {}, onRematch() {}});
+  return h(Waiting, {view, onPlayers() {}, onRematch() {}});
 }
 
 test('incomplete VP cannot award a place by cash or announce a winner on any finished surface', async t => {

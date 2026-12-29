@@ -411,16 +411,13 @@ test('own stock stays pinned and public balances update separately and clear on 
   assert.ok(!id('details.Fish') && !balances());
 });
 
-test('Cards opens even on an empty deal from the tab and waiting shortcut, then shows draft and Preludes', async t => {
+test('Cards opens even on an empty deal from the tab, then shows draft and Preludes', async t => {
   const view = game();
   view.game.phase = 'research';
   view.game.generation = 1;
   view.cardsInHand = [];
   view.thisPlayer.tableau = [];
   const {id, tap, text, get, render} = await draw(t, play(view));
-  await tap(get('[aria-label="Cards"][data-role="button"]'));
-  assert.match(text(), /No cards yet.*opening/);
-  await tap('cards.return');
   await tap('tab.2');
   assert.match(text(), /Hand · 0Board · 0/);
   await openBoard(tap, 'red');
@@ -440,7 +437,7 @@ test('boards retain filters, discount sources and permitted scores without borro
   await tap('tab.2');
   await openBoard(tap, 'red');
   assert.match(text(), /Earth Catapult −2 M€/);
-  assert.match(label(id('details.Mine')), /Current comparison 2/);
+  assert.match(label(id('details.Mine')), /Printed price 4/);
   assert.doesNotMatch(label(id('details.Fish')), /Action ready/);
   await tap('details.Fish');
   assert.doesNotMatch(text(get('aside')), /Use action|Review action/);

@@ -365,9 +365,9 @@ test('only the latest source update can count, even when an earlier count return
 });
 
 test('pull to refresh replaces an unfinished count and ignores a late success', async t => {
-  const {initial, watch, run, take, reply, button, usable} = await confirmed(t);
+  const {initial, watch, run, take, reply, button, id, usable} = await confirmed(t);
   const old = take('/home');
-  const scroll = button('Recent activity').parentElement!.parentElement!;
+  const scroll = id('waiting.scroll');
   await run(() => Reflect.get(native(scroll), 'refreshControl').props.onRefresh());
   assert.ok(initial.signal.aborted && old.signal.aborted);
   await reply('/view', waiting);
@@ -383,7 +383,7 @@ for (const interruption of ['Cards refresh', 'watch failure', 'count failure']) 
     const {initial, watch, run, reply, button, press, id, usable} = await confirmed(t);
     await reply('/home', home);
     const stale = button('Next game');
-    const margin = () => native(button('Recent activity').parentElement!.parentElement!).style.marginBottom;
+    const margin = () => native(id('waiting.scroll')).style.marginBottom;
     const reserved = margin();
     assert.ok(reserved > 0);
     if (interruption === 'Cards refresh') {

@@ -184,7 +184,7 @@ test('History is the fifth game tab from Waiting and Recap. Results opens All in
   const {main, tap, text, get, id, render} = await draw(t, play(view));
   assert.deepEqual(Array.from(main.querySelectorAll('[data-id^="tab."]'), label), ['Turn', 'Mars', 'Cards', 'Players', 'History']);
   assert.ok(id('game.globals') && !id('game.activity'));
-  await tap(get('[aria-label="Recent activity"]'));
+  await tap('tab.3');
   assert.ok(state(id('tab.3'))?.selected);
   assert.ok(!get('aside') && !get('[aria-label="Close activity"]'));
   assert.match(text(), /History.*Generation 3.*Research Outpost/);
@@ -560,6 +560,15 @@ test('Saved tab 3 opens History alone and retains its scroll through switches, p
   assert.ok(!get('[aria-label="Next generation"]'));
 });
 
+// Opens History from Recap in a choice, then ends the choice.
+async function openDirectly({render, tap}: Pick<Awaited<ReturnType<typeof draw>>, 'render' | 'tap'>, view: PlayerView) {
+  await render(play({...view, waitingFor: {type: 'option', title: 'Choose', buttonLabel: 'Pass'},
+    recap: {sinceMove: true, entries: [{text: 'A short recap', private: false, timestamp: 1}]}}));
+  await tap('recap.toggle');
+  await tap('recap.all');
+  await render(play(view));
+}
+
 test('Waiting and Recap target History once, before the first response, even for empty and failed logs', async t => {
   const focused: Element[] = [];
   t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
@@ -567,7 +576,7 @@ test('Waiting and Recap target History once, before the first response, even for
   const pending: Array<(response: Response) => void> = [];
   t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => pending.push(resolve)));
   const {tap, id, get, text, render} = await draw(t, play(view));
-  await tap(get('[aria-label="Recent activity"]'));
+  await openDirectly({render, tap}, view);
   const list = id('history.entries');
   const {ready, offsets, scroll} = position(list, id('history.controls'));
   await ready();
@@ -650,7 +659,7 @@ test('only older events anchor on insertion, including after a direct link, retr
     return new Promise<Response>(resolve => pending.push(resolve));
   });
   const {tap, id, get, text, render} = await draw(t, play(view));
-  await tap(get('[aria-label="Recent activity"]'));
+  await openDirectly({render, tap}, view);
   const list = id('history.entries');
   const {ready, offsets, scroll, anchor} = position(list, id('history.controls'));
   await ready();
@@ -713,7 +722,7 @@ test('dragging before the first direct link settles cancels it, and a hidden rol
   const entries = [...pair];
   const reads = log(t, entries);
   const {tap, id, get, render, text} = await draw(t, play(view));
-  await tap(get('[aria-label="Recent activity"]'));
+  await openDirectly({render, tap}, view);
   const list = id('history.entries');
   const {ready, offsets, scroll, anchor} = position(list, id('history.controls'));
   await act(() => Reflect.get(native(list), 'onScrollBeginDrag')());
@@ -724,7 +733,7 @@ test('dragging before the first direct link settles cancels it, and a hidden rol
   await render(play({...view, game: {...view.game, generation: 4}}));
   assert.deepEqual(reads, [3]);
   entries.unshift(entry('Last move'));
-  await tap(get('[aria-label="Recent activity"]'));
+  await openDirectly({render, tap}, {...view, game: {...view.game, generation: 4}});
   assert.deepEqual(reads, [3, 3]);
   assert.deepEqual(offsets, [0]);
   assert.match(text(list), /History.*Generation 3.*Last move/);
@@ -737,8 +746,9 @@ test('dragging before the first direct link settles cancels it, and a hidden rol
 
 test('a direct History link scrolls when native accessibility events are not available', async t => {
   log(t);
-  const {tap, id, get} = await draw(t, play(game()));
-  await tap(get('[aria-label="Recent activity"]'));
+  const view = game();
+  const {tap, id, get, render} = await draw(t, play(view));
+  await openDirectly({render, tap}, view);
   const {ready, offsets} = position(id('history.entries'), id('history.controls'));
   const send = AccessibilityInfo.sendAccessibilityEvent;
   Reflect.deleteProperty(AccessibilityInfo, 'sendAccessibilityEvent');
@@ -932,6 +942,9 @@ for (const fontScale of [1, 1.6]) {
 
           // Large text in the resource row gives way until all six fit, sooner on a narrow phone.
           if (fontScale > 1 && id?.startsWith('stock.')) continue;
+
+          // A name above a score column is only as small as its column needs.
+          if (page === 'Scores' && id?.startsWith('review.') && node === owner?.querySelector('span')) continue;
           const content = id?.startsWith('seat.') ? owner?.getAttribute('aria-label') :
             id?.startsWith('comparison.') && id.includes('.name') ? owner?.closest('[data-role="button"]')?.getAttribute('aria-label') : node.textContent;
           const label = page + '/' + id + '/' + content;
@@ -961,7 +974,7 @@ for (const fontScale of [1, 1.6]) {
       assert.ok(id('option.0'));
       check('Turn');
       await show('action');
-      assert.match(main.textContent, /Recent activity/);
+      assert.ok(id('waiting.scroll'));
       check('Waiting');
       for (const [tab, name] of [['1', 'Mars'], ['2', 'Cards'], ['4', 'Players'], ['3', 'History']]) {
         await tap('tab.' + tab);

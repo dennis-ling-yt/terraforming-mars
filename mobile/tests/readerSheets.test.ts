@@ -384,12 +384,11 @@ test('a pull during submission keeps the busy indicator and accessibility state'
   assert.ok(id('turn.submit').querySelector('b'));
 });
 
-for (const label of ['Cards', 'Mars', 'Recent activity', 'View all activity', 'Show city on Mars']) {
+for (const label of ['View all activity', 'Show city on Mars']) {
   test('a repeating shortcut touch cannot press the destination below ' + label, async t => {
     const view = game();
     const entry = {text: 'Placed a city', timestamp: 1, private: false};
     if (label === 'View all activity') view.recap = {sinceMove: true, entries: [entry]};
-    else if (label !== 'Show city on Mars') delete view.waitingFor;
     const {get, main, tap} = await draw(t, play(view, {history: () => h(ActivityLine, {entry,
       placement: {tile: 2, open() {}}})}));
     if (label === 'View all activity') await tap('recap.toggle');
