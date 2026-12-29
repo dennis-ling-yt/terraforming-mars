@@ -141,12 +141,16 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useLayoutEffect(() => {
     if (editing) return () => setSearchHeight?.(0);
   }, [editing, setSearchHeight]);
+
+  // The list draws the cards around `anchor` first, so it has to be back before the search closes.
+  function rewind() {
+    if (anchor) Object.assign(anchor, {offset: origin.current, cards: undefined});
+  }
   React.useEffect(() => {
     if (!editing && !active && restore.current && anchor) {
       restore.current = false;
       if (!ref?.current?.scrollTo) return;
-      anchor.cards = undefined;
-      anchor.offset = origin.current;
+      rewind();
       ref.current.scrollTo({y: origin.current, animated: false});
     }
   }, [editing, active, ref, anchor]);
@@ -278,6 +282,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         accessibilityState={{expanded: editing, selected: editing ? undefined : searched}}
         style={editing ? s.tool : s.icon} onPress={guardNextPress(editing ? () => {
           restore.current = true;
+          rewind();
           change({...filters, query: ''});
           close();
         } : edit)}>
