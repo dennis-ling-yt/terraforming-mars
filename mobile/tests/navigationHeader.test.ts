@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import type {GestureResponderEvent} from 'react-native';
 import type {PlayerView} from '../src/game.ts';
+import {pressGuard} from '../src/turnDraft.ts';
 import {size} from '../src/design.ts';
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
@@ -162,6 +164,18 @@ test('Games leaves room for its label at large text without shrinking the target
   assert.equal(text(games), 'Games');
   const {width, minWidth, height, paddingHorizontal} = native(games).style;
   assert.deepEqual([width, minWidth, height, paddingHorizontal], [undefined, 58, 44, 4]);
+});
+
+test('the second tap on Games is not one on the button that appears under it', async t => {
+  t.after(() => pressGuard.record(-Infinity));
+  const {get} = await draw(t, h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: true, onBack() {},
+    stepBack: {label: 'Back to standard projects', back() {}},
+  }));
+  const event = {nativeEvent: {timestamp: performance.now(), pageX: 350, pageY: 26}} as unknown as GestureResponderEvent;
+  assert.ok(!pressGuard.captureRepeat(event));
+  await act(() => Reflect.get(native(get('[aria-label="Back to games"]')), 'onPress')(event));
+  assert.ok(pressGuard.captureRepeat(event));
 });
 
 test('the prior Games size cannot widen the stats row after enlarging text at the same width', async t => {

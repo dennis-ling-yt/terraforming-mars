@@ -12,7 +12,7 @@ import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
 import {rowPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
-import type {GridScroll} from './Mosaic';
+import type {GridAnchor, GridScroll} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, phoneScale, size, tags, type} from './design';
 
@@ -126,7 +126,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const [focused, setFocused] = useState(false);
   const field = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const {active, change: search} = useContext(CardSearch) ?? {};
-  const origin = React.useRef(0);
+  const origin = React.useRef<GridAnchor>({offset: 0});
   const restore = React.useRef(false);
   React.useLayoutEffect(() => {
     if (!editing || covered) return;
@@ -141,13 +141,17 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useLayoutEffect(() => {
     if (editing) return () => setSearchHeight?.(0);
   }, [editing, setSearchHeight]);
+
+  // The list draws the cards around `anchor` first, so it has to be back before the search closes.
+  function rewind() {
+    if (anchor) Object.assign(anchor, {...origin.current, cards: undefined});
+  }
   React.useEffect(() => {
     if (!editing && !active && restore.current && anchor) {
       restore.current = false;
       if (!ref?.current?.scrollTo) return;
-      anchor.cards = undefined;
-      anchor.offset = origin.current;
-      ref.current.scrollTo({y: origin.current, animated: false});
+      rewind();
+      ref.current.scrollTo({y: origin.current.offset, animated: false});
     }
   }, [editing, active, ref, anchor]);
   const reveal = React.useCallback(() => {
@@ -221,7 +225,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     </Control>;
   }
   const edit = () => {
-    origin.current = anchor?.offset ?? 0;
+    origin.current = {offset: anchor?.offset ?? 0, top: anchor?.top};
     beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
     setPanel('search');
   };
@@ -278,6 +282,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         accessibilityState={{expanded: editing, selected: editing ? undefined : searched}}
         style={editing ? s.tool : s.icon} onPress={guardNextPress(editing ? () => {
           restore.current = true;
+          rewind();
           change({...filters, query: ''});
           close();
         } : edit)}>

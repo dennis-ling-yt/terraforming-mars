@@ -4,6 +4,7 @@ import {beforeEach, test} from 'node:test';
 import {act, createElement as h, Profiler} from 'react';
 import {draw, measure, native, parked, screen} from './draw.ts';
 import {bundledArt} from './bundledArt.ts';
+import type {GridAnchor, GridScroll} from '../src/Mosaic.tsx';
 import {emptyPayment, type PlayerView, type Prompt} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -627,6 +628,127 @@ test('symbols that never load delay the first cards once, not again when the res
   await act(() => t.mock.timers.tick(400));
   assert.equal(lenses(hand).length, view.cardsInHand.length);
   assert.ok(!grid(hand).list.hidden);
+});
+
+for (const run of [
+  {name: 'at the top', offset: 0},
+  {name: 'while the card at the top edge moves', offset: 450},
+  {name: 'back in the middle', offset: 1500},
+  {name: 'when the list ends above the last position', offset: 5000},
+]) {
+  test('cards the filters hid are back in place in the first frame ' + run.name, async t => {
+    const top = 150;
+    const names = Array.from({length: 40}, (_, i) => 'Card ' + i);
+    const height = (node: HTMLElement) => 100 + 10 * (names.indexOf(lenses(node)[0]?.dataset.id?.slice(8) ?? '') % 7);
+    t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', function(this: HTMLElement) {
+      return {width: 120, height: height(this)};
+    });
+    const prototype: object = window.HTMLElement.prototype;
+    const measureLayout: unknown = Reflect.get(prototype, 'measureLayout');
+    Object.assign(prototype, {measureLayout: (_: unknown, done: (x: number, y: number) => void) => done(0, top)});
+    t.after(() => Object.assign(prototype, {measureLayout}));
+    const node = {getInnerViewRef: () => node, scrollTo() {}};
+    const anchor: GridAnchor = {offset: 0};
+    const scroll = {ref: {current: node}, anchor} as unknown as GridScroll;
+    const rows = names.map(name => ({card: {name}}));
+    const page = (shows: (i: number) => boolean) => h(CardRows, {flow: 'columns', scroll,
+      rows: rows.filter((_, i) => shows(i)), hidden: rows.filter((_, i) => !shows(i))});
+    const {main, render} = await draw(t, page(() => true));
+    const state = () => {
+      const {list, positions} = grid(main);
+      const places = positions();
+      return {height: native(list).style.height, hidden: list.hidden,
+        cells: new Map(order(main).map((name, i) => [name, places[i]]))};
+    };
+    const whole = state();
+    await render(page(i => i % 5 === 0));
+    anchor.offset = run.offset;
+
+    const settled = render(page(() => true));
+    const first = state();
+    assert.ok(!first.hidden);
+    assert.ok(first.cells.size < names.length, 'the rest waits');
+    assert.equal(first.height, whole.height);
+    const offset = Math.min(anchor.offset, top + whole.height - screen.height);
+    for (const [name, place] of whole.cells) {
+      const y = top + Number(place[1]) - offset;
+      const drawn = first.cells.get(name);
+      if (y < screen.height && y + 160 > 0) assert.ok(drawn, name + ' is on the screen');
+      if (drawn) assert.deepEqual(drawn, place);
+    }
+    await settled;
+    await act(() => new Promise(done => setTimeout(done, 20)));
+    assert.deepEqual([...state().cells.keys()], names);
+  });
+}
+
+test('a scrolled list that changes never hides the cards it already shows', async t => {
+  t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', () => ({width: 120, height: 120}));
+  const node = {getInnerViewRef: () => node, scrollTo() {}};
+  const scroll = {ref: {current: node}, anchor: {offset: 900}} as unknown as GridScroll;
+  const page = (count: number, first = 0) => h(CardRows, {flow: 'columns', scroll,
+    rows: Array.from({length: count}, (_, i) => ({card: {name: 'Card ' + (i + first)}}))});
+  const {main, render} = await draw(t, page(40));
+  assert.equal(order(main).length, 40);
+  for (const next of [page(41), page(39, 1)]) {
+    const settled = render(next);
+    assert.equal(order(main).length, Reflect.get(next.props, 'rows').length);
+    assert.ok(!main.querySelector(parked));
+    await settled;
+  }
+});
+
+test('a browser puts the card at the top edge back before it paints', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', () => ({width: 120, height: 120, top: 0}));
+  const offsets: number[] = [];
+  const node = {getInnerViewRef: () => ({getBoundingClientRect: () => ({top: -50})}), scrollTo: ({y}: {y: number}) => offsets.push(y)};
+  const anchor: GridAnchor = {offset: 0};
+  const scroll = {ref: {current: node}, anchor} as unknown as GridScroll;
+  const page = (first: number) => h(CardRows, {flow: 'columns', scroll,
+    rows: Array.from({length: 40 - first}, (_, i) => ({card: {name: 'Card ' + (i + first)}}))});
+  const {render} = await draw(t, page(3));
+  assert.equal(anchor.top, 50);
+  anchor.offset = 60;
+  const settled = render(page(0));
+  assert.deepEqual(offsets, [60 + 3 * (120 + 6)]);
+  await settled;
+});
+
+test('closing a search shows the cards at the position it was opened from in the first frame', async t => {
+  t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', () => ({width: 120, height: 120}));
+  const view = game();
+  view.cardsInHand = Array.from({length: 90}, (_, i) => ({name: 'Card ' + i, calculatedCost: 4}));
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  const hand = id('cards.hand');
+  const scroll = id('cards.scroll');
+  const offsets: number[] = [];
+  Object.assign(scroll, {getInnerViewRef: () => scroll, scrollTo: ({y}: {y: number}) => offsets.push(y)});
+
+  // The rows above the list are gone while the search is open.
+  Object.assign(grid(hand).list, {measureLayout: (_: Element, done: (x: number, y: number) => void) => done(0, id('filters.query') ? 50 : 900)});
+  const move = (y: number) => act(() => props(scroll).onScroll({nativeEvent: {contentOffset: {y}}}));
+  const rest = async () => {
+    await grid(hand).finish([]);
+    await act(() => new Promise(done => setTimeout(done, 20)));
+    await grid(hand).finish([]);
+    assert.equal(order(hand).length, 90);
+  };
+  await rest();
+  const names = order(hand);
+  await move(2600);
+  await tap('filters.search');
+  await move(60);
+  await act(() => props(id('filters.query')).onChangeText('nothing'));
+  const settled = tap('filters.done');
+  const visible = names.slice(Math.ceil((2600 - 900) / 126), 18);
+  assert.deepEqual(visible.filter(name => !order(hand).includes(name)), []);
+  assert.ok(!order(hand).includes(names[0]));
+  assert.equal(offsets.at(-1), 2600);
+  await settled;
+  await rest();
 });
 
 test('a card the filters hide cannot be seen or reached and comes back with its current state', async t => {

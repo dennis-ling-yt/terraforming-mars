@@ -162,6 +162,9 @@ export async function request<T>(token: string, path: string, body: object = {},
       signal: controller.signal,
     })]);
     const value = await Promise.race([deadline, response.json()]);
+
+    // An answer that was already here when the caller gave up is not one to act on.
+    if (controller.signal.aborted) throw new Error('Canceled');
     if (!response.ok) throw new RequestFailure(response.status, value.message || 'Request failed.');
     return value;
   } catch (e) {

@@ -1517,7 +1517,7 @@ export default function Play(props: Props) {
       <Covered value={finding}>
         <GameHeader hidden={finding} onMars={showScales} onStockLayout={measureStock} changes={changes} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
           lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
-          view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={goBack} player={view.thisPlayer} roster={roster}
+          view={view} busy={props.busy && !props.switching || !!props.sheet} sheet={!!props.sheet} title={props.title} onBack={goBack} player={view.thisPlayer} roster={roster}
           actionMenu={turnActive && turn.draft.index === undefined && !!turnOptions(view)?.length}
           draftRoster={turnActive && !!draftPrompt(view)} />
       </Covered>
