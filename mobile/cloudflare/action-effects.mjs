@@ -46,7 +46,7 @@ function draws(line) {
   return 0;
 }
 
-// Observe only this command's restored instance. The engine also pays automatic costs
+// Observe only this command. The engine also pays automatic costs
 // without a submitted payment, and a net balance can hide a simultaneous gain.
 function observe(player) {
   const paid = {};
@@ -85,6 +85,11 @@ export function recordEffects(player, state, {start, turn, action, spaces, offse
   // The normal greenery action subtracts plants directly, after paying placement bonuses.
   if (action === 'plants') before[seat].paid.plants = player.plantsNeededForGreenery;
   return (next, lines, projectIndex) => {
+    // The next command can continue on this game and observes it from the start.
+    for (const p of game.players) {
+      delete p.stock.deduct;
+      delete p.pay;
+    }
     let index = prior?.index;
 
     // A Prelude can play a paid project. Split the results at its own public play line.
@@ -155,5 +160,6 @@ export function recordEffects(player, state, {start, turn, action, spaces, offse
         rows[i] = {...row, outcomes: []};
       }
     }
+    return index;
   };
 }

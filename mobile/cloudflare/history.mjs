@@ -41,6 +41,42 @@ function directResult(line, row, card, multiple, spaces, placements) {
   return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
 }
 
+// The public totals hold no amount for these, so only the command that wrote them says which action they belong to.
+const uncounted = new Set([
+  '${0} added ${1}${2} to ${3}',
+  'Discarded ${0} cards ${1}',
+  'Drew and discarded ${0}',
+  '${0} for ${1} is blocking 1:i:tr:',
+]);
+
+// Finds the saved total that a line about another player repeats, such as a gain, an attack or a theft.
+function rivalChange(line, actor, effects) {
+  if (line.playerId !== undefined || !actor || !effects) return;
+  const [owner, quantity, unit, source] = line.data;
+  if (owner?.type !== LogMessageDataType.PLAYER || owner.value === actor ||
+      quantity?.type !== LogMessageDataType.RAW_STRING) return;
+  const count = Number(quantity.value);
+  if (!Number.isSafeInteger(count) || count <= 0) return;
+  const rating = /^\$\{0\} (gained|lost) \$\{1\}:i:tr:( from \$\{2\})?$/.exec(line.message);
+  if (rating) {
+    const amount = rating[1] === 'lost' ? -count : count;
+    return effects.find(e => e.kind === 'tr' && e.player === owner.value && e.amount === amount);
+  }
+  const theft = line.message === '${3} stole ${1} ${2} from ${0}';
+  const change = /^\$\{0\} (gained|lost) \$\{1\}\$\{2\}( because of \$\{3\})?$/.exec(line.message);
+  if (!theft && !change) return;
+  const kind = unit?.type === LogMessageDataType.PRODUCTION ? 'production' :
+    unit?.type === LogMessageDataType.RESOURCE ? 'stock' : undefined;
+  const same = e => e.kind === kind && e.unit === unit.value;
+
+  // A theft also names what the thief gained, so the action has to show both sides. The thief's own total can hold more,
+  // such as a corporation's bonus for the card, just as it holds the lines about the thief's other gains.
+  if (theft && (source?.type !== LogMessageDataType.PLAYER || source.value !== actor ||
+      !effects.some(e => same(e) && e.player === actor && e.amount >= count))) return;
+  const amount = theft || change?.[1] === 'lost' ? -count : count;
+  return effects.find(e => same(e) && e.player === owner.value && e.amount === amount);
+}
+
 export function phoneLog(game, history) {
   if (!history?.rows) return game.gameLog;
 
@@ -61,6 +97,7 @@ export function phoneLog(game, history) {
   const published = new Map();
   const incomplete = new Set();
   const counts = [];
+  const rivals = [];
 
   // Check continuity before seat filtering so a hidden event also ends the run.
   let root;
@@ -69,6 +106,10 @@ export function phoneLog(game, history) {
     root = undefined;
     const row = history.rows[index];
     if (!row || line.playerId !== undefined) return line;
+    if (Number.isSafeInteger(row.coveredBy)) {
+      rivals.push([index, row.coveredBy]);
+      return line;
+    }
     const {turn, action, actor, cost, paid, tile} = row;
     const boundary = line.message === '${0} passed' || line.message === '${0} ended turn';
     const pending = action && history.pending?.action === action;
@@ -101,6 +142,18 @@ export function phoneLog(game, history) {
   });
   for (const row of counts) {
     if (published.get(row.action) === row.actor && !incomplete.has(row.action)) row.counted = true;
+  }
+  const covered = new Set();
+  for (const [index, source] of rivals) {
+    const root = lines[source]?.history;
+    if (!root?.action || published.get(root.action) !== root.actor) continue;
+    if (lines[index].playerId !== undefined) continue;
+    if (!uncounted.has(lines[index].message)) {
+      const change = rivalChange(lines[index], root.actor, root.effects);
+      if (!change || covered.has(change)) continue;
+      covered.add(change);
+    }
+    lines[index] = {...lines[index], history: {coveredBy: root.action}};
   }
   return lines;
 }
@@ -163,8 +216,19 @@ export function recordHistory(player, state, cmd) {
   const resumed = !start && effects && game.phase === Phase.SOLAR && state.saved.phase === Phase.ACTION &&
     state.tail.length && typeof prior.turn === 'string' && prior.turn;
   if (resumed) group = {actor: game.players[prior.seat].color, generation, action: prior.action, turn: prior.turn};
-  const solo = !resumed && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
+  const solo = !resumed && !final && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
+
+  // An action already records what it paid. Outside one, the log only counts the cards that were bought.
+  let bought;
+  if (!effects) {
+    const pay = player.pay.bind(player);
+    player.pay = payment => {
+      pay(payment);
+      bought = payment;
+    };
+  }
   return next => {
+    if (!effects) delete player.pay;
     const rows = {...current.rows};
     const placements = {...current.placements};
     const lines = game.gameLog.slice(offset);
@@ -173,7 +237,7 @@ export function recordHistory(player, state, cmd) {
     let projectIndex;
     let turnId = group.turn;
     let segments = 0;
-    let started = first || prelude || !!previous || !!resumed;
+    let started = first || prelude || final || !!previous || !!resumed;
     for (const [i, line] of lines.entries()) {
       if (line.playerId !== undefined) {
         // A rival's filtered log must not join actions across a private entry.
@@ -187,6 +251,10 @@ export function recordHistory(player, state, cmd) {
       if (!solo && action !== 'end' && action !== 'pass' && started) {
         turnId ??= event + ':' + ++segments;
         rows[offset + i] = {turn: turnId, action: group.action, actor: group.actor};
+      }
+      if (bought && line.message === '${0} ${1} ${2} card(s)' && ref?.value === 'bought') {
+        const paid = Object.fromEntries(Object.entries(bought).filter(([, amount]) => amount > 0));
+        rows[offset + i] = {...rows[offset + i], actor: group.actor, paid};
       }
       if (ref?.type === LogMessageDataType.CARD && actionMessages.has(line.message)) {
         source = ref.value;
@@ -249,7 +317,31 @@ export function recordHistory(player, state, cmd) {
       pending: pending ? {...group, source, turn: turnId} : undefined,
       last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
-    effects?.(next, lines, projectIndex);
+    const index = effects?.(next, lines, projectIndex);
+    if (index === undefined) return next;
+
+    // A later choice can change the total again. Recheck it when projecting the finished action.
+    const root = rows[index];
+    if (!root?.action) return next;
+    let totals;
+    let earlier;
+    const matched = new Set();
+    for (const [i, line] of lines.entries()) {
+      if (rows[offset + i] || line.playerId !== undefined || line.data[0]?.value === root.actor) continue;
+      if (uncounted.has(line.message)) {
+        rows[offset + i] = {coveredBy: index};
+        continue;
+      }
+      totals ??= publicEffects(game, root.outcomes ?? next.history.collecting?.values);
+      const change = rivalChange(line, root.actor, totals);
+      if (!change || matched.has(change)) continue;
+      if (!start && (prior.index === undefined || prior.index === index)) {
+        earlier ??= publicEffects(game, prior.values);
+        if (!earlier || earlier.some(e => e.player === change.player && e.kind === change.kind && e.unit === change.unit)) continue;
+      }
+      matched.add(change);
+      rows[offset + i] = {coveredBy: index};
+    }
     return next;
   };
 }

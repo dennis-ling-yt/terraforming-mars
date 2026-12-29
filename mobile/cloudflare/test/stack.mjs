@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {randomInt} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
@@ -10,9 +9,11 @@ import {serve} from '../local.mjs';
 
 // Stay below the ephemeral range. Otherwise a parallel test's outgoing connection
 // can take the port before workerd binds it, or while a restart has it closed.
+// Test files run side by side in processes of their own, so start each one at ports of its own.
+let last = process.pid * 16;
 async function availablePort() {
   for (;;) {
-    const port = randomInt(20000, 32768);
+    const port = 20000 + last++ % 12768;
     const probe = createServer().listen(port, '127.0.0.1');
     try {
       await once(probe, 'listening');

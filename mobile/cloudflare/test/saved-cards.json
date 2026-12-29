@@ -1,0 +1,70 @@
+{
+  "project": [
+    "AI Central", "Acquired Company", "Adaptation Technology", "Adapted Lichen", "Advanced Alloys",
+    "Advanced Ecosystems", "Aerobraked Ammonia Asteroid", "Algae", "Anti-Gravity Technology", "Ants",
+    "Aquifer Pumping", "ArchaeBacteria", "Arctic Algae", "Artificial Lake", "Artificial Photosynthesis", "Asteroid",
+    "Asteroid Mining", "Asteroid Mining Consortium", "Beam From A Thorium Asteroid", "Big Asteroid",
+    "Biomass Combustors", "Birds", "Black Polar Dust", "Breathing Filters", "Bribed Committee",
+    "Building Industries", "Bushes", "Business Contacts", "Business Network", "CEO's Favorite Project",
+    "Callisto Penal Mines", "Capital", "Carbonate Processing", "Caretaker Contract", "Cartel", "Cloud Seeding",
+    "Colonizer Training Camp", "Comet", "Commercial District", "Convoy From Europa", "Corporate Stronghold",
+    "Cupola City", "Decomposers", "Deep Well Heating", "Deimos Down", "Designed Microorganisms",
+    "Development Center", "Domed Crater", "Dust Seals", "Earth Catapult", "Earth Office", "Ecological Zone",
+    "Electro Catapult", "Energy Saving", "Energy Tapping", "Eos Chasma National Park", "Equatorial Magnetizer",
+    "Extreme-Cold Fungus", "Farming", "Fish", "Flooding", "Food Factory", "Fuel Factory", "Fueled Generators",
+    "Fusion Power", "GHG Factories", "GHG Producing Bacteria", "Ganymede Colony", "Gene Repair", "Geothermal Power",
+    "Giant Ice Asteroid", "Giant Space Mirror", "Grass", "Great Dam", "Great Escarpment Consortium", "Greenhouses",
+    "Hackers", "Heat Trappers", "Heather", "Herbivores", "Hired Raiders", "House Printing", "Ice Asteroid",
+    "Ice Cap Melting", "Immigrant City", "Immigration Shuttles", "Import of Advanced GHG", "Imported GHG",
+    "Imported Hydrogen", "Imported Nitrogen", "Indentured Workers", "Industrial Center", "Industrial Microbes",
+    "Insects", "Insulation", "Interstellar Colony Ship", "Invention Contest", "Inventors' Guild", "Investment Loan",
+    "Io Mining Industries", "Ironworks", "Kelp Farming", "Lagrange Observatory", "Lake Marineris", "Land Claim",
+    "Large Convoy", "Lava Flows", "Lava Tube Settlement", "Lichen", "Lightning Harvest", "Livestock",
+    "Local Heat Trapping", "Lunar Beam", "Magnetic Field Dome", "Magnetic Field Generators", "Mangrove",
+    "Mars University", "Martian Rails", "Martian Survey", "Mass Converter", "Media Archives", "Media Group",
+    "Medical Lab", "Methane From Titan", "Micro-Mills", "Mine", "Mineral Deposit", "Mining Area",
+    "Mining Expedition", "Mining Rights", "Miranda Resort", "Mohole Area", "Moss", "Natural Preserve",
+    "Nitrite Reducing Bacteria", "Nitrogen-Rich Asteroid", "Nitrophilic Moss", "Noctis City", "Noctis Farming",
+    "Nuclear Power", "Nuclear Zone", "Olympus Conference", "Open City", "Optimal Aerobraking", "Ore Processor",
+    "Permafrost Extraction", "Peroxide Power", "Pets", "Phobos Space Haven", "Physics Complex", "Plantation",
+    "Power Grid", "Power Infrastructure", "Power Plant", "Power Supply Consortium", "Predators",
+    "Protected Habitats", "Protected Valley", "Psychrophiles", "Quantum Extractor", "Rad-Chem Factory", "Rad-Suits",
+    "Regolith Eaters", "Release of Inert Gases", "Research", "Research Coordination", "Research Outpost",
+    "Restricted Area", "Robotic Workforce", "Rover Construction", "SF Memorial", "Sabotage", "Satellites",
+    "Search For Life", "Security Fleet", "Shuttles", "Small Animals", "Soil Factory", "Solar Power",
+    "Solar Wind Power", "Soletta", "Space Elevator", "Space Hotels", "Space Mirrors", "Space Station",
+    "Special Design", "Sponsors", "Standard Technology", "Steelworks", "Strip Mine", "Subterranean Reservoir",
+    "Symbiotic Fungus", "Tardigrades", "Technology Demonstration", "Tectonic Stress Power", "Terraforming Ganymede",
+    "Titanium Mine", "Toll Station", "Towing A Comet", "Trans-Neptune Probe", "Trees", "Tropical Resort",
+    "Tundra Farming", "Underground City", "Underground Detonations", "Urbanized Area", "Vesta Shipyard",
+    "Viral Enhancers", "Virus", "Water Import From Europa", "Water Splitting Plant", "Wave Power", "Windmills",
+    "Worms", "Zeppelins"
+  ],
+  "corporation": [
+    "Cheung Shing MARS", "CrediCor", "EcoTec", "Ecoline", "Helion", "Interplanetary Cinematics", "Inventrix",
+    "Mining Guild", "Nirgal Enterprises", "Palladin Shipping", "PhoboLog", "Point Luna", "Robinson Industries",
+    "Sagitta Frontier Services", "Saturn Systems", "Spire", "Teractor", "Tharsis Republic", "ThorGate",
+    "United Nations Mars Initiative", "Valley Trust", "Vitor"
+  ],
+  "prelude": [
+    "Acquired Space Agency", "Allied Bank", "Applied Science", "Aquifer Turbines", "Biofuels", "Biolab",
+    "Biosphere Support", "Board of Directors", "Business Empire", "Dome Farming", "Donation", "Early Settlement",
+    "Eccentric Sponsor", "Ecology Experts", "Experimental Forest", "Floating Trade Hub", "Focused Organization",
+    "Galilean Mining", "Great Aquifer", "Huge Asteroid", "Industrial Complex", "Io Research Outpost", "Loan",
+    "Main Belt Asteroids", "Martian Industries", "Metal-Rich Asteroid", "Metals Company", "Mining Operations",
+    "Mohole", "Mohole Excavation", "Nitrogen Shipment", "Nobel Prize", "Orbital Construction Yard",
+    "Polar Industries", "Power Generation", "Preservation Program", "Project Eden", "Recession", "Research Network",
+    "Self-Sufficient Settlement", "Smelting Plant", "Society Support", "Soil Bacteria", "Space Lanes",
+    "Suitable Infrastructure", "Supplier", "Supply Drop", "Terraforming Deal", "UNMI Contractor",
+    "World Government Advisor"
+  ],
+  "standard": [
+    "Aquifer", "Asteroid:SP", "Buffer Gas", "City", "Greenery", "Power Plant:SP", "Sell Patents"
+  ],
+  "milestones": [
+    "Terraformer", "Mayor", "Gardener", "Builder", "Planner"
+  ],
+  "awards": [
+    "Landlord", "Scientist", "Banker", "Thermalist", "Miner"
+  ]
+}

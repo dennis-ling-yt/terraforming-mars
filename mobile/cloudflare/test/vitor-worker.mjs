@@ -5,7 +5,7 @@ export {default, Directory} from '../worker.mjs';
 export class Table extends Game {
   static seatOrder = players => players;
 
-  async persist(table, state, actor) {
+  async persist(table, state, actor, proof) {
     if (state?.revision === 0) {
       deal(state.saved, 'Corporation', [['Vitor'], ['Helion']]);
       deal(state.saved, 'Prelude', [['Donation', 'Supply Drop'], ['Business Empire', 'Power Generation']]);
@@ -16,6 +16,7 @@ export class Table extends Game {
       state.requestIds[0] = 'old-turn';
       table.generation = state.saved.generation = state.resume.generation = 2;
     }
-    return super.persist(table, state, actor);
+    // The new deal is not the one that was proved.
+    return super.persist(table, state, actor, state?.revision === 0 ? undefined : proof);
   }
 }

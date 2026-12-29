@@ -79,10 +79,10 @@ test('a completed computer turn without a status still suppresses feedback', asy
     import {Table as Game} from ${fixture};
     export {default, Directory} from ${fixture};
     export class Table extends Game {
-      async progress(table, state, actor, move) {
+      async progress(table, state, ...rest) {
         const before = table.players[0].responseTime?.responses;
         if (state.revision === 9) Object.assign(table.players[1], {computer: 'easy', strategyVersion: 1});
-        const result = await super.progress(table, state, actor, move);
+        const result = await super.progress(table, state, ...rest);
         if (state.revision === 9 && table.players[0].responseTime?.responses !== before + 1) {
           throw new Error('The Space Elevator confirmation must count once.');
         }

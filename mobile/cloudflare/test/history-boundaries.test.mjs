@@ -95,7 +95,7 @@ test('a private draw separates public actions even after hiding the named draw f
   assert.deepEqual(groups(rival).map(({root, results}) => [root, ...results]), rival.map(row => [row]));
 });
 
-test('a final greenery retains the placing player without grouping it as a turn', () => {
+test('a final greenery keeps its placing player and is no played card', () => {
   const {state, read, play} = game();
   Object.assign(state.saved, {phase: 'production', oxygenLevel: 14, temperature: 8});
   state.saved.players[0].plants = 8;
@@ -110,5 +110,6 @@ test('a final greenery retains the placing player without grouping it as a turn'
   play(choose(0, {type: 'space', spaceId}));
   const placement = read().log.find(row => row.history?.tile);
   assert.equal(placement.history.actor, views[0].color);
-  assert.equal(placement.history.action, undefined);
+  assert.ok(placement.history.action);
+  assert.equal(placement.history.role, undefined);
 });
