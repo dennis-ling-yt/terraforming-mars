@@ -28,7 +28,8 @@ const rules: Array<Rule> = [
   [/^Select how to spend \d+ M€ for (\d+) cards$/, (_, n) => 'Buy ' + count(n, 'card')],
   [/^Select (\d+) card\(s\) to keep$/, (_, n) => 'Keep ' + count(n, 'card')],
   [/^Select (a card|two cards) to keep/, (_, n) => 'Keep ' + (n === 'a card' ? '1 card' : '2 cards')],
-  [/^You can change your selection until all players have selected a card\. Passing to /, 'Change your pick until everyone has picked. Pass the rest to '],
+  [/^You can change your selection until all players have selected a card\.( Passing to )?/, (_, pass) =>
+    'Change your pick until everyone has picked.' + (pass ? ' Pass the rest to ' : '')],
   [/^Select (corporation|CEO)$/, 'Choose a $1'],
   [/^Select a card$/, 'Choose a card'],
   [/^Select 2 Prelude cards$/, 'Choose 2 Preludes'],
@@ -55,7 +56,8 @@ const rules: Array<Rule> = [
   [/^Select up to (\d+) cards to gain 1 resource each$/, 'Add 1 resource to each of up to $1 cards'],
   [/^Spend 1 science resource here to gain 1 resource on ANY CARD WITH A RESOURCE\.$/, 'Spend 1 science to add 1 resource to a card that has one'],
   [/^Spend 1 science resource here /, 'Spend 1 science '],
-  [/^Select (?:a standard )?resource to gain$/, 'Gain a standard resource'],
+  [/^Select a standard resource to gain$/, 'Gain a standard resource'],
+  [/^Select resource to gain$/, 'Choose a resource to gain'],
   [/^Select resource to discard$/, 'Discard 1 standard resource'],
   [/^Gain (\d+) units of a standard resource$/, 'Gain $1 of one standard resource'],
   [/^Gain plant$/, 'Gain 1 plant'],
@@ -76,7 +78,7 @@ const rules: Array<Rule> = [
   [/^Select space for claim$/, 'Claim a space'],
   [/^Select a space with a steel or titanium bonus( adjacent to one of your tiles)?$/, (_, beside) =>
     'Place a mining tile on steel or titanium' + (beside ? ' next to your tile' : '')],
-  [/^Select either Tharsis Tholus, Ascraeus Mons, Pavonis Mons or Arsia Mons$/, 'Place a tile on a volcano'],
+  [/^Select either Tharsis Tholus, Ascraeus Mons, Pavonis Mons or Arsia Mons$/, 'Place Lava Flows on a volcano'],
   [/^Select place next to no other tile for city$/, 'Place city next to no other tile'],
   [/^Select space next to at least 2 other city tiles$/, 'Place city next to at least 2 other cities'],
   [/^Select space for special city tile$/, 'Place Capital'],
@@ -111,7 +113,7 @@ export function plainWords(text: string) {
 // The engine records the award as yours before it asks for the payment, which doesn't name it.
 function fundedNow({color, game, turnWindow}: PlayerView) {
   const mine = game.awards.filter(award => award.color === color);
-  const latest = turnWindow?.entries.findLast(entry => entry.text.includes(' funded '))?.text;
+  const latest = turnWindow?.incomplete ? undefined : turnWindow?.entries.findLast(entry => entry.text.includes(' funded '))?.text;
   const award = mine.length === 1 ? mine[0] : mine.find(({name}) => latest?.endsWith(' funded ' + name + ' award'));
   return award && 'Fund ' + award.name;
 }
@@ -120,6 +122,10 @@ export function promptTitle(prompt: Prompt, view?: PlayerView) {
   const title = messageText(prompt.title, view);
   // Mining tiles offer the bare name of each resource.
   if (prompt.type === 'option' && prompt.buttonLabel === 'OK') return 'Increase ' + production(title) + ' 1 step';
+  if (title === 'Select card(s) to buy' && prompt.cards?.length === 1) return 'Buy 1 card';
+
+  // Lava Tube Settlement shares the title of Lava Flows.
+  if (prompt.buttonLabel === 'Place city' && title.startsWith('Select either Tharsis Tholus')) return 'Place city on a volcano';
   return title === 'Select how to pay for award' && view && fundedNow(view) || plainWords(title);
 }
 

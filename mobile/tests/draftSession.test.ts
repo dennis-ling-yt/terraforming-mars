@@ -905,7 +905,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.6], [440, 
 
     const scale = width / 440;
     const note = get('[aria-label^="Change pick · "]').parentElement!.nextElementSibling!;
-    assert.match(note.textContent!, /until all players/);
+    assert.match(note.textContent!, /until everyone has picked/);
     assert.equal(native(note).style.fontSize, 15 * scale);
     assert.equal(native(note).style.lineHeight, 22 * scale);
     for (const tab of ['tab.0', 'tab.1', 'tab.2', 'tab.4', 'tab.3']) {

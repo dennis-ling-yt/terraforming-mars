@@ -11,7 +11,7 @@ const server = fileURLToPath(new URL('../../src/server/', import.meta.url));
 // Rules this app never turns on. A new folder is read until it is added here.
 const off = new Set(['ares', 'automa', 'ceos', 'colonies', 'community', 'delta', 'moon', 'pathfinders', 'promo', 'starwars', 'turmoil',
   'underworld', 'venusNext']);
-const unused = /Colony|Colonies|AlliedParty|Policy|Political|Underground|GlobalEvent/;
+const unused = /^(?:BuildColony|ChooseAlliedParty|ChoosePolicyBonus|ChoosePoliticalAgenda|Colonies|ColoniesHandler|GiveColonyBonus|IncreaseColonyTrack|RemoveColonyFromGame|SelectColony|SelectClaimedUndergroundToken|SelectGlobalEvent)\.ts$/;
 const prompt = (title: Prompt['title'], more: Partial<Prompt> = {}): Prompt => ({type: 'option', buttonLabel: 'Confirm', title, ...more});
 const literal = (node: ts.Node): node is ts.StringLiteralLike => ts.isStringLiteralLike(node);
 
@@ -53,8 +53,8 @@ function prompts() {
     } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         /\b(?:title|buttonLabel|msg)$/.test(node.left.getText())) {
       add(node.right, node.left.getText().endsWith('Label'));
-    } else if (!(ts.isCallExpression(node.parent) && node.parent.expression.getText() === 'message') &&
-        !(ts.isNewExpression(node.parent) && node.parent.arguments?.[1] === node) &&
+    } else if (!((ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+        /^(?:message|Select.+|.*Options?)$/.test(node.parent.expression.getText())) &&
         samples(node).some(text => /^(?:Select|Choose|Would you|You can) |\(s\)/.test(text))) {
       // Titles also travel through helpers, switches and constants.
       add(node, false);
@@ -104,9 +104,14 @@ test('titles take their amounts and names from the prompt, and an unknown one ke
     ['Select 11 cards to discard', 'Discard 11 cards'],
     ['Select a moon to paint. Then wait.', 'Select a moon to paint. Then wait.'],
     ['Paint 1 moon(s)', 'Paint 1 moon'],
+    ['Select either Tharsis Tholus, Ascraeus Mons, Pavonis Mons or Arsia Mons', 'Place Lava Flows on a volcano'],
   ] as const) {
     assert.equal(promptTitle(prompt(title as Prompt['title'])), expected);
   }
+  const volcano = prompt('Select either Tharsis Tholus, Ascraeus Mons, Pavonis Mons or Arsia Mons', {type: 'space', buttonLabel: 'Place city'});
+  assert.equal(promptTitle(volcano), 'Place city on a volcano');
+  const buy = (names: Array<string>) => promptTitle(prompt('Select card(s) to buy', {type: 'card', cards: names.map(name => ({name}))}));
+  assert.deepEqual([buy(['Mine']), buy(['Mine', 'Fish'])], ['Buy 1 card', 'Buy cards']);
 });
 
 test('a button names its move instead of the engine’s default', () => {
@@ -123,11 +128,12 @@ test('a button names its move instead of the engine’s default', () => {
 
 test('an award payment names the award that was just funded', () => {
   const award = (name: string, color = 'red') => ({name, color, scores: []});
-  const title = (awards: Array<object>, entries: Array<string> = []) => promptTitle(
+  const title = (awards: Array<object>, entries: Array<string> = [], incomplete = false) => promptTitle(
     prompt('Select how to pay for award', {type: 'payment'}),
-    {color: 'red', game: {awards}, turnWindow: {entries: entries.map(text => ({text}))}} as unknown as PlayerView);
+    {color: 'red', game: {awards}, turnWindow: {incomplete, entries: entries.map(text => ({text}))}} as unknown as PlayerView);
   assert.equal(title([award('Banker'), award('Miner', 'blue')]), 'Fund Banker');
   const both = [award('Banker'), award('Miner')];
   assert.equal(title(both, ['Sol funded Banker award', 'Sol funded Miner award', 'Sol gained 1 TR']), 'Fund Miner');
   assert.equal(title(both), 'Fund an award');
+  assert.equal(title(both, ['Sol funded Banker award'], true), 'Fund an award');
 });

@@ -20,6 +20,7 @@ import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
 import TurnRecap, {RecapHeading} from './TurnRecap';
+import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
@@ -628,7 +629,7 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
     players?.find(player => player.color === target.value) : undefined;
   const pass = recipient && distinctPlayer(players, recipient) ? recipient : undefined;
   const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
-  const note = optional ? deadline : undefined;
+  const note = optional ? plainWords(deadline) : undefined;
   return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + opponentName(pass), note].filter(Boolean).join('. ')};
 }
 
