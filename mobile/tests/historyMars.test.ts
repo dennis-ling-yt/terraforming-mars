@@ -78,7 +78,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol.*Played Research Outpost.*E8\+2.*Sol.*Played Earth Catapult.*\+4/s);
+    assert.match(text(list), /Sol.*Played Research Outpost.*\+2.*E8.*Sol.*Played Earth Catapult.*\+4/s);
     assert.ok(list.querySelector('[aria-label="+2 plants"]') && list.querySelector('[aria-label="+4 megacredits"]'));
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
@@ -255,7 +255,7 @@ test('a duplicate event invalidates the highlight, tile and source together and 
   await tap(get('[aria-label="Close tile"]'));
   await tap('tab.3');
   assert.ok(!get('[aria-label="Show city on Mars"]'));
-  assert.match(text(id('history.entries')), /Placed city tile at 36/);
+  assert.match(text(id('history.entries')), /Placed city tile at E8/);
 });
 
 test('a missing source cannot open a reader, even when a matching project is in hand', async t => {

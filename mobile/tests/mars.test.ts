@@ -168,9 +168,9 @@ test('terrain leaves bonuses visible, distinguishes filled oceans and keeps plac
   assert.ok(id('map.1').querySelector('[data-art="steel"]'));
   assert.equal(color('2'), c.ocean);
   assert.ok(native(id('map.2').querySelector('[data-art="oceans"]')!).style.width > native(id('map.1').querySelector('[data-art="oceans"]')!).style.width);
-  assert.match(id('map.c01').getAttribute('aria-label')!, /Ganymede Colony.*Off Mars/);
+  assert.match(id('map.c01').getAttribute('aria-label')!, /Ganymede.*Off Mars/);
   await tap('map.c02');
-  assert.match(text(get('aside')), /Phobos Space Haven.*Source not recorded.*no adjacent spaces/);
+  assert.match(text(get('aside')), /Phobos.*Source not recorded.*no adjacent spaces/);
   await tap(get('[aria-label="Close tile"]'));
   await tap('map.3');
   assert.match(text(get('aside')), /Tharsis · A4.*City.*Luna.*Printed space bonusCardPlaced byCity · Standard project.*1 VP/);

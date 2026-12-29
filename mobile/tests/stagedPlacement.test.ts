@@ -433,9 +433,9 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     });
     const last = id('map.c02');
     assert.equal(native(last).style.width, Math.floor((width - 32) / 9));
-    assert.equal(last.getAttribute('aria-label'), 'Phobos Space Haven · Off Mars');
+    assert.equal(last.getAttribute('aria-label'), 'Phobos · Off Mars');
     await tap(last);
-    assert.equal(label(), 'Phobos Space Haven · Off Mars');
+    assert.equal(label(), 'Phobos · Off Mars');
     assert.equal(native(id('stage.actions')).style.maxHeight, '50%');
     assert.ok(native(id('stage.actions')).style.marginBottom > 0);
     assert.equal(id('stage.scroll').nextElementSibling, id('stage.actions'));
@@ -448,7 +448,7 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     await drag(id('stage.scroll'), -110);
     assert.ok(state(id('tab.1')).selected && !result());
     await tap('tab.0');
-    assert.equal(label(), 'Phobos Space Haven · Off Mars');
+    assert.equal(label(), 'Phobos · Off Mars');
     assert.equal(read.mock.callCount(), 1);
     assert.equal(submit.mock.callCount(), 0);
   });

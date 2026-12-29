@@ -1,4 +1,5 @@
 import {actionRows, verifiedParts} from './activityGroups.ts';
+import type {PlacementLink} from './presentation';
 import type {ActionEffect, ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.ts';
 
 type Names = Record<string, string>;
@@ -12,13 +13,21 @@ type Summary = {
   changes?: Change[];
   merge?: boolean;
   bonus?: boolean;
+  purchase?: boolean;
   references?: boolean;
+  victim?: string;
+  // The id of a named space, which the line puts after its title.
+  space?: string;
   global?: 'temperature' | 'oxygen' | 'oceans';
 };
-export type DisplayEntry = ActivityEntry & {display?: Summary};
+export type DisplayEntry = ActivityEntry & {display?: Summary; notes?: DisplayEntry[]};
 
 const conversion = /^used Convert (Plants|Heat) standard action$/;
 const goal = /^(claimed|funded) (.+) (milestone|award)$/;
+
+// The engine also logs its own steps. None of these is something a player did.
+const engineStep = new RegExp('^(?:Generation \\d+|Final greenery placement|Final greenery phase is skipped .+|Good luck .+!|' +
+  '(?:First player this generation is|This game id was|The id of this game is|This game was a clone from game) .+)$');
 
 function ownPlay(e: TurnEntry, name: string) {
   if (e.kind === 'change' || e.history?.role === 'result') return false;
@@ -81,9 +90,6 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
       changes: [{kind: 'stock', player: owner[0], unit: 'megacredits', amount: 15}]};
   }
   if (!actor || !names[actor] || !text.startsWith(names[actor] + ' ')) {
-    if (/^Generation \d+$/.test(text)) return {title: text};
-    if (text.startsWith('First player this generation is ')) return {title: 'First player · ' + text.slice('First player this generation is '.length)};
-    if (text === 'Final greenery placement') return {title: 'Final greenery'};
     if (/^Discarded \d+ cards? /.test(text)) return {title: 'Discarded', references: true};
     if (text.startsWith('Preservation Program for ')) return {title: 'Preservation Program', references: true};
     return;
@@ -116,13 +122,13 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   const purchase = /^(bought|drew|kept) (\d+) (?:project )?card(?:s|\(s\))?$/.exec(body);
   if (purchase) {
     const title = purchase[1] === 'bought' ? (purchase[2] === '1' ? 'Bought a card' : 'Bought cards') : purchase[1] === 'kept' ? 'Kept' : 'Drew';
-    return {actor, title, play: purchase[1] === 'bought', merge: purchase[1] === 'drew',
+    return {actor, title, play: purchase[1] === 'bought', purchase: purchase[1] === 'bought', merge: purchase[1] === 'drew',
       changes: [{kind: 'draw', player: actor, amount: Number(purchase[2])}]};
   }
   const sale = /^sold (\d+) patents?$/.exec(body);
   if (sale) return {actor, title: 'Sold ' + sale[1] + (sale[1] === '1' ? ' patent' : ' patents'), merge: true};
   const placed = /^placed (.+?) (?:tile )?at (\w+)$/.exec(body);
-  if (placed) return {actor, title: 'Placed' + body.slice(6)};
+  if (placed) return {actor, title: body.slice(0, -placed[2].length - 4).replace('placed', 'Placed'), space: placed[2]};
   const gain = /^(gained|lost|stole) (\d+) (M€|steel|titanium|plants?|energy|heat|TR)( production)?(.*)$/.exec(body);
   if (gain) {
     const [, verb, qty, unit, production, from] = gain;
@@ -136,7 +142,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     if (ocean) title = 'Ocean bonus';
     else if (source) title = 'From';
     else if (tags) title = from.endsWith('no tags.') ? 'No tags on' : 'One tag on';
-    else if (discard) title = 'Discarded ' + discard[1] + (discard[1] === '1' ? ' card' : ' cards');
+    else if (discard) title = 'Discarded';
     else if (verb === 'stole') title = 'Stole' + (victim && viewer === victim && from === ' from ' + names[victim] ? ' from you' : from);
     else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
     else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
@@ -144,9 +150,11 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     else if (!entry.history?.action && production) title = amount < 0 ? 'Production fell' : 'Production rose';
     else if (!entry.history?.action && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
     else title = production ? 'Production' : unit === 'TR' ? 'Terraform rating' : verb === 'lost' ? 'Lost' : 'Gained';
+    const changes: Change[] = [unit === 'TR' ? {kind: 'tr', player: actor, amount} :
+      {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}];
+    if (discard) changes.push({kind: 'draw', player: actor, amount: -Number(discard[1])});
     return {actor, title, card: source || tags ? card : undefined, merge: !from || ocean || !!source, bonus: ocean || !!tags || !!discard,
-      changes: [unit === 'TR' ? {kind: 'tr', player: actor, amount} :
-        {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}]};
+      victim: verb === 'stole' ? victim ?? Object.keys(names).find(key => from === ' from ' + names[key]) : undefined, changes};
   }
   const resource = /^(added|removed) (\d+|a) (Animal|Microbe|Fighter|Science|Floater|Asteroid|Director) (?:to|from) (.+)$/i.exec(body);
   if (resource && card) {
@@ -160,6 +168,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const amount = (qty === 'a' ? 1 : Number(qty)) * (verb === 'added' ? 1 : -1);
     const title = verb === 'added' ? 'Added to' : 'Removed from';
     return {actor, title: owner && owner !== names[actor] ? title + ' ' + owner + '’s' : title, card, merge: !owner || owner === names[actor],
+      victim: owner && owner !== names[actor] ? Object.keys(names).find(key => names[key] === owner) : undefined,
       changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount}]};
   }
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);
@@ -169,97 +178,160 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   }
   if (body === 'found life!') return {actor, title: 'Found life'};
   if (body.startsWith('revealed and discarded ') && card) return {actor, title: 'Revealed and discarded', card};
-  if (body.startsWith('is using their ') && card) return {actor, title: 'Exchanged a card with', card};
+  if (body.startsWith('is using their ') && card) return {actor, title: 'Exchanged a card with', card,
+    changes: [{kind: 'draw', player: actor, amount: -1}]};
   if (card && /^(drew|bought|discarded|copied) /.test(body)) return {actor, title: body.split(' ')[0], references: true};
 }
 
-// A cut, generation filter or preview may leave the gain without its source.
-function coveredGain(entry: DisplayEntry, source: DisplayEntry | undefined, viewer?: string) {
-  const play = source?.display;
-  const gain = entry.display?.changes?.[0];
-  if (!play?.play || play.references || play.actor === viewer || play.actor !== source?.history?.actor ||
-      !entry.display?.merge || entry.display.card || !gain ||
-      (gain.kind !== 'stock' && gain.kind !== 'production' && gain.kind !== 'tr') ||
-      gain.player === play.actor || gain.player !== entry.display.actor || gain.amount <= 0) return;
-  return source?.history?.effects?.find(e => e.kind === gain.kind && e.player === gain.player &&
-    e.amount === gain.amount && (e.kind === 'tr' || 'unit' in gain && 'unit' in e && e.unit === gain.unit));
+const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
+const signed = (a: number, b: number) => Math.sign(a) === Math.sign(b);
+
+function sameTotal(change: Change, effect: ActionEffect) {
+  if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind || !signed(effect.amount, change.amount)) return false;
+  return ('player' in effect ? effect.player : undefined) === ('player' in change ? change.player : undefined) &&
+    ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined);
+}
+
+// The service links a rival's line to an action. The action must also show the same amount here.
+function coveredChange(entry: DisplayEntry, source: DisplayEntry) {
+  const play = source.display;
+  const change = entry.display?.changes?.[0];
+  const effects = source.history?.effects;
+  if (!play || !change || change.kind === 'tile' || change.kind === 'global' || !effects) return;
+  const total = (c: Change) => effects.find(e => sameTotal(c, e) && 'amount' in e && 'amount' in c && e.amount === c.amount);
+  const {victim} = entry.display ?? {};
+  if (!victim) return change.player === play.actor ? undefined : total(change);
+  const gained = effects.some(e => sameTotal(change, e) && 'amount' in e && e.amount >= change.amount);
+  return gained ? total({...change, player: victim, amount: -change.amount}) : undefined;
+}
+
+function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
+  const list = display.changes ??= [];
+  for (const change of changes) {
+    const at = list.findIndex(c => c.kind === change.kind && c.kind === 'resource' && change.kind === 'resource' &&
+      c.unit === change.unit && c.player === change.player);
+    const last = list[at];
+    if (last?.kind === 'resource' && change.kind === 'resource' && signed(last.amount, change.amount)) {
+      list[at] = {...last, amount: last.amount + change.amount};
+    } else list.push(change);
+  }
+
+  // A tile closes the line, as it does in the saved totals.
+  list.sort((a, b) => Number(a.kind === 'tile') - Number(b.kind === 'tile'));
+}
+
+// The log names your own cards right after the public line that only counts them.
+function namesCards(entry: ActivityEntry, line?: DisplayEntry) {
+  const change = line?.display?.changes?.[0];
+  if (!entry.private || !line || line.private || change?.kind !== 'draw') return false;
+  const verb = /^You (bought|drew) /.exec(entry.text)?.[1] ?? (/^\S+ discarded /.test(entry.text) ? 'exchanged' : undefined);
+  return !!verb && line.display?.title.toLowerCase().startsWith(verb) === true &&
+    verifiedParts(entry)?.filter(p => p.card).length === Math.abs(change.amount);
 }
 
 // Both feeds enter in log order. The same action id can cover several opening cards.
 export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string) {
   const {rows, links} = actionRows(entries);
-  const roots = new Map<string, number>();
   const included = new Set(rows);
-  const list: (T & DisplayEntry)[] = entries.map((entry, index) => {
-    if (!included.has(entry)) return entry;
+  const list = entries.map((entry): T & DisplayEntry => {
     const display = summary(entry, names, viewer);
-    if (!display) return entry;
     const h = entry.history;
-    if (h?.tile && display.actor && !entry.parts && display.title.startsWith('Placed ')) {
+    if (display?.space && h?.tile && display.actor && !entry.parts) {
       const tileType = tileAt(entry);
       if (tileType !== undefined) {
-        display.title = 'Placed';
-        if (h.effects?.some(e => e.kind === 'tile' && e.space === h.tile?.id)) return {...entry, display};
-        display.merge = true;
-        display.changes = [{kind: 'tile', player: display.actor, tileType, space: h.tile.id}];
+        Object.assign(display, {title: 'Placed', space: undefined});
+        if (!h.effects?.some(e => e.kind === 'tile' && e.space === h.tile?.id)) {
+          display.merge = true;
+          display.changes = [{kind: 'tile', player: display.actor, tileType, space: h.tile.id}];
+        }
       }
     }
-    const row = {...entry, display};
-    if (h?.action && (h.role === 'action' || display.play)) {
-      roots.set(h.action, roots.has(h.action) ? -1 : index);
-    }
-    return row;
+    return {...entry, display};
   });
-  const covered = new Set<ActionEffect>();
-  let current: DisplayEntry | undefined;
-  const visible = list.filter((entry, i) => {
-    const previous = list[i - 1];
-    if (entry.private || entry.ordinal !== undefined && (previous?.ordinal === undefined ||
-        previous.generation !== entry.generation || previous.ordinal + 1 !== entry.ordinal)) current = undefined;
-    if (!entry.display && !included.has(entry)) return false;
-    if (entry.display?.play) current = entry;
-    const {display, history: h} = entry;
-    if (h?.coveredBy) {
-      const match = coveredGain(entry, list[roots.get(h.coveredBy) ?? -1], viewer);
-      if (match && !covered.has(match)) {
-        covered.add(match);
-        return false;
-      }
-    }
-    if (!display || !(display.merge || display.bonus) || !h?.action || !h.turn || !h.actor || h.actor !== display.actor) return true;
-    const index = roots.get(h.action);
-    if (index === undefined || index < 0 || index >= i) return true;
-    const root = list[index];
-    const play = root.display;
-    if (!play?.play || root.history?.actor !== h.actor ||
-        play.card && root.history.role !== 'action' || root.history.turn !== h.turn ||
-        play.actor !== h.actor || (display.card && display.card !== play.card) ||
-        Math.floor(root.timestamp / 60000) !== Math.floor(entry.timestamp / 60000)) return true;
 
-    // Keep the reader on named followups that also carry their own History metadata.
-    if (entry.ordinal === undefined && display.card && h.role === 'result' && !entry.parts?.some(p => p.icon)) return true;
-    const saved = root.history.effects;
-    if (display.global) return !saved?.some(e => e.kind === 'global' && e.unit === display.global && e.amount > 0);
-    if (root === current && play.card === 'Sell Patents' && !display.changes) {
+  // An unfinished action has no number yet. Until its player goes on, all their saved lines belong to it.
+  const open = new Map<string, string>();
+  const roots = new Map<string, number[]>();
+  const actions = list.map(({display, history: h, private: hidden, kind}, i) => {
+    if (kind === 'pass' || kind === 'end' || display && ends(display)) open.clear();
+    if (hidden || !h?.actor) return;
+    const root = display?.actor === h.actor && (display.play ? !display.purchase && !display.references : !!h.effects);
+    if (h.action) {
+      open.delete(h.actor);
+    } else if (root) {
+      open.set(h.actor, 'open ' + i);
+    }
+    const action = h.action ?? (display?.purchase ? undefined : open.get(h.actor));
+    if (action && root) roots.set(action, [...(roots.get(action) ?? []), i]);
+    return action;
+  });
+
+  const covered = new Set<ActionEffect>();
+  const placed = new Map<ActivityEntry, PlacementLink[]>();
+
+  // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
+  function place(entry: T & DisplayEntry, i: number): number {
+    const {display, history: h} = entry;
+    if (h?.coveredBy && !entry.private) {
+      const [change] = display?.changes ?? [];
+      for (const index of (roots.get(h.coveredBy) ?? []).toReversed()) {
+        const root = list[index];
+        const play = root.display;
+        if (!play || play.actor === viewer || !root.history?.effects) continue;
+        if (change?.kind === 'resource') {
+          addChanges(play, [change]);
+        } else if (change) {
+          const match = coveredChange(entry, root);
+          if (!match || covered.has(match)) continue;
+          covered.add(match);
+        } else {
+          (root.notes ??= []).push(entry);
+        }
+        return index;
+      }
+      return i;
+    }
+
+    const action = actions[i];
+    const plays = action ? roots.get(action) ?? [] : [];
+    const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
+    if (!included.has(entries[i])) return index;
+    const play = list[index]?.display;
+    if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
+    if (display && (display.actor !== h?.actor || ends(display))) return i;
+    const root = list[index];
+    const measured = plays.some(n => list[n].history?.effects);
+    const saved = plays.flatMap(n => list[n].history?.effects ?? []);
+    if (display?.global) return saved.some(e => e.kind === 'global' && e.unit === display.global && e.amount > 0) ? index : i;
+    if (play.card === 'Sell Patents' && display?.merge && !display.changes) {
       play.title = display.title;
+      return index;
+    }
+    if (!display?.changes) {
+      (root.notes ??= []).push(entry);
+      return index;
+    }
+    const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
+      !saved.some(e => sameTotal(c, e) && 'amount' in e && Math.abs(e.amount) >= Math.abs(c.amount)));
+
+    // The totals leave out what sits on cards, and cards that are bought or given up.
+    if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
+    addChanges(play, missing.map(c => c.kind === 'resource' && display.victim ? {...c, player: display.victim} : c));
+    if (h?.tile && !h.action) placed.set(root, [...placed.get(root) ?? links(entries[index]), h.tile]);
+    return index;
+  }
+
+  const shown: number[] = [];
+  const visible = list.filter((entry, i) => {
+    if (engineStep.test(entry.text)) {
+      shown.push(-1);
       return false;
     }
-    if (!display.changes) return true;
-    const change = display.changes[0];
-    // A single saved stock total includes bonuses, even if the log reports them individually.
-    if (display.bonus && saved?.some(e => e.kind === 'stock' && e.player === h.actor && e.unit === 'megacredits')) return false;
-    if (!display.merge) return true;
-    if (saved && change.kind !== 'resource') {
-      return !saved.some(e => e.kind === change.kind && 'player' in e && e.player === h.actor &&
-        'unit' in e && 'unit' in change && e.unit === change.unit && e.amount === change.amount);
-    }
-
-    // A filtered seat can leave an ordinal gap. It cannot alter a saved total,
-    // but it does break the sequence needed to attach older, unmeasured results.
-    if (root !== current) return true;
-    if (change.kind === 'tile' && change.space === root.history.tile?.id) return false;
-    (play.changes ??= []).push(...display.changes);
-    return false;
+    const at = place(entry, i);
+    const host = namesCards(entry, list[i - 1]) ? list[shown[i - 1]] : undefined;
+    if (host) (host.notes ??= []).push(entry);
+    shown.push(host ? shown[i - 1] : at);
+    return !host && at === i;
   });
-  return {rows: visible, links};
+  return {rows: visible, links: (entry: ActivityEntry) => placed.get(entry) ?? links(entry)};
 }

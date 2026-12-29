@@ -45,6 +45,12 @@ function played(name: string, action = 'two'): ActivityEntry {
   const e = entry('Luna played ' + name, action);
   return {...e, parts: [{text: 'Luna played '}, {text: name, card: name}], history: {...e.history, role: 'action', cost: 16}};
 }
+
+// A gain that the saved totals do not hold keeps its own line.
+function unrelated(name: string): ActivityEntry {
+  const e = played(name);
+  return {...e, history: {...e.history, effects: []}};
+}
 const pair: ActivityEntry[] = [
   place, played('Research Outpost'),
   {...entry('Luna gained 4 M€', 'one'), parts: [{text: 'Luna gained 4 '}, {icon: 'megacredits', text: 'M€'}]},
@@ -76,7 +82,7 @@ const state = (node: Element) => (native(node) as {accessibilityState?: {selecte
 const label = (node: Element) => node.getAttribute('aria-label');
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-test('History shows the pass and unsourced gains separately, then the action and its timed results', async t => {
+test('History shows the pass and one line for the action with all its gains', async t => {
   const start = new Date(2026, 11, 26, 20, 39).getTime();
   const later = start + 120000;
   log(t, [
@@ -91,19 +97,14 @@ test('History shows the pass and unsourced gains separately, then the action and
   await tap('tab.3');
   const list = id('history.entries');
   const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.entry"]'), text);
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 2);
   assert.equal(rows[0], 'Luna' + time.format(later) + 'Passed');
-  assert.equal(rows[1], 'Luna' + time.format(later) + 'Gained+2');
-  assert.ok(rows[2].startsWith('Luna' + time.format(start) + 'Played Research Outpost'));
-  assert.ok(rows[2].includes('Results at ' + time.format(later)));
-  assert.equal(rows[2].split('Results at').length, 2);
-  assert.match(rows[2], /From Research Outpost\+1.*E8/);
-  assert.equal(rows[3], 'Luna' + time.format(later) + 'Gained+4');
+  assert.ok(rows[1].startsWith('Luna' + time.format(start) + 'Played Research Outpost-16+4+1+2E8'));
   assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
 });
 
-test('a delayed result keeps the action under its own day and shows each change in local date or minute', async t => {
+test('a delayed result keeps the action under its own day', async t => {
   const start = new Date(2026, 11, 26, 23, 58).getTime();
   const midnight = start + 240000;
   const result = (timestamp: number): ActivityEntry => ({
@@ -116,29 +117,7 @@ test('a delayed result keeps the action under its own day and shows each change 
   assert.deepEqual(Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.controls"] ~ * [data-role="header"]'), text), [localDate(start)]);
   const row = text(id('history.entry'));
   assert.ok(row.startsWith('Luna' + time.format(start)));
-  assert.equal(row.split('Results at').length, 4);
-  assert.ok(row.indexOf(time.format(midnight + 60000)) < row.indexOf(time.format(midnight)));
-  for (const timestamp of [midnight, midnight + 60000]) {
-    assert.ok(row.includes('Results at ' + time.format(timestamp) + ' · ' + localDate(timestamp)));
-  }
-  assert.equal(row.split('From Mine+1').length, 4);
-});
-
-for (const timestamp of [1000, 62000]) test('a result card link clears the tile for a play at ' + timestamp, async t => {
-  const gain: ActivityEntry = {
-    ...entry('Luna gained 1 steel because of Mine'), history: {...entry('').history, role: 'result'},
-    parts: [{text: 'Luna gained 1 steel because of '}, {text: 'Mine', card: 'Mine'}],
-  };
-  log(t, timestamp === 1000 ? [place, gain, {...played('Research Outpost'), timestamp}] :
-    [gain, place, played('Research Outpost')]);
-  const {tap, get, id, text} = await draw(t, play(game()));
-  await tap('tab.3');
-  assert.match(text(id('history.entries')), /E8.*From Mine/);
-  const title = native(get('[aria-label="Mine"]')).style;
-  assert.ok((title.marginTop ?? 0) >= 9);
-  assert.ok(title.minHeight >= 44);
-  const formula = get('[aria-label="+1 steel"]').parentElement!.parentElement!;
-  assert.equal(Reflect.get(native(formula), 'pointerEvents'), 'box-none');
+  assert.match(row, /Played Mine-16\+1\+1\+1/);
 });
 
 test('a delayed project tile keeps its lower tap area above the next entry', async t => {
@@ -150,17 +129,17 @@ test('a delayed project tile keeps its lower tap area above the next entry', asy
   const {tap, id, text} = await draw(t, play(game()));
   await tap('tab.3');
   const row = id('history.entry');
-  assert.match(text(row), /Built City.*Results at.*E8/);
+  assert.match(text(row), /Built City-25E8/);
   assert.ok(native(row).style.paddingBottom >= 9);
 });
 
-test('a result reader survives prepends but closes when only the linked event metadata changes', async t => {
+test('a reader on a separate gain survives prepends but closes when only the linked event metadata changes', async t => {
   const view = game();
   const gain: ActivityEntry = {
-    ...entry('Luna gained 1 steel because of Mine'), history: {...entry('').history, role: 'result'},
+    ...entry('Luna gained 1 steel because of Mine'), history: entry('').history,
     parts: [{text: 'Luna gained 1 steel because of '}, {text: 'Mine', card: 'Mine'}],
   };
-  const rows = [gain, played('Mine')];
+  const rows = [gain, unrelated('Mine')];
   log(t, rows);
   const {tap, get, render} = await draw(t, play(view));
   await tap('tab.3');
@@ -170,7 +149,7 @@ test('a result reader survives prepends but closes when only the linked event me
   rows.unshift({...gain});
   await render(play({...view, marker: 'append'}));
   assert.equal(get('aside'), reader);
-  rows[1] = {...gain, history: {...gain.history, paid: {steel: 1}}};
+  rows[1] = {...gain, history: {...gain.history, action: 'other'}};
   await render(play({...view, marker: 'change'}));
   assert.ok(!get('aside'));
 });
@@ -300,7 +279,7 @@ for (const width of [375, 440]) {
     replaced.game.spaces[0].placement = {event: 'other'};
     await render(play(replaced));
     assert.ok(!cityLink());
-    assert.match(text(list), /placed city tile at 34/i);
+    assert.match(text(list), /placed city tile at E8/i);
   });
 }
 
@@ -381,7 +360,7 @@ test('single placements and both orbital cities highlight and announce only the 
     }});
   });
   await tap('tab.3');
-  for (const [i, name] of ['E8', 'Ganymede Colony', 'Phobos Space Haven'].entries()) {
+  for (const [i, name] of ['E8', 'Ganymede', 'Phobos'].entries()) {
     const space = view.game.spaces[i];
     await tap(main.querySelectorAll<HTMLElement>('[aria-label="Show city on Mars"]')[i]);
     assert.ok(state(id('tab.1'))?.selected);
@@ -463,7 +442,7 @@ test('a visible link cannot point to an unknown, ambiguous or mismatched record'
   const {tap, id, text} = await draw(t, play(view));
   await tap('tab.3');
   assert.equal(id('history.entries').querySelectorAll('[data-role="link"]').length, 0);
-  assert.match(text(), /Placed city tile at 34.*Birds/);
+  assert.match(text(), /Placed city tile at E8.*Birds/);
   assert.doesNotMatch(text(), /Fish|special tile/i);
 });
 
@@ -1101,7 +1080,7 @@ test('History prints played cards once beside their public outcomes and keeps un
   const {id, tap, text, get, main} = await draw(t, play(game()));
   await tap('tab.3');
   assert.ok(id('recap.card.Research Outpost'));
-  assert.match(text(), /Luna.*Passed.*Only you.*Your private draw.*Luna.*Gained heat.*Research Outpost.*-18.*Sol.*\+1/);
+  assert.match(text(), /Luna.*Passed.*Only you.*Your private draw.*Luna.*Research Outpost.*-18.*Sol.*\+1.*Gained heat/);
   assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
   assert.equal(native(get('[aria-label="Show city on Mars"]')).style.justifyContent, 'flex-start');
   assert.ok(get('[data-art="production box"]'));
@@ -1206,7 +1185,7 @@ test('enlarged History keeps the printed card beside the results with a clear ga
   assert.ok(style.gap >= 8);
 });
 
-test('old project, draw and unlinked effect show the verified actor before the clock', async t => {
+test('an old project shows its draws and gains once after the verified actor and the clock', async t => {
   const project = entry('Luna used Aquifer standard project');
   project.parts = [{text: 'Luna used '}, {text: 'Aquifer', card: 'Aquifer'}, {text: ' standard project'}];
   project.history = {...project.history, role: 'action', cost: 18};
@@ -1215,7 +1194,7 @@ test('old project, draw and unlinked effect show the verified actor before the c
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const rows = Array.from(id('history.entries').querySelectorAll<HTMLElement>('[data-id="history.body"]'), text);
-  assert.deepEqual(rows, ['Drew+1', 'Drew+12', 'Gained+1', 'Built Aquifer-18', 'Built Aquifer']
+  assert.deepEqual(rows, ['Built Aquifer-18+1+12+1', 'Built Aquifer']
     .map(line => 'Luna' + time.format(project.timestamp) + line));
   await tap(id('history.entries').querySelector('[aria-label="Aquifer, Standard project, 18 megacredits"]')!);
   assert.ok(id('reader.face'));
@@ -1226,7 +1205,7 @@ test('a resource from a named source keeps its own row and card link', async t =
     {text: 'Luna gained 3 '}, {icon: 'megacredits', text: 'M€'}, {text: ' because of '},
     {card: 'Standard Technology', text: 'Standard Technology'},
   ]};
-  log(t, [gain, played('Mine')]);
+  log(t, [gain, unrelated('Mine')]);
   const {id, tap, text, get} = await draw(t, play(game()));
   await tap('tab.3');
   const row = id('history.entry');
@@ -1246,9 +1225,9 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   const {get, id, tap, text, render} = await draw(t, play(view));
   await tap('tab.3');
   const city = get('[data-role="link"][aria-label="Show city on Mars"]');
-  assert.equal(text(city), 'c02');
+  assert.equal(text(city), 'Phobos');
   const action = id('history.body').lastElementChild!;
-  assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25c02']);
+  assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25Phobos']);
   assert.equal(native(action).style.gap, 2 * phoneScale(screen.width));
   assert.equal(native(city.parentElement!).style.minHeight, 26);
   const replaced = structuredClone(view);
@@ -1257,7 +1236,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   const refreshed = id('history.body').lastElementChild!;
   assert.deepEqual(Array.from(refreshed.children, child => child.textContent), ['Played Phobos Space Haven', '-25']);
   assert.ok(!get('[aria-label="Show city on Mars"]'));
-  assert.doesNotMatch(text(id('history.entry')), /c02/);
+  assert.ok(!action.querySelector('[data-art="city"]'));
 });
 
 test('History reserves 44 points for the ocean below a measured Aquifer project', async t => {
@@ -1343,7 +1322,7 @@ test('History uses the same conversion, tile, ocean bonus and loose card resourc
   await tap('tab.3');
   const list = id('history.entries');
   assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 2);
-  assert.match(text(list), /Luna.*Pets.*\+1.*Luna.*Converted plants.*E8.*\+2/);
+  assert.match(text(list), /Luna.*Pets.*\+1.*Luna.*Converted plants.*\+2.*E8/);
   assert.ok(list.querySelector('[data-art="res-animal"]'));
   await tap(get('[aria-label="Added to Pets"]'));
   assert.ok(id('reader.face'));

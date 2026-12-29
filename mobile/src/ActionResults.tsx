@@ -14,7 +14,7 @@ import {ProductionIcon} from './CardFace';
 import {c, layout, type} from './design';
 import {Control} from './UI';
 import {guardNextPress} from './turnDraft';
-import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
+import {tileNames, activityPlacement, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
 import {activityText, playerName} from './computers';
@@ -117,15 +117,16 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
   const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
-  const place = tile === 'ocean' || tiles.length > 1 ? ' ' + (space?.a9 ?? effect.space) : '';
+  const at = spaceName(space ?? {id: effect.space});
+  const place = tile === 'ocean' || tiles.length > 1 ? ' ' + at : '';
   const symbol = 'tile-' + tile?.replaceAll(' ', '-');
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
-  const content = <><BoardIcon name={icon} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
+  const content = <><BoardIcon name={icon} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{at}</Text></>;
   return link ? <Control onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={prefix + 'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},
       inline === 'center' && (bounds ?? extended)]}>{content}</Control>
-    : <View accessible accessibilityLabel={prefix + tile + ' ' + (space?.a9 ?? effect.space)}
+    : <View accessible accessibilityLabel={prefix + tile + ' ' + at}
       style={[row, {gap: 3}, inline === 'top' && {minHeight: line}]}>{content}</View>;
 }
 
@@ -215,12 +216,21 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
   return compact ? formula : <View pointerEvents="box-none" style={[wrap, alignTop]}>{formula}</View>;
 }
 
+// Only the seat that owns the cards receives their names.
+function ownCards(note: ActivityEntry) {
+  const names = verifiedParts(note)?.filter(p => p.card).map(p => p.text).join(', ');
+  const verb = note.text.includes(' discarded ') ? 'Discarded ' : note.text.startsWith('You drew ') ? 'Drew ' : '';
+  return 'Only you · ' + verb + names;
+}
+
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
-  if (entry.display?.references) {
-    const actor = entry.display.actor;
-    return <ActivityLine entry={actorLine(entry, actor && targets.names[actor])} history flat />;
-  }
-  return <ActionRow entry={entry} compact={compact} {...targets} />;
+  const {display, notes} = entry;
+  return <>
+    {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
+      <ActionRow entry={entry} compact={compact} {...targets} />}
+    {notes?.map((note, i) => note.private ? <Text key={i} style={type.small}>{ownCards(note)}</Text> :
+      <ActionResults key={i} entry={note} compact={compact} {...targets} tiles={[]} />)}
+  </>;
 }
 
 function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
@@ -233,16 +243,16 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
   const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,
     entry.history?.actor, entry.history?.turn, entry.history?.action]));
   const trigger = useDetailFocus(open);
-  const verb = card?.name === 'Sell Patents' || compact && !entry.history?.role && card?.verb === 'Played' ? '' : activityText(card?.verb ?? '');
+  const verb = card?.name === 'Sell Patents' ? '' : activityText(card?.verb ?? '');
   const reference = entry.display && !entry.display.play && verb && verb !== 'From' ? verb + ' ' : '';
-  const plain = entry.display ? [entry.display.title, entry.display.card].filter(Boolean).join(' ') : actorLine(entry, actor).text;
+  const at = entry.display?.space;
+  const plain = entry.display ? [entry.display.title, entry.display.card,
+    at && 'at ' + spaceName(targets.spaces.find(s => s.id === at) ?? {id: at})].filter(Boolean).join(' ') : actorLine(entry, actor).text;
   const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{verb && verb + ' '}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(plain)}</Text>;
-  const inlinePrice = !!card && (!compact || !entry.history?.role) && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
+  const inlinePrice = !!card && !compact && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
   const links = useRecapLinks(compact ? targets.tiles : []);
-  // A delayed result may have a linked tile immediately above or below the reader.
-  const historyLink = targets.tiles.length && entry.history?.role === 'result' ? {marginTop: inset, justifyContent: 'flex-end'} as const :
-    targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
+  const historyLink = targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
     {paddingVertical: titleInset, marginVertical: -titleInset};
   const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
   return <View style={compact ? [wrap, {justifyContent: 'flex-end', alignContent: 'center', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
@@ -253,7 +263,7 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
         !compact && !inlinePrice && historyLink,
         inlinePrice && {alignSelf: 'flex-start'},
         compact && {marginRight: 'auto'}, compact && (links.bounds('title') ?? extended)]}>
-      {inlinePrice ? <View style={compact ? wrap : {gap: 2}}>{title}{results}</View> : title}
+      {inlinePrice ? <View style={{gap: 2}}>{title}{results}</View> : title}
     </Control> : title}
     {!inlinePrice && results}
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}

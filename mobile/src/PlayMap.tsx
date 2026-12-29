@@ -21,7 +21,7 @@ import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
 import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
-import {placementTarget, tileNames} from './presentation';
+import {offMars, placementTarget, spaceName, tileNames} from './presentation';
 import {boardIcons, c, layout, playerColors, resources, size as textSize, type, type GameGlyph} from './design';
 export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
@@ -64,7 +64,6 @@ const symbols: GameGlyph[] = [
   'res-microbe',
   resources.energy.icon,
 ];
-const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
 
 // TharsisBoard marks the volcanic spaces, but their names are printed only in Board.vue's legend.
 const volcanoes: Record<string, string> = {
@@ -78,7 +77,7 @@ function printedName(space: Space) {
 
 function location(space: Space) {
   const name = printedName(space);
-  const position = colonies[space.id] ?? space.a9 ?? space.id;
+  const position = spaceName(space);
   return name ? position + ' · ' + name : position;
 }
 function terrain(space: Space) {
@@ -616,10 +615,10 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
                 style={{width:'139%',height:'135%',top:'-1%'}}/>
             </View>
             {rows.map((row,i) => <View key={i} style={s.line}>{row.map(cell)}</View>)}
-            {orbit.filter(space => colonies[space.id]).map(space => (
+            {orbit.filter(space => offMars[space.id]).map(space => (
               <View key={space.id} style={[s.orbit, space.id === 'c01' ? {left:0} : {right:0}]}>
                 {cell(space)}
-                <Text allowFontScaling={false} style={s.code}>{space.id === 'c01' ? 'Ganymede' : 'Phobos'}</Text>
+                <Text allowFontScaling={false} style={s.code}>{offMars[space.id]}</Text>
               </View>
             ))}
           </View>

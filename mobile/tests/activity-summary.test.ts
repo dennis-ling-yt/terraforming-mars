@@ -61,7 +61,7 @@ test('a rival gain stays until its exact measured source is visible in the same 
   }
 });
 
-test('only a confirmed source can take a card resource and no passive gain becomes a new play', () => {
+test('card resources of the same action show on it, and a line without its id stays', () => {
   const history = {actor: 'blue', action: 'hand', turn: 'turn'};
   const root = {...row('used Regolith Eaters action', 'blue', 1), history: {...history, role: 'action' as const},
     parts: [{text: 'Luna used '}, {text: 'Regolith Eaters', card: 'Regolith Eaters'}, {text: ' action'}]};
@@ -69,9 +69,56 @@ test('only a confirmed source can take a card resource and no passive gain becom
     ...row('added 1 Animal to ' + card, 'blue', i + 2), history, parts: [{text: 'Luna added 1 Animal to '}, {text: card, card}],
   }));
   const {rows} = presentRows([root, ...effects], names, () => undefined);
-  assert.deepEqual(rows.map(r => r.display?.card), ['Regolith Eaters', 'Pets', 'Ecological Zone']);
-  assert.equal(rows.filter(r => r.display?.play).length, 1);
-  assert.equal(rows[0].display?.changes, undefined);
+  assert.deepEqual(rows.map(r => r.display?.card), ['Regolith Eaters']);
+  assert.deepEqual(rows[0].display?.changes, [{kind: 'resource', player: 'blue', unit: 'animal', amount: 2}]);
+  const loose = effects.map(e => ({...e, history: {actor: 'blue', action: 'other', turn: 'turn'}}));
+  assert.deepEqual(presentRows([root, ...loose], names, () => undefined).rows.map(r => r.display?.card),
+    ['Regolith Eaters', 'Pets', 'Ecological Zone']);
+});
+
+const played = (card: string, ordinal: number, history: TurnEntry['history']) => ({...row('played ' + card, 'blue', ordinal, 'card'), history,
+  parts: [{text: 'Luna played '}, {text: card, card}]});
+
+test('an unfinished action takes its saved lines until its player goes on', () => {
+  const pending = {actor: 'blue'};
+  const lines = [played('Lake Marineris', 1, {...pending, cost: 18}), {...row('gained 2 plants', 'blue', 2, 'change'), history: pending},
+    row('passed', 'red', 3, 'pass'), {...row('gained 1 steel', 'blue', 4, 'change'), history: pending}];
+  const {rows} = presentRows(lines, names, () => undefined);
+  assert.deepEqual(rows.map(r => r.text), [lines[0].text, lines[2].text, lines[3].text]);
+  assert.deepEqual(rows[0].display?.changes, [{kind: 'stock', player: 'blue', unit: 'plants', amount: 2}]);
+});
+
+test('a loss, a theft and card resources that the service links to a rival show once', () => {
+  const effects = [{kind: 'stock' as const, player: 'blue', unit: 'megacredits' as const, amount: 3},
+    {kind: 'stock' as const, player: 'red', unit: 'megacredits' as const, amount: -3},
+    {kind: 'stock' as const, player: 'red', unit: 'plants' as const, amount: -2}];
+  const root = played('Hired Raiders', 1, {actor: 'blue', action: 'a', turn: 't', role: 'action', effects});
+  const covered = {history: {coveredBy: 'a'}};
+  const theft = {...row('stole 3 M€ from Sol', 'blue', 2, 'change'), change: {unit: 'megacredits' as const, amount: 3, from: 'red'}, ...covered};
+  const loss = {...row('lost 2 plants because of Luna', 'red', 3, 'change'), ...covered};
+  const pets = {...row('added 1 Animal to Pets', 'red', 4), parts: [{text: 'Sol added 1 Animal to '}, {text: 'Pets', card: 'Pets'}], ...covered};
+  const {rows} = presentRows([root, theft, loss, pets], names, () => undefined);
+  assert.deepEqual(rows.map(r => r.text), [root.text]);
+  assert.deepEqual(rows[0].display?.changes, [{kind: 'resource', player: 'red', unit: 'animal', amount: 1}]);
+  const wrong = {...loss, text: 'Sol lost 5 plants because of Luna'};
+  assert.deepEqual(presentRows([root, wrong], names, () => undefined).rows.map(r => r.text), [root.text, wrong.text]);
+});
+
+test('the names of your own cards join the public line before them and nothing else', () => {
+  const bought = {...row('bought 2 card(s)', 'blue', 1), history: {actor: 'blue', paid: {megacredits: 6}}};
+  const secret = {text: 'You bought Mine, Pets', actor: undefined, private: true, history: undefined,
+    parts: [{text: 'You bought '}, {text: 'Mine', card: 'Mine'}, {text: ', '}, {text: 'Pets', card: 'Pets'}]};
+  const own = {...bought, ...secret, ordinal: 2};
+  const {rows} = presentRows([bought, own], names, () => undefined, 'blue');
+  assert.deepEqual(rows.map(r => r.notes?.map(n => n.text)), [[secret.text]]);
+  assert.equal(presentRows([{...bought, text: 'Luna bought 1 card(s)'}, own], names, () => undefined, 'blue').rows.length, 2);
+  assert.equal(presentRows([own], names, () => undefined, 'blue').rows.length, 1);
+});
+
+test('steps of the engine are not listed', () => {
+  const steps = ['Generation 3', 'First player this generation is Luna', 'Final greenery placement', 'This game id was abc'];
+  const entries = steps.map((text, i) => ({...row('', 'blue', i), text, actor: undefined}));
+  assert.equal(presentRows([...entries, row('passed', 'blue', 9, 'pass')], names, () => undefined).rows.length, 1);
 });
 
 test('a World Government confirmation stays visible unless the action records that global change', () => {
@@ -105,11 +152,13 @@ test('recorded totals already include ocean, discard and zero-tag credits', () =
   const discard = {...row('gained 6 M€ by discarding 3 cards', 'blue', 3), history};
   const tag = {...row('gained 4 M€ for playing Mine, which has no tags.', 'blue', 4), history,
     parts: [{text: 'Luna gained 4 M€ for playing '}, {text: 'Mine', card: 'Mine'}, {text: ', which has no tags.'}]};
-  assert.equal(summary(discard, names)?.title, 'Discarded 3 cards');
+  assert.equal(summary(discard, names)?.title, 'Discarded');
   assert.equal(summary(tag, names)?.title, 'No tags on');
-  assert.equal(presentRows([root, ocean, discard, tag], names, () => undefined).rows.length, 1);
+  const {rows} = presentRows([root, ocean, discard, tag], names, () => undefined);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].display?.changes, [{kind: 'draw', player: 'blue', amount: -3}]);
   const afterViewerTrigger = {...ocean, ordinal: 3};
   assert.equal(presentRows([root, afterViewerTrigger], names, () => undefined).rows.length, 1);
-  assert.equal(presentRows([afterViewerTrigger, root], names, () => undefined).rows.length, 2);
+  assert.equal(presentRows([afterViewerTrigger, root], names, () => undefined).rows.length, 1);
   assert.equal(presentRows([root, {...ocean, history: undefined}], names, () => undefined).rows.length, 2);
 });

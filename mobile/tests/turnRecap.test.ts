@@ -104,16 +104,14 @@ for (const waiting of [false, true]) {
     assert.ok(panel);
     const contents = text(panel).replace(/\s+/g, ' ');
     assert.doesNotMatch(contents, /HELION|SUPPLY DROP|MOHOLE|Great Aquifer|on board|UNMI Contractor|CrediCor|Legacy preview|Show all/i);
-    assert.match(contents, /Luna.*Built City.*From Terraforming Deal\+4.*Hired Raiders.*Stole from you\+2/i);
-    for (const name of ['Hired Raiders, 1 megacredit', 'Terraforming Deal']) {
-      const link = panel.querySelector<HTMLElement>('[aria-label="' + name + '"]')!;
-      assert.ok(native(link).style.minHeight >= 44);
-      await tap(link);
-      assert.ok(id('reader.face') && !id('card.start'));
-      await render(play(structuredClone(view)));
-      assert.ok(get('aside'));
-      await tap(get('[aria-label="Close details"]'));
-    }
+    assert.match(contents, /Luna.*Built City\+4.*Played Hired Raiders.*Stole from you\+2/i);
+    const link = panel.querySelector<HTMLElement>('[aria-label="Hired Raiders, 1 megacredit"]')!;
+    assert.ok(native(link).style.minHeight >= 44);
+    await tap(link);
+    assert.ok(id('reader.face') && !id('card.start'));
+    await render(play(structuredClone(view)));
+    assert.ok(get('aside'));
+    await tap(get('[aria-label="Close details"]'));
     await tap('recap.toggle');
     assert.match(text(panel), /2 actions.*Show/);
     assert.doesNotMatch(text(panel), /Hired Raiders/);
@@ -130,10 +128,10 @@ test('waiting refreshes, then a new prompt retains disclosure and freezes its sn
   assert.ok(!id('recap.panel') && !id('recap.toggle'));
   const view = game(many, true);
   await render(play(view));
-  assert.match(text(), /Event 51.*Terraforming Deal.*Hired Raiders/);
+  assert.match(text(), /Event 51.*Built City.*Hired Raiders/);
   assert.doesNotMatch(text(id('recap.panel')), /Private draw|passed/);
   const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
-  assert.equal(lines.length, 57);
+  assert.equal(lines.length, 55);
   assert.deepEqual(Array.from(lines).slice(0, 52).map(node => text(node)), many.slice(-52).reverse().map((e, i) => i ? e.text : 'Luna' + e.text));
   const firstLine = native(id('recap.entry'));
   await render(play(structuredClone(view)));
@@ -181,13 +179,13 @@ test('only current, public placements open Mars, even during a frozen decision',
   replaced.game.spaces[0].placement = {event: 'other'};
   await render(play(replaced));
   assert.ok(!get(link));
-  assert.match(text(), /LunaPlaced city tile at 34/);
+  assert.match(text(), /LunaPlaced city tile at E8/);
 });
 
 for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
   test(change + ' change closes readers and resets expansion', async t => {
     const {render, tap, get, id, text} = await draw(t, play(game(many)));
-    await tap(get('[data-id="recap.panel"] [aria-label="Terraforming Deal"]'));
+    await tap(get('[data-id="recap.panel"] [aria-label="Hired Raiders, 1 megacredit"]'));
     assert.ok(get('aside'));
     const next = game(many.filter(e => !e.private));
     if (change === 'seat') {
@@ -284,7 +282,7 @@ test('own stock, production, private and ambiguous rows stay out even when reope
 
 test('leaving an open summary card closes the reader, and returning to the game fetches a fresh decision snapshot', async t => {
   const {get, tap, render, text, id} = await draw(t, play(game(many)));
-  await tap(get('[aria-label="Terraforming Deal"]'));
+  await tap(get('[aria-label="Hired Raiders, 1 megacredit"]'));
   assert.ok(get('aside'));
   await render(play(game(many), {covered: true}));
   assert.ok(!get('aside'));
@@ -320,7 +318,7 @@ test('Recap announces the action count, addresses the viewer and folds to one li
   assert.equal(toggle.getAttribute('aria-label'), 'Hide Recap, 2 actions');
   assert.match(text(id('recap.panel')), /Stole from you\+2/);
   assert.ok(id('recap.panel').querySelector('[aria-label="+2 steel"]'));
-  assert.doesNotMatch(text(id('recap.panel')), /Played Hired Raiders/);
+  assert.match(text(id('recap.panel')), /Played Hired Raiders/);
   await tap(toggle);
   assert.match(text(id('recap.panel')), /^Recap · 2 actionsShow$/);
   await tap(toggle);
@@ -429,7 +427,7 @@ test('Recap links keep focus, costs and the scroll anchor and stop responding wh
   const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
   t.mock.timers.enable({apis: ['setTimeout']});
   const placement = row('Luna placed city tile at 34', {actor: 'green', history: {...first, tile}});
-  const {get, id, tap, main, text} = await draw(t, play(game([plays[0], placement])));
+  const {get, id, tap, main, text} = await draw(t, play(game([plays[0], {...placement, history: {...second, tile}}])));
   const list = id('turn.scroll');
   list.scrollTop = 92;
   const links = ['Hired Raiders, 1 megacredit', 'Show city on Mars']
@@ -447,7 +445,7 @@ test('Recap links keep focus, costs and the scroll anchor and stop responding wh
     await act(() => Reflect.get(native(link), 'onBlur')({}));
     assert.equal(native(link).style.outlineWidth, undefined);
   }
-  assert.ok(links[0].querySelector('[data-art="megacredits"]'));
+  assert.ok(links[0].closest('[data-id="recap.entry"]')!.querySelector('[data-art="megacredits"]'));
   for (const link of links.slice(0, 1)) {
     await tap(link);
     assert.ok(id('reader.face'));
@@ -860,15 +858,14 @@ test('a saved cash play folds consecutive production losses and gains in order',
   assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
 });
 
-test('a saved cash play folds only its own named gain in the same action', async t => {
+test('a saved cash play folds every gain of the same action', async t => {
   const {name, paid} = savedPlay(9, 'Viral Enhancers');
   const gain = (card: string) => row('Luna gained 1 plants because of ' + card, {actor: 'green', kind: 'change',
     history: first, change: {amount: 1, unit: 'plants'},
     parts: [{text: 'Luna gained 1 plants because of '}, {text: card, card}]});
   const {id, text} = await draw(t, play(game([paid, gain(name), gain('Decomposers')])));
-  assert.match(text(id('recap.entry')), /Played Viral Enhancers.*-9.*\+1/);
-  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 2);
-  assert.match(text(id('recap.panel')), /Decomposers/);
+  assert.match(text(id('recap.entry')), /Played Viral Enhancers.*-9.*\+1.*\+1/);
+  assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
 });
 
 test('a saved cash play keeps price and production when its colony tile is replaced', async t => {
@@ -881,7 +878,7 @@ test('a saved cash play keeps price and production when its colony tile is repla
   view.game.spaces.push({id: colony.id, spaceType: 'colony', bonus: [], color: 'green', tileType: 2, placement: colony});
   const {id, text, render} = await draw(t, play(view));
   const link = '[aria-label="Show city on Mars"]';
-  assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1.*c02/);
+  assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1.*Phobos/);
   const target = id('recap.entry').querySelector<HTMLElement>(link);
   assert.ok(target);
   assert.ok(native(target).style.minHeight >= 44);
@@ -889,11 +886,10 @@ test('a saved cash play keeps price and production when its colony tile is repla
   const spaces = view.game.spaces.map(s => s.id === colony.id ? {...s, placement: {event: 'other'}} : s);
   await render(play({...view, game: {...view.game, spaces}}));
   assert.match(text(id('recap.entry')), /Played Phobos Space Haven.*-25.*\+1/);
-  assert.doesNotMatch(text(id('recap.entry')), /c02/);
   assert.ok(!id('recap.entry').querySelector(link));
 });
 
-test('a saved gain stays separate across a private entry or a change of seat', async t => {
+test('a saved gain joins its action across a private entry, but not after a change of seat', async t => {
   const {paid, production: change} = savedPlay();
   const view = game([paid, change]);
   const {id, render, text} = await draw(t, play(view));
@@ -903,7 +899,7 @@ test('a saved gain stays separate across a private entry or a change of seat', a
   assert.equal(entries().length, 2);
   assert.match(text(id('recap.panel')), /gained 2 heat production/);
   await render(play(game([paid, row('Private draw', {private: true}), change]), {table: 'two'}));
-  assert.equal(entries().length, 2);
+  assert.equal(entries().length, 1);
   assert.doesNotMatch(text(id('recap.panel')), /Private draw/);
 });
 
@@ -967,14 +963,13 @@ test('a mixed payment keeps its own production and an Aquifer keeps only its ver
   const split = game([mine, {...gain, history: {...first, turn: 'split'}}, aquifer, {...ocean, history: {...second, tile}}]);
   split.game.spaces[0].tileType = 1;
   await render(play(split, {table: 'two'}));
-  assert.equal(entries().length, 3);
+  assert.equal(entries().length, 2);
   assert.equal(text(entries()[0]), 'LunaBuilt Aquifer-18E8');
-  assert.equal(text(entries()[1]), 'Played Mine-2');
-  assert.equal(text(entries()[2]), 'Production+1');
+  assert.equal(text(entries()[1]), 'Played Mine-2+1');
   const nested = {...aquifer, history: {...aquifer.history, action: first.action}};
   await render(play(game([nested, mine, gain]), {table: 'three'}));
-  assert.equal(entries().length, 3);
-  assert.equal(text(entries()[0]), 'LunaPlayed Mine-2');
+  assert.equal(entries().length, 2);
+  assert.equal(text(entries()[0]), 'LunaPlayed Mine-2+1');
 });
 
 test('Recap reads newest players and actions first and keeps each action before its results', async t => {
@@ -1255,7 +1250,7 @@ test('without any viewer play only the current generation appears, with matching
   view.turnWindow = {...view.turnWindow!, scope: 'history', boundary: undefined};
   const {id, text} = await draw(t, play(view));
   const lines = id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]');
-  assert.deepEqual(Array.from(lines, text), ['LunaUsed Regolith Eaters+1', 'Converted plantsE8+2']);
+  assert.deepEqual(Array.from(lines, text), ['LunaUsed Regolith Eaters+1', 'Converted plants+2E8']);
   assert.ok(lines[0].querySelector('[data-art="res-microbe"]'));
   assert.ok(lines[1].querySelector('[aria-label="Show city on Mars"]'));
 });

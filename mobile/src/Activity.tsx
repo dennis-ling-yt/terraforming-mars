@@ -179,7 +179,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             })}
           </LogPart>
           {printed && <LogPart>
-            <CardRow key={JSON.stringify({...root, display: undefined})} card={{name: card.name}} played recap width={126} measurements={smallCard} />
+            <CardRow key={JSON.stringify({...root, display: undefined, notes: undefined})} card={{name: card.name}} played recap width={126} measurements={smallCard} />
           </LogPart>}
           <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
         </View>
