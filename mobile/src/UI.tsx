@@ -290,6 +290,9 @@ export function Toggle({
       <Switch
         accessibilityLabel={label}
         accessibilityState={{disabled}}
+
+        // iOS fades a disabled switch itself.
+        style={Platform.OS === 'web' && disabled && {opacity: 0.5}}
         value={value}
         disabled={disabled}
         trackColor={{true: c.switchOn, false: c.switchOff}}

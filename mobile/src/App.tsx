@@ -45,7 +45,7 @@ import {useTurnPress} from './gameSwipes';
 import {Covered, DraftedShown} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
-const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
+const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
 
 type Operation = 'read' | 'action' | 'alert' | 'switch';
 type Run = (job: () => Promise<void>, operation?: Operation) => Promise<void>;
@@ -773,6 +773,7 @@ function AppContent() {
         return;
       }
       if (result.state === 'ready') {
+        restoreFor.current = result.home.name;
         setHome(result.home);
         setToken(result.session);
       } else if (result.state === 'expired') {
@@ -1072,7 +1073,7 @@ function AppContent() {
     const stop = watchDevice(async (device) => {
       await api('/device', {device, refresh: true});
       if (!device && current) {
-        void previousAlerts.remember(null);
+        restoreFor.current = home.name;
         deviceWrites.current++;
         setHome((prev) => prev && {...prev, enabled: false});
       }
@@ -1110,6 +1111,9 @@ function AppContent() {
       });
       await reload();
     });
+  const alertsBlocked = Platform.OS !== 'ios' ? 'Turn notifications only work in the iPhone app.'
+    : !home?.pushAvailable ? 'The game server can’t send notifications right now.'
+    : alertOffer.denied ? alertsDeniedMessage : undefined;
   const mutes = home ? muteRows(home) : [];
   const settings = home && (
     <>
@@ -1138,21 +1142,12 @@ function AppContent() {
           <Text style={s.label}>This device</Text>
           <Toggle
             title="Turn notifications"
-            value={home.enabled}
-            disabled={busy || !home.pushAvailable || Platform.OS !== 'ios' || (!home.enabled && alertOffer.denied)}
-            detail={
-              home.pushAvailable && Platform.OS === 'ios'
-                ? 'Notify me when I need to make a choice.'
-                : 'Turn notifications are unavailable.'
-            }
+            value={home.enabled && !alertsBlocked}
+            disabled={busy || !!alertsBlocked}
+            detail={alertsBlocked ?? 'Notify me when I need to make a choice.'}
             onChange={setAlerts}
           />
-          {alertOffer.denied && (
-            <>
-              <Text style={s.muted}>{alertsDeniedMessage}</Text>
-              {deviceSettings}
-            </>
-          )}
+          {alertOffer.denied && deviceSettings}
         </View>
       )}
       {(!home.beta || home.pushAvailable) && <View style={s.panel}>

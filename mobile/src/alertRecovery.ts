@@ -39,10 +39,9 @@ export function alertRecovery(store: {
     if (!await matches(home) || !active()) return false;
     const device = await authorizedDevice();
     if (!active()) return false;
-    if (!device) {
-      await remember(null);
-      return false;
-    }
+
+    // Notifications turned off in iPhone Settings leave the opt-in as it was, so allowing them again restores it.
+    if (!device) return false;
     // No settings write here. This account's reminder, zone and quiet hours
     // might have changed on another phone since the old session expired.
     await register(device);

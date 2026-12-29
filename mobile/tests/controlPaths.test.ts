@@ -9,7 +9,9 @@ import type {PlayerView, Prompt} from '../src/game.ts';
 
 const {Platform, StyleSheet} = await import('react-native');
 const storage = new Map<string, string>();
-Object.assign(globalThis, {storage, require(name: string) {
+const phone = {foreground: new Set<(state: string) => void>(), revoke: () => {}};
+Object.assign(process.env, {EXPO_PUBLIC_TABLE_URL: 'https://table.example.invalid', EXPO_PUBLIC_MARS_BETA: '1'});
+Object.assign(globalThis, {storage, phone, require(name: string) {
   if (name === 'expo') return {requireOptionalNativeModule: (key: string) => key === 'ExpoGlassEffect'};
   if (name !== 'expo-glass-effect') return name;
   return {
@@ -22,7 +24,10 @@ Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[sty
 const modules: Record<string, string> = {
   'react-native': `
     export const Linking = {}, Clipboard = {}, KeyboardAvoidingView = p => p.children;
-    export const AppState = {currentState: 'active', addEventListener: () => ({remove() {}})};
+    export const AppState = {currentState: 'active', addEventListener(_, fn) {
+      phone.foreground.add(fn);
+      return {remove: () => phone.foreground.delete(fn)};
+    }};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo': 'export const uuid = {namespace: {}, v5: () => "local"}',
@@ -34,8 +39,11 @@ const modules: Record<string, string> = {
   `,
   './client': `export * from '${new URL('../src/client.ts', import.meta.url).href}'; export const beta = true;`,
   './alerts': `
-    export const permissionDenied = async () => false, authorizedDevice = async () => null,
-      register = async () => {}, listen = () => () => {}, watchDevice = () => () => {};
+    export const permissionDenied = async () => storage.has('denied'), authorizedDevice = async () => storage.has('denied') ? null : {token: 'test'},
+      register = async () => {}, listen = () => () => {}, watchDevice = update => {
+        phone.revoke = () => update(null);
+        return () => {};
+      };
   `,
 };
 const hooks = registerHooks({
@@ -50,7 +58,7 @@ const {default: App} = await import('../src/App.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
 const {Payment, MoveActions} = await import('../src/PlayForm.tsx');
-const {endpoint} = await import('../src/client.ts');
+const {endpoint, remember} = await import('../src/client.ts');
 
 const game = {title: 'Valley', id: 'one', host: 'sol', joined: true, turn: true, muted: false, names: []};
 const home: Home = {
@@ -66,7 +74,7 @@ const state = (node: Element) => prop(node, 'accessibilityState');
 
 async function app(t: TestContext, initial?: Home, read?: () => PlayerView) {
   storage.clear();
-  if (initial) storage.set('mars.table.session.v1', 'local');
+  if (initial) await remember('local');
   const unexpected: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     const path = new URL(url).pathname;
@@ -419,18 +427,80 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
 });
 
-test('unavailable turn alerts are disabled for touch and accessibility without guessing the build', async t => {
-  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false});
+for (const [cause, changes, reason] of [
+  ['the server cannot send', {pushAvailable: false}, /The game server can’t send notifications right now/],
+  ['iPhone Settings forbid them', {pushAvailable: true}, /turned off for Terraformars in iPhone Settings.*Open iPhone Settings/],
+] as const) {
+  test('turn notifications are off and say why when ' + cause, async t => {
+    const {tap, text, label, render} = await app(t, {...home, pilot: false, beta: false, enabled: true, ...changes});
+    if (changes.pushAvailable) {
+      await render(null);
+      storage.set('denied', 'yes');
+      await render(h(App));
+    }
+    await tap(label('Settings'));
+    const toggle = label('Turn notifications');
+    assert.equal(prop(toggle, 'value'), false);
+    assert.equal(prop(toggle, 'disabled'), true);
+    assert.equal(state(toggle)?.disabled, true);
+    assert.match(text(), reason);
+    assert.doesNotMatch(text(), /Notify me when|local build/);
+  });
+}
+
+for (const optOut of [false, true]) {
+  test('allowing notifications again ' + (optOut ? 'respects an opt-out' : 'brings back the saved preference') + ' after a restart', async t => {
+    storage.clear();
+    await remember('local');
+    let enabled = true;
+    const devices: unknown[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
+      if (new URL(url).pathname === '/device') {
+        const {device} = JSON.parse(body);
+        devices.push(device);
+        enabled = !!device;
+      }
+      return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+    });
+    const {render, get, tap} = await draw(t, h(App));
+    const toggle = () => get('[aria-label="Turn notifications"]');
+    const foreground = () => act(async () => {
+      phone.foreground.forEach(fn => fn('active'));
+      await new Promise(setImmediate);
+    });
+    await tap(get('[aria-label="Settings"]'));
+    if (optOut) await act(() => prop(toggle(), 'onValueChange')(false));
+    storage.set('denied', 'yes');
+    if (!optOut) await act(phone.revoke);
+    await foreground();
+    assert.equal(prop(toggle(), 'value'), false);
+    assert.equal(prop(toggle(), 'disabled'), true);
+    assert.deepEqual(devices, [null]);
+
+    // iOS can close the app while the player is in Settings.
+    await render(null);
+    await render(h(App));
+    await tap(get('[aria-label="Settings"]'));
+    assert.deepEqual(devices, [null]);
+    storage.delete('denied');
+    await foreground();
+    assert.equal(prop(toggle(), 'disabled'), false);
+    assert.equal(prop(toggle(), 'value'), !optOut);
+    assert.deepEqual(devices, optOut ? [null] : [null, {token: 'test'}]);
+  });
+}
+
+test('turn notifications show the saved preference while they work', async t => {
+  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false, enabled: true, pushAvailable: true});
   await tap(label('Settings'));
   const toggle = label('Turn notifications');
-  assert.equal(prop(toggle, 'disabled'), true);
-  assert.equal(state(toggle)?.disabled, true);
-  assert.match(text(), /Turn notifications are unavailable/);
-  assert.doesNotMatch(text(), /local build/);
+  assert.equal(prop(toggle, 'value'), true);
+  assert.equal(prop(toggle, 'disabled'), false);
+  assert.match(text(), /Notify me when I need to make a choice/);
 });
 
 test('the empty lobby card and New game both open setup after reconnect', async t => {
-  storage.set('mars.table.session.v1', 'local');
+  await remember('local');
   let offline = true;
   t.mock.method(globalThis, 'fetch', async () => offline ? Response.error() : Response.json({...home, games: [], pending: []}));
   const {get, tap, text, id, main} = await draw(t, h(App));
