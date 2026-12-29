@@ -227,7 +227,7 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Di
     {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
       <ActionRow entry={entry} compact={compact} {...targets} />}
     {notes?.map((note, i) => note.private ? <Text key={i} style={type.small}>{ownCards(note)}</Text> :
-      <ActionResults key={i} entry={note} compact={compact} {...targets} tiles={[]} />)}
+      <View key={i} pointerEvents="box-none" style={compact && {marginTop: -inset}}><ActionResults entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
   </>;
 }
 
