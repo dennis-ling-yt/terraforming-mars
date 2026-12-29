@@ -1091,7 +1091,7 @@ function ResultLine({view, feedback, room, table}: {
       if (!value) continue;
       (value < 0 ? losses : gains).push(<View key={key + field} style={[s.row, {gap: 3}]}>
         <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>{(value > 0 ? '+' : '') + value}</Text>
-        {field === 'production' ? <ProductionIcon name={key} size={14} /> : <BoardIcon name={key} size={16} />}
+        {field === 'production' ? <ProductionIcon name={key} size={11} /> : <BoardIcon name={key} size={15} />}
       </View>);
     }
   }
