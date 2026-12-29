@@ -1,9 +1,10 @@
+import {sha256} from '@noble/hashes/sha2.js';
 import {DurableObject} from 'cloudflare:workers';
 import {activityEntry, recapPreview} from '../server/log.mjs';
-import {needsAction, seatOrder} from '../server/turns.mjs';
+import {seatOrder} from '../server/turns.mjs';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
-import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
+import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './monitor.mjs';
 
 const rules = () => require('./rules.mjs');
 
@@ -43,8 +44,23 @@ function responseTimeFor(seat, waiting, answered, now) {
   return waiting ? {elapsedMs, responses, startedAt: startedAt ?? now} : {elapsedMs, responses};
 }
 
+// All the metadata that a view can show. A view is built from this, never from the metadata
+// itself, so it is up to date exactly while the saved text and these facts are the same.
+function shown({players, computerStatus, phase, responseRevision}) {
+  return {computerStatus, phase, responseRevision, players: players.map(
+    ({name, joined, computer, pending, responseTime}) => ({name, joined, computer, pending, responseTime}))};
+}
+
+// The same view of the same seat has the same version whenever it is built.
+const encoder = new TextEncoder();
+function versioned(name, view) {
+  const text = JSON.stringify(view);
+  const version = sha256(encoder.encode(name + '\n' + text)).toHex();
+  return text.slice(0, -1) + ',"version":"' + version + '"}';
+}
+
 // Never send the internal engine IDs or the other seats' private views to a phone.
-function publicView(view, log, table, state) {
+export function publicView(view, log, table, state) {
   const {id, game, players, thisPlayer, ...rest} = view;
   const {revision} = state;
   const {players: seats, computerStatus} = table;
@@ -73,25 +89,22 @@ function publicView(view, log, table, state) {
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
-function boardSummary(table, views, prior, seat, required) {
+function boardSummary(table, {phase, generation, active, pending}, prior, seat, required) {
   const now = Date.now();
-  table.phase = views[0].game.phase;
-  table.generation = views[0].game.generation;
-  const active = views[0].players.find(p => p.isActive);
-  const waiting = views.filter(needsAction);
-  table.waiting = table.phase === 'action' && waiting.length === 1 && waiting[0].color === active?.color &&
-    !table.players.find(p => p.name === active.name)?.computer ? active.name : undefined;
+  table.phase = phase;
+  table.generation = generation;
+  const waiting = table.players.filter((_, i) => pending[i]);
+  table.waiting = phase === 'action' && waiting.length === 1 && waiting[0].name === active && !waiting[0].computer ? active : undefined;
   const tracked = trackedSeats(table, (p, i) => prior.saved.players[i]?.name === p.name &&
     p.pending === (required?.[i] ?? null) &&
     responseTimeFor(p, false, false, now));
   table.players.forEach((player, i) => {
-    const pending = needsAction(views[i]) ? views[i].requestId : null;
     if (!tracked.has(player)) {
       delete player.responseTime;
     } else {
-      player.responseTime = responseTimeFor(player, player.joined && pending, player === seat, now);
+      player.responseTime = responseTimeFor(player, player.joined && pending[i], player === seat, now);
     }
-    player.pending = pending;
+    player.pending = pending[i];
   });
 }
 
@@ -125,10 +138,66 @@ export class Table extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS game (id INTEGER PRIMARY KEY, state TEXT, meta TEXT)');
   }
 
-  // The lobby and alarms can work from metadata alone. A play reads a fresh
-  // snapshot, and runs to the storage writes without yielding to another move.
+  // The lobby and most alarms work from metadata alone. Any other request starts at
+  // current(), and runs to the storage writes without yielding to another move.
   metadata() {
     return JSON.parse(this.sql.exec('SELECT meta FROM game WHERE id=1').one().meta);
+  }
+
+  // Reads the save and drops whatever was kept from another one. This is the only rule that
+  // decides if a kept value may be used, so every use of `kept` starts here, again after an
+  // await. Compare the whole text: a revision can return with other content after a rollback.
+  current() {
+    const row = this.sql.exec('SELECT state, meta FROM game WHERE id=1').one();
+    const table = JSON.parse(row.meta);
+    if (this.kept?.text !== row.state) this.kept = {text: row.state, views: []};
+    const facts = JSON.stringify(shown(table));
+    if (this.kept.shown !== facts) Object.assign(this.kept, {shown: facts, views: []});
+    return table;
+  }
+
+  parsed() {
+    return this.kept.parsed ??= JSON.parse(this.kept.text);
+  }
+
+  // A seat is found by its place in the metadata. Refuse a save that seats someone else there.
+  state({players}) {
+    const state = this.kept.state ??= rules().loadTurn(this.parsed());
+    if (JSON.stringify(state.saved.players?.map?.(p => p?.name)) !== JSON.stringify(players.map(p => p.name))) {
+      throw rules().incompatible();
+    }
+    return state;
+  }
+
+  build(table, seats) {
+    const state = this.state(table);
+    const {views, log} = rules().inspect(state, true, seats);
+    this.kept.log = log;
+    for (const i of seats) this.kept.views[i] = versioned(table.players[i].name, publicView(views[i], log, shown(table), state));
+  }
+
+  // Finish what the next requests need just after an answer, so that nobody waits for it.
+  prepareSoon() {
+    this.timer ??= setTimeout(() => {
+      this.timer = undefined;
+      if (!this.unprepared) this.prepare();
+    }, 20);
+  }
+
+  // Never writes the game, so a failure in here costs only the time that it would have saved.
+  prepare() {
+    let table;
+    try {
+      table = this.current();
+      if (table.computerStatus === 'playing') return;
+      const seats = table.players.flatMap((p, i) => p.joined && !p.computer && !this.kept.views[i] ? [i] : []);
+      if (seats.length) this.build(table, seats);
+      rules().warm(this.state(table));
+    } catch {
+      this.kept = undefined;
+      this.unprepared = true;
+      prepareFailed(table?.id);
+    }
   }
 
   plan(table, actor) {
@@ -165,7 +234,7 @@ export class Table extends DurableObject {
     else await this.ctx.storage.setAlarm(due);
   }
 
-  async progress(table, state, actor, move, {limit, careful} = {}) {
+  async progress(table, state, actor, move, {seats = [], limit, careful} = {}) {
     const prior = move?.prior ?? state;
 
     // An older writer may have advanced the game without recording its waits.
@@ -177,8 +246,8 @@ export class Table extends DurableObject {
     const next = rules().advance(state, table.players, limit, careful);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
-    const {views, log} = rules().inspect(next.state,true);
-    boardSummary(table, views, prior, move?.seat, required);
+    const {views, log, summary} = rules().inspect(next.state, true, seats);
+    boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
     await this.persist(table, next.state, actor);
     return {views, log, state: next.state};
@@ -212,10 +281,12 @@ export class Table extends DurableObject {
   async alarm(info) {
     const table = this.metadata();
     if (table.computerStatus === 'playing') {
-      const state = rules().loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
+      const state = this.state(this.current());
+
       // The batch before a retry can have run out of CPU time.
       await this.progress(table, state, undefined, undefined, {careful: !!info?.isRetry});
       // persist reschedules the next batch or the earliest human alert.
+      this.prepareSoon();
       await this.env.DIRECTORY.getByName('friends').computerChanged(table.id);
       return;
     }
@@ -252,7 +323,7 @@ export class Table extends DurableObject {
 
   seat(path, name, profile, body, careful) {
     return respond(async () => {
-      const table = this.metadata();
+      const table = ['/summary', '/join', '/mute'].includes(path) ? this.metadata() : this.current();
       const index = table.players.findIndex(p => p.name === name);
       const seat = table.players[index];
       check(seat && !seat.computer, 'Table unavailable.', 404);
@@ -282,8 +353,7 @@ export class Table extends DurableObject {
       }
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {
-        const {revision} = this.sql.exec("SELECT json_extract(state, '$.revision') AS revision FROM game WHERE id=1").one();
-        return {changed: body.marker !== changeMarker(revision, table)};
+        return {changed: body.marker !== changeMarker(this.parsed().revision, table)};
       }
       if (path === '/mute') {
         check(typeof body.muted === 'boolean', 'Choose a mute setting.');
@@ -291,7 +361,13 @@ export class Table extends DurableObject {
         await this.persist(table);
         return {};
       }
-      const state = rules().loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
+      if (path === '/view') {
+        if (!this.kept.views[index]) this.build(table, [index]);
+        const text = this.kept.views[index];
+        if (updated) await this.persist(table);
+        return JSON.parse(text);
+      }
+      const state = this.state(table);
       if (path === '/preview') {
         check(state.requestIds[index] && state.requestIds[index] === body.requestId,
           'This turn has changed. Refresh to continue.', 409);
@@ -310,18 +386,19 @@ export class Table extends DurableObject {
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const result = await this.progress(table, next, name, move, {careful});
-        return publicView(result.views[index], result.log, table, result.state);
+        const result = await this.progress(table, next, name, move, {seats: [index], careful});
+        return JSON.parse(versioned(name, publicView(result.views[index], result.log, shown(table), result.state)));
       }
-      const {views, log} = rules().inspect(state,true);
-      const view = views[index];
-      if (updated) await this.persist(table);
-      if (path === '/view') return publicView(view, log, table, state);
       check(path === '/activity', 'Unknown route.', 404);
+      if (!this.kept.log) this.build(table, [index]);
+      const {log} = this.kept;
+      if (updated) await this.persist(table);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
-      return new (rules().GameLogs)().getLogsForGameView(view.id, {gameLog: log}, body.generation)
-        .map(entry => activityEntry(entry, view.players, true)).reverse();
+      return new (rules().GameLogs)().getLogsForGameView(state.saved.players[index].id, {gameLog: log}, body.generation)
+        .map(entry => activityEntry(entry, state.saved.players, true)).reverse();
+    }).finally(() => {
+      if (this.kept && path !== '/summary') this.prepareSoon();
     });
   }
 }

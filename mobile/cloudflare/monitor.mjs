@@ -35,6 +35,10 @@ export function alarmFailure(id) {
   report('alarm_failed', id);
 }
 
+export function prepareFailed(id) {
+  report('prepare_failed', id);
+}
+
 export function computerPaused(id, prompt, version) {
   report('computer_turn_paused', id, {prompt, version});
 }

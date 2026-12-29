@@ -121,6 +121,11 @@ function take(state, careful) {
   return careful || !game ? restore(state) : game;
 }
 
+// Restores the game for the next command ahead of time.
+export function warm(state) {
+  if (!games.has(state)) games.set(state, restore(state));
+}
+
 function checkEvent(event, players) {
   if (!Number.isInteger(event.seat) || !isCommand(event.cmd) || !Array.isArray(event.times) ||
       !event.times.every(Number.isSafeInteger) || !Array.isArray(event.timers) || event.timers.length !== players) {
@@ -373,9 +378,13 @@ export function turnWindowFor(view, log, state) {
   return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
 }
 
-export function inspect(state, phone = false) {
+// Always restores the save itself, so it also proves that a later request can.
+// Builds the views of `seats`, by default all, and says in `summary` which seats owe a decision.
+export function inspect(state, phone = false, seats) {
   const game = restore(state);
-  const views = game.players.map((p, i) => {
+  const views = [];
+  for (const i of seats ?? game.players.keys()) {
+    const p = game.players[i];
     const view = Server.getPlayerModel(p);
     rankingPrompt(state, i, view);
     phonePrompt(view.waitingFor);
@@ -394,10 +403,13 @@ export function inspect(state, phone = false) {
     describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
     if (phone && view.requestId) view.placements = projectPlacements(p, view.waitingFor);
-    return view;
-  });
-  if (!phone) return copy({views,log:game.gameLog});
-  return copy({views, log: phoneLog(game, state.history)});
+    views[i] = view;
+  }
+  const {phase, generation, activePlayer} = game;
+  const summary = {phase, generation, active: activePlayer.name,
+    pending: pendingRequests(state, game.players.map(p => phase === Phase.END ? undefined : p.getWaitingFor()))};
+  if (!views.length) return {views, summary};
+  return {...copy({views, log: phone ? phoneLog(game, state.history) : game.gameLog}), summary};
 }
 
 // Project one seat through the same visibility boundary as a phone. Never

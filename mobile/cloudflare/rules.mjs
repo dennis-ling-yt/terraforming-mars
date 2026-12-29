@@ -2,7 +2,8 @@
 // needs to start. Load it with `require` on first use: sign-in, the list of games and a check
 // for changes never need it. The bundled `require` is synchronous, so no request can run
 // between reading a save and writing the next one.
-export {create, inspect, loadTurn, play, preview, requiredRequests, turnWindowFor} from './engine.mjs';
+export {create, inspect, loadTurn, play, preview, requiredRequests, turnWindowFor, warm} from './engine.mjs';
+export {incompatible} from './checkpoint.mjs';
 export {advance} from './run-computers.mjs';
 export {newStrategyVersion} from './computer.mjs';
 export {GameLogs} from '../../src/server/routes/GameLogs.ts';

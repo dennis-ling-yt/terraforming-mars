@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {test} from 'node:test';
+import {isDeepStrictEqual} from 'node:util';
+import {setTimeout as delay} from 'node:timers/promises';
+import {SeededRandom} from '../../../src/common/utils/Random.ts';
+import {group} from './qa-group.mjs';
+
+const names = ['west', 'east', 'south', 'north', 'middle'];
+
+// Whole games take minutes. Run them by hand with SPEED_STEPS=100000, and other games with SPEED_SEED.
+const steps = Number(process.env.SPEED_STEPS ?? 45);
+const seed = Number(process.env.SPEED_SEED ?? 0.4);
+
+async function same(actual, expected, title) {
+  if (!isDeepStrictEqual(actual, expected)) assert.deepEqual(actual, expected, title);
+}
+
+// Read every seat's view and History through the service, and compare them with the stored game itself.
+async function compare({api, fixture, id}, title) {
+  for (;;) {
+    const fresh = await fixture({fresh: true});
+    const answers = await Promise.all(fresh.seats.map(async ({name, reads, pages}) => reads && {
+      view: await api(names.indexOf(name), 'view', {id, supportsStackRanking: true}),
+      pages: await Promise.all(pages.map((_, i) => api(names.indexOf(name), 'activity', {id, generation: i + 1}))),
+    }));
+
+    // Computers may have moved on between the two readings.
+    if (!isDeepStrictEqual(await fixture({row: true}), {state: fresh.state, meta: fresh.meta})) continue;
+    same(fresh.summary, fresh.expected, title);
+    fresh.seats.forEach(({name, view, pages}, i) => {
+      if (!answers[i]) return;
+      const {version, ...rest} = answers[i].view;
+      same(rest, view, title + ', ' + name);
+      same(answers[i].pages, pages, title + ', History of ' + name);
+      assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(rest)).digest('hex'));
+    });
+    return fresh;
+  }
+}
+
+for (const {title, people, computers = [], draft} of [
+  {title: 'two people', people: 2},
+  {title: 'three people and two computers in a draft', people: 3, computers: ['hard', 'normal'], draft: true},
+  {title: 'two people and a computer in Stack Ranking', people: 2, computers: ['easy'], draft: 'stack'},
+  {title: 'five people in Stack Ranking', people: 5, draft: 'stack'},
+]) {
+  for (const prepared of ['always', 'never', 'until a restart']) {
+    test(title + ' always see the stored game, prepared ' + prepared, async t => {
+      const {api, post} = await group(t, names.slice(0, people), 'test/speed-worker.mjs');
+      const random = new SeededRandom(seed);
+      const pick = list => list[Math.floor(random.next() * list.length)];
+      await api(null, 'fixture', {seed, timers: prepared !== 'never'});
+      const {id} = await api(0, 'create', {title, friends: names.slice(1, people), computers, draft});
+      const table = {api, id, fixture: data => api(null, 'fixture', {id, ...data})};
+      await compare(table, 'created');
+      for (let seat = 1; seat < people; seat++) {
+        await api(seat, 'join', {id, supportsStackRanking: true});
+        await compare(table, 'joined by ' + names[seat]);
+      }
+      let old;
+      for (let step = 1; step <= steps; step++) {
+        const at = 'step ' + step;
+        if (prepared === 'until a restart' && random.next() < 0.3) await table.fixture({restart: true});
+        if (prepared === 'always') await table.fixture({step: true});
+        const {seats, expected: {phase, pending}} = await compare(table, at);
+        if (phase === 'end') break;
+        const waiting = seats.flatMap(({reads}, i) => reads && pending[i] ? [i] : []);
+        if (!waiting.length) {
+          await delay(10);
+          continue;
+        }
+        const {name, view} = seats[pick(waiting)];
+        const seat = names.indexOf(name);
+        if (random.next() < 0.1) await api(seat, 'mute', {id, muted: random.next() < 0.5});
+        if (old) await api(seat, 'move', {id, requestId: old, action: {type: 'option'}}, 409);
+        const actions = await api(null, 'fixture', {choices: view});
+        actions.unshift(...actions.splice(0, 3).sort(() => random.next() - 0.5));
+        for (const action of actions) {
+          const move = {id, requestId: view.requestId, action};
+          if (phase === 'action' && random.next() < 0.5) {
+            const preview = await post(seat, 'preview', {id, requestId: view.requestId, actions: [action]});
+            if (preview.ok && !(await preview.json()).prompt) move.action = {type: 'staged', actions: [action]};
+          }
+          const response = await post(seat, 'move', move);
+          if (response.ok) {
+            const {version, ...answer} = await response.json();
+            assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(answer)).digest('hex'));
+            old = view.requestId;
+            break;
+          }
+          assert.equal(response.status, 400, at);
+          await compare(table, at + ', refused');
+        }
+        assert.equal(old, view.requestId, at);
+      }
+    });
+  }
+}
