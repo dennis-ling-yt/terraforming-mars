@@ -198,6 +198,23 @@ test('a move held after its write answers with its own save, and the next check 
   await check();
 });
 
+test('the proof of a move is what everyone then reads, with nothing restored again', async t => {
+  const {id, api, fixture, view, move, check} = await start(t);
+  await move(0);
+  const {restores} = await fixture({count: true});
+  const answers = [await view(0), await view(1), await api(1, 'activity', {id, generation: 1})];
+  assert.equal((await fixture({count: true})).restores, restores);
+  await check();
+  await fixture({restart: true});
+  assert.deepEqual([await view(0), await view(1), await api(1, 'activity', {id, generation: 1})], answers);
+
+  // The proof goes with its save.
+  const before = await fixture({row: true});
+  await move(1);
+  await fixture({replace: before});
+  await check();
+});
+
 test('a prepared table restores the game once for a move, to prove its save', async t => {
   const {api, id, fixture, view, move} = await start(t);
   await move(0);

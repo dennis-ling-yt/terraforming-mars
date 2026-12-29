@@ -211,7 +211,9 @@ export class Table extends DurableObject {
 
   build(table, seats) {
     const state = this.state(table);
-    const {views, log} = rules().inspect(state, true, seats);
+
+    // What proved this save is what a read builds, unless loadTurn replaced the save's prompt.
+    const {views, log} = (state === this.kept.parsed && this.kept.proof) || rules().inspect(state, true, seats);
     this.kept.log = log;
     for (const i of seats) {
       this.kept.views[i] = finished(table, i, {views, log, state});
@@ -245,6 +247,7 @@ export class Table extends DurableObject {
       if (table.computerStatus === 'playing') return;
       const seats = table.players.flatMap((p, i) => p.joined && !p.computer && !this.kept.views[i] ? [i] : []);
       if (seats.length) this.build(table, seats);
+      this.kept.proof = undefined;
       if (table.players.some(p => !p.computer && p.pending)) rules().warm(this.state(table));
       if (!this.kept.stored && this.kept.views.some(Boolean)) {
         this.sql.exec('INSERT OR REPLACE INTO views VALUES (1,?)',
@@ -269,7 +272,7 @@ export class Table extends DurableObject {
     return reconcile(table.jobs, seats, Date.now(), this.live);
   }
 
-  async persist(table, state, actor) {
+  async persist(table, state, actor, proof) {
     if (this.live) checkProgress(table);
     const {jobs, due, sent} = this.plan(table, actor);
     table.jobs = jobs;
@@ -283,7 +286,11 @@ export class Table extends DurableObject {
     // remote calls or real notification side effects occur during replay.
     const meta = JSON.stringify(table);
     if (state) {
-      this.sql.exec('INSERT OR REPLACE INTO game VALUES (1,?,?)', JSON.stringify(state), meta);
+      const text = JSON.stringify(state);
+      this.sql.exec('INSERT OR REPLACE INTO game VALUES (1,?,?)', text, meta);
+
+      // The phones that this move wakes can use what proved it. As ever, current() decides.
+      this.kept = {text, proof};
     } else {
       this.sql.exec('UPDATE game SET meta=? WHERE id=1', meta);
     }
@@ -310,7 +317,7 @@ export class Table extends DurableObject {
     const {views, log, summary} = rules().inspect(next.state, true, people);
     boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
-    await this.persist(table, next.state, actor);
+    await this.persist(table, next.state, actor, {views, log});
     return {views, log, state: next.state};
   }
 
