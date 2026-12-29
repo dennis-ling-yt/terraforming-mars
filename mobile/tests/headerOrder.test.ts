@@ -106,15 +106,15 @@ for (const [width, fontScale, showVP] of [
   });
 }
 
-for (const [name, scrolls] of [['Alexandertheold', true], ['borealis', false]] as const) {
-  test('large text ' + (scrolls ? 'scrolls the strip before it squeezes look-alike names' : 'keeps every seat in view with one long name'), async t => {
+for (const [name, scrolls] of [['Alexandertheold', true], ['borealis', false], ['mmonster', false]] as const) {
+  test('large text ' + (scrolls ? 'scrolls the strip before it squeezes look-alike names' : 'keeps every seat in view with one ' + name), async t => {
     Object.assign(screen, {width: 375, fontScale: 1.353});
     const view = game(5);
     if (scrolls) view.players[2].name = 'AlexandertheGreat';
     view.players[1].name = name;
     const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
     assert.equal(!!id('cards.overflow'), scrolls);
-    assert.match(id('order.ring.yellow').nextElementSibling!.textContent!, scrolls ? /^Al.*….+/ : /^bo.*…$/);
+    assert.match(id('order.ring.yellow').nextElementSibling!.textContent!, scrolls ? /^Al.*….+/ : /^(bo.*…|mm…?)$/);
   });
 }
 

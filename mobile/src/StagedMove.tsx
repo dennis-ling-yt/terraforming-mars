@@ -335,7 +335,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
     {(paying || choice?.prompt.type === 'projectCard' || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
     <MoveActions payments={payments} staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm :
-        prompt?.type === 'player' && !decision?.response ? 'Choose player' : 'Continue'} onPress={() => {
+        choice?.prompt.type === 'player' && !decision?.response ? 'Choose player' : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));
       }}>

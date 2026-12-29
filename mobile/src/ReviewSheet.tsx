@@ -11,6 +11,7 @@ import {categories} from './standings';
 import {useRowFocus} from './Players';
 import {review, type Review} from './gameReview';
 import type {PlayerView} from './game';
+import {nameWidth} from './shortName';
 import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
@@ -41,9 +42,10 @@ function Scores({data}: {data: Review}) {
   const column = viewport / visible;
   const overflow = visible < rows.length;
 
-  // A name part too long for its column is set up to a sixth smaller, so it stays whole. A wide letter takes 8.7 points.
-  const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(part => part.length)));
-  const nameSize = type.strong.fontSize * (stacked ? 1 : Math.min(1, Math.max(5 / 6, (column - 10) / (8.7 * scale * longest))));
+  // A name part too long for its column is set up to a sixth smaller, so it stays whole.
+  const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(nameWidth)));
+  const needed = longest * type.strong.fontSize * scale * phoneScale(width);
+  const nameSize = type.strong.fontSize * (stacked ? 1 : Math.min(1, Math.max(5 / 6, (column - 10) / needed)));
 
   // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
   const grid = Platform.OS === 'web' && !stacked ? {

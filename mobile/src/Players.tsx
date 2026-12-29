@@ -178,7 +178,7 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
   // Look-alike names need four or five letters. The strip scrolls before it squeezes them to “A…v” or “Aav”.
   const full = fitNames(view, Infinity);
   const squeezed = !ordered && fitNames(view, ((available + 2) / count - ring - 7) / (size.small * scale))
-    .some((name, i) => name !== full[i] && name.length < 4 && !name.endsWith('…'));
+    .some((name, i) => name.length < 4 && !full[i].startsWith(name.replace('…', '')));
   const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale, squeezed ? ring + 5 + 2.9 * size.small * scale : 0);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 

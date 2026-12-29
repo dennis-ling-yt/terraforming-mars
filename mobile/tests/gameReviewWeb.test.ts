@@ -70,20 +70,23 @@ for (const width of [320, 375, 440]) {
 }
 
 const third = (440 - 32 - 136) / 3;
-for (const [name, fontScale, scale] of [
-  ['nineteen9', 1, 1],
-  ['long_player_name', 1, 1],
-  ['commanders', 1, (third - 10) / 87],
-  ['AlexandertheBrave', 1, 5 / 6],
-  ['alexanderthebrave', 1.6, 1],
+for (const [name, width, fontScale, scale] of [
+  ['tenletters', 440, 1, 1],
+  ['long_player_name', 440, 1, 1],
+  ['christina', 440, 1, 1],
+  ['bernadotte', 440, 1, (third - 10) / 85.2],
+  ['mammothman', 440, 1, 5 / 6],
+  ['AlexandertheBrave', 440, 1, 5 / 6],
+  ['alexanderthebrave', 440, 1.6, 1],
+  ['terraformars', 375, 1, 1],
 ] as const) {
-  test('Web Scores sets ' + name + ' only as small as its column needs at text size ' + fontScale, async t => {
+  test('Web Scores sets ' + name + ' only as small as its column needs at ' + width + ' and text size ' + fontScale, async t => {
     web(t, capable);
-    Object.assign(screen, {width: 440, fontScale});
+    Object.assign(screen, {width, fontScale});
     const view = game();
     view.players[2].name = name;
     const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
-    if (fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
+    if (width === 440 && fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
     const shown = native(id('review.green').querySelector('span')!).style.fontSize as number;
     assert.ok(Math.abs(shown - size.body * scale) < 0.001, shown + ' instead of ' + size.body * scale);
   });
