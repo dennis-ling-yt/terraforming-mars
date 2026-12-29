@@ -815,17 +815,27 @@ for (const [name, heading, title] of [
   ['final greenery', 'Place any final greenery from plants', 'Select space for greenery tile'],
   ['World Government', 'Select action for World Government Terraforming', 'Add an ocean'],
 ]) {
-  test('only the placement title and Cancel sit above the map for ' + name, async t => {
-    const {id, tap, text, layout} = await game(t, [], {...recapped, waitingFor:
+  for (const height of [667, 956]) test('only the placement title and Cancel sit above the map for ' + name + ' at ' + height, async t => {
+    Object.assign(screen, {width: height === 667 ? 375 : 440, height});
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    const {id, tap, text, layout, render, page, drafts, view} = await game(t, [], {...recapped, waitingFor:
       {type: 'or', title: heading, buttonLabel: 'Confirm', options: [spot(title), other]}});
     const recap = () => native(id('recap.panel')).style.display;
     const above = text(id('turn.scroll'));
+    const shown = above.slice(0, above.indexOf('Recap'));
     assert.equal(recap(), 'flex');
     await tap('option.0');
     await layout();
     assert.equal(recap(), 'none');
     assert.match(text(id('choice.change')), /Cancel$/);
-    assert.ok(text(id('turn.scroll')).startsWith(text(id('choice.change'))));
+    assert.ok(id('choice.change').getAttribute('aria-label')!.startsWith(shown + '. '));
+    assert.ok(!text(id('turn.scroll')).includes(shown));
+
+    // Returning from My games starts VoiceOver at the placement title.
+    await render(null);
+    await render(page({initial: drafts.restore('one', view)}));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('choice.change'));
     await tap('choice.change');
     assert.equal(recap(), 'flex');
     assert.equal(text(id('turn.scroll')), above);

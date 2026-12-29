@@ -788,8 +788,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   React.useLayoutEffect(toForm, [draft.index]);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const projectTitle = useRef<React.ComponentRef<typeof View>>(null);
-  const pickerHeading = !turn.from && !project && draft.index !== undefined && isProjectPicker(choice.prompt) &&
-    turnOptions(view)?.[draft.index] === choice.prompt ? projectTitle : undefined;
+  const pickerHeading = !project && draft.index !== undefined && (choosingSpace || !turn.from && isProjectPicker(choice.prompt) &&
+    turnOptions(view)?.[draft.index] === choice.prompt) ? projectTitle : undefined;
   const announced = useRef<string | undefined | null>(null);
   const unconfirmed = !!confirmMove;
   const showPayment = paying && !unconfirmed;
@@ -886,7 +886,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                     </> : (
                       <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
                         stackedMenu || shortMenu ? {gap: 4} : {display: 'contents'}}>
-                        {!titledPayment && !pickerHeading && (!choosingSpace || prompt === choice.prompt) && question}
+                        {!titledPayment && !pickerHeading && question}
                         {recapPanel}
                       </View>
                     )}
