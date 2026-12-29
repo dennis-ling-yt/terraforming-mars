@@ -1339,6 +1339,11 @@ export default function Play(props: Props) {
     setReady(undefined);
   }, []);
 
+  // So can a list that stays ready behind another tab.
+  React.useLayoutEffect(() => () => {
+    if (dragging.current) detach(dragging.current);
+  }, [tab, side, detach]);
+
   const refreshGame = useLatest(props.onRefresh);
   const goBack = useLatest(props.onBack);
   const retry = props.delayed && !props.confirmMove ? refreshGame : undefined;

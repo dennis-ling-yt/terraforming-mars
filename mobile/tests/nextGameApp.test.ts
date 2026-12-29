@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {SessionDrafts} from '../src/turnDraft.ts';
 import {measure, native} from './draw.ts';
-import {app, destination, here, home, next, waiting} from './nextGameApp.ts';
+import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
 
 for (const feedback of [false, true]) {
   test('only a tap opens the verified table after confirmation, feedback ' + feedback, async t => {
@@ -200,3 +200,22 @@ for (const status of [0, 400]) {
     assert.deepEqual(calls.map(c => c.path), ['/changes']);
   });
 }
+
+test('a pull of the hand that never ends cannot hold back the next move', async t => {
+  const {Platform} = await import('react-native');
+  const prior = Platform.OS;
+  Object.assign(Platform, {OS: 'ios'});
+  t.after(() => Object.assign(Platform, {OS: prior}));
+  const {open, id, press, run, take, reply} = await app(t);
+  const cardsInHand = [{name: 'Mine'}, {name: 'Birds'}];
+  await open({...waiting, cardsInHand});
+  await press(id('tab.2'));
+  const send = (event: string, y: number) => run(() => Reflect.get(native(id('cards.scroll')), event)({nativeEvent: {contentOffset: {y}}}));
+  await send('onScrollBeginDrag', 0);
+  await send('onScroll', -105);
+  await run(() => take('/changes').reply({changed: true}));
+  await reply('/view', {...before, requestId: 'new', marker: '8:2:v2', cardsInHand});
+  await press(id('tab.0'));
+  await run(() => t.mock.timers.tick(500));
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+});
