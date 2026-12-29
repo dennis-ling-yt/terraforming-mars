@@ -186,10 +186,14 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
 const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
 type Counted = Exclude<Change, {kind: 'tile'}>;
 
-function sameTotal(change: Change, effect: Change): effect is Counted {
-  if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind || Math.sign(effect.amount) !== Math.sign(change.amount)) return false;
+function sameUnit(change: Change, effect: Change): effect is Counted {
+  if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind) return false;
   return ('player' in effect ? effect.player : undefined) === ('player' in change ? change.player : undefined) &&
     ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined);
+}
+
+function sameTotal(change: Change, effect: Change): effect is Counted {
+  return sameUnit(change, effect) && change.kind !== 'tile' && Math.sign(effect.amount) === Math.sign(change.amount);
 }
 
 // The service links a rival's line to an action. The action must also show the same amount here.
@@ -303,8 +307,8 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     const action = actions[i];
     const plays = action ? roots.get(action) ?? [] : [];
     const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
-    // A result with an amount is checked against the totals below, like any other line of its action.
-    if (!included.has(entries[i]) && (h?.role !== 'result' || h.tile || !display?.changes)) return index;
+    const repeated = !included.has(entries[i]);
+    if (repeated && (index < 0 || h?.tile || !display?.changes)) return index;
     const play = list[index]?.display;
     if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
     if (display && (display.actor !== h?.actor || ends(display))) return i;
@@ -321,8 +325,10 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       (root.notes ??= []).push(entry);
       return index;
     }
+
+    // A total is what the action came to, so a line that is part of it can hold more than the total.
     const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
-      display.purchase || !saved.some(e => sameTotal(c, e) && Math.abs(e.amount) >= Math.abs(c.amount)));
+      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) : sameTotal(c, e) && Math.abs(e.amount) >= Math.abs(c.amount)));
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
@@ -339,7 +345,10 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       return false;
     }
     const at = place(entry, i);
-    const host = namesCards(entry, list[i - 1], owner) ? list[shown[i - 1]] : undefined;
+    const line = namesCards(entry, list[i - 1], owner) ? list[shown[i - 1]] : undefined;
+
+    // Another player's action never carries the names of your cards.
+    const host = line?.display?.actor === list[i - 1]?.display?.actor ? line : undefined;
     if (host) (host.notes ??= []).push(entry);
     shown.push(host ? shown[i - 1] : at);
     return !host && at === i;

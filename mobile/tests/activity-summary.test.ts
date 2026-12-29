@@ -121,6 +121,11 @@ test('your card names never join a purchase of another player', () => {
     parts: [{text: 'You bought '}, {text: 'Mine', card: 'Mine'}]};
   assert.equal(presentRows([bought, own], names, () => undefined, 'blue').rows.length, 2);
   assert.equal(presentRows([bought, own], names, () => undefined, undefined, 'blue').rows.length, 2);
+  const shared = {turn: 't', action: 'a'};
+  const mine = {...row('bought 1 card(s)', 'blue', 2), history: {...shared, actor: 'blue'}};
+  const theirs = played('Research', 1, {...shared, actor: 'red', role: 'action'});
+  const {rows} = presentRows([theirs, mine, {...own, ordinal: 3}], names, () => undefined, 'blue');
+  assert.ok(rows.every(r => r.display?.actor === 'blue' || !r.notes?.some(n => n.private)));
 });
 
 test('an amount that the totals of its action leave out keeps its line', () => {
@@ -131,6 +136,10 @@ test('an amount that the totals of its action leave out keeps its line', () => {
   assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 2);
   root.history!.effects!.push({kind: 'tr', player: 'blue', amount: 1});
   assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 1);
+  const steel = {...row('gained 2 steel', 'blue', 3, 'change'), history: {...history, counted: true}};
+  assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 2);
+  root.history!.effects!.push({kind: 'stock', player: 'blue', unit: 'steel', amount: 1});
+  assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 1);
   const raid = played('Hired Raiders', 1, {...history, role: 'action', effects: [{kind: 'stock', player: 'red', unit: 'megacredits', amount: 6}]});
   const both = {...row('gained 6 M€ by discarding 3 cards', 'red', 2), history: {coveredBy: 'a'}};
   assert.equal(presentRows([raid, both], names, () => undefined).rows.length, 2);

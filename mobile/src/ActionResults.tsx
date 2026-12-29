@@ -253,7 +253,7 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
   const historyLink = targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
     {paddingVertical: titleInset, marginVertical: -titleInset};
   const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
-  return <View style={compact ? [wrap, {justifyContent: 'flex-end', alignContent: 'center', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
+  return <View pointerEvents="box-none" style={compact ? [wrap, {justifyContent: 'flex-end', alignContent: 'center', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
     {card && (compact || !card.printed || price !== undefined && !entry.history?.tile) ? <Control ref={trigger} onLayout={links.measure('title')} accessibilityRole="link"
       accessibilityLabel={reference + label + (Object.hasOwn(standardDescriptions, card.name) ? ', Standard project' : '') + (price !== undefined ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}
