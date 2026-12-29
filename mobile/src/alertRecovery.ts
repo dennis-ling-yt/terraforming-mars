@@ -1,7 +1,7 @@
 import type {Home} from './client';
 
-// Keep only the last opted-in player on this installation. The OS permission
-// and a new, authenticated home response are both required before recovery.
+// Keep only the last opted-in player on this installation. Recovery also needs
+// the OS permission and that player signed in.
 export function alertRecovery(store: {
   read: () => Promise<string | null>;
   write: (name: string | null) => Promise<void>;
@@ -43,7 +43,7 @@ export function alertRecovery(store: {
     // Notifications turned off in iPhone Settings leave the opt-in as it was, so allowing them again restores it.
     if (!device) return false;
     // No settings write here. This account's reminder, zone and quiet hours
-    // might have changed on another phone since the old session expired.
+    // might have changed on another phone since the registration ended.
     await register(device);
     return active();
   }

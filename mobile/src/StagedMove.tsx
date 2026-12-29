@@ -242,6 +242,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   // The fee for drawing a Prelude names no card of its own.
   const question = nested && promptTitle(selectedOption, projected) || prompt &&
     (offer && plan.steps.length === 1 && amountOnly(prompt, projected) ? 'Board of Directors' : questionTitle(prompt, projected));
+  const heading = placing && question || title;
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
     : space ? describe(space, projected, printedOnly)
@@ -269,7 +270,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           cancel();
         }} />
       </View>
-      <Text accessibilityRole="header" style={type.heading}>{placing && question || title}</Text>
+      <Text accessibilityRole="header" style={type.heading}>{heading}</Text>
       {!placing && <Text style={type.small}>Preview · No move submitted</Text>}
       {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
       {!placing && previous.map((step, i) => {
@@ -312,7 +313,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
-        {!placing && question !== title && <Text style={type.strong}>{question}</Text>}
+        {question !== heading && <Text style={type.strong}>{question}</Text>}
         {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +

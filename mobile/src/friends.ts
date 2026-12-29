@@ -71,20 +71,20 @@ export function gameSections(home: Home) {
 
 A game with its own title has no start date, so its players take that line. */
 export function muteRows(home: Home) {
-  const rows = gameSections(home).flatMap(section => section.rows).filter(({game}) => game.joined && !game.solo);
-  const players = (row: typeof rows[number]) => row.name.split(', ').sort().join();
-  const day = (row: typeof rows[number]) => row.date && localDate(row.game.createdAt ?? 0);
+  const rows = gameSections(home).flatMap(section => section.rows).filter(({game}) => game.joined && !game.solo)
+    .map(row => ({...row, players: row.name.split(', ').sort().join(), day: row.date && localDate(row.game.createdAt ?? 0)}));
   return rows.map(row => {
-    const others = rows.filter(other => other !== row && players(other) === players(row));
-    const date = others.some(other => day(other) === day(row)) ? row.date : day(row);
+    const others = rows.filter(other => other !== row && other.players === row.players);
+    const date = others.some(other => other.day === row.day) ? row.date : row.day;
 
     const named = row.generated ? '' : opponentNames(row.game, home.name);
 
     // Games dealt in the same minute need what sets them apart in My games.
-    const detail = [date && 'Started ' + date, named, row.position, others.some(other => other.title === row.title) && row.section]
-      .filter(Boolean).join(', ').replace(/^g/, 'G');
+    const facts = [date && 'started ' + date, named, row.position, others.some(other => other.title === row.title) && row.section]
+      .filter(Boolean).join(', ');
+    const detail = named ? facts : facts.charAt(0).toUpperCase() + facts.slice(1);
     const spoken = 'Mute ' + (row.generated && row.game.names.length > 1 ? 'the game with ' : '') + row.name;
-    return {game: row.game, name: row.name, detail, label: [spoken, detail.replace('Started', 'started')].filter(Boolean).join(named ? ' with ' : ', ')};
+    return {game: row.game, name: row.name, detail, label: [spoken, facts].filter(Boolean).join(named ? ' with ' : ', ')};
   });
 }
 

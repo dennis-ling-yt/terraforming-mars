@@ -1115,8 +1115,8 @@ function AppContent() {
   const alertsBlocked = Platform.OS !== 'ios' ? 'Turn notifications only work in the iPhone app.'
     : !home?.pushAvailable ? 'The game server can’t send notifications right now.'
     : alertOffer.denied ? alertsDeniedMessage : undefined;
-  const mutes = home ? muteRows(home) : [];
-  const settings = home && (
+  const mutes = screen === 'settings' && home && (!home.beta || home.pushAvailable) ? muteRows(home) : [];
+  const settings = screen === 'settings' && home && (
     <>
       <View style={s.panel}>
         <Text style={s.label}>Account{home.beta?' · Beta':home.pilot?' · Pilot':''}</Text>
@@ -1179,7 +1179,7 @@ function AppContent() {
           onChange={(v) => preferences(home.reminder, v)}
         />
       </View>}
-      {(!home.beta || home.pushAvailable) && !!mutes.length && <View style={s.panel}>
+      {!!mutes.length && <View style={s.panel}>
         <Text style={s.label}>Mute a game</Text>
         {mutes.map(({game: g, name, detail, label}) => (
           <Toggle

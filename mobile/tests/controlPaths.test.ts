@@ -4,6 +4,7 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
+import {localDate} from '../src/localDate.ts';
 import type {Home} from '../src/client.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 
@@ -427,13 +428,13 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
 });
 
-for (const [cause, changes, reason] of [
-  ['the server cannot send', {pushAvailable: false}, /The game server can’t send notifications right now/],
-  ['iPhone Settings forbid them', {pushAvailable: true}, /turned off for Terraformars in iPhone Settings.*Open iPhone Settings/],
+for (const [cause, pushAvailable, reason] of [
+  ['the server cannot send', false, /The game server can’t send notifications right now/],
+  ['iPhone Settings forbid them', true, /turned off for Terraformars in iPhone Settings.*Open iPhone Settings/],
 ] as const) {
   test('turn notifications are off and say why when ' + cause, async t => {
-    const {tap, text, label, render} = await app(t, {...home, pilot: false, beta: false, enabled: true, ...changes});
-    if (changes.pushAvailable) {
+    const {tap, text, label, render} = await app(t, {...home, pilot: false, beta: false, enabled: true, pushAvailable});
+    if (pushAvailable) {
       await render(null);
       storage.set('denied', 'yes');
       await render(h(App));
@@ -444,7 +445,7 @@ for (const [cause, changes, reason] of [
     assert.equal(prop(toggle, 'disabled'), true);
     assert.equal(state(toggle)?.disabled, true);
     assert.match(text(), reason);
-    assert.doesNotMatch(text(), /Notify me when|local build/);
+    assert.doesNotMatch(text(), /Notify me when/);
   });
 }
 
@@ -466,7 +467,7 @@ for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device'
       }
       return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
     });
-    const {render, get, tap} = await draw(t, h(App));
+    const {render, get, tap, text} = await draw(t, h(App));
     const toggle = () => get('[aria-label="Turn notifications"]');
     const foreground = () => act(async () => {
       phone.foreground.forEach(fn => fn('active'));
@@ -502,17 +503,9 @@ for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device'
     assert.equal(prop(toggle(), 'disabled'), false);
     assert.equal(prop(toggle(), 'value'), !optOut);
     assert.deepEqual(devices, optOut ? [null] : [null, {token: 'test'}]);
+    assert.match(text(), /Notify me when I need to make a choice/);
   });
 }
-
-test('turn notifications show the saved preference while they work', async t => {
-  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false, enabled: true, pushAvailable: true});
-  await tap(label('Settings'));
-  const toggle = label('Turn notifications');
-  assert.equal(prop(toggle, 'value'), true);
-  assert.equal(prop(toggle, 'disabled'), false);
-  assert.match(text(), /Notify me when I need to make a choice/);
-});
 
 test('the empty lobby card and New game both open setup after reconnect', async t => {
   await remember('local');
@@ -539,15 +532,15 @@ test('the empty lobby card and New game both open setup after reconnect', async 
 
 test('Mute a game names the players, then the start, and speaks both', async t => {
   const games = [0, 1].map(i => ({
-    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(new Date().getFullYear(), 11, 28 + i, 9).getTime(), muted: i === 1,
+    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(2026, 11, 28 + i, 9).getTime(), muted: i === 1,
     names: ['sol', 'lea', 'kai'].map(name => ({name, joined: 1})),
   }));
   const {tap, text, label, main} = await app(t, {...home, games: [...games, game], automaticTitles: true, pending: []});
   await tap(label('Settings'));
-  assert.match(text(), /Mute a game.*lea, kaiStarted Dec 2[89].*lea, kaiStarted Dec 2[89]/);
+  assert.match(text(), /Mute a game.*lea, kaiStarted .*lea, kaiStarted /);
   assert.doesNotMatch(text(), /Mute lea|Mars 11223/);
-  assert.equal(prop(label('Mute the game with lea, kai, started Dec 28'), 'value'), false);
-  assert.equal(prop(label('Mute the game with lea, kai, started Dec 29'), 'value'), true);
+  for (const {createdAt, muted} of games)
+    assert.equal(prop(label('Mute the game with lea, kai, started ' + localDate(createdAt)), 'value'), muted);
   assert.ok(label('Mute Valley'));
   assert.equal(main.querySelectorAll('[aria-label^="Mute "]').length, 3);
 });

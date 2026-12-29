@@ -851,10 +851,10 @@ test('a placement that is already due shows its own title above the map', async 
 });
 
 test('a staged placement keeps its card, notice and price for the confirmation', async t => {
-  const {start, id, text, layout, tap, press} = await game(t, [ocean(), {}]);
+  const {start, id, get, text, layout, tap, press} = await game(t, [ocean(), {}]);
   await start();
   await layout();
-  assert.equal(text(id('stage.screen').querySelector<HTMLElement>('[data-role="header"]')!), 'Place an ocean');
+  assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), 'Place an ocean');
   assert.doesNotMatch(text(id('stage.scroll')), /Great Aquifer|No move submitted/);
   await tap('map.33');
   await press('stage.next');
