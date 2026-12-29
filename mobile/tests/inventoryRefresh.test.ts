@@ -139,7 +139,7 @@ test('five complete balances keep their Heat stop and point to a hidden change w
   await act(() => event('onScroll', 0, 379));
   arrow(1);
   t.mock.timers.tick(3000);
-  await show(heat);
+  await show({...heat, ...money});
   bounds();
   overflowIcon();
   assert.doesNotMatch(cells[5].getAttribute('aria-label')!, /change in/);

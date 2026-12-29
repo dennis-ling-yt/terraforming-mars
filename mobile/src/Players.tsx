@@ -15,6 +15,7 @@ import {playerColor} from './PlayMap';
 import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances, stockLabel} from './inventory';
+import {same} from './same';
 import {shortName} from './shortName';
 import type {TimedFeedback} from './moveFeedback';
 
@@ -127,7 +128,7 @@ export function useStockDisclosure() {
   return {...table, open, unchanged: {get live() {return visit.live && state.covered === open;}}};
 }
 
-export function Seats({view, player, select: onSelect, draft}: {
+export const Seats = React.memo(function Seats({view, player, select: onSelect, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
 }) {
@@ -281,7 +282,7 @@ export function Seats({view, player, select: onSelect, draft}: {
       </View>}
     </View>
   );
-}
+}, same);
 
 export function useRowFocus(viewport: number, paged = false, onReveal?: (x: number) => void) {
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -458,7 +459,7 @@ function inventoryFit(items: ReturnType<typeof balances>, room: number, scale: n
   return Math.max(0.9 / large, Math.min(1, room / (natural * scale * large)));
 }
 
-export function Inventory({player, rival, owner, changes, onColumns}: {
+export const Inventory = React.memo(function Inventory({player, rival, owner, changes, onColumns}: {
   player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
   onColumns?: (columns?: StockColumn[]) => void;
 }) {
@@ -635,7 +636,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
       </View>
     </>
   );
-}
+}, same);
 
 type Points = PublicPlayer['victoryPointsBreakdown'];
 
