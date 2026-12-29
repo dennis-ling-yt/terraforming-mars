@@ -186,7 +186,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
 const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
 const signed = (a: number, b: number) => Math.sign(a) === Math.sign(b);
 
-function sameTotal(change: Change, effect: ActionEffect) {
+function sameTotal(change: Change, effect: Change) {
   if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind || !signed(effect.amount, change.amount)) return false;
   return ('player' in effect ? effect.player : undefined) === ('player' in change ? change.player : undefined) &&
     ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined);
@@ -208,10 +208,9 @@ function coveredChange(entry: DisplayEntry, source: DisplayEntry) {
 function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
   const list = display.changes ??= [];
   for (const change of changes) {
-    const at = list.findIndex(c => c.kind === change.kind && c.kind === 'resource' && change.kind === 'resource' &&
-      c.unit === change.unit && c.player === change.player);
+    const at = list.findIndex(c => sameTotal(change, c));
     const last = list[at];
-    if (last?.kind === 'resource' && change.kind === 'resource' && signed(last.amount, change.amount)) {
+    if (last && 'amount' in last && 'amount' in change) {
       list[at] = {...last, amount: last.amount + change.amount};
     } else list.push(change);
   }

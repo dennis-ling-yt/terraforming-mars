@@ -117,7 +117,7 @@ test('a delayed result keeps the action under its own day', async t => {
   assert.deepEqual(Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.controls"] ~ * [data-role="header"]'), text), [localDate(start)]);
   const row = text(id('history.entry'));
   assert.ok(row.startsWith('Luna' + time.format(start)));
-  assert.match(row, /Played Mine-16\+1\+1\+1/);
+  assert.match(row, /Played Mine-16\+3/);
 });
 
 test('a delayed project tile keeps its lower tap area above the next entry', async t => {
@@ -1209,7 +1209,7 @@ test('an old project shows its draws and gains once after the verified actor and
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const rows = Array.from(id('history.entries').querySelectorAll<HTMLElement>('[data-id="history.body"]'), text);
-  assert.deepEqual(rows, ['Built Aquifer-18+1+12+1', 'Built Aquifer']
+  assert.deepEqual(rows, ['Built Aquifer-18+1+13', 'Built Aquifer']
     .map(line => 'Luna' + time.format(project.timestamp) + line));
   await tap(id('history.entries').querySelector('[aria-label="Aquifer, Standard project, 18 megacredits"]')!);
   assert.ok(id('reader.face'));

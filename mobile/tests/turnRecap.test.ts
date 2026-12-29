@@ -865,7 +865,7 @@ test('a saved cash play folds every gain of the same action', async t => {
     history: first, change: {amount: 1, unit: 'plants'},
     parts: [{text: 'Luna gained 1 plants because of '}, {text: card, card}]});
   const {id, text} = await draw(t, play(game([paid, gain(name), gain('Decomposers')])));
-  assert.match(text(id('recap.entry')), /Played Viral Enhancers.*-9.*\+1.*\+1/);
+  assert.match(text(id('recap.entry')), /Played Viral Enhancers.*-9.*\+2$/);
   assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
 });
 
