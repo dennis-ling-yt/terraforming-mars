@@ -1,7 +1,8 @@
 import {cardShortcut, type CardSection} from './cardGuide.ts';
 import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
-import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
+import type {Action, PlayerView, Prompt, PublicPlayer, Space} from './game.ts';
+import {promptTitle} from './promptWords.ts';
 
 export type Preview = {
   spaces?: Space[];
@@ -35,9 +36,9 @@ export function needsPreview(plan: Plan) {
 export function selectedAction(prompt: Prompt, draft: Draft) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
-    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, messageText(option.title));
+    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, promptTitle(option));
   }
-  return draft.cards?.[0] || messageText(prompt.title);
+  return draft.cards?.[0] || promptTitle(prompt);
 }
 
 export function cardRoute(view: PlayerView, from: CardSection, name: string, current: Draft) {

@@ -3,6 +3,7 @@ import {availablePick, draftPrompt, isStandardPicker, turnAction} from './turnGu
 import {cardInfo} from './cards.ts';
 import {emptyPayment, messageText, playerByColor, playerLabel} from './game.ts';
 import type {Card, InputResponse, Payment, PlayerView, Prompt, Units} from './game.ts';
+import {promptLabel, promptTitle} from './promptWords.ts';
 
 // A draft belongs to one server request. Each nested choice has its own draft
 // so navigation and inspecting the map never change a pending answer.
@@ -244,11 +245,13 @@ export function decide(view: PlayerView, prompt: Prompt, draft: Draft): Decision
         ? {response: {type, spaceId: draft.value}}
         : {issue: 'Choose an available space.'};
     case 'player':
-      return draft.value && playerTargets(prompt).includes(draft.value)
+      if (!draft.value) return {pending: true};
+      return playerTargets(prompt).includes(draft.value)
         ? {response: {type, player: draft.value}}
         : {issue: 'Choose a player.'};
     case 'resource':
-      return draft.value && prompt.include?.some((item) => item === draft.value)
+      if (!draft.value) return {pending: true};
+      return prompt.include?.some((item) => item === draft.value)
         ? {response: {type, resource: draft.value}}
         : {issue: 'Choose a resource.'};
     case 'amount':
@@ -291,10 +294,9 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     if (action === 'end') return 'End this turn';
     if (action === 'heat') return messageText(choice.title);
     if (choice.type === 'option' && !choice.goal) {
-      if (choice.title === 'Skip removing plants') return 'Skip removal';
       const targeted = typeof choice.title !== 'string' && choice.title.data.some((d) => d.type === 2);
       if (prompt.sourceCard || choice.loss || (view && targeted)) {
-        return messageText(choice.title, view) || choice.buttonLabel || 'Confirm';
+        return promptTitle(choice, view) || promptLabel(choice, view);
       }
     }
     return buttonTitle(choice, child(draft, draft.index), view);
@@ -321,8 +323,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
       ? 'Discard ' + child(draft, i).cards?.join(', ') : buttonTitle(part, child(draft, i), view)).join(' · ');
   }
   if (prompt.type === 'player' && view && draft.value && (!prompt.players || playerTargets(prompt).includes(draft.value))) {
-    const action = !prompt.buttonLabel || ['Save', 'Confirm'].includes(prompt.buttonLabel) ? 'Choose' : prompt.buttonLabel;
-    return `${action} · ${playerLabel(view, draft.value)}`;
+    return `${promptLabel(prompt, view)} · ${playerLabel(view, draft.value)}`;
   }
   if (prompt.goal && typeof prompt.title === 'string') {
     return `${prompt.goal.action} ${prompt.title} · ${prompt.goal.cost} M€`;
@@ -346,7 +347,7 @@ export function buttonTitle(prompt: Prompt, draft: Draft, view?: PlayerView): st
     const label = prompt.buttonLabel?.trim().toLowerCase();
     if (n && (!label || ['save', 'confirm', 'choose', 'choose card', 'select', 'select card', 'ok'].includes(label))) return 'Select';
   }
-  return prompt.buttonLabel?.trim() || 'Confirm';
+  return promptLabel(prompt, view);
 }
 
 export function isDirectorOffer(prompt: Prompt) {

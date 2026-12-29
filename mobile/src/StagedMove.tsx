@@ -8,12 +8,13 @@ import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
-import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
+import {playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
-import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
+import PlayForm, {activeChoice, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, PlacementResult} from './PlayMap';
+import {promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
 import {Button, Revision} from './UI';
@@ -83,7 +84,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 function targetSummary(view: PlayerView, prompt: Prompt | undefined, draft: Draft): string | undefined {
   if (prompt?.type === 'or' && draft.index !== undefined) {
     const option = prompt.options?.[draft.index];
-    return option?.type === 'option' ? messageText(option.title, view) : targetSummary(view, option, child(draft, draft.index));
+    return option?.type === 'option' ? promptTitle(option, view) : targetSummary(view, option, child(draft, draft.index));
   }
   if (prompt?.type !== 'player') return;
   const loss = prompt.productionLoss;
@@ -102,9 +103,9 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
     if (cards.some(Boolean)) return prompt.options.map((part, i) => cards[i] ?? buttonTitle(part, child(draft, i), view)).join(' · ');
   }
   if (prompt.type !== 'card' || !draft.cards?.length) return;
-  const title = messageText(prompt.title, view);
+  const title = promptTitle(prompt, view);
   const names = draft.cards.join(', ');
-  return prompt.buttonLabel === 'Discard' || /^Select (?:a |\d+ )?cards? to discard$/i.test(title)
+  return prompt.buttonLabel === 'Discard' || /^Discard \d+ cards?$/.test(title)
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
 }
 
@@ -234,7 +235,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const effect = placement.selection?.preview;
   const printedOnly = !!effect && !effect.income;
   const space = choice?.prompt.type === 'space' && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
-  const question = (nested && messageText(selectedOption.title, projected) || messageText(prompt?.title, projected)).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
+  const question = nested && promptTitle(selectedOption, projected) || prompt && questionTitle(prompt, projected);
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
     : space ? describe(space, projected, printedOnly)
@@ -305,7 +306,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
-        <Text style={type.strong}>{prompt && amountOnly(prompt, projected) ? questionTitle(prompt, projected) : question}</Text>
+        {question !== title && <Text style={type.strong}>{question}</Text>}
         {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +

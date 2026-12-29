@@ -237,7 +237,7 @@ test('Flooding keeps a nested choice but updates the saved name when blue become
   ]};
   const plan: Plan = {name: 'Flooding', actions: [{type: 'card', cards: ['Flooding']},
     {type: 'or', index: 0, response: {type: 'player', player: 'blue'}}],
-    steps: [{prompt, draft: {index: 0, children: {0: {value: 'blue'}}}, summary: 'Remove credits · luna'}, {draft: {}}]};
+    steps: [{prompt, draft: {index: 0, children: {0: {value: 'blue'}}}, summary: 'Remove M€ · luna'}, {draft: {}}]};
   const pending = {...plan, steps: plan.steps.slice(0, -1)};
   const preview = t.mock.fn(() => new Promise<never>(() => {}));
   const page = (view: PlayerView, plan: Plan) => h(StagedMove, {view, plan, draft: {}, clearance: 0, paused: false, busy: false,
@@ -246,12 +246,12 @@ test('Flooding keeps a nested choice but updates the saved name when blue become
   const {text, render} = await draw(t, null);
   for (const state of [pending, plan]) {
     await render(page(view, state));
-    assert.match(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · luna/);
     await render(page({...view, players: [...view.players, {...view.players[1], name: 'terra'}]}, state));
-    assert.match(text(), /Remove credits · blue/);
-    assert.doesNotMatch(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · blue/);
+    assert.doesNotMatch(text(), /Remove M€ · luna/);
     await render(page(view, state));
-    assert.match(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · luna/);
   }
   assert.equal(preview.mock.callCount(), 1);
   assert.deepEqual(preview.mock.calls[0].arguments, [plan.actions]);

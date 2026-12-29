@@ -190,7 +190,7 @@ for (const height of [667, 844, 956]) {
       } as unknown as PlayerView,
       onSubmit() {}, onRefresh: async () => {}, onBack() {}, onMenu() {}, onActivity() {}, save() {}, covered: false,
     } as unknown as React.ComponentProps<typeof Play>));
-    assert.equal(shown().split('Select how to pay for milestone').length, 2);
+    assert.equal(shown().split('Claim a milestone').length, 2);
     assert.match(shown(), /Pay 8 M€/);
   });
 }

@@ -4,7 +4,7 @@ import * as RN from 'react-native';
 import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
+import {boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
@@ -945,7 +945,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
           {compound.map((part, index) => {
             const partDraft = child(choice.draft, index);
             const valid = decide(view, part, partDraft).response;
-            const answer = !valid && !amountOnly(part, view) ? messageText(part.title, view)
+            const answer = !valid && !amountOnly(part, view) ? questionTitle(part, view)
               : part.type === 'resource' ? resourceChoice(part, partDraft.value as keyof Units, quantity)
               : part.type === 'amount' ? String(amount(part, partDraft))
               : part.type === 'card' && partDraft.cards?.length

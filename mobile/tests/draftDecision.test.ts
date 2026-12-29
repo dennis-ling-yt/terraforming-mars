@@ -330,14 +330,14 @@ test('a missing viewer and incomplete seat keep the offer without a fabricated s
   assert.ok(id('select.Windmills') && !id('draft.arrow.0'));
 });
 
-test('unknown messages keep server wording and only standard card drafts add play order', async t => {
+test('unknown messages keep the server’s full text and only standard card drafts add play order', async t => {
   await bundledArt(t);
   const {render, id, text} = await draw(t, play(offer({title: {...title, message: 'Send a project to ${0}'}})));
   assert.match(text(id('turn.scroll')), /^Send a project to Player 2/);
   assert.ok(id('draft.ring.red') && !id('draft.arrow.0'));
   for (const next of [offer({min: 0}), offer({max: 2}), offer({optional: true})]) {
     await render(play(next));
-    assert.match(text(id('turn.scroll')), /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(text(id('turn.scroll')), /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('draft.arrow.0'));
   }
   for (const next of [
@@ -347,7 +347,7 @@ test('unknown messages keep server wording and only standard card drafts add pla
   ]) {
     await render(play(next));
     const turn = text(id('turn.scroll'));
-    assert.match(turn, /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(turn, /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('turn.scroll').contains(id('cards.seats')) && !id('draft.ring.red'));
   }
 });

@@ -23,6 +23,7 @@ import {completeOffer, isStandardPicker, limits, orderedChoices, singleCardChoic
 import {orderStandardProjects} from './presentation';
 import {messageText, playerByColor, playerLabel} from './game';
 import type {Card, PlayerView, Prompt, Units} from './game';
+import {promptTitle} from './promptWords';
 import PlayMap from './PlayMap';
 import {placementSelection} from './placementPreview';
 import {directorPreview} from './director';
@@ -318,11 +319,11 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
-  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : messageText(prompt.title, view);
+  return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : promptTitle(prompt, view);
 }
 
 export function amountOnly(prompt: Prompt, view: PlayerView) {
-  return prompt.type === 'payment' && messageText(prompt.title, view).trim() === `Pay ${prompt.amount ?? 0} M€`;
+  return prompt.type === 'payment' && promptTitle(prompt, view) === `Pay ${prompt.amount ?? 0} M€`;
 }
 
 type Quote = Pick<Props, 'view' | 'prompt' | 'draft'>;
@@ -536,8 +537,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
 }
 
 function optionLabel(option: Prompt, view: PlayerView) {
-  if (option.title === 'Skip removing plants') return 'Skip removal';
-  const title = messageText(option.title, view) || option.buttonLabel;
+  const title = promptTitle(option, view) || option.buttonLabel;
   return option.goal ? `${title} · ${option.goal.cost} M€` : fundingTitle(turnOptions(view), option, title);
 }
 
@@ -612,7 +612,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const spoken = priceOnly && option.sourceCard ? option.sourceCard + ', ' + title : title;
   const visible = option.goal || priceOnly ? questionTitle(option, view) :
     option.type === 'or' && title === `Fund an award (${sharedGoalCost(turnOptions(view), 'Fund')} M€)` ? 'Fund an award' : title;
-  const context = pickerHeading ? messageText(view.waitingFor?.title, view) + '. ' : '';
+  const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
     <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={s.choice} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, s.name]}>{visible}</Text>
@@ -817,7 +817,7 @@ export default function PlayForm(props: Props) {
             )}
             {prompt.purchaseCost !== undefined && max > 0 && (
               <Text style={s.body}>
-                Keep cards for {prompt.purchaseCost} M€ each.
+                {prompt.purchaseCost} M€ each
               </Text>
             )}
             {!props.opening && !project && max > 1 && (
