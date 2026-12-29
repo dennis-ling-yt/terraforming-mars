@@ -173,6 +173,18 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (card && /^(drew|bought|discarded|copied) /.test(body)) return {actor, title: body.split(' ')[0], references: true};
 }
 
+// A cut, generation filter or preview may leave the gain without its source.
+function coveredGain(entry: DisplayEntry, source: DisplayEntry | undefined, viewer?: string) {
+  const play = source?.display;
+  const gain = entry.display?.changes?.[0];
+  if (!play?.play || play.references || play.actor === viewer || play.actor !== source?.history?.actor ||
+      !entry.display?.merge || entry.display.card || !gain ||
+      (gain.kind !== 'stock' && gain.kind !== 'production' && gain.kind !== 'tr') ||
+      gain.player === play.actor || gain.player !== entry.display.actor || gain.amount <= 0) return;
+  return source?.history?.effects?.find(e => e.kind === gain.kind && e.player === gain.player &&
+    e.amount === gain.amount && (e.kind === 'tr' || 'unit' in gain && 'unit' in e && e.unit === gain.unit));
+}
+
 // Both feeds enter in log order. The same action id can cover several opening cards.
 export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string) {
   const {rows, links} = actionRows(entries);
@@ -198,6 +210,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     }
     return row;
   });
+  const covered = new Set<ActionEffect>();
   let current: DisplayEntry | undefined;
   const visible = list.filter((entry, i) => {
     const previous = list[i - 1];
@@ -206,6 +219,13 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     if (!entry.display && !included.has(entry)) return false;
     if (entry.display?.play) current = entry;
     const {display, history: h} = entry;
+    if (h?.coveredBy) {
+      const match = coveredGain(entry, list[roots.get(h.coveredBy) ?? -1], viewer);
+      if (match && !covered.has(match)) {
+        covered.add(match);
+        return false;
+      }
+    }
     if (!display || !(display.merge || display.bonus) || !h?.action || !h.turn || !h.actor || h.actor !== display.actor) return true;
     const index = roots.get(h.action);
     if (index === undefined || index < 0 || index >= i) return true;

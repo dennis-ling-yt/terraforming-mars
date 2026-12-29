@@ -36,6 +36,31 @@ test('short action wording retains recorded quantities without supplying a price
   assert.deepEqual(summary(first, names), {actor: 'blue', title: 'Used', card: 'Vitor', play: true});
 });
 
+test('a rival gain stays until its exact measured source is visible in the same feed', () => {
+  const root = {...row('played Noctis City', 'blue', 1, 'card'), parts: [
+    {text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'},
+  ], history: {actor: 'blue', turn: 't', action: 'a', role: 'action' as const, effects: [
+    {kind: 'production' as const, player: 'red', unit: 'megacredits' as const, amount: 1},
+    {kind: 'stock' as const, player: 'red', unit: 'megacredits' as const, amount: 2},
+  ]}};
+  const gain = {...row('gained 2 M€', 'red', 2, 'change'), history: {coveredBy: 'a'}};
+  const production = {...gain, text: 'Sol gained 1 M€ production', ordinal: 3};
+  function list(entries: TurnEntry[], viewer?: string) {
+    return presentRows(entries, names, () => undefined, viewer).rows.map(r => r.text);
+  }
+  assert.deepEqual(list([root, gain, production]), [root.text]);
+  assert.deepEqual(list([gain]), [gain.text]);
+  assert.deepEqual(list([root, gain], 'blue'), [root.text, gain.text]);
+  assert.deepEqual(list([root, gain, gain]), [root.text, gain.text]);
+  for (const extra of [
+    {history: undefined}, {history: {actor: 'red', coveredBy: 'b'}}, {text: 'Sol gained 2 steel'},
+    {text: 'Sol gained 2 M€ production'}, {text: 'Sol gained 1 M€'}, {private: true},
+  ]) assert.equal(list([root, {...gain, ...extra}]).length, 2);
+  for (const extra of [{private: true}, {history: {...root.history, effects: []}}, {text: 'Unreadable'}]) {
+    assert.equal(list([{...root, ...extra}, gain]).length, 2);
+  }
+});
+
 test('only a confirmed source can take a card resource and no passive gain becomes a new play', () => {
   const history = {actor: 'blue', action: 'hand', turn: 'turn'};
   const root = {...row('used Regolith Eaters action', 'blue', 1), history: {...history, role: 'action' as const},
