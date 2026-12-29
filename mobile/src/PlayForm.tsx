@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button, Revision, styles} from './UI';
 import {guardNextPress, hasActiveTurn, pressGuard, pressTime} from './turnDraft';
 import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
-import {useCovered} from './cover';
+import {CurrentCover, useCovered} from './cover';
 import {type StepBack} from './navigation';
 import {CardList, CardRows} from './CardList';
 import type {GridScroll} from './Mosaic';
@@ -324,7 +324,8 @@ export function usePaymentOverflow(list: boolean | number, padding: number, inse
 }
 
 export function questionTitle(prompt: Prompt, view: PlayerView) {
-  if (isDirectorOffer(prompt) && directorPreview(prompt, view).discarded) return 'Choose how to discard ' + prompt.cards![0].name;
+  const offered = isDirectorOffer(prompt) && directorPreview(prompt, view).discarded && prompt.cards?.[0];
+  if (offered) return 'Choose how to discard ' + offered.name;
   return amountOnly(prompt, view) ? prompt.sourceCard || 'Payment' : promptTitle(prompt, view);
 }
 
@@ -445,6 +446,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = useCovered();
+  const cover = React.useContext(CurrentCover);
   const amounts = JSON.stringify(payment);
   const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
   const editing = usePressVisit(quote, open || locked);
@@ -465,10 +467,11 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
       (short > 0 ? ` Add ${credits(short)}.` : short < 0 ? ` Overpaying by ${credits(-short)}.` : '');
     const timer = setTimeout(() => {
       edited.current = undefined;
+      if (cover?.covered) return;
       AccessibilityInfo.announceForAccessibilityWithOptions?.(message, {queue: true});
     }, 350);
     return () => clearTimeout(timer);
-  }, [draft.counts, view, prompt, card, covered, open]);
+  }, [draft.counts, view, prompt, card, covered, cover, open]);
 
   // Block a quick confirmation without capturing the next tap on this counter.
   function edit(key: keyof typeof payment, count: number, event: GestureResponderEvent) {
@@ -640,12 +643,16 @@ export default function PlayForm(props: Props) {
 
   // Most turns play a card, so the turn menu draws that list out of sight. Leaving the list starts a new one.
   const picker = prompt === view.waitingFor && turnOptions(view)?.length ? options.findIndex(option => isProjectPicker(option) && !hasMissingCards(option)) : -1;
-  const [opened, setOpened] = useState({index: draft.index, count: 0});
-  if (opened.index !== draft.index) setOpened({index: draft.index, count: opened.count + Number(opened.index === picker)});
+  // An open list keeps the order it opened with.
+  const byType = !!props.handByType;
+  const [opened, setOpened] = useState({index: draft.index, count: 0, byType});
+  if (opened.index !== draft.index || opened.byType !== byType && draft.index !== picker) {
+    setOpened({index: draft.index, count: opened.count + Number(opened.index === picker), byType});
+  }
   const picking = picker >= 0 && draft.index === picker;
   const projects = picker >= 0 && <View testID={picking ? undefined : 'choice.ready'} aria-hidden={!picking || undefined}
     style={!picking && {display: 'none'}}>
-    <Activity key={opened.count + '/' + !!props.handByType} mode={picking ? 'visible' : 'hidden'}>{subform(picker)}</Activity>
+    <Activity key={opened.count + '/' + opened.byType} mode={picking ? 'visible' : 'hidden'}>{subform(picker)}</Activity>
   </View>;
   function subform(index: number) {
     return (

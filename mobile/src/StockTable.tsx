@@ -18,7 +18,7 @@ import {shortName} from './shortName';
 // Whether the resource table is open, and where the header puts it.
 // A tap changes this alone, so the game under the table does not render.
 export class StockState extends Cover {
-  place: {top: number; heading?: StockColumn[]} = {top: 0};
+  place: {top: number; heading?: Array<StockColumn>} = {top: 0};
 
   // Covers the table itself while it is closed.
   readonly closed = new Cover(true);
@@ -68,11 +68,13 @@ export function StockTable({view: current, table: state, clearance, close: dismi
   const web = Platform.OS === 'web';
   const table = React.useRef<React.ComponentRef<typeof View>>(null);
   const list = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const columns = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   React.useLayoutEffect(() => {
     if (!open) return;
     if (web) focusOn(table.current);
     return () => {
       list.current?.scrollTo?.({y: 0, animated: false});
+      columns.current?.scrollTo?.({x: 0, animated: false});
       closed();
     };
   }, [open, web, closed]);
@@ -92,13 +94,14 @@ export function StockTable({view: current, table: state, clearance, close: dismi
     pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
     style={[{position: 'absolute', top: place.top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>
     <Covered value={false} by={state.closed}>
-      <StockRows view={view} heading={(open ? place : settled).heading} clearance={clearance} close={close} select={select} list={list} />
+      <StockRows view={view} heading={(open ? place : settled).heading} clearance={clearance} close={close} select={select} list={list} columns={columns} />
     </Covered>
   </View>;
 }
 
-const StockRows = React.memo(function StockRows({view, heading, clearance, close, select, list}: Omit<Props, 'closed' | 'table'> & {
-  heading?: StockColumn[];
+const StockRows = React.memo(function StockRows({view, heading, clearance, close, select, list, columns: sideways}: Omit<Props, 'closed' | 'table'> & {
+  heading?: Array<StockColumn>;
+  columns: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   list: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }) {
   const {width, fontScale} = useWindowDimensions();
@@ -165,7 +168,7 @@ const StockRows = React.memo(function StockRows({view, heading, clearance, close
       visit={visit} onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
     <ScrollView ref={list} scrollsToTop={false} keyboardShouldPersistTaps="handled"
       contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginBottom: clearance, backgroundColor: c.bg}}>
-      <ScrollView horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
+      <ScrollView ref={sideways} horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
         <View style={{flexGrow: 1}}>
           {others.map((player, index) => {
             const key = boardKey(player);

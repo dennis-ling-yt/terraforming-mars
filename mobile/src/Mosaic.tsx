@@ -36,7 +36,7 @@ const shortCard = 140;
 const above = 260;
 
 // Until every card is drawn, the ones still to come count as an average card.
-function estimated(sizes: number[]) {
+function estimated(sizes: Array<number>) {
   const known = sizes.filter(Boolean);
   const average = Math.ceil(known.reduce((sum, size) => sum + size, 0) / Math.max(1, known.length));
   return known.length === sizes.length ? sizes : sizes.map(size => size || average);
@@ -47,14 +47,17 @@ type Props = {
   children: React.ReactElement<{selected?: boolean}>[];
 
   // Cards the filters hide. One that was on screen stays drawn, so clearing a filter shows it at once.
-  parked?: React.ReactElement[];
+  parked?: Array<React.ReactElement>;
   downColumns?: boolean;
   scroll?: GridScroll;
+
+  // True when the screen around a list without `scroll` is scrolled down.
+  scrolled?: boolean;
 };
 
-type Measurements = {key: string; order: string; sizes: number[]; initial?: number[]; loading?: boolean; expired?: boolean};
+type Measurements = {key: string; order: string; sizes: Array<number>; initial?: Array<number>; loading?: boolean; expired?: boolean};
 
-export function Mosaic({grid, children, parked = [], downColumns, scroll}: Props) {
+export function Mosaic({grid, children, parked = [], downColumns, scroll, scrolled}: Props) {
   const list = useRef<React.ComponentRef<typeof View>>(null);
   const restored = useRef(false);
   const prefix = useId();
@@ -66,12 +69,12 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll}: Props
 
   // Draw the cards in view first and the rest right after, unless the list is scrolled further down.
   const window = useWindowDimensions();
-  const scrolled = !!scroll && scroll.anchor.offset > 0 || children.some(child => child.props.selected);
+  const every = scrolled || !!scroll && scroll.anchor.offset > 0 || children.some(child => child.props.selected);
   const ready = layout.order === arrangement && (layout.expired || layout.initial && !layout.loading);
   const [started, setStarted] = useState('');
   if (ready && started !== arrangement) setStarted(arrangement);
   const drawn = useDeferredValue(started);
-  const whole = scrolled || drawn === arrangement;
+  const whole = every || drawn === arrangement;
   const cells = whole ? children.map((_, i) => i) :
     firstCells(children.length, count, Math.ceil((window.height - above) / shortCard), downColumns);
   const key = arrangement + cells.length;
@@ -112,7 +115,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll}: Props
       loading: multipleRows && pending.size > 0 && (previous.order !== arrangement || previous.loading)}));
   }, [key, pending, multipleRows]);
 
-  function measured(sizes: number[]) {
+  function measured(sizes: Array<number>) {
     return cells.every(i => sizes[i]);
   }
 
@@ -161,7 +164,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll}: Props
     const timer = setTimeout(() => {
       readHeights().forEach((height, i) => measure(i, height));
       pending.clear();
-      setLayout(previous => previous.key === key ? {...previous, expired: true} : previous);
+      setLayout(previous => previous.key === key ? {...previous, loading: false, expired: true} : previous);
     }, 400);
     return () => clearTimeout(timer);
   }, [waiting, key, pending]);

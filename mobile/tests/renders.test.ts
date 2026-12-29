@@ -6,6 +6,7 @@ import {before} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const {offstage} = await import('../src/StockTable.tsx');
 
 const names = ['Mine', 'Birds', 'Research', 'Comet'];
 const game = () => {
@@ -60,6 +61,10 @@ for (const control of ['game.stock', 'seat.green']) {
 
 test('a filter or a move by someone else draws no card again', async t => {
   const view = game();
+
+  // Two or four cards are wider than any other number.
+  view.cardsInHand = [...names, 'Mangrove', 'Trees', 'Insects'].map(name => ({name, calculatedCost: 4, isDisabled: name === 'Birds'}));
+  view.waitingFor!.options![0].cards = view.cardsInHand;
   const page = (next: PlayerView) => h(PlaySession, {...handlers, view: next});
   const cards = () => renders.filter(({name}) => name === 'CardRow').length;
   renders.length = 0;
@@ -92,4 +97,29 @@ test('choosing to play a card draws no card again, and leaving the list drops it
   assert.equal(shown(), 0);
   await tap('option.0');
   assert.equal(shown(), 4);
+});
+
+test('the closed table and the prepared project list are out of sight and out of reach', async t => {
+  const {id} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+  const closed = id('stock.closed');
+  assert.deepEqual(native(closed).style.transform, Reflect.get(offstage, 'transform'));
+  assert.equal(Reflect.get(native(closed), 'pointerEvents'), 'none');
+  assert.equal(native(id('choice.ready')).style.display, 'none');
+  for (const part of [closed, id('choice.ready')]) assert.equal(part.getAttribute('aria-hidden'), 'true');
+});
+
+test('another tab never shows the arrow of the form it replaces, even before that form renders', async t => {
+  const {get, id, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+  await tap('option.0');
+  const arrow = () => get('[data-id="game.header"] [data-icon="chevron-back"]');
+  assert.ok(arrow());
+  Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: false});
+  t.after(() => Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true}));
+  renders.length = 0;
+  id('tab.2').click();
+  await Promise.resolve();
+  assert.ok(!id('turn.scroll') || id('turn.scroll').closest('[hidden]'));
+  assert.ok(!renders.some(({name}) => name === 'Turn'));
+  assert.ok(!arrow());
+  await new Promise(done => setTimeout(done, 20));
 });

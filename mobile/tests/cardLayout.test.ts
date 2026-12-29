@@ -337,6 +337,21 @@ for (const width of [375, 440]) {
     assert.deepEqual(order(id('cards.hand')), [names[3], names[0], names[1], names[2], names[4]]);
   });
 
+  test('sorting Hand leaves an open project list as it is at ' + width, async t => {
+    screen.width = width;
+    const {tap, id, get} = await draw(t, play());
+    await tap('option.0');
+    const list = id('cards.picker');
+    await tap(get('[data-id="cards.picker"] [data-id="filters.ready"]'));
+    const shown = order(list);
+    await tap('tab.2');
+    await tap(get('[data-id="cards.hand"] [data-id="filters.sort"]'));
+    await tap('filters.order.cost');
+    await tap('tab.0');
+    assert.ok(id('cards.picker') === list);
+    assert.deepEqual(order(list), shown);
+  });
+
   test('Turn project tools keep filter state and payment separate from Hand at ' + width, async t => {
     screen.width = width;
     const {id, tap, get, text} = await draw(t, play());
@@ -597,6 +612,21 @@ test('cards added back by clearing filters show at once with symbols that alread
   await act(() => [100, 130, 170, 190, 100].forEach((height, i) => layout(i, height)));
   assert.ok(!list.hidden);
   assert.equal(props(list).pointerEvents, 'auto');
+});
+
+test('symbols that never load delay the first cards once, not again when the rest join them', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', () => ({width: 120, height: 120}));
+  const view = game();
+  view.cardsInHand = [...names, 'Algae', 'Birds', 'Trees', 'Insects', 'Mangrove', 'Comet', 'Farming', 'Moss', 'Bushes', 'Lichen', 'Grass']
+    .map(name => ({name, calculatedCost: 4}));
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.2');
+  const hand = id('cards.hand');
+  assert.ok(grid(hand).list.hidden && lenses(hand).length < view.cardsInHand.length);
+  await act(() => t.mock.timers.tick(400));
+  assert.equal(lenses(hand).length, view.cardsInHand.length);
+  assert.ok(!grid(hand).list.hidden);
 });
 
 test('a card the filters hide cannot be seen or reached and comes back with its current state', async t => {

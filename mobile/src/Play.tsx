@@ -587,6 +587,13 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   );
 }
 
+// Takes the arrow from the header in the same frame as another screen comes in front, before the form itself renders.
+function HeaderBack({step}: {step?: StepBack}) {
+  const covered = useCovered();
+  useStepBack(covered ? undefined : step);
+  return undefined;
+}
+
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
 // It also keeps its last contents until the screen in front has drawn, and always shows the current ones.
 function Layer({hidden, children: current}: {hidden: boolean; children: React.ReactNode}) {
@@ -744,7 +751,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
   const count = prompt.options?.length ?? 0;
   const review = opening && step === count;
   const editOpening = {label: 'Edit opening', back: () => setStep(0)};
-  useStepBack(!active ? undefined : review ? editOpening : project ? returnTo : choice.stepBack);
+  const back = !active ? undefined : review ? editOpening : project ? returnTo : choice.stepBack;
   const result = decide(view, prompt, draft);
   const budget = opening ? openingBudget(view, prompt, draft) : undefined;
   const over = budget?.balance !== undefined && budget.balance < 0;
@@ -870,6 +877,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, hand, refres
   </>;
   const body = (
     <>
+      <HeaderBack step={back} />
       {chosen && !finding && <View style={s.pinned}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
       </View>}
@@ -1175,9 +1183,12 @@ export default function Play(props: Props) {
   const [ownStock] = useState(() => new StockState());
   const table = props.stock ?? ownStock;
   const stockTrigger = useRef<HTMLElement | null>(null);
-  const focusBoard = useRef(false);
+
+  // A new request to focus a board renders that board, even if it is already open.
+  const [focusBoard, setFocusBoard] = useState({current: false});
+  const boardFocus = useRef(focusBoard);
   const stockClosed = React.useCallback(() => {
-    if (!focusBoard.current) stockTrigger.current?.focus();
+    if (!boardFocus.current.current) stockTrigger.current?.focus();
     stockTrigger.current = null;
   }, []);
 
@@ -1465,7 +1476,8 @@ export default function Play(props: Props) {
     setRosterSeat(player ? boardKey(player) : null);
   }, []);
   const showBoard = (player?: PublicPlayer, fromStock = false) => {
-    focusBoard.current = fromStock && Platform.OS === 'web';
+    boardFocus.current = {current: fromStock && Platform.OS === 'web'};
+    setFocusBoard(boardFocus.current);
     inspectPlayer(player);
     setTab(4, false, fromStock);
   };
@@ -1522,99 +1534,101 @@ export default function Play(props: Props) {
       <UnderStock table={table} hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
-        <Covered value={props.covered} by={table}><CardSearch value={search}><ProjectAdvice value={projects}>{mounted.map(i => (
+        <Covered value={props.covered} by={table}><CardSearch value={search}>{mounted.map(i => (
           <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace}>
-            {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
-              (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
-              <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
-                <Text style={type.heading}>Turn unavailable</Text>
-                <Revision testID="turn.refresh" label="Refresh" onPress={props.onRefresh} disabled={props.busy} />
-                {props.notice}
-              </ScrollView>
-            ) : i === 0 && view.waitingFor ? (
-              <PublishBack value={publishBack}>
-                <Layer hidden={!!props.confirmMove || !!turn.plan}>
-                  {view.waitingFor.type === 'rankPack' ? (
-                    <RankPack key={props.decision} prompt={view.waitingFor} order={turn.draft.cards ?? []}
-                      change={cards => update({step: 0, draft: {cards}})} sending={props.busy && !paused}
-                      busy={props.busy || paused || !!props.confirmMove || !currentRankPack(view)}
-                      clearance={clearance} refresh={refresh('rank', turnActive && !props.sheet)} active={turnActive && !props.sheet}
-                      notice={props.notice} resultLine={resultLine?.()}
-                      recap={<Recap view={view} recap={props.recap} onActivity={toHistory} />}
-                      submit={(input, label) => props.onSubmit(input, label, () => saveTurn({step: 0, draft: {}}))} />
-                  ) : <Turn view={view} hand={hand} recap={props.recap} decision={props.decision} notice={props.notice}
-                    refreshing={!!(props.refreshing || pulling)} delayed={props.delayed} busy={props.busy} paused={paused} sheet={props.sheet}
-                    resultLine={resultLine} clearance={clearance} refresh={refresh} active={turnActive}
-                    onRefresh={refreshGame} onActivity={toHistory} returnToCards={returnToCards} returnToMars={toMars}
-                    onSubmit={props.onSubmit} confirmMove={props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />}
-                </Layer>
-                {turn.plan && !props.confirmMove && <StagedMove
-                  plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
-                  recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
-                  update={plan => saveTurn({...turn, plan})} cancel={cancelPlan}
-                  submit={props.onSubmit} notice={props.notice} sheet={props.sheet} />}
-                {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
-              </PublishBack>
-            ) : (
-              <>
-                {i === 2 && !seated ? <PublicCards view={view} active={cardsActive} clearance={listInset} refresh={refresh} back={() => setTab(0)} />
-                  : i === 2 ? <PlayerCards focusBoard={focusBoard} decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
-                  feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
-                  player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={toTurn} boards={browsing?.boards}
-                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
-                  <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
-                    contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
-                    onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
-                    {...refresh('tab' + i, bodyTab === i && !props.covered && !replace, i === 1 ? {
-                      onScroll: e => {
-                        offset.current = e.nativeEvent.contentOffset.y;
+            <ProjectAdvice value={projects}>
+              {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
+                (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
+                <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+                  <Text style={type.heading}>Turn unavailable</Text>
+                  <Revision testID="turn.refresh" label="Refresh" onPress={props.onRefresh} disabled={props.busy} />
+                  {props.notice}
+                </ScrollView>
+              ) : i === 0 && view.waitingFor ? (
+                <PublishBack value={publishBack}>
+                  <Layer hidden={!!props.confirmMove || !!turn.plan}>
+                    {view.waitingFor.type === 'rankPack' ? (
+                      <RankPack key={props.decision} prompt={view.waitingFor} order={turn.draft.cards ?? []}
+                        change={cards => update({step: 0, draft: {cards}})} sending={props.busy && !paused}
+                        busy={props.busy || paused || !!props.confirmMove || !currentRankPack(view)}
+                        clearance={clearance} refresh={refresh('rank', turnActive && !props.sheet)} active={turnActive && !props.sheet}
+                        notice={props.notice} resultLine={resultLine?.()}
+                        recap={<Recap view={view} recap={props.recap} onActivity={toHistory} />}
+                        submit={(input, label) => props.onSubmit(input, label, () => saveTurn({step: 0, draft: {}}))} />
+                    ) : <Turn view={view} hand={hand} recap={props.recap} decision={props.decision} notice={props.notice}
+                      refreshing={!!(props.refreshing || pulling)} delayed={props.delayed} busy={props.busy} paused={paused} sheet={props.sheet}
+                      resultLine={resultLine} clearance={clearance} refresh={refresh} active={turnActive}
+                      onRefresh={refreshGame} onActivity={toHistory} returnToCards={returnToCards} returnToMars={toMars}
+                      onSubmit={props.onSubmit} confirmMove={props.confirmMove} prompt={view.waitingFor} turn={turn} update={update} />}
+                  </Layer>
+                  {turn.plan && !props.confirmMove && <StagedMove
+                    plan={turn.plan} draft={turn.draft} view={view} preview={props.onPreview} busy={props.busy} paused={paused} clearance={clearance}
+                    recover={props.onPreviewFailure} refresh={props.onRefresh} abandonPreview={abandonPreview}
+                    update={plan => saveTurn({...turn, plan})} cancel={cancelPlan}
+                    submit={props.onSubmit} notice={props.notice} sheet={props.sheet} />}
+                  {props.confirmMove && <Unconfirmed {...props} confirmMove={props.confirmMove} clearance={clearance} refresh={refresh} active={tab === i} />}
+                </PublishBack>
+              ) : (
+                <>
+                  {i === 2 && !seated ? <PublicCards view={view} active={cardsActive} clearance={listInset} refresh={refresh} back={() => setTab(0)} />
+                    : i === 2 ? <PlayerCards focusBoard={focusBoard} decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
+                    feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
+                    player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={toTurn} boards={browsing?.boards}
+                    draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
+                    <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
+                      contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
+                      onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
+                      {...refresh('tab' + i, bodyTab === i && !props.covered && !replace, i === 1 ? {
+                        onScroll: e => {
+                          offset.current = e.nativeEvent.contentOffset.y;
 
-                        // Web scroll views omit drag and momentum events.
-                        if (Platform.OS === 'web') {
+                          // Web scroll views omit drag and momentum events.
+                          if (Platform.OS === 'web') {
+                            setReading(true);
+                            clearTimeout(webScroll.current);
+                            webScroll.current = setTimeout(() => setReading(false), 120);
+                          }
+                        },
+                        onScrollBeginDrag: () => {
+                          scrolling.current = scrolling.current === 'momentum' ? 'caught' : 'drag';
                           setReading(true);
-                          clearTimeout(webScroll.current);
-                          webScroll.current = setTimeout(() => setReading(false), 120);
-                        }
-                      },
-                      onScrollBeginDrag: () => {
-                        scrolling.current = scrolling.current === 'momentum' ? 'caught' : 'drag';
-                        setReading(true);
-                      },
-                      onScrollEndDrag: () => {
-                        if (scrolling.current !== 'momentum') scrolling.current = undefined;
-                        requestAnimationFrame(() => {
-                          if (!scrolling.current) setReading(false);
-                        });
-                      },
-                    } : i === 0 && resultLine ? {
-                      onScroll: e => setWaitingScrolled(e.nativeEvent.contentOffset.y === 0 ? undefined : feedback?.expiresAt),
-                    } : undefined)}
-                    onMomentumScrollBegin={i === 1 ? () => {scrolling.current = 'momentum'; setReading(true);} : undefined}
-                    onMomentumScrollEnd={i === 1 ? () => {
-                      if (scrolling.current === 'caught') return;
-                      scrolling.current = undefined;
-                      setReading(false);
-                    } : undefined}
-                    ref={i === 1 ? map : undefined}
-                    style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
-                    contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
-                    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-                    {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
-                      onPlayers={showBoard} onActivity={() => setTab(3, true)}>
-                      <Recap view={view} recap={props.recap} />
-                    </Waiting>
-                      : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />
-                      : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
-                        offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
-                        viewport={mapView} />}
-                  </ScrollView>
-                )}
-                {props.notice && <View style={[s.dock, {bottom: i === 0 && waitingInset ? waitingInset : clearance}]}
-                  onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
-              </>
-            )}
+                        },
+                        onScrollEndDrag: () => {
+                          if (scrolling.current !== 'momentum') scrolling.current = undefined;
+                          requestAnimationFrame(() => {
+                            if (!scrolling.current) setReading(false);
+                          });
+                        },
+                      } : i === 0 && resultLine ? {
+                        onScroll: e => setWaitingScrolled(e.nativeEvent.contentOffset.y === 0 ? undefined : feedback?.expiresAt),
+                      } : undefined)}
+                      onMomentumScrollBegin={i === 1 ? () => {scrolling.current = 'momentum'; setReading(true);} : undefined}
+                      onMomentumScrollEnd={i === 1 ? () => {
+                        if (scrolling.current === 'caught') return;
+                        scrolling.current = undefined;
+                        setReading(false);
+                      } : undefined}
+                      ref={i === 1 ? map : undefined}
+                      style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
+                      contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
+                      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+                      {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onCards={() => setTab(2)} onMars={() => setTab(1)}
+                        onPlayers={showBoard} onActivity={() => setTab(3, true)}>
+                        <Recap view={view} recap={props.recap} />
+                      </Waiting>
+                        : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />
+                        : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
+                          offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
+                          viewport={mapView} />}
+                    </ScrollView>
+                  )}
+                  {props.notice && <View style={[s.dock, {bottom: i === 0 && waitingInset ? waitingInset : clearance}]}
+                    onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
+                </>
+              )}
+            </ProjectAdvice>
           </Layer>
-        ))}</ProjectAdvice></CardSearch></Covered>
+        ))}</CardSearch></Covered>
         {!view.waitingFor && waitingScrolled !== feedback?.expiresAt && resultLine?.()}
       </UnderStock>
       {offer && <WhileStock table={table} open={false}>

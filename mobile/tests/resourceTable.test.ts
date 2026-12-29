@@ -563,6 +563,27 @@ test('Web stock confines keyboard access to the table and header until Escape or
   assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
 });
 
+test('Web choosing the rival whose board is open returns the focus to that board', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const {id, tap} = await draw(t, play(fixture(2)));
+  for (let i = 0; i < 2; i++) {
+    id('game.stock').focus();
+    await tap('game.stock');
+    await tap('stock.row.blue');
+    assert.ok(document.activeElement === id('board.blue'));
+  }
+});
+
+test('the table opens at its first column after it was scrolled sideways', async t => {
+  const {id, tap} = await draw(t, play(fixture(2)));
+  await tap('game.stock');
+  const row = id('stock.row.blue').parentElement!.parentElement!;
+  const moves: unknown[] = [];
+  Object.assign(row, {scrollTo: (to: unknown) => moves.push(to)});
+  await tap('game.stock');
+  assert.deepEqual(moves, [{x: 0, animated: false}]);
+});
+
 test('Web header buttons announce dismissal while stock covers a rival board', async t => {
   t.mock.property(Platform, 'OS', 'web');
   const {id, tap} = await draw(t, play(fixture(2), {delayed: true}));

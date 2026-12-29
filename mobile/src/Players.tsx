@@ -465,7 +465,7 @@ function inventoryFit(items: ReturnType<typeof balances>, room: number, scale: n
 
 export const Inventory = React.memo(function Inventory({player, rival, owner, changes, onColumns}: {
   player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
-  onColumns?: (columns?: StockColumn[]) => void;
+  onColumns?: (columns?: Array<StockColumn>) => void;
 }) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;

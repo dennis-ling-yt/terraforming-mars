@@ -113,7 +113,7 @@ export function Tableau({player, cards, hidden = [], grouped, separateOpening, o
         <View style={s.tags}>{totals}</View>}
       {!beforeTools && opening}
       {!beforeTools && separateOpening && !!played.length && heading}
-      {played.length + parked.length > 0 && <Mosaic grid={grid} scroll={scroll} parked={parked.map(item => draw(item, grid.parked))}>
+      {played.length + parked.length > 0 && <Mosaic grid={grid} scroll={played.length ? scroll : undefined} parked={parked.map(item => draw(item, grid.parked))}>
         {played.map(item => draw(item, grid))}
       </Mosaic>}
       {shown && <CardDetails card={shown.card} played actionStatus={shown.status}

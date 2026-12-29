@@ -175,14 +175,14 @@ function List(props: Props) {
           grouped={rival && result.sort === 'original'} separateOpening={roster || result.sort === 'original'}
           scroll={props.scroll} />
       ) : (
-        <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined}
+        <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined} scrolled={!!props.scroll?.anchor.offset}
           onCardSpace={picker?.onCardSpace} payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} hidden={result.hidden.map(cardRow)} />
       )}
     </View>
   </Shortcut>;
 }
 
-export function CardRows({rows, hidden = [], payment, flow, scroll, feedback, onCardSpace}: {
+export function CardRows({rows, hidden = [], payment, flow, scroll, scrolled, feedback, onCardSpace}: {
   onCardSpace?: (height: number) => void;
   feedback?: TimedFeedback;
   rows: Array<React.ComponentProps<typeof CardRow>>;
@@ -190,6 +190,7 @@ export function CardRows({rows, hidden = [], payment, flow, scroll, feedback, on
   payment?: React.ReactNode;
   flow?: 'columns' | 'shortest' | 'rows';
   scroll?: GridScroll;
+  scrolled?: boolean;
 }) {
   const [height, setHeight] = useState(0);
   const grid = useCardGrid(rows.length, !!payment && !flow, onCardSpace && !payment ? setHeight : undefined, hidden.length);
@@ -203,7 +204,7 @@ export function CardRows({rows, hidden = [], payment, flow, scroll, feedback, on
   const cards = rows.map(row => draw(row, grid));
   const opening = !flow && rows.every(({card}) => openingTypes.includes(cardInfo(card.name).type));
   if (flow !== 'rows' && !payment && !opening) {
-    return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll} parked={hidden.map(row => draw(row, grid.parked))}>{cards}</Mosaic>;
+    return <Mosaic grid={grid} downColumns={flow === 'columns'} scroll={scroll} scrolled={scrolled} parked={hidden.map(row => draw(row, grid.parked))}>{cards}</Mosaic>;
   }
   const pair = rows.length === 2 && rows.every(({card}) => cardInfo(card.name).type === 'corporation');
   const chosen = rows.findIndex(item => item.selected);

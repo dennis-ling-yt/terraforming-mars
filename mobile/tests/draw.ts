@@ -13,14 +13,16 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
 
-// A card the filters hide and the closed resource table stay drawn out of sight.
-// These tests ask what a player can see, unless they name one of the two.
+// A card the filters hide, the closed resource table and the prepared project list stay drawn out of sight.
+// These tests ask what a player can see, unless they name one of the three.
+// One that a player could reach after all counts as seen.
 export const parked = '[data-id="card.parked"]';
-const unseen = parked + ', [data-id="stock.closed"], [data-id="choice.ready"]';
+const offstage = ['card.parked', 'stock.closed', 'choice.ready'];
+const unseen = offstage.map(name => '[data-id="' + name + '"][hidden][aria-hidden="true"]').join();
 for (const type of [window.Element, window.DocumentFragment]) {
   const all = type.prototype.querySelectorAll;
   type.prototype.querySelectorAll = function(query: string) {
-    return [...all.call(this, query)].filter((node: Element) => !node.closest(unseen) || unseen.includes(query));
+    return [...all.call(this, query)].filter((node: Element) => !node.closest(unseen) || offstage.some(name => query.includes(name)));
   };
   type.prototype.querySelector = function(query: string) {
     return this.querySelectorAll(query)[0] ?? null;
@@ -125,7 +127,7 @@ export async function draw(t: TestContext, node: React.ReactNode, place: HTMLEle
   const tap = (target: string | HTMLElement) => act(() => (typeof target === 'string' ? id(target) : target).click());
   const text = (node: HTMLElement = place) => {
     const copy = node.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('[hidden]').forEach(e => e.remove());
+    copy.querySelectorAll('[hidden], ' + unseen).forEach(e => e.remove());
     return copy.textContent!;
   };
   const close = () => act(() => root.unmount());
