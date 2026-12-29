@@ -101,7 +101,7 @@ async function mount(t: TestContext) {
       const color = i === index ? c.cyan : c.muted;
       assert.equal(native(label).style.color, color);
       assert.equal(button.querySelector('u')?.dataset.color, color);
-      assert.equal(native(label).style.fontWeight, i === index ? '800' : '700');
+      assert.equal(native(label).style.fontWeight, '500');
       for (const element of [button, button.firstElementChild!, label]) {
         const style = native(element).style;
         assert.equal(style.backgroundColor ?? 'transparent', 'transparent');
@@ -351,7 +351,7 @@ for (const width of [375, 440]) {
         assert.equal(native(tab).style.outlineWidth, 2);
         await act(() => Reflect.get(native(tab), 'onBlur')());
         const cap = Reflect.get(native(caption), 'allowFontScaling') === false ? 1 : Reflect.get(native(caption), 'maxFontSizeMultiplier') ?? Infinity;
-        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(14 * fontScale, 15) * (width / 440));
+        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(10 * fontScale, 15) * (width / 440));
         assert.ok(native(tab).style.minHeight >= (fontScale === 2.643 ? 61.5 : 52));
       }
     }

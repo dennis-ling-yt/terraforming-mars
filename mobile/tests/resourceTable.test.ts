@@ -611,6 +611,29 @@ test('stacked symbols leave the same height above every amount including raised 
   assert.equal(new Set(heights).size, 1);
 });
 
+for (const [width, fontScale] of [[440, 1], [375, 1], [440, 1.35], [375, 1.35]]) {
+  test('every row leaves the same space above the name and below the resources at ' + width + ' and ' + fontScale, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = fixture(5);
+    view.players.forEach(player => Object.assign(player, {megacredits: 120, megacreditProduction: 24, steel: 34, steelProduction: 11,
+      titanium: 14, plants: 17, plantProduction: 10, energy: 16, energyProduction: 13, heat: 44, heatProduction: 12}));
+    const {main, id, tap} = await draw(t, play(view));
+    await tap('game.stock');
+    const rows = Array.from(main.querySelectorAll('[data-id^="stock.row."]')).map(row => native(row).style);
+    assert.equal(rows.length, 4);
+    const text = 15 * (width / 440) * fontScale;
+    for (const {paddingTop, paddingBottom} of rows) {
+      const above = Number(paddingTop) + 0.25 * text;
+      const below = Number(paddingBottom) + 0.18 * text;
+      assert.ok(Math.abs(above - below) <= 1.5, above + ' above, ' + below + ' below');
+      if (fontScale === 1) assert.ok(Math.abs(above - (width === 440 ? 12 : 13)) <= 1);
+    }
+
+    // Enlarged text gives way before a column leaves the screen.
+    assert.equal(Reflect.get(native(id('stock.row.blue').parentElement!.parentElement!), 'scrollEnabled'), false);
+  });
+}
+
 test('a linked player board insets balances like the divider and rating', async t => {
   const {tap, id} = await draw(t, play(fixture(2)));
   await tap('game.stock');

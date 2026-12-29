@@ -1090,7 +1090,7 @@ const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, 
   const [historyWidth, setHistoryWidth] = useState(0);
   const labelWidth = Math.max(playersWidth, historyWidth);
   const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
-  const caption = Math.min(size.metric * fontScale, 15, tabWidth / (5.2 * scale));
+  const caption = Math.min(size.compact * fontScale, 15, tabWidth / (5.2 * scale));
   const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
   return <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
     style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
@@ -1119,13 +1119,13 @@ const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, 
         onPress={() => select(i)}
         style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
         <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
-          <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
+          <Ionicons name={icon} size={Math.round(20 * scale)} color={color} />
           <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
             onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
               const update = i === 4 ? setPlayersWidth : setHistoryWidth;
               update(event.nativeEvent.layout.width);
             } : undefined}
-            style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'}, fit]}>{name}</Text>
+            style={[{color, fontSize: caption, fontWeight: '500'}, fit]}>{name}</Text>
           {waiting && <View style={s.pending} />}
         </TabContent>
       </Control>;

@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {c, display} from '../src/design.ts';
+import {c, display, size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -194,6 +194,19 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     }
   });
 
+  test('enlarged late balances all fit without paging at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const view = game();
+    Object.assign(view.thisPlayer, {megacredits: 135, megacreditProduction: 27, steel: 35, steelProduction: 12, titanium: 13, titaniumProduction: 7,
+      plants: 18, plantProduction: 11, energy: 15, energyProduction: 14, heat: 43, heatProduction: 12});
+    const {id} = await draw(t, play(view));
+    const items = groups(id('game.stock'));
+    const {width: used, available} = line(items);
+    assert.ok(used <= available, used + ' exceeds ' + available);
+    const shown = native(items[0].children[1]).style.fontSize * 1.35;
+    assert.ok(shown >= size.stock * width / 440 * 0.9, 'never far below the usual size');
+  });
+
   test('zero opening and unknown production stay distinct at ' + width, async t => {
     Object.assign(screen, {width, height});
     const view = game();
@@ -314,14 +327,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     test('overflow reveals focused resources at ' + width + ', scale ' + fontScale, async t => {
       Object.assign(screen, {width, height, fontScale});
       const view = game();
-      if (fontScale === 1) Object.assign(view.thisPlayer, {megacredits: 123456789.25, heatProduction: -123456.75});
+      Object.assign(view.thisPlayer, {megacredits: 123456789.25, heatProduction: -123456.75});
       const {id, render, tap} = await draw(t, play(view));
       const stock = id('game.stock');
       const items = groups(stock);
-      if (fontScale === 1) {
-        assert.equal(items[0].textContent, '123456789.25-3');
-        assert.equal(label(items[5]), 'Heat, stock 16, production -123456.75');
-      }
+      assert.equal(items[0].textContent, '123456789.25-3');
+      assert.equal(label(items[5]), 'Heat, stock 16, production -123456.75');
       const {row, width: used, available} = line(items);
       assert.ok(used > available);
       await act(() => {

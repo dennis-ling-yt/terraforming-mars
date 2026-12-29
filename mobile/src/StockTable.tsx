@@ -1,6 +1,6 @@
 import React from 'react';
 import {Platform, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle} from 'react-native';
-import {Text, View} from './Phone';
+import {PhoneScale, Text, View} from './Phone';
 import {c, layout, phoneScale, size} from './design';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {Control} from './UI';
@@ -8,7 +8,7 @@ import {focusOn} from './FilterSheet';
 import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
-import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
+import {opponentName, SeatMark, StockIcon, stripSpacing, type StockColumn} from './Players';
 import {Cover, Covered, useCover, useLatest} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {same} from './same';
@@ -105,7 +105,12 @@ const StockRows = React.memo(function StockRows({view, table, clearance, close, 
   const scale = ratio * fontScale;
   const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
   const others = view.players.filter(player => !viewerSeat(view, player));
-  const columns = balances(view.thisPlayer).map(({key}) => ({key, ...resourceWidths(view.players, key, scale)}));
+  const resources = balances(view.thisPlayer).map(({key}) => key);
+
+  // Text the player enlarged gives way before a column does.
+  const natural = resources.map(key => resourceWidths(view.players, key, scale).minWidth).reduce((sum, w) => sum + w, 0);
+  const shrink = Math.max(1 / Math.max(1, fontScale), Math.min(1, (room - layout.gap * (resources.length - 1) - resources.length) / natural));
+  const columns = resources.map(key => ({key, ...resourceWidths(view.players, key, scale * shrink)}));
 
   // Keep the signs under the heading unless a wider rate needs the gutter or its neighbor's space.
   let aligned = heading?.slice();
@@ -147,6 +152,12 @@ const StockRows = React.memo(function StockRows({view, table, clearance, close, 
   }
   const gap = aligned ? 0 : layout.gap;
   const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) + gap * (columns.length - 1) > room;
+
+  // Letters and digits start below the top of their line, and digits end above the bottom of theirs.
+  const {inset: margin} = stripSpacing(width, fontScale);
+  const text = size.body * scale;
+  const paddingTop = Math.round(margin - 0.25 * text);
+  const paddingBottom = Math.round(margin - (inline ? 0 : 0.18 * text * shrink));
   return <>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
       visit={visit} onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
@@ -162,22 +173,22 @@ const StockRows = React.memo(function StockRows({view, table, clearance, close, 
               disabled={!unique} accessibilityHint="Open player board"
               visit={visit} onPress={guardNextPress(() => select(player), visit)}
               accessibilityLabel={[opponentName(player), passed && 'Passed', seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
-                ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
+                ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={[s.row, {paddingTop, paddingBottom}]}>
               <View style={s.identity}>
                 <SeatMark seat={player} passed={passed} scale={scale} />
                 <Text style={[s.name, passed && {opacity: 0.76}]}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
-              <View style={{flexDirection: 'row', justifyContent: 'space-between', gap}}>
+              <PhoneScale value={ratio * shrink}><View style={{flexDirection: 'row', justifyContent: 'space-between', gap}}>
                 {columns.map(({key, minWidth}, i) => (
                   <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
                     aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
                     <View style={inline && aligned ? {position: 'absolute', left: aligned[i].width - aligned[i].rate - columns[i].amount - inset - iconSize} : {minHeight: iconSize + 7 * scale}}>
                       <StockIcon player={player} resource={key} iconSize={iconSize} />
                     </View>
-                    <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} />
+                    <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} shrink={shrink} />
                   </View>
                 ))}
-              </View>
+              </View></PhoneScale>
             </Control>;
           })}
         </View>
@@ -191,7 +202,7 @@ export const offstage: ViewStyle = Platform.OS === 'web' ? {visibility: 'hidden'
 
 const s = StyleSheet.create({
   content: {flexGrow: 1, paddingHorizontal: layout.gutter},
-  row: {borderBottomColor: c.line, borderBottomWidth: 1, paddingVertical: layout.gap},
+  row: {borderBottomColor: c.line, borderBottomWidth: 1},
   identity: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 4},
   name: {fontSize: size.body, fontWeight: '600', color: c.white},
 });

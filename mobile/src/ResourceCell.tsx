@@ -21,11 +21,11 @@ export function resourceCellWidth(players: PublicPlayer[], resource: Resource, s
   return resourceWidths(players, resource, scale).minWidth;
 }
 
-export function ResourceCell({player, players, resource, testID, heading}: {
-  player: PublicPlayer; players: PublicPlayer[]; resource: Resource; testID?: string; heading?: StockColumn;
+export function ResourceCell({player, players, resource, testID, heading, shrink = 1}: {
+  player: PublicPlayer; players: PublicPlayer[]; resource: Resource; testID?: string; heading?: StockColumn; shrink?: number;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const scale = phoneScale(width);
+  const scale = phoneScale(width) * shrink;
   const space = resourceWidths(players, resource, scale * fontScale);
   const start = heading ? heading.width - heading.rate - s.pair.gap * scale - space.amount : 0;
   const {amount, production} = balances(player).find(item => item.key === resource)!;

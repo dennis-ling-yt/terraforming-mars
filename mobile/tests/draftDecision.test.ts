@@ -496,7 +496,7 @@ test('G2 puts a bare Home icon and private score beside the tracks in Draft', as
   assert.equal(id('game.tabs').querySelectorAll('[data-role="tab"]').length, 5);
   assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
   assert.ok(id('tab.0').querySelector('[data-icon="flash"][data-color="#69d6ff"]'));
-  assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 14);
+  assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 10);
   assert.equal(native(id('game.tabs')).style.backgroundColor, '#1a2230');
   assert.equal(native(action).style.borderRadius, 8);
   await render(cloneElement(page, {busy: true}));

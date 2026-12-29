@@ -948,6 +948,9 @@ for (const fontScale of [1, 1.6]) {
           const {fontSize, lineHeight} = native(node).style;
           const owner = node.closest('[data-id]');
           const id = owner?.getAttribute('data-id');
+
+          // Large text in the resource row gives way until all six fit, sooner on a narrow phone.
+          if (fontScale > 1 && id?.startsWith('stock.')) continue;
           const content = id?.startsWith('seat.') ? owner?.getAttribute('aria-label') :
             id?.startsWith('comparison.') && id.includes('.name') ? owner?.closest('[data-role="button"]')?.getAttribute('aria-label') : node.textContent;
           const label = page + '/' + id + '/' + content;

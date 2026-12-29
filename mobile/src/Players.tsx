@@ -1,6 +1,6 @@
 import {playerName} from './computers.ts';
 import React, {useState} from 'react';
-import {Text, View} from './Phone';
+import {PhoneScale, Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
@@ -449,6 +449,15 @@ export function StockIcon({player, resource, iconSize}: {player: PublicPlayer; r
   </View>;
 }
 
+// The largest scale, up to 1, at which every balance fits in one row. Text the player enlarged gives way before a balance does.
+function inventoryFit(items: ReturnType<typeof balances>, room: number, scale: number, fontScale: number) {
+  const width = (text: string, fontSize: number) => Array.from(text).reduce((sum, digit) => sum + (digit === '1' ? 0.25 : 0.63) * fontSize, 0);
+  const natural = items.reduce((sum, {amount, production}) =>
+    sum + 26 + width(String(amount ?? '?'), size.stock) + width(String(production ?? '?'), size.metric), 0);
+  const large = Math.max(1, fontScale);
+  return Math.max(0.9 / large, Math.min(1, room / (natural * scale * large)));
+}
+
 export function Inventory({player, rival, owner, changes, onColumns}: {
   player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
   onColumns?: (columns?: StockColumn[]) => void;
@@ -456,7 +465,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const scale = phoneScale(width);
-  const iconSize = 22 * scale * Math.max(1, fontScale);
+  const textScale = React.useContext(PhoneScale);
   const number = {...display, lineHeight: 22};
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
@@ -467,10 +476,12 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
   const gap = s.inventory.gap;
   const units = widths.reduce((sum, w) => sum + w);
   const gaps = items.length - 1;
-  const crowded = compact && fontScale > 1 && units + gaps * gap > available;
 
   // Keep the last production clear of the next icon during a swipe between pages.
   const edge = owner && fontScale > 1 ? layout.gap : 0;
+  const fit = inventoryFit(items, (available || Math.min(width, layout.maxWidth) - 2 * layout.gutter) - gaps * Math.max(3, edge) - 2, scale, fontScale);
+  const iconSize = 22 * scale * fit * Math.max(1, fontScale);
+  const crowded = fit < 1 || compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - edge - (units - widths[gaps]);
   const web = Platform.OS === 'web';
   const minimum = Math.max(2, edge);
@@ -577,30 +588,32 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
           onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
-          {items.map(({key, amount, production}, i) => {
-            const change = deltas?.[key];
-            const description = stockLabel(player, items[i], change);
-            const color = productionColor(production);
-            const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
-              (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
-            return <View key={key} testID={'stock.' + key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
-              onLayout={event => {
-                const target = web && Reflect.get(event.nativeEvent, 'target');
-                const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
-                setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
-              }}
-              accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
-              accessibilityLabel={owner ? owner + ', ' + description : description}>
-              {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
-                style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
-              <StockIcon player={player} resource={key} iconSize={iconSize} />
-              <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
-              <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
-                const w = event.nativeEvent.layout.width;
-                setRates(previous => previous[i] === w ? previous : previous.map((rate, index) => index === i ? w : rate));
-              })}>{production ?? '?'}</Text>
-            </View>;
-          })}
+          <PhoneScale value={textScale * fit}>
+            {items.map(({key, amount, production}, i) => {
+              const change = deltas?.[key];
+              const description = stockLabel(player, items[i], change);
+              const color = productionColor(production);
+              const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
+                (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
+              return <View key={key} testID={'stock.' + key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+                onLayout={event => {
+                  const target = web && Reflect.get(event.nativeEvent, 'target');
+                  const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
+                  setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
+                }}
+                accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
+                accessibilityLabel={owner ? owner + ', ' + description : description}>
+                {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
+                  style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
+                <StockIcon player={player} resource={key} iconSize={iconSize} />
+                <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
+                <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
+                  const w = event.nativeEvent.layout.width;
+                  setRates(previous => previous[i] === w ? previous : previous.map((rate, index) => index === i ? w : rate));
+                })}>{production ?? '?'}</Text>
+              </View>;
+            })}
+          </PhoneScale>
 
           {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
           {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
