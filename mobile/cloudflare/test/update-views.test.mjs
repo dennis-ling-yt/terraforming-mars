@@ -84,6 +84,21 @@ test('a save put back with the marker on the phone brings its view', async t => 
   assert.ok(held.waitingFor && !data.view.waitingFor);
 });
 
+test('a change that nobody announced is found when the wait ends', async t => {
+  const {api, id, view, fixture} = await start(t);
+  const before = await fixture({row: true});
+  const {requestId, waitingFor} = await view(0);
+  await api(0, 'move', {id, requestId, action: opening({waitingFor})});
+  const after = await fixture({row: true});
+  const moved = await view(1);
+  await fixture({replace: before});
+  const {marker, version} = await view(1);
+  const wait = api(1, 'changes', {id, marker, view: true, base: version});
+  assert.equal(await soon(wait), 'waits');
+  await fixture({replace: after});
+  assert.deepEqual(await wait, {changed: true, view: moved});
+});
+
 test('a Stack Ranking view goes only to an app that can show it', async t => {
   const {api, id, view} = await start(t, 'stack');
   const {marker} = await view(0);

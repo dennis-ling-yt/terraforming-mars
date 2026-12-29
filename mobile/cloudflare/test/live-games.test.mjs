@@ -7,7 +7,7 @@ import {emptyPayment} from '../../src/game.ts';
 import {deal} from '../../tests/native/projects.mjs';
 import {bundle} from '../build.mjs';
 
-let engine, dir, restores = 0;
+let engine, dir, game, restores = 0;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'mars-live-'));
   await bundle(dir, 'test/computer-game.mjs');
@@ -15,7 +15,7 @@ before(async () => {
   const {deserialize} = engine.Game;
   engine.Game.deserialize = (...args) => {
     restores++;
-    return deserialize.apply(engine.Game, args);
+    return game = deserialize.apply(engine.Game, args);
   };
 });
 after(() => rm(dir, {recursive: true, force: true}));
@@ -48,6 +48,9 @@ function playOn(state, players, limit, careful) {
     const {result, restores} = count(() => engine.advance(cold(state), players, limit, careful));
     assert.notEqual(result.status, 'paused');
     state = result.state;
+
+    // Whatever watched one command is gone from the game that stays in memory.
+    assert.ok(!game.players.some(p => Object.hasOwn(p, 'pay')));
     if (state.revision > revision) batches.push({choices: state.revision - revision, restores});
     saves.set(state.revision, JSON.stringify(state));
     if (result.status === 'playing') continue;
