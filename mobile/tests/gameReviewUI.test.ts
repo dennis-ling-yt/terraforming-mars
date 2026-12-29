@@ -147,7 +147,7 @@ for (const width of [375, 440]) {
     await tap('review.open');
     assert.ok(Reflect.get(native(id('review.columns')), 'horizontal'));
     assert.ok(!id('review.columns').contains(id('review.labels')));
-    assert.match(text(id('review.green')), /Lunar Expedition/);
+    assert.match(text(id('review.green')), /Lunar \u200bExpedition/);
     assert.ok(id('review.scores').closest('aside')?.querySelector('[data-art="backdrop"]'));
     assert.equal(native(id('review.green').firstElementChild!).style.justifyContent, 'flex-end');
     assert.equal(native(id('review.labels').firstElementChild!).style.alignItems, 'flex-start');

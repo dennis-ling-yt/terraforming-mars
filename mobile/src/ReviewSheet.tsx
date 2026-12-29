@@ -12,7 +12,7 @@ import {categories} from './standings';
 import {useRowFocus} from './Players';
 import {review, type Review} from './gameReview';
 import type {PlayerView} from './game';
-import {nameWidth} from './shortName';
+import {nameParts, nameWidth} from './shortName';
 import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
@@ -21,9 +21,6 @@ const scoreLabels = [...Object.values(categories), 'Total VP'];
 const totalIndex = scoreLabels.length - 1;
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
 const unavailable = {value: '?', spoken: 'Unavailable'};
-
-// Lets a long name break at a capital or underscore before it breaks inside a word.
-const breakable = (name: string) => name.replace(/\p{Ll}(?=\p{Lu})|[_-]/gu, '$&\u200b');
 
 function Scores({data}: {data: Review}) {
   const {rows, moments, n, notes} = data;
@@ -43,10 +40,10 @@ function Scores({data}: {data: Review}) {
   const column = viewport / visible;
   const overflow = visible < rows.length;
 
-  // A name part too long for its column is set up to a sixth smaller, so it stays whole.
-  const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(nameWidth)));
-  const needed = longest * type.strong.fontSize * scale * phoneScale(width);
-  const nameSize = type.strong.fontSize * (stacked ? 1 : Math.min(1, Math.max(5 / 6, (column - 10) / needed)));
+  // A name part too long for its column is set up to a sixth smaller, and only then breaks.
+  const room = stacked ? Infinity : (column - 10) / (type.strong.fontSize * scale * phoneScale(width));
+  const parts = rows.map(row => nameParts(row.header, room * 6 / 5));
+  const nameSize = type.strong.fontSize * Math.min(1, room / Math.max(...parts.flat().map(nameWidth)));
 
   // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
   const grid = Platform.OS === 'web' && !stacked ? {
@@ -72,7 +69,7 @@ function Scores({data}: {data: Review}) {
       <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({rowKey, name, header, color, seat, rank, shared, scores, total, computer, responseValues}) => {
+  const columns = rows.map(({rowKey, name, header, color, seat, rank, shared, scores, total, computer, responseValues}, index) => {
     const rankLabel = rank === undefined ? undefined : (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     function reading(i: number) {
@@ -87,7 +84,7 @@ function Scores({data}: {data: Review}) {
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {fontSize: nameSize, textAlign: 'center', maxWidth: '100%'}]}>
-          {breakable(header)}
+          {parts[index].join('\u200b')}
         </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />

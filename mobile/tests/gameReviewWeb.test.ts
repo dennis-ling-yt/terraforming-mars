@@ -75,8 +75,7 @@ for (const [name, width, fontScale, scale] of [
   ['long_player_name', 440, 1, 1],
   ['christina', 440, 1, 1],
   ['bernadotte', 440, 1, (third - 10) / 85.2],
-  ['mammothman', 440, 1, 5 / 6],
-  ['AlexandertheBrave', 440, 1, 5 / 6],
+  ['mammothman', 440, 1, 1],
   ['alexanderthebrave', 440, 1.6, 1],
   ['terraformars', 375, 1, 1],
 ] as const) {
@@ -89,6 +88,22 @@ for (const [name, width, fontScale, scale] of [
     if (width === 440 && fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
     const shown = native(id('review.green').querySelector('span')!).style.fontSize as number;
     assert.ok(Math.abs(shown - size.body * scale) < 0.001, shown + ' instead of ' + size.body * scale);
+  });
+}
+
+for (const [name, shown] of [
+  ['alexanderthebrave', 'alexander|thebrave'],
+  ['alexander_ii', 'alexander_ii'],
+  ['big_long_name_here', 'big_long_|name_|here'],
+  ['bernadotte', 'bernadotte'],
+] as const) {
+  test('Web Scores breaks ' + name + ' only into readable parts', async t => {
+    web(t, capable);
+    screen.width = 440;
+    const view = game();
+    view.players[2].name = name;
+    const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    assert.equal(id('review.green').querySelector('span')!.textContent!.replaceAll('\u200b', '|'), shown);
   });
 }
 
