@@ -110,11 +110,12 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || drafting || (vp !== undefined && game.generation >= 10);
-  const wide = viewport >= 276 * scale && !tight && !drafting;
-  const draftSize = [viewport, scale, fontScale, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
+  const fullSize = [viewport, scale, fontScale, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
-  const draft = drafting && !tight && reduced !== draftSize;
+  const shrunk = reduced === fullSize;
+  const compact = tight || drafting || shrunk || (vp !== undefined && game.generation >= 10);
+  const wide = viewport >= 276 * scale && !tight && !drafting && !shrunk;
+  const draft = drafting && !tight && !shrunk;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head}];
   const sizing = React.useMemo(() => ({tight, wide, draft, vp, scale, fontScale, delayed: !!retry}),
     [tight, wide, draft, vp, scale, fontScale, !!retry]);
@@ -155,8 +156,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 
   // Keep the compact size for these values even after the smaller measurements fit.
   React.useLayoutEffect(() => {
-    if (draft && measured && overflow && currentSizing.current === sizing) setReduced(draftSize);
-  }, [draft, measured, overflow, sizing, draftSize, widths]);
+    if ((draft || wide) && measured && overflow && currentSizing.current === sizing) setReduced(fullSize);
+  }, [draft, wide, measured, overflow, sizing, fullSize, widths]);
 
   // Retry shares a page only with a complete set of tracks.
   const separate = page > 0 && widths.retry + retryGap + widths.globals > page;

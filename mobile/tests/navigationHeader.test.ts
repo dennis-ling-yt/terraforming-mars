@@ -318,6 +318,19 @@ test('enlarged web payments reserve the minimum gap between oceans and Games', a
   assert.ok(native(id('game.globals')).style.marginLeft < 0);
 });
 
+test('the bar takes its smaller size before a number leaves it', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1.35});
+  const {id, text} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {}}));
+  const fit = (widths: Record<string, number>) => act(() => {
+    for (const [key, width] of Object.entries(widths)) measure(id('game.' + key), width, 24);
+  });
+  assert.equal(text(id('game.phase')), 'Gen 3');
+  await fit({phase: 70, temperature: 95, oxygen: 120, oceans: 95});
+  assert.equal(text(id('game.phase')), 'G3');
+  await fit({phase: 30, temperature: 85, oxygen: 105, oceans: 85});
+  assert.equal(text(id('game.phase')), 'G3');
+});
+
 test('large private scores use the space inside Home and keep the scroll hint clear of Games', async t => {
   const {Platform} = await import('react-native');
   t.mock.property(Platform, 'OS', 'web');
