@@ -70,6 +70,7 @@ for (const [name, full, typing, top] of [
     await act(() => listeners.get('keyboardWillHide')!());
     const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight ?? 0;
     assert.ok(minimum() >= viewport + offset, 'native scroll would clamp the offset as the keyboard hides');
+    assert.equal(minimum(), viewport + top + 53 + 44 + 1, 'the whole field with its border can leave the screen');
     const done = find('filters.done');
     assert.equal(done.textContent, 'Done');
     assert.ok(done === input.parentElement!.lastElementChild);

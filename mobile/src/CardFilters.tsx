@@ -186,9 +186,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           input.blur();
           return;
         }
-        // Leave room for the first drag even when the keyboard closes on a short result list.
+        // Leave room to drag the whole field out of view even when the keyboard closes on a short result list.
         const offset = Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y - s.search.borderWidth);
-        setSearchHeight?.(Math.max(beforeKeyboard.current, viewport) + offset + layout.tap);
+        setSearchHeight?.(Math.max(beforeKeyboard.current, viewport) + y + height + s.search.borderWidth);
         node.scrollTo({y: offset, animated: false});
       });
     });
