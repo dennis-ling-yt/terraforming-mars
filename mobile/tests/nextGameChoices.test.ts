@@ -143,9 +143,9 @@ for (const draft of [false, true]) {
     assert.ok(watch.signal.aborted);
     await fire(go, touch(tap + 60));
     for (const [path, body, data] of [
-      ['/home', {}, lobby], ['/view', {id: next.id, supportsStackRanking: true}, target], ['/view', {id: here.id, supportsStackRanking: true}, accepted], ['/home', {}, lobby],
+      ['/home', {}, lobby], ['/view', {id: next.id, supportsStackRanking: true}, target], ['/view', {id: here.id, supportsStackRanking: true}, accepted],
     ] as const) {
-      assert.deepEqual(calls.map(c => c.body), [body]);
+      assert.deepEqual(calls[0].body, body);
       assert.doesNotMatch(main.innerHTML, /terra|Second|Pay for power|select.Mine/);
       now += 500;
       await reply(path, data);
@@ -163,7 +163,7 @@ for (const draft of [false, true]) {
     }
     const buttonNow = id('turn.submit');
     assert.ok(!Reflect.get(native(buttonNow), 'disabled'));
-    const commit = ui.advanceInput(2000);
+    const commit = ui.advanceInput(1500);
     await fire(buttonNow, touch(commit + 50));
     await fire(buttonNow, {timestamp: commit + 100, pageX: 10, pageY: 10});
     now += 349;

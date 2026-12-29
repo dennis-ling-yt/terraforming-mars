@@ -78,7 +78,12 @@ export async function app(t: TestContext, lobby: object = home) {
       reply: (data, status = 200) => resolve(Response.json(data, {status}))});
   }));
   const ui = await draw(t, h(App));
-  const run = (job: () => void) => act(async () => {job(); await settle();});
+  const run = async (job: () => void) => {
+    await act(async () => {job(); await settle();});
+
+    // A finished check cancels the reads it no longer needs.
+    for (const call of calls.filter(call => call.signal.aborted && call.path !== '/changes')) calls.splice(calls.indexOf(call), 1);
+  };
   function take(path: string) {
     const call = calls.shift();
     assert.equal(call?.path, path);

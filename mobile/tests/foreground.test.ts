@@ -16,7 +16,7 @@ const ui = {
   listeners: new Set<(state: string) => void>(),
   launchStates: [] as string[],
   reminder: '',
-  lobby: {} as {home: Home; open: (table: Table) => void; retry: () => void; create: () => void},
+  lobby: {} as {home: Home; busy: boolean; open: (table: Table) => void; retry: () => void; create: () => void},
   play: {} as React.ComponentProps<typeof import('../src/Play').default>,
   mount: {},
   useRef: React.useRef,
@@ -578,4 +578,19 @@ test('Activity retains the current log on failure, retries and follows only the 
   await run(() => check.reply({changed: true}));
   await respond('/view', view('another', 3));
   assert.match(window.document.body.textContent, /Earlier/);
+});
+
+test('going back shows a usable lobby before it is checked again', async t => {
+  const {run, take, respond, open, calls} = await render(t);
+  await open();
+  take('/changes');
+  await run(() => ui.play.onBack());
+  assert.ok(!ui.lobby.busy);
+  const check = take('/home');
+  await run(() => ui.lobby.open(ui.lobby.home.games[1]));
+  assert.ok(check.signal.aborted);
+  assert.equal(calls[0].body.id, 'two');
+  await respond('/view', view('second'));
+  await run(() => check.reply({...home, games: []}));
+  assert.equal(ui.play.view.marker, 'second');
 });

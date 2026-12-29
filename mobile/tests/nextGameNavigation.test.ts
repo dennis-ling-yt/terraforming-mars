@@ -11,10 +11,9 @@ const {listeners, alerts} = globalThis as typeof globalThis & {
 const third = {...next, id: 'three', title: 'Third'};
 const several = {...home, games: [here, next, third]};
 const stages = [
-  {name: 'first lobby', path: '/home', body: {}, data: home},
+  {name: 'lobby', path: '/home', body: {}, data: home},
   {name: 'destination', path: '/view', body: {id: next.id, supportsStackRanking: true}, data: destination},
   {name: 'source', path: '/view', body: {id: here.id, supportsStackRanking: true}, data: waiting},
-  {name: 'final lobby', path: '/home', body: {}, data: home},
 ];
 
 async function confirmed(t: TestContext, view: object = waiting) {
@@ -49,14 +48,17 @@ async function checking(t: TestContext, index: number, view?: object, lobby = ho
   const repeat = capturePress(go);
   await ui.press(go);
   assert.ok(ui.initial.signal.aborted);
-  for (const stage of stages.slice(0, index)) await ui.reply(stage.path, stage.data === home ? lobby : stage.data);
-  const stage = stages[index];
-  const pending = ui.take(stage.path);
-  assert.deepEqual(pending.body, stage.body);
+  const reads = stages.map(stage => {
+    const read = ui.take(stage.path);
+    assert.deepEqual(read.body, stage.body);
+    return read;
+  });
+  for (const [i, {data}] of stages.slice(0, index).entries()) await ui.run(() => reads[i].reply(data === home ? lobby : data));
+  const pending = reads[index];
   assert.equal(ui.calls.length, 0);
   assert.ok(Reflect.get(native(ui.id('tab.3')), 'disabled'));
   assert.doesNotMatch(ui.main.innerHTML, /terra|Second|Gain plants|Take plants/);
-  return {...ui, repeat, pending};
+  return {...ui, repeat, pending, reads};
 }
 
 for (const [index, stage] of stages.entries()) {
@@ -143,8 +145,8 @@ test('a source Retry from an earlier Turn cannot interrupt recovery after return
   usable();
 });
 
-test('an obsolete final reply and a repeated tap cannot disturb a newer check', async t => {
-  const {press, id, button, pending, run, reply, watch, take, calls, usable} = await checking(t, 3);
+test('an obsolete last reply and a repeated tap cannot disturb a newer check', async t => {
+  const {press, id, button, pending, run, reply, watch, take, calls, usable} = await checking(t, 2);
   await press(id('tab.1'));
   const resumed = watch();
   await press(id('tab.0'));
@@ -155,24 +157,24 @@ test('an obsolete final reply and a repeated tap cannot disturb a newer check', 
   const latest = take('/home');
   assert.ok(resumed.signal.aborted);
   await run(repeat);
-  await run(() => pending.reply(home));
+  await run(() => pending.reply(waiting));
   assert.ok(!latest.signal.aborted);
   assert.ok(button('Checking games…'));
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls.map(call => call.path), ['/view', '/view']);
   await run(() => latest.reply({...home, games: [here]}));
   watch();
   assert.ok(!id('next.row'));
   usable();
 });
 
-test('a Recap card sheet cancels the final check until the sheet closes', async t => {
+test('a Recap card sheet cancels the last read until the sheet closes', async t => {
   const recap = {entries: [{text: 'Mine', parts: [{text: 'Mine', card: 'Mine'}]}]};
-  const {press, button, id, pending, run, watch, reply, usable} = await checking(t, 3, {...waiting, recap});
+  const {press, button, id, pending, run, watch, reply, usable} = await checking(t, 2, {...waiting, recap});
   await press(button('Mine'));
   assert.ok(pending.signal.aborted);
   assert.ok(!id('next.row'));
   const resumed = watch();
-  await run(() => pending.reply(home));
+  await run(() => pending.reply(waiting));
   await press(button('Close details'));
   await reply('/home', home);
   assert.ok(button('Next game'));
@@ -181,7 +183,7 @@ test('a Recap card sheet cancels the final check until the sheet closes', async 
 });
 
 test('Back during the last read and reopening the same table revoke the previous visit', async t => {
-  const {press, button, pending, run, reply, open, submit, watch, usable, repeat} = await checking(t, 3);
+  const {press, button, pending, run, reply, open, submit, watch, usable, repeat} = await checking(t, 2);
   await press(button('Back to games'));
   assert.ok(pending.signal.aborted);
   await reply('/home', home);
@@ -191,7 +193,7 @@ test('Back during the last read and reopening the same table revoke the previous
   watch();
   await reply('/home', home);
   await run(repeat);
-  await run(() => pending.reply(home));
+  await run(() => pending.reply(waiting));
   assert.ok(button('Next game'));
   usable();
 });
@@ -234,6 +236,7 @@ test('a failed alert arriving during a submission cannot revive the accepted wai
   await run(() => move.reply(waiting));
   assert.ok(take('/changes').signal.aborted);
   await reply('/home', {}, 503);
+  take('/view');
   assert.ok(!take('/changes').signal.aborted);
   assert.match(text(), /luna’s turn/);
   assert.ok(!id('next.row'));
@@ -258,7 +261,7 @@ test('a delayed Retry from the previous visit cannot run after repeated read fai
 });
 
 test('overlapping alerts supersede a tap and open only the latest requested table', async t => {
-  const {pending, run, take, watch, usable, id} = await checking(t, 3);
+  const {pending, run, take, watch, usable, id} = await checking(t, 2);
   await run(() => {
     alerts.open(next.id);
     alerts.open(here.id);
@@ -269,7 +272,7 @@ test('overlapping alerts supersede a tap and open only the latest requested tabl
   assert.deepEqual(view.body, {id: here.id, supportsStackRanking: true});
   await run(() => view.reply(waiting));
   watch();
-  await run(() => pending.reply(home));
+  await run(() => pending.reply(waiting));
   assert.ok(!id('next.row'));
   usable();
 });
@@ -292,7 +295,7 @@ test('signing out ignores an obsolete count even on a 401', async t => {
 });
 
 test('a replaced account keeps its own watch when a previous switch returns 401', async t => {
-  const {run, pending, reply, take, calls, id} = await checking(t, 3);
+  const {run, pending, reply, take, calls, id} = await checking(t, 2);
   await run(() => alerts.open(here.id));
   assert.ok(pending.signal.aborted);
   const player = {...waiting.thisPlayer, name: 'nova'};
@@ -421,7 +424,7 @@ test('expiration during the current count stops the game watch', async t => {
   assert.equal(calls.length, 0);
 });
 
-for (const index of [0, 3]) {
+for (const index of [0]) {
   test(stages[index].name + ' removes the row when the queue empties', async t => {
     const {pending, run, watch, id, usable} = await checking(t, index);
     await run(() => pending.reply({...home, games: [here]}));
@@ -454,8 +457,8 @@ test('Next game stays anchored above the tabs while checking and after the order
 
 for (const [index, lobby, games, count] of [
   [0, home, [here, third], '1 game'],
-  [3, several, [here, third, next], '2 games'],
-  [3, home, [here, third, next], '2 games'],
+  [0, several, [here, third, next], '2 games'],
+  [0, home, [here, third, next], '2 games'],
 ] as const) {
   test(stages[index].name + ' replacement from ' + (lobby.games.length - 1) + ' to ' + count + ' requires another tap', async t => {
     const {pending, watch, run, press, button, reply, take, usable, calls, get, text, announcements} =
@@ -476,14 +479,13 @@ for (const [index, lobby, games, count] of [
     assert.deepEqual(view.body, {id: third.id, supportsStackRanking: true});
     await run(() => view.reply(destination));
     await reply('/view', waiting);
-    await reply('/home', replacement);
     assert.deepEqual(take('/changes').body, {id: third.id, marker: destination.marker});
     assert.equal(calls.length, 0);
   });
 }
 
 test('an immediate source refresh preserves the reorder instruction until a new tap', async t => {
-  const {pending, run, watch, reply, button, press, take, get, announcements} = await checking(t, 3);
+  const {pending, run, watch, reply, button, press, take, get, announcements} = await checking(t, 0);
   const replacement = {...home, games: [here, third]};
   await run(() => pending.reply(replacement));
   await run(() => watch().reply({changed: true}));
@@ -521,11 +523,10 @@ for (const reason of ['empty', 'blocked']) {
 test('a paused computer at the destination needs a deliberate retry', async t => {
   let now = 20;
   t.mock.method(performance, 'now', () => now);
-  const {pending, run, reply, button, press, take, advanceInput, calls} = await checking(t, 1);
+  const {pending, reads, run, button, press, take, advanceInput, calls} = await checking(t, 1);
   await run(() => pending.reply({...destination, computerStatus: 'paused'}));
-  await reply('/view', waiting);
   now += 1000;
-  await reply('/home', home);
+  await run(() => reads[2].reply(waiting));
   take('/changes');
   const retry = native(button('Retry computer turn'));
   const fire = (handler: string, event: object) => run(() => Reflect.get(retry, handler)({nativeEvent: event}));
@@ -625,6 +626,7 @@ for (const via of ['Next game', 'lobby Retry', 'source Retry']) {
       }
       await reply('/home', {...home, games: [{...here, turn: true}, next]});
     }
+    if (via === 'Next game') take('/view');
     now += 1500;
     await reply('/view', before);
     const resumed = watch(before.marker);
@@ -636,13 +638,13 @@ for (const via of ['Next game', 'lobby Retry', 'source Retry']) {
   });
 }
 
-for (const index of [0, 2, 3]) {
+for (const index of [0, 2]) {
   test('a delayed choice here takes priority at ' + stages[index].name, async t => {
-    const {pending, run, take, id, watch, usable, main} = await checking(t, index);
+    const {pending, reads, run, id, watch, usable, main} = await checking(t, index);
     let source = pending;
     if (index !== 2) {
       await run(() => pending.reply({...home, games: [{...here, turn: true}, third]}));
-      source = take('/view');
+      source = reads[2];
     }
     assert.deepEqual(source.body, {id: here.id, supportsStackRanking: true});
     assert.doesNotMatch(main.innerHTML, /terra|Second|Gain plants|Take plants/);

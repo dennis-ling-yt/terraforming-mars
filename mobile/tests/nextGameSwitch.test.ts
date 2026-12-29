@@ -42,7 +42,7 @@ function view(table: Table, color: string): PlayerView {
 const source = view(here, 'red');
 const prompt = view({...here, turn: true}, 'red');
 const destination = view(next, 'green');
-const reads = [home, destination, source, home];
+const reads = [home, destination, source];
 const failed = {kind: 'failed', source: false};
 const key = tableKey(endpoint, account, next.id);
 
@@ -50,7 +50,9 @@ function tap(t: TestContext) {
   const controller = new AbortController();
   const state = {current: true, blocked: new Set<string>(), drafts: new SessionDrafts()};
   const calls: {url: string; init: RequestInit; reply: (value: unknown, status: number) => void}[] = [];
+  let count = 0;
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>(resolve => {
+    count++;
     calls.push({url, init, reply: (value, status) => resolve(Response.json(value, {status}))});
   }));
   const result = checkNextGame({
@@ -58,68 +60,82 @@ function tap(t: TestContext) {
     current: () => state.current,
     canSwitch: (id, candidate) => !state.blocked.has(id) && state.drafts.canSwitch(tableKey(endpoint, account, id), candidate),
   });
-  t.after(() => assert.equal(calls.length, 0));
+  assert.equal(calls.length, 3);
+  t.after(() => {
+    assert.ok(count <= 4 && calls.every(call => call.init.signal?.aborted));
+  });
   async function reply(id: string | undefined, data: unknown, status = 200) {
-    assert.equal(calls.length, 1);
-    const call = calls.shift()!;
-    assert.equal(call.url, endpoint + (id ? '/view' : '/home'));
-    assert.deepEqual(JSON.parse(String(call.init.body)), id ? {id, supportsStackRanking: true} : {});
+    const body = JSON.stringify(id ? {id, supportsStackRanking: true} : {});
+    const index = calls.findIndex(({url, init}) => url === endpoint + (id ? '/view' : '/home') && init.body === body);
+    assert.ok(index >= 0);
+    const [call] = calls.splice(index, 1);
     assert.equal(new Headers(call.init.headers).get('Authorization'), 'Bearer local');
     call.reply(data, status);
     await settle();
   }
-  const ids = [undefined, next.id, here.id, undefined];
+  const ids = [undefined, next.id, here.id];
   async function until(stage: number) {
     for (let i = 0; i < stage; i++) await reply(ids[i], reads[i]);
   }
   return {state, controller, result, calls, reply, until, ids};
 }
 
-test('only the same first game opens after the four reads, even when the count changes twice', async t => {
-  const {result, reply} = tap(t);
-  await reply(undefined, {...home, games: [next, here]});
-  await reply(next.id, destination);
-  await reply(here.id, {...source, players: source.players.toReversed()});
-  const updated = {...next, muted: true, names: next.names.toReversed()};
-  await reply(undefined, {...home, games: [here, updated, later]});
-  assert.deepEqual(await result, {kind: 'open', table: updated, view: destination});
-});
+for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+  test('only the same first game opens after three reads that answer in the order ' + order, async t => {
+    const {result, reply, ids} = tap(t);
+    const updated = {...next, muted: true, names: next.names.toReversed()};
+    const answers = [{...home, games: [updated, here]}, destination, {...source, players: source.players.toReversed()}];
+    for (const read of order) await reply(ids[read], answers[read]);
+    assert.deepEqual(await result, {kind: 'open', table: updated, view: destination});
+  });
+}
 
-for (const stage of [0, 3]) {
-  test('lobby read ' + stage + ' treats a missing response as a local failure', async t => {
-    const {result, reply, until} = tap(t);
-    await until(stage);
+for (const stage of [0, 2]) {
+  const when = stage ? 'last' : 'first';
+  const earlier = async ({reply}: ReturnType<typeof tap>) => {
+    if (!stage) return;
+    await reply(next.id, destination);
+    await reply(here.id, source);
+  };
+  test('a lobby that answers ' + when + ' treats a missing response as a local failure', async t => {
+    const check = tap(t);
+    const {result, reply} = check;
+    await earlier(check);
     await reply(undefined, null);
     assert.deepEqual(await result, failed);
   });
 
   for (const games of [[here, later, next], [here]]) {
-    test('lobby read ' + stage + ' refreshes a replaced or empty queue of size ' + (games.length - 1), async t => {
-      const {result, reply, until} = tap(t);
-      await until(stage);
+    test('a lobby that answers ' + when + ' refreshes a replaced or empty queue of size ' + (games.length - 1), async t => {
+      const check = tap(t);
+      const {result, reply} = check;
+      await earlier(check);
       await reply(undefined, {...home, games});
       assert.deepEqual(await result, {kind: 'changed', count: games.length - 1, first: games[1]?.id});
     });
   }
 
-  test('lobby read ' + stage + ' gives a new source decision priority over a replacement', async t => {
-    const {result, reply, until} = tap(t);
-    await until(stage);
+  test('a lobby that answers ' + when + ' gives a new source decision priority over a replacement', async t => {
+    const check = tap(t);
+    const {result, reply} = check;
+    await earlier(check);
     await reply(undefined, decision);
     await reply(here.id, prompt);
     assert.deepEqual(await result, {kind: 'source', view: prompt});
   });
 
-  test('lobby read ' + stage + ' rejects account changes before any source follow-up', async t => {
-    const {result, reply, until} = tap(t);
-    await until(stage);
+  test('a lobby that answers ' + when + ' rejects account changes before any source follow-up', async t => {
+    const check = tap(t);
+    const {result, reply} = check;
+    await earlier(check);
     await reply(undefined, {...decision, name: 'mars'});
     assert.deepEqual(await result, failed);
   });
 
-  test('lobby read ' + stage + ' cannot change the destination roster', async t => {
-    const {result, reply, until} = tap(t);
-    await until(stage);
+  test('a lobby that answers ' + when + ' cannot change the destination roster', async t => {
+    const check = tap(t);
+    const {result, reply} = check;
+    await earlier(check);
     await reply(undefined, {...home, games: [here, {...next, names: here.names}]});
     if (!stage) await reply(next.id, destination);
     assert.deepEqual(await result, failed);
@@ -133,11 +149,9 @@ for (const stage of [1, 2]) {
       {game: {...snapshot.game, gameOptions: null}}, {thisPlayer: {...snapshot.thisPlayer, tableau: null}},
       {players: [{...snapshot.players[0], tableau: null}, snapshot.thisPlayer]}, {draftedCards: [null]},
     ]) {
-      const {result, reply, until, ids, calls, controller} = tap(t);
-      t.after(() => controller.abort());
+      const {result, reply, until, ids} = tap(t);
       await until(stage);
       await reply(ids[stage], {...snapshot, ...partial});
-      assert.equal(calls.length, 0);
       assert.deepEqual(await result, failed);
     }
   });
@@ -164,8 +178,8 @@ for (const [reason, view] of [
 }
 
 test('a late source decision still needs a current authenticated source read', async t => {
-  const {result, reply, until} = tap(t);
-  await until(3);
+  const {result, reply} = tap(t);
+  await reply(here.id, source);
   await reply(undefined, decision);
   await reply(here.id, {}, 503);
   assert.deepEqual(await result, {kind: 'failed', source: true});
@@ -206,7 +220,7 @@ test('a matching saved choice can resume untouched', async t => {
   const {state, result, until} = tap(t);
   const draft = {step: 0, draft: {}};
   state.drafts.save(key, destination, draft);
-  await until(4);
+  await until(3);
   assert.equal((await result)?.kind, 'open');
   assert.equal(state.drafts.restore(key, destination), draft);
 });
@@ -218,7 +232,7 @@ test('a blocked replacement never becomes an offer', async t => {
   assert.deepEqual(await result, {kind: 'blocked', id: later.id});
 });
 
-for (const [stage, name] of ['initial home', 'destination', 'source', 'final home'].entries()) {
+for (const [stage, name] of ['home', 'destination', 'source'].entries()) {
   test(name + ' respects a local block without trying another game', async t => {
     const {state, result, until, reply, ids} = tap(t);
     await until(stage);

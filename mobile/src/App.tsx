@@ -745,7 +745,10 @@ function AppContent() {
     if (active.current) return;
     leaveGame();
     setError('');
-    run(reload, 'read');
+
+    // The last lobby stays usable while the check for changes runs behind it.
+    catchUp.current = true;
+    restart();
   };
   const offered = useRef(-1);
   useEffect(() => {
@@ -813,11 +816,13 @@ function AppContent() {
     if (!pending || !home || busy || active.current) return;
     setPending(undefined);
     run(async () => {
-      const latest = await api<Home>('/home');
+      const [lobby, view] = [api<Home>('/home'), api<PlayerView>('/view', {id: pending.id})];
+      view.catch(() => {});
+      const latest = await lobby;
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
-      if (table) await open(table, latest.name);
+      if (table) showJoined(table, await view, latest.name);
       else throw new Error('This alert is no longer available for this account.');
     }, pending.id === game?.id ? 'read' : 'alert');
   }, [pending, home, busy, cycle, game?.id]);
