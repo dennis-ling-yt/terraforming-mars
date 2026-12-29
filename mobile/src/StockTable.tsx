@@ -19,7 +19,8 @@ import {shortName} from './shortName';
 // Whether the resource table is open, and where the header puts it.
 // A tap changes this alone, so the game under the table does not render.
 export class StockState extends Cover {
-  place: {top: number; heading?: Array<StockColumn>} = {top: 0};
+  // `spare` is the empty space the header leaves above the table.
+  place: {top: number; spare: number; heading?: Array<StockColumn>} = {top: 0, spare: 0};
 
   // Covers the table itself while it is closed.
   readonly closed = new Cover(true);
@@ -95,13 +96,13 @@ export function StockTable({view: current, table: state, clearance, close: dismi
     pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
     style={[{position: 'absolute', top: place.top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>
     <Covered value={false} by={state.closed}>
-      <StockRows view={view} heading={(open ? place : settled).heading} clearance={clearance} close={close} select={select} list={list} columns={columns} />
+      <StockRows view={view} heading={(open ? place : settled).heading} spare={(open ? place : settled).spare} clearance={clearance} close={close} select={select} list={list} columns={columns} />
     </Covered>
   </View>;
 }
 
-const StockRows = React.memo(function StockRows({view, heading, clearance, close, select, list, columns: sideways}: Omit<Props, 'closed' | 'table'> & {
-  heading?: Array<StockColumn>;
+const StockRows = React.memo(function StockRows({view, heading, spare, clearance, close, select, list, columns: sideways}: Omit<Props, 'closed' | 'table'> & {
+  heading?: Array<StockColumn>; spare: number;
   columns: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   list: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }) {
@@ -163,12 +164,13 @@ const StockRows = React.memo(function StockRows({view, heading, clearance, close
   const {inset: margin} = stripSpacing(width, fontScale);
   const text = size.body * scale;
   const paddingTop = Math.round(margin - 0.25 * text);
+  const first = paddingTop - spare;
   const paddingBottom = Math.round(margin - (inline ? 0 : 0.18 * text * shrink));
   return <>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
       visit={visit} onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
     <ScrollView ref={list} scrollsToTop={false} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginBottom: clearance, backgroundColor: c.bg}}>
+      contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginTop: Math.min(0, first), marginBottom: clearance, backgroundColor: c.bg}}>
       <ScrollView ref={sideways} horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
         <View style={{flexGrow: 1}}>
           {others.map((player, index) => {
@@ -179,16 +181,17 @@ const StockRows = React.memo(function StockRows({view, heading, clearance, close
               disabled={!unique} accessibilityHint="Open player board"
               visit={visit} onPress={guardNextPress(() => select(player), visit)}
               accessibilityLabel={[opponentName(player), passed && 'Passed', seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
-                ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={[s.row, {paddingTop, paddingBottom}]}>
+                ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={[s.row, {paddingTop: index ? paddingTop : Math.max(0, first), paddingBottom}]}>
               <View style={s.identity}>
                 <SeatMark seat={player} passed={passed} scale={scale} />
                 <Text style={[s.name, passed && {opacity: 0.76}]}>{shortName(view, player, (room - 20) / (size.body * scale * 0.7))}</Text>
               </View>
               <PhoneScale value={ratio * shrink}><View style={{flexDirection: 'row', justifyContent: 'space-between', gap}}>
-                {columns.map(({key, minWidth}, i) => (
+                {columns.map(({key, amount, rate, minWidth}, i) => (
                   <View key={key} style={[{alignItems: 'center', justifyContent: 'center'},
                     aligned ? {width: aligned[i].width} : {flex: 1, minWidth}]}>
-                    <View style={inline && aligned ? {position: 'absolute', left: aligned[i].width - aligned[i].rate - columns[i].amount - inset - iconSize} : {minHeight: iconSize + 7 * scale}}>
+                    <View style={inline && aligned ? {position: 'absolute', left: aligned[i].width - aligned[i].rate - columns[i].amount - inset - iconSize} :
+                      {minHeight: iconSize + 7 * scale, left: aligned && aligned[i].width / 2 - aligned[i].rate + (rate - amount) / 2 - ratio}}>
                       <StockIcon player={player} resource={key} iconSize={iconSize} />
                     </View>
                     <ResourceCell player={player} players={view.players} resource={key} heading={aligned?.[i]} shrink={shrink} />

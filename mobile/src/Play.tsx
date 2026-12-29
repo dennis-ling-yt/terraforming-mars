@@ -1260,7 +1260,7 @@ export default function Play(props: Props) {
   const [barHeight, setBarHeight] = useState(62);
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
   const index = tabs.findIndex(([id]) => id === tab);
-  const measureStock = React.useCallback((top: number) => table.measure({top}), [table]);
+  const measureStock = React.useCallback((top: number, spare: number) => table.measure({top, spare}), [table]);
   const tabClearance = bottom + barHeight + tabGap;
   const clearance = searching ? layout.gap : tabClearance;
   const [noticeHeight, setNoticeHeight] = useState(0);

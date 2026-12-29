@@ -27,6 +27,27 @@ function play(view: PlayerView, options: Partial<React.ComponentProps<typeof Pla
     onPreviewFailure: unexpected, ...options});
 }
 
+for (const [tab, lines, bottom, expected] of [
+  ['Turn', 48, 155, 8],
+  ['Players', 61, 109, 0],
+] as const) {
+  test('the first row under the header line has the space of every other row on ' + tab, async t => {
+    Object.assign(screen, {width: 440, fontScale: 1});
+    const {id, tap} = await draw(t, play(fixture(3)));
+    if (tab === 'Players') await tap('tab.4');
+    await act(() => {
+      measure(id('game.header'), 440, bottom);
+      measure(id('game.stockLines'), 408, lines);
+    });
+    await tap('game.stock');
+    const list = id('stock.table').lastElementChild!;
+    const top = (color: string) => native(id('stock.row.' + color)).style.paddingTop;
+    const spare = top('yellow') - top('blue') - native(list).style.marginTop;
+    assert.ok(Math.abs(spare - expected) < 1, String(spare));
+    assert.equal(native(id('stock.table')).style.top, bottom);
+  });
+}
+
 for (const count of [2, 3, 4, 5]) {
   test('stock stays mounted and scores open public resources for ' + count + ' players', async t => {
     Object.assign(screen, {width: count % 2 ? 375 : 440, fontScale: count > 3 ? 1.6 : 1});

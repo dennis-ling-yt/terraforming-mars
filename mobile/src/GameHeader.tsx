@@ -26,7 +26,8 @@ type Props = {
   // Keeps its place and sizes out of sight, so it returns without being laid out again.
   hidden?: boolean;
   onMars?: () => void;
-  onStockLayout?: (bottom: number) => void;
+  // The height of the header, and how much of it is empty below the resource line.
+  onStockLayout?: (bottom: number, spare: number) => void;
   navigationKey?: string;
   lastStep?: PressGuard;
   changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
@@ -61,6 +62,16 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const scale = phoneScale(width);
   const {inset: strip, reserve} = stripSpacing(width, fontScale);
   const seats = !draftRoster && !roster;
+  const lift = seats ? -reserve : 0;
+  const below = roster ? 0 : layout.small;
+
+  // The resource line's tap area can reach past the line drawn under it.
+  const drawn = React.useRef({header: 0, lines: 0}).current;
+  const place = (next: Partial<typeof drawn>) => {
+    Object.assign(drawn, next);
+    const line = lift + drawn.lines;
+    onStockLayout?.(drawn.header, drawn.lines && Math.max(layout.tap, line + below) - line);
+  };
   const drafting = draftRoster || !!draftPrompt(view);
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
@@ -196,7 +207,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   // On Players the chevron overlaps the switcher or open table and needs to receive taps above both.
   return (
     <View testID="game.header" pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
-      style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
+      style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
@@ -263,7 +274,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
         onPress={table?.toggle}
         style={s.stock}>
-        <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
+        <View testID="game.stockLines" pointerEvents="box-none" onLayout={event => place({lines: event.nativeEvent.layout.height})}
+          style={[s.lines, {marginTop: lift, marginBottom: below,
           paddingVertical: strip}]}>
           <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
           {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={s.disclosure}>
