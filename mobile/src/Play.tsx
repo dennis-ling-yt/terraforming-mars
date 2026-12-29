@@ -241,6 +241,9 @@ function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, 
       anchor.moves = (anchor.moves ?? 0) + 1;
     },
   };
+
+  // A list that is taken away or hidden during a drag never hears that the drag ended.
+  React.useLayoutEffect(() => () => {anchor.held = false;}, [visible, anchor]);
   React.useLayoutEffect(() => {
     if (visible && shifted.current) {
       shifted.current = false;
@@ -277,7 +280,7 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
   }, [boards, key, state, visited, visible, player.tableau]);
   // Your own board is one tap from your hand, so it is drawn before you ask for it, once the game is on screen.
   React.useEffect(() => {
-    if (!own || roster || Platform.OS !== 'ios') return;
+    if (!own || roster || visited || Platform.OS !== 'ios') return;
 
     // It takes a few frames, which would show while the hand scrolls.
     let stop: ReturnType<typeof afterScreen>;
@@ -287,7 +290,7 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
     };
     wait();
     return () => stop?.();
-  }, [own, roster, hand]);
+  }, [own, roster, hand, visited]);
   if (!drawn && !visible) return null;
   if (!visited) setVisited(true);
   return (

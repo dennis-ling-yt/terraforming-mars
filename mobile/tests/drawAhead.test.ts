@@ -206,6 +206,22 @@ test('your board is not drawn ahead while the hand scrolls', async t => {
   assert.ok(ui.id('board.red'));
 });
 
+test('a decision that replaces the hand during a drag still gets your board ready', async t => {
+  const ui = await app(t);
+  const work = hold(t);
+  await ui.open(choosing);
+  const watch = ui.take('/changes');
+  await ui.press(ui.id('tab.2'));
+  await ui.run(() => Reflect.get(native(ui.id('cards.scroll')), 'onScrollBeginDrag')({nativeEvent: {contentOffset: {y: 0}}}));
+  await ui.run(() => watch.reply({changed: true}));
+  await ui.reply('/view', {...choosing, requestId: 'new'});
+  for (let i = 0; i < 3; i++) await ui.run(later(work));
+  await ui.press(ui.id('tab.2'));
+  for (let i = 0; i < 3; i++) await ui.run(later(work));
+  assert.ok(ui.id('board.red'));
+  assert.equal(work.size, 0);
+});
+
 test('Players keeps its rows between visits and builds them again only to undo a sort', async t => {
   const ui = await app(t);
   await ui.open();
