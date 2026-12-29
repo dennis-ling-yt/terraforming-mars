@@ -13,12 +13,14 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
 
-// A card the filters hide stays drawn out of sight, and these tests ask what a player can see.
+// A card the filters hide and the closed resource table stay drawn out of sight.
+// These tests ask what a player can see, unless they name one of the two.
 export const parked = '[data-id="card.parked"]';
+const unseen = parked + ', [data-id="stock.closed"]';
 for (const type of [window.Element, window.DocumentFragment]) {
   const all = type.prototype.querySelectorAll;
   type.prototype.querySelectorAll = function(query: string) {
-    return [...all.call(this, query)].filter((node: Element) => !node.closest(parked) || query === parked);
+    return [...all.call(this, query)].filter((node: Element) => !node.closest(unseen) || unseen.includes(query));
   };
   type.prototype.querySelector = function(query: string) {
     return this.querySelectorAll(query)[0] ?? null;

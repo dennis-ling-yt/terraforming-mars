@@ -702,7 +702,7 @@ test('a held resource row stays bound to the same rival after a reorder', async 
 test('the stock table marks a passed rival and restores the dot in the next generation', async t => {
   const view = fixture(3);
   view.game.passedPlayers = ['blue'];
-  const {id, tap, render, text} = await draw(t, play(view));
+  const {id, tap, render, text} = await draw(t, play(structuredClone(view)));
   await tap('game.stock');
   const row = () => id('stock.row.blue');
   assert.ok(row().querySelector('[data-id="seat.check"]'));

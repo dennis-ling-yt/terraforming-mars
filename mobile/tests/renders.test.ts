@@ -20,12 +20,12 @@ const handlers = {service: 'local', table: 'one', account: 'sol', title: 'Test',
 
 // The header, the table and the wrappers that hide the screen behind it.
 const around = ['GameHeader', 'Tool', 'Seats', 'SeatMark', 'Inventory', 'StockIcon', 'BoardIcon', 'BoardImage',
-  'UnderStock', 'WhileStock', 'StockTable', 'ResourceCell', 'Control', 'View', 'Text'];
+  'UnderStock', 'WhileStock', 'StockTable', 'Covered', 'Control', 'View', 'Text'];
 
 // Only the elements outside `game.header`, `stock.table` and the closed table's own dismissal count as tab contents.
 function contents(id: (name: string) => HTMLElement) {
-  const own = [id('game.header'), id('stock.table')].filter(Boolean);
-  return renders.filter(({name, within}) => !around.includes(name) || (['Control', 'Text'].includes(name) && within?.isConnected &&
+  const own = [id('game.header'), id('stock.table'), id('stock.closed')].filter(Boolean);
+  return renders.filter(({name, within}) => !around.includes(name) || (['Control', 'Text', 'Covered'].includes(name) && within?.isConnected &&
     !own.some(item => item.contains(within)))).map(item => item.name);
 }
 
@@ -37,7 +37,7 @@ for (let tab = 0; tab < 5; tab++) {
       renders.length = 0;
       await tap('game.stock');
       assert.equal(!!id('stock.table'), open);
-      assert.ok(renders.length);
+      assert.ok(renders.length && !renders.some(({name}) => name === 'StockRows'));
       assert.deepEqual(contents(id), tab === 1 ? ['ProjectsLink', 'Control', 'Text'] : []);
     }
   });

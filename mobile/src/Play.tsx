@@ -34,7 +34,7 @@ import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
 import {BoardSummary, draftColor, opponentName, seatName, Seats, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparison';
-import {StockState, StockTable, UnderStock, WhileStock} from './StockTable';
+import {offstage, StockState, StockTable, UnderStock, WhileStock} from './StockTable';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -592,7 +592,7 @@ function Layer({hidden, children: current}: {hidden: boolean; children: React.Re
   const behind = React.useDeferredValue(current);
   const children = hidden ? behind : current;
   return (
-    <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
+    <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
       <Covered value={hidden}>{children}</Covered>
     </View>
   );
@@ -1615,9 +1615,8 @@ export default function Play(props: Props) {
       {offer && <WhileStock table={table} open={false}>
         <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />
       </WhileStock>}
-      {disclosure && <WhileStock table={table} open>
-        <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed} select={player => showBoard(player, true)} />
-      </WhileStock>}
+      {disclosure && <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed}
+        select={player => showBoard(player, true)} />}
     </TabViewport>
     <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={!!props.busy} pending={newTurn} visit={tabVisit}
       select={pressTab} onHeight={setBarHeight} />
@@ -1636,7 +1635,6 @@ const s = StyleSheet.create({
   delta: {...display, fontSize: size.feedback, flexShrink: 0},
   grow: {flex: 1},
   hidden: {display: 'none'},
-  offstage: Platform.OS === 'web' ? {visibility: 'hidden'} as object : {transform: [{translateX: '100%'}]},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},
   pinned: {paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 8, gap: 8, flexShrink: 1,
     borderBottomColor: c.line, borderBottomWidth: 1},

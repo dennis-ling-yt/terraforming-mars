@@ -1,5 +1,5 @@
 import React from 'react';
-import {Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {Platform, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle} from 'react-native';
 import {Text, View} from './Phone';
 import {c, layout, phoneScale, size} from './design';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -9,8 +9,9 @@ import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, type StockColumn} from './Players';
-import {Cover, useCover} from './cover';
+import {Cover, Covered, useCover, useLatest} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
+import {same} from './same';
 import {playerState} from './standings';
 import {shortName} from './shortName';
 
@@ -18,6 +19,14 @@ import {shortName} from './shortName';
 // A tap changes this alone, so the game under the table does not render.
 export class StockState extends Cover {
   place: {top: number; heading?: StockColumn[]} = {top: 0};
+
+  // Covers the table itself while it is closed.
+  readonly closed = new Cover(true);
+
+  set(on: boolean) {
+    super.set(on);
+    this.closed.set(!on);
+  }
 
   measure(place: Partial<StockState['place']>) {
     const next = {...this.place, ...place};
@@ -41,21 +50,32 @@ export function UnderStock({table, hidden, ...props}: React.ComponentProps<typeo
   return <View ref={inert} pointerEvents={hidden || open ? 'none' : 'auto'} aria-hidden={hidden || open} {...props} />;
 }
 
-export function StockTable({view, table: state, clearance, close, closed, select}: {
+type Props = {
   select: (player: PublicPlayer) => void; closed: () => void;
   view: PlayerView; table: StockState; clearance: number; close: () => void;
-}) {
-  const {top, heading} = React.useSyncExternalStore(state.subscribe, () => state.place);
-  const {width, fontScale} = useWindowDimensions();
-  const visit = usePressVisit(view);
+};
+
+// Waits out of sight while closed, so a tap only has to show it. An open table always has the current game.
+export function StockTable({view: current, table: state, clearance, close, closed, select: choose}: Props) {
+  const open = useCover(state);
+  const {top} = React.useSyncExternalStore(state.subscribe, () => state.place);
+  const ready = React.useDeferredValue(true, false);
+  const behind = React.useDeferredValue(current);
+  const view = open ? current : behind;
+  const select = useLatest(choose);
   const web = Platform.OS === 'web';
   const table = React.useRef<React.ComponentRef<typeof View>>(null);
+  const list = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   React.useLayoutEffect(() => {
+    if (!open) return;
     if (web) focusOn(table.current);
-    return closed;
-  }, [web, closed]);
+    return () => {
+      list.current?.scrollTo?.({y: 0, animated: false});
+      closed();
+    };
+  }, [open, web, closed]);
   React.useEffect(() => {
-    if (!web) return;
+    if (!web || !open) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -63,7 +83,24 @@ export function StockTable({view, table: state, clearance, close, closed, select
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [close, web]);
+  }, [close, open, web]);
+  if (!open && !ready) return;
+  return <View ref={table} testID={open ? 'stock.table' : 'stock.closed'} onTouchStart={keepTouch} onAccessibilityEscape={close}
+    role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
+    pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
+    style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>
+    <Covered value={false} by={state.closed}>
+      <StockRows view={view} table={state} clearance={clearance} close={close} select={select} list={list} />
+    </Covered>
+  </View>;
+}
+
+const StockRows = React.memo(function StockRows({view, table, clearance, close, select, list}: Omit<Props, 'closed'> & {
+  list: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+}) {
+  const {heading} = React.useSyncExternalStore(table.subscribe, () => table.place);
+  const {width, fontScale} = useWindowDimensions();
+  const visit = usePressVisit(view);
   const ratio = phoneScale(width);
   const scale = ratio * fontScale;
   const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
@@ -110,12 +147,10 @@ export function StockTable({view, table: state, clearance, close, closed, select
   }
   const gap = aligned ? 0 : layout.gap;
   const overflow = !aligned && columns.reduce((sum, col) => sum + col.minWidth, 0) + gap * (columns.length - 1) > room;
-  return <View ref={table} testID="stock.table" onTouchStart={keepTouch} onAccessibilityEscape={close}
-    role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
-    style={{position: 'absolute', top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}}>
+  return <>
     <Control testID="stock.dismiss" accessibilityRole="button" accessibilityLabel="Close resource table"
-      onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
-    <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled"
+      visit={visit} onPress={guardNextPress(close, visit)} style={[StyleSheet.absoluteFill, {backgroundColor: c.shade}]} />
+    <ScrollView ref={list} scrollsToTop={false} keyboardShouldPersistTaps="handled"
       contentContainerStyle={{paddingBottom: layout.gap}} style={{flexGrow: 0, marginBottom: clearance, backgroundColor: c.bg}}>
       <ScrollView horizontal scrollEnabled={overflow} scrollsToTop={false} contentContainerStyle={s.content}>
         <View style={{flexGrow: 1}}>
@@ -125,7 +160,7 @@ export function StockTable({view, table: state, clearance, close, closed, select
             const passed = !!view.game.passedPlayers && playerState(view, player) === 'Passed';
             return <Control key={unique ? key : index} testID={'stock.row.' + player.color} accessibilityRole="button"
               disabled={!unique} accessibilityHint="Open player board"
-              onPress={guardNextPress(() => select(player), visit)}
+              visit={visit} onPress={guardNextPress(() => select(player), visit)}
               accessibilityLabel={[opponentName(player), passed && 'Passed', seatNumber(player.color) && 'Seat ' + seatNumber(player.color),
                 ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={s.row}>
               <View style={s.identity}>
@@ -148,8 +183,11 @@ export function StockTable({view, table: state, clearance, close, closed, select
         </View>
       </ScrollView>
     </ScrollView>
-  </View>;
-}
+  </>;
+}, same);
+
+// Keeps its size out of sight, so nothing is laid out again when it returns.
+export const offstage: ViewStyle = Platform.OS === 'web' ? {visibility: 'hidden'} as object : {transform: [{translateX: '100%'}]};
 
 const s = StyleSheet.create({
   content: {flexGrow: 1, paddingHorizontal: layout.gutter},
