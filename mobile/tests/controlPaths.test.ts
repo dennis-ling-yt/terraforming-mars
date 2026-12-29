@@ -4,12 +4,15 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
+import {localDate} from '../src/localDate.ts';
 import type {Home} from '../src/client.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 
 const {Platform, StyleSheet} = await import('react-native');
 const storage = new Map<string, string>();
-Object.assign(globalThis, {storage, require(name: string) {
+const phone = {foreground: new Set<(state: string) => void>(), revoke: () => {}};
+Object.assign(process.env, {EXPO_PUBLIC_TABLE_URL: 'https://table.example.invalid', EXPO_PUBLIC_MARS_BETA: '1'});
+Object.assign(globalThis, {storage, phone, require(name: string) {
   if (name === 'expo') return {requireOptionalNativeModule: (key: string) => key === 'ExpoGlassEffect'};
   if (name !== 'expo-glass-effect') return name;
   return {
@@ -22,7 +25,10 @@ Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[sty
 const modules: Record<string, string> = {
   'react-native': `
     export const Linking = {}, Clipboard = {}, KeyboardAvoidingView = p => p.children;
-    export const AppState = {currentState: 'active', addEventListener: () => ({remove() {}})};
+    export const AppState = {currentState: 'active', addEventListener(_, fn) {
+      phone.foreground.add(fn);
+      return {remove: () => phone.foreground.delete(fn)};
+    }};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo': 'export const uuid = {namespace: {}, v5: () => "local"}',
@@ -34,8 +40,11 @@ const modules: Record<string, string> = {
   `,
   './client': `export * from '${new URL('../src/client.ts', import.meta.url).href}'; export const beta = true;`,
   './alerts': `
-    export const permissionDenied = async () => false, authorizedDevice = async () => null,
-      register = async () => {}, listen = () => () => {}, watchDevice = () => () => {};
+    export const permissionDenied = async () => storage.has('denied'), authorizedDevice = async () => storage.has('denied') ? null : {token: 'test'},
+      register = async () => {}, listen = () => () => {}, watchDevice = update => {
+        phone.revoke = () => update(null);
+        return () => {};
+      };
   `,
 };
 const hooks = registerHooks({
@@ -50,7 +59,7 @@ const {default: App} = await import('../src/App.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
 const {Payment, MoveActions} = await import('../src/PlayForm.tsx');
-const {endpoint} = await import('../src/client.ts');
+const {endpoint, remember} = await import('../src/client.ts');
 
 const game = {title: 'Valley', id: 'one', host: 'sol', joined: true, turn: true, muted: false, names: []};
 const home: Home = {
@@ -66,7 +75,7 @@ const state = (node: Element) => prop(node, 'accessibilityState');
 
 async function app(t: TestContext, initial?: Home, read?: () => PlayerView) {
   storage.clear();
-  if (initial) storage.set('mars.table.session.v1', 'local');
+  if (initial) await remember('local');
   const unexpected: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     const path = new URL(url).pathname;
@@ -420,18 +429,87 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
 });
 
-test('unavailable turn alerts are disabled for touch and accessibility without guessing the build', async t => {
-  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false});
-  await tap(label('Settings'));
-  const toggle = label('Turn notifications');
-  assert.equal(prop(toggle, 'disabled'), true);
-  assert.equal(state(toggle)?.disabled, true);
-  assert.match(text(), /Turn notifications are unavailable/);
-  assert.doesNotMatch(text(), /local build/);
-});
+for (const [cause, pushAvailable, reason] of [
+  ['the server cannot send', false, /The game server can’t send notifications right now/],
+  ['iPhone Settings forbid them', true, /turned off for Terraformars in iPhone Settings.*Open iPhone Settings/],
+] as const) {
+  test('turn notifications are off and say why when ' + cause, async t => {
+    const {tap, text, label, render} = await app(t, {...home, pilot: false, beta: false, enabled: true, pushAvailable});
+    if (pushAvailable) {
+      await render(null);
+      storage.set('denied', 'yes');
+      await render(h(App));
+    }
+    await tap(label('Settings'));
+    const toggle = label('Turn notifications');
+    assert.equal(prop(toggle, 'value'), false);
+    assert.equal(prop(toggle, 'disabled'), true);
+    assert.equal(state(toggle)?.disabled, true);
+    assert.match(text(), reason);
+    assert.doesNotMatch(text(), /Notify me when/);
+  });
+}
+
+for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device', true], ['device', false], ['lobby', false]] as const) {
+  const optOut = ended === 'opt-out';
+  test('allowing notifications again ' + (optOut ? 'respects an opt-out' : 'brings back the choice the ' + ended + ' reply ended') +
+      (restart ? ' after a restart' : ''), async t => {
+    storage.clear();
+    await remember('local');
+    let enabled = true;
+    let hold: Promise<void> | undefined;
+    const devices: unknown[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
+      if (new URL(url).pathname === '/device') {
+        const {device} = JSON.parse(body);
+        devices.push(device);
+        enabled = !!device;
+        await hold;
+      }
+      return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+    });
+    const {render, get, tap, text} = await draw(t, h(App));
+    const toggle = () => get('[aria-label="Turn notifications"]');
+    const foreground = () => act(async () => {
+      phone.foreground.forEach(fn => fn('active'));
+      await new Promise(setImmediate);
+    });
+    await tap(get('[aria-label="Settings"]'));
+    if (optOut) await act(() => prop(toggle(), 'onValueChange')(false));
+    storage.set('denied', 'yes');
+    if (!optOut) {
+      // The lobby can say the registration is gone before the reply that removed it.
+      let reply = () => {};
+      if (ended === 'lobby') hold = new Promise(resolve => { reply = resolve; });
+      await act(async () => { void phone.revoke(); });
+      if (ended === 'lobby') {
+        await tap(get('[aria-label="Refresh"]'));
+        await act(reply);
+      }
+    }
+    await foreground();
+    assert.equal(prop(toggle(), 'value'), false);
+    assert.equal(prop(toggle(), 'disabled'), true);
+    assert.deepEqual(devices, [null]);
+
+    // iOS can close the app while the player is in Settings.
+    if (restart) {
+      await render(null);
+      await render(h(App));
+      await tap(get('[aria-label="Settings"]'));
+      assert.deepEqual(devices, [null]);
+    }
+    storage.delete('denied');
+    await foreground();
+    assert.equal(prop(toggle(), 'disabled'), false);
+    assert.equal(prop(toggle(), 'value'), !optOut);
+    assert.deepEqual(devices, optOut ? [null] : [null, {token: 'test'}]);
+    assert.match(text(), /Notify me when I need to make a choice/);
+  });
+}
 
 test('the empty lobby card and New game both open setup after reconnect', async t => {
-  storage.set('mars.table.session.v1', 'local');
+  await remember('local');
   let offline = true;
   t.mock.method(globalThis, 'fetch', async () => offline ? Response.error() : Response.json({...home, games: [], pending: []}));
   const {get, tap, text, id, main} = await draw(t, h(App));
@@ -453,20 +531,19 @@ test('the empty lobby card and New game both open setup after reconnect', async 
   assert.ok(id('table.invite'));
 });
 
-test('mute switches identify automatic games like My games and name pending invitations', async t => {
-  const games = ['Mars 112233', 'Mars AABBCC', 'Mars 445566'].map((title, i) => ({
-    ...game, id: String(i), automatic: true, title, createdAt: 1234567890000,
-    names: [{name: 'sol', joined: 1}, {name: 'lea', joined: i < 2 ? 1 : 0}],
+test('Mute a game names the players, then the start, and speaks both', async t => {
+  const games = [0, 1].map(i => ({
+    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(2026, 11, 28 + i, 9).getTime(), muted: i === 1,
+    names: ['sol', 'lea', 'kai'].map(name => ({name, joined: 1})),
   }));
-  const {tap, text, label, main} = await app(t, {...home, games, automaticTitles: true, pending: []});
-  const titles = Array.from(main.querySelectorAll('[data-id="lobby.open"]'), row =>
-    row.getAttribute('aria-label')!.slice(5).split(', Your move')[0]);
-  assert.equal(titles.length, 3);
-  assert.equal(new Set(titles).size, 3);
+  const {tap, text, label, main} = await app(t, {...home, games: [...games, game], automaticTitles: true, pending: []});
   await tap(label('Settings'));
-  for (const title of titles) assert.ok(text().includes('Mute ' + title));
-  assert.doesNotMatch(text(), /Mars 112233|Mars AABBCC/);
-  assert.match(text(), /Mars 445566/);
+  assert.match(text(), /Mute a game.*lea, kaiStarted .*lea, kaiStarted /);
+  assert.doesNotMatch(text(), /Mute lea|Mars 11223/);
+  for (const {createdAt, muted} of games)
+    assert.equal(prop(label('Mute the game with lea, kai, started ' + localDate(createdAt)), 'value'), muted);
+  assert.ok(label('Mute Valley'));
+  assert.equal(main.querySelectorAll('[aria-label^="Mute "]').length, 3);
 });
 
 test('the first game button describes the available ways to play', async t => {
@@ -481,7 +558,7 @@ test('same-minute games in different sections have distinct mute switches', asyn
   }));
   const {tap, label, main} = await app(t, {...home, games, pending: [], automaticTitles: true});
   await tap(label('Settings'));
-  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute lea"]'), el => el.getAttribute('aria-label'));
+  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute the game with lea"]'), el => el.getAttribute('aria-label'));
   assert.equal(switches.length, 2);
   assert.equal(new Set(switches).size, 2);
   assert.match(switches.join(' '), /Your move/);

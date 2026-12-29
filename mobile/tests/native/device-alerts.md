@@ -77,7 +77,8 @@ Production delivery and the hosted Worker are outside this test.
 
 - Revoke notifications for Mars Alerts QA in iPhone Settings and foreground
   the app. Confirm registration clears. Re-enable the OS permission and
-  explicitly opt in again. Verify both the switch and the local status.
+  return to the app. The switch must turn on again by itself. Verify both the
+  switch and the local status.
 - Sign out deliberately and create the second disposable player **terra**.
   Confirm no inherited game or alert opt-in. After signing back in as luna,
   confirm deliberate sign-out cleared the remembered opt-in.

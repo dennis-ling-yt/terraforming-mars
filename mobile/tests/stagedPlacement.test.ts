@@ -803,3 +803,60 @@ for (const type of ['and', 'or'] as const) {
     assert.doesNotMatch(text(id('stage.scroll')), /B6/);
   });
 }
+
+const recapped = {turnWindow: {scope: 'turn', entries: [
+  {kind: 'card', actor: 'blue', generation: 1, ordinal: 1, text: 'Lea played Mine', timestamp: 1000},
+]}} as unknown as Partial<PlayerView>;
+const spot = (title: string): Prompt => ({type: 'space', title, spaces: ['33', '34'], buttonLabel: 'Place'});
+const other: Prompt = {type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'};
+
+for (const [name, heading, title] of [
+  ['converting plants', 'Take your first action', 'Convert 8 plants into greenery'],
+  ['final greenery', 'Place any final greenery from plants', 'Select space for greenery tile'],
+  ['World Government', 'Select action for World Government Terraforming', 'Add an ocean'],
+]) {
+  for (const height of [667, 956]) test('only the placement title and Cancel sit above the map for ' + name + ' at ' + height, async t => {
+    Object.assign(screen, {width: height === 667 ? 375 : 440, height});
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    const {id, tap, text, layout, render, page, drafts, view} = await game(t, [], {...recapped, waitingFor:
+      {type: 'or', title: heading, buttonLabel: 'Confirm', options: [spot(title), other]}});
+    const recap = () => native(id('recap.panel')).style.display;
+    const above = text(id('turn.scroll'));
+    const shown = above.slice(0, above.indexOf('Recap'));
+    assert.equal(recap(), 'flex');
+    await tap('option.0');
+    await layout();
+    assert.equal(recap(), 'none');
+    assert.match(text(id('choice.change')), /Cancel$/);
+    assert.ok(id('choice.change').getAttribute('aria-label')!.startsWith(shown + '. '));
+    assert.ok(!text(id('turn.scroll')).includes(shown));
+
+    // Returning from My games starts VoiceOver at the placement title.
+    await render(null);
+    await render(page({initial: drafts.restore('one', view)}));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('choice.change'));
+    await tap('choice.change');
+    assert.equal(recap(), 'flex');
+    assert.equal(text(id('turn.scroll')), above);
+  });
+}
+
+test('a placement that is already due shows its own title above the map', async t => {
+  const {id, text, layout} = await game(t, [], {...recapped, waitingFor: {...spot('Select space for city tile'), sourceCard: 'Tharsis Republic'}});
+  await layout();
+  assert.equal(native(id('recap.panel')).style.display, 'none');
+  assert.match(text(id('turn.scroll')), /^[^·]*city/i);
+  assert.doesNotMatch(text(id('turn.scroll')), /Tharsis Republic/);
+});
+
+test('a staged placement keeps its card, notice and price for the confirmation', async t => {
+  const {start, id, get, text, layout, tap, press} = await game(t, [ocean(), {}]);
+  await start();
+  await layout();
+  assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), 'Place an ocean');
+  assert.doesNotMatch(text(id('stage.scroll')), /Great Aquifer|No move submitted/);
+  await tap('map.33');
+  await press('stage.next');
+  assert.match(text(id('stage.scroll')), /Great Aquifer.*No move submitted/);
+});

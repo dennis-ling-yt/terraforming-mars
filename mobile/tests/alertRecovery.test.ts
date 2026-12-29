@@ -97,15 +97,15 @@ test('automatic restoration uses an authorized device once and respects a change
   assert.deepEqual(calls, ['permissions', 'permissions', 'device']);
 });
 
-test('a transient failure allows retry, but revoked OS permission cancels recovery', async () => {
+test('a transient failure or a revoked OS permission keeps the opt-in for later', async () => {
   const phone = installation();
   await phone.remember(home.name);
   const unexpected = async () => { assert.fail('Unexpected registration'); };
   await assert.rejects(phone.restore(home, async () => { throw Error('Offline'); }, unexpected, () => true));
   assert.equal(await phone.matches(home), true);
   assert.equal(await phone.restore(home, async () => null, unexpected, () => true), false);
-  assert.equal(await phone.matches(home), false);
-  assert.equal(await phone.restore(home, unexpected, unexpected, () => true), false);
+  assert.equal(await phone.matches(home), true);
+  assert.equal(await phone.restore(home, async () => ({test: true}), async () => {}, () => true), true);
 });
 
 test('a lost opt-out response cannot cause registration on the next sign-in', async () => {

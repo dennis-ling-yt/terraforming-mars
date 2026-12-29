@@ -16,7 +16,7 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {endpoint, recapPreference} from './client';
-import {readLink, rematch, gameLabel, gameSections} from './friends';
+import {readLink, rematch, gameLabel, muteRows} from './friends';
 import {clearBrowserFriends, FriendChoices, OpenGame, useCreation, usePublishedLinks} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
@@ -46,7 +46,7 @@ import {useTurnPress} from './gameSwipes';
 import {DraftedShown} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
-const alertsDeniedMessage = 'Notifications are off in iPhone Settings. Allow them there, then turn on alerts here.';
+const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
 
 type Operation = 'read' | 'action' | 'alert' | 'switch';
 type Run = (job: () => Promise<void>, operation?: Operation) => Promise<void>;
@@ -847,6 +847,7 @@ function AppContent({ready}: {ready: boolean}) {
         return;
       }
       if (result.state === 'ready') {
+        restoreFor.current = result.home.name;
         setHome(result.home);
         setToken(result.session);
       } else if (result.state === 'expired') {
@@ -1150,13 +1151,14 @@ function AppContent({ready}: {ready: boolean}) {
         listener.remove();
       };
     }
-    restoreFor.current = '';
+
+    // Whatever ends the registration, an opt-out here aside, the next return to the app may restore it.
+    restoreFor.current = home.name;
     void previousAlerts.remember(home.name);
     let current = true;
     const stop = watchDevice(async (device) => {
       await api('/device', {device, refresh: true});
       if (!device && current) {
-        void previousAlerts.remember(null);
         deviceWrites.current++;
         setHome((prev) => prev && {...prev, enabled: false});
       }
@@ -1194,7 +1196,11 @@ function AppContent({ready}: {ready: boolean}) {
       });
       await reload();
     });
-  const settings = home && (
+  const alertsBlocked = Platform.OS !== 'ios' ? 'Turn notifications only work in the iPhone app.'
+    : !home?.pushAvailable ? 'The game server can’t send notifications right now.'
+    : alertOffer.denied ? alertsDeniedMessage : undefined;
+  const mutes = screen === 'settings' && home && (!home.beta || home.pushAvailable) ? muteRows(home) : [];
+  const settings = screen === 'settings' && home && (
     <>
       <View style={s.panel}>
         <Text style={s.label}>Account{home.beta?' · Beta':home.pilot?' · Pilot':''}</Text>
@@ -1221,21 +1227,12 @@ function AppContent({ready}: {ready: boolean}) {
           <Text style={s.label}>This device</Text>
           <Toggle
             title="Turn notifications"
-            value={home.enabled}
-            disabled={busy || !home.pushAvailable || Platform.OS !== 'ios' || (!home.enabled && alertOffer.denied)}
-            detail={
-              home.pushAvailable && Platform.OS === 'ios'
-                ? 'Notify me when I need to make a choice.'
-                : 'Turn notifications are unavailable.'
-            }
+            value={home.enabled && !alertsBlocked}
+            disabled={busy || !!alertsBlocked}
+            detail={alertsBlocked ?? 'Notify me when I need to make a choice.'}
             onChange={setAlerts}
           />
-          {alertOffer.denied && (
-            <>
-              <Text style={s.muted}>{alertsDeniedMessage}</Text>
-              {deviceSettings}
-            </>
-          )}
+          {alertOffer.denied && deviceSettings}
         </View>
       )}
       {(!home.beta || home.pushAvailable) && <View style={s.panel}>
@@ -1265,23 +1262,25 @@ function AppContent({ready}: {ready: boolean}) {
           detail="Pause alerts from 10 PM to 8 AM local time."
           onChange={(v) => preferences(home.reminder, v)}
         />
-        {gameSections(home).flatMap(section => section.rows)
-          .filter(({game}) => game.joined && !game.solo)
-          .map(({game: g, title, invite, section}, _, rows) => {
-            const duplicate = rows.some(other => other.game !== g && other.title === title && other.invite === invite);
-            return <Toggle
-              key={g.id}
-              value={g.muted}
-              title={'Mute ' + [title, invite, duplicate && section].filter(Boolean).join(', ')}
-              disabled={busy}
-              onChange={(muted) =>
-                run(async () => {
-                  await api('/mute', {id: g.id, muted});
-                  await reload();
-                })
-              }
-            />;
-          })}
+      </View>}
+      {!!mutes.length && <View style={s.panel}>
+        <Text style={s.label}>Mute a game</Text>
+        {mutes.map(({game: g, name, detail, label}) => (
+          <Toggle
+            key={g.id}
+            value={g.muted}
+            title={name}
+            label={label}
+            detail={detail}
+            disabled={busy}
+            onChange={(muted) =>
+              run(async () => {
+                await api('/mute', {id: g.id, muted});
+                await reload();
+              })
+            }
+          />
+        ))}
       </View>}
       <Button
         soft
