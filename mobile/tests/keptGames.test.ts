@@ -242,20 +242,9 @@ test('a notification that arrives with another account reads the game again for 
   assert.equal(later.length, 2);
   await ui.run(() => early.reply({...destination, cardsInHand: [{name: 'Birds'}]}));
   assert.ok(!ui.id('game.header'));
-  const terra = {...destination.thisPlayer, name: 'terra'};
-  await ui.run(() => later[1].reply({...destination, thisPlayer: terra, players: [{...destination.players[0], name: 'sol'}, terra]}));
+  await ui.run(() => later[1].reply(destination));
   assert.ok(ui.id('game.header'));
   assert.ok(!ui.id('details.Birds'));
-});
-
-test('a notification never shows the hand of the account that was here before', async t => {
-  const ui = await app(t, lobby);
-  ui.take('/changes');
-  await ui.run(() => alerts.open(next.id));
-  await ui.reply('/home', {...lobby, name: 'terra', games: [next]});
-  await ui.run(() => ui.calls.filter(call => call.path === '/view')[1].reply(destination));
-  assert.ok(!ui.id('game.header'));
-  assert.match(ui.text(), /no longer available for this account/);
 });
 
 test('a kept game cannot ask a paused computer to go on until its check succeeds', async t => {

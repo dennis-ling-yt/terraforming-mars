@@ -144,7 +144,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
 
   // The list draws the cards around `anchor` first, so it has to be back before the search closes.
   function rewind() {
-    if (anchor) Object.assign(anchor, {...origin.current, cards: undefined});
+    if (anchor && ref?.current?.scrollTo) Object.assign(anchor, {...origin.current, cards: undefined});
   }
   React.useEffect(() => {
     if (!editing && !active && restore.current && anchor) {

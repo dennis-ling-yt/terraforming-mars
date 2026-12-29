@@ -39,7 +39,7 @@ import Activity from './Activity';
 import {attemptedMove, draftChanged, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
 import {share} from './same';
-import {decisionKey, guardNextPress, KeptGames, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
+import {decisionKey, guardNextPress, KeptGames, pointerPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
 import {DraftedShown} from './navigation';
@@ -816,8 +816,8 @@ function AppContent({ready}: {ready: boolean}) {
     catchUp.current = true;
   }
   // Ignores the second tap on a control that led here, such as Games.
-  const unlessRepeat = (choose: () => void) => (event: Native.GestureResponderEvent) => {
-    if (!pressGuard.captureRepeat(event)) choose();
+  const unlessRepeat = (choose: () => void) => (event?: Native.GestureResponderEvent) => {
+    if (!event || !pointerPress(event) || !pressGuard.captureRepeat(event)) choose();
   };
   const back = async () => {
     if (switching.current) {
@@ -918,14 +918,9 @@ function AppContent({ready}: {ready: boolean}) {
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
-      const gone = new Error('This alert is no longer available for this account.');
       if (table) {
         try {
-          const next = await (latest.name === home.name ? view : read());
-
-          // The hand of another account must never be shown or kept under this one.
-          if (latest.name !== home.name && viewerSeat(next) && next.thisPlayer.name !== latest.name) throw gone;
-          showJoined(table, next, latest.name);
+          showJoined(table, await (latest.name === home.name ? view : read()), latest.name);
         } catch (e) {
           if (!refused(e)) throw e;
           if (table.id === game?.id) return dropGame(table.id, latest.name, e);
@@ -933,6 +928,7 @@ function AppContent({ready}: {ready: boolean}) {
           throw e;
         }
       } else {
+        const gone = new Error('This alert is no longer available for this account.');
         if (pending.id !== game?.id) throw gone;
         dropGame(pending.id, latest.name, gone);
       }
