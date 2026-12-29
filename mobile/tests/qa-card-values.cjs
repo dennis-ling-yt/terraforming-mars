@@ -8,7 +8,8 @@ const {explainCards, explainPrompt, recordPlay} = require('../cloudflare/card-va
 const {explainHand} = require('../cloudflare/explain-hand.mjs');
 const {cardNotes} = require('../src/cardFacts.ts');
 const {directorPreview} = require('../src/director.ts');
-const {buttonTitle, decide} = require('../src/decisions.ts');
+const {decide} = require('../src/decisions.ts');
+const {buttonTitle} = require('../src/buttonTitle.ts');
 
 function players() {
   const trio = fixture('AI Central');

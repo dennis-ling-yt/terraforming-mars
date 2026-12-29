@@ -14,7 +14,8 @@ const hooks = registerHooks({
     return result;
   },
 });
-const {buttonTitle, decide} = await import('../src/decisions.ts');
+const {decide} = await import('../src/decisions.ts');
+const {buttonTitle} = await import('../src/buttonTitle.ts');
 hooks.deregister();
 
 function player(name: string, color: string, total: number, megacredits: number) {

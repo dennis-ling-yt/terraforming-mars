@@ -12,7 +12,8 @@ const {
 const {setTemperature} = require('../../tests/TestingUtils.ts');
 const {ALL_MODULE_MANIFESTS} = require('../../src/server/cards/AllManifests.ts');
 const {isIActionCard} = require('../../src/server/cards/ICard.ts');
-const {decide, buttonTitle, lossPreview} = require('../src/decisions.ts');
+const {decide, lossPreview} = require('../src/decisions.ts');
+const {buttonTitle} = require('../src/buttonTitle.ts');
 const {messageText} = require('../src/game.ts');
 const expected = require('./qa-cards-outcomes.cjs');
 const {standardProjects} = require('../src/effects.ts');

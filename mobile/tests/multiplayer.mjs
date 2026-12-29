@@ -4,7 +4,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {group} from '../cloudflare/test/qa-group.mjs';
 import {needsAction} from '../server/turns.mjs';
-import {buttonTitle, decide, lossPreview} from '../src/decisions.ts';
+import {decide, lossPreview} from '../src/decisions.ts';
+import {buttonTitle} from '../src/buttonTitle.ts';
 import {selection} from './selection.mjs';
 
 function choice(view, draft) {

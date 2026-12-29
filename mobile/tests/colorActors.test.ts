@@ -10,7 +10,8 @@ const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: TurnRecap} = await import('../src/TurnRecap.tsx');
 const {StagedMove} = await import('../src/StagedMove.tsx');
 const {default: PlayForm} = await import('../src/PlayForm.tsx');
-const {buttonTitle, decide, lossPreview} = await import('../src/decisions.ts');
+const {decide, lossPreview} = await import('../src/decisions.ts');
+const {buttonTitle} = await import('../src/buttonTitle.ts');
 
 for (const width of [375, 440]) {
   for (const repeated of [true, false]) {
