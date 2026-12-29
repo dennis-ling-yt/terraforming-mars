@@ -102,7 +102,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (body.startsWith('used ') && entry.parts?.filter(part => part.card).length === 2) {
     return {actor, title: 'Used', references: true, play: true};
   }
-  if (body === 'bought no cards') return {actor, title: 'Bought no cards'};
+  if (/^bought (?:no cards|0 card\(s\))$/.test(body)) return {actor, title: 'Bought no cards'};
   if (body === 'placed an ocean') return {actor, title: 'Placed an ocean'};
   if (!card && body.endsWith(' standard project')) return {actor, title: body.replace(/^used /, 'Built ').replace(/ standard project$/, ''), play: true};
   if (card && (body.startsWith('played ' + card) || body.startsWith('used ' + card) || body === 'took the first action of ' + card + ' corporation')) {
@@ -160,7 +160,8 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (resource && card) {
     const [, verb, qty, unit, target] = resource;
     const owner = target.endsWith("'s " + card) ? target.slice(0, -card.length - 3) : undefined;
-    if (!owner && target !== card) {
+    const victim = Object.keys(names).find(key => names[key] === owner);
+    if (owner ? !victim : target !== card) {
       if (target === card + ' to draw a card') return {actor, title: 'Draw with', card,
         changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount: -1}]};
       return {actor, title: 'Card resources', references: true};
@@ -168,7 +169,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const amount = (qty === 'a' ? 1 : Number(qty)) * (verb === 'added' ? 1 : -1);
     const title = verb === 'added' ? 'Added to' : 'Removed from';
     return {actor, title: owner && owner !== names[actor] ? title + ' ' + owner + '’s' : title, card, merge: !owner || owner === names[actor],
-      victim: owner && owner !== names[actor] ? Object.keys(names).find(key => names[key] === owner) : undefined,
+      victim: victim === actor ? undefined : victim,
       changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount}]};
   }
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);
@@ -296,8 +297,9 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
     if (display && (display.actor !== h?.actor || ends(display))) return i;
     const root = list[index];
-    const measured = plays.some(n => list[n].history?.effects);
-    const saved = plays.flatMap(n => list[n].history?.effects ?? []);
+    // The totals of another play with the same id say nothing about a play that has none.
+    const measured = !!root.history?.effects;
+    const saved = measured ? plays.flatMap(n => list[n].history?.effects ?? []) : [];
     if (display?.global) return saved.some(e => e.kind === 'global' && e.unit === display.global && e.amount > 0) ? index : i;
     if (play.card === 'Sell Patents' && display?.merge && !display.changes) {
       play.title = display.title;
@@ -308,7 +310,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       return index;
     }
     const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
-      !saved.some(e => sameTotal(c, e) && 'amount' in e && Math.abs(e.amount) >= Math.abs(c.amount)));
+      display.purchase || !saved.some(e => sameTotal(c, e) && 'amount' in e && Math.abs(e.amount) >= Math.abs(c.amount)));
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;

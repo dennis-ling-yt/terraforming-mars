@@ -544,8 +544,10 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   view: PlayerView; locate?: RecapState['locate']; hidden?: boolean; onActivity?: () => void; drafting: boolean;
 }) {
   // Later moves must not push the choices down during the same decision.
-  const [snapshot] = useState(view.recap);
-  const recap = onActivity ? snapshot : view.recap;
+  // The preview holds three lines, which can all come from the engine. A draft reads the whole turn instead.
+  const recent = drafting && view.turnWindow || view.recap;
+  const [snapshot] = useState(recent);
+  const recap = onActivity ? snapshot : recent;
   const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
   if (!recap) return null;
   const names = Object.fromEntries(view.players.filter(p => namedPlayerByColor(view, p.color)).map(p => [p.color, p.name]));
@@ -562,7 +564,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {newestFirst(entries).map((entry, i) => entry.display && locate ? (
+          {newestFirst(entries.slice(-3)).map((entry, i) => entry.display && locate ? (
             <View key={i}>
               {entry.display.actor && <ActionActor actor={entry.display.actor} name={names[entry.display.actor]} />}
               <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />

@@ -1127,7 +1127,7 @@ test('History hides a counted draw only beside its public effects and keeps sour
   assert.match(list, /Luna.*Drew\+1.*Sol.*Drew\+3.*Only you.*You drew Mine.*Luna.*From Mine\+2.*Research.*\+2/);
 });
 
-test('History keeps raw production changes when only the parent Prelude has effects', async t => {
+test('History shows production changes on their own play when only the parent Prelude has effects', async t => {
   const parent = played('Ecology Experts');
   parent.history!.effects = [{kind: 'production', player: 'red', unit: 'plants', amount: 1}];
   const counted = {...entry('').history, counted: true};
@@ -1140,8 +1140,7 @@ test('History keeps raw production changes when only the parent Prelude has effe
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const list = text(id('history.entries'));
-  assert.match(list, /Production\+2.*Production-1/);
-  assert.match(list, /From Cloud Seeding\+1/);
+  assert.match(list, /Played Cloud Seeding-16\+1-1\+2.*Played Ecology Experts\+1/);
 });
 
 test('History links both Great Aquifer oceans once across a private draw', async t => {

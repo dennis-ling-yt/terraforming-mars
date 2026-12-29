@@ -68,3 +68,9 @@ test('activity formats player and resource labels without disclosing seat IDs', 
     private: true,
   });
 });
+
+test('a standard project that shares its name with a card keeps its link in the log', () => {
+  const event = {timestamp: 1, message: '${0} used ${1} standard project', data: [{type: 2, value: 'red'}, {type: 3, value: 'Asteroid:SP'}]};
+  assert.deepEqual(activityEntry(event, [{color: 'red', name: 'Alex'}]), {timestamp: 1, private: false, text: 'Alex used Asteroid:SP standard project',
+    parts: [{text: 'Alex used '}, {text: 'Asteroid:SP', card: 'Asteroid:SP'}, {text: ' standard project'}]});
+});

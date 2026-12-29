@@ -683,5 +683,21 @@ test('Draft shows no Recap box when no opponent did anything', async t => {
   const entries = ['Generation 2', 'First player this generation is Player 2'].map(text => ({text, timestamp: 1, private: false}));
   table.recap = {sinceMove: true, entries};
   const {main} = await draw(t, play(table));
-  assert.equal(main.querySelector('[data-testid="recap.toggle"]'), null);
+  assert.equal(main.querySelector('[data-id="recap.toggle"]'), null);
+});
+
+test('a Draft after the end of a generation still counts what an opponent did in it', async t => {
+  await bundledArt(t);
+  const table = structuredClone(view);
+  Object.assign(table.game, {awards: [], milestones: []});
+  const line = (text: string, ordinal: number, actor?: string) => ({text, timestamp: 1, private: false, generation: 1, ordinal, actor});
+  const entries = [line('Player 2 converted plants into greenery', 1, 'blue'), line('Player 2 passed', 2, 'blue'),
+    line('Generation 2', 3), line('First player this generation is Player 2', 4)];
+  table.recap = {sinceMove: true, entries: entries.slice(-3)};
+  table.turnWindow = {scope: 'turn', boundary: 'cut', actions: {}, entries};
+  for (const player of table.players) player.tableau = [{name: 'Helion'}];
+  const {id, tap, text} = await draw(t, play(table));
+  assert.match(text(id('recap.toggle')), /^Recap · 1 /);
+  await tap('recap.toggle');
+  assert.ok(id('recap.all'));
 });

@@ -62,7 +62,7 @@ function Warnings({codes}: {codes?: string[]}) {
 function unavailableWarnings(option: Prompt, view: PlayerView, advice: ReturnType<typeof useProjectAdvice>) {
   const title = optionLabel(option, view);
   const messages = warningText(option.warnings);
-  if (option.warning) messages.unshift(messageText(option.warning, view));
+  if (option.warning) messages.unshift(cardName(messageText(option.warning, view)));
   return [
     ...messages.map(message => title + ' · ' + message),
     ...(option.cards ?? []).flatMap(card => {
@@ -968,7 +968,7 @@ export default function PlayForm(props: Props) {
   }
   return (
     <View style={s.stack}>
-      {!!prompt.warning && <Text style={s.warning}>{messageText(prompt.warning, view)}</Text>}
+      {!!prompt.warning && <Text style={s.warning}>{cardName(messageText(prompt.warning, view))}</Text>}
       <Warnings codes={prompt.warnings} />
       {content()}
       {projects}

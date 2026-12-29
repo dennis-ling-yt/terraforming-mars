@@ -1,4 +1,4 @@
-import {messageText, type PlayerView, type Prompt} from './game.ts';
+import {cardName, messageText, type PlayerView, type Prompt} from './game.ts';
 
 export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'select card', 'choose', 'choose card']);
 const countable = 'animal|asteroid|card|director|fighter|floater|microbe|plant|resource|step';
@@ -112,7 +112,7 @@ function fundedNow({color, game, turnWindow}: PlayerView) {
 }
 
 export function promptTitle(prompt: Prompt, view?: PlayerView) {
-  const title = messageText(prompt.title, view);
+  const title = cardName(messageText(prompt.title, view));
   // Mining tiles offer the bare name of each resource.
   if (prompt.type === 'option' && prompt.buttonLabel === 'OK' && /^(?:megacredits|steel|titanium|plants|energy|heat)$/.test(title)) return 'Increase ' + production(title) + ' 1 step';
   if (title === 'Select card(s) to buy' && prompt.cards?.length === 1) return 'Buy 1 card';

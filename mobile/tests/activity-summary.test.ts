@@ -162,3 +162,35 @@ test('recorded totals already include ocean, discard and zero-tag credits', () =
   assert.equal(presentRows([afterViewerTrigger, root], names, () => undefined).rows.length, 1);
   assert.equal(presentRows([root, {...ocean, history: undefined}], names, () => undefined).rows.length, 2);
 });
+
+test('totals of one play never stand for a play with the same id that has none', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't', role: 'action' as const};
+  const measured = played('Donation', 1, {...history, effects: [{kind: 'stock', player: 'blue', unit: 'plants', amount: 3}]});
+  const bare = played('Biolab', 2, history);
+  const gain = {...row('gained 2 plants', 'blue', 3, 'change'), history: {actor: 'blue', action: 'a', turn: 't'}};
+  const {rows} = presentRows([measured, bare, gain], names, () => undefined);
+  assert.deepEqual(rows.map(r => r.display?.changes ?? []), [[], [{kind: 'stock', player: 'blue', unit: 'plants', amount: 2}]]);
+});
+
+test('a card bought by an action that also drew one still shows', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Search For Life', 1, {...history, role: 'action', effects: [{kind: 'draw', player: 'blue', amount: 1}]});
+  const {rows} = presentRows([root, {...row('bought 1 card(s)', 'blue', 2), history}], names, () => undefined);
+  assert.deepEqual(rows.map(r => r.display?.changes), [[{kind: 'draw', player: 'blue', amount: 1}]]);
+});
+
+test('buying nothing is not an action', () => {
+  assert.deepEqual(summary(row('bought 0 card(s)', 'blue', 1), names), {actor: 'blue', title: 'Bought no cards'});
+});
+
+test('a loss of card resources keeps its sentence when the owner is unknown', () => {
+  const line = {...row('removed 1 Microbe from Vega\'s Tardigrades', 'blue', 1),
+    parts: [{text: 'Luna removed 1 Microbe from Vega\'s '}, {text: 'Tardigrades', card: 'Tardigrades'}]};
+  assert.equal(summary(line, names)?.changes, undefined);
+});
+
+test('a line without an id does not join an action that already has one', () => {
+  const lines = [played('Lake Marineris', 1, {actor: 'blue'}), played('Biolab', 2, {actor: 'blue', action: 'a', turn: 't'}),
+    {...row('gained 1 steel', 'blue', 3, 'change'), history: {actor: 'blue'}}];
+  assert.equal(presentRows(lines, names, () => undefined).rows.length, 3);
+});

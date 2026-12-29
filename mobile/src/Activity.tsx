@@ -87,7 +87,6 @@ function Log({id, token, viewer, generation, live, revision, foreground, visible
     </LogPart>
   );
   if (!log.entries) return retry || <LogPart style={{marginTop: layout.gap}}><ActivityIndicator color={c.mint} /></LogPart>;
-  if (!log.entries.length) return retry || <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
   return <>{retry}<Covered value={!visible}>
     <Entries key={viewer} {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </Covered></>;
@@ -110,6 +109,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   const rows = groups(actions.reverse());
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
+  if (!rows.length) return <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
   function line(entry: DisplayEntry) {
     if (entry.display) return <ActionResults entry={entry} names={names} spaces={spaces} locate={locate} tiles={links(entry)} />;
     const color = entry.history?.actor;
