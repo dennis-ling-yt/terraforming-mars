@@ -75,7 +75,10 @@ function Scores({data}: {data: Review}) {
     return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
       <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
-        <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>{header}</Text>
+        <Text style={[type.strong, {textAlign: 'center', maxWidth: '100%'}]}>
+          {/* A long name breaks at a capital or underscore before it breaks inside a word. */}
+          {header.replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=[_-])/gu, '\u200b')}
+        </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
           <Text style={type.small}>Seat {seat}</Text>

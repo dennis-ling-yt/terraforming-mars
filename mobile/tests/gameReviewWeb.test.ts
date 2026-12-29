@@ -43,6 +43,9 @@ for (const width of [320, 375, 440]) {
       const labels = id('review.labels');
       const scroller = id('review.columns');
       const table = native(labels.parentElement!).style;
+      const name = id('review.' + players[2].color).querySelector('span')!;
+      assert.equal(name.textContent, 'long_\u200bplayer_\u200bname');
+      assert.equal(native(name).style.maxWidth, '100%');
       assert.equal(table.display, 'grid');
       assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content) auto');
       assert.equal(scroller.parentElement, labels.parentElement);
