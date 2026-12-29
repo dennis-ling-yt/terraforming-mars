@@ -1447,9 +1447,12 @@ function AppContent({ready}: {ready: boolean}) {
                   <RetryComputer view={view} busy={!!delayed || busy && !reading} reading={reading} retry={() => live.current === source && !failedRead.current && run(async signal => {
                     kept.drop(tableKey(endpoint, home.name, game.id));
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker}, signal).catch(error => {
-                      // The computers went on in the meantime. The next check reads the current turn.
                       if (!(error instanceof RequestFailure) || error.status !== 409) throw error;
-                      catchUp.current = true;
+
+                      // The computers went on in the meantime. This read keeps Retry off, and the usual check handles its failure.
+                      return api<PlayerView>('/view', {id: game.id}, signal).catch(() => {
+                        if (!signal.aborted) catchUp.current = true;
+                      });
                     });
                     if (next) showView(game.id, next);
                   })} />
