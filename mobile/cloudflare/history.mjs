@@ -195,7 +195,18 @@ export function recordHistory(player, state, cmd) {
     state.tail.length && typeof prior.turn === 'string' && prior.turn;
   if (resumed) group = {actor: game.players[prior.seat].color, generation, action: prior.action, turn: prior.turn};
   const solo = !resumed && game.phase !== Phase.ACTION && game.phase !== Phase.PRELUDES;
+
+  // An action already records what it paid. Outside one, the log only counts the cards that were bought.
+  let bought;
+  if (!effects) {
+    const pay = player.pay.bind(player);
+    player.pay = payment => {
+      pay(payment);
+      bought = payment;
+    };
+  }
   return next => {
+    if (!effects) delete player.pay;
     const rows = {...current.rows};
     const placements = {...current.placements};
     const lines = game.gameLog.slice(offset);
@@ -218,6 +229,10 @@ export function recordHistory(player, state, cmd) {
       if (!solo && action !== 'end' && action !== 'pass' && started) {
         turnId ??= event + ':' + ++segments;
         rows[offset + i] = {turn: turnId, action: group.action, actor: group.actor};
+      }
+      if (bought && line.message === '${0} ${1} ${2} card(s)' && ref?.value === 'bought') {
+        const paid = Object.fromEntries(Object.entries(bought).filter(([, amount]) => amount > 0));
+        rows[offset + i] = {...rows[offset + i], actor: group.actor, paid};
       }
       if (ref?.type === LogMessageDataType.CARD && actionMessages.has(line.message)) {
         source = ref.value;

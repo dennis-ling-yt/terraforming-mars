@@ -494,3 +494,33 @@ test('a single city can cover both stock and production without counting a rival
   assert.equal(combined.length, 1);
   assert.equal(combined[0].data[1].value, '1');
 });
+
+for (const {corp, fee, heat} of [
+  {corp: 'CrediCor', fee: 3},
+  {corp: 'Teractor', fee: 5},
+  {corp: 'Helion', fee: 3, heat: 2},
+]) {
+  test('research records what ' + corp + ' paid for its cards at ' + fee + ' M€ each', () => {
+    let state = opening('Donation', 'Ecoline', corp);
+
+    // Some corporations change the price of a card.
+    state.saved.players[0].cardCost = fee;
+    for (const seat of [0, 1]) {
+      const pass = read(state).views[seat].waitingFor.options.findIndex(o => o.title === 'Pass for this generation');
+      state = play(state, choose(pass), seat);
+    }
+    while (read(state).views[0].game.phase === 'drafting') {
+      const {waitingFor} = read(state).views[state.requestIds[0] ? 0 : 1];
+      state = play(state, card(waitingFor.cards[0].name), state.requestIds[0] ? 0 : 1);
+    }
+    const {waitingFor} = read(state).views[0];
+    state = play(state, card(...waitingFor.cards.slice(0, 2).map(c => c.name)));
+    if (heat) state = play(state, {type: 'payment', payment: {...emptyPayment(), heat, megacredits: 2 * fee - heat}});
+    const {log, views} = read(state);
+    const line = log.findLast(row => row.history?.paid && row.message === '${0} ${1} ${2} card(s)');
+    const paid = {megacredits: 2 * fee - (heat ?? 0), ...(heat && {heat})};
+    assert.deepEqual(line.history, {actor: 'red', paid});
+    const seen = engine.turnWindowFor(views[1], log, state).entries.find(e => / bought 2 card/.test(e.text));
+    assert.deepEqual(cold(seen.history), {actor: 'red', paid});
+  });
+}
