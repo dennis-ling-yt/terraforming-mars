@@ -1329,3 +1329,15 @@ test('bought cards show the recorded price before the cards, and no price when n
   const {id} = await draw(t, play(game(rows)));
   assert.deepEqual(Array.from(id('recap.panel').querySelectorAll('[data-id="recap.entry"]'), results), expected);
 });
+
+test('a choice that opens by itself starts with Recap folded even after Show on the one before', async t => {
+  const ask = (requestId: string): PlayerView => ({...game(many), requestId,
+    waitingFor: {type: 'card', title: 'Select a card to keep', buttonLabel: 'Keep', cards: cards('Birds', 'Fish'), min: 1, max: 1}});
+  const {id, tap, render} = await draw(t, play(ask('one')));
+  await tap('recap.toggle');
+  assert.equal(state(id('recap.toggle')).expanded, true);
+  await render(play({...ask('one'), marker: 'two'}));
+  assert.equal(state(id('recap.toggle')).expanded, true);
+  await render(play(ask('two')));
+  assert.equal(state(id('recap.toggle')).expanded, false);
+});

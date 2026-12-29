@@ -42,10 +42,11 @@ function useRecap(view: PlayerView, locate: (target: PlacementLink) => void, ide
 
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
+  const decision = React.useMemo(() => decisionKey(view), [view]);
   const [unfolded, unfold] = useState<string>();
-  const closed = asked ? unfolded !== key : !!hidden;
+  const closed = asked ? unfolded !== decision : !!hidden;
   const toggle = useLatest(() => {
-    if (asked) return unfold(closed ? key : undefined);
+    if (asked) return unfold(closed ? decision : undefined);
     hide(hidden ? undefined : marker);
     if (key) preference?.(identity, hidden ? '' : marker);
   });
