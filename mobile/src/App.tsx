@@ -1710,7 +1710,7 @@ function GameStage({children: game}: {children: React.ReactNode}) {
 // `KeyboardAvoidingView` animates the layout, which leaves no time to draw a tap until the keyboard has arrived.
 function KeyboardRoom({children}: {children: React.ReactNode}) {
   const [bottom, setBottom] = useState(0);
-  
+
   // The top edge of the keyboard. It is 0 without one, and when Reduce Motion makes the keyboard fade in.
   const [keyboard, setKeyboard] = useState(0);
   useEffect(() => {

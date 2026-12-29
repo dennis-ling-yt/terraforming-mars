@@ -9,7 +9,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, LeftGame, useCovered, useLatest} from './cover';
+import {Covered, useCovered, useLatest, useUntilLeft} from './cover';
 import {same} from './same';
 import {CardSearch, Check, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -233,6 +233,14 @@ function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, 
     if (visible) anchor.offset = y;
     else shifted.current = y !== anchor.offset;
   };
+  const drag: Drag = {
+    onScroll,
+    onScrollBeginDrag: () => {anchor.held = true;},
+    onScrollEndDrag: () => {
+      anchor.held = false;
+      anchor.moves = (anchor.moves ?? 0) + 1;
+    },
+  };
   React.useLayoutEffect(() => {
     if (visible && shifted.current) {
       shifted.current = false;
@@ -240,7 +248,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, 
     }
   }, [visible, anchor]);
   const scroll = React.useMemo(() => ({ref, anchor, clearance, noticeHeight, setSearchHeight}), [anchor, clearance, noticeHeight]);
-  return {ref, onScroll, minHeight, scroll};
+  return {ref, drag, minHeight, scroll};
 }
 
 const Board = React.memo(function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard, hand}: Browse & {visible: boolean; hand: GridAnchor}) {
@@ -251,9 +259,9 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
 
   // Let the space under the stock scroll away with the rival summary.
   const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
-  const {ref, onScroll, minHeight, scroll} = useCardScroll(active && visible, state.anchor, inset, noticeHeight);
+  const {ref, drag, minHeight, scroll} = useCardScroll(active && visible, state.anchor, inset, noticeHeight);
   const [visited, setVisited] = useState(visible);
-  const left = React.useContext(LeftGame);
+  const drawn = useUntilLeft(visited);
   React.useEffect(() => {
     if (!visible || !active || !focusBoard?.current) return;
     focusBoard.current = false;
@@ -275,16 +283,16 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
     let stop: ReturnType<typeof afterScreen>;
     const wait = () => {
       const moves = hand.moves;
-      stop = afterScreen(() => hand.moves === moves && !left.covered ? setVisited(true) : wait(), 700);
+      stop = afterScreen(() => hand.moves === moves && !hand.held ? setVisited(true) : wait(), 700);
     };
     wait();
     return () => stop?.();
-  }, [own, roster, hand, left]);
-  if (!visited && !visible) return null;
+  }, [own, roster, hand]);
+  if (!drawn && !visible) return null;
   if (!visited) setVisited(true);
   return (
     <Layer hidden={!visible}>
-      <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, {onScroll})}
+      <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, drag)}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} roster={roster} hidden={finding} showTotals={!player.tableau.length} />
@@ -334,7 +342,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
   const own = viewerSeat(view, player);
   const finding = React.useContext(CardSearch)?.active && active;
   const showHand = !props.roster && own && side === 'hand';
-  const {ref, onScroll, minHeight, scroll} = useCardScroll(active && showHand, anchor, props.clearance, props.noticeHeight);
+  const {ref, drag, minHeight, scroll} = useCardScroll(active && showHand, anchor, props.clearance, props.noticeHeight);
   const [height, setHeight] = useState(0);
   const [body, setBody] = useState({y: 0, height: 0});
 
@@ -364,7 +372,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
       {!showHand && !finding && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
-          <ScrollView testID="cards.scroll" {...refresh('cards.hand', active && showHand, {onScroll})} style={s.grow}
+          <ScrollView testID="cards.scroll" {...refresh('cards.hand', active && showHand, drag)} style={s.grow}
             ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
@@ -1283,10 +1291,8 @@ export default function Play(props: Props) {
   }
 
   // The hand and the map are the slowest tabs to draw, so they are drawn before the player asks for them.
-  const left = React.useContext(LeftGame);
-  const prepare = (tab: number, wait?: number) => afterScreen(() => {
-    if (!left.covered) setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]);
-  }, wait);
+  const drawn = useUntilLeft(mounted);
+  const prepare = (tab: number, wait?: number) => afterScreen(() => setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]), wait);
   React.useEffect(() => handSize(view) ? prepare(2) : undefined, []);
   React.useEffect(() => view.game.spaces?.length ? prepare(1, 300) : undefined, []);
 
@@ -1602,7 +1608,7 @@ export default function Play(props: Props) {
       <UnderStock table={table} hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
-        <Covered value={props.covered} by={table}>{mounted.map(i => (
+        <Covered value={props.covered} by={table}>{drawn.map(i => (
           <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace}>
             <CardSearch value={finding && bodyTab === i ? searchOpen : idle}><ProjectAdvice value={projects}>
               {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||

@@ -191,10 +191,15 @@ test('your board is not drawn ahead while the hand scrolls', async t => {
   await ui.open({...before, cardsInHand: [{name: 'Birds', calculatedCost: 10}]});
   await ui.press(ui.id('tab.2'));
 
-  // A drag that comes back to where it began is still a drag.
-  for (const y of [40, 0]) {
-    await ui.run(() => Reflect.get(native(ui.id('cards.scroll')), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
-  }
+  // A drag that comes back to where it began is still a drag, and so is a finger that rests on the hand.
+  const drag = (name: string, y: number) => ui.run(() => Reflect.get(native(ui.id('cards.scroll')), name)({nativeEvent: {contentOffset: {y}}}));
+  for (const y of [40, 0]) await drag('onScroll', y);
+  await ui.run(later(work));
+  assert.ok(!ui.id('board.red'));
+  await drag('onScrollBeginDrag', 0);
+  await ui.run(later(work));
+  assert.ok(!ui.id('board.red'));
+  await drag('onScrollEndDrag', 0);
   await ui.run(later(work));
   assert.ok(!ui.id('board.red'));
   await ui.run(later(work));

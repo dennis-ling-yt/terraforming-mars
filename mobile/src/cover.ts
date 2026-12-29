@@ -49,6 +49,15 @@ export const CurrentCover = React.createContext<Cover | undefined>(undefined);
 // Covers the whole game once the player has left it. Nothing more is prepared there.
 export const LeftGame = React.createContext(new Cover());
 
+// Returns `state`, or what was last drawn from it once the player has left the game.
+export function useUntilLeft<T>(state: T) {
+  const left = React.useContext(LeftGame);
+  const last = React.useRef(state);
+  const drawn = left.covered ? last.current : state;
+  React.useLayoutEffect(() => {last.current = drawn;});
+  return drawn;
+}
+
 // Marks a covered screen. Card sheets there close, and nothing takes focus.
 // `by` covers the same screen without rendering it, so nothing there may be drawn from it.
 export function Covered({value, by, children}: {value: boolean; by?: Cover; children?: React.ReactNode}) {

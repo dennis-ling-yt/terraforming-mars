@@ -10,7 +10,7 @@ import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, stripSpacing, type StockColumn} from './Players';
-import {Cover, Covered, LeftGame, useCover, useLatest} from './cover';
+import {Cover, Covered, useCover, useLatest, useUntilLeft} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {same} from './same';
 import {afterScreen} from './afterScreen';
@@ -66,8 +66,8 @@ export function StockTable({view: current, table: state, clearance, close: dismi
   const place = React.useSyncExternalStore(state.subscribe, () => state.place);
   const settled = React.useDeferredValue(place);
   const [ready, setReady] = React.useState(false);
-  const left = React.useContext(LeftGame);
-  React.useEffect(() => afterScreen(() => {if (!left.covered) setReady(true);}), []);
+  const prepared = useUntilLeft(ready);
+  React.useEffect(() => afterScreen(() => setReady(true)), []);
   const behind = React.useDeferredValue(current);
   const view = open ? current : behind;
   const select = useLatest(choose);
@@ -95,7 +95,7 @@ export function StockTable({view: current, table: state, clearance, close: dismi
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [close, open, web]);
-  if (!open && !ready) return;
+  if (!open && !prepared) return;
   return <View ref={table} collapsable={false} testID={open ? 'stock.table' : 'stock.closed'} onTouchStart={keepTouch} onAccessibilityEscape={close}
     role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
     pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
