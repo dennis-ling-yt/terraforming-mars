@@ -98,23 +98,18 @@ const city = {...destination, waitingFor: {type: 'or', title: 'Take your first a
     cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
 
 for (const [name, view, choices] of [['a move', destination, []], ['a payment', city, ['option.0', 'select.City']]] as const) {
-  test(name + ' waits for the check after the app comes back', async t => {
+  test(name + ' does not wait for the read after the app comes back', async t => {
     const ui = await app(t, lobby);
     await ui.open(view, 'Second');
     for (const choice of choices) await ui.press(ui.id(choice));
-    const early = Reflect.get(native(ui.id('turn.submit')), 'onPress');
     ui.take('/changes');
     await back(ui);
-    const check = ui.take('/view');
-    assert.ok(off(ui) && !ui.button('Updating game'));
-    await ui.run(() => early({nativeEvent: {timestamp: Date.now() + 100000}}));
-    assert.ok(!check.signal.aborted);
-    assert.equal(ui.calls.length, 0);
-    await ui.run(() => t.mock.timers.tick(400));
-    assert.ok(off(ui) && ui.button('Updating game'));
-    await ui.run(() => check.reply(structuredClone(view)));
+    renders.length = 0;
+    await ui.reply('/view', structuredClone(view));
+    assert.ok(!renders.some(({name}) => ['Turn', 'PlayForm', 'CardRow', 'MapCell', 'StockRows'].includes(name)));
     ui.take('/changes');
-    assert.ok(!off(ui) && !ui.button('Updating game'));
+    await back(ui);
+    assert.ok(!off(ui));
     await ui.press(ui.id('turn.submit'));
     assert.equal(ui.calls.at(-1)?.path, view === city ? '/preview' : '/move');
   });

@@ -461,8 +461,9 @@ function PilotAlerts({
   );
 }
 
-function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; retry: () => void}) {
-  const check = React.useContext(Check);
+function RetryComputer({view, busy, reading, retry}: {view: PlayerView; busy: boolean; reading: boolean; retry: () => void}) {
+  // The copy on History has no running check to follow.
+  const check = React.useContext(Check) ?? reading;
   const off = busy || check;
   const activate = useTurnPress((event, began) => {
     if (pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
@@ -593,10 +594,7 @@ function AppContent({ready}: {ready: boolean}) {
     }
     shown.current = next;
     live.current = undefined;
-    if (typeof catchUp.current === 'object') {
-      catchUp.current = false;
-      setResuming(false);
-    }
+    if (typeof catchUp.current === 'object') catchUp.current = false;
     revoke();
     setWait(previous => previous && next && home && stillWaiting(previous, next, home.name) ? next : undefined);
     setFeedback(undefined);
@@ -649,9 +647,6 @@ function AppContent({ready}: {ready: boolean}) {
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
   const catchUp = useRef<boolean | {snapshot: PlayerView; renew?: () => void}>(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
-
-  // The game on screen is from before the app went to the background, and the read that confirms it is not in yet.
-  const [resuming, setResuming] = useState(false);
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}, signal?: AbortSignal) => request<T>(token, path, body, signal);
   function showView(id: string, next: PlayerView, {automatic = false, account = home?.name} = {}) {
@@ -742,7 +737,6 @@ function AppContent({ready}: {ready: boolean}) {
   };
   function showJoined(g: Table, next: PlayerView, account: string) {
     setWait(undefined);
-    setResuming(false);
     setGame({...g, joined: true});
     showView(g.id, next, {account});
     setScreen('game');
@@ -960,7 +954,6 @@ function AppContent({ready}: {ready: boolean}) {
       } else if (startup === 'offline' || startup === 'storage') void reconnect();
       else if (token) {
         catchUp.current = true;
-        setResuming(true);
         restart();
       }
     });
@@ -983,7 +976,6 @@ function AppContent({ready}: {ready: boolean}) {
     function accept(signal: AbortSignal) {
       if (signal.aborted) return false;
       catchUp.current = false;
-      setResuming(false);
       if (failedRead.current) {
         failedRead.current = false;
         setError('');
@@ -1452,7 +1444,7 @@ function AppContent({ready}: {ready: boolean}) {
               {view.computerStatus === 'paused' && viewerSeat(view) && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <RetryComputer view={view} busy={!!delayed || busy && !reading} retry={() => live.current === source && !failedRead.current && !catchUp.current && run(async signal => {
+                  <RetryComputer view={view} busy={!!delayed || busy && !reading} reading={reading} retry={() => live.current === source && !failedRead.current && run(async signal => {
                     kept.drop(tableKey(endpoint, home.name, game.id));
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker}, signal);
                     showView(game.id, next);
@@ -1471,7 +1463,7 @@ function AppContent({ready}: {ready: boolean}) {
               if (recovery === 'refresh') void refresh();
               return recovery;
             }}
-            onPreview={actions => live.current === source && !busy && (delayed || !catchUp.current) && hasRequest(view) && viewerSeat(view) ?
+            onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
               api('/preview', {id: game.id, requestId: view.requestId, actions}) : Promise.reject(new StaleTurnError())}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
@@ -1488,9 +1480,9 @@ function AppContent({ready}: {ready: boolean}) {
             view={view}
             feedback={feedback}
             busy={busy}
-            refreshing={reading || resuming && !delayed}
+            refreshing={reading}
             onSubmit={(action, title, accepted) => {
-              if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || catchUp.current || attempts.current.has(game.id)) return;
+              if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async signal => {
                 const period = activePeriod.current;
                 const prior = interruption.current;
