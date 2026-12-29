@@ -13,7 +13,7 @@ import {Control} from './UI';
 import {useMeasured} from './useMeasured';
 import {evenPages, useRowStops} from './Players';
 import {FilterSheet, type Close} from './FilterSheet';
-import type {GridAnchor, GridScroll} from './Mosaic';
+import type {GridAnchor, GridScroll, ListHeight} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
 import {c, display, layout, phoneScale, size, tags, type} from './design';
 
@@ -192,8 +192,10 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
           return;
         }
         // Leave room to drag the whole field out of view even when the keyboard closes on a short result list.
-        beforeKeyboard.current = Math.max(beforeKeyboard.current, viewport);
-        setSearchHeight?.(beforeKeyboard.current + y + height + s.search.borderWidth);
+        const extra = y + height + s.search.borderWidth;
+
+        // A browser can follow every later size of the list by itself.
+        setSearchHeight?.(Platform.OS === 'web' ? `calc(100% + ${extra}px)` as ListHeight : Math.max(beforeKeyboard.current, viewport) + extra);
         node.scrollTo({y: Math.max(0, Platform.OS === 'web' ? Math.floor(y) - 4 : y - s.search.borderWidth), animated: false});
       });
     });

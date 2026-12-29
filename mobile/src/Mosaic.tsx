@@ -19,9 +19,11 @@ export type GridAnchor = {
   top?: number;
   cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>;
 };
+// React Native's types leave out the lengths that only a browser can calculate.
+export type ListHeight = number | `${number}%`;
 export type GridScroll = {
   ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor;
-  clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
+  clearance?: number; noticeHeight?: number; setSearchHeight?: (height: ListHeight) => void;
 };
 
 export function useCardGrid(visible: number, pairedPayment = false, onHeight?: (height: number) => void, hidden = 0) {

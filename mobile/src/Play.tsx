@@ -39,7 +39,7 @@ import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparis
 import {offstage, StockState, StockTable, UnderStock, WhileStock} from './StockTable';
 import {afterScreen} from './afterScreen';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
-import {GridPending, type GridAnchor} from './Mosaic';
+import {GridPending, type GridAnchor, type ListHeight} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, type Off, Revision, ShowCheck, styles} from './UI';
 import {c, display, size, type, layout, phoneScale} from './design';
@@ -224,7 +224,7 @@ type Browse = {
 
 function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, noticeHeight: number) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [minHeight, setSearchHeight] = useState(0);
+  const [minHeight, setSearchHeight] = useState<ListHeight>(0);
   const shifted = useRef(false);
 
   // Hiding the Hand and Board controls over another seat can clamp a list behind it.
@@ -841,7 +841,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
 
   // A shorter payment dock can expand the hidden list and clamp its saved position.
   const content = [s.content, {paddingBottom: inset + (keepSpace ? noticeHeight : covered) + (swapped ? footer + clearance : 0)}];
-  const [minHeight, setSearchHeight] = useState(0);
+  const [minHeight, setSearchHeight] = useState<ListHeight>(0);
   const scroll = {ref: scroller, anchor, clearance: covered, noticeHeight: covered, setSearchHeight};
   const order = useRef<React.ComponentRef<typeof View>>(null);
   const {chosen: chosenCard, setViewport, room, revealHeight} = useChosenCard(scroll, active && !swapped && !review,
@@ -936,7 +936,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
             setListScrolled(y !== 0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: Math.max(minHeight, revealHeight)}]}
+            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: typeof minHeight === 'number' ? Math.max(minHeight, revealHeight) : `max(${minHeight}, ${revealHeight}px)` as ListHeight}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>

@@ -9,6 +9,7 @@ import {child, decide, isDirectorOffer, offeredCards, playerTargets, selectedPro
 import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
 import {cardName, messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
+import type {ListHeight} from './Mosaic';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, useCovered} from './cover';
@@ -169,7 +170,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
-  const [minHeight, setSearchHeight] = useState(0);
+  const [minHeight, setSearchHeight] = useState<ListHeight>(0);
   const scroll = {ref: scroller, anchor, clearance: 0, setSearchHeight};
   const name = cardName(plan.name);
   const placed = prompt ? undefined : placedMove(view, plan, draft);
