@@ -626,7 +626,7 @@ test('a service that sends versions answers a change in one trip and an unchange
   assert.ok(!('base' in first.body));
   await run(() => first.reply({...view('start'), version: 'a'}));
   const changes = take('/changes');
-  assert.deepEqual(changes.body, {id: 'one', marker: 'start', view: true, base: 'a'});
+  assert.deepEqual(changes.body, {id: 'one', marker: 'start', view: true, base: 'a', supportsStackRanking: true});
   await run(() => changes.reply({changed: true, view: {...view('rival'), version: 'b'}}));
   assert.equal(ui.play.view.marker, 'rival');
   assert.equal(take('/changes').body.base, 'b');

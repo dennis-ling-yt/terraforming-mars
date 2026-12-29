@@ -63,7 +63,7 @@ export function followChanges(
     try {
       const base = version?.();
       const result = await request<{changed: boolean; view?: ViewAnswer}>(token, '/changes',
-        {id, marker, ...base && {view: true, base}}, signal);
+        {id, marker, ...base && {view: true, base, supportsStackRanking: true}}, signal);
       if (signal.aborted) return;
       const elapsed = Date.now() - start;
       if (result.changed || (!id && Date.now() - lastRead >= 90000)) {

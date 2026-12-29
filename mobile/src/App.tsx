@@ -462,6 +462,10 @@ function PilotAlerts({
   );
 }
 
+// Whether the service turned this player away from a game, rather than failing to answer.
+const refused = (error: unknown): error is RequestFailure =>
+  error instanceof RequestFailure && [403, 404, 409].includes(error.status);
+
 function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; retry: () => void}) {
   const activate = useTurnPress((event, began) => {
     if (pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
@@ -712,14 +716,19 @@ function AppContent({ready}: {ready: boolean}) {
     setScreen('game');
   }
   const open = async (g: Table, account: string, known?: PlayerView) => {
-    if (!g.joined) {
-      const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true});
-      if (view) return showJoined(g, view, account);
-    }
-
     // This read also answers a check that leaving the last screen asked for.
+    const check = catchUp.current;
     catchUp.current = false;
-    showJoined(g, await requestView(token, g.id, known), account);
+    try {
+      if (!g.joined) {
+        const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true});
+        if (view) return showJoined(g, view, account);
+      }
+      showJoined(g, await requestView(token, g.id, known), account);
+    } catch (e) {
+      catchUp.current ||= check;
+      throw e;
+    }
   };
 
   // Shows a game from earlier in this session at once. It counts as updating until the service answers,
@@ -734,14 +743,11 @@ function AppContent({ready}: {ready: boolean}) {
         await open(g, account, view);
       } catch (e) {
         if (e instanceof RequestFailure && e.status === 401) throw e;
-        if (!(e instanceof RequestFailure) || (e.status !== 403 && e.status !== 404)) {
-          // The game stays on screen as it does when the app returns without a connection.
-          failedRead.current = true;
-          return setDelayed(true);
-        }
-        kept.drop(key);
-        leaveGame();
-        setError(e.message);
+        if (refused(e)) return dropGame(g.id, account, e);
+
+        // The game stays on screen as it does when the app returns without a connection.
+        failedRead.current = true;
+        setDelayed(true);
       }
     }, 'read');
   }
@@ -772,12 +778,22 @@ function AppContent({ready}: {ready: boolean}) {
     setGame(undefined);
     setView(undefined);
   };
+
+  // A game the service refuses does not stay on screen, whichever read finds out.
+  function dropGame(id: string, account: string, error: RequestFailure) {
+    kept.drop(tableKey(endpoint, account, id));
+    leaveGame();
+    setDelayed(false);
+    setError(error.message);
+    catchUp.current = true;
+  }
   const back = async () => {
     if (switching.current) {
       revoke();
       await switching.current;
     }
     if (active.current) return;
+    stopUpdates.current?.();
     leaveGame();
     setError('');
 
@@ -803,8 +819,13 @@ function AppContent({ready}: {ready: boolean}) {
   }, [arrival,link,home,foreground,busy,screen,cycle]);
   const refresh = () =>
     run(async () => {
-      if (screen === 'game' && game) showView(game.id, await requestView(token, game.id, shown.current));
-      else await reload();
+      if (screen !== 'game' || !game) return reload();
+      try {
+        showView(game.id, await requestView(token, game.id, shown.current));
+      } catch (e) {
+        if (!home || !refused(e)) throw e;
+        dropGame(game.id, home.name, e);
+      }
     }, 'read');
   const reconnect = () =>
     run(async () => {
@@ -911,7 +932,14 @@ function AppContent({ready}: {ready: boolean}) {
         readingSource.current = signal;
         if (!live.current?.delayed) revoke();
         const known = shown.current;
-        const next = answer ? currentView(answer, known) : await requestView(token, id, known, signal);
+        let next: PlayerView;
+        try {
+          next = answer ? currentView(answer, known) : await requestView(token, id, known, signal);
+        } catch (e) {
+          if (signal.aborted || !home || !refused(e)) throw e;
+          dropGame(id, home.name, e);
+          return null;
+        }
         const check = typeof catchUp.current === 'object' ? catchUp.current : undefined;
         if (check && (!home || !sourceUpdate(check.snapshot, next, home.name))) {
           throw new Error('Couldn’t check this game.');
@@ -1356,7 +1384,7 @@ function AppContent({ready}: {ready: boolean}) {
               {view.computerStatus === 'paused' && viewerSeat(view) && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <RetryComputer view={view} busy={busy} retry={() => run(async () => {
+                  <RetryComputer view={view} busy={busy || !!delayed} retry={() => live.current === source && !failedRead.current && run(async () => {
                     kept.drop(tableKey(endpoint, home.name, game.id));
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
                     showView(game.id, next);

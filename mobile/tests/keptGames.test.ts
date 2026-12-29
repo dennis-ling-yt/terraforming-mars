@@ -120,11 +120,51 @@ for (const status of [403, 404]) {
     await ui.reply('/view', {message: 'Table unavailable.'}, status);
     assert.ok(!ui.id('game.header'));
     assert.match(ui.text(), /Table unavailable/);
+    await ui.reply('/home', lobby);
     ui.take('/changes');
     await ui.reopen();
     assert.ok(!ui.id('game.header'));
   });
+
+  test('a player removed while a kept game waits for a connection leaves it on ' + status, async t => {
+    const ui = await left(t);
+    await ui.reopen();
+    await ui.reply('/view', {}, 503);
+    assert.ok(ui.id('game.header') && off(ui));
+    await ui.reply('/view', {message: 'Table unavailable.'}, status);
+    assert.ok(!ui.id('game.header'));
+    assert.match(ui.text(), /Table unavailable/);
+    await ui.reply('/home', {...lobby, games: [owed]});
+    assert.ok(!ui.row('Second'));
+  });
 }
+
+test('a kept game cannot ask a paused computer to go on until its check succeeds', async t => {
+  const ui = await app(t, lobby);
+  const paused = {...destination, computerStatus: 'paused'};
+  await ui.open(paused, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.take('/changes');
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  await ui.reply('/view', {}, 503);
+  const retry = () => Reflect.get(native(ui.button('Retry computer turn')), 'disabled');
+  assert.ok(retry());
+  await ui.reply('/view', paused);
+  assert.ok(!retry());
+});
+
+test('opening a game that fails to load still checks the list that Back left', async t => {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  ui.take('/home');
+  await ui.press(ui.get('[aria-label^="Open First,"]'));
+  await ui.reply('/view', {}, 503);
+  ui.take('/home');
+});
 
 test('a failed check keeps the game with moves off until one succeeds', async t => {
   const ui = await left(t);
@@ -181,7 +221,7 @@ test('switching fast between two games never mixes them', async t => {
   }
 });
 
-test('only a few recent games with a seat are kept, each under its own account', () => {
+test('only a few recent games with a seat are kept', () => {
   const kept = new KeptGames();
   const view = destination as unknown as PlayerView;
   for (const table of ['a', 'b', 'c', 'd', 'e']) kept.keep(table, view);
