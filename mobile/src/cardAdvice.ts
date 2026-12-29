@@ -274,10 +274,11 @@ function blockers(view: PlayerView, hand: Card, choice: Card | undefined, check:
     let funds: CardHint['funds'];
     if (cost !== undefined) {
       const usable = cost - shortfall;
-      const label = view.thisPlayer.megacredits === usable ? 'available' : 'Usable for this card';
-      funds = ['Cost ' + cost + ' M€, ' + label + ' ' + usable + ' M€,', 'still needed ' + shortfall + ' M€.'];
+      const label = view.thisPlayer.megacredits === usable ? 'Available' : 'Usable for this card';
+      // The reader shows the price right above these.
+      funds = [label + ' ' + usable + ' M€', 'Still needed ' + shortfall + ' M€'];
     }
-    result.push({text: '−' + shortfall, icons: ['megacredits'], funds, detail: funds?.join(' ') ?? speech, speech});
+    result.push({text: '−' + shortfall, icons: ['megacredits'], funds, detail: funds?.join(' · ') ?? speech, speech});
   }
   return result;
 }
