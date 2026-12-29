@@ -48,7 +48,7 @@ import {downloadUpdate} from './iosUpdates';
 const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
 
 type Operation = 'read' | 'action' | 'alert' | 'switch';
-type Run = (job: () => Promise<void>, operation?: Operation) => Promise<void>;
+type Run = (job: (signal: AbortSignal) => Promise<void>, operation?: Operation) => Promise<void>;
 type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
 async function authenticate(create: boolean, name: string, password: string, invite: string) {
@@ -622,7 +622,9 @@ function AppContent({ready}: {ready: boolean}) {
   const [notice, setNotice] = useState<{decision: string; message: string; drafted?: boolean}>();
   const moveStatus = notice?.message;
   const restoreFor = useRef('');
-  const active = useRef(false);
+
+  // The operation the screen waits for. Leaving the game aborts it, and nothing it finds later reaches the screen.
+  const active = useRef<AbortController | undefined>(undefined);
   const deviceWrites = useRef(0);
 
   // Registrations reach the service in the order they were asked for, so the last choice holds.
@@ -639,7 +641,7 @@ function AppContent({ready}: {ready: boolean}) {
   const catchUp = useRef<boolean | {snapshot: PlayerView; renew?: () => void}>(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
-  const api = <T,>(path: string, body: object = {}) => request<T>(token, path, body);
+  const api = <T,>(path: string, body: object = {}, signal?: AbortSignal) => request<T>(token, path, body, signal);
   function showView(id: string, next: PlayerView, {automatic = false, account = home?.name} = {}) {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
@@ -688,28 +690,32 @@ function AppContent({ready}: {ready: boolean}) {
   const run: Run = async (job, kind = 'action') => {
     if (active.current) return;
     if (kind !== 'switch') revoke();
-    active.current = true;
+    const operation = active.current = new AbortController();
+    const {signal} = operation;
     failedRead.current = false;
     stopUpdates.current?.();
     setOperation(kind);
     setError('');
     try {
-      await job();
+      await job(signal);
     } catch (e) {
+      if (signal.aborted) return;
       failedRead.current = kind === 'read';
       if (failedRead.current) setDelayed(true);
       if (e instanceof RequestFailure && e.status === 401 && token) await clear(true);
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
-      active.current = false;
-      setOperation(undefined);
-      // A fast operation can batch both busy changes into one render.
-      restart();
+      if (!signal.aborted) {
+        active.current = undefined;
+        setOperation(undefined);
+        // A fast operation can batch both busy changes into one render.
+        restart();
+      }
     }
   };
   const expired = React.useCallback((error: RequestFailure) => void run(() => Promise.reject(error)), [token]);
-  const reload = async () => {
-    setHome(await api<Home>('/home'));
+  const reload = async (signal?: AbortSignal) => {
+    setHome(await api<Home>('/home', {}, signal));
     setDelayed(false);
   };
   function showJoined(g: Table, next: PlayerView, account: string) {
@@ -718,16 +724,16 @@ function AppContent({ready}: {ready: boolean}) {
     showView(g.id, next, {account});
     setScreen('game');
   }
-  const open = async (g: Table, account: string, known?: PlayerView) => {
+  const open = async (g: Table, account: string, signal: AbortSignal, known?: PlayerView) => {
     // This read also answers a check that leaving the last screen asked for.
     const check = catchUp.current;
     catchUp.current = false;
     try {
       if (!g.joined) {
-        const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true});
+        const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true}, signal);
         if (view) return showJoined(g, view, account);
       }
-      showJoined(g, await requestView(token, g.id, known), account);
+      showJoined(g, await requestView(token, g.id, known, signal), account);
     } catch (e) {
       catchUp.current ||= check;
       throw e;
@@ -739,13 +745,13 @@ function AppContent({ready}: {ready: boolean}) {
   function openListed(g: Table, account: string) {
     const key = tableKey(endpoint, account, g.id);
     const view = attempts.current.has(g.id) ? undefined : kept.read(key);
-    if (!view || !listed(g, view) || !drafts.canSwitch(key, view)) return run(() => open(g, account));
-    return run(async () => {
+    if (!view || !listed(g, view) || !drafts.canSwitch(key, view)) return run(signal => open(g, account, signal));
+    return run(async signal => {
       showJoined(g, view, account);
       try {
-        await open(g, account, view);
+        await open(g, account, signal, view);
       } catch (e) {
-        if (e instanceof RequestFailure && e.status === 401) throw e;
+        if (signal.aborted || e instanceof RequestFailure && e.status === 401) throw e;
         if (refused(e)) return dropGame(g.id, account, e);
 
         // The game stays on screen as it does when the app returns without a connection.
@@ -761,8 +767,8 @@ function AppContent({ready}: {ready: boolean}) {
       setScreen('new');
       return;
     }
-    run(async () => {
-      const latest = await api<Home>('/home');
+    run(async signal => {
+      const latest = await api<Home>('/home', {}, signal);
       const previous = latest.games.find(item => item.id === id);
       const next = previous && rematch(previous, latest.name);
       if (id && (!next || (next.computers.length && !latest.supportsComputers))) {
@@ -798,7 +804,9 @@ function AppContent({ready}: {ready: boolean}) {
       revoke();
       await switching.current;
     }
-    if (active.current) return;
+    active.current?.abort();
+    active.current = undefined;
+    setOperation(undefined);
     stopUpdates.current?.();
     leaveGame();
     setError('');
@@ -824,10 +832,10 @@ function AppContent({ready}: {ready: boolean}) {
     ]);
   }, [arrival,link,home,foreground,busy,screen,cycle]);
   const refresh = () =>
-    run(async () => {
-      if (screen !== 'game' || !game) return reload();
+    run(async signal => {
+      if (screen !== 'game' || !game) return reload(signal);
       try {
-        showView(game.id, await requestView(token, game.id, shown.current));
+        showView(game.id, await requestView(token, game.id, shown.current, signal));
       } catch (e) {
         if (!home || !refused(e)) throw e;
         dropGame(game.id, home.name, e);
@@ -878,8 +886,8 @@ function AppContent({ready}: {ready: boolean}) {
   useEffect(() => {
     if (!pending || !home || busy || active.current) return;
     setPending(undefined);
-    run(async () => {
-      const [lobby, view] = [api<Home>('/home'), api<PlayerView>('/view', {id: pending.id})];
+    run(async signal => {
+      const [lobby, view] = [api<Home>('/home', {}, signal), api<PlayerView>('/view', {id: pending.id}, signal)];
       view.catch(() => {});
       const latest = await lobby;
       if (latest.name !== home.name) leaveGame();
@@ -887,7 +895,7 @@ function AppContent({ready}: {ready: boolean}) {
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
       if (table) {
         try {
-          showJoined(table, await (latest.name === home.name ? view : api<PlayerView>('/view', {id: table.id})), latest.name);
+          showJoined(table, await (latest.name === home.name ? view : api<PlayerView>('/view', {id: table.id}, signal)), latest.name);
         } catch (e) {
           if (!refused(e)) throw e;
           if (table.id === game?.id) return dropGame(table.id, latest.name, e);
@@ -1359,7 +1367,7 @@ function AppContent({ready}: {ready: boolean}) {
             {screen === 'home' ? (
               <View aria-hidden><Ionicons name="planet" color={c.hot} size={27} /></View>
             ) : (
-              <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={busy} />
+              <Tool label="Back to games" icon="chevron-back" onPress={back} disabled={busy && operation !== 'read'} />
             )}
             <Text
               testID={screen === 'settings' ? 'settings.heading' : undefined}
@@ -1406,9 +1414,9 @@ function AppContent({ready}: {ready: boolean}) {
               {view.computerStatus === 'paused' && viewerSeat(view) && (
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
-                  <RetryComputer view={view} busy={busy || !!delayed} retry={() => live.current === source && !failedRead.current && run(async () => {
+                  <RetryComputer view={view} busy={busy || !!delayed} retry={() => live.current === source && !failedRead.current && run(async signal => {
                     kept.drop(tableKey(endpoint, home.name, game.id));
-                    const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
+                    const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker}, signal);
                     showView(game.id, next);
                   })} />
                 </View>
@@ -1445,7 +1453,7 @@ function AppContent({ready}: {ready: boolean}) {
             refreshing={operation === 'read' || operation === 'alert'}
             onSubmit={(action, title, accepted) => {
               if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
-              return run(async () => {
+              return run(async signal => {
                 const period = activePeriod.current;
                 const prior = interruption.current;
                 const command: typeof action = JSON.parse(JSON.stringify(action));
@@ -1454,6 +1462,9 @@ function AppContent({ready}: {ready: boolean}) {
                 setNotice(undefined);
                 let next: PlayerView;
                 kept.drop(tableKey(endpoint, home.name, game.id));
+
+                // A move that is on its way when the player leaves can still arrive. The next opening finds out.
+                signal.addEventListener('abort', () => attempts.current.set(game.id, attemptedMove(view, title)));
                 try {
                   next = await api<PlayerView>('/move', submitted);
                 } catch (e) {
@@ -1561,7 +1572,7 @@ function AppContent({ready}: {ready: boolean}) {
                 {home.supportsLinks && (link || paste) && <View style={s.panel}>
                   <Text style={s.head}>Join as {home.name}</Text>
                   {!link && <Field label="Game link" value={inviteUrl} secureTextEntry onChangeText={v => setInviteUrl(v.trim())} />}
-                  <Button disabled={busy || !link} label="Join game" onPress={() => run(async () => {
+                  <Button disabled={busy || !link} label="Join game" onPress={() => run(async signal => {
                     const result = await api<{id:string}>('/claim', {link});
                     setInviteUrl(current => current === inviteUrl ? '' : current);
                     setPaste(false);
@@ -1569,7 +1580,7 @@ function AppContent({ready}: {ready: boolean}) {
                     setHome(next);
                     // Opening also accepts a reserved seat in a game that already started.
                     const started = next.games.find(g => g.id === result.id && !g.offline);
-                    if (started) await open(started, next.name);
+                    if (started) await open(started, next.name, signal);
                   })} />
                   <Button soft disabled={busy} label="Cancel" onPress={() => {setInviteUrl(''); setPaste(false);}}/>
                 </View>}

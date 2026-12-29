@@ -19,6 +19,9 @@ import type {TimedFeedback} from './moveFeedback';
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
   onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
+
+  // True while a sheet above the header has its own way out. Nothing else stops a player from leaving the game.
+  sheet?: boolean;
   stepBack?: StepBack;
   draftRoster?: boolean;
   roster?: boolean;
@@ -35,22 +38,23 @@ type Props = {
 
 const gamesWidth = 58;
 
-export const GameHeader = React.memo(function GameHeader({hidden, title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export const GameHeader = React.memo(function GameHeader({hidden, title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, sheet, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const table = useStockDisclosure();
   const closeLabel = Platform.OS === 'web' && table?.open ? 'Close resource table' : undefined;
-  const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
+  const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, sheet].join('/');
 
   // Releases from a previous step must never reach either of the new controls.
-  const contact = React.useMemo<{live: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
+  const contact = React.useMemo<{live: boolean; steps?: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
   React.useLayoutEffect(() => {
-    contact.live = !busy && !updating;
+    contact.live = !sheet;
+    contact.steps = !busy && !updating;
     return () => {contact.live = false;};
-  }, [contact, busy, updating]);
+  }, [contact, busy, updating, sheet]);
   const stock = viewerSeat(view) ? thisPlayer : undefined;
   const deltas = changes && changes.expiresAt > Date.now() ? changes.resources : undefined;
-  const nested = stepBack && !updating;
+  const nested = !!stepBack;
   const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
   const delayed = useState<Record<string, number>>({});
@@ -210,20 +214,21 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
       style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
-        {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
+        {updating && nested ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
+          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy}
             onPressIn={event => {contact.start = pressContact(event);}}
             onPress={event => {
               const time = pressTime(event);
               const blocked = guard.recent(pressStart(event, contact.start));
               contact.start = undefined;
-              if (!contact.live || blocked) return;
+              if (!contact.live || blocked || nested && !contact.steps) return;
               if (table?.open) return table.toggle();
               if (!stepBack) return onBack();
               guard.record(time);
               pressGuard.record(time, event.nativeEvent, 'action');
               stepBack.back();
             }} />}
+        {updating && !nested && <ActivityIndicator size="small" style={s.checking} color={c.hot} accessibilityLabel="Updating game" />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
@@ -262,7 +267,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
           {table?.open && <Control accessible={false} tabIndex={Platform.OS === 'web' ? -1 : undefined} onPress={table.toggle} style={StyleSheet.absoluteFill} />}
         </MeasuredRow>
         {nested && <Control key={'games/' + key} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Back to games'}
-          disabled={busy} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}}
+          disabled={sheet} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}}
           style={[s.games, {maxWidth: Math.max(gamesWidth, width / 4)}]}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
@@ -288,6 +293,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 }, same);
 
 const s = StyleSheet.create({
+  // Beside the corner of the Home symbol, so a check moves nothing and never covers the way out.
+  checking: {position: 'absolute', left: 30, top: 4, width: 16, height: 16, pointerEvents: 'none', transform: [{scale: 0.6}]},
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},

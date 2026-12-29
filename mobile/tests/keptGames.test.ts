@@ -344,3 +344,80 @@ test('only a few recent games with a seat are kept', () => {
   kept.clear();
   assert.equal(kept.read('c'), undefined);
 });
+
+test('Home leaves a kept game at once while its check is still on the way', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  const check = ui.take('/view');
+  await ui.press(ui.button('Back to games'));
+  assert.ok(check.signal.aborted);
+  assert.ok(!ui.id('game.header') && ui.row('Second'));
+
+  // A late answer cannot bring the game back, and the list is usable before its own check ends.
+  await ui.run(() => check.reply(destination));
+  assert.ok(!ui.id('game.header'));
+  const list = ui.take('/home');
+  await ui.reopen();
+  assert.ok(list.signal.aborted && ui.id('game.header') && off(ui));
+  await ui.reply('/view', destination);
+  assert.ok(!off(ui));
+});
+
+test('Home works while updates are delayed and while a retry is on the way', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  await ui.reply('/view', {}, 503);
+  assert.match(ui.text(), /Updates delayed/);
+  ui.take('/view');
+  await ui.press(ui.button('Updates delayed. Retry'));
+  const retry = ui.take('/view');
+  await ui.press(ui.button('Back to games'));
+  assert.ok(retry.signal.aborted && !ui.id('game.header'));
+  await ui.reply('/home', lobby);
+  assert.doesNotMatch(ui.text(), /Updates delayed|Could not/);
+});
+
+for (const [outcome, answer] of Object.entries({
+  arrives: {...destination, marker: '16:2:v2', requestId: undefined, waitingFor: undefined}, 'does not arrive': destination,
+})) {
+  test('a move left on its way that ' + outcome + ' is checked before another can be sent', async t => {
+    const ui = await left(t);
+    await ui.reopen();
+    await ui.reply('/view', destination);
+    const move = await ui.submit();
+    await ui.press(ui.button('Back to games'));
+    assert.ok(!move.signal.aborted && !ui.id('game.header'));
+    await ui.reply('/home', lobby);
+    ui.take('/changes');
+    await ui.reopen();
+
+    // The copy from before the move is not shown.
+    assert.ok(!ui.id('game.header'));
+    const check = ui.take('/view');
+    await ui.run(() => move.reply(outcome === 'arrives' ? answer : {}, outcome === 'arrives' ? 200 : 503));
+    assert.ok(!ui.id('game.header'));
+    await ui.run(() => check.reply(answer));
+    assert.ok(ui.id('game.header'));
+    assert.equal(ui.calls.filter(call => call.path === '/move').length, 0);
+    if (outcome === 'arrives') return assert.ok(!ui.id('turn.submit'));
+    assert.match(ui.text(), /still pending/);
+    assert.ok(!off(ui));
+    await ui.press(ui.id('turn.submit'));
+    ui.take('/changes');
+    assert.equal(Reflect.get(ui.take('/move').body, 'requestId'), destination.requestId);
+  });
+}
+
+test('Home leaves a game that an alert is opening over', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  await ui.reply('/view', destination);
+  ui.take('/changes');
+  await ui.run(() => alerts.open(owed.id));
+  const [list, view] = [ui.take('/home'), ui.take('/view')];
+  await ui.press(ui.button('Back to games'));
+  assert.ok(list.signal.aborted && view.signal.aborted && !ui.id('game.header'));
+  await ui.run(() => list.reply(lobby));
+  await ui.run(() => view.reply(before));
+  assert.ok(!ui.id('game.header') && ui.row('Second'));
+});
