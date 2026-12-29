@@ -383,7 +383,7 @@ export const CardRow = React.memo(function CardRow(props: Props) {
             onStartShouldSetResponder={() => true}
             style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
             {tags.map((tag, i) => (
-              <PrintedTag key={i} size={strip.height} onPress={() => onTag(tag)} />
+              <PrintedTag key={i} size={strip.height} onPress={() => {if (visit.live) onTag(tag);}} />
             ))}
           </View>
         )}

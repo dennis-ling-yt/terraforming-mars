@@ -180,6 +180,57 @@ test('a game refused on the way to the next one is left and forgotten', async t 
   assert.match(ui.text(), /Table unavailable/);
 });
 
+test('a next game that refuses the player is forgotten', async t => {
+  const ui = await app(t);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', home);
+  await ui.open();
+  const move = await ui.submit();
+  await ui.run(() => move.reply(waiting));
+  ui.take('/changes');
+  await ui.reply('/home', home);
+  await ui.press(ui.button('Next game'));
+  await ui.reply('/home', home);
+  await ui.reply('/view', {message: 'Table unavailable.'}, 403);
+  assert.ok(ui.id('game.header'));
+  ui.calls.length = 0;
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', home);
+  ui.calls.length = 0;
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  assert.ok(!ui.id('game.header'));
+});
+
+test('a notification for the open game closes it when the list no longer has it', async t => {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await ui.run(() => alerts.open(next.id));
+  await ui.reply('/home', {...lobby, games: [owed]});
+  assert.ok(!ui.id('game.header'));
+  assert.match(ui.text(), /no longer available/);
+});
+
+test('a preview can be tried again while updates are delayed', async t => {
+  const city = {...destination, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
+    options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
+      cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
+  const ui = await app(t, lobby);
+  await ui.open(city, 'Second');
+  for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
+  const answer = (path: string) => {
+    const call = ui.calls.splice(ui.calls.findIndex(call => call.path === path), 1)[0];
+    return ui.run(() => call.reply({}, 503));
+  };
+  await answer('/changes');
+  await answer('/preview');
+  await ui.press(ui.id('stage.retry'));
+  assert.ok(ui.calls.some(call => call.path === '/preview'));
+  assert.doesNotMatch(ui.text(), /The turn changed/);
+});
+
 test('a notification that arrives with another account reads the game again for that account', async t => {
   const ui = await app(t, lobby);
   ui.take('/changes');

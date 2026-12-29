@@ -18,7 +18,7 @@ type Result =
   | {kind: 'source'; view: PlayerView}
   | {kind: 'changed'; count: number; first?: string}
   | {kind: 'blocked'; id: string}
-  | {kind: 'refused'; error: RequestFailure}
+  | {kind: 'refused'; id: string; error: RequestFailure}
   | {kind: 'failed'; source: boolean};
 
 const failed = {kind: 'failed', source: false} as const;
@@ -36,7 +36,7 @@ export async function checkNextGame({
   });
   const cancel = () => reading.abort();
   signal.addEventListener('abort', cancel);
-  let readingSource = false;
+  let asked: string | undefined;
 
   function lobby(home: Home, waiting: PlayerView, destination?: PlayerView) {
     if (sourceTurn(home, account, id)) return {kind: 'refresh'} as const;
@@ -63,7 +63,7 @@ export async function checkNextGame({
     // The three reads describe one moment, so no round trip waits for another.
     const reads = {home: read<Home>('/home'), destination: read<PlayerView>('/view', {id: first}), source: read<PlayerView>('/view', {id})};
     const refresh = async (turn = false) => {
-      readingSource = true;
+      asked = id;
       let view = await reads.source;
 
       // The lobby can report a turn that began just after this game was read.
@@ -77,6 +77,7 @@ export async function checkNextGame({
     if (start.kind === 'refresh') return await refresh(true);
     if (start.kind !== 'verify') return start;
 
+    asked = first;
     const destination = await reads.destination;
     if (!live()) return;
     if (!destination || !readyDestination(start.table, destination, account)) return failed;
@@ -92,8 +93,8 @@ export async function checkNextGame({
   } catch (error) {
     if (!live()) return;
     if (error instanceof RequestFailure && error.status === 401) throw error;
-    if (readingSource && refused(error)) return {kind: 'refused', error};
-    return {kind: 'failed', source: readingSource};
+    if (asked && refused(error)) return {kind: 'refused', id: asked, error};
+    return {kind: 'failed', source: asked === id};
   } finally {
     signal.removeEventListener('abort', cancel);
 

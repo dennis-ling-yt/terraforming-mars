@@ -248,6 +248,15 @@ for (const [stage, name] of ['home', 'destination', 'source'].entries()) {
     assert.deepEqual(await result, {kind: 'failed', source: stage === 2});
   });
 
+  test(name + ' refusal names the game it was about', async t => {
+    const {result, until, reply, ids} = tap(t);
+    await until(stage);
+    await reply(ids[stage], {}, 403);
+    const answer = await result;
+    assert.equal(answer?.kind, stage ? 'refused' : 'failed');
+    if (answer?.kind === 'refused') assert.equal(answer.id, ids[stage]);
+  });
+
   test(name + ' propagates a current 401', async t => {
     const {result, until, reply, ids} = tap(t);
     await until(stage);

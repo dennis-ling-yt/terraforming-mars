@@ -783,7 +783,7 @@ function AppContent({ready}: {ready: boolean}) {
   };
 
   // A game the service refuses does not stay on screen, whichever read finds out.
-  function dropGame(id: string, account: string, error: RequestFailure) {
+  function dropGame(id: string, account: string, error: Error) {
     kept.drop(tableKey(endpoint, account, id));
     leaveGame();
     setDelayed(false);
@@ -894,7 +894,11 @@ function AppContent({ready}: {ready: boolean}) {
           kept.drop(tableKey(endpoint, latest.name, table.id));
           throw e;
         }
-      } else throw new Error('This alert is no longer available for this account.');
+      } else {
+        const gone = new Error('This alert is no longer available for this account.');
+        if (pending.id !== game?.id) throw gone;
+        dropGame(pending.id, latest.name, gone);
+      }
     }, pending.id === game?.id ? 'read' : 'alert');
   }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
@@ -1108,7 +1112,10 @@ function AppContent({ready}: {ready: boolean}) {
             return showView(id, result.view);
           case 'changed': return ready(result, true);
           case 'blocked': return block(result.id, true);
-          case 'refused': return dropGame(id, account, result.error);
+          case 'refused':
+            if (result.id === id) return dropGame(id, account, result.error);
+            kept.drop(tableKey(endpoint, account, result.id));
+            return retry();
           case 'failed':
             if (result.source) {
               failedRead.current = true;
@@ -1418,7 +1425,7 @@ function AppContent({ready}: {ready: boolean}) {
               if (recovery === 'refresh') void refresh();
               return recovery;
             }}
-            onPreview={actions => live.current === source && !busy && !delayed && !failedRead.current && hasRequest(view) && viewerSeat(view) ?
+            onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
               api('/preview', {id: game.id, requestId: view.requestId, actions}) : Promise.reject(new StaleTurnError())}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
