@@ -1,5 +1,4 @@
 import {activityText} from './computers.ts';
-import ActivityLine from './ActivityLine';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';
@@ -16,6 +15,8 @@ import {presentRows, type DisplayEntry} from './activitySummary';
 import {actorLine, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, namedPlayerByColor, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
+
+const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
 type Targets = {
   names: Record<string, string>;
@@ -120,8 +121,9 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
         effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
     }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
-    return !entry.parts && !placement ? plain :
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history flat />;
+    return !entry.parts && !placement ? plain : <React.Suspense fallback={null}>
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history flat />
+    </React.Suspense>;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
