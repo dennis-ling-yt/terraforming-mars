@@ -418,17 +418,21 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
   });
 }
 
-test('the result of a move stays above the letters of a placement title that fills its row', async t => {
-  const placing = {type: 'space', title: {message: 'Convert ${0} plants into greenery', data: [{type: 1, value: '8'}]}, buttonLabel: 'Place greenery',
-    spaces: ['14']} as Prompt;
-  const menu = {type: 'or', title: 'Take your next action', buttonLabel: 'Continue', options: [placing, {type: 'option', title: 'Gain heat', buttonLabel: 'Gain'}]};
-  const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor: menu} as PlayerView}));
-  await tap('option.0');
-  const title = native(id('choice.change').querySelector('span')!) as object;
-  const height = () => native(id('move.line')).style.height;
-  const usual = height();
-  for (const [y, less] of [[11, 0], [9, 0], [5, 4], [0, 9]]) {
-    await act(() => Reflect.get(title, 'onLayout')({nativeEvent: {layout: {y}}}));
-    assert.equal(height(), usual - less);
-  }
-});
+for (const [width, height, place] of [[375, 667, 'in the list'], [440, 956, 'above the list']] as const) {
+  test('the result of a move stays above the letters of a placement title that fills its row ' + place, async t => {
+    Object.assign(screen, {width, height, fontScale: 1});
+    const placing = {type: 'space', title: {message: 'Convert ${0} plants into greenery', data: [{type: 1, value: '8'}]}, buttonLabel: 'Place greenery',
+      spaces: ['14']} as Prompt;
+    const menu = {type: 'or', title: 'Take your next action', buttonLabel: 'Continue', options: [placing, {type: 'option', title: 'Gain heat', buttonLabel: 'Gain'}]};
+    const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor: menu} as PlayerView}));
+    await tap('option.0');
+    const title = native(id('choice.change').querySelector('span')!) as object;
+    assert.equal(id('turn.scroll').contains(id('choice.change')), place === 'in the list');
+    const room = () => native(id('move.line')).style.height;
+    const usual = room();
+    for (const [y, less] of [[11, 0], [9, 0], [5, 4], [0, 9], [9, 0]]) {
+      await act(() => Reflect.get(title, 'onLayout')({nativeEvent: {layout: {y}}}));
+      assert.equal(room(), usual - less);
+    }
+  });
+}

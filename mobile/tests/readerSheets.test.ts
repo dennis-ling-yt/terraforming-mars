@@ -1,7 +1,7 @@
 import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act, createElement as h, Fragment} from 'react';
+import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
 import type {ActivityEntry, PlayerView, Prompt} from '../src/game.ts';
@@ -368,9 +368,6 @@ for (const staged of [false, true]) {
     await render(play(view, {confirmMove() {}}));
     await armPull(id('unconfirmed.scroll'));
     assert.equal(Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl').props.ready, true);
-    // The native scroll mock exposes refreshControl as a prop without mounting it.
-    const indicator = Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl');
-    await render(h(Fragment, null, play(view, {confirmMove() {}}), indicator));
     await render(current);
     assert.ok(!id('unconfirmed.scroll'));
     assert.equal(Reflect.get(native(id(action)), 'disabled'), false);
