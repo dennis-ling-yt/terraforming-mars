@@ -10,7 +10,7 @@ import {guardNextPress} from './turnDraft';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {opponentName, SeatMark, StockIcon, stripSpacing, type StockColumn} from './Players';
-import {Cover, Covered, useCover, useLatest} from './cover';
+import {Cover, Covered, LeftGame, useCover, useLatest} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {same} from './same';
 import {afterScreen} from './afterScreen';
@@ -66,7 +66,8 @@ export function StockTable({view: current, table: state, clearance, close: dismi
   const place = React.useSyncExternalStore(state.subscribe, () => state.place);
   const settled = React.useDeferredValue(place);
   const [ready, setReady] = React.useState(false);
-  React.useEffect(() => afterScreen(() => setReady(true)), []);
+  const left = React.useContext(LeftGame);
+  React.useEffect(() => afterScreen(() => {if (!left.covered) setReady(true);}), []);
   const behind = React.useDeferredValue(current);
   const view = open ? current : behind;
   const select = useLatest(choose);

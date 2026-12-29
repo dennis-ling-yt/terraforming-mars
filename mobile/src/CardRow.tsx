@@ -185,7 +185,9 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
 
       // A refresh can remove the inspected row while the list is still visible.
       return () => {
-        if (!trigger.current && fallback?.current && !left?.current) moveFocus(() => focusOn(fallback.current));
+        if (!trigger.current && fallback?.current && !left?.current) moveFocus(() => {
+          if (!cover?.covered) focusOn(fallback.current);
+        });
       };
     }
     if (!closed) return;

@@ -7,6 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Keyboard,
+  type KeyboardEvent,
   Linking,
   useWindowDimensions,
   Platform,
@@ -30,7 +31,7 @@ import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import {afterScreen} from './afterScreen';
-import {Cover, Covered} from './cover';
+import {Cover, Covered, LeftGame} from './cover';
 import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
@@ -1474,8 +1475,8 @@ function AppContent({ready}: {ready: boolean}) {
               const recovery = previewRecovery(error instanceof RequestFailure || error instanceof StaleTurnError ? error.status : undefined);
               if (recovery === 'signin' && error instanceof RequestFailure) expired(error);
 
-              // The player may have left the game before this answer came.
-              if (recovery === 'refresh' && shown.current) void refresh();
+              // The player may have left this game, or opened another, before the answer came.
+              if (recovery === 'refresh' && live.current === source) void refresh();
               return recovery;
             }}
             onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
@@ -1700,7 +1701,7 @@ function GameStage({children: game}: {children: React.ReactNode}) {
   return <View key={visit.count} collapsable={false} pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
     onLayout={open ? event => {size.current = event.nativeEvent.layout;} : undefined}
     style={open ? s.wrap : {position: 'absolute', top: 0, left: 0, ...size.current, transform: [{translateX: '100%'}]}}>
-    <Covered value={false} by={cover}>{game || last.current}</Covered>
+    <LeftGame value={cover}><Covered value={false} by={cover}>{game || last.current}</Covered></LeftGame>
   </View>;
 }
 
@@ -1709,17 +1710,24 @@ function GameStage({children: game}: {children: React.ReactNode}) {
 // `KeyboardAvoidingView` animates the layout, which leaves no time to draw a tap until the keyboard has arrived.
 function KeyboardRoom({children}: {children: React.ReactNode}) {
   const [bottom, setBottom] = useState(0);
-  const [keyboard, setKeyboard] = useState<number>();
+  
+  // The top edge of the keyboard. It is 0 without one, and when Reduce Motion makes the keyboard fade in.
+  const [keyboard, setKeyboard] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
-    const shown = Keyboard.addListener?.('keyboardDidShow', ({endCoordinates}) => setKeyboard(endCoordinates.screenY || undefined));
-    const hidden = Keyboard.addListener?.('keyboardWillHide', () => setKeyboard(undefined));
-    return () => {
-      shown?.remove();
-      hidden?.remove();
-    };
+    const place = ({endCoordinates}: KeyboardEvent) => setKeyboard(endCoordinates.screenY);
+    const clear = () => setKeyboard(0);
+
+    // Closing the keyboard while it still rises can report that it is up after it began to leave.
+    const listeners = [
+      Keyboard.addListener?.('keyboardDidShow', place),
+      Keyboard.addListener?.('keyboardDidChangeFrame', place),
+      Keyboard.addListener?.('keyboardWillHide', clear),
+      Keyboard.addListener?.('keyboardDidHide', clear),
+    ];
+    return () => listeners.forEach(listener => listener?.remove());
   }, []);
-  return <View style={[s.wrap, {paddingBottom: Math.max(0, bottom - (keyboard ?? bottom))}]}
+  return <View style={[s.wrap, {paddingBottom: Math.max(0, bottom - (keyboard || bottom))}]}
     onLayout={({nativeEvent: {layout}}) => setBottom(layout.y + layout.height)}>{children}</View>;
 }
 

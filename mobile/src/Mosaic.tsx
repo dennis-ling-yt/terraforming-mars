@@ -9,6 +9,9 @@ export const GridPending = React.createContext<((pending: boolean) => void) | un
 export type GridAnchor = {
   offset: number;
 
+  // Counts the scroll steps, so a list that returns to where it was still counts as moved.
+  moves?: number;
+
   // Where the grid starts in the scrolled content. The cards are measured from the same point.
   top?: number;
   cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>;

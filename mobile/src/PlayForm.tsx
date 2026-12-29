@@ -418,15 +418,17 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const [open, setOpen] = useSheet(card?.name);
   const {advice, warnings: safeguards} = offerDetails(view, prompt, card, useProjectAdvice());
   const trigger = useDetailFocus(open);
+  const cover = React.useContext(CurrentCover);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);
   React.useEffect(() => {
     if (!covers || focused.current) return;
     return moveFocus(() => {
+      if (cover?.covered) return;
       focused.current = true;
       focusOn(trigger.current);
     });
-  }, [covers, trigger]);
+  }, [covers, trigger, cover]);
   const plan = paymentPlan(view, prompt, draft, card);
   const {methods, payment, short, cost, splits, selected} = plan;
   const name = card && cardName(card.name);
@@ -447,7 +449,6 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
   const custom = !splits.length || !selected;
   const edited = React.useRef<keyof typeof payment>(undefined);
   const covered = useCovered();
-  const cover = React.useContext(CurrentCover);
   const amounts = JSON.stringify(payment);
   const quote = React.useMemo(() => ({draft, amounts}), [draft, amounts]);
   const editing = usePressVisit(quote, open || locked);

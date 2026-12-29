@@ -107,7 +107,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const hand = mode === 'hand';
   const title = rival ? 'Board' : board ? 'My board' : mode === 'picker' ? 'Play project card' : 'Hand';
   const noun = board ? 'board cards' : 'projects';
-  const {width, fontScale} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
   const covered = useCovered();
   const cover = useContext(CurrentCover);
@@ -145,7 +145,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
 
   // iOS prepares the keyboard before it draws anything else, so the search is on screen first.
   React.useEffect(() => {
-    if (Platform.OS === 'web' || !editing) return;
+    if (Platform.OS !== 'ios' || !editing) return;
     const frame = requestAnimationFrame(() => {
       if (!cover?.covered) field.current?.focus();
     });
@@ -196,18 +196,28 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useEffect(() => {
     if (covered || !editing || !ref) return;
     if (Keyboard.isVisible?.()) reveal();
+    if (Platform.OS !== 'ios') {
+      const listener = Keyboard.addListener?.('keyboardDidShow', reveal);
+      return () => listener?.remove();
+    }
 
     // The screen makes room on the same event, so the list has its final height one frame later.
     let frame = 0;
-    const listener = Keyboard.addListener?.('keyboardDidShow', () => {
+    const settle = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(reveal);
-    });
+    };
+    const listeners = [
+      Keyboard.addListener?.('keyboardDidShow', settle),
+
+      // It also reports a new place as it leaves the screen.
+      Keyboard.addListener?.('keyboardDidChangeFrame', ({endCoordinates}) => {if (endCoordinates.screenY < height) settle();}),
+    ];
     return () => {
       cancelAnimationFrame(frame);
-      listener?.remove();
+      listeners.forEach(listener => listener?.remove());
     };
-  }, [covered, editing, ref, reveal]);
+  }, [covered, editing, ref, reveal, height]);
   const restrictions = filters.tags.length + Number(!!query.trim()) + Number(group !== 'all');
   const unit = !board && total === 1 ? 'project' : noun;
   const count = <Text style={[type.small, (editing || !filtered) && s.live]} testID="filters.count" accessibilityLiveRegion="polite"
@@ -276,7 +286,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
         onFocus={Platform.OS === 'web' ? () => {setFocused(true); reveal();} : reveal}
         onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
-        accessibilityLabel={'Search ' + title + ' by name'} autoFocus={Platform.OS === 'web'}
+        accessibilityLabel={'Search ' + title + ' by name'} autoFocus={Platform.OS !== 'ios'}
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
         autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
         placeholder={mode === 'picker' ? 'Find a project card' : 'Find in ' + title} onSubmitEditing={close} />}

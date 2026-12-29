@@ -9,7 +9,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, useCovered, useLatest} from './cover';
+import {Covered, LeftGame, useCovered, useLatest} from './cover';
 import {same} from './same';
 import {CardSearch, Check, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -229,6 +229,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor, clearance: number, 
   // Hiding the Hand and Board controls over another seat can clamp a list behind it.
   const onScroll: React.ComponentProps<typeof ScrollView>['onScroll'] = e => {
     const y = e.nativeEvent.contentOffset.y;
+    anchor.moves = (anchor.moves ?? 0) + 1;
     if (visible) anchor.offset = y;
     else shifted.current = y !== anchor.offset;
   };
@@ -252,6 +253,7 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
   const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
   const {ref, onScroll, minHeight, scroll} = useCardScroll(active && visible, state.anchor, inset, noticeHeight);
   const [visited, setVisited] = useState(visible);
+  const left = React.useContext(LeftGame);
   React.useEffect(() => {
     if (!visible || !active || !focusBoard?.current) return;
     focusBoard.current = false;
@@ -272,12 +274,12 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
     // It takes a few frames, which would show while the hand scrolls.
     let stop: ReturnType<typeof afterScreen>;
     const wait = () => {
-      const offset = hand.offset;
-      stop = afterScreen(() => hand.offset === offset ? setVisited(true) : wait(), 700);
+      const moves = hand.moves;
+      stop = afterScreen(() => hand.moves === moves && !left.covered ? setVisited(true) : wait(), 700);
     };
     wait();
     return () => stop?.();
-  }, [own, roster, hand]);
+  }, [own, roster, hand, left]);
   if (!visited && !visible) return null;
   if (!visited) setVisited(true);
   return (
@@ -1281,7 +1283,10 @@ export default function Play(props: Props) {
   }
 
   // The hand and the map are the slowest tabs to draw, so they are drawn before the player asks for them.
-  const prepare = (tab: number, wait?: number) => afterScreen(() => setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]), wait);
+  const left = React.useContext(LeftGame);
+  const prepare = (tab: number, wait?: number) => afterScreen(() => {
+    if (!left.covered) setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]);
+  }, wait);
   React.useEffect(() => handSize(view) ? prepare(2) : undefined, []);
   React.useEffect(() => view.game.spaces?.length ? prepare(1, 300) : undefined, []);
 
