@@ -93,12 +93,12 @@ test('History shows the pass and unsourced gains separately, then the action and
   const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.entry"]'), text);
   assert.equal(rows.length, 4);
   assert.equal(rows[0], 'Luna' + time.format(later) + 'Passed');
-  assert.equal(rows[1], 'Luna' + time.format(later) + 'Gained 2 steel');
+  assert.equal(rows[1], 'Luna' + time.format(later) + 'Gained+2');
   assert.ok(rows[2].startsWith('Luna' + time.format(start) + 'Played Research Outpost'));
   assert.ok(rows[2].includes('Results at ' + time.format(later)));
   assert.equal(rows[2].split('Results at').length, 2);
-  assert.match(rows[2], /Luna gained 1 TR from Research Outpost.*E8/);
-  assert.equal(rows[3], 'Luna' + time.format(later) + 'Gained 4 M€');
+  assert.match(rows[2], /From Research Outpost\+1.*E8/);
+  assert.equal(rows[3], 'Luna' + time.format(later) + 'Gained+4');
   assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
 });
@@ -121,7 +121,37 @@ test('a delayed result keeps the action under its own day and shows each change 
   for (const timestamp of [midnight, midnight + 60000]) {
     assert.ok(row.includes('Results at ' + time.format(timestamp) + ' · ' + localDate(timestamp)));
   }
-  assert.equal(row.split('Luna gained').length, 4);
+  assert.equal(row.split('From Mine+1').length, 4);
+});
+
+for (const timestamp of [1000, 62000]) test('a result card link clears the tile for a play at ' + timestamp, async t => {
+  const gain: ActivityEntry = {
+    ...entry('Luna gained 1 steel because of Mine'), history: {...entry('').history, role: 'result'},
+    parts: [{text: 'Luna gained 1 steel because of '}, {text: 'Mine', card: 'Mine'}],
+  };
+  log(t, timestamp === 1000 ? [place, gain, {...played('Research Outpost'), timestamp}] :
+    [gain, place, played('Research Outpost')]);
+  const {tap, get, id, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  assert.match(text(id('history.entries')), /E8.*From Mine/);
+  const title = native(get('[aria-label="Mine"]')).style;
+  assert.ok((title.marginTop ?? 0) >= 9);
+  assert.ok(title.minHeight >= 44);
+  const formula = get('[aria-label="+1 steel"]').parentElement!.parentElement!;
+  assert.equal(Reflect.get(native(formula), 'pointerEvents'), 'box-none');
+});
+
+test('a delayed project tile keeps its lower tap area above the next entry', async t => {
+  const project = entry('Luna used City standard project');
+  project.timestamp = 2000;
+  project.parts = [{text: 'Luna used '}, {text: 'City', card: 'City'}, {text: ' standard project'}];
+  project.history = {...project.history, role: 'action', cost: 25};
+  log(t, [place, project, entry('Luna used Greenery standard project', 'one')]);
+  const {tap, id, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const row = id('history.entry');
+  assert.match(text(row), /Built City.*Results at.*E8/);
+  assert.ok(native(row).style.paddingBottom >= 9);
 });
 
 test('a result reader survives prepends but closes when only the linked event metadata changes', async t => {
@@ -152,7 +182,7 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   log(t, entries);
   const {get, tap, render, id, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(), /Newest actions first.*Luna.*Played Earth Catapult.*Luna gained 4/);
+  assert.match(text(), /Newest actions first.*Luna.*Played Earth Catapult.*\+4/);
   const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
   const trigger = link();
   await tap(trigger);
@@ -161,11 +191,11 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   const plant = entry('Luna gained 1 plant', 'one');
   entries.unshift({...plant, history: {...plant.history, role: 'result'}});
   await render(play({...view, marker: 'more-effects'}));
-  assert.match(text(id('history.entries')), /Luna.*Played Earth Catapult.*Luna gained 1 plant.*Luna gained 4/);
+  assert.match(text(id('history.entries')), /Luna.*Played Earth Catapult.*\+4\+1/);
   assert.ok(link() === trigger && get('aside') === reader, 'a newer effect must keep the original reader');
   entries.unshift(...pair.slice(0, 2));
   await render(play({...view, marker: 'second-action'}));
-  assert.match(text(id('history.entries')), /Research Outpost.*Earth Catapult.*Luna gained 1 plant/);
+  assert.match(text(id('history.entries')), /Research Outpost.*Earth Catapult.*\+4\+1/);
   assert.ok(link() === trigger && get('aside') === reader, 'a second action must keep the original reader');
 });
 
@@ -243,7 +273,7 @@ for (const width of [375, 440]) {
     const {get, id, text, tap, render} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Luna.*Played Research Outpost.*E8.*Luna.*\+4.*Luna.*Played Earth Catapult/);
+    assert.match(text(list), /Luna.*Played Research Outpost.*E8.*Luna.*Played Earth Catapult.*\+4/);
     assert.doesNotMatch(text(list), /34|Show .* on Mars|Action 1/);
     assert.ok(list.querySelector('[data-art="megacredits"]'));
     const link = () => get('[aria-label="Research Outpost, 16 megacredits"]');
@@ -259,8 +289,8 @@ for (const width of [375, 440]) {
     assert.ok(state(id('tab.1'))?.selected);
     await tap('tab.3');
     assert.equal(id('history.entries'), list);
-    assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 3);
-    assert.match(text(list), /Luna.*Played Research Outpost.*E8.*Luna.*\+4.*Luna.*Played Earth Catapult/);
+    assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 2);
+    assert.match(text(list), /Luna.*Played Research Outpost.*E8.*Luna.*Played Earth Catapult.*\+4/);
     assert.doesNotMatch(text(list), /34|Show .* on Mars/);
     assert.ok(text(list).includes(time.format(1000)) && text(list).includes(time.format(62000)));
     await tap(cityLink());
@@ -400,7 +430,8 @@ test('only a current public placement replaces its location, and other tile type
   log(t, [{...place, text: 'Luna placed greenery tile at 34'}]);
   const {tap, id, get, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(id('history.entries')), /Luna.*Placed .*greenery/);
+  assert.match(text(id('history.entries')), /Luna.*PlacedE8/);
+  assert.ok(get('[aria-label="Show greenery on Mars"] [data-art="greenery"]'));
   assert.doesNotMatch(text(id('history.entries')), /34|city/);
   await tap(get('[aria-label="Show greenery on Mars"]'));
   assert.ok(state(id('tab.1'))?.selected);
@@ -432,7 +463,7 @@ test('a visible link cannot point to an unknown, ambiguous or mismatched record'
   const {tap, id, text} = await draw(t, play(view));
   await tap('tab.3');
   assert.equal(id('history.entries').querySelectorAll('[data-role="link"]').length, 0);
-  assert.match(text(), /placed city tile at 34.*Birds/);
+  assert.match(text(), /Placed city tile at 34.*Birds/);
   assert.doesNotMatch(text(), /Fish|special tile/i);
 });
 
@@ -1007,22 +1038,15 @@ for (const [width, fontScale] of [[375, 1], [375, 1.35], [440, 1], [440, 1.35]])
     const row = id('history.entry');
     const body = row.querySelector('[data-id="history.body"]')!;
     const inside = native(body).style.gap;
-    assert.match(text(row), /Beam From A Thorium Asteroid.*Luna gained 3 plants/);
+    assert.match(text(row), /Beam From A Thorium Asteroid.*\+3/);
     assert.doesNotMatch(text(row), /passed/);
     assert.ok(native(row).style.paddingTop >= inside + 4);
     assert.ok(native(row).style.paddingBottom >= inside + 4);
-    const result = body.lastElementChild!;
-    assert.match(result.textContent ?? "", /Luna gained 3 plants/);
-    for (const part of result.querySelectorAll('div')) assert.equal(native(part).style.minHeight ?? 0, 0);
+    const result = body.querySelector<HTMLElement>('[aria-label="+3 plants"]')!;
+    assert.ok(result.querySelector('[data-art="plants"]'));
+    assert.equal(native(result).style.minHeight, 26);
     const link = row.querySelector('[data-role="link"]')!;
     assert.ok(native(link).style.minHeight >= 44);
-    const position = (x: number) => act(() => {
-      const layout = {x, y: x ? 0 : 23, width: 250, height: 44};
-      native(link).onLayout({nativeEvent: {layout}});
-    });
-    await position(0);
-    assert.equal(native(link).style.justifyContent, 'flex-start');
-    await position(82);
     assert.equal(native(link).style.justifyContent, 'center');
   });
 }
@@ -1085,8 +1109,10 @@ test('History hides a counted draw only beside its public effects and keeps sour
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const list = text(id('history.entries'));
-  assert.doesNotMatch(list, /drew 2 card|1 TR from Research/i);
-  assert.match(list, /Luna.*Drew 1 card.*Sol.*Drew 3 cards.*Only you.*You drew Mine.*Luna.*Gained 2 M€ because of Mine.*Research.*\+2/);
+  assert.doesNotMatch(list, /drew 2 card|1 TR from Research|Drew\+2/i);
+  assert.equal(id('history.entries').querySelectorAll('[aria-label="+2 cards"]').length, 1);
+  assert.ok(!id('history.entries').querySelector('[aria-label="+1 tr"]'));
+  assert.match(list, /Luna.*Drew\+1.*Sol.*Drew\+3.*Only you.*You drew Mine.*Luna.*From Mine\+2.*Research.*\+2/);
 });
 
 test('History keeps raw production changes when only the parent Prelude has effects', async t => {
@@ -1102,8 +1128,8 @@ test('History keeps raw production changes when only the parent Prelude has effe
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const list = text(id('history.entries'));
-  assert.match(list, /Gained 2 plants production.*Lost 1 M€ production/);
-  assert.match(list, /gained 1 TR from Cloud Seeding/);
+  assert.match(list, /Production\+2.*Production-1/);
+  assert.match(list, /From Cloud Seeding\+1/);
 });
 
 test('History links both Great Aquifer oceans once across a private draw', async t => {
@@ -1140,7 +1166,7 @@ test('a later source reference is not a second play and an unrelated result keep
   await tap('tab.3');
   assert.equal(main.querySelectorAll('[data-id="recap.card.Research Outpost"]').length, 1);
   assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
-  assert.match(text(), /Luna.*Gained 1 M€ because of Research Outpost.*Placed a city.*-16/);
+  assert.match(text(), /Luna.*From Research Outpost\+1.*PlacedE8.*-16/);
 });
 
 test('enlarged History keeps the printed card beside the results with a clear gap', async t => {
@@ -1171,7 +1197,7 @@ test('old project, draw and unlinked effect show the verified actor before the c
   const {id, tap, text} = await draw(t, play(game()));
   await tap('tab.3');
   const rows = Array.from(id('history.entries').querySelectorAll<HTMLElement>('[data-id="history.body"]'), text);
-  assert.deepEqual(rows, ['Drew 1 card', 'Drew 12 cards', 'Gained 1 steel', 'Built Aquifer-18', 'Used standard project Aquifer']
+  assert.deepEqual(rows, ['Drew+1', 'Drew+12', 'Gained+1', 'Built Aquifer-18', 'Built Aquifer']
     .map(line => 'Luna' + time.format(project.timestamp) + line));
   await tap(id('history.entries').querySelector('[aria-label="Aquifer, Standard project, 18 megacredits"]')!);
   assert.ok(id('reader.face'));
@@ -1186,7 +1212,7 @@ test('a resource from a named source keeps its own row and card link', async t =
   const {id, tap, text, get} = await draw(t, play(game()));
   await tap('tab.3');
   const row = id('history.entry');
-  assert.match(text(row), /Luna.*\+3.*from Standard Technology/);
+  assert.match(text(row), /Luna.*From Standard Technology\+3/);
   assert.ok(row.querySelector('[data-art="megacredits"]'));
   assert.ok(row.querySelector('[aria-label="+3 megacredits"]'));
   assert.doesNotMatch(text(row), /Mine/);
@@ -1265,7 +1291,7 @@ test('a pass without a recorded actor keeps its wording and cached rows reject a
   log(t, [{...entry('Luna passed'), history: {}}, entry('Luna drew 1 card(s)')]);
   const {tap, id, text, render, main} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(id('history.entry')), /Luna passed/);
+  assert.equal(text(id('history.entry')), 'Luna' + time.format(entry('').timestamp) + 'Passed');
   const rival = {...view.players[1], name: 'Mars'};
   for (const players of [[view.players[0], rival], [...view.players, rival]]) {
     await render(play({...view, players}));
@@ -1288,4 +1314,69 @@ test('earlier ocean and card links center their content without a trailing empty
   assert.equal(native(ocean).style.alignItems, 'center');
   assert.equal(native(card).style.justifyContent, 'center');
   for (const link of [ocean, card]) assert.ok(native(link).style.minHeight >= 44);
+});
+
+test('History uses the same conversion, tile, ocean bonus and loose card resources as Recap', async t => {
+  const pets = {...entry('Luna added 1 Animal to Pets', 'one'), history: undefined,
+    parts: [{text: 'Luna added 1 Animal to '}, {text: 'Pets', card: 'Pets'}]};
+  log(t, [pets, entry('Luna gained 2 M€ from 1 ocean(s)'), {...place, history: {...entry('').history, tile: tile('34')}},
+    entry('Luna used Convert Plants standard action')]);
+  const {id, text, tap, get} = await draw(t, play(game()));
+  await tap('tab.3');
+  const list = id('history.entries');
+  assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 2);
+  assert.match(text(list), /Luna.*Pets.*\+1.*Luna.*Converted plants.*E8.*\+2/);
+  assert.ok(list.querySelector('[data-art="res-animal"]'));
+  await tap(get('[aria-label="Added to Pets"]'));
+  assert.ok(id('reader.face'));
+});
+
+test('the printed card reader survives a gain arriving for the same play', async t => {
+  const view = game();
+  const events = [played('Earth Catapult')];
+  log(t, events);
+  const {tap, id, render} = await draw(t, play(view));
+  await tap('tab.3');
+  await tap('recap.card.Earth Catapult');
+  const reader = id('reader.face');
+  assert.ok(reader);
+  events.unshift(entry('Luna gained 4 M€'));
+  await render(play({...view, marker: 'updated'}));
+  assert.equal(id('reader.face'), reader);
+});
+
+test('a public draw keeps each revealed card readable', async t => {
+  log(t, [{...entry('Luna drew Arctic Algae, Moss'), parts: [
+    {text: 'Luna drew '}, {card: 'Arctic Algae', text: 'Arctic Algae'}, {text: ', '}, {card: 'Moss', text: 'Moss'},
+  ]}]);
+  const {tap, get, id} = await draw(t, play(game()));
+  await tap('tab.3');
+  for (const card of ['Arctic Algae', 'Moss']) {
+    await tap(get('[aria-label="' + card + '"]'));
+    assert.ok(id('reader.face'));
+    await tap(get('[aria-label="Close details"]'));
+  }
+});
+
+test('a card outside the local catalogue keeps its public payment and has no fake reader', async t => {
+  log(t, [played('Future card')]);
+  const {tap, id, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const action = id('history.entry');
+  assert.match(text(action), /Played Future card-16/);
+  assert.ok(action.querySelector('[aria-label="paid -16 megacredits"]'));
+  assert.ok(!action.querySelector('[data-role="link"]'));
+});
+
+test('an older priced card and a card resource leave the same gap above the formula', async t => {
+  const pets = {...entry('Luna added 1 Animal to Pets', 'one'),
+    parts: [{text: 'Luna added 1 Animal to '}, {text: 'Pets', card: 'Pets'}]};
+  log(t, [pets, entry('Luna gained 2 plants'), played('Farming')]);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  for (const label of ['Added to Pets', 'Farming, 16 megacredits']) {
+    const target = native(get('[aria-label="' + label + '"]')).style;
+    assert.ok(target.minHeight >= 44);
+    assert.equal(target.minHeight + 2 * target.marginVertical, 18);
+  }
 });

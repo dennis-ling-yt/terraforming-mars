@@ -1,4 +1,5 @@
 import {activityText} from './computers.ts';
+import ActivityLine from './ActivityLine';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';
@@ -11,11 +12,10 @@ import {layout, smallCard, type} from './design';
 import {Covered} from './navigation';
 import {CardRow} from './CardRow';
 import {ActionActor, ActionResults, actionCard, describedAction, Tile} from './ActionResults';
-import {actionRows, actorLine, groups} from './activityGroups';
+import {presentRows, type DisplayEntry} from './activitySummary';
+import {actorLine, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, namedPlayerByColor, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
-
-const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
 type Targets = {
   names: Record<string, string>;
@@ -106,11 +106,12 @@ const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-dig
 const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
   entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
 } & Targets) {
-  const {rows: actions, links} = actionRows(entries);
-  const rows = groups(actions);
+  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile);
+  const rows = groups(actions.reverse());
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
-  function line(entry: ActivityEntry) {
+  function line(entry: DisplayEntry) {
+    if (entry.display) return <ActionResults entry={entry} names={names} spaces={spaces} locate={locate} tiles={links(entry)} />;
     const color = entry.history?.actor;
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
@@ -119,17 +120,17 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
         effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
     }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
-    return !entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
-    </React.Suspense>;
+    return !entry.parts && !placement ? plain :
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history flat />;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
       const card = actionCard(root);
       const printed = card?.printed;
-      const actor = root.private ? undefined : root.history?.actor;
-      const name = actor && names[actor] && root.text.startsWith(names[actor] + ' ') ? names[actor] : undefined;
-      const described = !!name && describedAction(root, card);
+      const tiles = links(root);
+      const actor = root.private ? undefined : root.display?.actor ?? root.history?.actor;
+      const name = actor && names[actor] && (root.display || root.text.startsWith(names[actor] + ' ')) ? names[actor] : undefined;
+      const described = root.display || !!name && describedAction(root, card);
       const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
@@ -150,7 +151,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
         }} style={{
           flexDirection: column ? 'column' : 'row', gap: printed ? 12 : column ? 0 : layout.small,
           paddingTop: printed ? 11 : layout.small,
-          paddingBottom: printed ? 11 : results.at(-1)?.history?.tile ? 0 : layout.small,
+          paddingBottom: printed || tiles.length ? 11 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
@@ -159,7 +160,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               <Text style={type.small}>{clock}</Text>
             </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-            {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
+            {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={tiles} /> :
               line(actorLine(root, name))}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
@@ -167,7 +168,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               const changed = date !== previousDay || at !== previousTime;
               previousDay = date;
               previousTime = at;
-              return <View key={results.length - index} style={{gap: 2}}>
+              return <View key={JSON.stringify([results.length - index, result])} style={{gap: 2}}>
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
                 <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
@@ -177,7 +178,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             })}
           </LogPart>
           {printed && <LogPart>
-            <CardRow key={JSON.stringify(root)} card={{name: card.name}} played recap width={126} measurements={smallCard} />
+            <CardRow key={JSON.stringify({...root, display: undefined})} card={{name: card.name}} played recap width={126} measurements={smallCard} />
           </LogPart>}
           <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
         </View>

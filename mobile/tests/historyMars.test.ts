@@ -78,7 +78,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol.*Gained 2 plants.*Sol.*Played Research Outpost.*E8.*Sol.*Gained 4 M€.*Sol.*Played Earth Catapult/s);
+    assert.match(text(list), /Sol.*Played Research Outpost.*E8\+2.*Sol.*Played Earth Catapult.*\+4/s);
+    assert.ok(list.querySelector('[aria-label="+2 plants"]') && list.querySelector('[aria-label="+4 megacredits"]'));
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
     assert.match(text(action), /Sol.*Played Research Outpost.*E8/);

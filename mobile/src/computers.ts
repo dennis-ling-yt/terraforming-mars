@@ -15,6 +15,6 @@ export function playerName(name: string) {
 }
 
 export function activityText(text: string) {
-  return text.replace(inLog, '$1').replace(/\b([Dd]rew \d+) card\(s\)/g,
+  return text.replace(inLog, '$1').replace(/\b((?:[Dd]rew|[Bb]ought|[Kk]ept|[Dd]iscarded) \d+) card\(s\)/g,
     (_, draw: string) => draw + (draw.endsWith(' 1') ? ' card' : ' cards'));
 }

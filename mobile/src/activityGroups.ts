@@ -61,10 +61,10 @@ export function newestFirst<T extends ActivityEntry & {actor?: string; kind?: st
   });
 }
 
-type Group = {key: number; root: ActivityEntry; results: ActivityEntry[]};
+type Group<T> = {key: number; root: T; results: T[]};
 
-export function groups(entries: readonly ActivityEntry[]) {
-  const list: Group[] = [];
+export function groups<T extends ActivityEntry>(entries: readonly T[]) {
+  const list: Group<T>[] = [];
 
   // Count from the oldest visible event so prepends never renumber existing actions.
   for (let i = entries.length - 1; i >= 0; i--) {

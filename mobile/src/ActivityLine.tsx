@@ -20,8 +20,8 @@ const link = {color: c.revision, fontWeight: '700', textDecorationLine: 'underli
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history, afterText, source}: {
-  name: string; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean;
+function CardLink({name, cost, leading, history, afterText, source, flat}: {
+  name: string; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
   const covered = React.useContext(Covered);
@@ -39,8 +39,8 @@ function CardLink({name, cost, leading, history, afterText, source}: {
         onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
         style={[target, !history && inset, leading && {paddingLeft: 0}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
       >
-        <Text style={source ? type.body : s.text}>
-          <Text style={source ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
+        <Text style={source || flat ? type.body : s.text}>
+          <Text style={source || flat ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
           {cost !== undefined && (
             <Text>
               {' ('}{cost} <BoardIcon name="megacredits" size={16} />)
@@ -71,8 +71,8 @@ function PlacementLink({tile, coordinate, open, actor, disabled, history}: Place
   );
 }
 
-export default function ActivityLine({entry, placement, visible, recap, history}: {
-  recap?: boolean; history?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
+export default function ActivityLine({entry, placement, visible, recap, history, flat}: {
+  recap?: boolean; history?: boolean; flat?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
 }) {
   const covered = React.useContext(Covered) || !visible;
   const parts = verifiedParts(entry);
@@ -97,10 +97,10 @@ export default function ActivityLine({entry, placement, visible, recap, history}
   const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
-      return <CardLink history={history} source={source} afterText={history && i > 0} leading={!!recap && i === 0}
+      return <CardLink flat={flat} history={history} source={source} afterText={history && i > 0} leading={!!recap && i === 0}
         key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
-    if (standard) return i === 0 ? <Text key={i} style={s.text}>{activityText(text)}standard project </Text> : null;
+    if (standard) return i === 0 ? <Text key={i} style={flat ? type.body : s.text}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {
       const loss = delta[1] === 'Lost ';
@@ -119,7 +119,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     if (production >= 0 && i === production + 1 && text === ' production') return null;
     const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
     return (
-      <Text pointerEvents="none" key={i} style={s.text}>
+      <Text pointerEvents="none" key={i} style={flat ? type.body : s.text}>
         {showIcon && <BoardIcon name={icon} size={16} />}
         {showIcon ? ' ' : ''}
         {activityText(text)}

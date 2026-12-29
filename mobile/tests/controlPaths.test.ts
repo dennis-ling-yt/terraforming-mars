@@ -374,7 +374,8 @@ test('History exposes separate inline links for an action and its result without
   assert.ok(!get('[aria-label="sol · Action"]'));
   assert.ok(!get('[data-id="history.entry"] [data-role="button"]'));
   const history = text(get('[data-id="history.entries"]'));
-  assert.match(history, /Gained 2 steel.*Paid 4 M€/);
+  assert.match(history, /Gained\+2.*Paid 4 M€/);
+  assert.ok(get('[aria-label="+2 steel"]'));
   assert.doesNotMatch(history, /Action|2 actions/);
   await tap(card);
   assert.ok(get('aside'));

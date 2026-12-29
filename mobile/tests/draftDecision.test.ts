@@ -662,7 +662,7 @@ test('Draft Recap links only current public placements and leaves the pick intac
   assert.equal(main.querySelectorAll(city).length, 1);
   assert.equal(id('recap.all').getAttribute('data-role'), 'link');
   assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, 'underline');
-  assert.match(text(id('turn.scroll')), /Player 2 placed a city/);
+  assert.match(text(id('turn.scroll')), /Player 2PlacedE8/);
   assert.doesNotMatch(text(id('turn.scroll')), /Private note/);
   await tap(get(city));
   assert.ok(get('[aria-label="Clear highlight"]'));
@@ -672,5 +672,5 @@ test('Draft Recap links only current public placements and leaves the pick intac
   stale.game.spaces[0].placement = {event: 'old'};
   await render(play(stale));
   assert.ok(!get(city));
-  assert.match(text(id('turn.scroll')), /Player 2 placed city tile at 34/);
+  assert.match(text(id('turn.scroll')), /Player 2Placed city tile at 34/);
 });

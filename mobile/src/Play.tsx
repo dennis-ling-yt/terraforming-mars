@@ -4,7 +4,7 @@ import * as RN from 'react-native';
 import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
+import {namedPlayerByColor, boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
@@ -16,6 +16,8 @@ import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
+import {ActionActor, ActionResults} from './ActionResults';
+import {presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
@@ -536,7 +538,9 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const [expanded = !drafting && !compact, setExpanded] = useState<boolean>();
   const covered = React.useContext(Covered);
   if (!recap) return null;
-  const entries = recap.entries.filter(entry => !entry.private && entry.history?.actor !== view.color &&
+  const names = Object.fromEntries(view.players.filter(p => namedPlayerByColor(view, p.color)).map(p => [p.color, p.name]));
+  const {rows, links} = presentRows(recap.entries, names, entry => activityPlacement(entry, view.game.spaces, entry.history?.actor, locate)?.tile, view.color);
+  const entries = rows.filter(entry => entry.display?.actor !== view.color && !entry.private && entry.history?.actor !== view.color &&
     !view.players.some(p => entry.text === p.name + ' passed' || entry.text === p.name + ' ended turn'));
   if (!entries.length) return null;
   const grouped = entries.every(e => e.history?.action && e.history.actor);
@@ -547,7 +551,12 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
-          {newestFirst(entries).map((entry, i) => (
+          {newestFirst(entries).map((entry, i) => entry.display && locate ? (
+            <View key={i}>
+              {entry.display.actor && <ActionActor actor={entry.display.actor} name={names[entry.display.actor]} />}
+              <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
+            </View>
+          ) : (
             <View key={i}>
               <ActivityLine entry={entry} visible={!covered} placement={activityPlacement(entry, view.game.spaces,
                 view.players.find(player => player.color === entry.history?.actor)?.name, locate)} />

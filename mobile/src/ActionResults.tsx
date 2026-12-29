@@ -3,7 +3,9 @@ import type {LayoutChangeEvent, LayoutRectangle, ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
-import {verifiedParts} from './activityGroups';
+import ActivityLine from './ActivityLine';
+import type {DisplayEntry} from './activitySummary';
+import {actorLine, verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
 import type {ActionEffect, ActivityEntry, Payment, Space} from './game';
 import {boardArt} from './boardArt';
@@ -19,7 +21,14 @@ import {playerColor} from './PlayMap';
 import {activityText, playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
-export function actionCard(entry: ActivityEntry) {
+export function actionCard(entry: DisplayEntry) {
+  if (entry.display) {
+    const {card: name, title, play} = entry.display;
+    if (!name) return;
+    const printed = !!cardInfo(name).type;
+    if (!printed && !Object.hasOwn(standardDescriptions, name)) return;
+    return {name, printed: !!play && printed, verb: title};
+  }
   const parts = verifiedParts(entry);
   if (entry.private || !parts) return;
   const [lead, ref] = parts;
@@ -45,6 +54,8 @@ const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
 
 // The printed production box is 25 points tall. Extend links into the surrounding padding.
 const line = 26;
+const titleHeight = 18;
+const titleInset = (layout.tap - titleHeight) / 2;
 const inset = (layout.tap - line) / 2;
 const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 2, maxWidth: '100%'} as const;
 export function ActionActor({actor, name}: {actor: string; name: string}) {
@@ -116,11 +127,12 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
 }
 
 // An older play can carry its own exact payment and a verified placement. Never infer an effect from card text.
-export function recordedResults(entry: ActivityEntry, targets: Pick<Targets, 'spaces' | 'locate'>, gains: ActionEffect[] = []): ActionEffect[] {
+function recordedResults(entry: DisplayEntry, targets: Pick<Targets, 'spaces' | 'locate'>) {
+  const gains = entry.display?.changes ?? [];
   const h = entry.history;
-  if (h?.effects) return h.effects;
-  if (!h?.actor || h.role !== 'action') return [];
-  const items: ActionEffect[] = [];
+  if (h?.effects) return [...h.effects, ...gains];
+  if (!h?.actor || h.role !== 'action' && !entry.display?.play) return gains;
+  const items: typeof gains = [];
   if (h.cost) items.push({kind: 'payment', player: h.actor, unit: 'megacredits', amount: -h.cost});
   for (const [unit, amount] of Object.entries(h.paid ?? {})) {
     if (amount > 0) items.push({kind: 'payment', player: h.actor, unit: unit as keyof Payment, amount: -amount});
@@ -133,20 +145,20 @@ export function recordedResults(entry: ActivityEntry, targets: Pick<Targets, 'sp
 
 function Results({entry, compact, printed, links, ...targets}: Targets & {
   links: ReturnType<typeof useRecapLinks>;
-  entry: ActivityEntry; compact?: boolean; printed?: boolean;
+  entry: DisplayEntry; compact?: boolean; printed?: boolean;
 }) {
   const effects = recordedResults(entry, targets);
   const costs = effects.filter(e => e.kind === 'payment');
   const gains = effects.filter(e => e.kind !== 'payment');
   const justifyContent = compact ? 'flex-end' : 'flex-start';
-  const top = !compact && (!printed || targets.tiles.length > 1) && gains.some(e => e.kind === 'tile');
+  const top = !compact && (!printed && !!entry.display?.card || targets.tiles.length > 1) && gains.some(e => e.kind === 'tile');
   const alignTop = top && {alignItems: 'flex-start'} as const;
   const linked = compact && targets.tiles.length > 0;
   const formula = <>
     {[costs, gains].map((side, i) => {
       if (!side.length) return null;
       const items = side.map((e, j) => {
-        const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
+        const other = 'player' in e && e.player !== (entry.display?.actor ?? entry.history?.actor) ? playerName(targets.names[e.player] ?? e.player) : '';
         const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
         if (e.kind === 'tile') {
           return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space)}
@@ -156,9 +168,10 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
           </View>;
         }
         const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
-        const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
+        const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
         const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-        const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+        const spokenUnit = e.kind === 'draw' && Math.abs(e.amount) === 1 ? 'card' : unit;
+        const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
         return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
           {label}
           <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
@@ -169,7 +182,7 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
       const split = compact && !i && items.length > 1;
       return <React.Fragment key={i}>
         {split && items.slice(0, -1)}
-        <View pointerEvents={compact && !i ? 'none' : 'box-none'} onLayout={i ? links.measure('gains') : undefined}
+        <View pointerEvents={i ? 'box-none' : 'none'} onLayout={i ? links.measure('gains') : undefined}
           style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
           {split ? items.at(-1) : items}
           {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
@@ -177,35 +190,50 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
       </React.Fragment>;
     })}
   </>;
-  return compact ? formula : <View style={[wrap, alignTop]}>{formula}</View>;
+  return compact ? formula : <View pointerEvents="box-none" style={[wrap, alignTop]}>{formula}</View>;
 }
 
-export function ActionResults({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
+export function ActionResults({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
+  if (entry.display?.references) {
+    const actor = entry.display.actor;
+    return <ActivityLine entry={actorLine(entry, actor && targets.names[actor])} visible history flat />;
+  }
+  return <ActionRow entry={entry} compact={compact} {...targets} />;
+}
+
+function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
   const card = actionCard(entry);
   const actor = entry.history?.actor && targets.names[entry.history.actor];
-  const price = entry.history?.effects ? undefined : entry.history?.cost;
-  const label = card?.name.replace(/:SP$/, '');
+  const price = entry.history?.effects || compact && entry.display?.changes ? undefined : entry.history?.cost;
+  const label = card?.name === 'Sell Patents' ? card.verb : card?.name.replace(/:SP$/, '');
   const covered = React.useContext(Covered);
 
   // Rechecking an old placement can change the results without changing the card.
   const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,
     entry.history?.actor, entry.history?.turn, entry.history?.action]));
   const trigger = useDetailFocus(open);
-  const title = card ? <Text style={[type.body, {lineHeight: 18}]}>{card.verb} <Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
-    : <Text style={[type.body, {maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(actor && entry.text.startsWith(actor + ' ') ?
-      entry.text.slice(actor.length + 1).replace(/^./, c => c.toUpperCase()) : entry.text)}</Text>;
-  const inlinePrice = !compact && !!price && !entry.history?.tile;
-  const links = useRecapLinks(compact ? targets.tiles : [], !!price || !!entry.history?.paid ||
-    !!entry.history?.effects?.some(e => e.kind === 'payment'));
+  const verb = card?.name === 'Sell Patents' || compact && !entry.history?.role && card?.verb === 'Played' ? '' : activityText(card?.verb ?? '');
+  const reference = entry.display && !entry.display.play && verb && verb !== 'From' ? verb + ' ' : '';
+  const plain = entry.display ? [entry.display.title, entry.display.card].filter(Boolean).join(' ') : actorLine(entry, actor).text;
+  const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{verb && verb + ' '}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
+    : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(plain)}</Text>;
+  const inlinePrice = !!card && (!compact || !entry.history?.role) && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
+  const links = useRecapLinks(compact ? targets.tiles : [], !!entry.history?.cost || !!entry.history?.paid ||
+    !!entry.history?.effects?.some(e => e.kind === 'payment') || !!entry.display?.changes?.some(e => e.kind === 'payment'));
+  // A delayed result may have a linked tile immediately above or below the reader.
+  const historyLink = targets.tiles.length && entry.history?.role === 'result' ? {marginTop: inset, justifyContent: 'flex-end'} as const :
+    targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
+    {paddingVertical: titleInset, marginVertical: -titleInset};
   const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
   return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
-    {card && (compact || !card.printed || inlinePrice) ? <Control ref={trigger} onLayout={links.measure('title')} disabled={covered} accessibilityRole="link"
-      accessibilityLabel={label + (card.printed ? '' : ', Standard project') + (price ? ', ' + credits(price) : '')}
+    {card && (compact || !card.printed || price !== undefined && !entry.history?.tile) ? <Control ref={trigger} onLayout={links.measure('title')} disabled={covered} accessibilityRole="link"
+      accessibilityLabel={reference + label + (Object.hasOwn(standardDescriptions, card.name) ? ', Standard project' : '') + (price !== undefined ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}
-      style={[{maxWidth: '100%', justifyContent: compact || inlinePrice ? 'center' : 'flex-end'},
+      style={[{maxWidth: '100%', justifyContent: 'center'},
+        !compact && !inlinePrice && historyLink,
         inlinePrice && {alignSelf: 'flex-start'},
         compact && {marginRight: 'auto'}, compact && (links.bounds('title') ?? extended)]}>
-      {inlinePrice ? <View style={{gap: 2}}>{title}{results}</View> : title}
+      {inlinePrice ? <View style={compact ? wrap : {gap: 2}}>{title}{results}</View> : title}
     </Control> : title}
     {!inlinePrice && results}
     {card && open && <CardDetails card={{name: card.name}} onClose={() => setOpen(false)} />}
