@@ -2,7 +2,7 @@ import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
-import {act, createElement as h} from 'react';
+import {Children, act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, display, size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
@@ -294,6 +294,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.ok(cue && props(row).scrollEnabled);
       assert.equal(Reflect.get(native(row), 'showsHorizontalScrollIndicator'), false);
       assert.equal(Reflect.get(native(row), 'pagingEnabled'), true);
+
+      // The web lays out the direct children of a paged row.
+      assert.ok(Children.count(Reflect.get(native(row), 'children')) >= 6);
       const gap = props(row).contentContainerStyle.gap;
       const page = available - 16;
       const positions: number[] = [];

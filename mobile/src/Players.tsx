@@ -591,12 +591,13 @@ export const Inventory = React.memo(function Inventory({player, rival, owner, ch
         </View>
       </ScrollView>}
       <View ref={strip} style={[s.strip, !owner && !rival && {minHeight: 0}]} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
-          onScroll={scroll} scrollEventThrottle={32}
-          onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
-          showsHorizontalScrollIndicator={false}
-          onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
-          <PhoneScale value={textScale * fit}>
+        {/* Around the row, not inside it: on the web a paged row lays out its direct children. */}
+        <PhoneScale value={textScale * fit}>
+          <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+            onScroll={scroll} scrollEventThrottle={32}
+            onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
+            showsHorizontalScrollIndicator={false}
+            onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
             {items.map(({key, amount, production}, i) => {
               const change = deltas?.[key];
               const description = stockLabel(player, items[i], change);
@@ -621,19 +622,19 @@ export const Inventory = React.memo(function Inventory({player, rival, owner, ch
                 })}>{production ?? '?'}</Text>
               </View>;
             })}
-          </PhoneScale>
 
-          {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
-          {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
-            onStartShouldSetResponder={() => true}
-            onResponderGrant={() => {touching.current = true;}}
-            onResponderTerminate={() => {touching.current = false;}}
-            onResponderRelease={event => {
-              if (!touching.current) return;
-              touching.current = false;
-              tap(event);
-            }} />}
-        </ScrollView>
+            {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
+            {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={() => {touching.current = true;}}
+              onResponderTerminate={() => {touching.current = false;}}
+              onResponderRelease={event => {
+                if (!touching.current) return;
+                touching.current = false;
+                tap(event);
+              }} />}
+          </ScrollView>
+        </PhoneScale>
         {overflow && (cue ?
           <View aria-hidden pointerEvents="none" style={{width: size.head, height: size.head, alignItems: 'center', justifyContent: 'center'}}>
             <Arrow direction={cue} color={c.gold} style={{width: size.head - 2}} />
