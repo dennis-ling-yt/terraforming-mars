@@ -76,6 +76,7 @@ type Targets = {
 
 // Only remove the facing insets of links that share actual screen space.
 const extended = {minHeight: layout.tap, marginVertical: -inset};
+const below = {minHeight: layout.tap - inset, marginBottom: -inset, paddingBottom: inset};
 function useRecapLinks(spaces: PlacementLink[]) {
   const [frames, setFrames] = React.useState<Record<string, LayoutRectangle & {parent?: string}>>({});
   const measure = (key: string, parent?: string) => spaces.length ? (event: LayoutChangeEvent) => {
@@ -221,17 +222,17 @@ function ownCards(note: ActivityEntry) {
   return 'Only you · ' + (verb === 'discarded' ? 'Discarded ' : verb === 'drew' ? 'Drew ' : '') + names;
 }
 
-export function ActionResults({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
+export function ActionResults({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const {display, notes} = entry;
   return <>
     {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
-      <ActionRow entry={entry} compact={compact} {...targets} />}
+      <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
     {notes?.map((note, i) => note.private ? <Text key={i} style={type.small}>{ownCards(note)}</Text> :
-      <View key={i} pointerEvents="box-none" style={compact && {marginTop: -inset}}><ActionResults entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
+      <View key={i} pointerEvents="box-none" style={compact && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
   </>;
 }
 
-function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
+function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const card = actionCard(entry);
   const actor = entry.history?.actor && targets.names[entry.history.actor];
   const price = entry.history?.effects || compact && entry.display?.changes ? undefined : entry.history?.cost;
@@ -260,7 +261,7 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
       style={[{maxWidth: '100%', justifyContent: 'center'},
         !compact && !inlinePrice && historyLink,
         inlinePrice && {alignSelf: 'flex-start'},
-        compact && {marginRight: 'auto'}, compact && (links.bounds('title') ?? extended)]}>
+        compact && {marginRight: 'auto'}, compact && (attached ? below : links.bounds('title') ?? extended)]}>
       {inlinePrice ? <View style={{gap: 2}}>{title}{results}</View> : title}
     </Control> : title}
     {!inlinePrice && results}
