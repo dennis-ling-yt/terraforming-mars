@@ -121,7 +121,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
     return !entry.parts && !placement ? plain : <React.Suspense fallback={null}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history flat />
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} placement={placement} history flat />
     </React.Suspense>;
   }
   return <>

@@ -175,7 +175,7 @@ function List(props: Props) {
           grouped={rival && result.sort === 'original'} separateOpening={roster || result.sort === 'original'}
           scroll={props.scroll} />
       ) : (
-        <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined} scrolled={!!props.scroll?.anchor.offset}
+        <CardRows feedback={props.mode === 'hand' ? props.feedback : undefined} flow={flow} scroll={props.mode === 'hand' ? props.scroll : undefined} scrolled={(props.scroll?.anchor.offset ?? 0) > 0}
           onCardSpace={picker?.onCardSpace} payment={outside.length ? undefined : picker?.payment} rows={rows.map(cardRow)} hidden={result.hidden.map(cardRow)} />
       )}
     </View>

@@ -81,6 +81,35 @@ test('a filter or a move by someone else draws no card again', async t => {
   }
 });
 
+test('the first visit to Mars finds the map already drawn', async t => {
+  const view = game();
+  view.game.spaces = [{id: '14', a9: 'C1', spaceType: 'land', bonus: []}];
+  const {id, tap} = await draw(t, h(PlaySession, {...handlers, view}));
+  assert.ok(id('map.board').closest('[aria-hidden="true"]'));
+  renders.length = 0;
+  await tap('tab.1');
+  assert.ok(!id('map.board').closest('[aria-hidden="true"]'));
+  assert.ok(!renders.some(({name}) => ['PlayMap', 'MapCell', 'GlobalTracks'].includes(name)));
+});
+
+test('search opens and closes without drawing the header rows, the tags or another tab again', async t => {
+  const {id, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
+  await tap('tab.2');
+  const hand = id('cards.scroll');
+  const part = (name: string) => hand.querySelector<HTMLElement>('[data-id="' + name + '"]')!;
+  const tags = part('filters.tagRow');
+  for (const [button, open] of [['filters.search', true], ['filters.done', false]] as const) {
+    renders.length = 0;
+    await tap(part(button));
+    assert.equal(!!part('filters.query'), open);
+    assert.equal(!!id('game.stats'), !open);
+    assert.ok(part('filters.tagRow') === tags);
+    for (const name of ['Seats', 'Inventory', 'TagRow', 'CardRow', 'Turn']) {
+      assert.ok(!renders.some(item => item.name === name), name + ', ' + button);
+    }
+  }
+});
+
 test('choosing to play a card draws no card again, and leaving the list drops its filter', async t => {
   const view = game();
   view.waitingFor!.options![0].cards = names.map(name => ({name, calculatedCost: 4, isDisabled: name === 'Birds'}));

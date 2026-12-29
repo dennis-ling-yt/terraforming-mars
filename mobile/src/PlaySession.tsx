@@ -7,7 +7,7 @@ import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {StockState, UnderStock} from './StockTable';
 import {TabViewport} from './TabViewport.tsx';
-import {Covered, useCovered, useLatest} from './cover';
+import {Covered, useLatest} from './cover';
 import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
@@ -65,11 +65,6 @@ export default function PlaySession({service, account, table, ...props}: Props &
   const {color, thisPlayer} = props.view;
   const identity = [tableKey(service, account, table), props.view.game.spectatorId, props.view.id, color, thisPlayer.name];
   return <Session key={JSON.stringify(identity)} identity={JSON.stringify([tableKey(service, account, table), color])} {...props} />;
-}
-
-function Notice({sheet, children}: {sheet: boolean; children: React.ReactNode}) {
-  const covered = useCovered();
-  return <Covered value={covered || sheet}>{children}</Covered>;
 }
 
 function newSeat() {
@@ -194,13 +189,13 @@ function Session(props: Props & {identity: string}) {
           </TabViewport>
           {props.notice && <View style={{position: 'absolute', left: 0, right: 0, bottom: clearance, backgroundColor: c.bg}}
             onLayout={event => measureNotice(event.nativeEvent.layout.height)}>
-            <Notice sheet={sheet}>{props.notice}</Notice>
+            <Covered value={sheet}>{props.notice}</Covered>
           </View>}
         </Covered>
       </UnderStock>
     )}
     <Play key={prior.key} {...props} stock={table} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={hand}
-      notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
+      notice={props.notice && <Covered value={sheet}>{props.notice}</Covered>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={clearPlacement} onActivity={onActivity} />

@@ -13,11 +13,11 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
 
-// A card the filters hide, the closed resource table and the prepared project list stay drawn out of sight.
-// These tests ask what a player can see, unless they name one of the three.
+// A card the filters hide, the closed resource table, the prepared project list and the header during a search
+// stay drawn out of sight. These tests ask what a player can see, unless they name one of the four.
 // One that a player could reach after all counts as seen.
 export const parked = '[data-id="card.parked"]';
-const offstage = ['card.parked', 'stock.closed', 'choice.ready'];
+const offstage = ['card.parked', 'stock.closed', 'choice.ready', 'game.header'];
 const unseen = offstage.map(name => '[data-id="' + name + '"][hidden][aria-hidden="true"]').join();
 for (const type of [window.Element, window.DocumentFragment]) {
   const all = type.prototype.querySelectorAll;

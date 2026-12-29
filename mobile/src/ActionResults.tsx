@@ -218,7 +218,7 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean}) {
   if (entry.display?.references) {
     const actor = entry.display.actor;
-    return <ActivityLine entry={actorLine(entry, actor && targets.names[actor])} visible history flat />;
+    return <ActivityLine entry={actorLine(entry, actor && targets.names[actor])} history flat />;
   }
   return <ActionRow entry={entry} compact={compact} {...targets} />;
 }

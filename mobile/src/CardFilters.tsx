@@ -6,6 +6,7 @@ import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
 import {useCloseCovered, useCovered} from './cover';
 import {CardSearch} from './navigation';
+import {same} from './same';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
@@ -40,7 +41,9 @@ type Props = {
 type Panel = 'sort' | 'actions' | 'search';
 const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 
-function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'choices' | 'result' | 'boardTotals' | 'filters' | 'change'>) {
+const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters, change}: Pick<Props, 'choices' | 'boardTotals' | 'filters' | 'change'> & {
+  counts: Record<string, number | undefined>;
+}) {
   // A Board can earn tags with no printed card to filter, or show two symbols on one card.
   const extra = boardTotals ? Object.keys(boardTotals).filter(tag => boardTotals[tag] > 0 && !choices.includes(tag)) : [];
   const keys = choices.concat(extra);
@@ -66,7 +69,7 @@ function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'ch
     <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
       keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
       {keys.map((tag, index) => {
-        const n = (boardTotals ? boardTotals[tag] : result.counts.get(tag)) ?? 0;
+        const n = (boardTotals ?? counts)[tag] ?? 0;
         const disabled = index >= choices.length;
         const selected = filters.tags.includes(tag);
         return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
@@ -92,7 +95,7 @@ function TagRow({choices, result, boardTotals, filters, change}: Pick<Props, 'ch
       <Ionicons name="swap-horizontal" size={size.head} allowFontScaling={false} color={c.muted} />
     </View>}
   </View>;
-}
+}, same);
 
 export function CardFilters({mode, groupsLabel = '', filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, heading, boardTotals, scroll}: Props) {
   const board = mode === 'played';
@@ -186,6 +189,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   function close() {
     Keyboard.dismiss();
     setPanel(undefined);
+
+    // The screen makes room in the same render instead of a second one.
+    if (editing) search?.(false);
   }
   function clear() {
     close();
@@ -218,6 +224,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     origin.current = anchor?.offset ?? 0;
     beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
     setPanel('search');
+    search?.(true);
   };
   const resetGroup = () => change({...filters, group: 'all'});
   const unavailable = !eligible && !readyOn;
@@ -233,12 +240,12 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const searched = !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'));
   const shown = editing && !board && query.trim()
     ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
-  const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <>
+  const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <React.Fragment key="tags">
     {board && <Text style={type.small}>{editing || heading ? 'Board totals' : 'Totals'}</Text>}
-    <TagRow choices={shown} {...{result, boardTotals, filters, change}} />
-  </>;
+    <TagRow choices={shown} counts={Object.fromEntries(shown.map(tag => [tag, result.counts.get(tag)]))} {...{boardTotals, filters, change}} />
+  </React.Fragment>;
   const tools = (
-    <View style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
+    <View key="tools" style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
         onFocus={Platform.OS === 'web' ? () => {setFocused(true); reveal();} : reveal}
         onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
@@ -283,12 +290,11 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   return (
     <View style={s.wrap}>
       {!editing && heading && tagRow && <View style={s.row}>{tagRow}</View>}
-      <View style={s.row} testID={board ? 'board.tags' : undefined}>
-        {!editing && (heading ?? tagRow)}
-        {tools}
+      {/* The tags move below the search field without being drawn again. */}
+      <View style={[s.row, editing && {rowGap: s.wrap.gap}]} testID={board ? 'board.tags' : undefined}>
+        {editing ? [tools, tagRow] : [heading ? <React.Fragment key="heading">{heading}</React.Fragment> : tagRow, tools]}
       </View>
       {(editing || board || !filtered) && count}
-      {editing && tagRow && <View style={s.row}>{tagRow}</View>}
       {!editing && (board ? restrictions > 1 || !!query.trim() || group === 'used' || group === 'actions' : filtered) &&
         <View style={s.row}>
           {!board && count}
@@ -350,7 +356,7 @@ const s = StyleSheet.create({
   tool: {maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
-  search: {flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
+  search: {flex: 1, minWidth: '100%', flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
   input: {color: type.body.color, fontSize: type.body.fontSize, paddingVertical: 0, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6},

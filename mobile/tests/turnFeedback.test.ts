@@ -21,7 +21,7 @@ const placement = {id: '14', event: '1:8:14'};
 const view = {color: owner.color, thisPlayer: owner, players: [owner, {...owner, name: 'Luna', color: 'red'}],
   cardsInHand: [], preludeCardsInHand: [], requestId: 'next', waitingFor: {type: 'option', title: 'Take your next action', buttonLabel: 'Continue'},
   game: {phase: 'action', generation: 1, gameOptions: {boardName: 'Tharsis', showVP: 'none', expansions: {}},
-    passedPlayers: [], temperature: -30, oxygenLevel: 0, oceans: 1,
+    passedPlayers: [], milestones: [], awards: [], temperature: -30, oxygenLevel: 0, oceans: 1,
     spaces: [{id: '14', a9: 'C1', tileType: 2, placement, bonus: []}]}} as unknown as PlayerView;
 const city = {resources: {megacredits: {stock: -25, production: 1}}, placements: [placement], expiresAt: Date.now() + 60000};
 function play(feedback?: TimedFeedback, props: Partial<React.ComponentProps<typeof Play>> = {}) {

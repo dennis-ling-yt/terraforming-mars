@@ -1023,7 +1023,7 @@ test('a money production entry shows the unit once in the production box', async
   const {default: ActivityLine} = await import('../src/ActivityLine.tsx');
   const line = {...entry('Luna gained 2 M€ production'),
     parts: [{text: 'Luna gained 2 '}, {text: 'M€', icon: 'megacredits'}, {text: ' production'}]};
-  const {main, text} = await draw(t, h(ActivityLine, {entry: line, visible: true}));
+  const {main, text} = await draw(t, h(ActivityLine, {entry: line}));
   assert.equal(text(main).trim(), 'Luna gained 2');
   assert.equal(main.querySelectorAll('[data-art="megacredits"]').length, 1);
   assert.ok(main.querySelector('[data-art="production box"]'));

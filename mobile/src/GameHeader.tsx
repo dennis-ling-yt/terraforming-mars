@@ -13,6 +13,7 @@ import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressT
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
 import {same} from './same';
+import {offstage} from './StockTable';
 import type {TimedFeedback} from './moveFeedback';
 
 type Props = {
@@ -22,6 +23,8 @@ type Props = {
   draftRoster?: boolean;
   roster?: boolean;
   actionMenu?: boolean;
+  // Keeps its place and sizes out of sight, so it returns without being laid out again.
+  hidden?: boolean;
   onMars?: () => void;
   onStockLayout?: (bottom: number) => void;
   navigationKey?: string;
@@ -31,7 +34,7 @@ type Props = {
 
 const gamesWidth = 58;
 
-export const GameHeader = React.memo(function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+export const GameHeader = React.memo(function GameHeader({hidden, title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
   const table = useStockDisclosure();
@@ -192,7 +195,8 @@ export const GameHeader = React.memo(function GameHeader({title, view, onMars, o
   // The stock can move without resizing when another tab adds or removes the seats.
   // On Players the chevron overlaps the switcher or open table and needs to receive taps above both.
   return (
-    <View testID="game.header" style={roster && {zIndex: 1}} onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
+    <View testID="game.header" pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
+      style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />

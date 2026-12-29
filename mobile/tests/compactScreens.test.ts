@@ -107,7 +107,7 @@ test('an unfiltered board puts tools beside the totals without repeating the boa
 });
 
 test('a city link centers the symbol beside the word and keeps the full tap area', async t => {
-  const {get} = await draw(t, h(ActivityLine, {entry: {text: 'Placed a city', timestamp: 1, private: false}, visible: true, placement: {tile: 2, open() {}}}));
+  const {get} = await draw(t, h(ActivityLine, {entry: {text: 'Placed a city', timestamp: 1, private: false}, placement: {tile: 2, open() {}}}));
   const button = get('[aria-label="Show city on Mars"]');
   assert.equal(native(button).style.minHeight, layout.tap);
   assert.equal(native(button).style.flexDirection, 'row');

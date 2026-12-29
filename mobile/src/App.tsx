@@ -6,7 +6,6 @@ import {
   AppState,
   ScrollView,
   ActivityIndicator,
-  StyleSheet,
   Keyboard,
   Linking,
   KeyboardAvoidingView,
@@ -676,9 +675,7 @@ function AppContent({ready}: {ready: boolean}) {
     setCreatingAccount(false);
     setToken('');
     setHome(undefined);
-    setView(undefined);
-    setGame(undefined);
-    setScreen('home');
+    leaveGame();
     setPending(undefined);
     await remember(null);
   }

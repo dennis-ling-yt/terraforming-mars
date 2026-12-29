@@ -13,6 +13,7 @@ import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {playerColor} from './PlayMap';
 import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
+import {contentWidth} from './presentation';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances, stockLabel} from './inventory';
 import {same} from './same';
@@ -155,7 +156,7 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
     return {seat, own, tr, vp: paired ? vp : undefined};
   });
   const keyWidth = paired ? 46 * fontScale : 0;
-  const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
+  const available = contentWidth(width) - keyWidth;
 
   const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) =>
     (paired ? 15 : 23) + (tr.length + (vp?.length ?? 0)) * 8.5));
@@ -176,9 +177,10 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
   const score = scoreWidth * rating.fontSize / size.small * scale;
 
   // Look-alike names need four or five letters. The strip scrolls before it squeezes them to “A…v” or “Aav”.
-  const full = fitNames(view, Infinity);
-  const squeezed = !ordered && fitNames(view, ((available + 2) / count - ring - 7) / (size.small * scale))
-    .some((name, i) => name.length < 4 && !full[i].startsWith(name.replace('…', '')));
+  const full = React.useMemo(() => fitNames(view, Infinity), [view]);
+  const least = ((available + 2) / count - ring - 7) / (size.small * scale);
+  const shortest = React.useMemo(() => fitNames(view, least), [view, least]);
+  const squeezed = !ordered && shortest.some((name, i) => name.length < 4 && !full[i].startsWith(name.replace('…', '')));
   const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale, squeezed ? ring + 5 + 2.9 * size.small * scale : 0);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
@@ -196,8 +198,9 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
     return identity + score + 10 + layout.gap <= stride - gap;
   });
 
-  const titles = fitNames(view, ordered ? (stride - gap - 4) / (size.body * scale) :
-    (stride - gap - ring - 5 - (inline ? score + layout.gap : 0)) / (size.small * scale));
+  const nameRoom = ordered ? (stride - gap - 4) / (size.body * scale) :
+    (stride - gap - ring - 5 - (inline ? score + layout.gap : 0)) / (size.small * scale);
+  const titles = React.useMemo(() => fitNames(view, nameRoom), [view, nameRoom]);
 
   const {inset, reserve} = stripSpacing(width, fontScale);
   const below = draft ? 0 : inset + (player ? reserve : 0);
@@ -484,7 +487,7 @@ export const Inventory = React.memo(function Inventory({player, rival, owner, ch
 
   // Keep the last production clear of the next icon during a swipe between pages.
   const edge = owner && fontScale > 1 ? layout.gap : 0;
-  const fit = inventoryFit(items, (available || Math.min(width, layout.maxWidth) - 2 * layout.gutter) - gaps * Math.max(3, edge) - 2, scale, fontScale);
+  const fit = inventoryFit(items, (available || contentWidth(width)) - gaps * Math.max(3, edge) - 2, scale, fontScale);
   const iconSize = 22 * scale * fit * Math.max(1, fontScale);
   const crowded = fit < 1 || compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - edge - (units - widths[gaps]);

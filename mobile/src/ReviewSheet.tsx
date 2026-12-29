@@ -4,6 +4,7 @@ import {AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, useWindowDim
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, playerColors, size, type} from './design';
+import {contentWidth} from './presentation';
 import {BoardIcon} from './GameIcon';
 import {keepTouch} from './gameSwipes';
 import {Control, Backdrop, Tool} from './UI';
@@ -31,7 +32,7 @@ function Scores({data}: {data: Review}) {
   const {width, fontScale} = useWindowDimensions();
   const scale = Math.max(1, fontScale);
   const labelWidth = 136 * scale;
-  const viewport = Math.min(width, layout.maxWidth) - 2 * layout.gutter - labelWidth;
+  const viewport = contentWidth(width) - labelWidth;
   const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum ||

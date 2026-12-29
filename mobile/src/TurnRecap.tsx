@@ -102,7 +102,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const tile = placed && placement && !entry.parts && entry.history?.tile;
   const body = tile ? <Tile {...targets} justifyContent="flex-end"
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
-    <ActivityLine recap flat entry={line} visible placement={placement} />;
+    <ActivityLine recap flat entry={line} placement={placement} />;
   return <View testID="recap.entry" style={[
     {paddingTop: first ? 10 : 0, marginTop: first ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},

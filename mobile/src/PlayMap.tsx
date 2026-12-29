@@ -8,7 +8,7 @@ import {namedPlayerByColor, seatNumber, viewerSeat, type PlayerView, type Space}
 
 import {useLatest} from './cover';
 import {same} from './same';
-import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
+import {keepTouch, usePressVisit, useTap} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
@@ -417,9 +417,8 @@ const MapCell = React.memo(function MapCell({space, size, seat, label, active, f
   disabled: boolean; alternative: boolean; picker: boolean;
   press: (id: string) => void; node: (id: string, node: React.ComponentRef<typeof Pressable> | null) => void;
 }) {
-  const swipes = React.useContext(GameSwipes);
   const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
-  const activate = guardNextPress(() => press(space.id));
+  const activate = useTap(guardNextPress(() => press(space.id)));
   return (
     <Pressable
       ref={React.useCallback((mounted: React.ComponentRef<typeof Pressable> | null) => node(space.id, mounted), [node, space.id])}
@@ -429,7 +428,7 @@ const MapCell = React.memo(function MapCell({space, size, seat, label, active, f
       aria-pressed={active}
       accessibilityLabel={label}
       accessibilityState={{selected: active, disabled}}
-      onPress={event => {if (!swipes?.dragged(event)) activate(event);}}
+      onPress={activate}
       style={({pressed}) => [
         s.hex,
         {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? opacity * 0.6 : opacity},
@@ -492,7 +491,6 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
   const orbit = spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const cellHeight = Math.ceil(size * 0.866);
-  const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pan = React.useRef(0);
   React.useLayoutEffect(() => { pan.current = 0; }, [zoom]);
@@ -505,7 +503,6 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
     else nodes.current.delete(id);
   }, []);
   React.useLayoutEffect(() => {
-    target.current = (reveal && nodes.current.get(reveal)) || null;
     trigger.current = (inspecting && nodes.current.get(inspecting.id)) || null;
   });
   React.useEffect(() => {
@@ -516,7 +513,7 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
     if (!scroll || !content) return;
     let current = true;
     const offset = viewport.anchor?.offset;
-    target.current?.measureLayout(content, (_, y, _width, h) => {
+    nodes.current.get(reveal)?.measureLayout(content, (_, y, _width, h) => {
       if (!current || offset !== viewport.anchor?.offset) return;
       const tip = hexTip(size, h);
       if (offset !== undefined) {
@@ -545,7 +542,7 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
     let current = true;
-    if (row && board) target.current?.measureLayout(board, (x, _, w) => {
+    if (row && board) nodes.current.get(reveal)?.measureLayout(board, (x, _, w) => {
       if (current && (highlight || x < pan.current || x + w > pan.current + width)) {
         row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
       }

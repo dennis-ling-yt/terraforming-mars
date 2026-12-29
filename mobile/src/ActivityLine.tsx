@@ -1,13 +1,11 @@
 import {activityText, playerName} from './computers.ts';
 import React from 'react';
 import {Text, View} from './Phone';
-import {} from 'react-native';
 import {guardNextPress} from './turnDraft';
 import {Control, styles as s, c} from './UI';
 import {layout, type} from './design';
 import type {ActivityEntry, ActivityPart} from './game';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
-import {Covered} from './cover';
 import {ProductionIcon} from './CardFace';
 import {BoardIcon} from './GameIcon';
 import {boardArt} from './boardArt';
@@ -54,14 +52,14 @@ function CardLink({name, cost, leading, history, afterText, source, flat}: {
 
 type Placement = {tile: number; coordinate?: string; actor?: string; open: () => void};
 
-function PlacementLink({tile, coordinate, open, actor, disabled, history}: Placement & {disabled: boolean; history?: boolean}) {
+function PlacementLink({tile, coordinate, open, actor, history}: Placement & {history?: boolean}) {
   const name = tileNames[tile].toLowerCase();
   const city = name === 'city';
   const article = /^[aeiou]/.test(name) ? 'an' : 'a';
   return (
     <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
       <Text pointerEvents="none" style={s.text}>{actor ? playerName(actor) + ' placed' : 'Placed'} {article} </Text>
-      <Control disabled={disabled} accessibilityRole="link" accessibilityLabel={'Show ' + name + (name === 'ocean' && coordinate ? ' ' + coordinate : '') + ' on Mars'} onPress={guardNextPress(open)}
+      <Control accessibilityRole="link" accessibilityLabel={'Show ' + name + (name === 'ocean' && coordinate ? ' ' + coordinate : '') + ' on Mars'} onPress={guardNextPress(open)}
         style={[s.row, target, {gap: 4}, !history && {paddingVertical: layout.small, paddingHorizontal: 8}]}>
         {city && <BoardIcon name="city" size={20} />}
         <Text style={[s.text, link, {flexShrink: 1}]}>{name}</Text>
@@ -70,8 +68,8 @@ function PlacementLink({tile, coordinate, open, actor, disabled, history}: Place
   );
 }
 
-export default function ActivityLine({entry, placement, visible, recap, history, flat}: {
-  recap?: boolean; history?: boolean; flat?: boolean; entry: ActivityEntry; placement?: Placement; visible: boolean;
+export default function ActivityLine({entry, placement, recap, history, flat}: {
+  recap?: boolean; history?: boolean; flat?: boolean; entry: ActivityEntry; placement?: Placement;
 }) {
   const parts = verifiedParts(entry);
   const paid = entry.history?.paid;
@@ -81,7 +79,7 @@ export default function ActivityLine({entry, placement, visible, recap, history,
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} history={history} disabled={!visible} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
@@ -127,14 +125,12 @@ export default function ActivityLine({entry, placement, visible, recap, history,
   return (
     <>
       {cardIndex >= 0 || production >= 0 || delta ? (
-        <Covered value={!visible}>
-          <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
-        </Covered>
+        <View pointerEvents="box-none" style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>{runs}</View>
       ) : (
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}
       {!!tender && <Text pointerEvents="none" style={s.muted}>Paid {tender}</Text>}
-      {placement && <PlacementLink {...placement} history={history} disabled={!visible} />}
+      {placement && <PlacementLink {...placement} history={history} />}
     </>
   );
 }

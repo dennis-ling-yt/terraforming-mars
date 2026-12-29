@@ -495,7 +495,7 @@ test('nested solar choice gives Capital credit without income and clears on Back
   assert.doesNotMatch(text(id('stage.actions')), /Now|plants|M€|TR/);
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
   await tap('stage.back');
-  assert.ok(!label() && !id('map.board') && state(id('stage.next')).disabled);
+  assert.ok(!label() && !id('stage.screen').querySelector('[data-id="map.board"]') && state(id('stage.next')).disabled);
   await tap('option.1');
   await layout();
   await tap('map.34');

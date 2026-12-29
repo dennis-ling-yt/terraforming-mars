@@ -2,6 +2,7 @@ import React from 'react';
 import {Platform, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle} from 'react-native';
 import {PhoneScale, Text, View} from './Phone';
 import {c, layout, phoneScale, size} from './design';
+import {contentWidth} from './presentation';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {Control} from './UI';
 import {focusOn} from './FilterSheet';
@@ -108,7 +109,7 @@ const StockRows = React.memo(function StockRows({view, heading, clearance, close
   const visit = usePressVisit(view);
   const ratio = phoneScale(width);
   const scale = ratio * fontScale;
-  const room = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
+  const room = contentWidth(width);
   const others = view.players.filter(player => !viewerSeat(view, player));
   const resources = balances(view.thisPlayer).map(({key}) => key);
 

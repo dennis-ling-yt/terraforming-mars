@@ -19,7 +19,7 @@ export function openingLocked(view: PlayerView) {
   );
 }
 
-function contentWidth(width: number) {
+export function contentWidth(width: number) {
   return Math.min(width, layout.maxWidth) - 2 * layout.gutter;
 }
 
@@ -130,14 +130,8 @@ export function placements(heights: number[], count: number, width: number, gap:
 
 // The cells in the first rows of the grid, whichever way `placements` fills it.
 export function firstCells(total: number, count: number, rows: number, downColumns = false) {
-  const cells: Array<number> = [];
-  if (!downColumns) return Array.from({length: Math.min(total, count * rows)}, (_, i) => i);
-  for (let column = 0, start = 0; column < count; column++) {
-    const end = start + Math.ceil((total - start) / (count - column));
-    for (let i = start; i < Math.min(end, start + rows); i++) cells.push(i);
-    start = end;
-  }
-  return cells;
+  const {positions} = placements(Array<number>(total).fill(1), count, 1, 0, downColumns);
+  return positions.flatMap(({top}, i) => top < rows ? [i] : []);
 }
 
 export function fitBlockers(width: number, widths: ReadonlyArray<number>, moreWidth: (n: number) => number, gap: number) {

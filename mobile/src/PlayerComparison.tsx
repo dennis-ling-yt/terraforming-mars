@@ -3,6 +3,7 @@ import {Text, View} from './Phone';
 import {StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, resources, size, tags, type} from './design';
+import {contentWidth} from './presentation';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
@@ -31,7 +32,7 @@ export function PlayerSwitcher({view, player, select}: {
   const name = (p: PublicPlayer) => viewerSeat(view, p) ? 'You' : opponentName(p);
 
   // Reserve the All button and gaps before measuring the player labels.
-  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - layout.tap - view.players.length;
+  const room = contentWidth(width) - layout.tap - view.players.length;
   const available = room / Math.max(1, view.players.length);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const key = (seat: PublicPlayer) => width + ':' + fontScale + ':' + name(seat);
@@ -196,7 +197,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
   });
 
   const overview = mode === 'overview';
-  const usableWidth = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
+  const usableWidth = contentWidth(width);
   const room = usableWidth / fontScale;
   const scale = phoneScale(width);
 
