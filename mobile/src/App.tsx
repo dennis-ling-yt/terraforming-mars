@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Keyboard,
   Linking,
-  KeyboardAvoidingView,
   useWindowDimensions,
   Platform,
 } from 'react-native';
@@ -1391,7 +1390,7 @@ function AppContent({ready}: {ready: boolean}) {
     <SafeAreaView style={s.page} edges={playing ? ['top', 'left', 'right'] : undefined}>
       {!playing && <Backdrop />}
       <StatusBar style="light" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
+      <KeyboardRoom>
         {home && screen !== 'game' && (
           <View testID="lobby.header" style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
             {screen === 'home' ? (
@@ -1657,10 +1656,30 @@ function AppContent({ready}: {ready: boolean}) {
             )}
           </ScrollView>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }
+
+// Makes room for the iPhone keyboard once it is in place.
+//
+// `KeyboardAvoidingView` animates the layout, which leaves no time to draw a tap until the keyboard has arrived.
+function KeyboardRoom({children}: {children: React.ReactNode}) {
+  const [bottom, setBottom] = useState(0);
+  const [keyboard, setKeyboard] = useState<number>();
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const moved = Keyboard.addListener?.('keyboardDidChangeFrame', ({endCoordinates}) => setKeyboard(endCoordinates.screenY || undefined));
+    const hidden = Keyboard.addListener?.('keyboardWillHide', () => setKeyboard(undefined));
+    return () => {
+      moved?.remove();
+      hidden?.remove();
+    };
+  }, []);
+  return <View style={[s.wrap, {paddingBottom: Math.max(0, bottom - (keyboard ?? bottom))}]}
+    onLayout={({nativeEvent: {layout}}) => setBottom(layout.y + layout.height)}>{children}</View>;
+}
+
 export default function App() {
   const scale = phoneScale(useWindowDimensions().width);
   const [loaded, error] = useFonts({Prototype: boardArt.font, ...Ionicons.font});

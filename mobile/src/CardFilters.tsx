@@ -141,6 +141,13 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   React.useEffect(() => {
     if (covered && editing) field.current?.blur();
   }, [covered, editing]);
+
+  // iOS prepares the keyboard before it draws anything else, so the search is on screen first.
+  React.useEffect(() => {
+    if (Platform.OS === 'web' || !editing) return;
+    const frame = requestAnimationFrame(() => field.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
   const {ref, anchor, clearance, noticeHeight = 0, setSearchHeight} = scroll ?? {};
   const beforeKeyboard = React.useRef(0);
   React.useLayoutEffect(() => {
@@ -257,7 +264,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
         onFocus={Platform.OS === 'web' ? () => {setFocused(true); reveal();} : reveal}
         onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
-        accessibilityLabel={'Search ' + title + ' by name'} autoFocus
+        accessibilityLabel={'Search ' + title + ' by name'} autoFocus={Platform.OS === 'web'}
         value={query} onChangeText={value => change({...filters, query: value})} style={s.input}
         autoCapitalize="none" autoCorrect={false} placeholderTextColor={c.muted} returnKeyType="search"
         placeholder={mode === 'picker' ? 'Find a project card' : 'Find in ' + title} onSubmitEditing={close} />}
