@@ -2,9 +2,16 @@ import React, {Activity, useId, useLayoutEffect, useRef, useState} from 'react';
 import {Platform, useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
 import {cardGrid, firstCells, gridSize, placements} from './presentation';
 import {CardArt} from './GameIcon';
+import {same} from './same';
 
 export const GridPending = React.createContext<((pending: boolean) => void) | undefined>(undefined);
-export type GridAnchor = {offset: number; top?: number; cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>};
+export type GridAnchor = {
+  offset: number;
+
+  // Where the grid starts in the scrolled content. The cards are measured from the same point.
+  top?: number;
+  cards?: Array<{key: React.ReactElement['key']; top: number; bottom: number}>;
+};
 export type GridScroll = {
   ref: React.RefObject<React.ComponentRef<typeof ScrollView> | null>; anchor: GridAnchor;
   clearance?: number; noticeHeight?: number; setSearchHeight?: (height: number) => void;
@@ -43,6 +50,10 @@ function estimated(sizes: Array<number>) {
   const known = sizes.filter(Boolean);
   const average = Math.ceil(known.reduce((sum, size) => sum + size, 0) / Math.max(1, known.length));
   return known.length === sizes.length ? sizes : sizes.map(size => size || average);
+}
+
+function webRect(node?: Pick<Element, 'getBoundingClientRect'> | null) {
+  return Platform.OS === 'web' ? node?.getBoundingClientRect?.() : undefined;
 }
 
 // How far the card at the top edge of the screen moves when the cards are placed again.
@@ -90,6 +101,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   const ready = layout.order === arrangement && (layout.expired || layout.initial && !layout.loading);
   const [started, setStarted] = useState('');
   const whole = every || started === arrangement;
+  // Every card that was ever on, and those that are on now.
   const [shown] = useState(() => new Set<React.Key | null>());
   const [drawn] = useState(() => new Set<React.Key | null>());
   React.useEffect(() => {
@@ -151,12 +163,13 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     return sizes;
   }
 
+  const measuredOrder = useRef('');
+
   // Retained cells with unchanged bounds need not send another layout event after sorting.
-  const read = useRef('');
   useLayoutEffect(() => {
     const sizes = readHeights();
-    const fresh = read.current !== arrangement;
-    read.current = arrangement;
+    const fresh = measuredOrder.current !== arrangement;
+    measuredOrder.current = arrangement;
 
     // Without a height to go by, the cards in view cannot be told apart.
     if (!sizes.some(Boolean)) setStarted(arrangement);
@@ -165,7 +178,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     // Cards that join below the ones in view never hide them.
     setLayout(previous => {
       const loading = multipleRows && pending.size > 0 && (fresh || previous.loading);
-      if (previous.key === key && !loading && !previous.loading && sizes.every((size, i) => size === previous.sizes[i])) return previous;
+      if (previous.key === key && !loading && !previous.loading && same(sizes, previous.sizes)) return previous;
       return {key, order: arrangement, sizes, initial: measured(sizes) ? sizes : undefined, loading};
     });
   }, [key, pending, multipleRows]);
@@ -199,7 +212,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   });
 
   function onLayout(event: LayoutChangeEvent) {
-    const live = Platform.OS === 'web' ? list.current?.getBoundingClientRect?.().width : undefined;
+    const live = webRect(list.current)?.width;
     const available = live && live > 0 && Number.isFinite(live) ? live : event.nativeEvent.layout.width;
     if (report && children.length > 1 && available > 0) {
       // Two size events can cancel each other before the next layout effect.
@@ -232,7 +245,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     if (!position || !scroll || !content || !node) return;
     const {anchor} = scroll;
     let current = true;
-    const settle = (_: number, y: number) => {
+    const settle = (y: number) => {
       if (!current) return;
       const cards = cardsAt(y, position, sizes);
       const shift = moved(anchor, cards);
@@ -246,9 +259,9 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     };
 
     // `measureLayout` answers later in a browser, which could show the old position first.
-    const [top, start] = [list.current, content].map(node => Platform.OS === 'web' ? node?.getBoundingClientRect?.().top : undefined);
-    if (top !== undefined && start !== undefined) settle(0, top - start);
-    else list.current?.measureLayout(content, settle);
+    const [box, start] = [webRect(list.current), webRect(content)];
+    if (box && start) settle(box.top - start.top);
+    else list.current?.measureLayout(content, (_, y) => settle(y));
     return () => { current = false; };
   });
 

@@ -893,8 +893,11 @@ function AppContent({ready}: {ready: boolean}) {
     if (!pending || !home || busy || active.current) return;
     setPending(undefined);
     run(async signal => {
-      const [lobby, view] = [api<Home>('/home', {}, signal),
-        Promise.resolve(sending.current.get(pending.id)).then(() => api<PlayerView>('/view', {id: pending.id}, signal))];
+      const read = async () => {
+        await sending.current.get(pending.id);
+        return api<PlayerView>('/view', {id: pending.id}, signal);
+      };
+      const [lobby, view] = [api<Home>('/home', {}, signal), read()];
       view.catch(() => {});
       const latest = await lobby;
       if (latest.name !== home.name) leaveGame();
@@ -902,7 +905,7 @@ function AppContent({ready}: {ready: boolean}) {
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
       if (table) {
         try {
-          showJoined(table, await (latest.name === home.name ? view : api<PlayerView>('/view', {id: table.id}, signal)), latest.name);
+          showJoined(table, await (latest.name === home.name ? view : read()), latest.name);
         } catch (e) {
           if (!refused(e)) throw e;
           if (table.id === game?.id) return dropGame(table.id, latest.name, e);
@@ -1492,7 +1495,7 @@ function AppContent({ready}: {ready: boolean}) {
                   attempts.current.set(game.id, attemptedMove(view, title));
                   setUnconfirmed(title || 'Your move');
                   if (!(e instanceof RequestFailure) || e.status !== 409) return;
-                  const fresh = await api<PlayerView>('/view', {id: game.id}).catch(error => {
+                  const fresh = await api<PlayerView>('/view', {id: game.id}, signal).catch(error => {
                     if (live.current === source) throw error;
                   });
                   if (fresh && live.current === source) showView(game.id, fresh);
