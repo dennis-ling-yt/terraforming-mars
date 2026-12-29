@@ -65,6 +65,7 @@ for (const width of [375, 440]) {
       await resize(w, height);
       assert.equal(!changes.hidden, height === 20 && w >= 150, w + ' x ' + height);
       if (scale) assert.deepEqual(native(changes).style.transform, [{scale}]);
+      assert.equal(native(changes).style.transformOrigin, 'left center');
     }
     await resize(width - 32, 28);
     assert.deepEqual(layout(), before);
@@ -147,6 +148,26 @@ test('scroll, covered layers, rivals and expiry cannot expose a stale line', asy
   assert.ok(id('move.line'));
   await render(play({...city, expiresAt: Date.now()}));
   assert.ok(!changed() && !id('move.line'));
+});
+
+test('the line leaves the card search and the open resource table alone', async t => {
+  const project = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [{name: 'Mine'}, {name: 'Asteroid'}]};
+  const {id, tap, text} = await draw(t, play(city, {view: {...view, cardsInHand: project.cards, waitingFor: project}}));
+  const size = () => act(() => {
+    measure(id('move.line'), 343, 28);
+    measure(id('move.changes'), 200, 20);
+  });
+  await size();
+  assert.match(text(id('move.line')), /C1/);
+  await tap('game.stock');
+  assert.equal(text(id('move.line')), '');
+  await tap('stock.dismiss');
+  assert.match(text(id('move.line')), /C1/);
+  await tap('filters.search');
+  assert.ok(!id('move.line'));
+  await tap('filters.done');
+  await size();
+  assert.match(text(id('move.line')), /C1/);
 });
 
 test('a late timeout cannot keep changes on a remeasured total', async t => {
@@ -348,6 +369,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(text(line()), '');
     assert.deepEqual(controls(), before);
     const list = get('[data-icon="time-outline"]').parentElement!.parentElement!.parentElement!;
+    const {paddingTop} = Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat());
+    assert.equal(paddingTop, 28 - 6, 'the first panel starts below the line');
     const scroll = (y: number) => act(() => Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}}));
     await scroll(12);
     assert.ok(!line());

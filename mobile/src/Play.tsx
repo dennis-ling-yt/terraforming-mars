@@ -9,7 +9,7 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, useCovered, useLatest, useUntilLeft} from './cover';
+import {Covered, useCover, useCovered, useLatest, useUntilLeft} from './cover';
 import {same} from './same';
 import {CardSearch, Check, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
@@ -996,7 +996,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{overlay}</ScrollView>}
       </View>
       {!singlePage && moveActions()}
-      {!(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
+      {!finding && !(paying ? paymentScrolled : listScrolled) && resultLine?.(paying && !chosen)}
       {reference && budget && <StandardProjects name={budget.name} close={() => showReference(false)} />}
     </>
   );
@@ -1080,6 +1080,7 @@ function ResultLine({view, feedback, compact, table}: {
 }) {
   const [gap, setGap] = useState<Bounds>();
   const [line, setLine] = useState<Bounds>();
+  const open = useCover(table);
   const spare = React.useSyncExternalStore(table.subscribe, () => table.place.spare) || layout.small;
   const losses: Array<React.ReactNode> = [];
   const gains: Array<React.ReactNode> = [];
@@ -1103,7 +1104,7 @@ function ResultLine({view, feedback, compact, table}: {
     </View>);
   }
   if ((!losses.length && !gains.length) || feedback.expiresAt <= Date.now()) return null;
-  const show = fits(gap, line && {...line, width: line.width * smallestResult});
+  const show = !open && fits(gap, line && {...line, width: line.width * smallestResult});
   const scale = gap && line ? Math.min(1, gap.width / line.width) : 1;
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
