@@ -168,14 +168,14 @@ test('views are finished once the computers stop, without a request', async t =>
 });
 
 test('joining shows the game as it is after the join is saved, to a seat that is still in it', async t => {
-  const {fixture, view, move, check} = await start(t);
+  const {fixture, view, move, check, whenHeld} = await start(t);
   const before = await fixture({row: true});
   const state = JSON.parse(before.state);
   const table = JSON.parse(before.meta);
   const joined = async replace => {
     await fixture({lost: {hold: true}});
     const answer = fixture({seat: ['/join', 'east', undefined, {view: true}]});
-    while (!(await fixture({count: true})).held) await delay(20);
+    await whenHeld();
     await fixture({replace});
     await fixture({release: true});
     return (await answer).data;

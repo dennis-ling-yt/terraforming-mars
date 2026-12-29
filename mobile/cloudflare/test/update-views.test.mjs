@@ -15,8 +15,13 @@ async function start(t, draft) {
 }
 
 // How a check is answered at once, or that it waits.
-async function soon(answer) {
-  return Promise.race([answer, delay(300, 'waits')]);
+async function soon(answer, ms = 300) {
+  return Promise.race([answer, delay(ms, 'waits', {ref: false})]);
+}
+
+// The answer to a check that something ended before its full wait of 18 seconds.
+async function ended(answer) {
+  return soon(answer, 10000);
 }
 
 test('a rival\'s move brings the new view of the seat that waits, and of no other', async t => {
@@ -44,7 +49,7 @@ test('a rival\'s move brings the new view of the seat that waits, and of no othe
 
   // The next check by the same phone ends the one before.
   await changes(0);
-  assert.deepEqual(await next, {changed: false});
+  assert.deepEqual(await ended(next), {changed: false});
 });
 
 test('a phone that does not ask for views is answered as before', async t => {
@@ -112,8 +117,8 @@ test('a change in the list of games brings the list, but not after signing out',
   // Signing out ends both kinds of check without an answer.
   const {marker} = await api(0, 'home');
   const {version} = await view(1);
-  const ended = [api(0, 'changes', {marker, home: true}, 401), api(1, 'changes', {id, marker, view: true, base: version}, 401)];
-  assert.equal(await soon(Promise.race(ended)), 'waits');
+  const checks = [api(0, 'changes', {marker, home: true}, 401), api(1, 'changes', {id, marker, view: true, base: version}, 401)];
+  assert.equal(await soon(Promise.race(checks)), 'waits');
   for (const seat of [0, 1]) await api(seat, 'logout');
-  for (const answer of ended) assert.equal((await answer).message, 'Sign in again to continue.');
+  for (const check of checks) assert.equal((await ended(check)).message, 'Sign in again to continue.');
 });
