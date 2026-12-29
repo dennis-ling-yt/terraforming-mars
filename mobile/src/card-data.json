@@ -2506,7 +2506,7 @@
   },
   "Insulation": {
     "type": "automated",
-    "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps. -X +",
+    "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps.",
     "tags": [],
     "requirements": "",
     "cost": 2,
@@ -6589,7 +6589,7 @@
   },
   "Indentured Workers": {
     "type": "event",
-    "description": "The next card you play this generation costs 8 M€ less. next card -1 VP",
+    "description": "The next card you play this generation costs 8 M€ less. -1 VP",
     "tags": [],
     "requirements": "",
     "cost": 0,
@@ -10240,7 +10240,7 @@
   },
   "Floating Trade Hub": {
     "type": "prelude",
-    "description": "X Action: Add 2 floaters to ANY card, or remove any number of floaters here to gain that many of one standard resource.",
+    "description": "Action: Add 2 floaters to ANY card, or remove any number of floaters here to gain that many of one standard resource.",
     "tags": [
       "space"
     ],
