@@ -71,7 +71,9 @@ const element = `
       'data-role': p.accessibilityRole, 'aria-hidden': p['aria-hidden'],
       hidden: style.opacity === 0 || style.display === 'none' || (p['aria-hidden'] && p.pointerEvents === 'none'),
       onClick: p.onPress && (e => {e.stopPropagation(); if (!p.disabled) p.onPress(e);}),
-    }, p.children);
+
+      // As on a phone, a list also draws its refresh control.
+    }, p.refreshControl ? react.createElement(react.Fragment, null, p.children, p.refreshControl) : p.children);
   };
 `;
 const mocks: Record<string, string> = {

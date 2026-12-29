@@ -219,3 +219,46 @@ test('a pull of the hand that never ends cannot hold back the next move', async 
   await run(() => t.mock.timers.tick(500));
   assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
 });
+
+for (const run of [
+  {name: 'begins late', list: 'cards.scroll', drag: [['onScrollBeginDrag', 0], ['onScroll', -105]], held: false},
+  {name: 'ends late', list: 'cards.scroll', drag: [['onScrollEndDrag', -40]], held: true},
+] as const) {
+  test('a pull behind another tab that ' + run.name + ' leaves the pull in front alone', async t => {
+    const {Platform} = await import('react-native');
+    const prior = Platform.OS;
+    Object.assign(Platform, {OS: 'ios'});
+    t.after(() => Object.assign(Platform, {OS: prior}));
+    const {open, id, press, run: job} = await app(t);
+    const send = (list: string, event: string, y: number) =>
+      job(() => Reflect.get(native(id(list)), event)({nativeEvent: {contentOffset: {y}}}));
+    await open({...before, cardsInHand: [{name: 'Mine'}, {name: 'Birds'}]});
+    await press(id('tab.2'));
+    await press(id('tab.0'));
+    if (run.held) {
+      await send('turn.scroll', 'onScrollBeginDrag', 0);
+      await send('turn.scroll', 'onScroll', -105);
+    }
+    for (const [event, y] of run.drag) await send(run.list, event, y);
+    await job(() => t.mock.timers.tick(1500));
+    assert.equal(!!Reflect.get(native(id('turn.submit')), 'disabled'), run.held);
+  });
+}
+
+test('a pull of the project list ends when the payment covers it', async t => {
+  const {Platform} = await import('react-native');
+  const prior = Platform.OS;
+  Object.assign(Platform, {OS: 'ios'});
+  t.after(() => Object.assign(Platform, {OS: prior}));
+  const {open, id, press, run} = await app(t);
+  const mine = {name: 'Mine', calculatedCost: 4};
+  await open({...before, cardsInHand: [mine], waitingFor: {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [mine],
+    paymentOptions: {}}});
+  const send = (event: string, y: number) => run(() => Reflect.get(native(id('turn.scroll')), event)({nativeEvent: {contentOffset: {y}}}));
+  await send('onScrollBeginDrag', 0);
+  await send('onScroll', -105);
+  await press(id('select.Mine'));
+  assert.ok(id('payment.scroll'));
+  await run(() => t.mock.timers.tick(1500));
+  assert.ok(!Reflect.get(native(id('turn.submit')), 'disabled'));
+});

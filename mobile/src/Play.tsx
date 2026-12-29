@@ -646,10 +646,12 @@ type Refresh = (list: string, active: boolean, drag?: Drag) => Drag &
 // UIRefreshControl can insert its 60 pt inset while the finger is still moving.
 // Keep the system spinner in the exposed space and refresh on release instead.
 const pullDistance = 80;
-function GamePull({ready, list, detach, ...control}: React.ComponentProps<typeof RefreshControl> & {
-  ready: boolean; list: string; detach: (list: string) => void;
+function GamePull({ready, list, attach, ...control}: React.ComponentProps<typeof RefreshControl> & {
+  ready: boolean; list: string; attach: (list: string) => () => void;
 }) {
-  React.useLayoutEffect(() => () => detach(list), [list, detach]);
+  // A hidden list can keep its old props for a while, but it always learns that it is covered.
+  const covered = useCovered();
+  React.useLayoutEffect(() => covered ? undefined : attach(list), [covered, list, attach]);
   if (Platform.OS !== 'ios') return <RefreshControl {...control} />;
   return <ActivityIndicator size="large" color={control.tintColor} animating={ready} aria-hidden
     style={{position: 'absolute', alignSelf: 'center', transform: [{translateY: (control.progressViewOffset ?? 0) - 40}]}} />;
@@ -1335,18 +1337,22 @@ export default function Play(props: Props) {
   const [finished, setFinished] = useState<string>();
   const [ready, setReady] = useState<string>();
   const dragging = useRef<string | undefined>(undefined);
-
-  // A replaced scroll view can disappear before it sends the end of its drag.
-  const detach = React.useCallback((list: string) => {
+  const inFront = useRef(new Set<string>());
+  const endDrag = React.useCallback((list: string) => {
     if (dragging.current !== list) return;
     dragging.current = undefined;
     setReady(undefined);
   }, []);
 
-  // So can a list that stays ready behind another tab.
-  React.useLayoutEffect(() => () => {
-    if (dragging.current) detach(dragging.current);
-  }, [tab, side, detach]);
+  // A list that is replaced or covered may never send the end of its drag, or send it late.
+  const attach = React.useCallback((list: string) => {
+    const lists = inFront.current;
+    lists.add(list);
+    return () => {
+      lists.delete(list);
+      endDrag(list);
+    };
+  }, [endDrag]);
 
   const refreshGame = useLatest(props.onRefresh);
   const goBack = useLatest(props.onBack);
@@ -1375,13 +1381,13 @@ export default function Play(props: Props) {
       scrollsToTop: active && toTop,
       scrollEventThrottle: 16,
       refreshControl: Platform.OS === 'web' ? undefined : (
-        <GamePull list={list} detach={detach} ready={ready === list} refreshing={pulling === list} onRefresh={() => read(list)}
+        <GamePull list={list} attach={attach} ready={ready === list} refreshing={pulling === list} onRefresh={() => read(list)}
           accessibilityLabel={pulling === list ? 'Updating game' : undefined}
           tintColor={done ? 'transparent' : c.hot} progressViewOffset={Platform.OS === 'ios' ? (done ? -60 : -9) : undefined} />
       ),
       ...(Platform.OS !== 'ios' ? drag : {
         onScrollBeginDrag: e => {
-          dragging.current = list;
+          if (inFront.current.has(list)) dragging.current = list;
           if (done) setFinished(undefined);
           drag.onScrollBeginDrag?.(e);
         },
@@ -1392,14 +1398,13 @@ export default function Play(props: Props) {
           setReady(past ? list : undefined);
         },
         onScrollEndDrag: e => {
-          dragging.current = undefined;
-          setReady(undefined);
+          endDrag(list);
           drag.onScrollEndDrag?.(e);
           if (e.nativeEvent.contentOffset.y <= -pullDistance) void read(list);
         },
       }),
     };
-  }, [finished, ready, pulling, toTop, detach, read]);
+  }, [finished, ready, pulling, toTop, attach, endDrag, read]);
   const checking = !!(props.refreshing || pulling || (ready && !props.busy));
 
   // Most checks end sooner than this. Showing each one would only make the ring and the buttons flash.
