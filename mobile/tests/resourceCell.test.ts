@@ -28,6 +28,12 @@ test('short names keep the differing part and distinguish the viewer from a play
   assert.equal(shortName(view, {...players[2], name: '😀abcde'}, 4), '😀ab…');
 });
 
+test('names with too little room keep three telling letters before they fall back to a seat number', () => {
+  const names = ['AlexandertheBrave', 'AlexandertheFirst', 'AlexandertheFourth', 'AlexandertheFifth'];
+  const roster = {...view, players: [players[0], ...names.map((name, i) => ({...players[i + 1], name}))]};
+  assert.deepEqual(fitNames(roster, 2.6), ['You', 'Aav', 'Ars', 'Art', 'Aft']);
+});
+
 for (const names of [
   ['AlexandertheBrave', 'AlexandertheFirst', 'AlexandertheGreat', 'AlexandertheFourth'],
   ['martian_researcher_1', 'martian_researcher_2', 'Luna', 'Atlas'],

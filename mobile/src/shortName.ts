@@ -18,14 +18,16 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   if (same.length < 2) return prefix(name) + '…';
 
   // Keep a common window that distinguishes every name with the same visible start, even before a shared suffix.
-  const tail = Math.min(2, limit - 2);
-  const start = (value: string[]) => value.slice(0, limit - tail - 1).join('').toLowerCase();
-  const group = rivals.filter(other => other.length > limit && start(other) === start(name));
-  const shortest = Math.min(...group.map(other => other.length));
-  for (let skip = 0; skip <= shortest - limit; skip++) {
-    const segment = (value: string[]) => value.slice(-tail - skip, value.length - skip).join('');
-    if (new Set(group.map(other => segment(other).toLowerCase())).size === group.length) {
-      return name.slice(0, limit - tail - 1).join('') + '…' + segment(name);
+  // Three characters say more as letters alone when the dots leave too few to tell the names apart.
+  const others = rivals.filter(other => other.length <= limit).map(other => other.join('').toLowerCase());
+  for (const [tail, dots] of limit === 3 ? [[1, '…'], [2, '']] as const : [[2, '…']] as const) {
+    const start = (value: string[]) => value.slice(0, limit - tail - dots.length).join('') + dots;
+    const group = rivals.filter(other => other.length > limit && start(other).toLowerCase() === start(name).toLowerCase());
+    const shortest = Math.min(...group.map(other => other.length));
+    for (let skip = 0; skip <= shortest - limit; skip++) {
+      const shown = (value: string[]) => start(value) + value.slice(-tail - skip, value.length - skip).join('');
+      const taken = [...others, ...group.map(other => shown(other).toLowerCase())];
+      if (new Set(taken).size === taken.length) return shown(name);
     }
   }
   return numbered();
