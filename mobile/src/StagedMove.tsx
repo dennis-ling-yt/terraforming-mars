@@ -160,6 +160,9 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   };
   const payments = form ? paymentRows(form) : [];
   const choice = form && !project ? activeChoice(form) : undefined;
+
+  // The confirmation page repeats the card, the payment and the earlier choices left out above the map.
+  const placing = choice?.prompt.type === 'space';
   const target = choice?.prompt.type === 'card' && choice.prompt.max === 1 ? choice.draft.cards?.[0] : undefined;
   const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
@@ -234,7 +237,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
   const effect = placement.selection?.preview;
   const printedOnly = !!effect && !effect.income;
-  const space = choice?.prompt.type === 'space' && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
+  const space = placing && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
 
   // The fee for drawing a Prelude names no card of its own.
   const question = nested && promptTitle(selectedOption, projected) || prompt &&
@@ -258,7 +261,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         if (overflow.scroll(y)) anchor.offset = y;
       }} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
+      contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || placing) && {gap: layout.gap}]}>
       <View style={s.line}>
         <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
         <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
@@ -266,10 +269,10 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           cancel();
         }} />
       </View>
-      <Text accessibilityRole="header" style={type.heading}>{title}</Text>
-      <Text style={type.small}>Preview · No move submitted</Text>
-      {!!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
-      {previous.map((step, i) => {
+      <Text accessibilityRole="header" style={type.heading}>{placing && question || title}</Text>
+      {!placing && <Text style={type.small}>Preview · No move submitted</Text>}
+      {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
+      {!placing && previous.map((step, i) => {
         const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
         const loss = target?.prompt.productionLoss;
         if (loss && target?.prompt.type === 'player' && target.draft.value) {
@@ -309,7 +312,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
-        {question !== title && <Text style={type.strong}>{question}</Text>}
+        {!placing && question !== title && <Text style={type.strong}>{question}</Text>}
         {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +

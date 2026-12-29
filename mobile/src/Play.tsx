@@ -713,6 +713,8 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   // would slide up to the tab bar. A small screen needs that height for the choices.
   const payable = choice.prompt.type === 'projectCard' || choice.prompt.type === 'payment';
   const chosen = !project && !tight && prompt.type === 'or' && draft.index !== undefined ? prompt.options?.[draft.index] : undefined;
+
+  // While a space is chosen, the placement's own title and Cancel are all that sits above the map.
   const choosingSpace = choice.prompt.type === 'space';
   const placement = usePlacement(view, choice.prompt, choice.draft, active && !sheet && !delayed && !refreshing && !busy);
   const opening = prompt.type === 'initialCards';
@@ -816,10 +818,10 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
-  const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable} onActivity={onActivity} />;
+  const recapPanel = <Recap key="recap" compact={stackedMenu} view={view} recap={recap} hidden={payable || choosingSpace} onActivity={onActivity} />;
   const question = (
     <>
-      {prompt.sourceCard && !amountOnly(prompt, view) &&
+      {prompt.sourceCard && !choosingSpace && !amountOnly(prompt, view) &&
         !(fee?.sourceCard === prompt.sourceCard && amountOnly(fee, view)) && <Text style={s.mint}>{prompt.sourceCard}</Text>}
       {offer ? <View style={{gap: 4}}>
         <View style={[s.draftRow, {columnGap: 8 * scale, rowGap: 4 * scale}]}>
@@ -884,7 +886,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                     </> : (
                       <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
                         stackedMenu || shortMenu ? {gap: 4} : {display: 'contents'}}>
-                        {!titledPayment && !pickerHeading && question}
+                        {!titledPayment && !pickerHeading && (!choosingSpace || prompt === choice.prompt) && question}
                         {recapPanel}
                       </View>
                     )}
