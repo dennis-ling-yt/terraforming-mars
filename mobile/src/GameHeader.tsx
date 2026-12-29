@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
+import * as RN from 'react-native';
 import {Text, View} from './Phone';
-import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
+import {Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -37,6 +38,24 @@ type Props = {
 };
 
 const gamesWidth = 58;
+const barTop = 4;
+
+// The circle that turns around Home or Back during a check. The phone's own spinner has no room for a symbol inside.
+function CheckRing({size, left}: {size: number; left: number}) {
+  const [turn] = useState(() => typeof RN.Animated?.loop === 'function' ? new RN.Animated.Value(0) : undefined);
+  React.useEffect(() => {
+    if (!turn) return;
+    const spin = RN.Animated.loop(RN.Animated.timing(turn, {toValue: 1, duration: 900, easing: RN.Easing.linear,
+      useNativeDriver: Platform.OS !== 'web', isInteraction: false}));
+    spin.start();
+    return () => spin.stop();
+  }, [turn]);
+  const Ring = turn ? RN.Animated.View : View;
+  return <Ring accessible accessibilityRole="progressbar" accessibilityLabel="Updating game" style={[s.ring, {
+    width: size, height: size, left: left + (layout.tap - size) / 2, top: barTop + (layout.tap - size) / 2,
+    transform: turn && [{rotate: turn.interpolate({inputRange: [0, 1], outputRange: ['0deg', '360deg']})}],
+  }]} />;
+}
 
 export const GameHeader = React.memo(function GameHeader({hidden, title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, sheet, changes}: Props) {
   const {game, thisPlayer} = view;
@@ -130,10 +149,6 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const paddingLeft = overflow ? 0 : Math.max(0, gap - left);
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
-  // The Home symbol ends before its tap area does. The space from there to the first value holds the small spinner.
-  const homeEdge = layout.tap / 2 + 11 * scale;
-  const beside = layout.tap - homeEdge + edgeGap + paddingLeft;
-
   // Keep the compact size for these values even after the smaller measurements fit.
   React.useLayoutEffect(() => {
     if (draft && measured && overflow && currentSizing.current === sizing) setReduced(draftSize);
@@ -217,24 +232,22 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
     <View testID="game.header" pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
       style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
-        paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
-        {updating && nested ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy && !table?.open}
-            onPressIn={event => {contact.start = pressContact(event);}}
-            onPress={event => {
-              const time = pressTime(event);
-              const blocked = guard.recent(pressStart(event, contact.start));
-              contact.start = undefined;
-              if (!contact.live || blocked) return;
-              if (table?.open) return table.toggle();
-              if (!stepBack) return onBack();
-              if (!contact.steps) return;
-              guard.record(time);
-              pressGuard.record(time, event.nativeEvent, 'action');
-              stepBack.back();
-            }} />}
-        {updating && !nested && <ActivityIndicator size="small" style={[s.checking, {left: leading + homeEdge + beside / 2 - 10,
-          transform: [{scale: Math.min(0.6, (beside - 4) / 20)}]}]} color={c.hot} accessibilityLabel="Updating game" />}
+        paddingTop: barTop, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
+        <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && (busy || updating) && !table?.open}
+          onPressIn={event => {contact.start = pressContact(event);}}
+          onPress={event => {
+            const time = pressTime(event);
+            const blocked = guard.recent(pressStart(event, contact.start));
+            contact.start = undefined;
+            if (!contact.live || blocked) return;
+            if (table?.open) return table.toggle();
+            if (!stepBack) return onBack();
+            if (!contact.steps) return;
+            guard.record(time);
+            pressGuard.record(time, event.nativeEvent, 'action');
+            stepBack.back();
+          }} />
+        {updating && <CheckRing size={Math.min(layout.tap, 36 * scale)} left={leading} />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
@@ -306,8 +319,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 }, same);
 
 const s = StyleSheet.create({
-  // Between the Home symbol and the first value, so a check moves nothing and never covers the way out.
-  checking: {position: 'absolute', top: 4 + layout.tap / 2 - 10, width: 20, height: 20, pointerEvents: 'none'},
+  ring: {position: 'absolute', borderWidth: 2, borderRadius: 99, borderColor: c.hot + '33', borderTopColor: c.hot, pointerEvents: 'none'},
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
