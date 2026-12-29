@@ -1,12 +1,11 @@
-import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
-import {create, loadTurn, play, preview, inspect, turnWindowFor, requiredRequests} from './engine.mjs';
-import {GameLogs} from '../../src/server/routes/GameLogs.ts';
 import {activityEntry, recapPreview} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused} from './monitor.mjs';
+
+const rules = () => require('./rules.mjs');
 
 function changeMarker(revision, {players, computerStatus, phase}) {
   // A player can pass before using Vitor. Refresh open action menus once, in any generation.
@@ -49,7 +48,7 @@ function publicView(view, log, table, state) {
   const {id, game, players, thisPlayer, ...rest} = view;
   const {revision} = state;
   const {players: seats, computerStatus} = table;
-  rest.turnWindow = turnWindowFor(view, log, state);
+  rest.turnWindow = rules().turnWindowFor(view, log, state);
   if (rest.waitingFor && rest.turnWindow) rest.recap = recapPreview(rest.turnWindow);
   const {spectatorId, ...board} = game;
   const strip = ({id, discordId, ...player}) => {
@@ -174,11 +173,11 @@ export class Table extends DurableObject {
 
     // On creation the first waits have not started yet. Automatic batches have no human move.
     // Ask before the computers move on from the game that `prior` stands at.
-    const required = move?.required ?? (table.phase && table.responseRevision !== undefined ? requiredRequests(prior) : undefined);
-    const next = advance(state, table.players, limit, careful);
+    const required = move?.required ?? (table.phase && table.responseRevision !== undefined ? rules().requiredRequests(prior) : undefined);
+    const next = rules().advance(state, table.players, limit, careful);
     table.computerStatus = next.status;
     if (next.status === 'paused') computerPaused(table.id, next.category, next.version);
-    const {views, log} = inspect(next.state,true);
+    const {views, log} = rules().inspect(next.state,true);
     boardSummary(table, views, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
     await this.persist(table, next.state, actor);
@@ -196,7 +195,7 @@ export class Table extends DurableObject {
       }));
       // Shuffle once, before dealing. All private views and computer turns use this order.
       const players = this.constructor.seatOrder(invites);
-      const state = create(players.map(p => p.name), draft, showVP);
+      const state = rules().create(players.map(p => p.name), draft, showVP);
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
       if (draft === 'stack') table.stackRanking = true;
       // A link game starts while its host can be away.
@@ -213,7 +212,7 @@ export class Table extends DurableObject {
   async alarm(info) {
     const table = this.metadata();
     if (table.computerStatus === 'playing') {
-      const state = loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
+      const state = rules().loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
       // The batch before a retry can have run out of CPU time.
       await this.progress(table, state, undefined, undefined, {careful: !!info?.isRetry});
       // persist reschedules the next batch or the earliest human alert.
@@ -292,11 +291,11 @@ export class Table extends DurableObject {
         await this.persist(table);
         return {};
       }
-      const state = loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
+      const state = rules().loadTurn(JSON.parse(this.sql.exec('SELECT state FROM game WHERE id=1').one().state));
       if (path === '/preview') {
         check(state.requestIds[index] && state.requestIds[index] === body.requestId,
           'This turn has changed. Refresh to continue.', 409);
-        return preview(state, index, body.actions);
+        return rules().preview(state, index, body.actions);
       }
       if (path === '/move' || path === '/retry-computer') {
         let next = state;
@@ -305,7 +304,7 @@ export class Table extends DurableObject {
           check(state.requestIds[index] && state.requestIds[index] === body.requestId,
             'This turn has changed. Refresh to continue.', 409);
           move = {prior: state, seat};
-          next = play(state, index, body.action, required => {move.required = required;}, careful);
+          next = rules().play(state, index, body.action, required => {move.required = required;}, careful);
         } else {
           check(table.computerStatus === 'paused' &&
             body.marker === changeMarker(state.revision, table),
@@ -314,14 +313,14 @@ export class Table extends DurableObject {
         const result = await this.progress(table, next, name, move, {careful});
         return publicView(result.views[index], result.log, table, result.state);
       }
-      const {views, log} = inspect(state,true);
+      const {views, log} = rules().inspect(state,true);
       const view = views[index];
       if (updated) await this.persist(table);
       if (path === '/view') return publicView(view, log, table, state);
       check(path === '/activity', 'Unknown route.', 404);
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
-      return new GameLogs().getLogsForGameView(view.id, {gameLog: log}, body.generation)
+      return new (rules().GameLogs)().getLogsForGameView(view.id, {gameLog: log}, body.generation)
         .map(entry => activityEntry(entry, view.players, true)).reverse();
     });
   }

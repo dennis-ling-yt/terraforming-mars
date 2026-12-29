@@ -18,6 +18,10 @@ test('a table whose last move was lost plays the next one in small batches, unti
   await api(0, 'move', move, 503);
   await api(0, 'move', {...move, requestId: 'old'}, 409);
   let view = await api(0, 'move', move);
+  while (view.computerStatus === 'playing') {
+    await delay(20);
+    view = await api(0, 'view', {id});
+  }
   const {preludeCardsInHand: [prelude]} = view;
   await api(0, 'move', {id, requestId: view.requestId, action: {type: 'card', cards: [prelude.name]}});
   assert.deepEqual((await fixture()).filter(r => r.path === '/move').map(r => r.careful), [false, true, true, true, false]);

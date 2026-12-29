@@ -1,8 +1,9 @@
 // A local-only build. No Wrangler account, provider credentials or remote bindings.
 import {build} from 'esbuild';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
+import {gameConfig} from '../src/game.ts';
 
 export const root = fileURLToPath(new URL('.', import.meta.url));
 export const output = resolve(root, '../.local/cloudflare');
@@ -22,6 +23,23 @@ const storageAdapters = {
   },
 };
 
+// No table can hold a card from an expansion that `gameConfig` turns off. Leave those cards
+// out: reading and compiling the Worker is most of the wait after a quiet period.
+const {expansions} = gameConfig(['A', 'B'], false);
+const cardManifests = {
+  name: 'card-manifests',
+  setup(builder) {
+    builder.onLoad({filter: /[\\/]src[\\/]server[\\/]cards[\\/].*CardManifests?\.ts$/}, async ({path}) => {
+      const source = await readFile(path, 'utf8');
+      const manifests = [...source.matchAll(/^export const (\w+) = new ModuleManifest\(\{\s*module: '(\w+)'/gm)];
+      if (!manifests.length) throw Error('No module name in ' + path);
+      if (manifests.some(([,, module]) => module === 'base' || expansions[module] !== false)) return;
+      return {loader: 'ts', contents: "import {ModuleManifest} from '../ModuleManifest';\n" +
+        manifests.map(([, name, module]) => `export const ${name} = new ModuleManifest({module: '${module}'});`).join('\n')};
+    });
+  },
+};
+
 export async function bundle(dest = output, entry = 'worker.mjs') {
   await mkdir(dest, {recursive: true});
   const {metafile} = await build({
@@ -36,7 +54,7 @@ export async function bundle(dest = output, entry = 'worker.mjs') {
     target: 'es2022',
     external: ['cloudflare:workers', 'node:crypto'],
     minify: true,
-    plugins: [storageAdapters],
+    plugins: [storageAdapters, cardManifests],
     define: {
       'process.env.SERVER_ID': 'undefined',
       'process.env.STATS_ID': 'undefined',

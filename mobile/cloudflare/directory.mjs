@@ -1,6 +1,5 @@
 import {setupOpenGames, pendingGames, updateRoster} from './open-games.mjs';
 import {computerName, difficulties} from '../src/computers.ts';
-import {newStrategyVersion} from './computer.mjs';
 import {tableFailure} from './monitor.mjs';
 import {derive, resetKey, resetLifetime, validPassword} from './passwords.mjs';
 import {DurableObject} from 'cloudflare:workers';
@@ -8,6 +7,7 @@ import {configuredProviders} from './apns.mjs';
 import {createDevices} from './devices.mjs';
 import {check, respond, unwrap} from './protocol.mjs';
 
+const rules = () => require('./rules.mjs');
 const encoder = new TextEncoder();
 const waitMs = 18000;
 const random = size => crypto.getRandomValues(new Uint8Array(size)).toHex();
@@ -190,7 +190,7 @@ export class Directory extends DurableObject {
     const name = names[0];
     const players = names.map(n => ({name: n, profile: this.profile(n)}));
     computers.forEach((computer, i) => players.push({
-      name: computerName(i, computer), computer, strategyVersion: newStrategyVersion(computer),
+      name: computerName(i, computer), computer, strategyVersion: rules().newStrategyVersion(computer),
     }));
     const table = this.table(id);
     const result = await table.initialize(id, title, players, draft, showVP, claims, actor);
