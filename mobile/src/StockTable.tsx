@@ -30,7 +30,7 @@ export class StockState extends Cover {
 
   measure(place: Partial<StockState['place']>) {
     const next = {...this.place, ...place};
-    if (next.top === this.place.top && next.heading === this.place.heading) return;
+    if (same(next, this.place)) return;
     this.place = next;
     this.notify();
   }
@@ -56,13 +56,15 @@ type Props = {
 };
 
 // Waits out of sight while closed, so a tap only has to show it. An open table always has the current game.
-export function StockTable({view: current, table: state, clearance, close, closed, select: choose}: Props) {
+export function StockTable({view: current, table: state, clearance, close: dismiss, closed, select: choose}: Props) {
   const open = useCover(state);
-  const {top} = React.useSyncExternalStore(state.subscribe, () => state.place);
+  const place = React.useSyncExternalStore(state.subscribe, () => state.place);
+  const settled = React.useDeferredValue(place);
   const ready = React.useDeferredValue(true, false);
   const behind = React.useDeferredValue(current);
   const view = open ? current : behind;
   const select = useLatest(choose);
+  const close = useLatest(dismiss);
   const web = Platform.OS === 'web';
   const table = React.useRef<React.ComponentRef<typeof View>>(null);
   const list = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -88,17 +90,17 @@ export function StockTable({view: current, table: state, clearance, close, close
   return <View ref={table} testID={open ? 'stock.table' : 'stock.closed'} onTouchStart={keepTouch} onAccessibilityEscape={close}
     role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
     pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
-    style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>
+    style={[{position: 'absolute', top: place.top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>
     <Covered value={false} by={state.closed}>
-      <StockRows view={view} table={state} clearance={clearance} close={close} select={select} list={list} />
+      <StockRows view={view} heading={(open ? place : settled).heading} clearance={clearance} close={close} select={select} list={list} />
     </Covered>
   </View>;
 }
 
-const StockRows = React.memo(function StockRows({view, table, clearance, close, select, list}: Omit<Props, 'closed'> & {
+const StockRows = React.memo(function StockRows({view, heading, clearance, close, select, list}: Omit<Props, 'closed' | 'table'> & {
+  heading?: StockColumn[];
   list: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }) {
-  const {heading} = React.useSyncExternalStore(table.subscribe, () => table.place);
   const {width, fontScale} = useWindowDimensions();
   const visit = usePressVisit(view);
   const ratio = phoneScale(width);
