@@ -20,7 +20,7 @@ export function baseline(release) {
 const shared = new Set([
   'card-data.json', 'cardFacts.ts', 'cardGuide.ts', 'cards.ts', 'computers.ts',
   'decisions.ts', 'design.ts', 'director.ts', 'effects-actions.ts', 'effects-automated.ts',
-  'effects-opening.ts', 'effects.ts', 'game.ts', 'invite.ts', 'standings.ts', 'turnGuide.ts',
+  'effects-opening.ts', 'effects.ts', 'game.ts', 'invite.ts', 'promptWords.ts', 'standings.ts', 'turnGuide.ts',
 ].map(file => 'mobile/src/' + file));
 
 export function route(files) {
