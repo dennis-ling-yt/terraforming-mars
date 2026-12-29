@@ -38,11 +38,13 @@ for (const [name, full, typing, top] of [
     const list = id(name);
     const find = (key: string) => list.querySelector<HTMLElement>('[data-id="' + key + '"]')!;
     let viewport: number = full;
+    let keyboard = false;
+    const grown = () => viewport + (keyboard || id('game.globals') ? 0 : 90);
     let offset = 0;
     let headerAtRestore = false;
     Object.assign(list, {
-      getInnerViewRef: () => list, getBoundingClientRect: () => ({height: viewport}),
-      measure: (done: (...values: number[]) => void) => done(0, 0, 375, viewport),
+      getInnerViewRef: () => list, getBoundingClientRect: () => ({height: grown()}),
+      measure: (done: (...values: number[]) => void) => done(0, 0, 375, grown()),
       scrollTo: ({y}: {y: number}) => {
         offset = y;
         if (y === 26) headerAtRestore = !!id('game.globals');
@@ -58,6 +60,7 @@ for (const [name, full, typing, top] of [
     assert.ok(find('filters.query').parentElement === find('filters.done').parentElement);
     await act(() => listeners.get('keyboardWillShow')!());
     viewport = typing;
+    keyboard = true;
     const input = find('filters.query');
     Object.assign(input, {
       isFocused: () => true, getBoundingClientRect: () => ({top: 53}),
@@ -66,7 +69,7 @@ for (const [name, full, typing, top] of [
     await act(() => listeners.get('keyboardDidShow')!());
     await act(() => Reflect.get(native(input), 'onChangeText')('Mine'));
     assert.equal(offset, top + 52);
-    viewport = full;
+    viewport = full + 90;
     await act(() => listeners.get('keyboardWillHide')!());
     const minimum = () => Object.assign({}, ...[Reflect.get(native(list), 'contentContainerStyle')].flat()).minHeight ?? 0;
     assert.ok(minimum() >= viewport + offset, 'native scroll would clamp the offset as the keyboard hides');

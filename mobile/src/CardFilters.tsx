@@ -143,16 +143,21 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     if (covered && editing) field.current?.blur();
   }, [covered, editing]);
 
+  const {ref, anchor, clearance, noticeHeight = 0, setSearchHeight} = scroll ?? {};
+  const beforeKeyboard = React.useRef(0);
+
   // iOS prepares the keyboard before it draws anything else, so the search is on screen first.
   React.useEffect(() => {
     if (Platform.OS !== 'ios' || !editing) return;
     const frame = requestAnimationFrame(() => {
-      if (!cover?.covered) field.current?.focus();
+      if (cover?.covered) return;
+
+      // The list has grown by the game header, and the keyboard has not taken its part yet.
+      beforeKeyboard.current = ref?.current?.getBoundingClientRect?.().height ?? 0;
+      field.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [editing]);
-  const {ref, anchor, clearance, noticeHeight = 0, setSearchHeight} = scroll ?? {};
-  const beforeKeyboard = React.useRef(0);
   React.useLayoutEffect(() => {
     if (editing) return () => setSearchHeight?.(0);
   }, [editing, setSearchHeight]);
@@ -395,7 +400,8 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   text: {...display, fontSize: size.small, flexShrink: 1},
   search: {flex: 1, minWidth: '100%', flexDirection: 'row', alignItems: 'center', borderRadius: layout.small, borderWidth: 1, borderColor: c.revision, backgroundColor: c.panel},
-  input: {color: type.body.color, fontSize: type.body.fontSize, paddingVertical: 0, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10},
+  // As tall as the row, also when large text makes its button taller.
+  input: {alignSelf: 'stretch', color: type.body.color, fontSize: type.body.fontSize, paddingVertical: 0, flex: 1, minWidth: 0, minHeight: layout.tap, paddingLeft: 10},
   query: {flexDirection: 'row', maxWidth: '100%', gap: 5},
   choice: {flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6},
   empty: {gap: layout.gap, alignItems: 'flex-start'},
