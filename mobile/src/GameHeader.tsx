@@ -117,9 +117,9 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const right = nested ? edgeGap + gamesInset : 0;
   const spaces = keys.length - 1;
   const free = room + trim;
-  const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
-    (free + left + right) / (spaces + (nested ? 2 : 1)));
-  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * 4);
+  const shared = (free + left + right) / (spaces + (nested ? 2 : 1));
+  const spacing = nested ? shared : Math.min(free / spaces, shared);
+  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && (nested ? shared < 6 : room < spaces * 4));
   const minimumGap = !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
   const retryGap = retry && drafting ? 12 : gap;
@@ -128,6 +128,10 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? gap > spacing : content > viewport;
   const paddingLeft = overflow ? 0 : Math.max(0, gap - left);
+
+  // Back and Games are narrower than their tap areas. The values may start under those edges to keep every gap equal.
+  const under = nested && measured && !retry && !overflow ?
+    {marginLeft: Math.min(0, gap - left), marginRight: Math.min(0, gap - right)} : undefined;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
   // The Home symbol ends before its tap area does. The space from there to the first value holds the small spinner.
@@ -219,7 +223,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating && nested ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy && !table?.open}
+          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy && !table?.open} style={{zIndex: 1}}
             onPressIn={event => {contact.start = pressContact(event);}}
             onPress={event => {
               const time = pressTime(event);
@@ -243,7 +247,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-            style={[{flex: 1}, webStops && {scrollSnapType: 'x mandatory'} as ViewStyle]} onContentSizeChange={retry ? setRetryContent : setContent}
+            style={[{flex: 1}, under, webStops && {scrollSnapType: 'x mandatory'} as ViewStyle]} onContentSizeChange={retry ? setRetryContent : setContent}
             contentContainerStyle={[s.stats, {gap, paddingLeft, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>

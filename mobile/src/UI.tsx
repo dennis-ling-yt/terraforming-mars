@@ -1,6 +1,6 @@
 import React from 'react';
 import {Text, TextInput, View} from './Phone';
-import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, type ViewStyle, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
@@ -215,10 +215,12 @@ export function Tool({
   onPressIn,
   onPress,
   disabled,
+  style,
 }: {
   testID?: string;
   label: string;
   icon: Icon;
+  style?: ViewStyle;
   onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   disabled?: boolean;
@@ -232,7 +234,7 @@ export function Tool({
       disabled={disabled}
       onPressIn={onPressIn}
       onPress={onPress}
-      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}]}
+      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}, style]}
     >
       <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled ? c.muted : c.white} />
     </Control>

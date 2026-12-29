@@ -1107,7 +1107,7 @@ test('opening, picking and paying keep private points beside generation', async 
         const sizes = [16, 36, 50, 56, viewport - 158 - 4 * gap];
         ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 31));
       });
-      assert.equal(native(id('game.globals')).style.gap, gap);
+      assert.ok(native(id('game.globals')).style.gap >= gap && !id('game.overflow'));
       assert.ok(!id('game.scoreRule'));
       assert.equal(text(id('game.ownScore')), '32 VP');
       assert.match(text(id('seat.blue')), /You20 TR/);

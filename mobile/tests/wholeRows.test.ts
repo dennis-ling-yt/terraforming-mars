@@ -97,7 +97,7 @@ for (const os of ['web', 'ios'] as const) {
       assert.equal(markers().length, 0);
     };
     noWebSnap();
-    const widths = [16, 32, 49, 65, 41];
+    const widths = [16, 32, 49, 85, 41];
     await act(() => trackRow(id).forEach((cell, i) => measure(cell, widths[i], 26)));
     const {stops} = checkStops(row, trackRow(id), widths, 176.425, 4, 0.001);
     if (os === 'web') {
