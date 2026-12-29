@@ -49,7 +49,7 @@ export function UnderStock({table, hidden, ...props}: React.ComponentProps<typeo
   const inert = Platform.OS === 'web' ? (node: unknown) => {
     if (node instanceof window.HTMLElement) node.inert = open;
   } : undefined;
-  return <View ref={inert} pointerEvents={hidden || open ? 'none' : 'auto'} aria-hidden={hidden || open} {...props} />;
+  return <View ref={inert} collapsable={false} pointerEvents={hidden || open ? 'none' : 'auto'} aria-hidden={hidden || open} {...props} />;
 }
 
 type Props = {
@@ -91,7 +91,7 @@ export function StockTable({view: current, table: state, clearance, close: dismi
     return () => document.removeEventListener('keydown', escape);
   }, [close, open, web]);
   if (!open && !ready) return;
-  return <View ref={table} testID={open ? 'stock.table' : 'stock.closed'} onTouchStart={keepTouch} onAccessibilityEscape={close}
+  return <View ref={table} collapsable={false} testID={open ? 'stock.table' : 'stock.closed'} onTouchStart={keepTouch} onAccessibilityEscape={close}
     role={web ? 'group' : undefined} accessibilityLabel={web ? 'Resource table' : undefined} tabIndex={web ? -1 : undefined}
     pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
     style={[{position: 'absolute', top: place.top, left: 0, right: 0, bottom: 0, outlineWidth: web ? 0 : undefined}, !open && offstage]}>

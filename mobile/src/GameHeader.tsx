@@ -233,10 +233,11 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 
   // The stock can move without resizing when another tab adds or removes the seats.
   // On Players the chevron overlaps the switcher or open table and needs to receive taps above both.
+  // It is in front on every tab, because iOS takes the whole screen apart to change the order.
   return (
-    <View testID="game.header" pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
-      style={[roster && {zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
-      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
+    <View testID="game.header" collapsable={false} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
+      style={[{zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
+      <MeasuredRow collapsable={false} aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: barTop, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && !table?.open && (busy || updating)} style={{zIndex: 1}}
           onPressIn={event => {contact.start = pressContact(event);}}
@@ -314,7 +315,8 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
           style={[s.lines, {marginTop: lift, marginBottom: below,
           paddingVertical: strip}]}>
           <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
-          {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={s.disclosure}>
+          {table && <View style={s.cut} />}
+          {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={[s.disclosure, roster && {backgroundColor: c.bg}]}>
             <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
           </View>}
         </View>
@@ -336,8 +338,11 @@ const s = StyleSheet.create({
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
   disclosure: {
     position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 14, bottom: -7,
-    backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
+
+  // Cuts the rule for the chevron without covering the changes a move shows just below it.
+  cut: {position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 4, bottom: -2, backgroundColor: c.bg},
   stock: {zIndex: 1, marginHorizontal: layout.gutter},
   lines: {borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
 });

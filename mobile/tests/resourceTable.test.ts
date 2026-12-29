@@ -191,7 +191,7 @@ test('the Players disclosure takes taps above the switcher and the open table', 
     assert.equal(!!id('stock.table'), open);
   }
   await tap('tab.0');
-  assert.equal(native(id('game.header')).style.zIndex, undefined);
+  assert.equal(native(id('game.header')).style.zIndex, 1);
   assert.equal(Reflect.get(native(id('game.disclosure')), 'pointerEvents'), 'none');
 });
 

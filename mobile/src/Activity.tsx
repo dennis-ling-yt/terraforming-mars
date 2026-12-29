@@ -98,7 +98,7 @@ const Picking = React.createContext(false);
 
 function LogPart(props: React.ComponentProps<typeof View>) {
   const hidden = React.useContext(Picking);
-  return <View {...props} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
+  return <View {...props} collapsable={false} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
