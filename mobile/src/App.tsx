@@ -29,6 +29,7 @@ import {beta, currentView, moveNeedsRefresh, normalizeInvite, previousAlerts, re
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
+import {afterScreen} from './afterScreen';
 import type {NextGameOffer, NextGameRow} from './Play';
 import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
@@ -1431,7 +1432,7 @@ function AppContent({ready}: {ready: boolean}) {
           </View>
         )}
         {!playing && messages}
-        {playing ? (
+        <GameStage>{playing && (
           <PlaySession recapPreference={recapPreference}
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
@@ -1554,7 +1555,8 @@ function AppContent({ready}: {ready: boolean}) {
               });
             }}
           />
-        ) : (
+        )}</GameStage>
+        {!playing && (
           <ScrollView
             ref={screen === 'new' ? setupScroll : undefined}
             key={screen + (home?.name || '')}
@@ -1659,6 +1661,34 @@ function AppContent({ready}: {ready: boolean}) {
       </KeyboardRoom>
     </SafeAreaView>
   );
+}
+
+// Holds the open game. On an iPhone the lobby is drawn before the game behind it is taken apart, which takes several frames.
+function GameStage({children: game}: {children: React.ReactNode}) {
+  const open = !!game;
+  const [visit, setVisit] = useState({open, count: 0});
+  if (open !== visit.open) setVisit({open, count: visit.count + Number(open)});
+  const [size, setSize] = useState<{width: number; height: number}>();
+  const last = useRef<React.ReactNode>(undefined);
+  const [, clear] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    if (game) {
+      last.current = game;
+      return;
+    }
+    return afterScreen(() => {
+      last.current = undefined;
+      clear(n => n + 1);
+    });
+  }, [game]);
+  if (Platform.OS !== 'ios') return game;
+  if (!game && !last.current) return;
+
+  // The last size stays, so nothing in the hidden game is laid out again.
+  return <View key={visit.count} collapsable={false} pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open}
+    onLayout={open ? event => setSize(event.nativeEvent.layout) : undefined}
+    style={open ? s.wrap : {position: 'absolute', top: 0, left: 0, ...size, transform: [{translateX: '100%'}]}}>{game || last.current}</View>;
 }
 
 // Makes room for the iPhone keyboard once it is in place.

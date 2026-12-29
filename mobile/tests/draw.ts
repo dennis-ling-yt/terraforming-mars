@@ -90,6 +90,13 @@ const mocks: Record<string, string> = {
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
   '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",
   'expo-linear-gradient': element + "export const LinearGradient = element('div')",
+  // What the app draws ahead is ready at once, except your own hidden board, which repeats what is on another player's.
+  // A test that sets `ahead` runs the work itself.
+  './afterScreen': `export function afterScreen(work, wait) {
+    if (!globalThis.ahead) return wait > 300 ? undefined : react.startTransition(work);
+    ahead.add(work);
+    return () => ahead.delete(work);
+  }`,
   './boardArt': `export const boardArt = new Proxy({}, {
     get: (_, name) => name, getOwnPropertyDescriptor: (_, name) => name === 'flash' ? undefined : ({configurable:true, enumerable:true, value:''}),
   })`,

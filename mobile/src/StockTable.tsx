@@ -13,6 +13,7 @@ import {opponentName, SeatMark, StockIcon, stripSpacing, type StockColumn} from 
 import {Cover, Covered, useCover, useLatest} from './cover';
 import {ResourceCell, resourceWidths} from './ResourceCell';
 import {same} from './same';
+import {afterScreen} from './afterScreen';
 import {playerState} from './standings';
 import {shortName} from './shortName';
 
@@ -62,7 +63,9 @@ export function StockTable({view: current, table: state, clearance, close: dismi
   const open = useCover(state);
   const place = React.useSyncExternalStore(state.subscribe, () => state.place);
   const settled = React.useDeferredValue(place);
-  const ready = React.useDeferredValue(true, false);
+  const [early, setEarly] = React.useState(Platform.OS === 'ios');
+  React.useEffect(() => afterScreen(() => setEarly(false)), []);
+  const ready = React.useDeferredValue(!early, false);
   const behind = React.useDeferredValue(current);
   const view = open ? current : behind;
   const select = useLatest(choose);

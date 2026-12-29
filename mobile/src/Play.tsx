@@ -36,6 +36,7 @@ import {Goals} from './Goals';
 import {BoardSummary, draftColor, opponentName, seatName, Seats, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparison';
 import {offstage, StockState, StockTable, UnderStock, WhileStock} from './StockTable';
+import {afterScreen} from './afterScreen';
 import {CardList, CardRows, type BoardState, type HandFilters} from './CardList';
 import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
@@ -264,6 +265,11 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
     if (visited) boards?.set(key, state);
     if (!visible || !player.tableau.length) state.reader = undefined;
   }, [boards, key, state, visited, visible, player.tableau]);
+  // Your own board is one tap from your hand, so it is drawn before you ask for it, once the game is on screen.
+  React.useEffect(() => {
+    if (!own || roster || Platform.OS === 'web') return;
+    return afterScreen(() => setVisited(true), 700);
+  }, [own, roster]);
   if (!visited && !visible) return null;
   if (!visited) setVisited(true);
   return (
@@ -1225,6 +1231,7 @@ export default function Play(props: Props) {
   const [stockReturn, setStockReturn] = useState<StockReturn & {replacement?: typeof replacement} | undefined>(browsing?.stockReturn);
   const tabVisit = usePressVisit(String(tab));
   const [overviewVisit, setOverviewVisit] = useState(0);
+  const players = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const roster = tab === 4;
   const viewed = roster && seated && rosterSeat ? boardSeat(view, rosterSeat) : undefined;
   if (rosterSeat && !boardSeat(view, rosterSeat)) {
@@ -1255,7 +1262,7 @@ export default function Play(props: Props) {
   const [mounted, setMounted] = useState(() => {
     const tabs = tab === 1 ? [0, 1] : [0];
     if (tab === 4) tabs.push(4);
-    if (tab === 4 || tab === 2 || turn.from || handSize(view)) tabs.push(2);
+    if (tab === 4 || tab === 2 || turn.from || Platform.OS !== 'ios' && handSize(view)) tabs.push(2);
     return tabs;
   });
 
@@ -1264,9 +1271,15 @@ export default function Play(props: Props) {
     setMounted([...mounted, 1]);
   }
 
-  // The map is the slowest tab to draw, so it is drawn before the player asks for it.
+  // The hand and the map are the slowest tabs to draw, so they are drawn before the player asks for them.
   React.useEffect(() => {
-    if (view.game.spaces?.length) React.startTransition(() => setMounted(tabs => tabs.includes(1) ? tabs : [...tabs, 1]));
+    const prepare = (tab: number) => setMounted(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]);
+    const hand = handSize(view) ? afterScreen(() => prepare(2)) : undefined;
+    const map = view.game.spaces?.length ? afterScreen(() => prepare(1), 300) : undefined;
+    return () => {
+      hand?.();
+      map?.();
+    };
   }, []);
 
   const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
@@ -1418,9 +1431,15 @@ export default function Play(props: Props) {
   });
   const pressTab = useLatest((i: number) => {
     if (i === 4 && !table.covered) {
-      if (browsing) browsing.comparison = undefined;
       setRosterSeat(null);
-      setOverviewVisit(n => n + 1);
+
+      // Building every row again costs a frame, so do it only when a heading or a sort has to go back.
+      const left = browsing?.comparison;
+      if (left?.mode === 'overview' && !left.sort) players.current?.scrollTo?.({y: 0, animated: false});
+      else {
+        if (browsing) browsing.comparison = undefined;
+        setOverviewVisit(n => n + 1);
+      }
     }
     setTab(i);
   });
@@ -1649,7 +1668,7 @@ export default function Play(props: Props) {
                         scrolling.current = undefined;
                         setReading(false);
                       } : undefined}
-                      ref={i === 1 ? map : undefined}
+                      ref={i === 1 ? map : i === 4 ? players : undefined}
                       style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
                       contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
                       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
