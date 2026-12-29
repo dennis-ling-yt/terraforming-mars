@@ -409,6 +409,17 @@ test('a kept game cannot ask a paused computer to go on until its check succeeds
   assert.ok(!retry());
 });
 
+test('a computer that already went on shows the current turn instead of an instruction to refresh', async t => {
+  const ui = await app(t, lobby);
+  await ui.open({...destination, computerStatus: 'paused'}, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Retry computer turn'));
+  await ui.reply('/retry-computer', {error: 'This turn has changed. Refresh to continue.'}, 409);
+  await ui.reply('/view', destination);
+  assert.ok(!ui.button('Retry computer turn'));
+  assert.doesNotMatch(ui.text(), /Refresh to continue/);
+});
+
 test('opening a game that fails to load still checks the list that Back left', async t => {
   const ui = await app(t, lobby);
   await ui.open(destination, 'Second');

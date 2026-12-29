@@ -140,6 +140,10 @@ test('an amount that the totals of its action leave out keeps its line', () => {
   assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 2);
   root.history!.effects!.push({kind: 'stock', player: 'blue', unit: 'steel', amount: 1});
   assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 1);
+  const spent = {...row('lost 1 titanium', 'blue', 4, 'change'), history: {...history, counted: true}};
+  assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 2);
+  root.history!.effects!.push({kind: 'payment', player: 'blue', unit: 'titanium', amount: -1});
+  assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 1);
   const raid = played('Hired Raiders', 1, {...history, role: 'action', effects: [{kind: 'stock', player: 'red', unit: 'megacredits', amount: 6}]});
   const both = {...row('gained 6 M€ by discarding 3 cards', 'red', 2), history: {coveredBy: 'a'}};
   assert.equal(presentRows([raid, both], names, () => undefined).rows.length, 2);

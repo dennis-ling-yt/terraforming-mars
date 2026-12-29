@@ -196,6 +196,12 @@ function sameTotal(change: Change, effect: Change): effect is Counted {
   return sameUnit(change, effect) && change.kind !== 'tile' && Math.sign(effect.amount) === Math.sign(change.amount);
 }
 
+// The service saves what an action cost as its payment, which its log can also call a loss.
+function paidFor(change: Change, effect: Change) {
+  return change.kind === 'stock' && change.amount < 0 && effect.kind === 'payment' &&
+    effect.player === change.player && effect.unit === change.unit;
+}
+
 // The service links a rival's line to an action. The action must also show the same amount here.
 function coveredChange(entry: DisplayEntry, source: DisplayEntry) {
   const play = source.display;
@@ -328,7 +334,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
 
     // A total is what the action came to, so a line that is part of it can hold more than the total.
     const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
-      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) : sameTotal(c, e) && Math.abs(e.amount) >= Math.abs(c.amount)));
+      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) || paidFor(c, e) : sameTotal(c, e) && Math.abs(e.amount) >= Math.abs(c.amount)));
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
