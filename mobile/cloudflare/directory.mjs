@@ -340,6 +340,7 @@ export class Directory extends DurableObject {
       if (deal) return this.publish(id, deal, true);
       return {id, link, expires};
     }
+    if (path === '/home') return this.home(key, name);
     const profile = this.profile(name);
     if (this.beta && ['/device', '/logout'].includes(path)) {
       if (path === '/logout') {
@@ -373,7 +374,6 @@ export class Directory extends DurableObject {
       await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
       return {};
     }
-    if (path === '/home') return this.home(key, name, profile);
     check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
     check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
@@ -383,19 +383,16 @@ export class Directory extends DurableObject {
       tableFailure(body.id, path, 500);
       throw error;
     } finally {
-      if (path === '/move' || path === '/retry-computer') {
-        if (!result || result.status >= 500) this.careful.add(body.id);
-        else if (result.status === 200) this.careful.delete(body.id);
-      }
-
       // A table can commit even when its RPC reply is lost.
       if (!result || result.status === 200 || result.status >= 500) {
         if (path === '/join') {
           this.notify(body.id, this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id).toArray().map(p => p.name));
         } else if (path === '/move' || path === '/retry-computer') {
           if (result?.status === 200) {
+            this.careful.delete(body.id);
             this.notify(body.id, result.data.players.filter(p => !p.computer).map(p => p.name).filter(n => !result.data.invitedNames.includes(n)));
           } else {
+            this.careful.add(body.id);
             const names = [];
             for (const {name} of this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id)) {
               const lobby = this.lobbies.get(name);
@@ -411,7 +408,8 @@ export class Directory extends DurableObject {
     return unwrap(result);
   }
 
-  async home(key, name, profile = this.profile(name)) {
+  async home(key, name) {
+    const profile = this.profile(name);
     const supportsLinks = this.supportsLinks();
     // Capture before fan-out. A racing move invalidates even a partially read lobby.
     const lobby = this.lobby(name);

@@ -211,7 +211,6 @@ export function preview(state, seatIndex, actions, careful) {
   return copy(previewSteps(take(state, careful), seatIndex, actions));
 }
 
-// Optional draft repicks also have request IDs, but nobody is waiting for them.
 export function requiredRequests(state) {
   const game = take(state);
   const required = pendingRequests(state, game.players.map(p => p.getWaitingFor()));
@@ -219,6 +218,7 @@ export function requiredRequests(state) {
   return required;
 }
 
+// Optional draft repicks also have request IDs, but nobody is waiting for them.
 function pendingRequests(state, prompts) {
   return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
 }
@@ -240,7 +240,11 @@ export function play(state, seatIndex, action, onRequests, careful) {
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
   onRequests?.(pendingRequests(state, previous));
-  if (state.ballot) return lockPack(game, state, seatIndex, action);
+  if (state.ballot) {
+    const next = lockPack(game, state, seatIndex, action);
+    games.set(next, game);
+    return next;
+  }
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
@@ -317,9 +321,7 @@ function lockPack(game, state, seat, action) {
   if (!rows) {
     const requestIds = state.requestIds.slice();
     requestIds[seat] = nextPack(ballot, seat) ? crypto.randomUUID() : null;
-    const next = {...state, revision, requestIds, ballot};
-    games.set(next, game);
-    return next;
+    return {...state, revision, requestIds, ballot};
   }
   // A short deck can leave only one card per player. Otherwise the engine
   // assigns the final leftover automatically and creates the purchase offers.
@@ -334,9 +336,7 @@ function lockPack(game, state, seat, action) {
   }
   if (game.phase !== Phase.RESEARCH) throw incompatible();
   const {ballot: completed, ...prior} = state;
-  const next = {...prior, ...envelope(game, revision, decisions(game), checkpoint(game))};
-  games.set(next, game);
-  return next;
+  return {...prior, ...envelope(game, revision, decisions(game), checkpoint(game))};
 }
 
 function rankingPrompt(state, index, view) {

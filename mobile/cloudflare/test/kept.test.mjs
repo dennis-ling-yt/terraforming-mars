@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {group} from './qa-group.mjs';
-
-const opening = ({waitingFor}) => ({type: 'initialCards', responses:
-  waitingFor.options.map(o => ({type: 'card', cards: o.cards.slice(0, o.min).map(c => c.name)}))});
+import {group, opening} from './qa-group.mjs';
 
 const names = ['west', 'east'];
 
@@ -39,37 +36,42 @@ async function start(t) {
       assert.deepEqual(await api(seat, 'activity', {id, generation: 1}), expected.pages[0]);
     }
   }
-  return {api, id, fixture, view, move, prelude, check};
+
+  async function whenHeld() {
+    for (let i = 0; i < 100 && !(await fixture({count: true})).held; i++) await delay(20);
+    assert.ok((await fixture({count: true})).held);
+  }
+  return {api, id, fixture, view, move, prelude, check, whenHeld};
 }
 
 for (const restarted of [false, true]) {
-test('a save put back by hand is shown, also one with the same revision' + (restarted ? ', after a restart' : ''), async t => {
-  const {fixture, view, move, check} = await start(t);
-  const put = async save => {
-    await fixture({step: true});
-    await fixture({replace: save});
-    if (restarted) await fixture({restart: true});
-  };
-  const before = await fixture({row: true});
-  await move(0);
-  const west = await fixture({row: true});
-  const [first] = await Promise.all([view(0), check()]);
-  await put(before);
-  await check();
-  assert.ok((await view(0)).waitingFor);
-  await move(1);
-  const second = await view(0);
-  await check();
-  assert.equal(second.marker, first.marker);
-  assert.notEqual(second.version, first.version);
-  await put(west);
-  await check();
-  assert.deepEqual(await view(0), first);
-  await put(before);
-  await check();
-  const {data} = await fixture({seat: ['/changes', 'west', undefined, {marker: '0:2'}]});
-  assert.deepEqual(data, {changed: false});
-});
+  test('a save put back by hand is shown, also one with the same revision' + (restarted ? ', after a restart' : ''), async t => {
+    const {fixture, view, move, check} = await start(t);
+    const put = async save => {
+      await fixture({step: true});
+      await fixture({replace: save});
+      if (restarted) await fixture({restart: true});
+    };
+    const before = await fixture({row: true});
+    await move(0);
+    const west = await fixture({row: true});
+    const [first] = await Promise.all([view(0), check()]);
+    await put(before);
+    await check();
+    assert.ok((await view(0)).waitingFor);
+    await move(1);
+    const second = await view(0);
+    await check();
+    assert.equal(second.marker, first.marker);
+    assert.notEqual(second.version, first.version);
+    await put(west);
+    await check();
+    assert.deepEqual(await view(0), first);
+    await put(before);
+    await check();
+    const {data} = await fixture({seat: ['/changes', 'west', undefined, {marker: '0:2'}]});
+    assert.deepEqual(data, {changed: false});
+  });
 }
 
 test('a save that seats other people than its metadata is refused', async t => {
@@ -148,13 +150,12 @@ test('work after an answer uses the game as it is by then', async t => {
 });
 
 test('an answer held after its write is whole, and the next one shows the later move', async t => {
-  const {id, fixture, view, move, check} = await start(t);
+  const {id, fixture, view, move, check, whenHeld} = await start(t);
   const seat = (path, name, body, version) => fixture({seat: [path, name, {enabled: false, reminder: 0, sleep: false, zone: 'UTC', version}, {id, ...body}]});
   const held = async call => {
     const {seats} = await fixture({fresh: true, lost: {hold: true}});
     const answer = call();
-    for (let i = 0; i < 100 && !(await fixture({count: true})).held; i++) await delay(20);
-    assert.ok((await fixture({count: true})).held);
+    await whenHeld();
 
     // Another move, and a request that starts from it, before the held one goes on.
     return {seats, answer, release: async () => {
@@ -181,11 +182,11 @@ test('an answer held after its write is whole, and the next one shows the later 
 });
 
 test('a move held after its write answers with its own save, and the next check with the later one', async t => {
-  const {api, id, fixture, view, move, check} = await start(t);
+  const {api, id, fixture, view, move, check, whenHeld} = await start(t);
   const {requestId, waitingFor} = await view(0);
   await fixture({lost: {hold: true}});
   const held = api(0, 'move', {id, requestId, action: opening({waitingFor})});
-  for (let i = 0; i < 100 && !(await fixture({count: true})).held; i++) await delay(20);
+  await whenHeld();
   const {seats} = await fixture({fresh: true});
   await move(1);
   await view(0);

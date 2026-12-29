@@ -12,6 +12,8 @@ const names = ['west', 'east', 'south', 'north', 'middle'];
 const steps = Number(process.env.SPEED_STEPS ?? 0);
 const seed = Number(process.env.SPEED_SEED ?? 0.4);
 
+const versionOf = (name, view) => createHash('sha256').update(name + '\n' + JSON.stringify(view)).digest('hex');
+
 function same(actual, expected, title) {
   if (!isDeepStrictEqual(actual, expected)) assert.deepEqual(actual, expected, title);
 }
@@ -35,7 +37,7 @@ async function compare({api, fixture, id, held, keep}, title) {
       const {version, ...rest} = answers[i].view;
       same(rest, view, title + ', ' + name);
       same(answers[i].pages, pages, title + ', History of ' + name);
-      assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(rest)).digest('hex'));
+      assert.equal(version, versionOf(name, rest));
 
       // A phone that names the view it holds is told that nothing changed, or gets the new one.
       const {update, again} = answers[i];
@@ -102,7 +104,7 @@ for (const {title, people, computers = [], draft, moves = 45} of [
           const response = await post(seat, 'move', move);
           if (response.ok) {
             const {version, ...answer} = await response.json();
-            assert.equal(version, createHash('sha256').update(name + '\n' + JSON.stringify(answer)).digest('hex'));
+            assert.equal(version, versionOf(name, answer));
             old = view.requestId;
             saves++;
             break;

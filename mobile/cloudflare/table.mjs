@@ -61,6 +61,11 @@ function versioned(name, text) {
   return text.slice(0, -1) + ',"version":"' + version + '"}';
 }
 
+// The finished text of the view of the seat at `i`, from what inspect returned for `state`.
+function finished(table, i, {views, log, state}) {
+  return versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state)));
+}
+
 function versionOf(text) {
   return text.slice(-66, -2);
 }
@@ -153,8 +158,8 @@ export class Table extends DurableObject {
     } catch { /* Every use of the table expects this. */ }
   }
 
-  // The lobby and most alarms work from metadata alone. Any other request starts at
-  // current(), and runs to the storage writes without yielding to another move.
+  // The lobby, joining, muting and most alarms work from metadata alone. Any other request
+  // starts at current(), and runs to the storage writes without yielding to another move.
   metadata() {
     return JSON.parse(this.sql.exec('SELECT meta FROM game WHERE id=1').one().meta);
   }
@@ -209,8 +214,7 @@ export class Table extends DurableObject {
     const {views, log} = rules().inspect(state, true, seats);
     this.kept.log = log;
     for (const i of seats) {
-      if (this.kept.views[i]) continue;
-      this.kept.views[i] = versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state)));
+      this.kept.views[i] = finished(table, i, {views, log, state});
       this.kept.stored = false;
     }
   }
@@ -288,7 +292,7 @@ export class Table extends DurableObject {
     else await this.ctx.storage.setAlarm(due);
   }
 
-  async progress(table, state, actor, move, {limit, careful} = {}) {
+  async progress(table, state, {actor, move, limit, careful} = {}) {
     const prior = move?.prior ?? state;
 
     // An older writer may have advanced the game without recording its waits.
@@ -325,7 +329,7 @@ export class Table extends DurableObject {
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
       if (draft === 'stack') table.stackRanking = true;
       // A link game starts while its host can be away.
-      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined), undefined, {limit: 12});
+      await this.progress(table, state, {actor: actor ?? (this.live ? invites[0].name : undefined), limit: 12});
       return {};
     });
   }
@@ -341,7 +345,7 @@ export class Table extends DurableObject {
       const state = this.state(this.current());
 
       // The batch before a retry can have run out of CPU time.
-      await this.progress(table, state, undefined, undefined, {careful: !!info?.isRetry});
+      await this.progress(table, state, {careful: !!info?.isRetry});
       // persist reschedules the next batch or the earliest human alert.
       this.prepareSoon();
       await this.env.DIRECTORY.getByName('friends').computerChanged(table.id);
@@ -455,9 +459,8 @@ export class Table extends DurableObject {
             body.marker === changeMarker(state.revision, table),
           'This turn has changed. Refresh to continue.', 409);
         }
-        const result = await this.progress(table, next, name, move, {careful});
-        const view = publicView(result.views[index], result.log, shown(table), result.state);
-        return JSON.parse(versioned(name, JSON.stringify(view)));
+        const result = await this.progress(table, next, {actor: name, move, careful});
+        return JSON.parse(finished(table, index, result));
       }
       check(path === '/activity', 'Unknown route.', 404);
       if (!this.kept.log) this.build(table, []);

@@ -20,8 +20,8 @@ function answer(state, index, view, seat, careful) {
 // private views together so a later pick cannot react to an earlier one.
 // Nearly every pass settles within 60 choices, at a fraction of the CPU limit. A careful batch
 // is small and restores the game before every choice, for a table whose last batch was lost.
-export function advance(state, players, limit = 60, careful = false) {
-  let remaining = careful ? Math.min(limit, 12) : limit;
+export function advance(state, players, limit = 60, careful) {
+  let remaining = careful ? 12 : limit;
   for (;;) {
     const ids = state.requestIds;
     const indices = players.flatMap((p, i) => p.computer && ids[i] ? [i] : []);

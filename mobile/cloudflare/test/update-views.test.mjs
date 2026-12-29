@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {group} from './qa-group.mjs';
+import {group, opening} from './qa-group.mjs';
 
 const names = ['west', 'east'];
-const opening = ({waitingFor}) => ({type: 'initialCards', responses:
-  waitingFor.options.map(o => ({type: 'card', cards: o.cards.slice(0, o.min).map(c => c.name)}))});
 
 async function start(t, draft) {
   const {api} = await group(t, names, 'test/speed-worker.mjs');

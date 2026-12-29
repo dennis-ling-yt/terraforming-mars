@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {group} from './qa-group.mjs';
-
-const opening = ({waitingFor}) => ({type: 'initialCards', responses:
-  waitingFor.options.map(o => ({type: 'card', cards: o.cards.slice(0, o.min).map(c => c.name)}))});
+import {group, opening} from './qa-group.mjs';
 
 test('a table whose last move was lost plays the next one in small batches, until one succeeds', async t => {
   const {api} = await group(t, ['west'], 'test/speed-worker.mjs');
@@ -12,7 +9,8 @@ test('a table whose last move was lost plays the next one in small batches, unti
   const {id} = await api(0, 'create', {title: 'Lost', friends: [], computers: ['normal', 'hard']});
   const {id: other} = await api(0, 'create', {title: 'Other', friends: [], computers: ['normal', 'hard']});
   const fixture = data => api(null, 'fixture', {id, ...data});
-  const move = {id, action: opening(await api(0, 'view', {id})), requestId: (await api(0, 'view', {id})).requestId};
+  const first = await api(0, 'view', {id});
+  const move = {id, action: opening(first), requestId: first.requestId};
   await fixture({lost: {call: 'throw'}});
   await api(0, 'move', move, 500);
   await fixture({lost: {call: 503}});
