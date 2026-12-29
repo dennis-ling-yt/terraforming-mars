@@ -5,6 +5,8 @@ import {draw, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {Seats} = await import('../src/Players.tsx');
+const {phoneScale} = await import('../src/design.ts');
+const {nameWidth} = await import('../src/shortName.ts');
 
 function game(count: number) {
   const players = ['red', 'yellow', 'green', 'black', 'blue'].slice(0, count).map((color, i) => ({
@@ -81,6 +83,26 @@ for (const count of [2, 3, 5]) {
     await render(row());
     assert.doesNotMatch(text(), /Passed/);
     assert.equal(text(id('order.ring.red')), '1');
+  });
+}
+
+for (const [width, fontScale, showVP] of [
+  [375, 1, 'yours'],
+  [375, 1.353, 'yours'],
+  [440, 1.353, 'all'],
+] as const) {
+  test('names fit beside their circles at ' + width + ', text ' + fontScale + ', VP ' + showVP, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game(5);
+    view.game.gameOptions.showVP = showVP;
+    ['Brave', 'First', 'Fourth', 'Fifth'].forEach((name, i) => Object.assign(view.players[i + 1], {name: 'Alexanderthe' + name}));
+    const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+    for (const {color} of view.players) {
+      const ring = id('order.ring.' + color);
+      const name = native(ring.nextElementSibling!);
+      const room = native(id('seat.' + color)).style.width - native(ring).style.width - 3;
+      assert.ok(nameWidth(ring.nextElementSibling!.textContent!) * name.style.fontSize * phoneScale(width) * fontScale <= room);
+    }
   });
 }
 

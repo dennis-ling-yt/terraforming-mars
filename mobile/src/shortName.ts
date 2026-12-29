@@ -8,7 +8,7 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const name = letters(player);
   const full = name.join('');
   const seat = seatNumber(player.color);
-  const numbered = () => seat ? seat + ' ' + name.slice(0, limit - 2).join('') : full;
+  const numbered = () => seat ? seat + ' ' + name.slice(0, Math.max(full.toLowerCase() === 'you' ? 3 : 1, limit - 2)).join('') : full;
   const rivals = view.players.filter(p => !viewerSeat(view, p)).map(letters);
   if (full.toLowerCase() === 'you' && limit >= 12) return 'Player “' + full + '”';
   if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('') === full).length > 1) return numbered();
@@ -45,15 +45,23 @@ export function nameWidth(name: string) {
 /*
  * Names each player in at most `room` font sizes, so no letter that tells two players apart is cut off.
  *
- * Shortened names share one length, which keeps them different from each other.
+ * Shortened names share one length. No two names, nor a rival and “You”, read the same without their dots.
  */
 export function fitNames(view: PlayerView, room: number) {
-  const names = view.players.map(player => shortName(view, player, Infinity));
-  const long = view.players.filter((_, i) => nameWidth(names[i]) > room);
-  let limit = Math.max(3, Math.min(Math.ceil(room / 0.28), Math.max(...names.map(name => Array.from(name).length))));
-  while (limit > 3 && long.some(player => nameWidth(shortName(view, player, limit)) > room)) limit--;
-  return view.players.map((player, i) => {
-    const name = long.includes(player) ? shortName(view, player, limit) : names[i];
-    return nameWidth(name) > room ? name.replace('…', '') : name;
-  });
+  const {players} = view;
+  const full = players.map(player => shortName(view, player, Infinity));
+  const fits = (name: string) => nameWidth(name) <= room;
+  const shorten = (limit: number) => players.map((player, i) => fits(full[i]) ? full[i] : shortName(view, player, limit));
+  const clear = (names: Array<string>) => new Set(names.map(name => name.replace('…', '').toLowerCase())).size === names.length;
+  if (full.every(fits)) return full;
+
+  // No letter is narrower than 0.28, so a longer start never fits.
+  const longest = Math.min(Math.ceil(room / 0.28), Math.max(...full.map(name => Array.from(name).length)));
+  for (let limit = Math.max(3, longest); limit >= 3; limit--) {
+    const names = shorten(limit);
+    if (names.every(fits) && clear(names)) return names;
+  }
+  const letters = shorten(3).map(name => fits(name) ? name : name.replace('…', ''));
+  if (letters.every(fits) && clear(letters)) return letters;
+  return players.map((player, i) => fits(full[i]) ? full[i] : (seatNumber(player.color) ?? '') + ' ' + Array.from(player.name ?? '')[0]);
 }
