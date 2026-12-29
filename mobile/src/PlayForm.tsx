@@ -652,7 +652,7 @@ export default function PlayForm(props: Props) {
     setOpened({index: draft.index, count: opened.count + Number(opened.index === picker), byType});
   }
   const picking = picker >= 0 && draft.index === picker;
-  const projects = picker >= 0 && <View testID={picking ? undefined : 'choice.ready'} aria-hidden={!picking || undefined}
+  const projects = picker >= 0 && <View collapsable={false} testID={picking ? undefined : 'choice.ready'} aria-hidden={!picking || undefined}
     style={!picking && {display: 'none'}}>
     <Activity key={opened.count + '/' + opened.byType} mode={picking ? 'visible' : 'hidden'}>{subform(picker)}</Activity>
   </View>;

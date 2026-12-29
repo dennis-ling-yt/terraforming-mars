@@ -351,7 +351,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         </Text>}
         <Covered value={!!project}>
           <ChosenCard value={chosenCard}>
-            <View style={project && {display: 'none'}}>
+            <View collapsable={false} style={project && {display: 'none'}}>
               <PlayForm {...form} disabled={busy} choicePinned={nested} onCardSpace={measureCard ? setSpaceBesideCard : undefined}
                 placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
