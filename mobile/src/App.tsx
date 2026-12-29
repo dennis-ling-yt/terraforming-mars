@@ -497,7 +497,7 @@ function recount(previous?: NextGameRow): NextGameRow | undefined {
   return previous && 'recount';
 }
 
-function AppContent() {
+function AppContent({ready}: {ready: boolean}) {
   const [wait, setWait] = useState<PlayerView>();
   const orderChanged = useRef(false);
   const interruption = useRef(0);
@@ -1292,6 +1292,15 @@ function AppContent() {
       )}
     </>
   );
+
+  // The session and the lobby load while the fonts do.
+  if (!ready) {
+    return (
+      <View style={[s.page, {justifyContent: 'center'}]}>
+        <ActivityIndicator color={c.hot} />
+      </View>
+    );
+  }
   return (
     <SafeAreaView style={s.page} edges={playing ? ['top', 'left', 'right'] : undefined}>
       {!playing && <Backdrop />}
@@ -1541,15 +1550,9 @@ function AppContent() {
 export default function App() {
   const scale = phoneScale(useWindowDimensions().width);
   const [loaded, error] = useFonts({Prototype: boardArt.font, ...Ionicons.font});
-  if (!loaded && !error)
-    return (
-      <View style={[s.page, {justifyContent: 'center'}]}>
-        <ActivityIndicator color={c.hot} />
-      </View>
-    );
   return (
     <SafeAreaProvider>
-      <PhoneScale value={scale}><AppContent /></PhoneScale>
+      <PhoneScale value={scale}><AppContent ready={loaded || !!error} /></PhoneScale>
     </SafeAreaProvider>
   );
 }

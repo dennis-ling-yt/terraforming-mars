@@ -22,6 +22,7 @@ const ui = {
   useRef: React.useRef,
   tools: new Map<string, () => void>(),
   removeDevice: () => {},
+  fonts: true,
 };
 Object.assign(globalThis, {window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true, ui});
 const {createRoot} = require('react-dom/client');
@@ -59,7 +60,7 @@ const mocks: Record<string, string> = {
     }
   `,
   '@expo/vector-icons/Ionicons': 'export default () => null',
-  'expo-font': 'export const useFonts = () => [true]',
+  'expo-font': 'export const useFonts = () => [ui.fonts]',
   './boardArt': 'export const boardArt = {font: 1}',
   './UI': `
     export {Pressable as Control} from 'react-native';
@@ -139,6 +140,29 @@ async function render(t: TestContext, initial: object = home, status = 200) {
   await respond('/home', initial, status);
   return {run, take, respond, state, tick, open, calls};
 }
+
+test('the lobby loads while the fonts do, and nothing shows before both', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const paths: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    paths.push(new URL(url).pathname);
+    return paths.length === 1 ? Response.json(home) : new Promise(() => {});
+  });
+  ui.fonts = false;
+  Object.assign(ui, {lobby: undefined});
+  const root = createRoot(window.document.querySelector('main'));
+  t.after(() => {
+    ui.fonts = true;
+    return act(() => root.unmount());
+  });
+  await act(async () => {root.render(React.createElement(App)); await settle();});
+  assert.equal(paths[0], '/home');
+  assert.equal(ui.lobby as unknown, undefined);
+  ui.fonts = true;
+  await act(async () => {root.render(React.createElement(App)); await settle();});
+  assert.equal(ui.lobby.home.name, 'sol');
+  assert.equal(paths.filter(path => path === '/home').length, 1);
+});
 
 test('a burst catches up from the applied view and stops on the final board', async t => {
   const {open, respond, take, calls, run} = await render(t);
