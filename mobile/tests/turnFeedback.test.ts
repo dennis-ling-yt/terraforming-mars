@@ -29,7 +29,7 @@ function play(feedback?: TimedFeedback, props: Partial<React.ComponentProps<type
 }
 
 for (const width of [375, 440]) {
-  test('City fits both cutoffs without shifting the next action at ' + width, async t => {
+  test('City fits every cutoff without shifting the next action at ' + width, async t => {
     screen.width = width;
     const submit = t.mock.fn();
     const {main, id, get, render, text} = await draw(t, play());
@@ -44,42 +44,29 @@ for (const width of [375, 440]) {
     assert.ok(highlighted(money));
     assert.equal(main.querySelectorAll('[aria-label*="change"]').length, 1);
     const line = id('move.line');
-    const totals = id('move.resources');
-    const tile = id('move.tiles');
+    const changes = id('move.changes');
     assert.equal(Reflect.get(native(line), 'pointerEvents'), 'none');
     assert.equal(line.getAttribute('aria-hidden'), 'true');
     assert.equal(native(line).style.position, 'absolute');
-    assert.equal(native(line).style.height, 22);
+    assert.equal(native(line).style.height, 28);
     assert.equal(native(line).style.top, -6);
     await act(() => {
-      measure(line, width - 48, 22);
-      measure(totals, 0, 0);
-      measure(tile, 80, 18);
+      measure(line, width - 32, 28);
+      measure(changes, 0, 0);
     });
     assert.equal(text(line), '');
     const resize = (w: number, h: number) => act(() => measure(line, w, h));
-    await act(() => {
-      measure(totals, 144, 16);
-      measure(tile, 80, 18);
-      measure(line, width - 48, 22);
-    });
-    assert.match(text(line), /−25 M€.*\+1City at C1/);
-    assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
-    assert.ok(id('move.resources').querySelector('[data-art="megacredits"]'));
-    assert.equal(native(totals.querySelector('span')!).style.fontSize, 14);
-    assert.ok(tile.querySelector('[data-art="city"]'));
-    const full = 144 + 8 + 80;
-    await resize(full, 18);
-    assert.ok(!tile.hidden && !totals.hidden);
-    for (const [w, height] of [[full - 1, 18], [full, 17], [144, 16]]) {
+    await act(() => measure(changes, 200, 20));
+    assert.equal(text(line), '−25+1C1');
+    assert.deepEqual(Array.from(changes.querySelectorAll('[data-art],[data-icon]'), node => node.getAttribute('data-art') ?? node.getAttribute('data-icon')),
+      ['megacredits', 'arrow-forward', 'production box', 'megacredits', 'city']);
+    assert.equal(native(changes.querySelector('span')!).style.fontSize, 15);
+    for (const [w, height, scale] of [[200, 20, undefined], [160, 20, 0.8], [149, 20, undefined], [200, 19, undefined]] as const) {
       await resize(w, height);
-      assert.ok(tile.hidden && !totals.hidden);
+      assert.equal(!changes.hidden, height === 20 && w >= 150, w + ' x ' + height);
+      if (scale) assert.deepEqual(native(changes).style.transform, [{scale}]);
     }
-    for (const [w, height] of [[143, 16], [144, 15]]) {
-      await resize(w, height);
-      assert.equal(text(line), '');
-    }
-    await resize(full, 18);
+    await resize(width - 32, 28);
     assert.deepEqual(layout(), before);
     assert.equal(scroll.mock.callCount(), 0);
     const prior = width === 375 ? 1000 : 2000;
@@ -91,14 +78,13 @@ for (const width of [375, 440]) {
     assert.equal(submit.mock.callCount(), 0);
     await press(prior + 350);
     assert.equal(submit.mock.callCount(), 1);
-    const stale = native(totals).onLayout;
+    const stale = native(changes).onLayout;
     screen.fontScale = 2;
     await render(play(city));
     await act(() => {
-      measure(id('move.line'), width - 48, 22);
-      measure(id('move.resources'), 288, 32);
-      measure(id('move.tiles'), 160, 36);
-      stale({nativeEvent: {layout: {width: 144, height: 16}}});
+      measure(id('move.line'), width - 32, 28);
+      measure(id('move.changes'), 288, 36);
+      stale({nativeEvent: {layout: {width: 144, height: 20}}});
     });
     assert.equal(text(id('move.line')), '');
     assert.ok(highlighted(money));
@@ -118,21 +104,19 @@ test('dense losses keep every signed accessible detail and metal value even when
   assert.equal(cells.length, 6);
   assert.match(cells[1].getAttribute('aria-label')!, /worth 2 megacredits each/);
   await act(() => {
-    measure(id('move.line'), 327, 22);
-    measure(id('move.resources'), 1080, 17);
-    measure(id('move.tiles'), 80, 18);
+    measure(id('move.line'), 343, 28);
+    measure(id('move.changes'), 700, 20);
   });
   assert.equal(text(id('move.line')), '');
-  assert.match(id('move.resources').textContent!, /−2/);
-  assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
-  assert.ok(id('move.resources').querySelector('[data-art="heat"]'));
+  assert.equal(id('move.changes').textContent, '−2'.repeat(6) + '+3'.repeat(6) + 'C1');
+  assert.equal(id('move.changes').querySelectorAll('[data-art="production box"]').length, 6);
   await render(play({...city, resources: {}}));
-  assert.ok(!id('move.resources'));
   await act(() => {
-    measure(id('move.line'), 327, 22);
-    measure(id('move.tiles'), 80, 18);
+    measure(id('move.line'), 343, 28);
+    measure(id('move.changes'), 35, 18);
   });
-  assert.equal(text(id('move.line')), 'City at C1');
+  assert.equal(text(id('move.line')), 'C1');
+  assert.ok(!id('move.changes').querySelector('[data-icon="arrow-forward"]'));
   await render(play({resources: {}, expiresAt: city.expiresAt}));
   assert.ok(!id('move.line'));
 });
@@ -214,29 +198,28 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     const {id, tap, get, text} = await draw(t, play(city, {view: {...view, cardsInHand: [mine], waitingFor: project}}));
     const line = () => id('move.line');
     const size = (gap: number) => act(() => {
-      measure(line(), width - 48, gap);
-      measure(id('move.resources'), 144, 16);
-      measure(id('move.tiles'), 80, 18);
+      measure(line(), width - 32, gap);
+      measure(id('move.changes'), 200, 20);
     });
     const stale = native(line()).onLayout;
-    await size(22);
-    assert.match(text(line()), /City at C1/);
+    await size(28);
+    assert.match(text(line()), /C1/);
     await tap('select.Mine');
     assert.ok(id('payment.scroll'));
     assert.equal(native(line()).style.height, 12);
     assert.equal(native(line()).style.top + native(line()).style.height, 6);
     assert.equal(text(line()), '');
     await size(12);
-    await act(() => stale({nativeEvent: {layout: {width: width - 48, height: 22}}}));
+    await act(() => stale({nativeEvent: {layout: {width: width - 32, height: 28}}}));
     assert.equal(text(line()), '');
     const money = get('[aria-label^="Megacredits, stock"]');
     assert.match(money.getAttribute('aria-label')!, /stock −25, production \+1/);
     assert.ok(highlighted(money));
     await tap(get('[aria-label="Back to projects"]'));
-    assert.equal(native(line()).style.height, 22);
+    assert.equal(native(line()).style.height, 28);
     assert.equal(text(line()), '');
-    await size(22);
-    assert.match(text(line()), /City at C1/);
+    await size(28);
+    assert.match(text(line()), /C1/);
   });
 }
 
@@ -279,7 +262,7 @@ test('a pinned choice keeps the full result gap above expanded payment', async t
   const {id, tap} = await draw(t, play(city, {view: {...view, waitingFor}}));
   await tap('option.0');
   assert.ok(id('choice.change') && id('payment.scroll'));
-  assert.equal(native(id('move.line')).style.height, 22);
+  assert.equal(native(id('move.line')).style.height, 28);
 });
 
 for (const width of [375, 440]) {
@@ -343,7 +326,7 @@ for (const width of [375, 440]) {
 }
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
-  test('waiting centers the result without moving controls or clipping larger text at ' + width, async t => {
+  test('waiting keeps the same room for the result without moving controls or clipping larger text at ' + width, async t => {
     Object.assign(screen, {width, height});
     t.mock.timers.enable({apis: ['Date'], now: 1000});
     const waiting = {view: {...view, waitingFor: undefined}};
@@ -354,21 +337,14 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await render(play(feedback, waiting));
     const line = () => id('move.line');
     const size = (height: number) => act(() => {
-      measure(line(), width - 48, 22);
-      measure(id('move.resources'), 144, height);
-      measure(id('move.tiles'), 80, height);
+      measure(line(), width - 32, 28);
+      measure(id('move.changes'), 200, height);
     });
-    await size(18);
-    assert.match(text(line()), /City at C1/);
     assert.equal(native(line()).style.top, -6);
-    assert.equal(native(line()).style.height, 22);
-    for (const key of ['move.resources', 'move.tiles']) {
-      assert.deepEqual(native(id(key)).style.transform, [{translateY: -1}]);
-    }
-    await size(22);
-    assert.match(text(line()), /City at C1/);
-    assert.ok(!native(id('move.tiles')).style.transform);
-    await size(23);
+    assert.equal(native(line()).style.height, 28);
+    await size(28);
+    assert.match(text(line()), /C1/);
+    await size(29);
     assert.equal(text(line()), '');
     assert.deepEqual(controls(), before);
     const list = get('[data-icon="time-outline"]').parentElement!.parentElement!.parentElement!;

@@ -119,12 +119,11 @@ test('one City reply shares a deadline across Turn, Hand and Mars without interr
   const active = layout();
   await act(() => {
     measure(id('move.line'), 327, 22);
-    measure(id('move.resources'), 144, 16);
-    measure(id('move.tiles'), 80, 18);
+    measure(id('move.changes'), 144, 20);
   });
-  assert.match(text(id('move.line')), /−25 M€.*\+1City at C1/);
-  assert.ok(id('move.resources').querySelector('[data-art="production box"]'));
-  assert.ok(id('move.resources').querySelector('[data-art="megacredits"]'));
+  assert.match(text(id('move.line')), /^−25\+1C1$/);
+  assert.ok(id('move.changes').querySelector('[data-art="production box"]'));
+  assert.ok(id('move.changes').querySelector('[data-art="megacredits"]'));
   assert.doesNotMatch(text(), /Power Grid/);
   assert.ok(id('details.Power Grid').closest('[aria-hidden="true"]'));
   assert.ok(!get('[aria-label*="New in Hand"]'));

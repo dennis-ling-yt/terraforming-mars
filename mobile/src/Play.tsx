@@ -18,7 +18,7 @@ import {printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, useProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
-import {ActionActor, ActionResults} from './ActionResults';
+import {ActionActor, ActionResults, tileIcon} from './ActionResults';
 import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
@@ -28,7 +28,7 @@ import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
 import {cardRoute, type Route, type Preview, type PreviewRecovery} from './moveFlow';
 import type {TimedFeedback} from './moveFeedback';
-import {fits, naturalWidth, type Bounds} from './MoveLabel';
+import {naturalWidth, type Bounds} from './MoveLabel';
 import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
@@ -41,13 +41,13 @@ import {CardList, CardRows, type BoardState, type HandFilters} from './CardList'
 import {GridPending, type GridAnchor} from './Mosaic';
 import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, type Off, Revision, ShowCheck, styles} from './UI';
-import {c, display, resources, size, type, layout, phoneScale} from './design';
+import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
-import PlayMap, {describe, placementCaption, PlacementResult} from './PlayMap';
+import PlayMap, {describe, PlacementResult} from './PlayMap';
 
 const {AccessibilityInfo, ActivityIndicator, Keyboard, Platform, RefreshControl, ScrollView, StyleSheet, useWindowDimensions} = RN;
 
@@ -1070,50 +1070,53 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   );
 }, same);
 
+// A longer line shrinks down to this share of its size, then gives way.
+const smallestResult = 0.75;
 
-function ResultLine({view, feedback, compact}: {view: PlayerView; feedback: TimedFeedback; compact: boolean}) {
+/* What the last move paid, gained and placed, drawn as in Recap. */
+function ResultLine({view, feedback, compact, table}: {
+  view: PlayerView; feedback: TimedFeedback; compact: boolean; table: StockState;
+}) {
   const [gap, setGap] = useState<Bounds>();
-  const [amounts, setAmounts] = useState<Bounds>();
-  const [caption, setCaption] = useState<Bounds>();
-  const changes = [];
+  const [line, setLine] = useState<Bounds>();
+  const spare = React.useSyncExternalStore(table.subscribe, () => table.place.spare) || layout.small;
+  const losses: Array<React.ReactNode> = [];
+  const gains: Array<React.ReactNode> = [];
   for (const key of Object.keys(feedback.resources) as (keyof Units)[]) {
     const change = feedback.resources[key];
     for (const field of ['stock', 'production'] as const) {
       const value = change?.[field];
       if (!value) continue;
-      if (changes.length) changes.push(<View key={'divider' + key + field} style={s.divider} />);
-      const style = [s.delta, {color: value < 0 ? c.hot : c.mint}];
-      changes.push(field === 'production' ? <View key={key + field} accessible style={[s.row, {gap: 3}]}
-        accessibilityLabel={signed(value) + ' ' + resources[key].label + ' production'}>
-        <Text style={style}>{signed(value)}</Text>
-        <ProductionIcon name={key} size={16} />
-      </View> : <Text key={key + field} style={style}>{signed(value)} {resources[key].label}</Text>);
+      const production = field === 'production';
+      (value < 0 ? losses : gains).push(<View key={key + field} style={[s.row, {gap: 3}]}>
+        <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: value < 0 ? c.hot : c.mint}]}>{signed(value)}</Text>
+        {production ? <ProductionIcon name={key} size={14} /> : <BoardIcon name={key} size={16} />}
+      </View>);
     }
   }
-  const tiles = feedback.placements?.map(link => {
+  for (const link of feedback.placements ?? []) {
     const space = view.game.spaces.find(item => item.id === link.id);
-    if (space?.tileType === undefined) return;
-    return <React.Fragment key={link.event}>
-      {space.tileType === 2 && <BoardIcon name="city" size={16} />}
-      <Text style={[s.delta, {color: c.gold}]}>{placementCaption(space)}</Text>
-    </React.Fragment>;
-  });
-  if ((!changes.length && !tiles?.length) || feedback.expiresAt <= Date.now()) return null;
-  const show = !changes.length || fits(gap, amounts);
-  const extra = amounts ? amounts.width + layout.gap : 0;
+    if (space?.tileType === undefined) continue;
+    gains.push(<View key={link.event} style={[s.row, {gap: 3}]}>
+      <BoardIcon name={tileIcon(space.tileType)} size={16} />
+      <Text maxFontSizeMultiplier={1.4} style={[s.delta, {color: c.body}]}>{spaceName(space)}</Text>
+    </View>);
+  }
+  if ((!losses.length && !gains.length) || feedback.expiresAt <= Date.now()) return null;
+  const scale = gap && line?.width ? Math.min(1, gap.width / line.width) : 0;
+  const show = !!gap && !!line?.height && line.height <= gap.height && scale >= smallestResult;
   const measure = (save: (bounds: Bounds) => void) => (event: LayoutChangeEvent) => save(event.nativeEvent.layout);
 
-  // Center the ink above the waiting panel only when both groups have room to move.
-  const center = !view.waitingFor && gap && Math.max(amounts?.height ?? 0, caption?.height ?? 0) <= gap.height - 2 &&
-    {transform: [{translateY: -1}]};
-
-  // The existing stock margin and Turn padding form one gap. Neither group participates in flow.
-  return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false}
-    style={[s.result, compact && {height: layout.small + 6}]} onLayout={measure(setGap)}>
-    {!!changes.length && <View testID="move.resources" onLayout={measure(setAmounts)}
-      style={[s.group, naturalWidth, center, {left: 0, opacity: show ? 1 : 0}]}>{changes}</View>}
-    {!!tiles?.length && <View testID="move.tiles" onLayout={measure(setCaption)}
-      style={[s.group, naturalWidth, center, {right: 0, opacity: show && fits(gap, caption, extra) ? 1 : 0}]}>{tiles}</View>}
+  // Fills the space that is always empty between the rule under the stock and the screen's first letters.
+  return <View testID="move.line" pointerEvents="none" aria-hidden accessible={false} onLayout={measure(setGap)}
+    style={[s.result, {top: -spare, height: spare + (compact ? layout.small : resultRoom)}]}>
+    <View testID="move.changes" onLayout={measure(setLine)}
+      style={[s.changes, naturalWidth, {opacity: show ? 1 : 0}, scale < 1 && {transform: [{scale}]}]}>
+      {losses}
+      {!!losses.length && !!gains.length &&
+        <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
+      {gains}
+    </View>
   </View>;
 }
 
@@ -1577,8 +1580,8 @@ export default function Play(props: Props) {
   const line = tab === 0 && !turn.plan && !props.confirmMove && feedback &&
     (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ? feedback : undefined;
   const resultLine = React.useMemo(() => line && ((compact = false) =>
-    <ResultLine compact={compact} key={[width, fontScale, compact, line.expiresAt, JSON.stringify(line.resources),
-      line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view]);
+    <ResultLine table={table} compact={compact} key={[width, fontScale, compact, line.expiresAt, JSON.stringify(line.resources),
+      line.placements?.map(link => link.event)].join('/')} view={view} feedback={line} />), [line, width, fontScale, view, table]);
   return <ShowCheck value={showCheck}><Check value={check}><StockDisclosure value={disclosure}>
     <TabViewport clearance={clearance} finding={finding}>
       <Covered value={finding}>
@@ -1687,7 +1690,7 @@ export default function Play(props: Props) {
                       } : undefined}
                       ref={i === 1 ? map : i === 4 ? players : undefined}
                       style={[s.grow, i === 0 && waitingInset > 0 && {marginBottom: waitingInset + noticeInset}]}
-                      contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
+                      contentContainerStyle={[s.content, {paddingBottom: i === 0 && waitingInset ? 0 : listInset}, i === 0 && view.game.phase !== 'end' && {paddingTop: resultRoom}, i === 1 && {paddingTop: 8}, i === 4 && {paddingTop: 0}]}
                       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                       {i === 0 ? <Waiting view={view} onRematch={props.onRematch} onPlayers={showBoard}>
                         <Recap view={view} recap={props.recap} />
@@ -1722,12 +1725,13 @@ export default function Play(props: Props) {
   </StockDisclosure></Check></ShowCheck>;
 }
 
+// The Turn padding and the empty part of the first heading above its letters.
+const resultRoom = layout.gutter + layout.small;
+
 const s = StyleSheet.create({
-  result: {position: 'absolute', top: -6, height: layout.gutter + 6, left: layout.gutter + layout.gap,
-    right: layout.gutter + layout.gap, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
-  group: {position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: layout.gap},
-  divider: {width: 1, height: 12, backgroundColor: c.line},
-  delta: {...display, fontSize: size.feedback, flexShrink: 0},
+  result: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden'},
+  changes: {position: 'absolute', left: 0, flexDirection: 'row', alignItems: 'center', gap: layout.gap, transformOrigin: 'left center'},
+  delta: {...type.strong, lineHeight: 18, flexShrink: 0},
   grow: {flex: 1},
   hidden: {display: 'none'},
   content: {padding: layout.gutter, paddingBottom: 32, gap: 14},

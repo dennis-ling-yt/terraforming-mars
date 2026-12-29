@@ -67,6 +67,12 @@ export function ActionActor({actor, name}: {actor: string; name: string}) {
   </View>;
 }
 
+export function tileIcon(tileType: number) {
+  const tile = tileNames[tileType]?.toLowerCase();
+  const symbol = 'tile-' + tile?.replaceAll(' ', '-');
+  return ['greenery', 'oceans', 'city'][tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
+}
+
 type Targets = {
   names: Record<string, string>;
   spaces: Space[];
@@ -121,9 +127,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
   const at = spaceName(space ?? {id: effect.space});
   const place = tile === 'ocean' || tiles.length > 1 ? ' ' + at : '';
-  const symbol = 'tile-' + tile?.replaceAll(' ', '-');
-  const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
-  const content = <><BoardIcon name={icon} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{at}</Text></>;
+  const content = <><BoardIcon name={tileIcon(effect.tileType)} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{at}</Text></>;
   return link ? <Control onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={prefix + 'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},

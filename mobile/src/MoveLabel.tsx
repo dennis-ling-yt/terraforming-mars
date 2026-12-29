@@ -7,7 +7,7 @@ export const naturalWidth = Platform.OS === 'web' ? {width: 'max-content'} as ob
 
 export type Bounds = {width: number; height: number};
 
-export function fits(gap?: Bounds, box?: Bounds, extra = 0) {
+function fits(gap?: Bounds, box?: Bounds, extra = 0) {
   return gap && box && box.width > 0 && box.height > 0 && box.width + extra <= gap.width && box.height <= gap.height;
 }
 

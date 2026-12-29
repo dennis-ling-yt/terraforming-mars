@@ -124,7 +124,7 @@ for (const draft of [false, true]) {
     assert.deepEqual(saves.mock.calls[1].arguments[2].draft, {});
     const watch = take('/changes');
     await reply('/home', lobby);
-    assert.ok(!id('move.resources'));
+    assert.ok(!id('move.changes'));
     const go = button('Next game');
     go.focus();
     assert.ok(button('Your move in 1 game'));
@@ -154,7 +154,7 @@ for (const draft of [false, true]) {
     assert.deepEqual(current.body, {id: next.id, marker: target.marker});
     assert.ok(!go.isConnected && document.activeElement !== go);
     assert.ok(!id('next.row') && !id('seat.red') && id('seat.green'));
-    assert.ok(!id('move.resources') && !ui.get('[data-role="alert"]'));
+    assert.ok(!id('move.changes') && !ui.get('[data-role="alert"]'));
     if (draft) {
       assert.ok(checked(ui, 'Mine'));
       assert.ok(!checked(ui, 'Birds'));

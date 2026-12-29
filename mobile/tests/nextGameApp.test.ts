@@ -14,7 +14,7 @@ for (const feedback of [false, true]) {
     await run(() => move.reply(waiting));
     const watch = take('/changes');
     assert.deepEqual(watch.body, {id: here.id, marker: waiting.marker});
-    assert.equal(!!id('move.resources'), feedback);
+    assert.equal(!!id('move.changes'), feedback);
     assert.match(text(), /luna’s turn/);
     assert.ok(!button('Next game'));
     const games = feedback ? [here, next, {...next, id: 'three'}, {...next, id: 'four'}] : home.games;
@@ -51,7 +51,7 @@ for (const feedback of [false, true]) {
     assert.equal(calls.length, 0);
     assert.ok(id('seat.green') && id('turn.submit'));
     assert.match(text(), /terra/);
-    assert.ok(!button('Next game') && !id('move.resources'));
+    assert.ok(!button('Next game') && !id('move.changes'));
     await press(button('Back to games'));
     await reply('/home', home);
     assert.ok(id('lobby.open'));
