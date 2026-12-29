@@ -452,20 +452,19 @@ test('the empty lobby card and New game both open setup after reconnect', async 
   assert.ok(id('table.invite'));
 });
 
-test('mute switches identify automatic games like My games and name pending invitations', async t => {
-  const games = ['Mars 112233', 'Mars AABBCC', 'Mars 445566'].map((title, i) => ({
-    ...game, id: String(i), automatic: true, title, createdAt: 1234567890000,
-    names: [{name: 'sol', joined: 1}, {name: 'lea', joined: i < 2 ? 1 : 0}],
+test('Mute a game names the players, then the start, and speaks both', async t => {
+  const games = [0, 1].map(i => ({
+    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(2026, 11, 28 + i, 9).getTime(), muted: i === 1,
+    names: ['sol', 'lea', 'kai'].map(name => ({name, joined: 1})),
   }));
-  const {tap, text, label, main} = await app(t, {...home, games, automaticTitles: true, pending: []});
-  const titles = Array.from(main.querySelectorAll('[data-id="lobby.open"]'), row =>
-    row.getAttribute('aria-label')!.slice(5).split(', Your move')[0]);
-  assert.equal(titles.length, 3);
-  assert.equal(new Set(titles).size, 3);
+  const {tap, text, label, main} = await app(t, {...home, games: [...games, game], automaticTitles: true, pending: []});
   await tap(label('Settings'));
-  for (const title of titles) assert.ok(text().includes('Mute ' + title));
-  assert.doesNotMatch(text(), /Mars 112233|Mars AABBCC/);
-  assert.match(text(), /Mars 445566/);
+  assert.match(text(), /Mute a game.*lea, kaiStarted Dec 2[89].*lea, kaiStarted Dec 2[89]/);
+  assert.doesNotMatch(text(), /Mute lea|Mars 11223/);
+  assert.equal(prop(label('Mute the game with lea, kai, started Dec 28'), 'value'), false);
+  assert.equal(prop(label('Mute the game with lea, kai, started Dec 29'), 'value'), true);
+  assert.ok(label('Mute Valley'));
+  assert.equal(main.querySelectorAll('[aria-label^="Mute "]').length, 3);
 });
 
 test('the first game button describes the available ways to play', async t => {
@@ -480,7 +479,7 @@ test('same-minute games in different sections have distinct mute switches', asyn
   }));
   const {tap, label, main} = await app(t, {...home, games, pending: [], automaticTitles: true});
   await tap(label('Settings'));
-  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute lea"]'), el => el.getAttribute('aria-label'));
+  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute the game with lea"]'), el => el.getAttribute('aria-label'));
   assert.equal(switches.length, 2);
   assert.equal(new Set(switches).size, 2);
   assert.match(switches.join(' '), /Your move/);

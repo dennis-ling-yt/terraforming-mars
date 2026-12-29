@@ -16,7 +16,7 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {endpoint, recapPreference} from './client';
-import {readLink, rematch, gameLabel, gameSections} from './friends';
+import {readLink, rematch, gameLabel, muteRows} from './friends';
 import {clearBrowserFriends, FriendChoices, OpenGame, useCreation, usePublishedLinks} from './Setup.tsx';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFonts} from 'expo-font';
@@ -1110,6 +1110,7 @@ function AppContent() {
       });
       await reload();
     });
+  const mutes = home ? muteRows(home) : [];
   const settings = home && (
     <>
       <View style={s.panel}>
@@ -1181,23 +1182,25 @@ function AppContent() {
           detail="Pause alerts from 10 PM to 8 AM local time."
           onChange={(v) => preferences(home.reminder, v)}
         />
-        {gameSections(home).flatMap(section => section.rows)
-          .filter(({game}) => game.joined && !game.solo)
-          .map(({game: g, title, invite, section}, _, rows) => {
-            const duplicate = rows.some(other => other.game !== g && other.title === title && other.invite === invite);
-            return <Toggle
-              key={g.id}
-              value={g.muted}
-              title={'Mute ' + [title, invite, duplicate && section].filter(Boolean).join(', ')}
-              disabled={busy}
-              onChange={(muted) =>
-                run(async () => {
-                  await api('/mute', {id: g.id, muted});
-                  await reload();
-                })
-              }
-            />;
-          })}
+      </View>}
+      {(!home.beta || home.pushAvailable) && !!mutes.length && <View style={s.panel}>
+        <Text style={s.label}>Mute a game</Text>
+        {mutes.map(({game: g, name, detail, label}) => (
+          <Toggle
+            key={g.id}
+            value={g.muted}
+            title={name}
+            label={label}
+            detail={detail}
+            disabled={busy}
+            onChange={(muted) =>
+              run(async () => {
+                await api('/mute', {id: g.id, muted});
+                await reload();
+              })
+            }
+          />
+        ))}
       </View>}
       <Button
         soft

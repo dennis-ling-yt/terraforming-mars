@@ -268,12 +268,14 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
 }
 export function Toggle({
   title,
+  label = title,
   detail,
   value,
   disabled,
   onChange,
 }: {
   title: string;
+  label?: string;
   detail?: string;
   value: boolean;
   disabled?: boolean;
@@ -286,7 +288,7 @@ export function Toggle({
         {detail && <Text style={s.muted}>{detail}</Text>}
       </View>
       <Switch
-        accessibilityLabel={title}
+        accessibilityLabel={label}
         accessibilityState={{disabled}}
         value={value}
         disabled={disabled}

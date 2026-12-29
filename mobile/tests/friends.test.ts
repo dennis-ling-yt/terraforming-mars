@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {Table} from '../src/client.ts';
-import {savedFriends, frequentFriends, gameLabel, rematch, readLink, canRetryCreation} from '../src/friends.ts';
+import type {Home, Table} from '../src/client.ts';
+import {savedFriends, frequentFriends, gameLabel, rematch, readLink, canRetryCreation, muteRows} from '../src/friends.ts';
 
 const game: Table = {
   id: 'one',
@@ -43,6 +43,29 @@ test('generated names use only visible opponents and valid dates, legacy titles 
   for (const original of [game, {...auto, offline: true}, {...auto, createdAt: NaN}, {...auto, names: []}]) {
     assert.equal(gameLabel(original, 'sol'), 'Mars Test');
   }
+});
+
+test('mute rows show the time only for the same players on the same day', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5).getTime();
+  const table = (id: string, players: string[], createdAt: number, other: Partial<Table> = {}): Table => ({
+    ...game, id, title: 'Mars ' + id, automatic: true, createdAt, phase: 'action',
+    names: ['sol', ...players].map(name => ({name, joined: 1})), ...other,
+  });
+  const rows = muteRows({name: 'sol', automaticTitles: true, games: [
+    table('a', ['lea', 'kai'], at(29, 9)),
+    table('b', ['kai', 'lea'], at(29, 21)),
+    table('c', ['lea', 'kai'], at(28, 9)),
+    table('d', ['ivy'], at(29, 9)),
+    table('e', ['ivy'], at(29, 9), {automatic: false, title: 'Valley'}),
+    table('f', ['ivy'], at(29, 10), {solo: true}),
+    table('g', ['ivy'], at(29, 10), {joined: false}),
+  ]} as unknown as Home);
+  const shown = Object.fromEntries(rows.map(row => [row.game.id, [row.name, row.detail]]));
+  assert.match(shown.a[1], /^Started Dec 29.*9:05/);
+  assert.match(shown.b[1], /^Started Dec 29.*9:05/);
+  assert.notEqual(shown.a[1], shown.b[1]);
+  assert.deepEqual([shown.c, shown.d, shown.e], [['lea, kai', 'Started Dec 28'], ['ivy', 'Started Dec 29'], ['Valley', '']]);
+  assert.equal(rows.length, 5);
 });
 
 test('only exact links for this service can prompt and legacy creates cannot replay', () => {
