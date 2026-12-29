@@ -635,11 +635,17 @@ for (const run of [
   {name: 'while the card at the top edge moves', offset: 450},
   {name: 'back in the middle', offset: 1500},
   {name: 'when the list ends above the last position', offset: 5000},
+  {name: 'when what is above the list closes', offset: 100, above: 800},
+  {name: 'when they changed out of sight', offset: 1500, taller: 30},
 ]) {
   test('cards the filters hid are back in place in the first frame ' + run.name, async t => {
-    const top = 150;
+    let top = run.above ?? 150;
+    let taller = 0;
     const names = Array.from({length: 40}, (_, i) => 'Card ' + i);
-    const height = (node: HTMLElement) => 100 + 10 * (names.indexOf(lenses(node)[0]?.dataset.id?.slice(8) ?? '') % 7);
+    const height = (node: HTMLElement) => {
+      const i = names.indexOf(lenses(node)[0]?.dataset.id?.slice(8) ?? '');
+      return 100 + 10 * (i % 7) + (i % 5 ? taller : 0);
+    };
     t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', function(this: HTMLElement) {
       return {width: 120, height: height(this)};
     });
@@ -650,9 +656,10 @@ for (const run of [
     const node = {getInnerViewRef: () => node, scrollTo() {}};
     const anchor: GridAnchor = {offset: 0};
     const scroll = {ref: {current: node}, anchor} as unknown as GridScroll;
-    const rows = names.map(name => ({card: {name}}));
-    const page = (shows: (i: number) => boolean) => h(CardRows, {flow: 'columns', scroll,
-      rows: rows.filter((_, i) => shows(i)), hidden: rows.filter((_, i) => !shows(i))});
+    const page = (shows: (i: number) => boolean) => {
+      const rows = names.map((name, i) => ({card: {name}, limit: i % 5 > 0 && taller > 0}));
+      return h(CardRows, {flow: 'columns', scroll, rows: rows.filter((_, i) => shows(i)), hidden: rows.filter((_, i) => !shows(i))});
+    };
     const {main, render} = await draw(t, page(() => true));
     const state = () => {
       const {list, positions} = grid(main);
@@ -660,14 +667,19 @@ for (const run of [
       return {height: native(list).style.height, hidden: list.hidden,
         cells: new Map(order(main).map((name, i) => [name, places[i]]))};
     };
-    const whole = state();
     await render(page(i => i % 5 === 0));
     anchor.offset = run.offset;
+    top = 150;
+    taller = run.taller ?? 0;
 
     const settled = render(page(() => true));
     const first = state();
+    await settled;
+    await act(() => new Promise(done => setTimeout(done, 20)));
+    const whole = state();
+    assert.deepEqual([...whole.cells.keys()], names);
     assert.ok(!first.hidden);
-    assert.ok(first.cells.size < names.length, 'the rest waits');
+    if (!run.above && !run.taller) assert.ok(first.cells.size < names.length, 'the rest waits');
     assert.equal(first.height, whole.height);
     const offset = Math.min(anchor.offset, top + whole.height - screen.height);
     for (const [name, place] of whole.cells) {
@@ -676,9 +688,6 @@ for (const run of [
       if (y < screen.height && y + 160 > 0) assert.ok(drawn, name + ' is on the screen');
       if (drawn) assert.deepEqual(drawn, place);
     }
-    await settled;
-    await act(() => new Promise(done => setTimeout(done, 20)));
-    assert.deepEqual([...state().cells.keys()], names);
   });
 }
 

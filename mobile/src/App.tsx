@@ -716,7 +716,17 @@ function AppContent({ready}: {ready: boolean}) {
       }
     }
   };
-  const expired = React.useCallback((error: RequestFailure) => void run(() => Promise.reject(error)), [token]);
+  const session = useRef(token);
+  React.useInsertionEffect(() => {session.current = token;}, [token]);
+  const expired = React.useCallback((error: RequestFailure) => {
+    // An answer can arrive after its session ended.
+    if (session.current !== token) return;
+
+    // Nothing else can succeed in this session, so it ends whatever else is running.
+    active.current?.abort();
+    active.current = undefined;
+    void run(() => Promise.reject(error));
+  }, [token]);
   const reload = async (signal?: AbortSignal) => {
     setHome(await api<Home>('/home', {}, signal));
     setDelayed(false);
@@ -740,7 +750,8 @@ function AppContent({ready}: {ready: boolean}) {
       }
       showJoined(g, await requestView(token, g.id, known, signal), account);
     } catch (e) {
-      catchUp.current ||= check;
+      // After the player left, the next screen has its own check.
+      if (!signal.aborted) catchUp.current ||= check;
       throw e;
     }
   };
@@ -804,6 +815,10 @@ function AppContent({ready}: {ready: boolean}) {
     setError(error.message);
     catchUp.current = true;
   }
+  // Ignores the second tap on a control that led here, such as Games.
+  const unlessRepeat = (choose: () => void) => (event: Native.GestureResponderEvent) => {
+    if (!pressGuard.captureRepeat(event)) choose();
+  };
   const back = async () => {
     if (switching.current) {
       revoke();
@@ -903,9 +918,14 @@ function AppContent({ready}: {ready: boolean}) {
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
+      const gone = new Error('This alert is no longer available for this account.');
       if (table) {
         try {
-          showJoined(table, await (latest.name === home.name ? view : read()), latest.name);
+          const next = await (latest.name === home.name ? view : read());
+
+          // The hand of another account must never be shown or kept under this one.
+          if (latest.name !== home.name && viewerSeat(next) && next.thisPlayer.name !== latest.name) throw gone;
+          showJoined(table, next, latest.name);
         } catch (e) {
           if (!refused(e)) throw e;
           if (table.id === game?.id) return dropGame(table.id, latest.name, e);
@@ -913,7 +933,6 @@ function AppContent({ready}: {ready: boolean}) {
           throw e;
         }
       } else {
-        const gone = new Error('This alert is no longer available for this account.');
         if (pending.id !== game?.id) throw gone;
         dropGame(pending.id, latest.name, gone);
       }
@@ -1047,6 +1066,7 @@ function AppContent({ready}: {ready: boolean}) {
       return () => controller.abort();
     }
     const canSwitch = (target: string, candidate?: PlayerView) => !blocked.has(target) && !attempts.current.has(target) &&
+      !sending.current.has(target) &&
       drafts.canSwitch(tableKey(endpoint, account, target), candidate);
     let timer: ReturnType<typeof setTimeout>;
     let displayed: NextGameOffer | undefined;
@@ -1122,7 +1142,8 @@ function AppContent({ready}: {ready: boolean}) {
     }
     async function verify(first: string, renew: () => void) {
       try {
-        const result = await checkNextGame({token, account, id, first, source: snapshot, signal, current, canSwitch});
+        const result = await checkNextGame({token, account, id, first, source: snapshot, signal, current, canSwitch,
+          onRefused: refusedId => kept.drop(tableKey(endpoint, account, refusedId))});
         if (!current() || !result) return;
         switch (result.kind) {
           case 'source':
@@ -1132,7 +1153,6 @@ function AppContent({ready}: {ready: boolean}) {
           case 'blocked': return block(result.id, true);
           case 'refused':
             if (result.id === id) return dropGame(id, account, result.error);
-            kept.drop(tableKey(endpoint, account, result.id));
             return retry();
           case 'failed':
             if (result.source) {
@@ -1373,7 +1393,7 @@ function AppContent({ready}: {ready: boolean}) {
       <StatusBar style="light" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
         {home && screen !== 'game' && (
-          <View testID="lobby.header" onStartShouldSetResponderCapture={pressGuard.captureRepeat} style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
+          <View testID="lobby.header" style={[s.row, {paddingHorizontal: 16, paddingVertical: 10}]}>
             {screen === 'home' ? (
               <View aria-hidden><Ionicons name="planet" color={c.hot} size={27} /></View>
             ) : (
@@ -1396,7 +1416,7 @@ function AppContent({ready}: {ready: boolean}) {
               <Text style={[s.text,{color:c.mint,flexShrink:1}]}>{allFriends ? 'Fewer' : 'Friends'}</Text>
             </Control>}
             {screen === 'home' && <Tool label="Friends" icon="people-outline" disabled={busy}
-              onPress={() => setScreen('friends')} />}
+              onPress={unlessRepeat(() => setScreen('friends'))} />}
             {busy && <ActivityIndicator color={c.hot} />}
             {(hosted && screen === 'settings') && (
               <Tool label="Refresh" icon="refresh-outline" onPress={refresh} disabled={busy} />
@@ -1405,7 +1425,7 @@ function AppContent({ready}: {ready: boolean}) {
               <Tool
                 label="Settings"
                 icon="settings-outline"
-                onPress={() => setScreen('settings')}
+                onPress={unlessRepeat(() => setScreen('settings'))}
                 disabled={busy}
               />
             )}
@@ -1481,7 +1501,9 @@ function AppContent({ready}: {ready: boolean}) {
                   attempts.current.set(game.id, attempt);
                   const sent = move.then(() => {
                     if (attempts.current.get(game.id) === attempt) attempts.current.delete(game.id);
-                  }, () => {}).then(() => {
+                  }, error => {
+                    if (error instanceof RequestFailure && error.status === 401) expired(error);
+                  }).then(() => {
                     if (sending.current.get(game.id) === sent) sending.current.delete(game.id);
                   });
                   sending.current.set(game.id, sent);

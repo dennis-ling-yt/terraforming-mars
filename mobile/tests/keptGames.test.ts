@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {native, renders} from './draw.ts';
-import {KeptGames} from '../src/turnDraft.ts';
+import {KeptGames, pressGuard} from '../src/turnDraft.ts';
 import type {PlayerView} from '../src/game.ts';
 import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
 
@@ -242,9 +242,20 @@ test('a notification that arrives with another account reads the game again for 
   assert.equal(later.length, 2);
   await ui.run(() => early.reply({...destination, cardsInHand: [{name: 'Birds'}]}));
   assert.ok(!ui.id('game.header'));
-  await ui.run(() => later[1].reply(destination));
+  const terra = {...destination.thisPlayer, name: 'terra'};
+  await ui.run(() => later[1].reply({...destination, thisPlayer: terra, players: [{...destination.players[0], name: 'sol'}, terra]}));
   assert.ok(ui.id('game.header'));
   assert.ok(!ui.id('details.Birds'));
+});
+
+test('a notification never shows the hand of the account that was here before', async t => {
+  const ui = await app(t, lobby);
+  ui.take('/changes');
+  await ui.run(() => alerts.open(next.id));
+  await ui.reply('/home', {...lobby, name: 'terra', games: [next]});
+  await ui.run(() => ui.calls.filter(call => call.path === '/view')[1].reply(destination));
+  assert.ok(!ui.id('game.header'));
+  assert.match(ui.text(), /no longer available for this account/);
 });
 
 test('a kept game cannot ask a paused computer to go on until its check succeeds', async t => {
@@ -465,6 +476,60 @@ test('an alert opens a game only after the move that was left on its way', async
   await ui.run(() => move.reply({}, 503));
   await ui.reply('/view', destination);
   assert.ok(ui.id('game.header'));
+});
+
+test('a session that ends while a move is on its way signs out after the player left', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  await ui.reply('/view', destination);
+  const move = await ui.submit();
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  await ui.run(() => move.reply({}, 401));
+  assert.ok(!ui.row('Second') && ui.button('Password'));
+});
+
+test('a session that ends for a preview signs out while the game is read again', async t => {
+  const ui = await app(t, lobby);
+  const city = {...destination, waitingFor: {type: 'or', title: 'Take your first action', buttonLabel: 'Choose',
+    options: [{type: 'projectCard', title: 'Standard projects', buttonLabel: 'Build',
+      cards: [{name: 'City', calculatedCost: 25, standardProjectCanPayWith: {}, stage: true}]}]}};
+  await ui.open(city, 'Second');
+  for (const name of ['option.0', 'select.City', 'turn.submit']) await ui.press(ui.id(name));
+  const take = (path: string) => ui.calls.splice(ui.calls.findIndex(call => call.path === path), 1)[0];
+  await ui.run(() => take('/changes').reply({}, 503));
+  const preview = take('/preview');
+  await ui.press(ui.button('Updates delayed. Retry'));
+  assert.ok(ui.calls.some(call => call.path === '/view'));
+  await ui.run(() => preview.reply({}, 401));
+  assert.ok(!ui.id('game.header') && ui.button('Password'));
+});
+
+test('a check the player left does not ask the next game to be read again', async t => {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  const open = (title: string) => ui.press(ui.get('[aria-label^="Open ' + title + ',"]'));
+  await open('Second');
+  const check = ui.take('/view');
+  await ui.press(ui.button('Back to games'));
+  await open('First');
+  await ui.run(() => check.fail());
+  await ui.reply('/view', before);
+  assert.deepEqual(ui.calls.map(call => call.path), ['/changes']);
+});
+
+test('the second tap of a double tap does not open Settings', async t => {
+  const ui = await left(t);
+  const point = {pageX: 310, pageY: 535};
+  pressGuard.record(ui.advanceInput(500), point);
+  const tap = (ms: number) => ui.run(() => Reflect.get(native(ui.button('Settings')), 'onPress')(
+    {nativeEvent: {timestamp: ui.advanceInput(ms), ...point}}));
+  await tap(200);
+  assert.ok(ui.row('Second'));
+  await tap(500);
+  assert.ok(!ui.row('Second'));
 });
 
 test('Back leaves Settings while an alert is opening', async t => {
