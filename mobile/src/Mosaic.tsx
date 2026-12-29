@@ -2,6 +2,7 @@ import React, {Activity, useId, useLayoutEffect, useRef, useState} from 'react';
 import {Platform, useWindowDimensions, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
 import {cardGrid, firstCells, gridSize, placements} from './presentation';
 import {CardArt} from './GameIcon';
+import {useAdviceChecked} from './CardRow';
 import {same} from './same';
 
 export const GridPending = React.createContext<((pending: boolean) => void) | undefined>(undefined);
@@ -88,10 +89,19 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   const arrangement = JSON.stringify([width, grid.fontScale, count, downColumns, order]);
   const [layout, setLayout] = useState<Measurements>({key: '', order: '', sizes: []});
 
-  // A card drawn before at this width most likely still has the same height. A resized screen starts over.
-  const heights = React.useMemo(() => new Map<string, number>(), [grid.parked.width, grid.fontScale]);
+  // Every card that was ever on, and those that are on now.
+  const [shown] = useState(() => new Set<React.Key | null>());
+  const [drawn] = useState(() => new Set<React.Key | null>());
+
+  // A card that returns with the same content still has the height it had at this width. A resized screen starts over.
+  const heights = React.useMemo(() => new Map<string, {height: number; content: unknown}>(), [grid.parked.width, grid.fontScale]);
+  const checked = useAdviceChecked();
   const sizeKey = (i: number) => width + ' ' + children[i].key;
-  const recalled = children.map((_, i) => heights.get(sizeKey(i)) ?? 0);
+  const content = (i: number) => [checked, children[i].props];
+  const recalled = children.map((child, i) => {
+    const last = heights.get(sizeKey(i));
+    return last && (drawn.has(child.key) || same(last.content, content(i))) ? last.height : 0;
+  });
   const placed = recalled.every(Boolean) ? placements(recalled, count, width, gap, downColumns) : undefined;
 
   // Draw the cards in view first and the rest right after. A scrolled list needs every height to tell which those are.
@@ -101,9 +111,6 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   const ready = layout.order === arrangement && (layout.expired || layout.initial && !layout.loading);
   const [started, setStarted] = useState('');
   const whole = every || started === arrangement;
-  // Every card that was ever on, and those that are on now.
-  const [shown] = useState(() => new Set<React.Key | null>());
-  const [drawn] = useState(() => new Set<React.Key | null>());
   React.useEffect(() => {
     if (!ready || started === arrangement) return;
 
@@ -120,6 +127,8 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     for (const i of cells) {
       drawn.add(children[i].key);
       shown.add(children[i].key);
+      const last = heights.get(sizeKey(i));
+      if (last) last.content = content(i);
     }
   });
   const waitingCells = [...parked, ...children.filter((_, i) => !cells.includes(i))].filter(child => shown.has(child.key));
@@ -157,7 +166,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
     const sizes = recalled.slice();
     cells.forEach((i, at) => {
       const height = Math.ceil(nodes?.[at]?.getBoundingClientRect?.().height ?? 0);
-      if (height) heights.set(sizeKey(i), height);
+      if (height) heights.set(sizeKey(i), {height, content: content(i)});
       sizes[i] = height;
     });
     return sizes;
@@ -190,7 +199,7 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
   function measure(i: number, height: number) {
     if (!(height > 0)) return;
     const value = Math.ceil(height);
-    heights.set(sizeKey(i), value);
+    heights.set(sizeKey(i), {height: value, content: content(i)});
     setLayout(previous => {
       if (previous.key !== key || previous.sizes[i] === value) return previous;
       const sizes = previous.sizes.slice();
@@ -256,6 +265,9 @@ export function Mosaic({grid, children, parked = [], downColumns, scroll, scroll
       restored.current = true;
       anchor.cards = cards;
       anchor.top = y;
+
+      // What is above the list can change with the filters and bring other cards into view.
+      if (!whole && placed && inView(anchor, placed).length > cells.length) setStarted(arrangement);
     };
 
     // `measureLayout` answers later in a browser, which could show the old position first.
