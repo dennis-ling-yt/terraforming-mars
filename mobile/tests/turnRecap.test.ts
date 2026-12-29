@@ -859,6 +859,16 @@ test('a saved cash play folds consecutive production losses and gains in order',
   assert.equal(id('recap.panel').querySelectorAll('[data-id="recap.entry"]').length, 1);
 });
 
+test('a card drawn by a placement comes before its tile', async t => {
+  const {paid} = savedPlay(10, 'Arctic Algae');
+  paid.history!.effects = [
+    {kind: 'tile', player: 'green', tileType: 0, space: '34'},
+    {kind: 'draw', player: 'green', amount: 1},
+  ];
+  const {id, text} = await draw(t, play(game([paid])));
+  assert.match(text(id('recap.entry')), /\+1E8$/);
+});
+
 test('a saved cash play folds every gain of the same action', async t => {
   const {name, paid} = savedPlay(9, 'Viral Enhancers');
   const gain = (card: string) => row('Luna gained 1 plants because of ' + card, {actor: 'green', kind: 'change',

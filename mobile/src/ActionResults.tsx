@@ -153,7 +153,9 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
 }) {
   const effects = recordedResults(entry, targets);
   const costs = effects.filter(e => e.kind === 'payment');
-  const gains = effects.filter(e => e.kind !== 'payment');
+
+  // A tile closes the line.
+  const gains = effects.filter(e => e.kind !== 'payment').sort((a, b) => Number(a.kind === 'tile') - Number(b.kind === 'tile'));
   const actor = entry.display?.actor ?? entry.history?.actor;
   const own: typeof gains = [];
   const others = new Map<string, typeof gains>();

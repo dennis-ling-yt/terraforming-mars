@@ -214,9 +214,6 @@ function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
       list[at] = {...last, amount: last.amount + change.amount};
     } else list.push(change);
   }
-
-  // A tile closes the line, as it does in the saved totals.
-  list.sort((a, b) => Number(a.kind === 'tile') - Number(b.kind === 'tile'));
 }
 
 // The log names your own cards right after the public line that only counts them.
