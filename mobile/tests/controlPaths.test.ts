@@ -219,7 +219,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(state(label('No draft')).checked && !state(label('Regular draft')).checked);
     assert.match(text(), /Draw your own projects.*5 players · No draft/);
     assert.ok(!get('[data-tint]'));
-    assert.equal(native(button('leo')).style.borderBottomColor, c.cyan);
+    assert.equal(native(button('leo')).style.borderBottomWidth, undefined);
+    assert.ok(button('leo').querySelector('[data-icon="checkmark-circle"]'));
     await tap(label('Remove open seat'));
     assert.match(text(), /4 players · No draft/);
   });
@@ -287,7 +288,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(!lost.querySelector('[data-tint]'));
     await tap(lost);
     assert.ok(id('settings.heading'));
-    assert.equal(native(id('reminder.12')).style.borderBottomColor, c.cyan);
+    assert.equal(native(id('reminder.12')).style.borderBottomWidth, undefined);
+    for (const n of [0, 12]) {
+      assert.equal(native(id('reminder.' + n).firstElementChild as HTMLElement).style.color, n ? c.cyan : c.muted);
+    }
     await tap(alert);
     assert.equal(get('[data-role="alert"]').getAttribute('aria-label'), 'Game unavailable');
   });

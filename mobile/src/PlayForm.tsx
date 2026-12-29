@@ -391,7 +391,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   }, visit, React.useContext(Covered) || disabled);
   return (
     <Control accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={label}
-      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small, borderBottomWidth: 0}]}>
+      testID={testID} disabled={disabled} {...press} style={[s.paymentRow, {paddingVertical: layout.small}]}>
       <Text style={[s.name, s.grow]}>{label}</Text>
       <Ionicons accessible={false} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={c.mint} />
     </Control>

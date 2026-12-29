@@ -52,7 +52,7 @@ test('the card, split checks and refund use the card edges without a second sele
   for (const row of ['payment.split.0', 'payment.custom']) {
     if (row === 'payment.custom') await tap(row);
     assert.ok(id(row).querySelector('[data-icon="checkmark-circle"]'));
-    assert.equal(native(id(row)).style.borderBottomWidth, 0);
+    assert.equal(native(id(row)).style.borderBottomWidth, undefined);
     assert.ok(Reflect.get(native(id(row)), 'accessibilityState').checked);
   }
 });

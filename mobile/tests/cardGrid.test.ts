@@ -493,7 +493,7 @@ test('selected tag buttons keep the same highlight when focus moves', async t =>
   await tap('filters.tag.building');
   for (const tag of ['science', 'building']) {
     const control = id('filters.tag.' + tag);
-    assert.equal(native(control).style.borderBottomWidth, 0);
+    assert.equal(native(control).style.borderBottomWidth, undefined);
     assert.ok(control.querySelector('[data-icon="checkmark"]'));
   }
   assert.ok(!id('filters.tag.animal').querySelector('[data-icon="checkmark"]'));

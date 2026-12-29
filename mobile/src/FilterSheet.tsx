@@ -5,7 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {keepTouch, useTap} from './gameSwipes';
 import {SheetVisibility} from './navigation';
-import {InMenu, Tool} from './UI';
+import {Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 
 export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
@@ -97,7 +97,7 @@ export function FilterSheet({title, inlineTitle, onClose, children, footer}: Pro
     <BottomSheet label={title} closeID="filters.close" heading={heading} header={inlineTitle && label} onClose={onClose} footer={footer}>
       {close => <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {!inlineTitle && label}
-        <InMenu value>{typeof children === 'function' ? children(close) : children}</InMenu>
+        {typeof children === 'function' ? children(close) : children}
       </ScrollView>}
     </BottomSheet>
   );

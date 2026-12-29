@@ -281,7 +281,7 @@ export function AllPlayers({view, select, browsing}: {
                 accessibilityState={{selected: active?.key === key}} onPress={() => {
                   if (visit.live && !locked) setSort(active?.key === key ? undefined : {key, production});
                 }}
-                style={[all.header, sizes[j], active?.key === key && all.sorted]}>
+                style={[all.header, all.sortable, sizes[j], active?.key === key && all.sorted]}>
                 {icon ? <BoardIcon name={icon} size={20 * scale} /> : <Text style={[type.small, heading]}>{text}</Text>}
               </Control>
             ))}
@@ -354,7 +354,8 @@ const all = StyleSheet.create({
   segment: {flex: 1, minHeight: layout.tap, justifyContent: 'center', alignItems: 'center'},
   row: {flexDirection: 'row', borderBottomWidth: 1, borderColor: c.line},
   header: {justifyContent: 'center', alignItems: 'center', minHeight: layout.tap},
-  sorted: {borderBottomWidth: 2, borderColor: c.mint, backgroundColor: c.revisionSurface},
+  sortable: {borderBottomWidth: 2, borderColor: 'transparent'},
+  sorted: {borderColor: c.cyan, backgroundColor: c.revisionSurface},
   playerColumn: {flex: 1, minWidth: 0},
   identity: {flexDirection: 'row', gap: 6, paddingVertical: 4, alignItems: 'center'},
   name: {color: c.white, fontSize: size.small, fontWeight: '600'},
