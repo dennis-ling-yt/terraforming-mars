@@ -17,12 +17,14 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const same = rivals.filter(other => other.length > limit && prefix(other).toLowerCase() === prefix(name).toLowerCase());
   if (same.length < 2) return prefix(name) + '…';
 
-  // Keep a common window that distinguishes the whole group, even before a shared suffix.
+  // Keep a common window that distinguishes every name with the same visible start, even before a shared suffix.
   const tail = Math.min(2, limit - 2);
-  const shortest = Math.min(...same.map(other => other.length));
+  const start = (value: string[]) => value.slice(0, limit - tail - 1).join('').toLowerCase();
+  const group = rivals.filter(other => other.length > limit && start(other) === start(name));
+  const shortest = Math.min(...group.map(other => other.length));
   for (let skip = 0; skip <= shortest - limit; skip++) {
     const segment = (value: string[]) => value.slice(-tail - skip, value.length - skip).join('');
-    if (new Set(same.map(segment)).size === same.length) {
+    if (new Set(group.map(other => segment(other).toLowerCase())).size === group.length) {
       return name.slice(0, limit - tail - 1).join('') + '…' + segment(name);
     }
   }
@@ -46,7 +48,7 @@ export function nameWidth(name: string) {
 export function fitNames(view: PlayerView, room: number) {
   const names = view.players.map(player => shortName(view, player, Infinity));
   const long = view.players.filter((_, i) => nameWidth(names[i]) > room);
-  let limit = Math.max(3, ...long.map(player => Array.from(playerName(player.name)).length));
+  let limit = Math.max(3, ...names.map(name => Array.from(name).length));
   while (limit > 3 && long.some(player => nameWidth(shortName(view, player, limit)) > room)) limit--;
   return view.players.map((player, i) => {
     const name = long.includes(player) ? shortName(view, player, limit) : names[i];

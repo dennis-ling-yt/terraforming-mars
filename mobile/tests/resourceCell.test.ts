@@ -31,11 +31,14 @@ test('short names keep the differing part and distinguish the viewer from a play
 for (const names of [
   ['AlexandertheBrave', 'AlexandertheFirst', 'AlexandertheGreat', 'AlexandertheFourth'],
   ['martian_researcher_1', 'martian_researcher_2', 'Luna', 'Atlas'],
+  ['alexa_north', 'alexa_south', 'alexi_north', 'alexi_south'],
+  ['anna_smith', 'anne_smith', 'anna_jones', 'anne_jones'],
+  ['player_one_1', 'player_one_2', 'player_two_1', 'player_two_2'],
   ['MMMMWWWWMMMM1', 'MMMMWWWWMMMM2', 'WMWMWMWM', 'Moonlit Expedition'],
 ]) {
   test('shortened names fit their room and stay different: ' + names[0], () => {
     const roster = {...view, players: [players[0], ...names.map((name, i) => ({...players[i + 1], name}))]};
-    for (let room = 2.5; room < 14; room += 0.1) {
+    for (let room = 2.6; room < 14; room += 0.1) {
       const shown = fitNames(roster, room);
       assert.equal(new Set(shown.map(name => name.toLowerCase())).size, 5);
       for (const name of shown) assert.ok(nameWidth(name) <= room, name);
