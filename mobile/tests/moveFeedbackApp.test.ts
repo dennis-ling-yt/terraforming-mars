@@ -303,6 +303,9 @@ test('a pending alert waits for the submit, then a different account and seat re
   assert.ok(ui.play.feedback);
   assert.ok(take('/changes').signal.aborted);
   await reply('/home', {...home, name: 'luna'});
+
+  // The game asked for along with the list is read again for the new account.
+  take('/view');
   await reply('/view', {...after, thisPlayer: after.players[1], color: 'blue'});
   assert.equal(ui.play.view.thisPlayer.name, 'luna');
   assert.equal(ui.play.feedback, undefined);

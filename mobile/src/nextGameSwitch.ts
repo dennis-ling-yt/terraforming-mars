@@ -1,4 +1,4 @@
-import {request, RequestFailure, type Home, type Table} from './client.ts';
+import {refused, request, RequestFailure, type Home, type Table} from './client.ts';
 import type {PlayerView} from './game.ts';
 import {nextGames, readyDestination, sourceTurn, sourceUpdate, stillWaiting} from './nextGame.ts';
 
@@ -18,6 +18,7 @@ type Result =
   | {kind: 'source'; view: PlayerView}
   | {kind: 'changed'; count: number; first?: string}
   | {kind: 'blocked'; id: string}
+  | {kind: 'refused'; error: RequestFailure}
   | {kind: 'failed'; source: boolean};
 
 const failed = {kind: 'failed', source: false} as const;
@@ -91,6 +92,7 @@ export async function checkNextGame({
   } catch (error) {
     if (!live()) return;
     if (error instanceof RequestFailure && error.status === 401) throw error;
+    if (readingSource && refused(error)) return {kind: 'refused', error};
     return {kind: 'failed', source: readingSource};
   } finally {
     signal.removeEventListener('abort', cancel);

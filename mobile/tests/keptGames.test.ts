@@ -3,7 +3,7 @@ import {test, type TestContext} from 'node:test';
 import {native, renders} from './draw.ts';
 import {KeptGames} from '../src/turnDraft.ts';
 import type {PlayerView} from '../src/game.ts';
-import {app, before, destination, here, home, next} from './nextGameApp.ts';
+import {app, before, destination, here, home, next, waiting} from './nextGameApp.ts';
 
 const {listeners, alerts} = globalThis as typeof globalThis & {
   listeners: Set<(state: string) => void>;
@@ -136,8 +136,65 @@ for (const status of [403, 404]) {
     assert.match(ui.text(), /Table unavailable/);
     await ui.reply('/home', {...lobby, games: [owed]});
     assert.ok(!ui.row('Second'));
+    assert.match(ui.text(), /Table unavailable/);
   });
 }
+
+for (const place of ['the open game', 'the list']) {
+  test('a notification refused from ' + place + ' forgets the game', async t => {
+    const ui = await app(t, lobby);
+    await ui.open(destination, 'Second');
+    ui.take('/changes');
+    if (place === 'the list') {
+      await ui.press(ui.button('Back to games'));
+      await ui.reply('/home', lobby);
+      ui.take('/changes');
+    }
+    await ui.run(() => alerts.open(next.id));
+    await ui.reply('/home', lobby);
+    await ui.reply('/view', {message: 'Table unavailable.'}, 403);
+    assert.ok(!ui.id('game.header'));
+    assert.match(ui.text(), /Table unavailable/);
+    if (place === 'the open game') {
+      await ui.reply('/home', lobby);
+      assert.match(ui.text(), /Table unavailable/);
+    }
+    await ui.press(ui.get('[aria-label^="Open Second,"]'));
+    assert.ok(!ui.id('game.header'));
+  });
+}
+
+test('a game refused on the way to the next one is left and forgotten', async t => {
+  const ui = await app(t);
+  await ui.open();
+  const move = await ui.submit();
+  await ui.run(() => move.reply(waiting));
+  ui.take('/changes');
+  await ui.reply('/home', home);
+  await ui.press(ui.button('Next game'));
+  await ui.reply('/home', home);
+  await ui.reply('/view', destination);
+  assert.equal(Reflect.get(ui.calls[0].body, 'id'), here.id);
+  await ui.reply('/view', {message: 'Table unavailable.'}, 403);
+  assert.ok(!ui.id('game.header'));
+  assert.match(ui.text(), /Table unavailable/);
+});
+
+test('a notification that arrives with another account reads the game again for that account', async t => {
+  const ui = await app(t, lobby);
+  ui.take('/changes');
+  await ui.run(() => alerts.open(next.id));
+  const [, early] = ui.calls;
+  assert.equal(early.path, '/view');
+  await ui.reply('/home', {...lobby, name: 'terra', games: [next]});
+  const later = ui.calls.filter(call => call.path === '/view');
+  assert.equal(later.length, 2);
+  await ui.run(() => early.reply({...destination, cardsInHand: [{name: 'Birds'}]}));
+  assert.ok(!ui.id('game.header'));
+  await ui.run(() => later[1].reply(destination));
+  assert.ok(ui.id('game.header'));
+  assert.ok(!ui.id('details.Birds'));
+});
 
 test('a kept game cannot ask a paused computer to go on until its check succeeds', async t => {
   const ui = await app(t, lobby);

@@ -26,7 +26,7 @@ import {layout, phoneScale, size} from './design';
 import {DraftOptions, draftLabel} from './DraftOptions';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
-import {beta, currentView, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, remember, request, RequestFailure, requestView, type Home, type Table} from './client';
+import {beta, currentView, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, refused, remember, request, RequestFailure, requestView, type Home, type Table} from './client';
 import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
@@ -461,10 +461,6 @@ function PilotAlerts({
   );
 }
 
-// Whether the service turned this player away from a game, rather than failing to answer.
-const refused = (error: unknown): error is RequestFailure =>
-  error instanceof RequestFailure && [403, 404, 409].includes(error.status);
-
 function RetryComputer({view, busy, retry}: {view: PlayerView; busy: boolean; retry: () => void}) {
   const activate = useTurnPress((event, began) => {
     if (pressGuard.accept(event && pressTime(event), event?.nativeEvent, began)) retry();
@@ -628,6 +624,16 @@ function AppContent({ready}: {ready: boolean}) {
   const restoreFor = useRef('');
   const active = useRef(false);
   const deviceWrites = useRef(0);
+
+  // Registrations reach the service in the order they were asked for, so the last choice holds.
+  const deviceQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const sendDevice = (body: object, wanted = () => true) => {
+    const sent = deviceQueue.current.then(async () => {
+      if (wanted()) await api('/device', body);
+    });
+    deviceQueue.current = sent.catch(() => {});
+    return sent;
+  };
   const failedRead = useRef(false);
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
   const catchUp = useRef<boolean | {snapshot: PlayerView; renew?: () => void}>(false);
@@ -781,6 +787,9 @@ function AppContent({ready}: {ready: boolean}) {
     kept.drop(tableKey(endpoint, account, id));
     leaveGame();
     setDelayed(false);
+
+    // The reason stays when the list loads.
+    failedRead.current = false;
     setError(error.message);
     catchUp.current = true;
   }
@@ -876,8 +885,16 @@ function AppContent({ready}: {ready: boolean}) {
       if (latest.name !== home.name) leaveGame();
       setHome(latest);
       const table = latest.games.find((g) => g.id === pending.id && g.joined);
-      if (table) showJoined(table, await view, latest.name);
-      else throw new Error('This alert is no longer available for this account.');
+      if (table) {
+        try {
+          showJoined(table, await (latest.name === home.name ? view : api<PlayerView>('/view', {id: table.id})), latest.name);
+        } catch (e) {
+          if (!refused(e)) throw e;
+          if (table.id === game?.id) return dropGame(table.id, latest.name, e);
+          kept.drop(tableKey(endpoint, latest.name, table.id));
+          throw e;
+        }
+      } else throw new Error('This alert is no longer available for this account.');
     }, pending.id === game?.id ? 'read' : 'alert');
   }, [pending, home, busy, cycle, game?.id]);
   useLayoutEffect(() => {
@@ -1091,6 +1108,7 @@ function AppContent({ready}: {ready: boolean}) {
             return showView(id, result.view);
           case 'changed': return ready(result, true);
           case 'blocked': return block(result.id, true);
+          case 'refused': return dropGame(id, account, result.error);
           case 'failed':
             if (result.source) {
               failedRead.current = true;
@@ -1128,7 +1146,7 @@ function AppContent({ready}: {ready: boolean}) {
         running = true;
         try {
           const restored = await previousAlerts.restore(home, authorizedDevice,
-            async device => { await api('/device', {device}); }, isCurrent);
+            device => sendDevice({device}, isCurrent), isCurrent);
           if (restored && isCurrent()) {
             deviceWrites.current++;
             setHome(prev => prev && {...prev, enabled: true});
@@ -1154,7 +1172,7 @@ function AppContent({ready}: {ready: boolean}) {
     void previousAlerts.remember(home.name);
     let current = true;
     const stop = watchDevice(async (device) => {
-      await api('/device', {device, refresh: true});
+      await sendDevice({device, refresh: true}, () => current);
       if (!device && current) {
         deviceWrites.current++;
         setHome((prev) => prev && {...prev, enabled: false});
@@ -1170,7 +1188,8 @@ function AppContent({ready}: {ready: boolean}) {
     restoreFor.current = '';
     if (!enable) alertOffer.dismiss();
     try {
-      await changeAlerts(home, enable, register, api, previousAlerts.remember);
+      await changeAlerts(home, enable, register,
+        (path, body) => path === '/device' ? sendDevice(body) : api(path, body), previousAlerts.remember);
       if (enable) alertOffer.dismiss();
       await reload();
     } finally {
@@ -1399,7 +1418,7 @@ function AppContent({ready}: {ready: boolean}) {
               if (recovery === 'refresh') void refresh();
               return recovery;
             }}
-            onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
+            onPreview={actions => live.current === source && !busy && !delayed && !failedRead.current && hasRequest(view) && viewerSeat(view) ?
               api('/preview', {id: game.id, requestId: view.requestId, actions}) : Promise.reject(new StaleTurnError())}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}

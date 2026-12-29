@@ -36,7 +36,10 @@ const modules: Record<string, string> = {
   'expo-font': 'export const useFonts = () => [true]',
   'expo-secure-store': `
     export const getItemAsync = async key => storage.get(key) ?? null,
-      setItemAsync = async (key, value) => storage.set(key, value), deleteItemAsync = async key => storage.delete(key);
+      setItemAsync = async (key, value) => storage.set(key, value), deleteItemAsync = async key => {
+        if (storage.has('locked')) throw Error('Locked');
+        storage.delete(key);
+      };
   `,
   './client': `export * from '${new URL('../src/client.ts', import.meta.url).href}'; export const beta = true;`,
   './alerts': `
@@ -59,7 +62,7 @@ const {default: App} = await import('../src/App.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
 const {Payment, MoveActions} = await import('../src/PlayForm.tsx');
-const {endpoint, remember} = await import('../src/client.ts');
+const {endpoint, previousAlerts, remember} = await import('../src/client.ts');
 
 const game = {title: 'Valley', id: 'one', host: 'sol', joined: true, turn: true, muted: false, names: []};
 const home: Home = {
@@ -507,6 +510,65 @@ for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device'
     assert.match(text(), /Notify me when I need to make a choice/);
   });
 }
+
+test('an opt-out is remembered when the saved name cannot be deleted', async t => {
+  storage.clear();
+  await remember('local');
+  let enabled = true;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/device') enabled = false;
+    return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+  });
+  const {get, tap} = await draw(t, h(App));
+  await tap(get('[aria-label="Settings"]'));
+  const saved = () => [...storage].find(([key]) => key.includes('.alerts.'))?.[1];
+  assert.equal(saved(), 'sol');
+  storage.set('locked', 'yes');
+  await act(() => prop(get('[aria-label="Turn notifications"]'), 'onValueChange')(false));
+  assert.equal(saved(), '');
+
+  // The next save works again.
+  storage.delete('locked');
+  await previousAlerts.remember(null);
+});
+
+test('a choice about notifications reaches the service after the registration already on its way', async t => {
+  storage.clear();
+  await remember('local');
+  await previousAlerts.remember('sol');
+  let enabled = false;
+  let release = () => {};
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const asked: boolean[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
+    if (new URL(url).pathname === '/device') {
+      const on = 'token' in (JSON.parse(body).device ?? {});
+      asked.push(on);
+      if (asked.length === 1) await hold;
+      enabled = on;
+    }
+    return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+  });
+  const {get, tap} = await draw(t, h(App));
+  await tap(get('[aria-label="Settings"]'));
+  const toggle = () => get('[aria-label="Turn notifications"]');
+  assert.deepEqual(asked, [true]);
+  let done: Promise<void> | undefined;
+  await act(async () => {
+    done = prop(toggle(), 'onValueChange')(true);
+    await new Promise(setImmediate);
+  });
+  assert.deepEqual(asked, [true]);
+  await act(async () => {
+    release();
+    await done;
+  });
+  assert.equal(asked.length, 2);
+  await act(() => prop(toggle(), 'onValueChange')(false));
+  assert.equal(asked.length, 3);
+  assert.ok(!asked[2] && !enabled);
+  assert.equal(prop(toggle(), 'value'), false);
+});
 
 test('the empty lobby card and New game both open setup after reconnect', async t => {
   await remember('local');

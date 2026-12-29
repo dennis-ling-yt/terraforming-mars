@@ -76,7 +76,10 @@ export const previousAlerts = alertRecovery({
   write: async (name) => {
     if (Platform.OS !== 'ios' || !beta) return;
     if (name) await Store.setItemAsync(alertKey, name, {keychainAccessible: Store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
-    else await Store.deleteItemAsync(alertKey);
+    else {
+      // An opt-out that could not be saved would be undone by the next launch.
+      await Store.deleteItemAsync(alertKey).catch(() => Store.setItemAsync(alertKey, ''));
+    }
   },
 });
 
@@ -118,6 +121,10 @@ export function moveNeedsRefresh(error: unknown): boolean {
   return !(error instanceof RequestFailure) || error.status >= 500 ||
     error.status === 408 || error.status === 409;
 }
+
+// Whether the service says this player no longer has the game, rather than failing to answer.
+export const refused = (error: unknown): error is RequestFailure =>
+  error instanceof RequestFailure && [403, 404, 409].includes(error.status);
 
 // Reads a game. When the service still has the version of `known`, it sends no copy and `known` is the answer.
 // `known` must be this account's own view of the same game.

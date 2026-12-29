@@ -301,6 +301,7 @@ test('a replaced account keeps its own watch when a previous switch returns 401'
   const player = {...waiting.thisPlayer, name: 'nova'};
   await reply('/home', {...home, name: player.name, games: [{...here, host: player.name,
     names: [{name: player.name, joined: 1}, here.names[1]]}]});
+  take('/view');
   await reply('/view', {...waiting, thisPlayer: player, players: [waiting.players[0], player]});
   const check = take('/changes');
   await run(() => pending.reply({}, 401));
