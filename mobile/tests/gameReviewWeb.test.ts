@@ -69,7 +69,7 @@ for (const width of [320, 375, 440]) {
   });
 }
 
-for (const [name, scale] of [['tenletters', 1], ['long_player_name', 1], ['AlexandertheBrave', 11 / 12]] as const) {
+for (const [name, scale] of [['tenletters', 1], ['long_player_name', 1], ['AlexandertheBrave', 10 / 12]] as const) {
   test('Web Scores keeps three columns and every part of ' + name + ' whole', async t => {
     web(t, capable);
     screen.width = 440;

@@ -36,9 +36,9 @@ function Scores({data}: {data: Review}) {
   const stacked = scale >= 1.5 || viewport < minimum ||
     (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
 
-  // Eleven letters fit the narrowest column. A longer part of a name is set a little smaller, so it stays whole.
+  // Ten letters fit the narrowest column. A longer part of a name is set a little smaller, so it stays whole.
   const longest = Math.max(...rows.flatMap(row => breakable(row.header).split('\u200b').map(part => part.length)));
-  const nameSize = type.strong.fontSize * Math.min(1, 11 / Math.min(14, longest));
+  const nameSize = type.strong.fontSize * Math.min(1, 10 / Math.min(12, longest));
   const missing = stacked ? [] : rows.filter(r => !r.scores).map(r => r.name);
   const visible = Math.max(1, Math.min(rows.length, Math.floor(viewport / minimum)));
   const column = viewport / visible;
