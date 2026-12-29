@@ -11,6 +11,9 @@ type Switch = {
   signal: AbortSignal;
   current: () => boolean;
   canSwitch: (id: string, view?: PlayerView) => boolean;
+
+  // Called when the service refuses the next game, also when the check ends for another reason.
+  onRefused: (id: string) => void;
 };
 
 type Result =
@@ -24,7 +27,7 @@ type Result =
 const failed = {kind: 'failed', source: false} as const;
 
 export async function checkNextGame({
-  token, account, id, source, first, signal, current, canSwitch,
+  token, account, id, source, first, signal, current, canSwitch, onRefused,
 }: Switch): Promise<Result | undefined> {
   const live = () => !signal.aborted && current();
   if (!live()) return;
@@ -62,6 +65,9 @@ export async function checkNextGame({
   try {
     // The three reads describe one moment, so no round trip waits for another.
     const reads = {home: read<Home>('/home'), destination: read<PlayerView>('/view', {id: first}), source: read<PlayerView>('/view', {id})};
+    reads.destination.catch(error => {
+      if (live() && refused(error)) onRefused(first);
+    });
     const refresh = async (turn = false) => {
       asked = id;
       let view = await reads.source;

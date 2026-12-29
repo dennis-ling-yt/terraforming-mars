@@ -48,7 +48,7 @@ const key = tableKey(endpoint, account, next.id);
 
 function tap(t: TestContext) {
   const controller = new AbortController();
-  const state = {current: true, blocked: new Set<string>(), drafts: new SessionDrafts()};
+  const state = {current: true, blocked: new Set<string>(), drafts: new SessionDrafts(), refused: [] as string[]};
   const calls: {url: string; init: RequestInit; reply: (value: unknown, status: number) => void}[] = [];
   let count = 0;
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>(resolve => {
@@ -59,6 +59,7 @@ function tap(t: TestContext) {
     token: 'local', account, id: here.id, source, first: next.id, signal: controller.signal,
     current: () => state.current,
     canSwitch: (id, candidate) => !state.blocked.has(id) && state.drafts.canSwitch(tableKey(endpoint, account, id), candidate),
+    onRefused: id => state.refused.push(id),
   });
   assert.equal(calls.length, 3);
   t.after(() => {
@@ -89,6 +90,14 @@ for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 
     assert.deepEqual(await result, {kind: 'open', table: updated, view: destination});
   });
 }
+
+test('a refused game is reported when the lobby then names another first game', async t => {
+  const {state, result, reply} = tap(t);
+  await reply(next.id, {}, 403);
+  await reply(undefined, {...home, games: [here, later, next]});
+  assert.equal((await result)?.kind, 'changed');
+  assert.deepEqual(state.refused, [next.id]);
+});
 
 for (const stage of [0, 2]) {
   const when = stage ? 'last' : 'first';

@@ -68,6 +68,7 @@ test('a projected choice never mutates the table, and going back drops later rep
 
 test('a stale turn and an expired session cannot retry the same preview', () => {
   assert.equal(previewRecovery(409), 'refresh');
+  for (const status of [403, 404]) assert.equal(previewRecovery(status), 'refresh', 'the seat may be gone');
   assert.equal(previewRecovery(401), 'signin');
   assert.equal(previewRecovery(400), 'revise');
   for (const status of [undefined, 408, 429, 502]) assert.equal(previewRecovery(status), 'retry');

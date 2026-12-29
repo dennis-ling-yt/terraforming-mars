@@ -15,7 +15,9 @@ export type Preview = {
 // replaying the exact same choices against the same turn.
 export function previewRecovery(status?: number) {
   if (status === 401) return 'signin';
-  if (status === 409) return 'refresh';
+
+  // Reading the game again finds out whether the service still shows it, and closes it if not.
+  if (status === 403 || status === 404 || status === 409) return 'refresh';
   if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return 'revise';
   return 'retry';
 }
