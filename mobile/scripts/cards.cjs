@@ -45,7 +45,7 @@ for (const c of cards) {
   }
   if (typeof c.victoryPoints === 'number') parts.push(c.victoryPoints + ' VP');
   // Leaves out what only labels an icon, such as a printed "x". A line may also lack its period.
-  const description = [...new Set(parts.map((s) => s.trim()))].filter((s) => !/^(-?x|[+]|next card)$/i.test(s)).join('\n')
+  const description = [...new Set(parts.map((s) => s.trim()))].filter((s) => !/^(-?x|[+]|[+]\/- 2|-3|next card|steal|Copy A)$/i.test(s)).join('\n')
     .replace(/([a-z])\n(?=Effect:|Action:|\d+ VP)/g, '$1. ').replaceAll('\n', ' ').trim();
   const printed = face(c);
   const difference = lost(c, printed);

@@ -112,10 +112,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
         : quote ?? printed;
   const reduced = quote !== undefined && printed !== undefined && quote < printed;
 
-  // The generated rules include the "steal" caption shared by both options.
-  const description = card.name === 'Hired Raiders'
-    ? info.description.replace(/ steal$/, '')
-    : info.description || standard;
+  const description = info.description || standard;
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');

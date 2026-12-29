@@ -1,7 +1,7 @@
 {
   "Adaptation Technology": {
     "type": "active",
-    "description": "+/- 2 Effect: Your global requirements are +2 or -2 steps, your choice in each case. 1 VP",
+    "description": "Effect: Your global requirements are +2 or -2 steps, your choice in each case. 1 VP",
     "tags": [
       "science"
     ],
@@ -4537,7 +4537,7 @@
   },
   "Special Design": {
     "type": "event",
-    "description": "The next card you play this generation is +2 or -2 steps in global requirements, your choice. +/- 2",
+    "description": "The next card you play this generation is +2 or -2 steps in global requirements, your choice.",
     "tags": [
       "science"
     ],
@@ -5403,7 +5403,7 @@
   },
   "Inventrix": {
     "type": "corporation",
-    "description": "As your first action in the game, draw 3 cards. Start with 45 M€. +/- 2 Effect: Your temperature, oxygen, ocean, and Venus requirements are +2 or -2 steps, your choice in each case.",
+    "description": "As your first action in the game, draw 3 cards. Start with 45 M€. Effect: Your temperature, oxygen, ocean, and Venus requirements are +2 or -2 steps, your choice in each case.",
     "tags": [
       "science"
     ],
@@ -6549,7 +6549,7 @@
   },
   "Hired Raiders": {
     "type": "event",
-    "description": "Steal up to 2 steel, or 3 M€ from any player. steal",
+    "description": "Steal up to 2 steel, or 3 M€ from any player.",
     "tags": [],
     "requirements": "",
     "cost": 1,
@@ -7515,7 +7515,7 @@
   },
   "Robotic Workforce": {
     "type": "automated",
-    "description": "Duplicate only the production box of one of your building cards. Copy A",
+    "description": "Duplicate only the production box of one of your building cards.",
     "tags": [
       "science"
     ],
@@ -10500,7 +10500,7 @@
   },
   "Project Eden": {
     "type": "prelude",
-    "description": "Place 1 ocean tile, 1 city tile, and 1 greenery tile. Discard 3 cards. -3",
+    "description": "Place 1 ocean tile, 1 city tile, and 1 greenery tile. Discard 3 cards.",
     "tags": [
       "city",
       "plant"
