@@ -91,7 +91,7 @@ export function cardPrice(card: Card, cost: number | undefined) {
 
 function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
   const name = cardName(card.name);
-  const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
+  const {info, printed, quote: valid} = cardPrice(card, played ? undefined : card.calculatedCost);
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
   const spoken = played && rules ? [
@@ -123,9 +123,12 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const stale = !useAdviceChecked();
   const preview = boardResult(card, !stale, advice);
   const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
-    .filter(note => note.tone !== 'result' || preview);
+    .filter(note => note.tone !== 'result' || preview)
+
+    // The stored amount below names the resource, so the points do not count it again.
+    .map(note => quantity ? {...note, detail: note.detail.replace(/ · \d+ resources? here$/, '')} : note);
   if (preview?.detail) notes.push({text: preview.compact, detail: preview.detail, tone: 'result'});
-  const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
+  const priceLabel = reference ? 'ThorGate preview' : 'Play price';
   const label = [
     name, owner, extra, kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : quote !== undefined ? priceLabel + ' ' : 'Printed price ') +

@@ -110,7 +110,7 @@ test('expanded goals distinguish public scores at claim or funding from current 
     assert.equal(expanded.borderBottomWidth, closed.borderBottomWidth);
     assert.equal(expanded.borderBottomColor, closed.borderBottomColor);
   }
-  assert.match(detail('Mayor'), /When claimedYou0Luna3/);
+  assert.match(detail('Mayor'), /When claimedLuna3You0/);
   assert.match(detail('Gardener'), /Scores weren’t saved when claimed/);
   assert.match(detail('Banker'), /When fundedNowYou07Luna35/);
   assert.match(detail('Miner'), /Scores weren’t saved when funded.*NowYou7Luna5/);

@@ -106,7 +106,7 @@ export function Lobby({
             {collapsible ? (
               <Control
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
-                style={s.controlRow} onPress={() => setFinished(!finished)}
+                style={[s.controlRow, {paddingHorizontal: 0}]} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />

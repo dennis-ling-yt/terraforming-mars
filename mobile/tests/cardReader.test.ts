@@ -340,12 +340,20 @@ test('large rules keep a compact warning pinned and let an oversized summary scr
   assert.match(spoken(get('aside [data-role="header"]')), /Warning.*zero megacredits/);
 });
 
-test('a historical result is read as recorded and a board comparison never claims a payment', async t => {
+test('a historical result is read as recorded and a played card compares no price', async t => {
   const card: Card = {name: media, comparison: 5, facts: {owner: 'Luna',
     result: {when: 'played', unit: 'megacredits', amount: 3, count: 3, basis: 'events played'}}};
   const {text} = await draw(t, h(CardDetails, {card, played: true, onClose() {}}));
-  assert.match(text(), /Current comparison.*5 M€.*On play.*3 M€/);
-  assert.doesNotMatch(text(), /Playable|paid|Play price|You gain/);
+  assert.match(text(), /On play.*3 M€/);
+  assert.doesNotMatch(text(), /Playable|paid|Play price|Current comparison|5 M€|You gain/);
+});
+
+test('a played card says what it holds once', async t => {
+  const card: Card = {name: 'Pets', resources: 5, facts: {owner: 'You',
+    result: {when: 'points', unit: 'VP', amount: 2, count: 5, basis: 'resources here'}}};
+  const {text} = await draw(t, h(CardDetails, {card, played: true, onClose() {}}));
+  assert.match(text(), /Now · 2 VP◆ 5 animals/);
+  assert.doesNotMatch(text(), /resources here/);
 });
 
 test('only project evidence can change without changing the decision', () => {

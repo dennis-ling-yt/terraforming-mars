@@ -381,7 +381,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         {space.tileType !== undefined && (link ?
           <Control ref={sourceTrigger} accessibilityRole="button"
             accessibilityLabel={'Placed by ' + name + (standard ? ', Standard project' : '')}
-            onPress={guardNextPress(() => setReader(true))} style={[s.line, {padding: 8, gap: 6}]}>
+            onPress={guardNextPress(() => setReader(true))} style={[s.line, {paddingVertical: 8, gap: 6}]}>
             <Text style={type.body}>Placed by</Text>
             <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.revision}]}>
               {name}{standard && ' · Standard project'}

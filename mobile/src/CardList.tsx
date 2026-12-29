@@ -94,12 +94,12 @@ function List(props: Props) {
     const ready = mode === 'played' ? action === 'Action ready' : !!check?.playable;
     const current = projects ? advice?.get(card) : undefined;
     const codes = projects ? offerWarnings(view, card, advice) : card.warnings;
-    const shown = mode === 'hand' && !advice ? {...card, calculatedCost: undefined, comparison: undefined} : card;
+    const shown = mode === 'hand' && !advice ? {...card, calculatedCost: undefined} : card;
     const row = {card: shown, check: current && check, advice: current, openingPrice: picker?.openingPrice,
       conditions: advice && view.waitingFor?.type === 'initialCards' ? openingConditions(card) : undefined,
       warnings: codes?.length ? picker?.warnings(codes) : undefined};
     const tags = printedTags(info);
-    return {card, info, tags, check, status, ready, row, cost: card.comparison ?? card.calculatedCost ?? info.cost};
+    return {card, info, tags, check, status, ready, row, cost: (board ? undefined : card.calculatedCost) ?? info.cost};
   });
   const actions = !rival && mode === 'played' && items.some(item => item.info.hasAction);
   const eligible = actions ? !!turnOptions(view)?.every(option => !option?.selectBlueCardAction || !hasMissingCards(option))

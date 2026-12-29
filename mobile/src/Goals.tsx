@@ -37,9 +37,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
       ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
     : awardStanding(view, goal);
   const snapshot = taken ? goal.snapshot : undefined;
-  const standings: typeof goal.scores = claim
-    ? taken ? snapshot ?? [] : goal.scores
-    : [...goal.scores].sort((a, b) => b.score - a.score);
+  const standings: typeof goal.scores = [...claim && taken ? snapshot ?? [] : goal.scores].sort((a, b) => b.score - a.score);
   const when = claim ? 'When claimed' : 'When funded';
   return (
     <View>
@@ -163,7 +161,7 @@ const s = StyleSheet.create({
   status: {maxWidth: '58%', alignItems: 'flex-end'},
   row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   grow: {flex: 1},
-  past: {flex: 1, textAlign: 'right', fontVariant: ['tabular-nums']},
-  current: {flex: 0.55, textAlign: 'right', fontVariant: ['tabular-nums']},
+  past: {width: '28%', textAlign: 'right', fontVariant: ['tabular-nums']},
+  current: {width: '15%', textAlign: 'right', fontVariant: ['tabular-nums']},
   detail: {padding: 12, gap: 8, borderBottomColor: c.line, borderBottomWidth: 1},
 });

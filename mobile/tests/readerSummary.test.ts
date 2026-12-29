@@ -415,7 +415,7 @@ test('public comparisons and historical payouts cannot inherit a private payment
     board.comparison = comparison;
     await render(play(structuredClone(view), moves));
     assert.match(text(id('reader.summary')), /Current board · Luna.*On play.*2 M€/);
-    assert.match(spoken(get('aside [data-role="header"]')), comparison ? /Current comparison 6/ : /Printed price 8/);
+    assert.match(spoken(get('aside [data-role="header"]')), /Printed price 8/);
     assert.doesNotMatch(text(), /AI CENTRAL|Play price|5 M€|after payment|You gain|Select card|Play card/);
   }
   await tap(get('aside [aria-label="Done"]'));

@@ -540,7 +540,7 @@ export function Payment({view, prompt, draft, onChange, card, covers, returnTo, 
         <Revision label={change.label} testID="payment.change" disabled={locked} visit={editing} onPress={change.back} />
         {cancel && <Revision label="Cancel move" testID="payment.cancel" disabled={locked} visit={editing} onPress={cancel} />}
       </View>}
-      {open && card && <CardDetails card={card.comparison === undefined ? card : {...card, comparison: undefined}}
+      {open && card && <CardDetails card={card}
         advice={advice} warnings={safeguards} onClose={() => setOpen(false)} />}
     </View>
   );
@@ -625,7 +625,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
   const placing = option.type === 'space';
   const context = pickerHeading && view.waitingFor ? promptTitle(view.waitingFor, view) + '. ' : '';
   return (
-    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, placing && s.placing]} disabled={disabled} onPress={onChange}>
+    <Revision visit={visit} ref={pickerHeading} label={label} accessibilityLabel={context + spoken + ', ' + label} testID="choice.change" style={[s.choice, s.chosen, placing && s.placing]} disabled={disabled} onPress={onChange}>
       <Text style={[s.grow, placing ? type.heading : s.name]}>{visible}</Text>
     </Revision>
   );
@@ -1004,7 +1004,8 @@ const s = StyleSheet.create({
     padding: 15,
     minHeight: 56,
   },
-  placing: {paddingHorizontal: 0, paddingVertical: 0, minHeight: layout.tap},
+  chosen: {paddingHorizontal: 0},
+  placing: {paddingVertical: 0, minHeight: layout.tap},
   unavailable: {color: c.muted},
   tileRow: {flexDirection: 'row', gap: layout.gap},
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
