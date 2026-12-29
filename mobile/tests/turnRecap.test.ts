@@ -1305,8 +1305,9 @@ test('bought cards show the recorded price before the cards, and no price when n
     row('Luna bought 1 card(s)', {actor: 'green', history: {actor: 'green', paid: {megacredits: 1, heat: 2}}}),
     row('Luna bought 3 card(s)', {actor: 'green'}),
   ];
-  const results = (line: Element) => Array.from(line.querySelectorAll('[aria-label]'), node => node.getAttribute('aria-label')!)
-    .filter(label => /^paid|^[+]/.test(label));
+  const results = (line: Element) => Array.from(line.querySelectorAll('[aria-label]'))
+    .filter(node => /^paid|^[+]/.test(node.getAttribute('aria-label')!) && node.getAttribute('aria-label')!.includes(node.textContent || '?'))
+    .map(node => node.getAttribute('aria-label')!);
   const expected = [['+3 cards'], ['paid -1 megacredits', 'paid -2 heat', '+1 card'], ['paid -10 megacredits', '+2 cards']];
   const {id} = await draw(t, play(game(rows)));
   assert.deepEqual(Array.from(id('recap.panel').querySelectorAll('[data-id="recap.entry"]'), results), expected);

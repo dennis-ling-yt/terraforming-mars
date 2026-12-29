@@ -215,20 +215,21 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
       <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
         paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
         {updating && nested ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy}
+          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && busy && !table?.open}
             onPressIn={event => {contact.start = pressContact(event);}}
             onPress={event => {
               const time = pressTime(event);
               const blocked = guard.recent(pressStart(event, contact.start));
               contact.start = undefined;
-              if (!contact.live || blocked || nested && !contact.steps) return;
+              if (!contact.live || blocked) return;
               if (table?.open) return table.toggle();
               if (!stepBack) return onBack();
+              if (!contact.steps) return;
               guard.record(time);
               pressGuard.record(time, event.nativeEvent, 'action');
               stepBack.back();
             }} />}
-        {updating && !nested && <ActivityIndicator size="small" style={s.checking} color={c.hot} accessibilityLabel="Updating game" />}
+        {updating && !nested && <ActivityIndicator size="small" style={[s.checking, {left: leading + 26}]} color={c.hot} accessibilityLabel="Updating game" />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
@@ -267,7 +268,14 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
           {table?.open && <Control accessible={false} tabIndex={Platform.OS === 'web' ? -1 : undefined} onPress={table.toggle} style={StyleSheet.absoluteFill} />}
         </MeasuredRow>
         {nested && <Control key={'games/' + key} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Back to games'}
-          disabled={sheet} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}}
+          disabled={sheet} onPress={event => {
+            if (!contact.live) return;
+            if (table?.open) return table.toggle();
+
+            // A second tap would land on Settings.
+            pressGuard.record(pressTime(event), event.nativeEvent);
+            onBack();
+          }}
           style={[s.games, {maxWidth: Math.max(gamesWidth, width / 4)}]}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
@@ -294,7 +302,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
 
 const s = StyleSheet.create({
   // Beside the corner of the Home symbol, so a check moves nothing and never covers the way out.
-  checking: {position: 'absolute', left: 30, top: 4, width: 16, height: 16, pointerEvents: 'none', transform: [{scale: 0.6}]},
+  checking: {position: 'absolute', top: 4, width: 16, height: 16, pointerEvents: 'none', transform: [{scale: 0.6}]},
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
