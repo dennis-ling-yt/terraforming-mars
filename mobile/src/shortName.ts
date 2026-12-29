@@ -11,7 +11,7 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const numbered = () => seat ? seat + ' ' + name.slice(0, Math.max(full.toLowerCase() === 'you' ? 3 : 1, limit - 2)).join('') : full;
   const rivals = view.players.filter(p => !viewerSeat(view, p)).map(letters);
   if (full.toLowerCase() === 'you' && limit >= 12) return 'Player “' + full + '”';
-  if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('') === full).length > 1) return numbered();
+  if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('').toLowerCase() === full.toLowerCase()).length > 1) return numbered();
   if (name.length <= limit) return full;
   const prefix = (value: string[]) => value.slice(0, limit - 1).join('');
   const same = rivals.filter(other => other.length > limit && prefix(other).toLowerCase() === prefix(name).toLowerCase());

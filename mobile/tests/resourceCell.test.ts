@@ -37,7 +37,8 @@ test('names with too little room keep three telling letters before they fall bac
 test('no two names read the same without their dots, and no rival reads as You', () => {
   const read = (names: Array<string>, room: number) => fitNames({...view, players: [players[0],
     ...names.map((name, i) => ({...players[i + 1], name}))]}, room).map(name => name.replace('…', '').toLowerCase());
-  for (const names of [['mmouse', 'madam', 'mason', 'lea'], ['Youssef', 'youth', 'you', 'Al'], ['Alex…', 'Alexandra', 'al', 'Alexander']]) {
+  for (const names of [['mmouse', 'madam', 'mason', 'lea'], ['Youssef', 'youth', 'you', 'Al'], ['Alex…', 'Alexandra', 'al', 'Alexander'],
+    ['atlas', 'martian_researcher_1', 'max', 'Atlas · Easy CPU']]) {
     for (let room = 1.8; room < 9; room += 0.1) assert.equal(new Set(read(names, room)).size, 5, names + ' ' + room);
   }
 });
