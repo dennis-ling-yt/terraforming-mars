@@ -74,19 +74,19 @@ type Targets = {
 
 // Only remove the facing insets of links that share actual screen space.
 const extended = {minHeight: layout.tap, marginVertical: -inset};
-function useRecapLinks(spaces: PlacementLink[], grouped: boolean) {
-  const [frames, setFrames] = React.useState<Record<string, LayoutRectangle>>({});
-  const measure = (key: string) => spaces.length ? (event: LayoutChangeEvent) => {
+function useRecapLinks(spaces: PlacementLink[]) {
+  const [frames, setFrames] = React.useState<Record<string, LayoutRectangle & {parent?: string}>>({});
+  const measure = (key: string, parent?: string) => spaces.length ? (event: LayoutChangeEvent) => {
     const rect = event.nativeEvent.layout;
     setFrames(previous => {
       const last = previous[key];
-      if (last && last.x === rect.x && last.y === rect.y && last.width === rect.width && last.height === rect.height) return previous;
-      return {...previous, [key]: rect};
+      if (last && last.parent === parent && last.x === rect.x && last.y === rect.y && last.width === rect.width && last.height === rect.height) return previous;
+      return {...previous, [key]: {...rect, parent}};
     });
   } : undefined;
-  const offset = grouped ? frames.gains : undefined;
   const tiles = spaces.flatMap(({id}) => {
     const r = frames[id];
+    const offset = r?.parent ? frames[r.parent] : undefined;
     return r ? [{...r, id, x: r.x + (offset?.x ?? 0), y: r.y + (offset?.y ?? 0)}] : [];
   });
   const links = frames.title ? [...tiles, {...frames.title, id: 'title'}] : tiles;
@@ -105,10 +105,12 @@ function useRecapLinks(spaces: PlacementLink[], grouped: boolean) {
   return {measure, bounds};
 }
 
-export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bounds}: Targets & {
+export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bounds, owner}: Targets & {
+  owner?: string;
   bounds?: ViewStyle;
   inline?: 'center' | 'top'; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
 }) {
+  const prefix = owner ? owner + ', ' : '';
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
   const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
@@ -117,10 +119,10 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
+    accessibilityLabel={prefix + 'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
       inline === 'top' && {paddingBottom: layout.tap - line},
       inline === 'center' && (bounds ?? extended)]}>{content}</Control>
-    : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)}
+    : <View accessible accessibilityLabel={prefix + tile + ' ' + (space?.a9 ?? effect.space)}
       style={[row, {gap: 3}, inline === 'top' && {minHeight: line}]}>{content}</View>;
 }
 
@@ -148,21 +150,34 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
   const effects = recordedResults(entry, targets);
   const costs = effects.filter(e => e.kind === 'payment');
   const gains = effects.filter(e => e.kind !== 'payment');
+  const actor = entry.display?.actor ?? entry.history?.actor;
+  const own: typeof gains = [];
+  const others = new Map<string, typeof gains>();
+  for (const effect of gains) {
+    if (!('player' in effect) || effect.player === actor) own.push(effect);
+    else {
+      const group = others.get(effect.player) ?? [];
+      group.push(effect);
+      others.set(effect.player, group);
+    }
+  }
   const justifyContent = compact ? 'flex-end' : 'flex-start';
   const top = !compact && (!printed && !!entry.display?.card || targets.tiles.length > 1) && gains.some(e => e.kind === 'tile');
   const alignTop = top && {alignItems: 'flex-start'} as const;
   const linked = compact && targets.tiles.length > 0;
   const formula = <>
-    {[costs, gains].map((side, i) => {
+    {[costs, own, ...others.values()].map((side, i) => {
       if (!side.length) return null;
+      const inline = compact && i === 1 && !costs.length;
+      const group = inline || !i ? undefined : 'gains' + i;
       const items = side.map((e, j) => {
-        const other = 'player' in e && e.player !== (entry.display?.actor ?? entry.history?.actor) ? playerName(targets.names[e.player] ?? e.player) : '';
-        const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
+        const other = 'player' in e && e.player !== actor ? playerName(targets.names[e.player] ?? e.player) : '';
+        const label = other && (!i || !j) ? <Text accessible={false} style={[type.small, {flexShrink: 1, marginRight: 2}]}>{other}</Text> : null;
         if (e.kind === 'tile') {
-          return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space)}
+          return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space, group)}
             style={[row, alignTop, {minHeight: top ? layout.tap : line, maxWidth: '100%'}, linked && extended]}>
             {label}
-            <Tile bounds={links.bounds(e.space)} inline={top ? 'top' : 'center'} effect={e} justifyContent={justifyContent} {...targets} />
+            <Tile owner={other} bounds={links.bounds(e.space)} inline={top ? 'top' : 'center'} effect={e} justifyContent={justifyContent} {...targets} />
           </View>;
         }
         const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
@@ -176,12 +191,12 @@ function Results({entry, compact, printed, links, ...targets}: Targets & {
           {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
         </View>;
       });
-      if (compact && !costs.length) return items;
+      if (inline) return items;
       const split = compact && !i && items.length > 1;
       return <React.Fragment key={i}>
         {split && items.slice(0, -1)}
-        <View pointerEvents={i ? 'box-none' : 'none'} onLayout={i ? links.measure('gains') : undefined}
-          style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
+        <View pointerEvents={i ? 'box-none' : 'none'} onLayout={group && side.some(e => e.kind === 'tile') ? links.measure(group) : undefined}
+          style={[wrap, i > 0 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
           {split ? items.at(-1) : items}
           {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
         </View>
@@ -215,14 +230,13 @@ function ActionRow({entry, compact, ...targets}: Targets & {entry: DisplayEntry;
   const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{verb && verb + ' '}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(plain)}</Text>;
   const inlinePrice = !!card && (!compact || !entry.history?.role) && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
-  const links = useRecapLinks(compact ? targets.tiles : [], !!entry.history?.cost || !!entry.history?.paid ||
-    !!entry.history?.effects?.some(e => e.kind === 'payment') || !!entry.display?.changes?.some(e => e.kind === 'payment'));
+  const links = useRecapLinks(compact ? targets.tiles : []);
   // A delayed result may have a linked tile immediately above or below the reader.
   const historyLink = targets.tiles.length && entry.history?.role === 'result' ? {marginTop: inset, justifyContent: 'flex-end'} as const :
     targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
     {paddingVertical: titleInset, marginVertical: -titleInset};
   const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
-  return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
+  return <View style={compact ? [wrap, {justifyContent: 'flex-end', alignContent: 'center', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
     {card && (compact || !card.printed || price !== undefined && !entry.history?.tile) ? <Control ref={trigger} onLayout={links.measure('title')} accessibilityRole="link"
       accessibilityLabel={reference + label + (Object.hasOwn(standardDescriptions, card.name) ? ', Standard project' : '') + (price !== undefined ? ', ' + credits(price) : '')}
       onPress={guardNextPress(() => setOpen(true))}

@@ -1072,6 +1072,21 @@ test('a delayed Players press cannot switch away under History', async t => {
   assert.ok(state(id('tab.4'))?.selected && state(id('players.all'))?.selected);
 });
 
+test('History puts a city before the rival’s grouped amounts in reading order', async t => {
+  const root = played('Noctis City');
+  root.history!.effects = [
+    {kind: 'production', player: 'blue', unit: 'megacredits', amount: 1},
+    {kind: 'stock', player: 'red', unit: 'plants', amount: 2},
+    {kind: 'tile', player: 'red', tileType: 2, space: '34'},
+    {kind: 'stock', player: 'blue', unit: 'steel', amount: 3},
+  ];
+  log(t, [place, root]);
+  const {id, tap, text, get} = await draw(t, play(game()));
+  await tap('tab.3');
+  assert.match(text(id('history.body')), /Noctis City\+2E8Sol\+1\+3/);
+  assert.equal(text(get('[aria-label="Sol +3 steel"]').parentElement!), 'Sol+1+3');
+});
+
 test('History prints played cards once beside their public outcomes and keeps unsourced and private rows', async t => {
   const root = played('Research Outpost');
   root.history!.effects = [
