@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import {test, type TestContext} from 'node:test';
+import {native, renders} from './draw.ts';
+import {KeptGames} from '../src/turnDraft.ts';
+import type {PlayerView} from '../src/game.ts';
+import {app, before, destination, here, home, next} from './nextGameApp.ts';
+
+const {listeners, alerts} = globalThis as typeof globalThis & {
+  listeners: Set<(state: string) => void>;
+  alerts: {open: (table: string) => void};
+};
+const owed = {...here, turn: true};
+const lobby = {...home, games: [owed, next]};
+
+// Opens Second, leaves it and stops at an up-to-date list of games.
+async function left(t: TestContext, list = lobby) {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', list);
+  ui.take('/changes');
+  const row = (title: string) => ui.get('[aria-label^="Open ' + title + ',"]');
+  return {...ui, row, reopen: () => ui.press(row('Second'))};
+}
+
+type Screen = Awaited<ReturnType<typeof left>>;
+const off = ({id}: Pick<Screen, 'id'>) => Reflect.get(native(id('turn.submit')), 'disabled');
+
+// Everything a player can see or hear, without the generated element names.
+const picture = ({main}: Pick<Screen, 'main'>) => main.innerHTML.replace(/(_r_|«r)\w+[_»]/g, '');
+
+test('a reopened game is on screen at once and can be played only after its check', async t => {
+  const ui = await left(t);
+  const {reopen, id, text, button, run, take, calls, press} = ui;
+  await reopen();
+  assert.match(text(), /terra/);
+  assert.ok(button('Updating game'));
+  assert.ok(off(ui));
+  const submit = Reflect.get(native(id('turn.submit')), 'onPress');
+  await run(() => submit({nativeEvent: {timestamp: Date.now() + 100000}}));
+  const check = take('/view');
+  assert.deepEqual(check.body, {id: next.id, supportsStackRanking: true});
+  assert.equal(calls.length, 0);
+  await run(() => submit({nativeEvent: {timestamp: Date.now() + 200000}}));
+  renders.length = 0;
+  await run(() => check.reply(structuredClone(destination)));
+  assert.ok(!renders.some(({name}) => ['CardRow', 'MapCell', 'StockRows'].includes(name)));
+  assert.ok(!button('Updating game') && !off(ui));
+  assert.deepEqual(take('/changes').body, {id: next.id, marker: destination.marker});
+  assert.equal(calls.length, 0);
+  await press(id('turn.submit'));
+  assert.equal(Reflect.get(take('/move').body, 'requestId'), destination.requestId);
+});
+
+for (const [change, answer] of Object.entries({
+  'another decision': {...destination, marker: '16:2:v2', requestId: 'later',
+    waitingFor: {type: 'option', title: 'Gain steel', buttonLabel: 'Take steel'}},
+  'a new generation': {...destination, marker: '16:2:v2', requestId: 'later', game: {...destination.game, generation: 5}},
+  'a turn that passed on': {...destination, marker: '16:2:v2', requestId: undefined, waitingFor: undefined},
+  'a lost seat': {...destination, marker: '16:2:v2', requestId: undefined, waitingFor: undefined, cardsInHand: [],
+    players: destination.players.filter(player => player.color !== destination.color)},
+})) {
+  test(change + ' replaces the kept game with what a fresh opening shows', async t => {
+    const ui = await left(t);
+    await ui.reopen();
+    await ui.reply('/view', structuredClone(answer));
+    const reopened = picture(ui);
+    ui.take('/changes');
+    t.mock.method(KeptGames.prototype, 'read', () => undefined);
+    await ui.press(ui.button('Back to games'));
+    await ui.reopen();
+    assert.ok(!ui.id('game.header'));
+    await ui.reply('/view', structuredClone(answer));
+    assert.equal(reopened, picture(ui));
+  });
+}
+
+for (const [reason, row] of Object.entries({
+  turn: {...next, turn: false}, generation: {...next, generation: 5}, status: {...next, phase: 'research'},
+})) {
+  test('a newer ' + reason + ' in the list loads the game as usual', async t => {
+    const ui = await left(t, {...lobby, games: [owed, row]});
+    await ui.reopen();
+    assert.ok(!ui.id('game.header'));
+    await ui.reply('/view', destination);
+    assert.ok(ui.id('game.header') && !off(ui));
+  });
+}
+
+test('a notification loads the game as usual', async t => {
+  const ui = await left(t);
+  await ui.run(() => alerts.open(next.id));
+  await ui.reply('/home', lobby);
+  assert.ok(!ui.id('game.header'));
+  await ui.reply('/view', destination);
+  assert.ok(ui.id('game.header'));
+});
+
+test('a game with a move of unknown outcome loads as usual', async t => {
+  const ui = await app(t, lobby);
+  await ui.open(destination, 'Second');
+  const move = await ui.submit();
+  await ui.run(() => move.reply({}, 503));
+  ui.take('/view');
+  await ui.run(() => listeners.forEach(fn => fn('inactive')));
+  await ui.run(() => listeners.forEach(fn => fn('active')));
+  await ui.reply('/view', {}, 503);
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.take('/changes');
+  await ui.press(ui.get('[aria-label^="Open Second,"]'));
+  assert.ok(!ui.id('game.header'));
+});
+
+for (const status of [403, 404]) {
+  test('a removed player returns to the list on ' + status, async t => {
+    const ui = await left(t);
+    await ui.reopen();
+    await ui.reply('/view', {message: 'Table unavailable.'}, status);
+    assert.ok(!ui.id('game.header'));
+    assert.match(ui.text(), /Table unavailable/);
+    ui.take('/changes');
+    await ui.reopen();
+    assert.ok(!ui.id('game.header'));
+  });
+}
+
+test('a failed check keeps the game with moves off until one succeeds', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  await ui.reply('/view', {}, 503);
+  assert.ok(ui.button('Updates delayed. Retry') && off(ui));
+  assert.ok(!ui.get('[data-role="alert"]'));
+  await ui.reply('/view', destination);
+  assert.ok(!ui.button('Updates delayed. Retry') && !off(ui));
+});
+
+test('an expired session forgets every kept game', async t => {
+  const clear = t.mock.method(KeptGames.prototype, 'clear');
+  const ui = await left(t);
+  await ui.reopen();
+  await ui.reply('/view', {message: 'Expired'}, 401);
+  assert.match(ui.text(), /Welcome back/);
+  assert.doesNotMatch(ui.main.innerHTML, /terra|Gain plants/);
+  assert.equal(clear.mock.callCount(), 1);
+});
+
+test('two quick reopenings show only the answer to the last one', async t => {
+  const ui = await left(t);
+  await ui.reopen();
+  const first = ui.take('/view');
+  await ui.run(() => t.mock.timers.tick(25000));
+  assert.ok(ui.button('Updates delayed. Retry') && off(ui));
+  await ui.reply('/view', {...destination, marker: '16:2:v2', requestId: 'later'});
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', lobby);
+  ui.take('/changes');
+  await ui.reopen();
+  await ui.run(() => first.reply({...destination, waitingFor: {...destination.waitingFor, buttonLabel: 'Old move'}}));
+  assert.ok(off(ui));
+  assert.doesNotMatch(ui.text(), /Old move/);
+  await ui.reply('/view', {...destination, marker: '16:2:v2', requestId: 'later'});
+  assert.ok(!off(ui));
+  assert.equal(Reflect.get((await ui.submit()).body, 'requestId'), 'later');
+});
+
+test('switching fast between two games never mixes them', async t => {
+  const ui = await left(t);
+  await ui.press(ui.row('First'));
+  await ui.reply('/view', before);
+  for (const [title, view, other] of [['Second', destination, 'red'], ['First', before, 'green'], ['Second', destination, 'red']] as const) {
+    ui.take('/changes');
+    await ui.press(ui.button('Back to games'));
+    await ui.press(ui.row(title));
+    assert.ok(ui.id('seat.' + view.color) && !ui.id('seat.' + other));
+    assert.ok(off(ui));
+    await ui.reply('/view', view);
+    assert.ok(ui.id('seat.' + view.color) && !ui.id('seat.' + other) && !off(ui));
+  }
+});
+
+test('only a few recent games with a seat are kept, each under its own account', () => {
+  const kept = new KeptGames();
+  const view = destination as unknown as PlayerView;
+  for (const table of ['a', 'b', 'c', 'd', 'e']) kept.keep(table, view);
+  kept.keep('a', view);
+  kept.keep('f', view);
+  assert.equal(kept.read('b'), undefined);
+  assert.equal(kept.read('a'), view);
+  kept.keep('a', {...view, players: []});
+  assert.equal(kept.read('a'), undefined);
+  kept.retain(['c']);
+  assert.ok(kept.read('c') && !kept.read('d'));
+  kept.clear();
+  assert.equal(kept.read('c'), undefined);
+});

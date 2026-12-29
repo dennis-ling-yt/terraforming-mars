@@ -32,7 +32,7 @@ import {EXPIRED, restoreSession, type Startup} from './startup';
 import {hasRequest, StaleTurnError, viewerSeat, type PlayerView} from './game';
 import PlaySession from './PlaySession.tsx';
 import type {NextGameOffer, NextGameRow} from './Play';
-import {confirmedWait, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
+import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
@@ -40,7 +40,7 @@ import Activity from './Activity';
 import {attemptedMove, draftChanged, friendFields, moveUpdate, passwordHint, usernameHint, usernameState} from './lobby';
 import {Lobby, CopyButton} from './LobbyView';
 import {share} from './same';
-import {decisionKey, guardNextPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
+import {decisionKey, guardNextPress, KeptGames, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
 import {DraftedShown} from './navigation';
@@ -607,6 +607,10 @@ function AppContent() {
     [pending, setPending] = useState<{id: string; interruptedSwitch: boolean}>();
   const busy = operation !== undefined;
   const [drafts] = useState(() => new SessionDrafts());
+  const [kept] = useState(() => new KeptGames());
+  useEffect(() => {
+    if (home) kept.retain(home.games.map(table => tableKey(endpoint, home.name, table.id)));
+  }, [home]);
   const [savedTurn, setSavedTurn] = useState<TurnDraft>();
   const attempts = useRef(new Map<string, ReturnType<typeof attemptedMove>>());
   useEffect(() => {
@@ -644,13 +648,16 @@ function AppContent() {
     } else {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
-    if (!setView(next, automatic)) setSavedTurn(account ? drafts.restore(tableKey(endpoint, account, id), next) : undefined);
+    const key = account && tableKey(endpoint, account, id);
+    if (!setView(next, automatic)) setSavedTurn(key ? drafts.restore(key, next) : undefined);
+    if (key && shown.current) kept.keep(key, shown.current);
     setDelayed(false);
   }
   async function clear(expired = false) {
     catchUp.current = false;
     restoreFor.current = '';
     drafts.clear();
+    kept.clear();
     setMatch(undefined);
     clearBrowserFriends();
     if (expired && home) linkAccount.current = home.name;
@@ -708,8 +715,35 @@ function AppContent() {
   }
   const open = async (g: Table, account: string) => {
     if (!g.joined) await api('/join', {id: g.id});
+
+    // This read also answers a check that leaving the last screen asked for.
+    catchUp.current = false;
     showJoined(g, await api<PlayerView>('/view', {id: g.id}), account);
   };
+
+  // Shows a game from earlier in this session at once. It counts as updating until the service answers,
+  // so nothing can be sent from it. A game the list or this phone knows to have changed waits as usual.
+  function openListed(g: Table, account: string) {
+    const key = tableKey(endpoint, account, g.id);
+    const view = attempts.current.has(g.id) ? undefined : kept.read(key);
+    if (!view || !listed(g, view) || !drafts.canSwitch(key, view)) return run(() => open(g, account));
+    return run(async () => {
+      showJoined(g, view, account);
+      try {
+        await open(g, account);
+      } catch (e) {
+        if (e instanceof RequestFailure && e.status === 401) throw e;
+        if (!(e instanceof RequestFailure) || (e.status !== 403 && e.status !== 404)) {
+          // The game stays on screen as it does when the app returns without a connection.
+          failedRead.current = true;
+          return setDelayed(true);
+        }
+        kept.drop(key);
+        leaveGame();
+        setError(e.message);
+      }
+    }, 'read');
+  }
   function startSetup(id?:string) {
     setAllFriends(false);
     if (!id && !home?.automaticTitles) {
@@ -1312,6 +1346,7 @@ function AppContent() {
                 <View style={s.panel}>
                   <Text style={s.text}>Computer turn paused. Your last move is saved.</Text>
                   <RetryComputer view={view} busy={busy} retry={() => run(async () => {
+                    kept.drop(tableKey(endpoint, home.name, game.id));
                     const next = await api<PlayerView>('/retry-computer', {id: game.id, marker: view.marker});
                     showView(game.id, next);
                   })} />
@@ -1329,7 +1364,7 @@ function AppContent() {
               if (recovery === 'refresh') void refresh();
               return recovery;
             }}
-            onPreview={actions => live.current === source && hasRequest(view) && viewerSeat(view) ?
+            onPreview={actions => live.current === source && !busy && hasRequest(view) && viewerSeat(view) ?
               api('/preview', {id: game.id, requestId: view.requestId, actions}) : Promise.reject(new StaleTurnError())}
             onRematch={() => startSetup(game.id)}
             delayed={delayed}
@@ -1357,6 +1392,7 @@ function AppContent() {
                 setFeedback(undefined);
                 setNotice(undefined);
                 let next: PlayerView;
+                kept.drop(tableKey(endpoint, home.name, game.id));
                 try {
                   next = await api<PlayerView>('/move', submitted);
                 } catch (e) {
@@ -1451,7 +1487,7 @@ function AppContent() {
                 home={home}
                 busy={busy}
                 create={() => startSetup()}
-                open={(g) => run(() => open(g, home.name))}
+                open={g => openListed(g, home.name)}
               >
                 {delayed && <View style={s.row}>
                   <Text accessibilityRole="alert" style={[s.text,{color:c.warning,flex:1}]}>Updates delayed</Text>
