@@ -173,7 +173,7 @@ test('terrain leaves bonuses visible, distinguishes filled oceans and keeps plac
   assert.match(text(get('aside')), /Phobos.*Source not recorded.*no adjacent spaces/);
   await tap(get('[aria-label="Close tile"]'));
   await tap('map.3');
-  assert.match(text(get('aside')), /Tharsis · A4.*City.*Luna.*Printed space bonus1 cardPlaced byCity · Standard project.*1 VP/);
+  assert.match(text(get('aside')), /Tharsis · A4.*City.*Luna.*Printed space bonusCardPlaced byCity · Standard project.*1 VP/);
   await tap(Array.from(get('aside').querySelectorAll('button')).find(button => text(button).includes('Placed by'))!);
   assert.match(text(get('aside aside')), /Place a city tile and increase M€ production one step/);
   await tap(get('[aria-label="Done"]'));

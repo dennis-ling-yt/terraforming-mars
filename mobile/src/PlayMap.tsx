@@ -380,7 +380,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
         <View style={s.line}>
           <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
-          <Text style={type.strong}>{bonusText(space.bonus, true) || 'None'}</Text>
+          <Text style={type.strong}>{space.bonus.length === 1 ? bonuses[space.bonus[0]] : bonusText(space.bonus, true) || 'None'}</Text>
         </View>
         {space.tileType !== undefined && (link ?
           <Control ref={sourceTrigger} accessibilityRole="button"
