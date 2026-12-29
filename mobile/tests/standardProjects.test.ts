@@ -609,6 +609,7 @@ test('the Mars link rejects held keys and a drag, then accepts a fresh activatio
   assert.ok(get('aside'));
   await tap('filters.close');
   t.mock.property(Platform, 'OS', 'web');
+  await render(play(state, {busy: true}));
   await render(play(state));
   const preventDefault = t.mock.fn();
   const key = (key: string, repeat: boolean) => act(() => Reflect.get(native(link), 'onKeyDown')({

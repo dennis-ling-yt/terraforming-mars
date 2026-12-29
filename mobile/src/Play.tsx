@@ -9,13 +9,13 @@ import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from 
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {Covered, useCloseCovered, useCovered} from './cover';
+import {Covered, useCloseCovered, useCovered, useLatest} from './cover';
 import {CardSearch, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
-import {ProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
+import {ProjectAdvice, useProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
 import {ActionActor, ActionResults} from './ActionResults';
 import {presentRows} from './activitySummary';
@@ -199,7 +199,7 @@ function useTabMotion(index: number, step: number) {
   return {position, lift};
 }
 
-function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
+const Cards = React.memo(function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
   if (!cards.length) return null;
   return (
     <View style={{gap: 13}}>
@@ -209,7 +209,7 @@ function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback
       <CardRows feedback={feedback} rows={cards.map(card => ({card}))} />
     </View>
   );
-}
+});
 
 type Browse = {
   focusBoard?: React.RefObject<boolean>;
@@ -238,7 +238,7 @@ function useCardScroll(visible: boolean, anchor: GridAnchor) {
   return {ref, onScroll, minHeight, setSearchHeight};
 }
 
-function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard}: Browse & {visible: boolean}) {
+const Board = React.memo(function Board({view, player, roster, active, refresh, draft, onChoose, boards, visible, clearance, noticeHeight, focusBoard}: Browse & {visible: boolean}) {
   const finding = React.useContext(CardSearch)?.active && visible && active;
   const key = boardKey(player);
   const state = useRef<BoardState>(boards?.get(key) ?? {anchor: {offset: 0}}).current;
@@ -257,12 +257,14 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
     if (visited) boards?.set(key, state);
     if (!visible || !player.tableau.length) state.reader = undefined;
   }, [boards, key, state, visited, visible, player.tableau]);
-  if (!visited && !visible) return null;
-  if (!visited) setVisited(true);
   const own = viewerSeat(view, player);
 
   // Let the space under the stock scroll away with the rival summary.
   const inset = own || noticeHeight ? clearance : Math.max(layout.gap, clearance - layout.gap);
+  const scroll = React.useMemo(() => ({ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}),
+    [ref, state, inset, noticeHeight, setSearchHeight]);
+  if (!visited && !visible) return null;
+  if (!visited) setVisited(true);
   return (
     <Layer hidden={!visible}>
       <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, {onScroll})}
@@ -270,12 +272,12 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} roster={roster} hidden={finding} showTotals={!player.tableau.length} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} roster={roster} draft={draft}
-          scroll={{ref, anchor: state.anchor, clearance: inset, noticeHeight, setSearchHeight}} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
+          scroll={scroll} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
       </ScrollView>
     </Layer>
   );
-}
+});
 
 function handSize(view: PlayerView) {
   return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
@@ -299,7 +301,7 @@ function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'vie
   </ScrollView>;
 }
 
-function PlayerCards({side, setSide, browsing, back, feedback, decision, ...props}: Browse & {
+const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, back, feedback, decision, ...props}: Browse & {
   decision?: string;
   feedback?: TimedFeedback;
   browsing?: Props['hand'];
@@ -316,6 +318,9 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
   const finding = React.useContext(CardSearch)?.active && active;
   const showHand = !props.roster && own && side === 'hand';
   const {ref, onScroll, minHeight, setSearchHeight} = useCardScroll(active && showHand, anchor);
+  const {clearance, noticeHeight} = props;
+  const scroll = React.useMemo(() => ({ref, anchor, clearance, noticeHeight, setSearchHeight}),
+    [ref, anchor, clearance, noticeHeight, setSearchHeight]);
   const [height, setHeight] = useState(0);
   const [body, setBody] = useState({y: 0, height: 0});
 
@@ -352,8 +357,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
             {showHand && !finding && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
               <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
-              <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}
-                scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight, setSearchHeight}} draft={draft} onChoose={onChoose} />
+              <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback} scroll={scroll} draft={draft} onChoose={onChoose} />
               <Cards key={decision} cards={view.draftedCards ?? []} title="Drafted" />
               {!hand && (opening ? <>
                 <Text style={s.heading}>No cards yet</Text>
@@ -370,9 +374,9 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
       </View>
     </>
   );
-}
+});
 
-function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback, paused, sheet}: {
+const Mars = React.memo(function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, feedback, paused, sheet}: {
   paused: boolean; sheet?: boolean;
   feedback?: TimedFeedback;
   offset: React.RefObject<number>;
@@ -382,25 +386,28 @@ function Mars({view, onChoose, highlight, dismiss, viewport, reading, offset, fe
   const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end';
   const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
   const book = useDetailFocus(reference);
-  const covered = useCovered();
-  const blocked = !!(covered || sheet || paused || reading);
+  const blocked = !!(sheet || paused || reading);
   const visit = usePressVisit(view, blocked || !onChoose);
+  const choose = React.useMemo(() => onChoose && ((draft: Draft) => {if (visit.live) onChoose(draft);}), [onChoose, visit]);
   return (
     <View style={s.section}>
       <GlobalTracks game={view.game} />
       <PlayMap view={view} feedback={feedback} highlight={highlight} dismiss={dismiss} viewport={viewport} />
       <Goals reading={reading} scroll={viewport?.ref} offset={offset} view={view}
-        onChoose={onChoose && (draft => {if (visit.live) onChoose(draft);})} />
-      {playing && <ProjectsLink ref={book} view={view} reading={reading && !covered && !sheet && !paused} blocked={blocked}
+        onChoose={choose} />
+      {playing && <ProjectsLink ref={book} view={view} reading={reading && !sheet && !paused} blocked={blocked}
         open={() => showReference(true)} />}
       {playing && reference && <StandardProjects view={paused ? undefined : view} close={() => showReference(false)} />}
     </View>
   );
-}
+});
 
-function ProjectsLink({ref, view, reading, blocked, open}: {
+function ProjectsLink({ref, view, reading: scrolling, blocked: paused, open}: {
   ref: React.Ref<React.ComponentRef<typeof View>>; view: PlayerView; reading: boolean; blocked: boolean; open: () => void;
 }) {
+  const covered = useCovered();
+  const reading = scrolling && !covered;
+  const blocked = paused || covered;
   const press = useTurnPress(guardNextPress(open), view, blocked);
   return <Control ref={ref} testID="mars.projects" accessibilityRole="link" accessibilityLabel="Standard projects"
     focusOffset={Platform.OS === 'web' ? 2 : undefined}
@@ -429,7 +436,7 @@ function useCompactOpening() {
 
 function StandardProjects({name, view, close}: {name?: string; view?: PlayerView; close: () => void}) {
   const compact = useCompactOpening();
-  const advice = React.useContext(ProjectAdvice);
+  const advice = useProjectAdvice();
   const options = view && advice && hasActiveTurn(view) ? turnOptions(view) : undefined;
   const offers = options?.every(Boolean) ? options.filter(isStandardPicker) : [];
   const offer = offers.length === 1 && singleCardChoice(offers[0]) ? offers[0] : undefined;
@@ -579,7 +586,10 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
 }
 
 // Covers its parent. A hidden layer keeps its size: iOS moves a scrolled list when it is laid out again.
-function Layer({hidden, children}: {hidden: boolean; children: React.ReactNode}) {
+// It also keeps its last contents until the screen in front has drawn, and always shows the current ones.
+function Layer({hidden, children: current}: {hidden: boolean; children: React.ReactNode}) {
+  const behind = React.useDeferredValue(current);
+  const children = hidden ? behind : current;
   return (
     <View collapsable={false} style={[StyleSheet.absoluteFill, hidden && s.offstage]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}>
       <Covered value={hidden}>{children}</Covered>
@@ -1203,27 +1213,29 @@ export default function Play(props: Props) {
   }, []);
 
   const retry = props.delayed && !props.confirmMove ? props.onRefresh : undefined;
+  const [stepBack, publishBack] = useState<StepBack>();
   const [waitingScrolled, setWaitingScrolled] = useState<number>();
-  const refresh: Refresh = (list, active, drag = {}) => {
-    const read = async () => {
-      if (props.busy || pulling) return;
-      setFinished(undefined);
-      setPulling(list);
-      try {
-        await props.onRefresh();
-      } finally {
-        if (Platform.OS === 'ios') setFinished(list);
-        setPulling(undefined);
-      }
-    };
+  const read = useLatest(async (list: string) => {
+    if (props.busy || pulling) return;
+    setFinished(undefined);
+    setPulling(list);
+    try {
+      await props.onRefresh();
+    } finally {
+      if (Platform.OS === 'ios') setFinished(list);
+      setPulling(undefined);
+    }
+  });
+  const toTop = !retry && !stepBack;
+  const refresh: Refresh = React.useCallback((list, active, drag = {}) => {
     // A prior read can finish under the next pull.
     const done = finished === list && ready !== list;
     return {
       // iOS can also treat a header tap as a request to scroll the restored list to the top.
-      scrollsToTop: active && !retry && !stepBack,
+      scrollsToTop: active && toTop,
       scrollEventThrottle: 16,
       refreshControl: Platform.OS === 'web' ? undefined : (
-        <GamePull list={list} detach={detach} ready={ready === list} refreshing={pulling === list} onRefresh={read}
+        <GamePull list={list} detach={detach} ready={ready === list} refreshing={pulling === list} onRefresh={() => read(list)}
           accessibilityLabel={pulling === list ? 'Updating game' : undefined}
           tintColor={done ? 'transparent' : c.hot} progressViewOffset={Platform.OS === 'ios' ? (done ? -60 : -9) : undefined} />
       ),
@@ -1243,11 +1255,11 @@ export default function Play(props: Props) {
           dragging.current = undefined;
           setReady(undefined);
           drag.onScrollEndDrag?.(e);
-          if (e.nativeEvent.contentOffset.y <= -pullDistance) void read();
+          if (e.nativeEvent.contentOffset.y <= -pullDistance) void read(list);
         },
       }),
     };
-  };
+  }, [finished, ready, pulling, toTop, detach, read]);
   const paused = !!(props.delayed || props.refreshing || pulling || (ready && !props.busy));
   const fresh = !props.delayed && !props.confirmMove && seated;
   const current = fresh && hasRequest(view);
@@ -1258,7 +1270,7 @@ export default function Play(props: Props) {
   const offset = useRef(0);
   const mapTop = useRef(0);
   const [mapEntry, setMapEntry] = useState(0);
-  const setTab = (i: number, direct = false, fromStock = false) => {
+  const setTab = useLatest((i: number, direct: boolean = false, fromStock: boolean = false) => {
     if (table.covered) {
       table.set(false);
       if (!fromStock) return false;
@@ -1283,7 +1295,7 @@ export default function Play(props: Props) {
     if (i === 0) setUnseen(false);
     setActive(i);
     return true;
-  };
+  });
   const showScales = () => {
     setMapEntry(0);
     map.current?.scrollTo?.({y: 0, animated: false});
@@ -1309,23 +1321,31 @@ export default function Play(props: Props) {
   // The current preview can finish while the table covers the controls that requested it.
   const promptVisit = usePressVisit(props.decision, !seated);
   const input = usePressVisit(turn);
-  const saveTurn = (next: TurnDraft) => {
-    if (!promptVisit.live) return;
+  const write = useLatest((next: TurnDraft) => {
     setTurn(next);
     if (hasRequest(view)) props.save(next);
-  };
-  const update = (next: TurnDraft) => {
+  });
+
+  // Each of these belongs to one decision or one draft, so an older one can never change a newer choice.
+  const saveTurn = React.useCallback((next: TurnDraft) => {
+    if (promptVisit.live) write(next);
+  }, [promptVisit, write]);
+  const update = React.useCallback((next: TurnDraft) => {
     if (input.live && !table.covered) saveTurn(next);
-  };
-  const chooseGoal = props.busy || !current || turn.plan || turn.draft.index !== undefined ? undefined : (next: Draft) => {
+  }, [input, table, saveTurn]);
+  const choosing = !props.busy && current;
+  const fromMars = choosing && !turn.plan && turn.draft.index === undefined;
+  const chooseGoal = React.useMemo(() => fromMars ? (next: Draft) => {
     update({...turn, fromMars: true, draft: {...turn.draft, ...next, children: {...turn.draft.children, ...next.children}}});
     setTab(0);
-  };
+  } : undefined, [fromMars, turn, update, setTab]);
   const abandonPreview = useRef<() => void>(null);
-  const [stepBack, publishBack] = useState<StepBack>();
   const keepBrowsing = {label: 'Keep browsing', back: () => setReplace(undefined)};
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   const {width, fontScale} = useWindowDimensions();
+  const search = React.useMemo(() => ({active: finding, change: setFinding}), [finding]);
+  const mapView = React.useMemo(() => ({ref: map, height: mapHeight - listInset, top: mapTop}), [mapHeight, listInset]);
+  const toTurn = React.useCallback(() => {setTab(0);}, [setTab]);
 
   const scale = phoneScale(width);
   const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
@@ -1368,16 +1388,16 @@ export default function Play(props: Props) {
     swipes.page = typing || replace ? undefined : {index, count: tabs.length, select: i => setTab(tabs[i][0])};
   });
   React.useLayoutEffect(() => swipes?.cancel, [swipes, tab, side, rosterSeat, typing, replacement, tab === 0 && turn, !!props.confirmMove]);
-  const chooseCard = props.busy || !current ? undefined : (route: Route) => {
+  const chooseCard = React.useMemo(() => choosing ? (route: Route) => {
     if (route.conflict) return setReplace(route);
     if (!route.resume) update({step: 0, draft: route.draft, from: route.from});
     setTab(0);
-  };
+  } : undefined, [choosing, update, setTab]);
   const resumeTurn = guardNextPress(() => setTab(0));
-  const inspectPlayer = (player?: PublicPlayer) => {
+  const inspectPlayer = React.useCallback((player?: PublicPlayer) => {
     Keyboard.dismiss();
     setRosterSeat(player ? boardKey(player) : null);
-  };
+  }, []);
   const showBoard = (player?: PublicPlayer, fromStock = false) => {
     focusBoard.current = fromStock && Platform.OS === 'web';
     inspectPlayer(player);
@@ -1434,7 +1454,7 @@ export default function Play(props: Props) {
       <UnderStock table={table} hidden={props.covered}
         onLayout={event => props.onBodyLayout?.(event.nativeEvent.layout.y)}
         style={[s.grow, !!replace && s.hidden]}>
-        <Covered value={props.covered} by={table}><CardSearch value={{active: finding, change: setFinding}}><ProjectAdvice value={projects}>{mounted.map(i => (
+        <Covered value={props.covered} by={table}><CardSearch value={search}><ProjectAdvice value={projects}>{mounted.map(i => (
           <Layer key={i === 0 && !draftPrompt(view) ? decision ?? i : i} hidden={bodyTab !== i || !!replace}>
             {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
               (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
@@ -1468,8 +1488,8 @@ export default function Play(props: Props) {
                 {i === 2 && !seated ? <PublicCards view={view} active={cardsActive} clearance={listInset} refresh={refresh} back={() => setTab(0)} />
                   : i === 2 ? <PlayerCards focusBoard={focusBoard} decision={draftPrompt(view) ? decision : undefined} clearance={listInset} noticeHeight={noticeInset} side={side} setSide={setSide} view={view} browsing={hand}
                   feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
-                  player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={() => setTab(0)} boards={browsing?.boards}
-                  draft={turn.draft} onChoose={cardsActive && !roster ? chooseCard : undefined} refresh={refresh} active={cardsActive} /> : (
+                  player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={toTurn} boards={browsing?.boards}
+                  draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
                   <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : undefined}
                     contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                     onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
@@ -1514,7 +1534,7 @@ export default function Play(props: Props) {
                       : i === 4 ? <AllPlayers view={view} select={inspectPlayer} browsing={browsing} />
                       : <Mars paused={props.busy || paused} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
                         offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
-                        viewport={{ref: map, height: mapHeight - listInset, top: mapTop}} />}
+                        viewport={mapView} />}
                   </ScrollView>
                 )}
                 {props.notice && <View style={[s.dock, {bottom: i === 0 && waitingInset ? waitingInset : clearance}]}

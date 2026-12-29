@@ -7,7 +7,7 @@ import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {StockState, UnderStock} from './StockTable';
 import {TabViewport} from './TabViewport.tsx';
-import {Covered, useCovered} from './cover';
+import {Covered, useCovered, useLatest} from './cover';
 import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
 import {handDefaults} from './filterCards';
@@ -162,6 +162,16 @@ function Session(props: Props & {identity: string}) {
     };
   }, [swipes]);
   const responders = swipes?.handlers ?? {onStartShouldSetResponderCapture: pressGuard.captureRepeat};
+  const hand = React.useMemo(() => ({filters, change, anchor}), [filters, change, anchor]);
+  const clearPlacement = useLatest(() => {
+    setPlacement(undefined);
+    props.clearPlacement?.();
+  });
+  const onActivity = useLatest((visible: boolean = true, link: boolean = false) => {
+    if (visible) props.onActivity?.();
+    setDirect(link);
+    setHistory(visible);
+  });
   const historyInset = clearance + (props.notice ? noticeHeight : 0);
   return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
     {/* Safari can read a title and the next line as a street name, for example Greenery Place. */}
@@ -186,18 +196,10 @@ function Session(props: Props & {identity: string}) {
         </Covered>
       </UnderStock>
     )}
-    <Play key={prior.key} {...props} stock={table} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={{filters, change, anchor}}
+    <Play key={prior.key} {...props} stock={table} sheet={sheet} recap={recap} decision={decision} browsing={browsing} hand={hand}
       notice={props.notice && <Notice sheet={sheet}>{props.notice}</Notice>}
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
-      placement={placement ?? props.placement} clearPlacement={() => {
-        setPlacement(undefined);
-        props.clearPlacement?.();
-      }}
-      onActivity={(visible = true, link = false) => {
-        if (visible) props.onActivity?.();
-        setDirect(link);
-        setHistory(visible);
-      }} />
+      placement={placement ?? props.placement} clearPlacement={clearPlacement} onActivity={onActivity} />
   </View></GameSwipes></SheetVisibility></PhoneScale>;
 }

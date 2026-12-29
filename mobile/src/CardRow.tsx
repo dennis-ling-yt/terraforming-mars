@@ -13,6 +13,7 @@ import type {Card, PlayCheck} from './game';
 import {actionRules} from './actionRules';
 import {CurrentCover, useCloseCovered} from './cover';
 import {useTap} from './gameSwipes';
+import {same} from './same';
 import {guardNextPress} from './turnDraft';
 import {PhoneScale} from './Phone';
 import {BottomSheet, focusOn} from './FilterSheet';
@@ -21,7 +22,20 @@ import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
 import {Button, Control, Revision} from './UI';
-export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
+
+type Projects = ReadonlyMap<Card, CardAdvice> | undefined;
+const Advice = React.createContext<Projects>(new Map());
+const Checked = React.createContext(true);
+
+// A card row depends only on whether the advice is current, so new advice for one card leaves the others alone.
+export function ProjectAdvice({value, children}: {value: Projects; children?: React.ReactNode}) {
+  return <Advice value={value}><Checked value={!!value}>{children}</Checked></Advice>;
+}
+export const useProjectAdvice = () => React.useContext(Advice);
+export const useAdviceChecked = () => React.useContext(Checked);
+
+// Finds what the open card can start. Asked only by its details, which draw again with every answer.
+export const Shortcut = React.createContext<((name: string) => {label: string; onPress: () => void} | undefined) | undefined>(undefined);
 
 type Props = {
   card: Card;
@@ -46,10 +60,9 @@ type Props = {
   reference?: boolean;
   actionStatus?: ActionStatus;
   useAction?: boolean;
-  shortcut?: {label: string; onPress: () => void};
 
   // Set when the parent draws the open card's details, so they survive the row moving.
-  detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
+  detail?: {open: boolean; show: (name: string) => void; left: React.RefObject<boolean>};
 };
 
 export function credits(amount: number) {
@@ -107,7 +120,7 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = production && production + ' production';
-  const stale = !React.useContext(ProjectAdvice);
+  const stale = !useAdviceChecked();
   const preview = boardResult(card, !stale, advice);
   const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
     .filter(note => note.tone !== 'result' || preview);
@@ -284,10 +297,12 @@ export function InspectCard({card, trigger, show}: {
   );
 }
 
-export function CardRow(props: Props) {
+// Draws again only when something it shows has changed.
+export const CardRow = React.memo(function CardRow(props: Props) {
   const cover = React.useContext(CurrentCover);
   const [shown, setShown] = useSheet(props.card.name);
-  const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
+  const open = props.detail?.open ?? shown;
+  const show = () => props.detail ? props.detail.show(props.card.name) : setShown(true);
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
@@ -369,7 +384,7 @@ export function CardRow(props: Props) {
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
   );
-}
+}, same);
 
 // Sets `left` when its shortcut opens another screen, so focus stays there.
 export function CardDetails(props: Props & {onClose: () => void; left?: React.RefObject<boolean>}) {
@@ -377,6 +392,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const {width, height, fontScale} = useWindowDimensions();
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter, height * 0.31);
   const {card, selected, warnings, limit, onPress, advice, openingPrice} = props;
+  const shortcut = React.useContext(Shortcut)?.(card.name);
   const {name, info, price, printed, reduced, kind, unavailable, description, condition,
     label, extra, quantity, notes, quote, priceLabel} = useDescription(props);
   const header = React.useRef<React.ComponentRef<typeof View>>(null);
@@ -485,11 +501,11 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       header={overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
       footer={close => (
         <View onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
-          {props.shortcut ? (
-            <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
+          {shortcut ? (
+            <Button testID="card.start" label={shortcut.label} icon="arrow-forward"
               onPress={event => close(event, () => {
                 if (props.left) props.left.current = true;
-                props.shortcut?.onPress();
+                shortcut.onPress();
               })} />
           ) : !onPress || unavailable ? (
             <Button label="Done" soft onPress={close} />

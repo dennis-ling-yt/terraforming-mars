@@ -12,7 +12,7 @@ import type {GridScroll} from './Mosaic';
 import {offerWarnings} from './cardAdvice';
 import {hasMissingCards, isProjectPicker, projectCheck, storedChange, turnOptions, usedActions} from './cardGuide';
 import {fundingTitle, goalDescription, sharedGoalCost} from './goalRules';
-import {ProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet, validAdjustments} from './CardRow';
+import {useProjectAdvice, CardDetails, cardPrice, credits, knownAdjustments, moveFocus, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {Coin, ProductionIcon} from './CardFace';
 import {standardDescriptions} from './effects';
 import {focusOn} from './FilterSheet';
@@ -58,7 +58,7 @@ function Warnings({codes}: {codes?: string[]}) {
   return warningText(codes).map((message, i) => <Text key={i} style={s.warning}>{message}</Text>);
 }
 
-function unavailableWarnings(option: Prompt, view: PlayerView, advice: React.ContextType<typeof ProjectAdvice>) {
+function unavailableWarnings(option: Prompt, view: PlayerView, advice: ReturnType<typeof useProjectAdvice>) {
   const title = optionLabel(option, view);
   const messages = warningText(option.warnings);
   if (option.warning) messages.unshift(messageText(option.warning, view));
@@ -402,7 +402,7 @@ function Split({label, checked, testID, disabled, select, editing}: {
   );
 }
 
-export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | undefined, projects: React.ContextType<typeof ProjectAdvice>) {
+export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | undefined, projects: ReturnType<typeof useProjectAdvice>) {
   const project = isProjectPicker(prompt);
   const advice = card && project ? projects?.get(card) : undefined;
   const codes = card && project ? offerWarnings(view, card, projects) : card?.warnings;
@@ -412,7 +412,7 @@ export function offerDetails(view: PlayerView, prompt: Prompt, card: Card | unde
 export function Payment({view, prompt, draft, onChange, card, covers, returnTo, hideBack, cancel, disabled: locked}: PaymentProps) {
   const change = returnTo ?? changeProject(onChange);
   const [open, setOpen] = useSheet(card?.name);
-  const {advice, warnings: safeguards} = offerDetails(view, prompt, card, React.useContext(ProjectAdvice));
+  const {advice, warnings: safeguards} = offerDetails(view, prompt, card, useProjectAdvice());
   const trigger = useDetailFocus(open);
   // The row that was just picked is out of reach under this panel, so focus starts here.
   const focused = React.useRef(false);
@@ -627,7 +627,7 @@ export function ChosenAction({option, view, onChange, label = 'Cancel', disabled
 
 export default function PlayForm(props: Props) {
   const {prompt, view, draft, onChange} = props;
-  const advice = React.useContext(ProjectAdvice);
+  const advice = useProjectAdvice();
 
   // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
   const scale = React.useContext(PhoneScale);

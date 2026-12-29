@@ -3,7 +3,7 @@ import {Text, View} from './Phone';
 import {AccessibilityInfo, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardHintLine} from './CardHintLine';
-import {CardDetails, InspectCard, ProjectAdvice, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, InspectCard, useAdviceChecked, useDetailFocus, useSheet} from './CardRow';
 import {CardFace} from './CardFace';
 import {boardResult} from './cardAdvice';
 import {cardInfo} from './cards';
@@ -28,7 +28,7 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   const {width, measurements} = grid;
   const info = cardInfo(card.name);
   const effect = cardEffect(card.name);
-  const result = boardResult(card, !!React.useContext(ProjectAdvice));
+  const result = boardResult(card, useAdviceChecked());
   const label = [card.name, rank && 'Rank ' + rank, info.cost !== undefined && info.cost + ' megacredits',
     ...info.tags, info.requirements, effect, result?.compact].filter(Boolean).join(', ');
   const badge = 30 * scale;

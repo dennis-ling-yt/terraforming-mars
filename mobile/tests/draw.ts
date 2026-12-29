@@ -35,6 +35,13 @@ function collect(fiber: Fiber | null, before: Fiber | null | undefined, within?:
 Object.assign(globalThis, {__REACT_DEVTOOLS_GLOBAL_HOOK__: {supportsFiber: true, inject: () => 1, onCommitFiberUnmount() {},
   onPostCommitFiberRoot() {}, onCommitFiberRoot: (_: number, root: {current: Fiber}) => collect(root.current, root.current.alternate)}});
 const {createRoot} = require('react-dom/client');
+
+// As on a phone, a new window or text size renders the components that read it.
+const resized = {readers: new Set<() => void>(), subscribe(read: () => void) {
+  resized.readers.add(read);
+  return () => resized.readers.delete(read);
+}};
+Object.assign(globalThis, {resized});
 const element = `
   const element = kind => p => {
     const style = Object.assign({}, ...[typeof p.style === 'function' ? p.style({}) : p.style].flat(4));
@@ -59,7 +66,10 @@ const mocks: Record<string, string> = {
       Platform = {OS:'ios'}, LayoutAnimation = {configureNext() {}},
       AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled: async () => false,
         addEventListener: () => ({remove() {}})},
-      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
+      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => {
+        react.useSyncExternalStore(resized.subscribe, () => [screen.width, screen.height, screen.fontScale].join());
+        return screen;
+      };
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
   '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",
@@ -91,7 +101,10 @@ export async function draw(t: TestContext, node: React.ReactNode) {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
     return act(() => root.unmount());
   });
-  const render = (next: React.ReactNode) => act(() => root.render(next));
+  const render = (next: React.ReactNode) => act(() => {
+    resized.readers.forEach(read => read());
+    root.render(next);
+  });
   await render(node);
   const get = (query: string) => main.querySelector<HTMLElement>(query)!;
   const id = (name: string) => get('[data-id="' + name + '"]');

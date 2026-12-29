@@ -25,7 +25,6 @@ type Props = {
   scroll?: GridScroll;
   memory?: {reader?: string; openingCollapsed?: boolean};
   onTag?: (tag: string) => void;
-  shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
 function openingLabel(player: PublicPlayer) {
@@ -40,7 +39,7 @@ function openingLabel(player: PublicPlayer) {
   return parts.join(' · ');
 }
 
-export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, onTag, scroll, memory, roster, filtered}: Props) {
+export function Tableau({player, cards, grouped, separateOpening, own, controls, onTag, scroll, memory, roster, filtered}: Props) {
   const [collapsed, setCollapsed] = useState(memory?.openingCollapsed ?? false);
   // A filtered result should never disappear behind a previous collapse.
   const expanded = !roster || filtered || !collapsed;
@@ -57,6 +56,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
     memory?.reader && (!own || roster) ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
+  const show = React.useCallback((name: string) => setOpen({name, color: player.color}), [player.color]);
   if (!shown && open) setOpen(undefined);
   useCloseCovered(!!shown, () => setOpen(undefined));
   React.useLayoutEffect(() => {
@@ -76,7 +76,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   ));
   function draw({card, status}: BoardCard, {width, measurements}: typeof grid) {
     return <CardRow key={card.name} card={card} played onTag={onTag} actionStatus={status} width={width} measurements={measurements}
-      detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
+      detail={{open: card === shown?.card, show, left}} />;
   }
   const heading = <Text accessibilityRole="header" style={s.heading}>
     Played · {played.length === total ? total : played.length + ' of ' + total}
@@ -110,7 +110,7 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
       {!beforeTools && opening}
       {!beforeTools && separateOpening && !!played.length && heading}
       {!!played.length && <Mosaic grid={grid} scroll={scroll}>{played.map(item => draw(item, grid))}</Mosaic>}
-      {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}
+      {shown && <CardDetails card={shown.card} played actionStatus={shown.status}
         left={left} onClose={() => setOpen(undefined)} />}
     </View>
   );

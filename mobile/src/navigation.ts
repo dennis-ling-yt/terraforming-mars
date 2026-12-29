@@ -9,7 +9,7 @@ export const DraftedShown = React.createContext(false);
 export const SheetVisibility = React.createContext<((visible: boolean) => void) | undefined>(undefined);
 
 export type StepBack = {label: string; back: () => void; path?: string};
-export const PublishBack = React.createContext<((step?: StepBack) => void) | undefined>(undefined);
+export const PublishBack = React.createContext<React.Dispatch<React.SetStateAction<StepBack | undefined>> | undefined>(undefined);
 
 // Only the visible form owns the arrow. Keep its callback current without republishing on every edit.
 export function useStepBack(step?: StepBack) {
@@ -23,8 +23,11 @@ export function useStepBack(step?: StepBack) {
   const path = step?.path;
   React.useLayoutEffect(() => {
     if (!publish || !label) return;
-    publish({label: label === 'Cancel' ? 'Back to actions' : label, path, back: () => current.current?.back()});
-    return () => publish(undefined);
+    const step = {label: label === 'Cancel' ? 'Back to actions' : label, path, back: () => current.current?.back()};
+    publish(step);
+
+    // The form that takes over can publish before this one leaves.
+    return () => publish(shown => shown === step ? undefined : shown);
   }, [publish, label, path]);
 }
 

@@ -165,7 +165,7 @@ function discounts(player: PublicPlayer) {
   return amounts;
 }
 
-export function AllPlayers({view, select, browsing}: {
+export const AllPlayers = React.memo(function AllPlayers({view, select, browsing}: {
   view: PlayerView; select: (player: PublicPlayer) => void; browsing?: {comparison?: ComparisonState};
 }) {
   const [mode, setMode] = useState<Mode>(browsing?.comparison?.mode ?? 'overview');
@@ -330,7 +330,7 @@ export function AllPlayers({view, select, browsing}: {
       {mode === 'resources' && <Text style={type.small}>M€ production excludes TR.</Text>}
     </View>
   );
-}
+});
 
 const all = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},

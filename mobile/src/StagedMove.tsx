@@ -4,7 +4,7 @@ import {ActivityIndicator, Platform, ScrollView, StyleSheet} from 'react-native'
 import {directorPreview} from './director';
 import {ProductionIcon} from './CardFace';
 import {CardRows, choiceCard} from './CardList';
-import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
+import {ChosenCard, useProjectAdvice, useChosenCard} from './CardRow';
 import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
@@ -65,7 +65,7 @@ function paymentSummary(action: Action): string[] {
     .map(([key, value]) => value + ' ' + (key === 'megacredits' ? 'M€' : key));
 }
 
-function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft, projects: React.ContextType<typeof ProjectAdvice>): React.ReactNode {
+function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft, projects: ReturnType<typeof useProjectAdvice>): React.ReactNode {
   if (!prompt) return;
   if (prompt.type === 'or' && draft.index !== undefined) {
     return reviewCards(view, prompt.options?.[draft.index], child(draft, draft.index), projects);
@@ -130,7 +130,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
   const covered = useCovered();
-  const projects = React.useContext(ProjectAdvice);
+  const projects = useProjectAdvice();
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
   const pending = needsPreview(plan);
