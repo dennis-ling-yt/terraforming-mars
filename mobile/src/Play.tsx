@@ -848,7 +848,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   </>;
   const body = (
     <>
-      {chosen && !finding && <View style={s.pinned}>
+      {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
