@@ -739,6 +739,10 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
   const choosingAction = draft.index === undefined && !!turnOptions(view)?.length;
   const stackedMenu = choosingAction && fontScale > 1.5;
   const inlineRecap = stackedMenu && fontScale > 2.5;
+
+  // The recap's tap area already spaces its one line, so all seven actions and Pass fit a short screen.
+  const shortMenu = choosingAction && height < layout.short;
+  const closeMenu = stackedMenu || shortMenu && !!recap?.closed;
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -867,7 +871,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : stackedMenu ? {gap: 4} : s.section}>
+              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
@@ -878,7 +882,7 @@ function Turn({resultLine, clearance, view, hand, refresh, onRefresh, refreshing
                       {recapPanel}
                     </> : (
                       <View style={inlineRecap ? {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'} :
-                        stackedMenu ? {gap: 4} : {display: 'contents'}}>
+                        stackedMenu || shortMenu ? {gap: 4} : {display: 'contents'}}>
                         {!titledPayment && !pickerHeading && question}
                         {recapPanel}
                       </View>

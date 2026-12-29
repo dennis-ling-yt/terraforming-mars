@@ -626,7 +626,9 @@ export default function PlayForm(props: Props) {
 
   // Long action names outgrow paired tiles between XXXL and the first iOS accessibility size.
   const scale = React.useContext(PhoneScale);
-  const singleColumn = useWindowDimensions().fontScale > 1.5;
+  const {height, fontScale} = useWindowDimensions();
+  const singleColumn = fontScale > 1.5;
+  const tile = [s.tile, height < layout.short && s.shortTile];
   const selected = draft.cards ?? [];
   const options = prompt.options ?? [];
   function subform(index: number) {
@@ -692,7 +694,7 @@ export default function PlayForm(props: Props) {
               <Control key={index} testID={`option.${index}`} accessibilityRole="button" accessibilityLabel={title}
                 disabled={missingChoice}
                 accessibilityValue={value ? {text: value} : undefined}
-                style={pass ? s.turnPass : [s.tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
+                style={pass ? s.turnPass : [tile, singleColumn && s.stackedTile, {backgroundColor: c.panel}]}
                 onPress={guardNextPress(() => {
                   const next = {...draft, index};
                   onChange(select ? withChild(next, index, {cards: [select]}) : next);
@@ -754,7 +756,7 @@ export default function PlayForm(props: Props) {
           const centered = !singleColumn && !paired && action === 'end';
           lines.push(<View key={'row.' + index} style={[s.tileRow, centered && {width: '50%', alignSelf: 'center', paddingHorizontal: layout.gap * scale / 4}]}>
             {rows[i]}
-            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={s.tile} />}
+            {paired ? rows[i + 1] : !singleColumn && !centered && <View style={tile} />}
           </View>);
           if (paired) i++;
         }
@@ -981,6 +983,7 @@ const s = StyleSheet.create({
   stackedTile: {flexDirection: 'column-reverse', paddingVertical: 4},
   tile: {flex: 1, minWidth: layout.tap, minHeight: 70, opacity: 1, borderWidth: 0, borderRadius: layout.radius,
     paddingHorizontal: layout.gap, paddingVertical: 10, justifyContent: 'center', gap: 6},
+  shortTile: {minHeight: 60, paddingVertical: layout.gap, gap: 4},
   dimIcon: {opacity: 0.68},
   tileTop: {flexDirection: 'row', gap: layout.gap, alignItems: 'center'},
   tileValue: {...type.small, flexShrink: 1, fontWeight: '600', fontVariant: ['tabular-nums']},
