@@ -1298,3 +1298,16 @@ test('the owner and reason remain visible and spoken on card references', async 
   assert.match(text(id('recap.panel')), /Vega’s Fish-1/);
   assert.doesNotMatch(text(id('recap.panel')), /Hard CPU/);
 });
+
+test('bought cards show the recorded price before the cards, and no price when none was recorded', async t => {
+  const rows = [
+    row('Luna bought 2 card(s)', {actor: 'green', history: {actor: 'green', paid: {megacredits: 10}}}),
+    row('Luna bought 1 card(s)', {actor: 'green', history: {actor: 'green', paid: {megacredits: 1, heat: 2}}}),
+    row('Luna bought 3 card(s)', {actor: 'green'}),
+  ];
+  const results = (line: Element) => Array.from(line.querySelectorAll('[aria-label]'), node => node.getAttribute('aria-label')!)
+    .filter(label => /^paid|^[+]/.test(label));
+  const expected = [['+3 cards'], ['paid -1 megacredits', 'paid -2 heat', '+1 card'], ['paid -10 megacredits', '+2 cards']];
+  const {id} = await draw(t, play(game(rows)));
+  assert.deepEqual(Array.from(id('recap.panel').querySelectorAll('[data-id="recap.entry"]'), results), expected);
+});

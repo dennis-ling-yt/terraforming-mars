@@ -1398,3 +1398,14 @@ test('an older priced card and a card resource leave the same gap above the form
     assert.equal(target.minHeight + 2 * target.marginVertical, 18);
   }
 });
+
+test('bought cards show the recorded price before the cards', async t => {
+  const bought = (count: number, paid?: {megacredits: number}): ActivityEntry =>
+    ({text: 'Luna bought ' + count + ' card(s)', timestamp: 1000, private: false, history: paid && {actor: 'red', paid}});
+  log(t, [bought(2, {megacredits: 10}), bought(3)]);
+  const {main, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  const results = Array.from(main.querySelectorAll('[aria-label]'), node => node.getAttribute('aria-label')!)
+    .filter(label => /^paid | cards$/.test(label));
+  assert.deepEqual(results, ['paid -10 megacredits', '+2 cards', '+3 cards']);
+});
