@@ -153,7 +153,7 @@ export const GameHeader = React.memo(function GameHeader({hidden, title, view, o
   const pages = together ? {
     widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
     targets: Object.fromEntries(keys.map(key => [key, separate || details.includes(key) ? end : 0])),
-  } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
+  } : rowPages(pagedKeys, widths, page, gap, start, !retry && (nested || fontScale >= 1.5) ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
   const webStops = Platform.OS === 'web' ? scroll.snapToOffsets : undefined;
   React.useLayoutEffect(() => reset, [!!retry]);
