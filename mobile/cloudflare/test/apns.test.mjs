@@ -42,7 +42,7 @@ test('a valid ES256 bearer is reused and rotated, with an expiring generic alert
   assert.equal(headers['apns-topic'], 'test.app');
   assert.equal(headers['apns-push-type'], 'alert');
   assert.equal(headers['apns-collapse-id'], 'test-table');
-  assert.equal(headers['apns-expiration'], String(time / 1000 + 900));
+  assert.equal(headers['apns-expiration'], String(time / 1000 + 7 * 86400));
   assert.deepEqual(JSON.parse(body), alert.body);
   assert.ok(headers.authorization.startsWith('bearer '));
   const [header, claims, signature] = headers.authorization.slice(7).split('.');

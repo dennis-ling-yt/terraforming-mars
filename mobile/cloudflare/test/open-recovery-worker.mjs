@@ -18,8 +18,8 @@ export class Directory extends Accounts {
 
 export class Table extends Game {
   // Drive the real alarm manually without waiting through the backoff.
-  plan(table, actor) {
-    return {...super.plan(table, actor), due: null};
+  plan(...args) {
+    return {...super.plan(...args), due: null};
   }
 
   async tick() {

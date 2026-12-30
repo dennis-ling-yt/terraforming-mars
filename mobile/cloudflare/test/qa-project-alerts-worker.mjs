@@ -103,7 +103,9 @@ export default {
     for (let i = prepare ? 0 : 7; i < (prepare ? 7 : 13); i++) {
       const current = await views();
       const {seat, response} = projectStep(current, i);
-      await api(seat, '/move', {id, requestId:current[seat].requestId, action:response});
+      const {marker} = await api(seat, '/move', {id, requestId:current[seat].requestId, action:response});
+      // The open app starts watching the result right away.
+      unwrap(await table.seat('/changes', players[seat], undefined, {marker}));
       await fire(at);
       await verify(i + 1, at);
     }
