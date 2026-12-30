@@ -246,7 +246,6 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       const height = above || below ? line : layout.tap;
       return <View key={e.space} testID="history.placement" pointerEvents="box-none"
         style={[formula, {minHeight: height}, !above && !!below && {marginBottom: 8}]}>
-        <Text accessible={false} style={{color: c.muted}}>•</Text>
         {!!other && ownerLabel(other)}
         <Tile owner={other} effect={e} justifyContent="flex-start" {...targets}
           target={{minHeight: height + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
