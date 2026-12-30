@@ -294,18 +294,20 @@ export type ActionEffect =
   | {kind: 'stock' | 'production'; player: string; unit: keyof Units; amount: number}
   | {kind: 'tr' | 'draw'; player: string; amount: number}
   | {kind: 'global'; unit: 'temperature' | 'oxygen' | 'oceans'; amount: number}
-  | {kind: 'tile'; player: string; space: string; tileType: number};
+  | {kind: 'tile'; player: string; space: string; tileType: number; gains?: TileGain[]};
+export type TileGain = {kind: 'stock'; unit: keyof Units; amount: number} | {kind: 'draw'; amount: number};
 export type ActivityEntry = {
+  actor?: string;
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
   history?: {
     turn?: string;
+    // Without an actor, the line is another player's result of this action.
     action?: string;
     actor?: string;
     role?: 'action' | 'result';
     effects?: ActionEffect[];
     counted?: boolean;
-    coveredBy?: string;
     cost?: number;
     paid?: Partial<Payment>;
     tile?: {event: string; id: string};

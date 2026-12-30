@@ -102,7 +102,7 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
         case '/home': return home();
         case '/view': return answer(body.base);
         case '/activity': return new engine.GameLogs().getLogsForGameView('p', {gameLog: steps[at].log}, body.generation)
-          .map((entry: unknown) => engine.activityEntry(entry, steps[at].views[seat].players, true)).reverse();
+          .map((entry: unknown) => engine.historyEntry(entry, steps[at].views[seat].players, steps[at].views[seat].color)).reverse();
         case '/changes': return {changed: true, ...body.id && body.view && {view: answer(body.base)}};
         case '/move': {
           const {command, seat: actor} = steps[at];

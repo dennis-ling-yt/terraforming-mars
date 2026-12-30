@@ -1486,7 +1486,7 @@ function AppContent({ready}: {ready: boolean}) {
             title={gameLabel(game, home.name)}
             history={route => <Activity {...route} id={game.id} token={token} spaces={view.game.spaces}
               names={names}
-              view={view} revision={view.marker || view}
+              view={view} revision={view.version || view.marker || view}
               foreground={foreground && !busy} expired={expired} />}
             initial={savedTurn}
             confirmMove={unconfirmed ? refresh : undefined}

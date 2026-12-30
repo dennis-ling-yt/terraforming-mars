@@ -10,7 +10,7 @@ import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
 import {Covered} from './cover';
 import {CardRow} from './CardRow';
-import {ActionActor, ActionResults, actionCard, describedAction, Tile} from './ActionResults';
+import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
 import {presentRows, type DisplayEntry} from './activitySummary';
 import {actorLine, groups} from './activityGroups';
 import {activityPlacement, type PlacementLink} from './presentation';
@@ -116,10 +116,6 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
     const color = entry.history?.actor;
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
-    if (placement && color && actor && entry.history?.tile && entry.history.role === 'result' && !entry.parts && entry.text.startsWith(actor + ' placed ')) {
-      return <Tile names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
-        effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
-    }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
     return !entry.parts && !placement ? plain : <React.Suspense fallback={null}>
       <ActivityLine key={JSON.stringify(entry)} entry={entry} placement={placement} history flat />
@@ -130,8 +126,10 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
       const card = actionCard(root);
       const printed = card?.printed;
       const tiles = links(root);
-      const actor = root.private ? undefined : root.display?.actor ?? root.history?.actor;
-      const name = actor && names[actor] && (root.display || root.text.startsWith(names[actor] + ' ')) ? names[actor] : undefined;
+      const recorded = root.display?.actor ?? root.history?.actor;
+      const actor = root.actor ?? (!root.private && recorded && (root.display || root.text.startsWith(names[recorded] + ' ')) ? recorded : undefined);
+      const name = actor && names[actor];
+      const address = root.private && root.text.startsWith('You ') ? 'You' : name;
       const described = root.display || !!name && describedAction(root, card);
       const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
@@ -163,7 +161,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
             </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={tiles} /> :
-              line(actorLine(root, name))}
+              line(actorLine(root, address))}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);
@@ -174,7 +172,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
                 <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
-                  <View style={{flex: 1}}>{line(result)}</View>
+                  <View style={{flex: 1}}>{line(actorLine(result, name))}</View>
                 </View>
               </View>;
             })}

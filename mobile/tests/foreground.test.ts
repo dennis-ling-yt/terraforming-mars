@@ -603,6 +603,21 @@ test('Activity retains the current log on failure, retries and follows only the 
   assert.match(window.document.body.textContent, /Earlier/);
 });
 
+test('History is read again when an updated service sends the same game with a new version', async t => {
+  const {open, respond, take, run, tick} = await render(t);
+  await open();
+  await run(ui.play.onActivity);
+  const entries = (text: string) => [{text, timestamp: 1, private: false}];
+  const check = take('/changes');
+  await respond('/activity', entries('Before'));
+  await run(() => check.reply({changed: true, view: {...ui.play.view, version: 'updated'}}));
+  assert.match(window.document.body.textContent, /Before/);
+  await respond('/activity', entries('After'));
+  assert.match(window.document.body.textContent, /After/);
+  await tick(1000);
+  take('/changes');
+});
+
 test('going back shows a usable lobby before it is checked again', async t => {
   const {run, take, respond, open, calls} = await render(t);
   await open();

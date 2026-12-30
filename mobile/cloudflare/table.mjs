@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
-import {activityEntry, recapPreview} from '../server/log.mjs';
+import {historyEntry, recapPreview} from '../server/log.mjs';
 import {seatOrder} from '../server/turns.mjs';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
@@ -54,9 +54,10 @@ function shown({players, computerStatus, phase, responseRevision}) {
     ({name, joined, computer, pending, responseTime}) => ({name, joined, computer, pending, responseTime}))};
 }
 
-// The same view of the same seat has the same version whenever it is built.
+// The same view of the same seat has the same version whenever this build makes it. Another build can also
+// tell the History of the same game differently, so a phone that is open during an update reads both again.
 function versioned(name, text) {
-  const version = createHash('sha256').update(name + '\n' + text).digest('hex');
+  const version = createHash('sha256').update([build, name, text].join('\n')).digest('hex');
   return text.slice(0, -1) + ',"version":"' + version + '"}';
 }
 
@@ -476,7 +477,7 @@ export class Table extends DurableObject {
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
       return new (rules().GameLogs)().getLogsForGameView(state.saved.players[index].id, {gameLog: log}, body.generation)
-        .map(entry => activityEntry(entry, state.saved.players, true)).reverse();
+        .map(entry => historyEntry(entry, state.saved.players, state.saved.players[index].color)).reverse();
     }).finally(() => {
       if (this.kept && path !== '/summary') this.prepareSoon();
     });

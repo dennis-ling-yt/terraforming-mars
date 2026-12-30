@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {group, opening} from './qa-group.mjs';
@@ -332,6 +333,9 @@ test('only a whole views row, made by this service for this game, is ever shown'
   const [key, texts] = [row.slice(0, at), JSON.parse(row.slice(at))];
   const [build] = key.split('\n');
   assert.match(build, /^[0-9a-f]{64}$/);
+  for (const [i, {version, ...answer}] of views.entries()) {
+    assert.equal(version, createHash('sha256').update([build, names[i], JSON.stringify(answer)].join('\n')).digest('hex'));
+  }
   const without = texts.map(text => JSON.stringify({...JSON.parse(text), waitingFor: undefined, requestId: undefined}));
   const [, facts, save] = key.split('\n');
   const [, olderFacts, olderSave, olderViews] = older.split('\n');

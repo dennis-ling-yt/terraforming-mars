@@ -1,10 +1,9 @@
-import {actionRows, verifiedParts} from './activityGroups.ts';
+import {actionRows, verifiedParts, type Change, type Counted} from './activityGroups.ts';
 import type {PlacementLink} from './presentation';
-import type {ActionEffect, ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.ts';
+import type {ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.ts';
 
 type Names = Record<string, string>;
 type Event = ActivityEntry & Partial<TurnEntry>;
-type Change = ActionEffect | {kind: 'resource'; player: string; unit: string; amount: number};
 type Summary = {
   title: string;
   actor?: string;
@@ -185,7 +184,6 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
 }
 
 const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
-type Counted = Exclude<Change, {kind: 'tile'}>;
 
 function sameUnit(change: Change, effect: Change): effect is Counted {
   if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind) return false;
@@ -201,19 +199,6 @@ function sameTotal(change: Change, effect: Change): effect is Counted {
 function paidFor(change: Change, effect: Change) {
   return change.kind === 'stock' && change.amount < 0 && effect.kind === 'payment' &&
     effect.player === change.player && effect.unit === change.unit;
-}
-
-// The service links a rival's line to an action. The action must also show the same amount here.
-function coveredChange(entry: DisplayEntry, source: DisplayEntry) {
-  const play = source.display;
-  const [change, other] = entry.display?.changes ?? [];
-  const effects = source.history?.effects;
-  if (!play || !change || other || change.kind === 'tile' || change.kind === 'global' || !effects) return;
-  const total = (c: Counted) => effects.find(e => sameTotal(c, e) && e.amount === c.amount);
-  const {victim} = entry.display ?? {};
-  if (!victim) return change.player === play.actor ? undefined : total(change);
-  const gained = effects.some(e => sameTotal(change, e) && e.amount >= change.amount);
-  return gained ? total({...change, player: victim, amount: -change.amount}) : undefined;
 }
 
 function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
@@ -285,37 +270,25 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     return action;
   });
 
-  const covered = new Set<ActionEffect>();
   const placed = new Map<ActivityEntry, PlacementLink[]>();
 
   // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
   function place(entry: T & DisplayEntry, i: number): number {
     const {display, history: h} = entry;
-    if (h?.coveredBy && !entry.private) {
-      const [change] = display?.changes ?? [];
-      for (const index of (roots.get(h.coveredBy) ?? []).toReversed()) {
-        const root = list[index];
-        const play = root.display;
-        if (!play || play.actor === viewer || !root.history?.effects) continue;
-        if (change?.kind === 'resource') {
-          addChanges(play, [change]);
-        } else if (change) {
-          const match = coveredChange(entry, root);
-          if (!match || covered.has(match)) continue;
-          covered.add(match);
-        } else {
-          (root.notes ??= []).push(entry);
-        }
-        return index;
-      }
-      return i;
+    if (h?.action && !h.actor && !entry.private) {
+      const index = roots.get(h.action)?.at(-1) ?? -1;
+      const root = list[index];
+      if (!root?.display || root.display.actor === viewer) return i;
+      if (display?.changes) addChanges(root.display, display.changes);
+      else (root.notes ??= []).push(entry);
+      return index;
     }
 
     const action = actions[i];
     const plays = action ? roots.get(action) ?? [] : [];
     const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
     const repeated = !included.has(entries[i]);
-    if (repeated && (index < 0 || h?.tile || display?.global || !display?.changes)) return index;
+    if (repeated && (index < 0 || h?.tile || display?.global || !display?.changes || display.actor !== h?.actor)) return index;
     const play = list[index]?.display;
     if (!action || !play || plays.includes(i) || display?.play && !display.purchase || display?.title === 'Could not play') return i;
     if (display && (display.actor !== h?.actor || ends(display))) return i;

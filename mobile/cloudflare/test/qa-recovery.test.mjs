@@ -5,6 +5,9 @@ import {emptyPayment} from '../../src/game.ts';
 import {group} from './qa-group.mjs';
 import {projectStep, projectTable} from '../../tests/native/projects.mjs';
 
+// The short Recap keeps the three latest History rows without their separate heading.
+const preview = entries => entries.slice(0, 3).reverse().map(({actor, ...entry}) => entry);
+
 const card = (...cards) => ({type: 'card', cards});
 const names = cards => cards.map(c => c.name);
 const opening = view => ({type: 'initialCards', responses: view.waitingFor.options.map(o =>
@@ -73,13 +76,13 @@ test('project payments and target choices survive dropped replies and cold start
         target: views[1 - seat].color, resource: revision === 7 ? 'plants' : 'steel', amount: 2,
       });
       const activity = await api(seat, 'activity', {id, generation: 1});
-      assert.deepEqual(current.recap, {sinceMove: false, entries: activity.slice(0, 3).reverse()});
+      assert.deepEqual(current.recap, {sinceMove: false, entries: preview(activity)});
       assert.equal(current.turnWindow.scope, 'start');
       assert.deepEqual(current.turnWindow.entries.map(e => e.text), activity.reverse().map(e => e.text));
     }
     if (revision === 12) {
       const activity = await api(seat, 'activity', {id, generation: 1});
-      assert.deepEqual(current.recap, {sinceMove: true, entries: activity.slice(0, 3).reverse()});
+      assert.deepEqual(current.recap, {sinceMove: true, entries: preview(activity)});
       assert.deepEqual((await read())[seat].recap, current.recap);
     }
     const requestId = views[seat].requestId;
@@ -223,11 +226,11 @@ test('three players resume two tables through lost replies, draft changes and a 
   assert.ok(draft.every(v => v.game.generation === 2 && v.game.phase === 'drafting'));
   const generations = await Promise.all([1, 2].map(generation => api(0, 'activity', {id, generation})));
   assert.deepEqual(draft[0].recap, {
-    sinceMove: true, entries: [...generations[1], ...generations[0]].slice(0, 3).reverse(),
+    sinceMove: true, entries: preview([...generations[1], ...generations[0]]),
   });
   const rollover = await api(2, 'activity', {id, generation: 2});
   assert.equal(rollover.at(-1).text, 'Generation 2');
-  assert.deepEqual(draft[2].recap, {sinceMove: true, entries: rollover.slice(0, 3).reverse()});
+  assert.deepEqual(draft[2].recap, {sinceMove: true, entries: preview(rollover)});
   assert.deepEqual(draft[2].turnWindow.entries.map(e => e.text), rollover.reverse().map(e => e.text));
   const pick = v => card(v.waitingFor.cards[0].name);
   await move(0, draft[0], pick(draft[0]));

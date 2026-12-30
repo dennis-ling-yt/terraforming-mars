@@ -99,7 +99,7 @@ test('History shows the pass and one line for the action with all its gains', as
   const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-id="history.entry"]'), text);
   assert.equal(rows.length, 2);
   assert.equal(rows[0], 'Luna' + time.format(later) + 'Passed');
-  assert.ok(rows[1].startsWith('Luna' + time.format(start) + 'Played Research Outpost-16+4+1+2E8'));
+  assert.ok(rows[1].startsWith('Luna' + time.format(start) + 'Played Research Outpost-16+4+1+2•E8'));
   assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
 });
@@ -129,7 +129,7 @@ test('a delayed project tile keeps its lower tap area above the next entry', asy
   const {tap, id, text} = await draw(t, play(game()));
   await tap('tab.3');
   const row = id('history.entry');
-  assert.match(text(row), /Built City-25E8/);
+  assert.match(text(row), /Built City-25•E8/);
   assert.ok(native(row).style.paddingBottom >= 9);
 });
 
@@ -410,7 +410,7 @@ test('only a current public placement replaces its location, and other tile type
   log(t, [{...place, text: 'Luna placed greenery tile at 34'}]);
   const {tap, id, get, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(id('history.entries')), /Luna.*PlacedE8/);
+  assert.match(text(id('history.entries')), /Luna.*Placed•E8/);
   assert.ok(get('[aria-label="Show greenery on Mars"] [data-art="greenery"]'));
   assert.doesNotMatch(text(id('history.entries')), /34|city/);
   await tap(get('[aria-label="Show greenery on Mars"]'));
@@ -1080,7 +1080,7 @@ test('History puts a city before the rival’s grouped amounts in reading order'
   log(t, [place, root]);
   const {id, tap, text, get} = await draw(t, play(game()));
   await tap('tab.3');
-  assert.match(text(id('history.body')), /Noctis City\+2E8Sol\+1\+3/);
+  assert.match(text(id('history.body')), /Noctis City\+2•E8Sol\+1\+3/);
   assert.equal(text(get('[aria-label="Sol +3 steel"]').parentElement!), 'Sol+1+3');
 });
 
@@ -1124,7 +1124,7 @@ test('History hides a counted draw only beside its public effects and keeps sour
   assert.doesNotMatch(list, /drew 2 card|1 TR from Research|Drew\+2/i);
   assert.equal(id('history.entries').querySelectorAll('[aria-label="+2 cards"]').length, 1);
   assert.equal(id('history.entries').querySelectorAll('[aria-label="+1 tr"]').length, 1, 'the totals leave out this rating');
-  assert.match(list, /Luna.*Drew\+1.*Sol.*Drew\+3.*Only you.*You drew Mine.*Luna.*From Mine\+2.*Research.*\+2/);
+  assert.match(list, /Luna.*Drew\+1.*Sol.*Drew\+3.*Only you.*Drew Mine.*Luna.*From Mine\+2.*Research.*\+2/);
 });
 
 test('History shows production changes on their own play when only the parent Prelude has effects', async t => {
@@ -1177,7 +1177,7 @@ test('a later source reference is not a second play and an unrelated result keep
   await tap('tab.3');
   assert.equal(main.querySelectorAll('[data-id="recap.card.Research Outpost"]').length, 1);
   assert.equal(main.querySelectorAll('[aria-label="Show city on Mars"]').length, 1);
-  assert.match(text(), /Luna.*From Research Outpost\+1.*PlacedE8.*-16/);
+  assert.match(text(), /Luna.*From Research Outpost\+1.*Placed•E8.*-16/);
 });
 
 test('enlarged History keeps the printed card beside the results with a clear gap', async t => {
@@ -1241,7 +1241,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   const city = get('[data-role="link"][aria-label="Show city on Mars"]');
   assert.equal(text(city), 'Phobos');
   const action = id('history.body').lastElementChild!;
-  assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25Phobos']);
+  assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25•Phobos']);
   assert.equal(native(action).style.gap, 2 * phoneScale(screen.width));
   assert.equal(native(city.parentElement!).style.minHeight, 26);
   const replaced = structuredClone(view);
@@ -1253,7 +1253,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   assert.ok(!action.querySelector('[data-art="city"]'));
 });
 
-test('History reserves 44 points for the ocean below a measured Aquifer project', async t => {
+test('the ocean below a measured Aquifer project keeps a 44 point target on a line as tall as the others', async t => {
   const view = game();
   view.game.spaces[0].tileType = 1;
   const project = entry('Luna used Aquifer standard project');
@@ -1268,19 +1268,15 @@ test('History reserves 44 points for the ocean below a measured Aquifer project'
   const ocean = get('[aria-label="Show ocean E8 on Mars"]');
   const target = native(ocean).style;
   const tile = ocean.parentElement!;
-  const gains = tile.parentElement!;
-  const results = gains.parentElement!;
-  assert.equal(target.minHeight, 44);
-  assert.equal(target.marginVertical ?? 0, 0);
-  assert.equal(target.minHeight - target.paddingBottom, 26);
-  assert.equal(native(tile).style.minHeight, 44);
-  assert.equal(native(gains).style.alignItems, 'flex-start');
-  assert.equal(native(results).style.alignItems, 'flex-start');
-  assert.equal(native(results.parentElement!).style.gap, 2 * phoneScale(screen.width));
+  assert.ok(target.minHeight >= 44);
+  assert.equal(target.minHeight + target.marginTop + target.marginBottom, 26);
+  assert.equal(native(tile).style.minHeight, 26);
+  assert.equal(native(tile).style.alignItems, 'center');
+  assert.equal(native(tile.parentElement!).style.gap, 2 * phoneScale(screen.width));
   assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 26);
 });
 
-test('History gives linked tiles and production the same line height without reducing the tile target', async t => {
+test('History puts the tile on its own line below the production', async t => {
   const root = played('Self-Sufficient Settlement');
   root.history!.effects = [
     {kind: 'production', player: 'red', unit: 'megacredits', amount: 2},
@@ -1292,9 +1288,7 @@ test('History gives linked tiles and production the same line height without red
   const target = native(get('[aria-label="Show city on Mars"]')).style;
   const gains = get('[aria-label="+2 megacredits production"]').parentElement!;
   assert.ok(target.minHeight >= 44);
-  assert.equal(target.minHeight + 2 * target.marginVertical, native(gains).style.minHeight);
-  assert.ok(native(gains).style.minHeight >= 25 && native(gains).style.minHeight < 30);
-  assert.equal(native(gains).style.justifyContent, 'flex-start');
+  assert.ok(!gains.contains(get('[aria-label="Show city on Mars"]')));
 });
 
 test('a pass without a recorded actor keeps its wording and cached rows reject an ambiguous seat', async t => {
@@ -1401,4 +1395,64 @@ test('bought cards show the recorded price before the cards', async t => {
   const results = Array.from(main.querySelectorAll('[aria-label]'), node => node.getAttribute('aria-label')!)
     .filter(label => /^paid | cards$/.test(label));
   assert.deepEqual(results, ['paid -10 megacredits', '+2 cards', '+3 cards']);
+});
+
+test('History totals the action, lists each ocean with its bonus and gives a rival their own line', async t => {
+  const view = game();
+  view.game.spaces = ['34', '35'].map((id, i) => ({...city(id), tileType: 1, a9: i ? 'E9' : 'E8'}));
+  const root = played('Great Aquifer');
+  root.history!.effects = [
+    {kind: 'stock', player: 'red', unit: 'titanium', amount: 2},
+    {kind: 'stock', player: 'red', unit: 'megacredits', amount: 5},
+    {kind: 'global', unit: 'oceans', amount: 2},
+    {kind: 'tile', player: 'red', tileType: 1, space: '34', gains: [{kind: 'stock', unit: 'titanium', amount: 2}]},
+    {kind: 'tile', player: 'red', tileType: 1, space: '35', gains: [{kind: 'stock', unit: 'megacredits', amount: 2}]},
+    {kind: 'stock', player: 'blue', unit: 'plants', amount: -3},
+  ];
+  const covered = {...entry('Sol lost 3 plants because of Luna'), actor: 'blue',
+    history: {...entry('').history, counted: true}};
+  log(t, [
+    covered,
+    {...entry('Luna placed ocean tile at 35'), history: {...entry('').history, tile: tile('35')}},
+    {...entry('Luna placed ocean tile at 34'), history: {...entry('').history, tile: tile('34')}},
+    root,
+  ]);
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const list = id('history.entries');
+  assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 1);
+  const lines = (name: string) => Array.from(list.querySelectorAll('[data-id="history.' + name + '"]'), node => node.textContent);
+  assert.deepEqual(lines('summary'), ['+3+2']);
+  assert.deepEqual(lines('placement'), ['•E8+2', '•E9+2']);
+  assert.deepEqual(lines('other'), ['Sol-3']);
+  assert.ok(list.querySelector('[aria-label="Sol -3 plants"]'));
+
+  // Two tile links share the space between them, so neither covers the other.
+  const [first, second] = Array.from(list.querySelectorAll('[aria-label$="on Mars"]'), node => native(node).style);
+  for (const {minHeight, marginTop, marginBottom} of [first, second]) {
+    assert.equal(minHeight, 44);
+    assert.equal(minHeight + marginTop + marginBottom, 26);
+  }
+  assert.ok(first.marginBottom + second.marginTop === 0);
+});
+
+test('every row about a player leads with that player and the time, including private and unmeasured rows', async t => {
+  const row = (text: string, actor?: string, more = {}): ActivityEntry => ({text, timestamp: 62000, private: false, actor, ...more});
+  log(t, [
+    row('Luna passed', 'red', {history: {}}),
+    row('Sol goes first this generation', 'blue'),
+    row('Sol lost 3 plants because of Luna', 'blue'),
+    row('You bought Mine', 'blue', {private: true}),
+    row('Generation 2'),
+  ]);
+  const {id, tap, text} = await draw(t, play(game()));
+  await tap('tab.3');
+  const rows = Array.from(id('history.entries').querySelectorAll<HTMLElement>('[data-id="history.body"]'), text);
+  const clock = time.format(62000);
+  assert.deepEqual(rows, [
+    'Luna' + clock + 'Passed',
+    'Sol' + clock + 'Goes first this generation',
+    'Sol' + clock + 'Lost to Luna-3',
+    'Sol' + clock + 'Only youBought Mine',
+  ]);
 });

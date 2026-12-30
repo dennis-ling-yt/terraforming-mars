@@ -36,29 +36,24 @@ test('short action wording retains recorded quantities without supplying a price
   assert.deepEqual(summary(first, names), {actor: 'blue', title: 'Used', card: 'Vitor', play: true});
 });
 
-test('a rival gain stays until its exact measured source is visible in the same feed', () => {
+test('a rival gain that the service counts hides only while its action is in the same feed', () => {
   const root = {...row('played Noctis City', 'blue', 1, 'card'), parts: [
     {text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'},
   ], history: {actor: 'blue', turn: 't', action: 'a', role: 'action' as const, effects: [
     {kind: 'production' as const, player: 'red', unit: 'megacredits' as const, amount: 1},
     {kind: 'stock' as const, player: 'red', unit: 'megacredits' as const, amount: 2},
   ]}};
-  const gain = {...row('gained 2 M€', 'red', 2, 'change'), history: {coveredBy: 'a'}};
+  const gain = {...row('gained 2 M€', 'red', 2, 'change'), history: {actor: 'blue', turn: 't', action: 'a', counted: true}};
   const production = {...gain, text: 'Sol gained 1 M€ production', ordinal: 3};
   function list(entries: TurnEntry[], viewer?: string) {
     return presentRows(entries, names, () => undefined, viewer).rows.map(r => r.text);
   }
   assert.deepEqual(list([root, gain, production]), [root.text]);
   assert.deepEqual(list([gain]), [gain.text]);
-  assert.deepEqual(list([root, gain], 'blue'), [root.text, gain.text]);
-  assert.deepEqual(list([root, gain, gain]), [root.text, gain.text]);
   for (const extra of [
-    {history: undefined}, {history: {actor: 'red', coveredBy: 'b'}}, {text: 'Sol gained 2 steel'},
-    {text: 'Sol gained 2 M€ production'}, {text: 'Sol gained 1 M€'}, {private: true},
+    {history: undefined}, {history: {...gain.history, action: 'b'}}, {history: {...gain.history, counted: undefined}}, {private: true},
   ]) assert.equal(list([root, {...gain, ...extra}]).length, 2);
-  for (const extra of [{private: true}, {history: {...root.history, effects: []}}, {text: 'Unreadable'}]) {
-    assert.equal(list([{...root, ...extra}, gain]).length, 2);
-  }
+  assert.equal(list([{...root, private: true}, gain]).length, 2);
 });
 
 test('card resources of the same action show on it, and a line without its id stays', () => {
@@ -93,15 +88,14 @@ test('a loss, a theft and card resources that the service links to a rival show 
     {kind: 'stock' as const, player: 'red', unit: 'megacredits' as const, amount: -3},
     {kind: 'stock' as const, player: 'red', unit: 'plants' as const, amount: -2}];
   const root = played('Hired Raiders', 1, {actor: 'blue', action: 'a', turn: 't', role: 'action', effects});
-  const covered = {history: {coveredBy: 'a'}};
+  const covered = {history: {actor: 'blue', action: 'a', turn: 't', counted: true}};
   const theft = {...row('stole 3 M€ from Sol', 'blue', 2, 'change'), change: {unit: 'megacredits' as const, amount: 3, from: 'red'}, ...covered};
   const loss = {...row('lost 2 plants because of Luna', 'red', 3, 'change'), ...covered};
-  const pets = {...row('added 1 Animal to Pets', 'red', 4), parts: [{text: 'Sol added 1 Animal to '}, {text: 'Pets', card: 'Pets'}], ...covered};
+  const pets = {...row('added 1 Animal to Pets', 'red', 4), parts: [{text: 'Sol added 1 Animal to '}, {text: 'Pets', card: 'Pets'}], history: {action: 'a'}};
   const {rows} = presentRows([root, theft, loss, pets], names, () => undefined);
   assert.deepEqual(rows.map(r => r.text), [root.text]);
   assert.deepEqual(rows[0].display?.changes, [{kind: 'resource', player: 'red', unit: 'animal', amount: 1}]);
-  const wrong = {...loss, text: 'Sol lost 5 plants because of Luna'};
-  assert.deepEqual(presentRows([root, wrong], names, () => undefined).rows.map(r => r.text), [root.text, wrong.text]);
+  assert.deepEqual(presentRows([root, pets], names, () => undefined, 'blue').rows.map(r => r.text), [root.text, pets.text]);
 });
 
 test('the names of your own cards join the public line before them and nothing else', () => {
@@ -144,9 +138,6 @@ test('an amount that the totals of its action leave out keeps its line', () => {
   assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 2);
   root.history!.effects!.push({kind: 'payment', player: 'blue', unit: 'titanium', amount: -1});
   assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 1);
-  const raid = played('Hired Raiders', 1, {...history, role: 'action', effects: [{kind: 'stock', player: 'red', unit: 'megacredits', amount: 6}]});
-  const both = {...row('gained 6 M€ by discarding 3 cards', 'red', 2), history: {coveredBy: 'a'}};
-  assert.equal(presentRows([raid, both], names, () => undefined).rows.length, 2);
 });
 
 test('a purchase that joins an action without totals keeps its price', () => {

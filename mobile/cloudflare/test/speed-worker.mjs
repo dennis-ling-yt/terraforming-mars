@@ -2,7 +2,7 @@ import gateway, {Directory, Table as Game} from '../worker.mjs';
 import {GameLogs, inspect, loadTurn} from '../rules.mjs';
 import {publicView} from '../table.mjs';
 import {choices} from '../computer.mjs';
-import {activityEntry} from '../../server/log.mjs';
+import {historyEntry} from '../../server/log.mjs';
 import {needsAction} from '../../server/turns.mjs';
 import {SeededRandom} from '../../../src/common/utils/Random.ts';
 import {Game as Rules} from '../../../src/server/Game.ts';
@@ -76,7 +76,7 @@ export class Table extends Game {
     const state = loadTurn(JSON.parse(row.state));
     const {views, log} = inspect(state, true);
     const page = (view, generation) => new GameLogs().getLogsForGameView(view.id, {gameLog: log}, generation)
-      .map(entry => activityEntry(entry, view.players, true)).reverse();
+      .map(entry => historyEntry(entry, view.players, view.color)).reverse();
     return {
       ...row,
       seats: table.players.map(({name, computer, joined}, i) => ({name, reads: !computer && joined,

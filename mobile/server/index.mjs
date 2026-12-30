@@ -6,7 +6,7 @@ import {randomBytes, randomUUID, createHash, timingSafeEqual, scrypt} from 'node
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {createGame, getPlayer, submit, GameError} from '../src/game.ts';
-import {activityEntry, recapAllowed, recapPreview, recapRow, turnWindow} from './log.mjs';
+import {historyEntry, recapAllowed, recapPreview, recapRow, turnWindow} from './log.mjs';
 import {needsAction, nextAlert, quiet, payload, phonePrompt, seatOrder} from './turns.mjs';
 import {configuredAPNs, validDevice} from './apns.mjs';
 
@@ -402,7 +402,7 @@ export function service({
         Number.isInteger(b.generation) && b.generation >= 1 && b.generation <= view.game.generation,
         'Unknown generation.',
       );
-      return (await logs(engine, view, b.generation)).map(item => activityEntry(item, view.players, true)).reverse();
+      return (await logs(engine, view, b.generation)).map(item => historyEntry(item, view.players, view.color)).reverse();
     }
     if (path === '/view') return phoneView(engine, await refresh(seat));
     if (path === '/move') {

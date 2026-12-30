@@ -13,6 +13,9 @@ function normalize(value) {
     .replace(/\s+/g, ' ').trim();
 }
 
+const firstPlayer = 'First player this generation is ${0}';
+const goesFirst = '${0} goes first this generation';
+
 // Only mark placeholders actually rendered for this viewer. Drop the decoration
 // if the resulting runs do not reproduce the legacy text exactly.
 export function activityEntry(item, players, symbols = false) {
@@ -23,7 +26,8 @@ export function activityEntry(item, players, symbols = false) {
     }
     return d;
   });
-  const text = normalize(messageText({message:item.message,data}));
+  const message = item.message === firstPlayer ? goesFirst : item.message;
+  const text = normalize(messageText({message,data}));
   const result = {text,private:!!item.playerId,timestamp:item.timestamp};
   if (item.history && !item.playerId) result.history = item.history;
   if (text.includes('\u0000')) return result;
@@ -40,7 +44,7 @@ export function activityEntry(item, players, symbols = false) {
     }
     return {type,value};
   });
-  const decorated = messageText({message:item.message,data:tagged}).replace(/:(r|p):([\w-]+):/gi, (_,kind,unit) => {
+  const decorated = messageText({message,data:tagged}).replace(/:(r|p):([\w-]+):/gi, (_,kind,unit) => {
     const text = resource(unit) + (kind === 'p' ? ' production' : '');
     return ' \u0000' + (references.push({text,icon:unit === 'mc' ? 'megacredits' : unit})-1) + '\u0000';
   });
@@ -75,17 +79,33 @@ const plays = new Map([
   ['${0} took the first action of ${1} corporation', 'action'],
 ]);
 
-function describe(row, entry, players) {
-  const [subject, value, resource, source] = row.data;
+const stolen = '${3} stole ${1} ${2} from ${0}';
+
+// Names the player a public row is about.
+function rowActor(row, players) {
+  const [subject, value, , source] = row.data;
   const player = item => item?.type === PLAYER && players.some(p => p.color === item.value);
-  const theft = row.message === '${3} stole ${1} ${2} from ${0}';
-  if (entry.private) return;
-  if (row.message === preludeFizzle) {
-    if (subject?.type === CARD && player(value)) entry.actor = value.value;
-    return;
-  }
+  if (row.message === preludeFizzle) return subject?.type === CARD && player(value) ? value.value : undefined;
+  const theft = row.message === stolen;
   if (!player(subject) || (theft ? !player(source) : !row.message.startsWith('${0} '))) return;
-  entry.actor = theft ? source.value : subject.value;
+  return theft ? source.value : subject.value;
+}
+
+// Every History row leads with its player. A private row can only belong to the viewer.
+export function historyEntry(row, players, viewer) {
+  const actor = row.playerId ? viewer : rowActor(row.message === firstPlayer ? {...row, message: goesFirst} : row, players);
+  const entry = activityEntry(row, players, true);
+  return actor ? {...entry, actor} : entry;
+}
+
+function describe(row, entry, players) {
+  if (entry.private) return;
+  const actor = rowActor(row, players);
+  if (!actor) return;
+  entry.actor = actor;
+  if (row.message === preludeFizzle) return;
+  const [subject, value, resource] = row.data;
+  const theft = row.message === stolen;
   const kind = turnEnd(row, entry.actor) ?? (value?.type === CARD && plays.get(row.message));
   if (kind) entry.kind = kind;
 
@@ -122,8 +142,8 @@ export function turnWindow(players, rows, scope, cut, cardInfo) {
     if (scope !== 'history' && actor && action && actor === entry.actor && !seen.has(key)) {
       seen.add(key);
 
-      // History also groups opening Preludes and their effects under a single action ID.
-      const opening = row.message === preludeFizzle || (entry.kind === 'card' && cardInfo(row.data[1].value).type === 'prelude');
+      // History also groups the corporation and opening Preludes with their effects under an action ID.
+      const opening = row.message === preludeFizzle || (entry.kind === 'card' && ['corporation', 'prelude'].includes(cardInfo(row.data[1].value).type));
       if (!opening) actions[actor] = (actions[actor] ?? 0) + 1;
     }
     return entry;

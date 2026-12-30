@@ -1,4 +1,4 @@
-import {publicEffects, recordEffects} from './action-effects.mjs';
+import {publicChange, publicEffects, recordEffects, recordOpening, tileGains} from './action-effects.mjs';
 import {Phase} from '../../src/common/Phase.ts';
 import {Server} from '../../src/server/models/ServerModel.ts';
 import {emptyPayment} from '../src/game.ts';
@@ -21,6 +21,10 @@ function actionAnchor(line) {
     line.message === '${0} claimed ${1} milestone' || line.message === '${0} funded ${1} award';
 }
 
+function turnBoundary(line) {
+  return line.message === '${0} passed' || line.message === '${0} ended turn' || line.message === 'Generation ${0}';
+}
+
 function directResult(line, row, card, multiple, spaces, placements) {
   if (line.message === '${0} gained ${1}${2} because of ${3}') {
     const [, , unit, source] = line.data;
@@ -41,7 +45,7 @@ function directResult(line, row, card, multiple, spaces, placements) {
   return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
 }
 
-// The public totals hold no amount for these, so only the command that wrote them says which action they belong to.
+// The public totals hold no amount for these. They keep the action's id alone, without its player.
 const uncounted = new Set([
   '${0} added ${1}${2} to ${3}',
   'Discarded ${0} cards ${1}',
@@ -49,32 +53,30 @@ const uncounted = new Set([
   '${0} for ${1} is blocking 1:i:tr:',
 ]);
 
-// Finds the saved total that a line about another player repeats, such as a gain, an attack or a theft.
-function rivalChange(line, actor, effects) {
-  if (line.playerId !== undefined || !actor || !effects) return;
-  const [owner, quantity, unit, source] = line.data;
-  if (owner?.type !== LogMessageDataType.PLAYER || owner.value === actor ||
-      quantity?.type !== LogMessageDataType.RAW_STRING) return;
-  const count = Number(quantity.value);
-  if (!Number.isSafeInteger(count) || count <= 0) return;
-  const rating = /^\$\{0\} (gained|lost) \$\{1\}:i:tr:( from \$\{2\})?$/.exec(line.message);
-  if (rating) {
-    const amount = rating[1] === 'lost' ? -count : count;
-    return effects.find(e => e.kind === 'tr' && e.player === owner.value && e.amount === amount);
+// Finds the lines about other players that belong to a complete action, and those that repeat its totals.
+function coveredChanges(lines, rows) {
+  const covered = new Map();
+  let open;
+  for (const [index, line] of lines.entries()) {
+    if (line.playerId !== undefined) continue;
+    const own = rows[index]?.action;
+    const {action, turn, actor, effects} = line.history ?? {};
+    if (effects && (effects.length || action !== open?.history.action)) {
+      open = {history: {turn, action, actor, counted: true}, left: effects.map(e => ({...e}))};
+    } else if (own ? own !== open?.history.action : turnBoundary(line)) open = undefined;
+    if (!open || own) continue;
+    if (uncounted.has(line.message)) {
+      covered.set(index, {action: open.history.action});
+      continue;
+    }
+    const change = publicChange(line);
+    if (!change || change.player === open.history.actor) continue;
+    const match = open.left.find(e => e.kind === change.kind && e.player === change.player && e.unit === change.unit);
+    if (!match || match.amount * change.amount <= 0 || Math.abs(match.amount) < Math.abs(change.amount)) continue;
+    match.amount -= change.amount;
+    covered.set(index, open.history);
   }
-  const theft = line.message === '${3} stole ${1} ${2} from ${0}';
-  const change = /^\$\{0\} (gained|lost) \$\{1\}\$\{2\}( because of \$\{3\})?$/.exec(line.message);
-  if (!theft && !change) return;
-  const kind = unit?.type === LogMessageDataType.PRODUCTION ? 'production' :
-    unit?.type === LogMessageDataType.RESOURCE ? 'stock' : undefined;
-  const same = e => e.kind === kind && e.unit === unit.value;
-
-  // A theft also names what the thief gained, so the action has to show both sides. The thief's own total can hold more,
-  // such as a corporation's bonus for the card, just as it holds the lines about the thief's other gains.
-  if (theft && (source?.type !== LogMessageDataType.PLAYER || source.value !== actor ||
-      !effects.some(e => same(e) && e.player === actor && e.amount >= count))) return;
-  const amount = theft || change?.[1] === 'lost' ? -count : count;
-  return effects.find(e => same(e) && e.player === owner.value && e.amount === amount);
+  return covered;
 }
 
 export function phoneLog(game, history) {
@@ -94,10 +96,19 @@ export function phoneLog(game, history) {
     names.add(card.value);
   }
 
+  // Tie each placement to the bonuses logged with it.
+  const gains = new Map();
+  for (const [index, line] of game.gameLog.entries()) {
+    const action = history.rows[index]?.action;
+    if (action && line.message === '${0} ${1} ${2} at ${3}' && line.data[1]?.value === 'placed') {
+      gains.set(action + ':' + line.data[3]?.value, {owner: line.data[0]?.value, ...tileGains(game, index)});
+    }
+  }
+  const income = new Set(Array.from(gains.values()).flatMap(({rows}) => rows));
+
   const published = new Map();
   const incomplete = new Set();
   const counts = [];
-  const rivals = [];
 
   // Check continuity before seat filtering so a hidden event also ends the run.
   let root;
@@ -106,17 +117,16 @@ export function phoneLog(game, history) {
     root = undefined;
     const row = history.rows[index];
     if (!row || line.playerId !== undefined) return line;
-    if (Number.isSafeInteger(row.coveredBy)) {
-      rivals.push([index, row.coveredBy]);
-      return line;
-    }
     const {turn, action, actor, cost, paid, tile} = row;
     const boundary = line.message === '${0} passed' || line.message === '${0} ended turn';
     const pending = action && history.pending?.action === action;
     if (boundary || pending) return {...line, history: {actor: boundary ? undefined : actor, cost, paid, tile}};
 
     const [player, ref, unit] = line.data;
-    const effects = row.outcomes && publicEffects(game, row.outcomes);
+    const effects = row.outcomes && publicEffects(game, row.outcomes)?.map(effect => {
+      const tile = effect.kind === 'tile' && gains.get(action + ':' + effect.space);
+      return tile && tile.owner === actor && tile.gains.length ? {...effect, gains: tile.gains} : effect;
+    });
     const detail = {turn, action, actor, cost, paid, tile, effects};
     if (typeof turn === 'string' && turn && typeof action === 'string' && action &&
         typeof actor === 'string' && actor && player?.type === LogMessageDataType.PLAYER && player.value === actor) {
@@ -126,7 +136,7 @@ export function phoneLog(game, history) {
         detail.role = 'action';
         if (!effects) incomplete.add(action);
         root = {turn, action, actor, card: ref.value};
-      } else if ((line.message === '${0} ${1} ${2} card(s)' && ref?.value === 'drew') ||
+      } else if (income.has(index) || (line.message === '${0} ${1} ${2} card(s)' && ref?.value === 'drew') ||
           ((line.message === '${0} gained ${1}${2}' || line.message === '${0} lost ${1}${2}') &&
             (unit?.type === LogMessageDataType.RESOURCE || unit?.type === LogMessageDataType.PRODUCTION)) ||
           line.message === '${0} gained ${1}:i:tr:' || line.message === '${0} lost ${1}:i:tr:') {
@@ -143,19 +153,9 @@ export function phoneLog(game, history) {
   for (const row of counts) {
     if (published.get(row.action) === row.actor && !incomplete.has(row.action)) row.counted = true;
   }
-  const covered = new Set();
-  for (const [index, source] of rivals) {
-    const root = lines[source]?.history;
-    if (!root?.action || published.get(root.action) !== root.actor) continue;
-    if (lines[index].playerId !== undefined) continue;
-    if (!uncounted.has(lines[index].message)) {
-      const change = rivalChange(lines[index], root.actor, root.effects);
-      if (!change || covered.has(change)) continue;
-      covered.add(change);
-    }
-    lines[index] = {...lines[index], history: {coveredBy: root.action}};
-  }
-  return lines;
+  const covered = coveredChanges(lines.map(line =>
+    incomplete.has(line.history?.action) ? {...line, history: {...line.history, effects: undefined}} : line), history.rows);
+  return lines.map((line, index) => covered.has(index) ? {...line, history: covered.get(index)} : line);
 }
 
 // Keep annotations outside the serialized game. Replay compares the exact original log.
@@ -210,6 +210,8 @@ export function recordHistory(player, state, cmd) {
     start: start && event, turn: group.turn, action, spaces, offset, actionMessages,
     anchor: line => actionAnchor(line) || (final && line.data[1]?.value === 'placed'),
   });
+
+  const opening = prompt?.type === 'initialCards' ? recordOpening(game, event, offset) : undefined;
 
   // World Government Advisor suspends the action. Only resume a collector accepted by recordEffects.
   const prior = current.collecting;
@@ -317,31 +319,8 @@ export function recordHistory(player, state, cmd) {
       pending: pending ? {...group, source, turn: turnId} : undefined,
       last: !solo && !pending && turnId && turn(waiting) ? {...group, turn: turnId} : undefined,
     };
-    const index = effects?.(next, lines, projectIndex);
-    if (index === undefined) return next;
-
-    // A later choice can change the total again. Recheck it when projecting the finished action.
-    const root = rows[index];
-    if (!root?.action) return next;
-    let totals;
-    let earlier;
-    const matched = new Set();
-    for (const [i, line] of lines.entries()) {
-      if (rows[offset + i] || line.playerId !== undefined || line.data[0]?.value === root.actor) continue;
-      if (uncounted.has(line.message)) {
-        rows[offset + i] = {coveredBy: index};
-        continue;
-      }
-      totals ??= publicEffects(game, root.outcomes ?? next.history.collecting?.values);
-      const change = rivalChange(line, root.actor, totals);
-      if (!change || matched.has(change)) continue;
-      if (!start && (prior.index === undefined || prior.index === index)) {
-        earlier ??= publicEffects(game, prior.values);
-        if (!earlier || earlier.some(e => e.player === change.player && e.kind === change.kind && e.unit === change.unit)) continue;
-      }
-      matched.add(change);
-      rows[offset + i] = {coveredBy: index};
-    }
+    effects?.(next, lines, projectIndex);
+    opening?.(next, lines);
     return next;
   };
 }
