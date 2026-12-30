@@ -13,6 +13,7 @@ import {Tableau} from './Tableau';
 import {actionStatus, hasMissingCards, isProjectPicker, nextCards, openingTypes, printedTags, projectCheck, turnOptions, type CardSection} from './cardGuide';
 import {cardInfo} from './cards';
 import {hasActiveTurn} from './turnDraft';
+import {draftPrompt} from './turnGuide';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
 import type {TimedFeedback} from './moveFeedback';
@@ -151,6 +152,7 @@ function List(props: Props) {
       onTag,
       limit: !!picker && !selected && max > 1 && picker.selected.length >= max,
       inspectOnly: !!picker && (max === 0 || !selected && spentAction(view, picker.prompt, card.name)),
+      draftPick: !!picker && !!card.isDisabled && !!draftPrompt(view),
       onPress: picker ? press(card.name) : undefined,
     };
   }

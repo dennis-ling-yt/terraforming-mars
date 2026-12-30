@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import React, {act} from 'react';
-import ts from 'typescript';
+import {transpile} from './transpile.ts';
 import type {Home, Table} from '../src/client.ts';
 
 // Render the actual app, session, request and Activity code with the native
@@ -90,10 +89,7 @@ const hooks = registerHooks({
   },
   load(url, context, next) {
     if (!url.endsWith('.tsx')) return next(url, context);
-    const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: {jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
-    }).outputText;
-    return {shortCircuit: true, format: 'module', source};
+    return {shortCircuit: true, format: 'module', source: transpile(url)};
   },
 });
 const {default: App} = await import('../src/App.tsx');

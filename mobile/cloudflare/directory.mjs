@@ -234,7 +234,9 @@ export class Directory extends DurableObject {
       const profile = this.profile(name);
       return profile.enabled && profile.version === version;
     };
-    return this.devices.deliver({name, table, requestId, kind, valid});
+    const result = await this.devices.deliver({name, table, requestId, kind, valid});
+    const profile = this.profile(name);
+    return profile.version === version ? result : {...result, profile};
   }
 
   async canDownload(grant, users) {

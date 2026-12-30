@@ -93,7 +93,7 @@ for (const environment of ['development', 'production']) {
     assert.equal(headers['apns-push-type'], 'alert');
     assert.equal(headers['apns-priority'], '10');
     assert.equal(headers['apns-collapse-id'], 'opaque-table');
-    assert.equal(headers['apns-expiration'], String(clock / 1000 + 900));
+    assert.equal(headers['apns-expiration'], String(clock / 1000 + 7 * 86400));
     assert.deepEqual(JSON.parse(body), {
       aps: {
         alert: {title: 'Your turn', body: 'Open Terraformars to review your next decision.'},

@@ -2,7 +2,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import React, {act} from 'react';
-import ts from 'typescript';
+import {transpile} from './transpile.ts';
 
 // As in card-drawing, mount the real component tree. Expose native layout callbacks to the tests.
 const require = createRequire(import.meta.url);
@@ -112,10 +112,7 @@ const hooks = registerHooks({
   load(url, context, next) {
     if (url.endsWith('.json')) return {shortCircuit: true, format: 'module', source: 'export default ' + readFileSync(new URL(url), 'utf8')};
     if (!url.endsWith('.tsx')) return next(url, context);
-    const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: {jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
-    }).outputText;
-    return {shortCircuit: true, format: 'module', source};
+    return {shortCircuit: true, format: 'module', source: transpile(url)};
   },
 });
 test.after(() => hooks.deregister());

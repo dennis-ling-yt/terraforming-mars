@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -24,6 +24,14 @@ async function availablePort() {
     await new Promise(resolve => probe.close(resolve));
     return port;
   }
+}
+
+// Bundling takes most of the startup time, and every pilot in a test file has the same sources.
+const workers = new Map();
+async function writeWorker(dir, entry) {
+  const path = join(dir, 'worker.mjs');
+  if (!workers.has(entry)) workers.set(entry, bundle(dir, entry).then(() => readFile(path)));
+  await writeFile(path, await workers.get(entry));
 }
 
 export async function startPilot({port, entry, inviteHash, qaDelivery, resetHostHash, nativeDeal} = {}) {
@@ -72,7 +80,7 @@ export async function startPilot({port, entry, inviteHash, qaDelivery, resetHost
     await rm(dir, {recursive: true, force: true});
   }
   try {
-    await bundle(dir, entry);
+    await writeWorker(dir, entry);
     if (qaDelivery) {
       qaDelivery.listen(join(dir, 'delivery.sock'));
       await once(qaDelivery, 'listening');

@@ -3,6 +3,9 @@ const hosts = {
   development: 'https://api.sandbox.push.apple.com',
   production: 'https://api.push.apple.com',
 };
+
+// Apple holds an alert this long, in seconds, for a phone that is off or offline.
+const lifetime = 7 * 86400;
 const bytes = new TextEncoder();
 const base64url = data => btoa(String.fromCharCode(...data)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 const json = obj => base64url(bytes.encode(JSON.stringify(obj)));
@@ -82,7 +85,7 @@ export function configuredAPNs(env = {}, {fetch: sendRequest = globalThis.fetch,
             'apns-push-type': 'alert',
             'apns-priority': '10',
             'apns-collapse-id': table,
-            'apns-expiration': String(Math.floor(now() / 1000) + 900),
+            'apns-expiration': String(Math.floor(now() / 1000) + lifetime),
           },
           body: JSON.stringify(body),
         });
