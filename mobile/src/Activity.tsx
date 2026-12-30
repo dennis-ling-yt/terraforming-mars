@@ -194,7 +194,13 @@ export default function Activity({view, direct, revision, foreground, visible, c
     .filter(([color, name]) => namedPlayerByColor(view, color)?.name === name)), [view.players, props.names]);
   const [selected, setSelected] = useState<number>();
   const current = Math.min(selected ?? generation, generation);
-  if (selected !== undefined && selected > generation) setSelected(current);
+  const [latest, setLatest] = useState(generation);
+
+  // A new generation replaces an earlier selection once the tab is hidden, never while it is being read.
+  if (latest !== generation && (!visible || current === generation)) {
+    setLatest(generation);
+    setSelected(generation);
+  }
 
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const title = useRef<React.ComponentRef<typeof Text>>(null);
