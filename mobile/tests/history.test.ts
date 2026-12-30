@@ -1369,6 +1369,7 @@ test('a public draw keeps each revealed card readable', async t => {
   // The comma never starts a line of its own when the next card wraps.
   assert.equal(text(get('[aria-label="Arctic Algae"]')), 'Arctic Algae,');
   for (const card of ['Arctic Algae', 'Moss']) {
+    assert.equal(native(get('[aria-label="' + card + '"]')).style.minHeight, 32);
     await tap(get('[aria-label="' + card + '"]'));
     assert.ok(id('reader.face'));
     await tap(get('[aria-label="Close details"]'));
@@ -1452,7 +1453,7 @@ test('History totals the action, lists each ocean with its bonus and gives a riv
   assert.ok(first.marginBottom + second.marginTop === 0);
 });
 
-test('every tile link of one action reaches 44 points without covering another link', async t => {
+test('the tile links of one action stay evenly apart, reach far enough and never cover another link', async t => {
   const view = game();
   const ids = ['34', '35', '36'];
   view.game.spaces = ids.map((id, i) => ({...city(id), tileType: 1, a9: 'E' + i}));
@@ -1469,13 +1470,19 @@ test('every tile link of one action reaches 44 points without covering another l
     await tap('tab.3');
     const links = Array.from(id('history.entries').querySelectorAll('[aria-label$="on Mars"]'), link => native(link).style);
     assert.equal(links.length, count);
+    const lines = Array.from(id('history.entries').querySelectorAll('[data-id="history.placement"]'), node => native(node).style);
+    const {rowGap: gap = 2} = native(id('history.entries').querySelector('[data-id="history.placement"]')!.parentElement!).style;
     for (const [i, {minHeight, marginTop}] of links.entries()) {
-      assert.ok(minHeight >= 44, count + ' tiles');
-      assert.ok(marginTop <= 0 && (!i || links[i - 1].marginBottom + marginTop === 0));
+      // Only a link between two others is shorter: a tile between two tiles, or the first one below the project's own link.
+      const between = i < count - 1 && (!!i || !summed);
+      assert.equal(minHeight, between ? 32 : 44, count + ' tiles');
+      assert.ok(marginTop <= 0 && (!i || gap + links[i - 1].marginBottom + marginTop >= 0));
+      assert.equal(lines[i].minHeight, 26);
     }
+    assert.equal(gap, links.some(({minHeight}) => minHeight < 44) ? 6 : 2);
 
     // Without totals the first link follows the project's own, and the last one ends above the next entry.
-    assert.equal(!!links[0].marginTop, summed);
+    assert.equal(-links[0].marginTop > gap, summed);
     const last = native(Array.from(id('history.entries').querySelectorAll('[data-id="history.placement"]')).at(-1)!).style;
     assert.ok(-links[count - 1].marginBottom - (last.marginBottom ?? 0) <= native(id('history.entry')).style.paddingBottom);
 

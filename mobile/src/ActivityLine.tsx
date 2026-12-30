@@ -19,8 +19,8 @@ const link = {color: c.revision, fontWeight: '700'} as const;
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history, afterText, source, flat, comma}: {
-  name: string; comma?: boolean; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
+function CardLink({name, cost, leading, history, afterText, source, flat, comma, close}: {
+  name: string; comma?: boolean; close?: boolean; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
   const [open, setOpen] = useSheet(name);
@@ -35,7 +35,7 @@ function CardLink({name, cost, leading, history, afterText, source, flat, comma}
         accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
-        style={[target, !history && inset, leading && {paddingLeft: 0}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
+        style={[target, !history && inset, leading && {paddingLeft: 0}, close && {minHeight: layout.near}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
       >
         <Text style={source || flat ? type.body : s.text}>
           <Text style={source || flat ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
@@ -97,7 +97,7 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && linked[i]) {
-      return <CardLink flat={flat} history={history} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
+      return <CardLink flat={flat} history={history} close={history && !only} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
         comma={parts[i + 1]?.text === ', '} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (text === ', ' && i && linked[i - 1]) return <Text key={i}> </Text>;

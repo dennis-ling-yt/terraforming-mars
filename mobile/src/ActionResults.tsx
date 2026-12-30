@@ -229,7 +229,13 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
   if (!summary && !tiles.length && !others.length) return null;
   const [note] = entry.notes ?? [];
   const follows = !others.length && !!note && !note.private && !!note.parts?.some(p => p.card);
-  return <View pointerEvents="box-none" style={{gap: 2}}>
+
+  // A link between two others cannot reach past its own line, so all lines of such an action move apart evenly.
+  const afterLink = underLink && !summary;
+  const tight = tiles.length + Number(afterLink) + Number(follows) > 2;
+  const rowGap = layout.near - line;
+  const between = tight ? rowGap / 2 : 0;
+  return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0} : {gap: 2}}>
     {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
       {!!costs.length && !!gains.length && arrow}
@@ -239,16 +245,16 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       const other = e.player === actor ? '' : playerName(targets.names[e.player] ?? e.player);
 
       // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
-      // A link between two others has none, also when a note with a link follows, and the last one can need part of
-      // the space before the next entry.
-      const above = i || underLink && !summary ? 0 : inset * 2;
-      const below = i < tiles.length - 1 || follows ? 0 : above ? inset : inset * 2;
-      const height = above || below ? line : layout.tap;
+      // The last one can need part of the space before the next entry.
+      const reachUp = !i && !afterLink;
+      const reachDown = i === tiles.length - 1 && !follows;
+      const above = reachUp ? inset * 2 - between : between;
+      const below = reachDown ? (reachUp ? inset : inset * 2 - between) : between;
       return <View key={e.space} testID="history.placement" pointerEvents="box-none"
-        style={[formula, {minHeight: height}, !above && !!below && {marginBottom: 8}]}>
+        style={[formula, !reachUp && reachDown && {marginBottom: 8}]}>
         {!!other && ownerLabel(other)}
         <Tile owner={other} effect={e} justifyContent="flex-start" {...targets}
-          target={{minHeight: height + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
+          target={{minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
         {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
       </View>;
     })}
