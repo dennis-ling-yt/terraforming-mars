@@ -3,10 +3,9 @@ import {Text, View} from './Phone';
 import {AccessibilityInfo, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardHintLine} from './CardHintLine';
-import {CardDetails, InspectCard, ProjectAdvice, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, InspectCard, ProjectAdvice, cardPrice, credits, useDetailFocus, useSheet} from './CardRow';
 import {CardFace} from './CardFace';
 import {boardResult} from './cardAdvice';
-import {cardInfo} from './cards';
 import {cardEffect} from './effects';
 import {c, faceLayout, layout, phoneScale, plate, size, type} from './design';
 import type {Card, InputResponse, Prompt} from './game';
@@ -25,11 +24,13 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   const choose = useTap(guardNextPress(pick, visit));
   const scale = phoneScale(useWindowDimensions().width);
   const {width, measurements} = grid;
-  const info = cardInfo(card.name);
+  const {info, printed, quote} = cardPrice(card, card.comparison ?? card.calculatedCost);
+  const price = quote ?? printed;
+  const reduced = quote !== undefined && printed !== undefined && quote < printed;
   const effect = cardEffect(card.name);
   const result = boardResult(card, !!React.useContext(ProjectAdvice));
-  const label = [card.name, rank && 'Rank ' + rank, info.cost !== undefined && info.cost + ' megacredits',
-    ...info.tags, info.requirements, effect, result?.compact].filter(Boolean).join(', ');
+  const label = [card.name, rank && 'Rank ' + rank, price !== undefined && credits(price),
+    reduced && 'Reduced from ' + credits(printed), ...info.tags, info.requirements, effect, result?.compact].filter(Boolean).join(', ');
   const badge = 30 * scale;
   return (
     <View style={{width}}>
@@ -38,7 +39,7 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
           accessibilityState={{selected: !!rank, disabled: busy}} disabled={busy} onPress={choose}
           style={({pressed}) => pressed && {opacity: 0.75}}>
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <CardFace info={info} name={card.name} cost={info.cost} effect={effect} form="column" width={width} measurements={measurements} />
+            <CardFace info={info} name={card.name} cost={price} reduced={reduced} effect={effect} form="column" width={width} measurements={measurements} />
             <CardHintLine width={width} picker result={card.facts?.result} preview={result} />
           </View>
         </Pressable>
