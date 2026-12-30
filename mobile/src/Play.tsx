@@ -560,10 +560,13 @@ const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivit
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
+
+  // A pending choice keeps its Recap, except when an update of the service tells the same lines differently.
+  const release = view.version?.slice(0, 8);
   return <Covered value={!!hidden}>
     {!drafting && view.turnWindow && recap
-      ? <TurnRecap key={recap.reset} {...recap} view={view} hidden={hidden} />
-      : <PreviewRecap compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
+      ? <TurnRecap key={recap.reset + ':' + release} {...recap} view={view} hidden={hidden} />
+      : <PreviewRecap key={release} compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }, same);
 

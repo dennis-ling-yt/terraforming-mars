@@ -327,6 +327,20 @@ test('Recap announces the action count, addresses the viewer and folds to one li
   assert.match(text(id('recap.panel')), /Hired Raiders/);
 });
 
+test('Recap keeps its lines during a choice until an update of the service tells them differently', async t => {
+  const at = (version: string | undefined, entries: TurnEntry[]) => play({...game(entries), version});
+  const {id, text, render} = await draw(t, at(undefined, plays));
+  const fewer = plays.slice(0, 1);
+  await render(at(undefined, fewer));
+  assert.match(text(id('recap.panel')), /Built City/);
+  await render(at('aaaaaaaa1', fewer));
+  assert.doesNotMatch(text(id('recap.panel')), /Built City/);
+  await render(at('aaaaaaaa2', plays));
+  assert.doesNotMatch(text(id('recap.panel')), /Built City/);
+  await render(at('bbbbbbbb2', plays));
+  assert.match(text(id('recap.panel')), /Built City/);
+});
+
 test('a short linked gain keeps its visible amount, sign and source together', async t => {
   const gain = {...plays[3], parts: [{text: 'Luna gained 4 '}, {text: 'M€', icon: 'megacredits'},
     {text: ' because of '}, {text: 'Terraforming Deal', card: 'Terraforming Deal'}]};
