@@ -468,6 +468,37 @@ test('a rival gain is counted in the city that caused it, also in a game saved b
   }
 });
 
+test('a rival line repeats an action only while its total still holds that change', () => {
+  const start = opening('Donation', 'Tharsis Republic');
+  const pending = play(start, project(start, 'Research Outpost', 18));
+  const next = play(pending, {type: 'space', spaceId: prompt(pending).spaces[0]});
+  const at = next.saved.gameLog.findLastIndex(row => row.message === '${0} gained ${1}${2}' && row.data[0].value === 'green');
+  const generation = {message: 'Generation ${0}', data: [{type: 1, value: '2'}]};
+  const passed = {message: '${0} passed', data: [next.saved.gameLog[at].data[0]]};
+  for (const {name, before, change = {}, expected} of [
+    {name: 'the same change', expected: true},
+    {name: 'a turn that ended before it', before: passed},
+    {name: 'a generation that began before it', before: generation},
+    {name: 'a larger amount', change: {amount: '2'}},
+    {name: 'the opposite change', change: {message: '${0} lost ${1}${2}'}},
+    {name: 'the actor of the action', change: {player: 'red'}},
+  ]) {
+    const state = cold(next);
+    const {gameLog} = state.saved;
+    const line = cold(gameLog[at]);
+    gameLog[at].message = 'Good luck!';
+    if (before) gameLog.push({...cold(line), ...cold(before)});
+    if (change.message) line.message = change.message;
+    if (change.amount) line.data[1].value = change.amount;
+    if (change.player) line.data[0].value = change.player;
+    gameLog.push(line);
+    for (const {outcomes} of Object.values(state.history.rows)) {
+      if (outcomes?.some(o => o[0] === 'production' && o[1] === 1)) outcomes.push(['production', 0, 'megacredits', 1]);
+    }
+    assert.equal(read(state).log.at(-1).history?.counted, expected, name);
+  }
+});
+
 test('a rival line during an unfinished action never counts in the action before it', () => {
   const start = opening('Donation', 'Tharsis Republic');
   const mine = play(start, project(start, 'Mine', 4));
