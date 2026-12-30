@@ -314,10 +314,12 @@ test('an open card, the scrolled group and its generation survive a refresh and 
   assert.equal(label(id('tab.0')), 'Your turn');
   assert.ok(!reads.includes(4));
   await tap(get('[aria-label="Close details"]'));
+  assert.match(text(), /Generation 3.*Research Outpost.*E8/);
   await tap('tab.2');
   await tap('tab.3');
   assert.equal(id('history.entries'), list);
-  assert.match(text(), /Generation 3.*Research Outpost.*E8/);
+  assert.match(text(), /Generation 4/);
+  assert.ok(reads.includes(4));
   await render(play({...next, game: {...next.game, generation: 2}}));
   assert.match(text(), /Generation 2/);
   assert.ok(!group.isConnected);
@@ -512,7 +514,7 @@ function position(list: HTMLElement, heading: HTMLElement, height = 52) {
     anchor: () => Reflect.get(native(list), 'maintainVisibleContentPosition').minIndexForVisible};
 }
 
-test('Saved tab 3 opens History alone and retains its scroll through switches, placement and hidden rollover', async t => {
+test('Saved tab 3 opens History alone and retains its scroll through switches and placement until a hidden rollover', async t => {
   const view = game();
   const reads = log(t);
   const {tap, id, text, get, render} = await draw(t, play(view));
@@ -545,15 +547,20 @@ test('Saved tab 3 opens History alone and retains its scroll through switches, p
   await scroll(515);
   await tap(get('[aria-label="Show city on Mars"]'));
   assert.ok(state(id('tab.1'))?.selected);
-  await render(play({...view, requestId: 'renewed', game: {...view.game, generation: 4}}));
-  assert.deepEqual(reads, [3, 2]);
   await tap('tab.3');
   assert.equal(id('history.entries'), list);
   assert.deepEqual(offsets, []);
   assert.deepEqual(reads, [3, 2, 2]);
   assert.match(text(list), /History.*Generation 2/);
-  await tap(get('[aria-label="Next generation"]'));
+  await tap('tab.1');
+  await render(play({...view, requestId: 'renewed', game: {...view.game, generation: 4}}));
+  assert.deepEqual(reads, [3, 2, 2]);
+  await tap('tab.3');
+  assert.equal(id('history.entries'), list);
   assert.deepEqual(offsets, [0]);
+  assert.deepEqual(reads, [3, 2, 2, 4]);
+  assert.match(text(list), /History.*Generation 4/);
+  assert.ok(!get('[aria-label="Next generation"]'));
   await render(play(view, {table: 'other'}));
   assert.ok(!list.isConnected);
   await tap('tab.3');
@@ -695,6 +702,14 @@ test('only older events anchor on insertion, including after a direct link, retr
   assert.ok(!anchor());
   await scroll(439);
   assert.equal(anchor(), 3);
+  await tap(get('[aria-label="Next generation"]'));
+  await tap(get('[aria-label="Previous generation"]'));
+  await reply(Response.json([entry('Stale')]));
+  assert.doesNotMatch(text(list), /Stale/);
+  await reply(Response.json([entry('Final'), ...pair]));
+  await first(410);
+  await scroll(439);
+  assert.equal(anchor(), 3);
   const older = list.querySelectorAll('[data-id="history.entry"]')[1];
   await tap('tab.0');
   await tap('tab.3');
@@ -708,16 +723,10 @@ test('only older events anchor on insertion, including after a direct link, retr
   assert.equal(anchor(), 0);
   await scroll(439);
   assert.equal(anchor(), 3);
-  assert.deepEqual(offsets, [0]);
-  await tap(get('[aria-label="Next generation"]'));
-  await tap(get('[aria-label="Previous generation"]'));
-  await reply(Response.json([entry('Stale')]));
-  assert.doesNotMatch(text(list), /Stale/);
-  await reply(Response.json([entry('Earlier')]));
-  assert.match(text(list), /Earlier/);
+  assert.deepEqual(offsets, [0, 0]);
 });
 
-test('dragging before the first direct link settles cancels it, and a hidden rollover keeps the pinned generation', async t => {
+test('dragging before the first direct link settles cancels it, and a hidden rollover opens the new generation', async t => {
   const view = game();
   const entries = [...pair];
   const reads = log(t, entries);
@@ -734,14 +743,14 @@ test('dragging before the first direct link settles cancels it, and a hidden rol
   assert.deepEqual(reads, [3]);
   entries.unshift(entry('Last move'));
   await openDirectly({render, tap}, {...view, game: {...view.game, generation: 4}});
-  assert.deepEqual(reads, [3, 3]);
-  assert.deepEqual(offsets, [0]);
-  assert.match(text(list), /History.*Generation 3.*Last move/);
-  assert.ok(get('[aria-label="Next generation"]') && !anchor());
-  await scroll(140);
-  await tap(get('[aria-label="Generation 3"]'));
-  await tap(get('[aria-label="Go to generation 2"]'));
+  assert.deepEqual(reads, [3, 4]);
   assert.deepEqual(offsets, [0, 0]);
+  assert.match(text(list), /History.*Generation 4.*Last move/);
+  assert.ok(!get('[aria-label="Next generation"]') && !anchor());
+  await scroll(140);
+  await tap(get('[aria-label="Generation 4"]'));
+  await tap(get('[aria-label="Go to generation 2"]'));
+  assert.deepEqual(offsets, [0, 0, 0]);
 });
 
 test('a direct History link scrolls when native accessibility events are not available', async t => {
