@@ -157,7 +157,7 @@ test('the app loads exactly the drawn images, and no two are the same', () => {
 });
 
 test('the map takes its symbols from the shared icons', () => {
-  assert.deepEqual(boardIcons, {volcanic: 'volcano', ocean: 'oceans', card: 'cards'});
+  assert.deepEqual(boardIcons, {ocean: 'oceans', card: 'cards'});
   const map = readFileSync(new URL('../src/PlayMap.tsx', import.meta.url), 'utf8');
   const symbols = /const symbols: GameGlyph\[\] = \[([^\]]+)\]/.exec(map)?.[1].match(/[^\s,]+/g);
   assert.deepEqual(symbols, [

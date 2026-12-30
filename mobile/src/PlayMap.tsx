@@ -265,16 +265,15 @@ function marker(space: Space, size: number, pickerSize?: number) {
     }
     return tileIcon(space.tileType, icon);
   }
-  const terrain = space.spaceType === 'ocean' ? boardIcons.ocean : space.highlight === 'volcanic' ? boardIcons.volcanic : space.highlight === 'noctis' ? 'N' : '';
-  if (!terrain && !space.bonus.length) return null;
+  const noctis = space.highlight === 'noctis';
+  if (!noctis && !space.bonus.length) return null;
 
   // Claims and checks leave the upper left and lower right free for printed artwork.
-  const volcanic = pickerSize && space.color && terrain === boardIcons.volcanic ? pickerSize : 0;
-  const single = !terrain && space.bonus.length === 1;
+  const single = !noctis && space.bonus.length === 1;
   const narrow = pickerSize !== undefined && pickerSize < 38;
   let print = single ? 15 : 10;
   let offset;
-  if (volcanic || (pickerSize !== undefined && pickerSize < 44 && !terrain && space.bonus.length === 2)) {
+  if (pickerSize !== undefined && pickerSize < 44 && !noctis && space.bonus.length === 2) {
     print = narrow ? 8 : 10;
     offset = space.color ? {left: narrow ? -5 : -4, top: narrow ? -4 : -2.5} : {top: narrow ? 5 : 3.5};
   } else if (single && pickerSize !== undefined && pickerSize < 48) {
@@ -286,12 +285,8 @@ function marker(space: Space, size: number, pickerSize?: number) {
     }
   }
   return (
-    <View style={volcanic ? s.center : {alignItems: 'center'}}>
-      {volcanic ? <View style={{position: 'absolute', left: volcanic / 4 + 10,
-        top: Math.ceil(volcanic * 0.866) / 2 + (narrow ? 1 : 3.5)}}>
-        <GameIcon name={boardIcons.volcanic} size={Math.floor(volcanic * 0.28)} color={c.white} />
-      </View> : terrain === 'N' ? <Text allowFontScaling={false} style={s.reserve}>N</Text> :
-        terrain ? <GameIcon name={terrain} size={space.bonus.length ? 15 : 18} color={c.white} /> : null}
+    <View style={{alignItems: 'center'}}>
+      {noctis && <Text allowFontScaling={false} style={s.reserve}>N</Text>}
       <View style={[s.line, offset]}>
         {space.bonus.map((b, i) => (
           <GameIcon key={i} name={symbols[b] ?? 'add'} size={print} color={c.mapMark} />

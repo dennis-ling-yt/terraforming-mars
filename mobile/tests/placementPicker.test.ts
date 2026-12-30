@@ -447,7 +447,7 @@ test('claim badges stay clear of the centers of volcanic and single prints', asy
   }
 });
 
-test('complete claimed volcanic prints and terrain fit beside the seat, check and following tip', async t => {
+test('complete claimed volcanic prints fit beside the seat and check', async t => {
   const {view, spaces} = game();
   Object.assign(spaces[1], {a9: 'D1', color: 'red', highlight: 'volcanic', bonus: [2, 0]});
   Object.assign(spaces[2], {a9: 'E1', color: 'red', highlight: 'volcanic', bonus: [2, 2]});
@@ -463,17 +463,11 @@ test('complete claimed volcanic prints and terrain fit beside the seat, check an
       const seat = native(cell.lastElementChild!).style;
       const check = native(cell.querySelector('[data-icon="checkmark"]')!.parentElement!).style;
       const icons = cell.querySelectorAll('i');
-      const terrain = icons[icons.length - 3];
       const print = icons[icons.length - 1];
-      const {left, top} = native(print.parentElement!).style;
+      const {left = 0, top = 0} = native(print.parentElement!).style;
       const side = native(print).style.width;
       assert.ok(w / 2 + left + side < w - check.width);
       assert.ok(h / 2 + top + side / 2 < h - seat.height);
-      const mark = native(terrain.parentElement!).style;
-      const size = native(terrain).style.width;
-      assert.ok(mark.left > seat.left + seat.width && mark.top > check.top + check.height);
-      assert.ok(mark.top > h / 2 + top + side / 2);
-      assert.ok(mark.top + size < 1.5 * h - (mark.left + size - 1) / Math.sqrt(3));
     }
   }
 });
@@ -646,7 +640,7 @@ for (const zoom of [false, true]) {
   });
 }
 
-test('each volcano and Noctis keep symbols on the map and names in spoken labels and details', async t => {
+test('each volcano and Noctis keep bonuses on the map and names in spoken labels and details', async t => {
   const {gameConfig} = await import('../src/game.ts');
   assert.deepEqual(gameConfig(['Sol', 'Luna']).boards, ['Tharsis']);
   const {view, spaces} = game();
@@ -667,7 +661,7 @@ test('each volcano and Noctis keep symbols on the map and names in spoken labels
       assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name));
       assert.equal(text(cell(key)), key === '31' ? 'N' : '');
       assert.equal(cell(key).querySelectorAll('[data-art="plants"]').length, 2);
-      if (key !== '31') assert.ok(cell(key).querySelector('[data-art$="volcano.png"]'));
+      assert.equal(cell(key).querySelectorAll('[data-art]:not([data-art$="hex.png"])').length, 2);
     }
   }
   for (const [key, position, name] of sites) {
