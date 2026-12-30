@@ -1479,6 +1479,25 @@ test('every tile link of one action reaches 44 points without covering another l
   }
 });
 
+test('a tile link leaves the space below it to a card link that follows', async t => {
+  const view = game();
+  view.game.spaces = [{...city('34'), tileType: 0}];
+  const root = played('Greenery');
+  root.history!.effects = [{kind: 'payment', player: 'red', unit: 'megacredits', amount: -23}, {kind: 'tile', player: 'red', tileType: 0, space: '34'}];
+  const blocked = {...entry('Preservation Program for Luna is blocking 1 TR'), history: {of: 'two'},
+    parts: [{text: 'Preservation Program', card: 'Preservation Program'}, {text: ' for Luna is blocking 1 TR'}]};
+  for (const notes of [[], [blocked]]) {
+    log(t, [...notes, {...entry('Luna placed greenery tile at 34'), history: {...entry('').history, tile: tile('34')}}, root]);
+    const {id, tap, text, close} = await draw(t, play(view));
+    await tap('tab.3');
+    assert.equal(/blocking/.test(text(id('history.entry'))), !!notes.length);
+    const {minHeight, marginBottom = 0} = native(id('history.entries').querySelector('[aria-label$="on Mars"]')!).style;
+    assert.ok(minHeight >= 44);
+    assert.equal(marginBottom < 0, !notes.length);
+    await close();
+  }
+});
+
 test('every row about a player leads with that player and the time, including private and unmeasured rows', async t => {
   const row = (text: string, actor?: string, more = {}): ActivityEntry => ({text, timestamp: 62000, private: false, actor, ...more});
   log(t, [

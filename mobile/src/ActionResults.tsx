@@ -227,6 +227,8 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
   const {costs, gains, tiles, others} = splitEffects(recordedResults(entry, targets), actor);
   const summary = !!costs.length || !!gains.length;
   if (!summary && !tiles.length && !others.length) return null;
+  const [note] = entry.notes ?? [];
+  const follows = !others.length && !!note && !note.private && !!note.parts?.some(p => p.card);
   return <View pointerEvents="box-none" style={{gap: 2}}>
     {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
@@ -237,9 +239,10 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       const other = e.player === actor ? '' : playerName(targets.names[e.player] ?? e.player);
 
       // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
-      // A link between two others has none, and the last one can need part of the space before the next entry.
+      // A link between two others has none, also when a note with a link follows, and the last one can need part of
+      // the space before the next entry.
       const above = i || underLink && !summary ? 0 : inset * 2;
-      const below = i < tiles.length - 1 ? 0 : above ? inset : inset * 2;
+      const below = i < tiles.length - 1 || follows ? 0 : above ? inset : inset * 2;
       const height = above || below ? line : layout.tap;
       return <View key={e.space} testID="history.placement" pointerEvents="box-none"
         style={[formula, {minHeight: height}, !above && !!below && {marginBottom: 8}]}>
