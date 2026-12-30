@@ -1514,6 +1514,32 @@ test('a tile link leaves the space below it to a card link that follows', async 
   }
 });
 
+test('two tile links and the card link after them share no space', async t => {
+  const view = game();
+  view.game.spaces = ['34', '35'].map(id => ({...city(id), tileType: 0}));
+  const root = played('Greenery');
+  root.history!.effects = [{kind: 'stock', player: 'red', unit: 'plants', amount: 1},
+    ...['34', '35'].map(space => ({kind: 'tile' as const, player: 'red', tileType: 0, space}))];
+  const blocked = {...entry('Preservation Program for Luna is blocking 1 TR'), history: {of: 'two'},
+    parts: [{text: 'Preservation Program', card: 'Preservation Program'}, {text: ' for Luna is blocking 1 TR'}]};
+  log(t, [blocked, ...['35', '34'].map(id => ({...entry('Luna placed greenery tile at ' + id),
+    history: {...entry('').history, tile: tile(id)}})), root]);
+  const {id, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const last = id('history.entries').querySelectorAll('[aria-label$="on Mars"]')[1];
+  const lines = native(last.closest('[data-id="history.placement"]')!.parentElement!).style;
+  assert.ok(-native(last).style.marginBottom <= lines.marginBottom);
+});
+
+test('two linked cards that are not a list keep their full tap height', async t => {
+  log(t, [{...entry('Luna used Arctic Algae action with Moss'), parts: [
+    {text: 'Luna used '}, {card: 'Arctic Algae', text: 'Arctic Algae'}, {text: ' action with '}, {card: 'Moss', text: 'Moss'},
+  ]}]);
+  const {tap, get} = await draw(t, play(game()));
+  await tap('tab.3');
+  for (const card of ['Arctic Algae', 'Moss']) assert.equal(native(get('[aria-label="' + card + '"]')).style.minHeight, 44);
+});
+
 test('every row about a player leads with that player and the time, including private and unmeasured rows', async t => {
   const row = (text: string, actor?: string, more = {}): ActivityEntry => ({text, timestamp: 62000, private: false, actor, ...more});
   log(t, [

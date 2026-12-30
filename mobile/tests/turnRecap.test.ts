@@ -352,10 +352,14 @@ test('Recap leaves out the names of drawn cards only when the line of the play c
     {rows: [root([{...draw1, player: 'red'}]), names('Hackers')], shown: true},
     {rows: [root([]), names('Hackers')], shown: true},
     {rows: [root(), names('Hackers')], shown: true},
+    {rows: [root(), names('Hackers'), row('Luna bought 1 card(s)', {actor: 'green', history: first})], shown: true},
   ]) {
     const {id, text, close} = await draw(t, play(game(rows)));
     assert.match(text(id('recap.panel')), /Hired Raiders/);
     assert.equal(/Hackers/.test(text(id('recap.panel'))), shown, JSON.stringify(rows));
+    for (const link of id('recap.panel').querySelectorAll('[aria-label="Hackers"], [aria-label="Pets"]')) {
+      assert.ok(native(link).style.minHeight >= 44);
+    }
     await close();
   }
 });

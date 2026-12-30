@@ -235,7 +235,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
   const tight = tiles.length + Number(afterLink) + Number(follows) > 2;
   const rowGap = layout.near - line;
   const between = tight ? rowGap / 2 : 0;
-  return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0} : {gap: 2}}>
+  return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0, marginBottom: follows ? rowGap - 2 : 0} : {gap: 2}}>
     {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
       {!!costs.length && !!gains.length && arrow}
@@ -276,19 +276,19 @@ function ownCards(note: ActivityEntry) {
 }
 
 // Recap gives an action one line, so it leaves out the names of drawn cards that the line already counts.
-function countedDraw({display, history, notes = []}: DisplayEntry, note: DisplayEntry) {
+// Only the totals of the action count them. Lines that joined it later can be about other cards.
+function countedDraw({history, notes = []}: DisplayEntry, note: DisplayEntry) {
   const player = note.display?.actor;
   const names = (n: DisplayEntry) => !n.private && n.display?.title === 'drew' && n.display.actor === player ?
     verifiedParts(n)?.filter(p => p.card).length ?? 0 : 0;
-  const drawn = [...history?.effects ?? [], ...display?.changes ?? []].reduce((total, e) =>
-    total + (e.kind === 'draw' && e.player === player && e.amount > 0 ? e.amount : 0), 0);
+  const drawn = (history?.effects ?? []).reduce((total, e) => total + (e.kind === 'draw' && e.player === player ? e.amount : 0), 0);
   return names(note) > 0 && drawn >= notes.reduce((total, n) => total + names(n), 0);
 }
 
 export function ActionResults({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const {display, notes} = entry;
   return <>
-    {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
+    {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat close={!compact} /> :
       <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
     {(compact ? notes?.filter(note => !countedDraw(entry, note)) : notes)?.map((note, i) => note.private ? <Text key={i} pointerEvents="none" style={type.small}>{ownCards(note)}</Text> :
       <View key={i} pointerEvents="box-none" style={compact && !note.display?.references && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}

@@ -70,8 +70,8 @@ function PlacementLink({tile, coordinate, open, actor, history}: Placement & {hi
   );
 }
 
-export default function ActivityLine({entry, placement, recap, history, flat}: {
-  recap?: boolean; history?: boolean; flat?: boolean; entry: ActivityEntry; placement?: Placement;
+export default function ActivityLine({entry, placement, recap, history, flat, close}: {
+  recap?: boolean; history?: boolean; flat?: boolean; close?: boolean; entry: ActivityEntry; placement?: Placement;
 }) {
   const parts = verifiedParts(entry);
   const paid = entry.history?.paid;
@@ -87,6 +87,7 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   const linked = parts.map(p => !!cardLink(p));
   const cardIndex = linked.indexOf(true);
   const only = cardIndex === linked.lastIndexOf(true);
+  const listed = parts.some((p, i) => p.text === ', ' && linked[i - 1]);
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const production = parts.findIndex(({icon, text}, i) => icon && Object.hasOwn(boardArt, icon) &&
     (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
@@ -97,7 +98,7 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && linked[i]) {
-      return <CardLink flat={flat} history={history} close={history && !only} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
+      return <CardLink flat={flat} history={history} close={close && listed} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
         comma={parts[i + 1]?.text === ', '} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
     if (text === ', ' && i && linked[i - 1]) return <Text key={i}> </Text>;

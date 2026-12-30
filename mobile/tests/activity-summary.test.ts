@@ -30,6 +30,7 @@ test('what your own action gave another player stands alone in Recap, which does
 test('short action wording retains recorded quantities without supplying a price', () => {
   assert.equal(summary(row('bought 1 card(s)', 'blue', 1), names)?.title, 'Bought a card');
   assert.equal(summary(row('bought 3 card(s)', 'blue', 1), names)?.title, 'Bought cards');
+  assert.equal(summary(row('kept 1 project card', 'blue', 1), names)?.title, 'Kept a card');
   assert.equal(summary(row('gained 2 M€', 'blue', 1), names)?.title, 'Received credits');
   const rows = [
     ['used Convert Heat standard action', 'Converted heat'], ['claimed Builder milestone', 'Claimed Builder'],
