@@ -234,6 +234,9 @@ export class Table extends DurableObject {
         throw error;
       }
       const current = this.metadata();
+      const seat = current.players.find(p => p.name === name);
+      // A missed settings update would otherwise reject every alert until the player returns.
+      if (result.profile?.version > seat.profile.version) seat.profile = result.profile;
       const pending = current.jobs.find(j => j.name === name && j.requestId === requestId);
       if (!pending || !this.isPending(name, requestId, kind, version)) continue;
       pending.unpublished = result.unpublished ? (pending.unpublished ?? 0) + 1 : undefined;
