@@ -34,7 +34,7 @@ const mocks: Record<string, string> = {
     export const View = element('div'), ScrollView = View, Modal = element('aside'), Text = element('span'),
       Image = element('i'), Pressable = element('button'), TextInput = element('b'), Switch = TextInput,
       RefreshControl = TextInput, ActivityIndicator = TextInput, Keyboard = {dismiss() {}},
-      Platform = {OS:'ios'}, LayoutAnimation = {configureNext() {}},
+      Platform = {OS:'ios'}, PixelRatio = {get: () => 3}, LayoutAnimation = {configureNext() {}},
       AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled: async () => false,
         addEventListener: () => ({remove() {}})},
       StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;

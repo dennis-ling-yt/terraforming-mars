@@ -151,6 +151,47 @@ for (const width of [375, 440]) {
   });
 }
 
+for (const [width, ...natural] of [
+  [375, 39.15, 40.2, 51.25, 78.3, 38.35],
+  [402, 39.85, 40.8, 51.75, 78.7, 38.65],
+  [440, 39.7, 40.27, 51.83, 78.4, 38.97],
+]) {
+  test('stat spacing settles when pixel rounding changes the measured widths at ' + width, async t => {
+    Object.assign(screen, {width, fontScale: 1});
+    const scored = {...player, victoryPointsBreakdown: {total: 31}};
+    const own = {...view, thisPlayer: scored, players: [scored], game: {...view.game, gameOptions: {showVP: 'yours'}}} as unknown as PlayerView;
+    const header = (oxygenLevel: number) => h(GameHeader, {
+      view: {...own, game: {...own.game, oxygenLevel}}, title: 'Test', player: own.thisPlayer, busy: false, onBack() {},
+    });
+    const {id, render} = await draw(t, header(9));
+    const spacing = () => Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle'));
+    const round = (x: number) => Math.round(x * 3) / 3;
+    async function settle(widths: number[]) {
+      const gaps: number[] = [];
+      for (let pass = 0; pass < 12; pass++) {
+        const {gap, paddingLeft} = spacing();
+        gaps.push(gap);
+        let left = 56 + paddingLeft;
+        const rounded = widths.map((size, i) => {
+          if (i === 2) left += native(id('game.globals')).style.marginLeft;
+          const start = left;
+          left += size + gap;
+          return round(start + size) - round(start);
+        });
+        await act(() => ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((name, i) =>
+          measure(id('game.' + name), rounded[i], 20)));
+      }
+      assert.equal(new Set(gaps.slice(4)).size, 1, 'gaps: ' + gaps.join(', '));
+      return gaps.at(-1)!;
+    }
+    const before = await settle(natural);
+
+    // A real change still updates the spacing.
+    await render(header(14));
+    assert.ok(await settle(natural.map((size, i) => i === 3 ? size + 8 : size)) < before);
+  });
+}
+
 test('Games leaves room for its label at large text without shrinking the target', async t => {
   screen.width = 375;
   screen.fontScale = 1.35;
