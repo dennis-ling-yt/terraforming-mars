@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
 import {test} from 'node:test';
 import React from 'react';
-import ts from 'typescript';
+import {transpile} from './transpile.ts';
 import type {Game} from '../src/game.ts';
 
 const {renderToStaticMarkup} = createRequire(import.meta.url)('react-dom/server');
@@ -17,10 +16,7 @@ const hooks = registerHooks({
   },
   load(url, context, next) {
     if (!url.endsWith('.tsx')) return next(url, context);
-    const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: {jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
-    }).outputText;
-    return {shortCircuit: true, format: 'module', source};
+    return {shortCircuit: true, format: 'module', source: transpile(url)};
   },
 });
 const {GlobalTracks} = await import('../src/GlobalTracks.tsx');
