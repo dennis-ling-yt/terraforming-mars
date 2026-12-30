@@ -23,7 +23,7 @@ const mocks: Record<string, string> = {
   'react-native': element + `
     export const View = element('div'), ScrollView = View, Modal = View, Text = element('span'), Image = element('i'),
       Pressable = element('button'), TextInput = element('b'), Switch = TextInput, RefreshControl = TextInput, ActivityIndicator = TextInput;
-    export const Platform = {OS: 'ios'}, LayoutAnimation = {configureNext() {}}, AccessibilityInfo = {sendAccessibilityEvent: e => focused.push(e.dataset.testid)}, Keyboard = {dismiss() {}},
+    export const Platform = {OS: 'ios'}, PixelRatio = {get: () => 3}, LayoutAnimation = {configureNext() {}}, AccessibilityInfo = {sendAccessibilityEvent: e => focused.push(e.dataset.testid)}, Keyboard = {dismiss() {}},
       StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, useWindowDimensions = () => screen;
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 0, bottom: 0})',
