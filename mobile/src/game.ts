@@ -289,8 +289,10 @@ export type ActionEffect =
   | {kind: 'stock' | 'production'; player: string; unit: keyof Units; amount: number}
   | {kind: 'tr' | 'draw'; player: string; amount: number}
   | {kind: 'global'; unit: 'temperature' | 'oxygen' | 'oceans'; amount: number}
-  | {kind: 'tile'; player: string; space: string; tileType: number};
+  | {kind: 'tile'; player: string; space: string; tileType: number; gains?: TileGain[]};
+export type TileGain = {kind: 'stock'; unit: keyof Units; amount: number} | {kind: 'draw'; amount: number};
 export type ActivityEntry = {
+  actor?: string;
   text: string; timestamp: number; private: boolean;
   parts?: ActivityPart[];
   history?: {

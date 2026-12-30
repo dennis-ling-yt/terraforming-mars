@@ -110,11 +110,11 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
   const rows = groups(actions);
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
-  function line(entry: ActivityEntry) {
+  function line(entry: ActivityEntry, nested = false) {
     const color = entry.history?.actor;
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
-    if (placement && color && actor && entry.history?.tile && entry.history.role === 'result' && !entry.parts && entry.text.startsWith(actor + ' placed ')) {
+    if (nested && placement && color && entry.history?.tile && !entry.parts && entry.text.startsWith('Placed ')) {
       return <Tile names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
         effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
     }
@@ -127,8 +127,10 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
     {rows.map(({key, root, results}, i) => {
       const card = actionCard(root);
       const printed = card?.printed;
-      const actor = root.private ? undefined : root.history?.actor;
-      const name = actor && names[actor] && root.text.startsWith(names[actor] + ' ') ? names[actor] : undefined;
+      const recorded = root.history?.actor;
+      const actor = root.actor ?? (!root.private && recorded && root.text.startsWith(names[recorded] + ' ') ? recorded : undefined);
+      const name = actor && names[actor];
+      const address = root.private && root.text.startsWith('You ') ? 'You' : name;
       const described = !!name && describedAction(root, card);
       const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
@@ -160,7 +162,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
             </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
             {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
-              line(actorLine(root, name))}
+              line(actorLine(root, address))}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
               const at = time.format(result.timestamp);
@@ -171,7 +173,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
                 <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
-                  <View style={{flex: 1}}>{line(result)}</View>
+                  <View style={{flex: 1}}>{line(actorLine(result, name), true)}</View>
                 </View>
               </View>;
             })}

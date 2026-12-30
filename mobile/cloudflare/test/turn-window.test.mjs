@@ -92,7 +92,8 @@ test('a lost reply, a pending target and a staged response keep the complete pub
   assert.equal(entries.length, 4);
   const history = (await api(0, 'activity', {id, generation: 1})).slice(0, 4).reverse();
   assert.deepEqual(entries.map(e => e.text), history.map(e => e.text));
-  assert.deepEqual(sol.recap, {sinceMove: true, entries: history.slice(1)});
+  assert.ok(history.every(e => e.actor === 'green'));
+  assert.deepEqual(sol.recap, {sinceMove: true, entries: history.slice(1).map(({actor, ...entry}) => entry)});
   assert.equal(entries[0].history.cost, 1);
   assert.ok(entries[0].parts.some(p => p.card === 'Hired Raiders'));
   assert.equal(entries[1].actor, 'green');

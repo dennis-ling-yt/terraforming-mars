@@ -221,7 +221,7 @@ if (process.send && process.argv[2] === '--test-gateway') {
     assert.ok(
       events.length > 0 && events.every((item) => typeof item.text === 'string' && !item.playerId),
     );
-    assert.deepEqual(next.recap, {sinceMove: false, entries: events.slice(0, 3).reverse()});
+    assert.deepEqual(next.recap, {sinceMove: false, entries: events.slice(0, 3).reverse().map(({actor, ...entry}) => entry)});
     console.log('Confirmed both hands. Next phase:', next.game.phase);
   });
 
