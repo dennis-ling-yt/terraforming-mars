@@ -13,10 +13,9 @@ import {CardRow} from './CardRow';
 import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
 import {presentRows, type DisplayEntry} from './activitySummary';
 import {actorLine, groups} from './activityGroups';
+import ActivityLine from './ActivityLine';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, namedPlayerByColor, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
-
-const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
 type Targets = {
   names: Record<string, string>;
@@ -40,11 +39,10 @@ type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   viewer?: string;
   owner?: string;
   live: boolean;
-  release?: string;
   firstBottom: (value: number) => void;
 };
 
-function Log({id, token, viewer, generation, live, revision, release, foreground, visible, expired, ...targets}: LogProps) {
+function Log({id, token, viewer, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
   const [log, setLog] = useState<{
     id: string; token: string; viewer?: string; attempt?: number; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token, viewer});
@@ -78,7 +76,7 @@ function Log({id, token, viewer, generation, live, revision, release, foreground
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, viewer, generation, live, revision, release, current, foreground, expired, attempt]);
+  }, [id, token, viewer, generation, live, revision, current, foreground, expired, attempt]);
 
   const retry = log.error && (
     <LogPart style={[s.panel, {marginTop: layout.gap}]}>
@@ -118,9 +116,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
-    return !entry.parts && !placement ? plain : <React.Suspense fallback={null}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} placement={placement} history flat />
-    </React.Suspense>;
+    return !entry.parts && !placement ? plain :
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} placement={placement} history flat />;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
@@ -310,7 +307,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
       <Picking value={menu}>
         <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} owner={view.color} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
-          firstBottom={setFirst} revision={current === generation ? revision : undefined} release={view.version?.slice(0, 8)} />
+          firstBottom={setFirst} revision={current === generation ? revision : view.version?.slice(0, 8)} />
       </Picking>
     </ScrollView>
   );

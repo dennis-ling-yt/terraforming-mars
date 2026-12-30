@@ -119,4 +119,4 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
 }, (a, b) => a.first === b.first && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&
   a.locate === b.locate && (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)) &&
   (!a.entry.history?.effects || JSON.stringify(a.names) === JSON.stringify(b.names)) &&
-  (!a.tiles.length && !b.tiles.length && !a.entry.history?.effects || a.spaces === b.spaces && a.tiles === b.tiles));
+  (!a.tiles.length && !b.tiles.length && !a.entry.history?.effects || a.spaces === b.spaces && JSON.stringify(a.tiles) === JSON.stringify(b.tiles)));

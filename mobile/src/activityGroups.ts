@@ -116,10 +116,12 @@ export function groups<T extends ActivityEntry>(entries: readonly T[]) {
   return list.reverse();
 }
 
+// One list for every row without a tile, so an unchanged row compares equal.
+const noTiles: PlacementLink[] = [];
+
 // Keep the exact placement event for navigation. A reoccupied hex must never open a later tile.
 export function actionRows<T extends ActivityEntry>(entries: T[]) {
   const tiles = new Map<string, PlacementLink[]>();
-  const empty: PlacementLink[] = [];
   const measured = new Set<string>();
   const incomplete = new Set<string>();
   const placements = new Set<string>();
@@ -149,6 +151,6 @@ export function actionRows<T extends ActivityEntry>(entries: T[]) {
   return {rows, links(entry: ActivityEntry) {
     const action = identity(entry);
     const tile = entry.history?.tile;
-    return action && tiles.get(action) || (tile ? [tile] : empty);
+    return action && tiles.get(action) || (tile ? [tile] : noTiles);
   }};
 }

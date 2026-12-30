@@ -68,6 +68,7 @@ const mocks: Record<string, string> = {
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
   './CardRow': 'export const CardRow = () => null',
+  './ActivityLine': 'export default () => null',
   './ActionResults': `
     export const actionCard = () => undefined, describedAction = () => false;
     export const ActionActor = () => null, ActionResults = () => null, Tile = () => null;

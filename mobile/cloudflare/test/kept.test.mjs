@@ -335,7 +335,7 @@ test('only a whole views row, made by this service for this game, is ever shown'
   assert.match(build, /^[0-9a-f]{64}$/);
   const hash = text => createHash('sha256').update(text).digest('hex');
   for (const [i, {version, ...answer}] of views.entries()) {
-    assert.equal(version, hash(build).slice(0, 8) + hash([build, names[i], JSON.stringify(answer)].join('\n')).slice(8));
+    assert.equal(version, build.slice(0, 8) + hash([build, names[i], JSON.stringify(answer)].join('\n')).slice(8));
   }
   const without = texts.map(text => JSON.stringify({...JSON.parse(text), waitingFor: undefined, requestId: undefined}));
   const [, facts, save] = key.split('\n');

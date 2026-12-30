@@ -84,8 +84,9 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   if (!parts) return placement ? <PlacementLink {...placement} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
-  const cardIndex = parts.findIndex(cardLink);
-  const only = parts.filter(cardLink).length === 1;
+  const linked = parts.map(p => !!cardLink(p));
+  const cardIndex = linked.indexOf(true);
+  const only = cardIndex === linked.lastIndexOf(true);
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const production = parts.findIndex(({icon, text}, i) => icon && Object.hasOwn(boardArt, icon) &&
     (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
@@ -95,11 +96,11 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
     /^(Gained |Lost |[+])(\d+) $/.exec(parts[0].text);
   const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
   const runs = parts.map(({card, icon, text}, i) => {
-    if (card && cardLink(parts[i])) {
+    if (card && linked[i]) {
       return <CardLink flat={flat} history={history} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
         comma={parts[i + 1]?.text === ', '} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
-    if (text === ', ' && i && cardLink(parts[i - 1])) return <Text key={i}> </Text>;
+    if (text === ', ' && i && linked[i - 1]) return <Text key={i}> </Text>;
     if (standard) return i === 0 ? <Text key={i} style={flat ? type.body : s.text}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {

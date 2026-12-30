@@ -10,8 +10,6 @@ const rules = () => require('./rules.mjs');
 
 // The build replaces this with the hash of the whole Worker.
 const build = 'MARS_BUILD_ID';
-const hash = text => createHash('sha256').update(text).digest('hex');
-const release = hash(build).slice(0, 8);
 
 function changeMarker(revision, {players, computerStatus, phase}) {
   // A player can pass before using Vitor. Refresh open action menus once, in any generation.
@@ -60,7 +58,7 @@ function shown({players, computerStatus, phase, responseRevision}) {
 // tell the History of the same game differently, so a phone that is open during an update reads both again.
 // The first 8 characters are the build's own. An open page of an earlier generation, which no move changes, follows them.
 function versioned(name, text) {
-  const version = release + hash([build, name, text].join('\n')).slice(8);
+  const version = build.slice(0, 8) + createHash('sha256').update([build, name, text].join('\n')).digest('hex').slice(8);
   return text.slice(0, -1) + ',"version":"' + version + '"}';
 }
 
