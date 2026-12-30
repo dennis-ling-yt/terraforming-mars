@@ -1354,8 +1354,11 @@ test('a public draw keeps each revealed card readable', async t => {
   log(t, [{...entry('Luna drew Arctic Algae, Moss'), parts: [
     {text: 'Luna drew '}, {card: 'Arctic Algae', text: 'Arctic Algae'}, {text: ', '}, {card: 'Moss', text: 'Moss'},
   ]}]);
-  const {tap, get, id} = await draw(t, play(game()));
+  const {tap, get, id, text} = await draw(t, play(game()));
   await tap('tab.3');
+
+  // The comma never starts a line of its own when the next card wraps.
+  assert.equal(text(get('[aria-label="Arctic Algae"]')), 'Arctic Algae,');
   for (const card of ['Arctic Algae', 'Moss']) {
     await tap(get('[aria-label="' + card + '"]'));
     assert.ok(id('reader.face'));

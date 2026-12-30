@@ -19,8 +19,8 @@ const link = {color: c.revision, fontWeight: '700'} as const;
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history, afterText, source, flat}: {
-  name: string; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
+function CardLink({name, cost, leading, history, afterText, source, flat, comma}: {
+  name: string; comma?: boolean; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
   const [open, setOpen] = useSheet(name);
@@ -39,6 +39,7 @@ function CardLink({name, cost, leading, history, afterText, source, flat}: {
       >
         <Text style={source || flat ? type.body : s.text}>
           <Text style={source || flat ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
+          {comma && ','}
           {cost !== undefined && (
             <Text>
               {' ('}{cost} <BoardIcon name="megacredits" size={16} />)
@@ -84,6 +85,7 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const cardIndex = parts.findIndex(cardLink);
+  const only = parts.filter(cardLink).length === 1;
   const cost = cardIndex >= 0 ? entry.history?.cost : undefined;
   const production = parts.findIndex(({icon, text}, i) => icon && Object.hasOwn(boardArt, icon) &&
     (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
@@ -94,9 +96,10 @@ export default function ActivityLine({entry, placement, recap, history, flat}: {
   const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
-      return <CardLink flat={flat} history={history} source={source} afterText={history && i > 0} leading={!!recap && i === 0}
-        key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
+      return <CardLink flat={flat} history={history} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
+        comma={parts[i + 1]?.text === ', '} key={i + card} name={card} cost={i === cardIndex ? cost : undefined} />;
     }
+    if (text === ', ' && i && cardLink(parts[i - 1])) return <Text key={i}> </Text>;
     if (standard) return i === 0 ? <Text key={i} style={flat ? type.body : s.text}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {
