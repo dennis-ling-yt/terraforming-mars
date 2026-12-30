@@ -56,6 +56,10 @@ test('a phone that does not ask for views is answered as before', async t => {
   const {api, id, view} = await start(t);
   const {marker, version, requestId, waitingFor} = await view(0);
   assert.deepEqual(await api(0, 'changes', {id, marker: 'old', base: version}), {changed: true});
+
+  // It read the game before the service started again, which can tell the same game differently now.
+  assert.deepEqual(await api(1, 'changes', {id, marker}), {changed: true});
+  await view(1);
   const wait = api(1, 'changes', {id, marker, base: 'old'});
   assert.equal(await soon(wait), 'waits');
   await api(0, 'move', {id, requestId, action: opening({waitingFor})});
