@@ -5,8 +5,8 @@ import type Ionicons from '@expo/vector-icons/Ionicons';
 import type {Units} from './game';
 
 export type GameGlyph = ComponentProps<typeof Ionicons>['name'] | keyof Units | `tag-${string}` | `res-${string}`
-  | 'volcano' | 'oceans' | 'cards' | 'tr' | 'temperature' | 'oxygen';
-export const boardIcons = {volcanic: 'volcano', ocean: 'oceans', card: 'cards'} as const;
+  | 'oceans' | 'cards' | 'tr' | 'temperature' | 'oxygen';
+export const boardIcons = {ocean: 'oceans', card: 'cards'} as const;
 
 export const c = {
   controlEdge: '#899ab0',
