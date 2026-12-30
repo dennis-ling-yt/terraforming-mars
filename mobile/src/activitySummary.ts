@@ -50,7 +50,7 @@ export function opponents({turnWindow, color, game, thisPlayer}: PlayerView) {
     }
   }
   return entries.slice(start).filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
-    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.actor === e.history.actor));
+    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || [e.actor, color].includes(e.history.actor)));
 }
 
 const units: Record<string, keyof Units> = {
@@ -100,7 +100,8 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (body.startsWith('used ') && entry.parts?.filter(part => part.card).length === 2) {
     return {actor, title: 'Used', references: true, play: true};
   }
-  if (/^bought (?:no cards|0 card\(s\))$/.test(body)) return {actor, title: 'Bought no cards'};
+  const nothing = /^(bought|drew|kept) (?:no cards|0 (?:project )?card(?:s|\(s\)))$/.exec(body);
+  if (nothing) return {actor, title: nothing[1][0].toUpperCase() + nothing[1].slice(1) + ' no cards'};
   if (body === 'placed an ocean') return {actor, title: 'Placed an ocean'};
   if (!card && body.endsWith(' standard project')) return {actor, title: body.replace(/^used /, 'Built ').replace(/ standard project$/, ''), play: true};
   if (card && (body.startsWith('played ' + card) || body.startsWith('used ' + card) || body === 'took the first action of ' + card + ' corporation')) {
@@ -136,6 +137,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const discard = /^ by discarding (\d+) cards?$/.exec(from);
     const tags = card && from.startsWith(' for playing ' + card + ', which has ');
     const victim = entry.change?.from;
+    const measured = !!entry.history?.action && entry.history.actor === actor;
     let title: string;
     if (ocean) title = 'Ocean bonus';
     else if (source) title = 'From';
@@ -145,8 +147,8 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
     else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
     else if (from) return;
-    else if (!entry.history?.action && production) title = amount < 0 ? 'Production fell' : 'Production rose';
-    else if (!entry.history?.action && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
+    else if (!measured && production) title = amount < 0 ? 'Production fell' : 'Production rose';
+    else if (!measured && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
     else title = production ? 'Production' : unit === 'TR' ? 'Terraform rating' : verb === 'lost' ? 'Lost' : 'Gained';
     const changes: Change[] = [unit === 'TR' ? {kind: 'tr', player: actor, amount} :
       {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}];
@@ -197,8 +199,8 @@ function sameTotal(change: Change, effect: Change): effect is Counted {
 
 // The service saves what an action cost as its payment, which its log can also call a loss.
 function paidFor(change: Change, effect: Change) {
-  return change.kind === 'stock' && change.amount < 0 && effect.kind === 'payment' &&
-    effect.player === change.player && effect.unit === change.unit;
+  return (change.kind === 'stock' || change.kind === 'resource') && change.amount < 0 && effect.kind === 'payment' &&
+    effect.player === change.player && effect.unit === change.unit + (change.kind === 'resource' ? 's' : '');
 }
 
 function addChanges(display: Summary, changes: ReadonlyArray<Change>) {
@@ -295,7 +297,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     const root = list[index];
     // The totals of another play with the same id say nothing about a play that has none.
     const measured = !!root.history?.effects;
-    const saved = measured ? plays.flatMap(n => list[n].history?.effects ?? []) : [];
+    const saved = plays.flatMap(n => measured ? list[n].history?.effects ?? [] : payments(list[n]));
     if (display?.global) return saved.some(e => e.kind === 'global' && e.unit === display.global && e.amount > 0) ? index : i;
     if (play.card === 'Sell Patents' && display?.sale) {
       play.title = display.title;
@@ -308,7 +310,8 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
 
     // A total is what the action came to, so a line that is part of it can hold more than the total.
     const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
-      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) || paidFor(c, e) : sameTotal(c, e) && Math.abs(e.amount) >= Math.abs(c.amount)));
+      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) || paidFor(c, e) :
+        (sameTotal(c, e) || c.kind === 'resource' && paidFor(c, e)) && 'amount' in e && Math.abs(e.amount) >= Math.abs(c.amount)));
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;

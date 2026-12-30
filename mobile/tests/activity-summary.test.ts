@@ -18,6 +18,15 @@ test('a viewer action in an earlier generation keeps all later plays, including 
   }
 });
 
+test('what your own action gave another player stays in Recap, which does not list that action', () => {
+  const history = {actor: 'red', turn: 't', action: 'a'};
+  const entries = [{...row('played Mine', 'red', 1, 'card'), history: {...history, effects: []}},
+    {...row('gained 2 M€', 'blue', 2, 'change'), history: {...history, counted: true}}];
+  const view = {turnWindow: {entries, scope: 'history'}, thisPlayer: {name: 'Sol'}, color: 'red', game: {generation: 6}};
+  const {rows} = presentRows(opponents(view as PlayerView), names, () => undefined, 'red');
+  assert.deepEqual(rows.map(r => r.display?.title), ['Received credits']);
+});
+
 test('short action wording retains recorded quantities without supplying a price', () => {
   assert.equal(summary(row('bought 1 card(s)', 'blue', 1), names)?.title, 'Bought a card');
   assert.equal(summary(row('bought 3 card(s)', 'blue', 1), names)?.title, 'Bought cards');
@@ -83,6 +92,17 @@ test('what a play did to the deck shows on it, also when a later line has the sa
       effects: [{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -15}]}},
   ], names, () => undefined);
   assert.deepEqual(rows.map(r => [r.display?.title, r.notes?.length]), [['Played', 1], ['Kept', undefined]]);
+});
+
+test('a card resource spent on a play shows once, as its price', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const spent = {...row("removed 1 Microbe from Luna's Psychrophiles", 'blue', 2), history,
+    parts: [{text: "Luna removed 1 Microbe from Luna's "}, {text: 'Psychrophiles', card: 'Psychrophiles'}]};
+  const payment = {kind: 'payment' as const, player: 'blue', unit: 'microbes' as const, amount: -1};
+  for (const price of [{effects: [payment]}, {paid: {microbes: 1}}]) {
+    const {rows} = presentRows([played('Farming', 1, {...history, role: 'action', ...price}), spent], names, () => undefined);
+    assert.deepEqual(rows.map(r => r.display?.changes), [[]]);
+  }
 });
 
 test('an unfinished action takes its saved lines until its player goes on', () => {
@@ -229,6 +249,7 @@ test('a card bought by an action that also drew one still shows', () => {
 
 test('buying nothing is not an action', () => {
   assert.deepEqual(summary(row('bought 0 card(s)', 'blue', 1), names), {actor: 'blue', title: 'Bought no cards'});
+  assert.deepEqual(summary(row('kept 0 project cards', 'blue', 1), names), {actor: 'blue', title: 'Kept no cards'});
 });
 
 test('a loss of card resources keeps its sentence when the owner is unknown', () => {
