@@ -64,6 +64,11 @@ test('a phone that does not ask for views is answered as before', async t => {
   assert.equal(await soon(wait), 'waits');
   await api(0, 'move', {id, requestId, action: opening({waitingFor})});
   assert.deepEqual(await wait, {changed: true});
+
+  // A visit to another game does not make it read this one again.
+  const {id: other} = await api(1, 'create', {title: 'Another', friends: ['west']});
+  await api(1, 'view', {id: other});
+  assert.equal(await soon(api(1, 'changes', {id, marker: (await api(0, 'view', {id})).marker})), 'waits');
   assert.deepEqual(await api(1, 'join', {id}), {});
   assert.deepEqual(await api(0, 'changes', {marker: 'old'}), {changed: true});
 });

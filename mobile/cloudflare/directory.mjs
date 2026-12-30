@@ -37,9 +37,9 @@ export class Directory extends DurableObject {
   lobbies = new Map();
   waits = new Map();
 
-  // The game that each session last read. An app that sends no version of its view reads it again after an update of
+  // The games that each session read since the service started. An app that sends no version of its view reads it again after an update of
   // the service, which can tell the same game differently.
-  reads = new Map();
+  reads = new Set();
   grants = new Map();
 
   // Tables whose last move or computer retry was lost. The next one runs in small batches.
@@ -411,7 +411,7 @@ export class Directory extends DurableObject {
       }
     }
     if (result.status !== 200) tableFailure(body.id, path, result.status);
-    else if (['/view', '/move', '/retry-computer'].includes(path)) this.reads.set(key, body.id);
+    else if (['/view', '/move', '/retry-computer'].includes(path)) this.reads.add(key + ':' + body.id);
     return unwrap(result);
   }
 
@@ -477,7 +477,7 @@ export class Directory extends DurableObject {
     const timer = setTimeout(resolve, waitMs);
     try {
       let update = await latest();
-      if (game && view !== true && this.reads.get(key) !== id) return {changed: true};
+      if (game && view !== true && !this.reads.has(key + ':' + id)) return {changed: true};
       if (!update.changed) {
         await promise;
         update = await latest();
