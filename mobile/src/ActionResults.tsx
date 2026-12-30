@@ -3,9 +3,9 @@ import type {LayoutChangeEvent, LayoutRectangle, ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
-import {verifiedParts} from './activityGroups';
+import {splitEffects, verifiedParts} from './activityGroups';
 import {standardDescriptions} from './effects';
-import type {ActionEffect, ActivityEntry, Payment, Space} from './game';
+import type {ActionEffect, ActivityEntry, Payment, Space, TileGain} from './game';
 import {boardArt} from './boardArt';
 import {BoardIcon} from './GameIcon';
 import {ProductionIcon} from './CardFace';
@@ -97,7 +97,7 @@ function useRecapLinks(spaces: PlacementLink[], grouped: boolean) {
 
 export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bounds}: Targets & {
   bounds?: ViewStyle;
-  inline?: 'center' | 'top'; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
+  inline?: boolean; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
 }) {
   const covered = React.useContext(Covered);
   const tile = tileNames[effect.tileType]?.toLowerCase();
@@ -108,11 +108,9 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, inline, bou
   const icon = ['greenery', 'oceans', 'city'][effect.tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
   const content = <><BoardIcon name={icon} size={20} /><Text style={[type.strong, {color: link ? c.revision : c.body}]}>{space?.a9 ?? effect.space}</Text></>;
   return link ? <Control disabled={covered} onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
-    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent},
-      inline === 'top' && {paddingBottom: layout.tap - line},
-      inline === 'center' && (bounds ?? extended)]}>{content}</Control>
+    accessibilityLabel={'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}, inline && (bounds ?? extended)]}>{content}</Control>
     : <View accessible accessibilityLabel={tile + ' ' + (space?.a9 ?? effect.space)}
-      style={[row, {gap: 3}, inline === 'top' && {minHeight: line}]}>{content}</View>;
+      style={[row, {gap: 3}]}>{content}</View>;
 }
 
 // An older play can carry its own exact payment and a verified placement. Never infer an effect from card text.
@@ -131,53 +129,80 @@ export function recordedResults(entry: ActivityEntry, targets: Pick<Targets, 'sp
   return items;
 }
 
-function Results({entry, compact, printed, links, ...targets}: Targets & {
-  links: ReturnType<typeof useRecapLinks>;
-  entry: ActivityEntry; compact?: boolean; printed?: boolean;
-}) {
+type Amounts = Exclude<ActionEffect, {kind: 'tile'}> | TileGain;
+
+function Amount({effect: e, other, compact, linked}: {effect: Amounts; other?: string; compact?: boolean; linked?: boolean}) {
+  const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
+  const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
+  const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
+  const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+  return <View pointerEvents="none" accessible accessibilityLabel={speech}
+    style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
+    {compact && !!other && <Text style={[type.small, {flexShrink: 1}]}>{other}</Text>}
+    <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
+    {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
+  </View>;
+}
+
+const arrow = <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />;
+
+function CompactResults({entry, links, ...targets}: Targets & {links: ReturnType<typeof useRecapLinks>; entry: ActivityEntry}) {
   const effects = recordedResults(entry, targets);
   const costs = effects.filter(e => e.kind === 'payment');
   const gains = effects.filter(e => e.kind !== 'payment');
-  const justifyContent = compact ? 'flex-end' : 'flex-start';
-  const top = !compact && (!printed || targets.tiles.length > 1) && gains.some(e => e.kind === 'tile');
-  const alignTop = top && {alignItems: 'flex-start'} as const;
-  const linked = compact && targets.tiles.length > 0;
-  const formula = <>
+  const linked = targets.tiles.length > 0;
+  return <>
     {[costs, gains].map((side, i) => {
       if (!side.length) return null;
       const items = side.map((e, j) => {
         const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
-        const label = other ? <Text style={[type.small, {flexShrink: 1}]}>{other}</Text> : null;
-        if (e.kind === 'tile') {
-          return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space)}
-            style={[row, alignTop, {minHeight: top ? layout.tap : line, maxWidth: '100%'}, linked && extended]}>
-            {label}
-            <Tile bounds={links.bounds(e.space)} inline={top ? 'top' : 'center'} effect={e} justifyContent={justifyContent} {...targets} />
-          </View>;
-        }
-        const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
-        const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
-        const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-        const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
-        return <View key={j} pointerEvents="none" accessible accessibilityLabel={speech} style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
-          {label}
-          <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
-          {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
+        if (e.kind !== 'tile') return <Amount key={j} compact effect={e} other={other} linked={linked} />;
+        return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space)}
+          style={[row, {minHeight: line, maxWidth: '100%'}, linked && extended]}>
+          {!!other && <Text style={[type.small, {flexShrink: 1}]}>{other}</Text>}
+          <Tile bounds={links.bounds(e.space)} inline effect={e} justifyContent="flex-end" {...targets} />
         </View>;
       });
-      if (compact && !costs.length) return items;
-      const split = compact && !i && items.length > 1;
+      if (!costs.length) return items;
+      const split = !i && items.length > 1;
       return <React.Fragment key={i}>
         {split && items.slice(0, -1)}
-        <View pointerEvents={compact && !i ? 'none' : 'box-none'} onLayout={i ? links.measure('gains') : undefined}
-          style={[wrap, i === 1 && alignTop, {justifyContent, columnGap: compact ? wrap.columnGap : 8, minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
+        <View pointerEvents={i ? 'box-none' : 'none'} onLayout={i ? links.measure('gains') : undefined}
+          style={[wrap, {justifyContent: 'flex-end', minHeight: line}, linked && !i && {...extended, alignContent: 'center'}]}>
           {split ? items.at(-1) : items}
-          {!i && !!gains.length && <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />}
+          {!i && !!gains.length && arrow}
         </View>
       </React.Fragment>;
     })}
   </>;
-  return compact ? formula : <View style={[wrap, alignTop]}>{formula}</View>;
+}
+
+const formula = [wrap, {columnGap: 8}];
+
+// Total the action first, then list each placement and each other player on a separate line.
+function HistoryResults({entry, ...targets}: Targets & {entry: ActivityEntry}) {
+  const actor = entry.history?.actor;
+  const {costs, gains, tiles, others} = splitEffects(recordedResults(entry, targets), actor);
+  return <View pointerEvents="box-none" style={{gap: 2}}>
+    {(!!costs.length || !!gains.length) && <View testID="history.summary" style={formula}>
+      {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
+      {!!costs.length && !!gains.length && arrow}
+      {gains.map((e, i) => <Amount key={i} effect={e} />)}
+    </View>}
+    {tiles.map(e => <View key={e.space} testID="history.placement" pointerEvents="box-none" style={[formula, {minHeight: layout.tap}]}>
+      <Text accessible={false} style={{color: c.muted}}>•</Text>
+      {e.player !== actor && <Text style={[type.small, {flexShrink: 1}]}>{playerName(targets.names[e.player] ?? e.player)}</Text>}
+      <Tile effect={e} justifyContent="flex-start" {...targets} />
+      {e.gains?.map((gain, i) => <Amount key={i} effect={gain} />)}
+    </View>)}
+    {others.map(([player, changes]) => {
+      const name = targets.names[player] ?? player;
+      return <View key={player} testID="history.other" style={formula}>
+        <ActionActor actor={player} name={name} />
+        {changes.map((e, i) => <Amount key={i} effect={e} other={playerName(name)} />)}
+      </View>;
+    })}
+  </View>;
 }
 
 export function ActionResults({entry, compact, ...targets}: Targets & {entry: ActivityEntry; compact?: boolean}) {
@@ -197,7 +222,7 @@ export function ActionResults({entry, compact, ...targets}: Targets & {entry: Ac
   const inlinePrice = !compact && !!price && !entry.history?.tile;
   const links = useRecapLinks(compact ? targets.tiles : [], !!price || !!entry.history?.paid ||
     !!entry.history?.effects?.some(e => e.kind === 'payment'));
-  const results = <Results links={links} entry={entry} compact={compact} printed={card?.printed} {...targets} />;
+  const results = compact ? <CompactResults links={links} entry={entry} {...targets} /> : <HistoryResults entry={entry} {...targets} />;
   return <View style={compact ? [wrap, {justifyContent: 'flex-end', paddingVertical: inset, minHeight: layout.tap}] : {gap: 2}}>
     {card && (compact || !card.printed || inlinePrice) ? <Control ref={trigger} onLayout={links.measure('title')} disabled={covered} accessibilityRole="link"
       accessibilityLabel={label + (card.printed ? '' : ', Standard project') + (price ? ', ' + credits(price) : '')}

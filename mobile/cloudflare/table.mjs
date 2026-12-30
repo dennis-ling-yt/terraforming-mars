@@ -2,7 +2,7 @@ import {advance} from './run-computers.mjs';
 import {DurableObject} from 'cloudflare:workers';
 import {create, loadTurn, play, preview, inspect, turnWindowFor, requiredRequests} from './engine.mjs';
 import {GameLogs} from '../../src/server/routes/GameLogs.ts';
-import {activityEntry, recapPreview} from '../server/log.mjs';
+import {historyEntry, recapPreview} from '../server/log.mjs';
 import {needsAction, seatOrder} from '../server/turns.mjs';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
@@ -319,7 +319,7 @@ export class Table extends DurableObject {
       check(Number.isInteger(body.generation) && body.generation >= 1 && body.generation <= table.generation,
         'Unknown generation.');
       return new GameLogs().getLogsForGameView(view.id, {gameLog: log}, body.generation)
-        .map(entry => activityEntry(entry, view.players, true)).reverse();
+        .map(entry => historyEntry(entry, view.players, view.color)).reverse();
     });
   }
 }

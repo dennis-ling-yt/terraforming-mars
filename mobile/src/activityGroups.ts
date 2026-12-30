@@ -1,4 +1,4 @@
-import type {ActivityEntry} from './game.ts';
+import type {ActionEffect, ActivityEntry} from './game.ts';
 import type {PlacementLink} from './presentation';
 
 export function verifiedParts(entry: ActivityEntry) {
@@ -6,12 +6,39 @@ export function verifiedParts(entry: ActivityEntry) {
 }
 
 export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T {
-  if (!actor || entry.private || !entry.text.startsWith(actor + ' ')) return entry;
+  if (!actor || !entry.text.startsWith(actor + ' ')) return entry;
   const address = (text: string) => text.slice(actor.length + 1).replace(/^./, first => first.toUpperCase());
   const parts = verifiedParts(entry);
   const first = parts?.[0];
   if (first && (first.card || first.icon || !first.text.startsWith(actor + ' '))) return entry;
   return {...entry, text: address(entry.text), parts: parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
+}
+
+type Change = Exclude<ActionEffect, {kind: 'tile'}>;
+
+// Separate what an action changed overall from each tile it placed and from its effect on every other player.
+export function splitEffects(effects: readonly ActionEffect[], actor?: string) {
+  const tiles = effects.filter(e => e.kind === 'tile');
+  const changes = effects.filter((e): e is Change => e.kind !== 'tile');
+
+  // The totals include placement bonuses. Show each bonus once, beside its tile.
+  for (const {player, gains = []} of tiles) {
+    for (const gain of gains) {
+      const at = changes.findIndex(e => e.kind === gain.kind && 'player' in e && e.player === player &&
+        (e.kind !== 'stock' || gain.kind === 'stock' && e.unit === gain.unit));
+      const rest = (at < 0 ? 0 : changes[at].amount) - gain.amount;
+      if (at < 0) changes.push({...gain, player, amount: rest});
+      else changes[at] = {...changes[at], amount: rest};
+    }
+  }
+  const own: Change[] = [];
+  const others = new Map<string, Change[]>();
+  for (const change of changes) {
+    if (!change.amount) continue;
+    if (!('player' in change) || change.player === actor) own.push(change);
+    else others.set(change.player, [...(others.get(change.player) ?? []), change]);
+  }
+  return {costs: own.filter(e => e.kind === 'payment'), gains: own.filter(e => e.kind !== 'payment'), tiles, others: [...others]};
 }
 
 // Reverse whole actions so their costs and results keep their original reading order.
