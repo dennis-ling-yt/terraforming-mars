@@ -37,10 +37,10 @@ test('a second player finishing setup after restart sends the host one turn aler
   }
 });
 
-test('a player who leaves after moving or misses a settings update still gets a turn alert', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'mars-left-'));
+test('a table that missed a settings update still delivers the turn alert once', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mars-settings-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
-  await bundle(dir, 'test/left-app-worker.mjs');
+  await bundle(dir, 'test/missed-settings-worker.mjs');
   await configure(dir, 38789, 'prepare', '0'.repeat(64));
   await promisify(execFile)(workerd.default, ['test', 'local.capnp'], {cwd: dir, timeout: 30000});
 });

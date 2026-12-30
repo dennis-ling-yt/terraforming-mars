@@ -3,15 +3,11 @@
 /**
  * @typedef {{name: string, requestId: string | null, joined: boolean, muted: boolean,
  *   enabled: boolean, reminder: 0 | 12 | 24 | 48, sleep: boolean, zone: string,
- *   suppressInitial?: boolean, awaitScreen?: boolean}} Seat
- * @typedef {{name: string, requestId: string, notifiedAt: number | null, reminded: boolean,
- *   unseen?: boolean, retryAt?: number | null}} Job
+ *   suppressInitial?: boolean}} Seat
+ * @typedef {{name: string, requestId: string, notifiedAt: number | null, reminded: boolean}} Job
  * @typedef {{name: string, kind: 'turn' | 'reminder', at: number}} SimulatedAlert
  */
 const hour = 3600000;
-
-// An open app confirms the screen after its own move at once. Allow for a slow connection.
-const screenWait = 30000;
 
 // Find the end of local quiet hours in UTC. A fixed delay until 8 am would
 // be wrong on nights when clocks change. Nothing runs while the table sleeps.
@@ -61,12 +57,6 @@ export function reconcile(previous, seats, now, live = false) {
     // A decision shown directly to the acting player starts its own reminder
     // clock. Repeated snapshots must not postpone that reminder.
     if (seat.suppressInitial && job.notifiedAt === null) job.notifiedAt = now;
-    // The acting player may have left before their next decision arrived.
-    // Alert them unless their app confirms that it is on screen.
-    if (seat.awaitScreen && !prior) {
-      job.unseen = true;
-      job.retryAt = now + screenWait;
-    }
     if (!seat.enabled || seat.muted || job.reminded) continue;
     if (live) {
       const kind = job.notifiedAt === null ? 'turn' : 'reminder';

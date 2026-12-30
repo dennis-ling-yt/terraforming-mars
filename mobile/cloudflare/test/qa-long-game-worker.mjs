@@ -43,15 +43,6 @@ export class Table extends Game {
     return result;
   }
 
-  // The open app starts watching each accepted move right away.
-  async seat(path, name, profile, body) {
-    const result = await super.seat(path, name, profile, body);
-    if (path === '/move' && result.status === 200) {
-      await super.seat('/changes', name, undefined, {marker: result.data.marker});
-    }
-    return result;
-  }
-
   setTime(at) { now = at; }
   fire() { return super.alarm(); }
   due() { return this.ctx.storage.getAlarm(); }

@@ -134,21 +134,20 @@ export class Table extends DurableObject {
     return JSON.parse(this.sql.exec('SELECT meta FROM game WHERE id=1').one().meta);
   }
 
-  plan(table, actor, created) {
+  plan(table, actor) {
     // Reconcile against no recipients to discard any existing jobs, including
     // reminders. Keep computer continuation alarms independent of alerts.
     if (solo(table)) return reconcile(table.jobs, [], Date.now(), this.live);
     const seats = table.players.filter(p => !p.computer).map(p => ({
       ...p.profile, name: p.name, joined: p.joined, muted: p.muted,
-      requestId: p.pending, suppressInitial: p.name === actor && (created || !this.live),
-      awaitScreen: p.name === actor && !created && this.live,
+      requestId: p.pending, suppressInitial: p.name === actor,
     }));
     return reconcile(table.jobs, seats, Date.now(), this.live);
   }
 
-  async persist(table, state, actor, created) {
+  async persist(table, state, actor) {
     if (this.live) checkProgress(table);
-    const {jobs, due, sent} = this.plan(table, actor, created);
+    const {jobs, due, sent} = this.plan(table, actor);
     table.jobs = jobs;
     for (const {name, kind, at} of this.live ? [] : sent) {
       const player = table.players.find(p => p.name === name);
@@ -180,7 +179,7 @@ export class Table extends DurableObject {
     const {views, log} = inspect(next.state,true);
     boardSummary(table, views, prior, move);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
-    await this.persist(table, next.state, actor, move?.created);
+    await this.persist(table, next.state, actor);
     return {views, log, state: next.state};
   }
 
@@ -199,7 +198,7 @@ export class Table extends DurableObject {
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
       if (draft === 'stack') table.stackRanking = true;
       // A link game starts while its host can be away.
-      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined), {created: true});
+      await this.progress(table, state, actor ?? (this.live ? invites[0].name : undefined));
       return {};
     });
   }
@@ -285,16 +284,7 @@ export class Table extends DurableObject {
       check(seat.joined, 'Accept the invitation first.', 403);
       if (path === '/changes') {
         const {revision} = this.sql.exec("SELECT json_extract(state, '$.revision') AS revision FROM game WHERE id=1").one();
-        const changed = body.marker !== changeMarker(revision, table);
-        const job = table.jobs.find(j => j.name === name && j.requestId === seat.pending);
-        // Only an open app watches the current screen. Its reminder starts now.
-        if (!changed && job?.unseen && job.notifiedAt === null) {
-          delete job.unseen;
-          job.notifiedAt = Date.now();
-          job.retryAt = null;
-          await this.persist(table);
-        }
-        return {changed};
+        return {changed: body.marker !== changeMarker(revision, table)};
       }
       if (path === '/mute') {
         check(typeof body.muted === 'boolean', 'Choose a mute setting.');
