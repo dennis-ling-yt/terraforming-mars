@@ -18,15 +18,6 @@ test('a viewer action in an earlier generation keeps all later plays, including 
   }
 });
 
-test('what your own action gave another player stays in Recap, which does not list that action', () => {
-  const history = {actor: 'red', turn: 't', action: 'a'};
-  const entries = [{...row('played Mine', 'red', 1, 'card'), history: {...history, effects: []}},
-    {...row('gained 2 M€', 'blue', 2, 'change'), history: {...history, counted: true}}];
-  const view = {turnWindow: {entries, scope: 'history'}, thisPlayer: {name: 'Sol'}, color: 'red', game: {generation: 6}};
-  const {rows} = presentRows(opponents(view as PlayerView), names, () => undefined, 'red');
-  assert.deepEqual(rows.map(r => r.display?.title), ['Received credits']);
-});
-
 test('short action wording retains recorded quantities without supplying a price', () => {
   assert.equal(summary(row('bought 1 card(s)', 'blue', 1), names)?.title, 'Bought a card');
   assert.equal(summary(row('bought 3 card(s)', 'blue', 1), names)?.title, 'Bought cards');
@@ -87,7 +78,7 @@ test('what a play did to the deck shows on it, also when a later line has the sa
   const opening = {actor: 'blue', action: 'opening', turn: 'opening'};
   const {rows} = presentRows<ActivityEntry>([
     played('Ecoline', 1, {...opening, effects: []}),
-    {text: 'Discarded 2 cards Pets, Birds', private: false, timestamp: 1, history: {action: 'opening'}},
+    {text: 'Discarded 2 cards Pets, Birds', private: false, timestamp: 1, history: {of: 'opening'}},
     {...row('kept 5 project cards', 'blue', 3), history: {...opening,
       effects: [{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -15}]}},
   ], names, () => undefined);
@@ -110,6 +101,28 @@ test('a card resource spent on a play shows once, as its price', () => {
   }
 });
 
+test('a card resource spent on an unfinished action joins the play that the log names after it', () => {
+  const spent = {...row("removed 1 Microbe from Luna's Psychrophiles", 'blue', 1), history: {actor: 'blue'},
+    parts: [{text: "Luna removed 1 Microbe from Luna's "}, {text: 'Psychrophiles', card: 'Psychrophiles'}]};
+  const show = (paid: {microbes: number} | undefined) =>
+    presentRows([spent, played('Mangrove', 2, {actor: 'blue', cost: 10, paid})], names, () => undefined).rows;
+  assert.deepEqual(show({microbes: 1}).map(r => r.display?.card), ['Mangrove']);
+  assert.equal(show(undefined).length, 2);
+});
+
+test('a resource that a corporation adds to itself stays with it when its player also keeps cards', () => {
+  const history = {actor: 'blue', action: 'opening', turn: 'opening'};
+  const {rows} = presentRows([
+    played('Spire', 1, {...history, role: 'action', effects: []}),
+    {...row('kept 4 project cards', 'blue', 2), history: {...history,
+      effects: [{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -12}]}},
+    {...row('added 1 Science to Spire', 'blue', 3), history,
+      parts: [{text: 'Luna added 1 Science to '}, {text: 'Spire', card: 'Spire'}]},
+  ], names, () => undefined);
+  const science = rows.map(r => r.display?.changes?.filter(change => change.kind === 'resource').length ?? 0);
+  assert.deepEqual([rows.map(r => r.display?.title), science], [['Played', 'Kept'], [1, 0]]);
+});
+
 test('an unfinished action takes its saved lines until its player goes on', () => {
   const pending = {actor: 'blue'};
   const lines = [played('Lake Marineris', 1, {...pending, cost: 18}), {...row('gained 2 plants', 'blue', 2, 'change'), history: pending},
@@ -127,7 +140,7 @@ test('a loss, a theft and card resources that the service links to a rival show 
   const covered = {history: {actor: 'blue', action: 'a', turn: 't', counted: true}};
   const theft = {...row('stole 3 M€ from Sol', 'blue', 2, 'change'), change: {unit: 'megacredits' as const, amount: 3, from: 'red'}, ...covered};
   const loss = {...row('lost 2 plants because of Luna', 'red', 3, 'change'), ...covered};
-  const pets = {...row('added 1 Animal to Pets', 'red', 4), parts: [{text: 'Sol added 1 Animal to '}, {text: 'Pets', card: 'Pets'}], history: {action: 'a'}};
+  const pets = {...row('added 1 Animal to Pets', 'red', 4), parts: [{text: 'Sol added 1 Animal to '}, {text: 'Pets', card: 'Pets'}], history: {of: 'a'}};
   const {rows} = presentRows([root, theft, loss, pets], names, () => undefined);
   assert.deepEqual(rows.map(r => r.text), [root.text]);
   assert.deepEqual(rows[0].display?.changes, [{kind: 'resource', player: 'red', unit: 'animal', amount: 1}]);
@@ -166,14 +179,17 @@ test('an amount that the totals of its action leave out keeps its line', () => {
   assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 2);
   root.history!.effects!.push({kind: 'tr', player: 'blue', amount: 1});
   assert.equal(presentRows([root, rating], names, () => undefined).rows.length, 1);
-  const steel = {...row('gained 2 steel', 'blue', 3, 'change'), history: {...history, counted: true}};
-  assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 2);
-  root.history!.effects!.push({kind: 'stock', player: 'blue', unit: 'steel', amount: 1});
-  assert.equal(presentRows([root, steel], names, () => undefined).rows.length, 1);
-  const spent = {...row('lost 1 titanium', 'blue', 4, 'change'), history: {...history, counted: true}};
-  assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 2);
-  root.history!.effects!.push({kind: 'payment', player: 'blue', unit: 'titanium', amount: -1});
-  assert.equal(presentRows([root, spent], names, () => undefined).rows.length, 1);
+});
+
+test('gains and losses that cancel within an action add no line to it', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Nitrophilic Moss', 1, {...history, role: 'action', effects: []});
+  const lines = [row('lost 2 plants', 'blue', 2, 'change'), row('gained 2 plants', 'blue', 3, 'change')];
+  const show = (counted?: true) => presentRows([root, ...lines.map(line => ({...line, history: {...history, counted}}))], names, () => undefined).rows;
+  assert.equal(show().length, 3, 'nothing says that the totals hold them');
+  const rows = show(true);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].display?.changes, []);
 });
 
 test('a purchase that joins an action without totals keeps its price', () => {

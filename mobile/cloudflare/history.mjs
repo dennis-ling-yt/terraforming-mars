@@ -45,7 +45,7 @@ function directResult(line, row, card, multiple, spaces, placements) {
   return tile && tile.tileType === placement.tileType && (tile.card === card || (!multiple && tile.card === undefined));
 }
 
-// The public totals hold no amount for these. They keep the action's id alone, without its player.
+// The public totals hold no amount for these. They only say which action they belong to.
 const uncounted = new Set([
   '${0} added ${1}${2} to ${3}',
   'Discarded ${0} cards ${1}',
@@ -67,7 +67,7 @@ function coveredChanges(lines, rows, incomplete) {
     } else if (own ? own !== open?.history.action : turnBoundary(line)) open = undefined;
     if (!open || own) continue;
     if (uncounted.has(line.message)) {
-      covered.set(index, {action: open.history.action});
+      covered.set(index, {of: open.history.action});
       continue;
     }
     const change = publicChange(line);
@@ -119,10 +119,15 @@ export function phoneLog(game, history) {
     if (!action && !row?.outcomes) continue;
     const gained = tileGains(game, index);
 
-    // A final greenery saved by an earlier release has its totals, but no action that ties its bonuses to them.
+    // A final greenery saved by an earlier release has its totals, but no action that ties its other lines to them.
     if (!action) {
       action = 'final:' + index;
-      for (const i of [index, ...gained.rows]) rows[i] = {...rows[i], turn: action, action, actor: row.actor};
+      rows[index] = {...row, turn: action, action};
+      for (let i = index + 1; i < game.gameLog.length; i++) {
+        const next = game.gameLog[i];
+        if (rows[i] || turnBoundary(next)) break;
+        if (next.playerId === undefined && next.data[0]?.value === row.actor) rows[i] = {turn: action, action, actor: row.actor};
+      }
     }
     gains.set(action + ':' + line.data[3]?.value, {owner: line.data[0]?.value, ...gained});
   }
@@ -163,11 +168,14 @@ export function phoneLog(game, history) {
             (unit?.type === LogMessageDataType.RESOURCE || unit?.type === LogMessageDataType.PRODUCTION)) ||
           line.message === '${0} gained ${1}:i:tr:' || line.message === '${0} lost ${1}:i:tr:') {
         counts.push(detail);
-      } else if (previous?.action === action && previous.turn === turn && previous.actor === actor &&
-          !duplicates.has(action) &&
-          directResult(line, row, previous.card, cards.get(action).size > 1, game.board.spaces, history.placements)) {
-        detail.role = 'result';
-        root = previous;
+      } else {
+        // The totals hold every change of the player who acts, also one that names its source.
+        if (publicChange(line)) counts.push(detail);
+        if (previous?.action === action && previous.turn === turn && previous.actor === actor && !duplicates.has(action) &&
+            directResult(line, row, previous.card, cards.get(action).size > 1, game.board.spaces, history.placements)) {
+          detail.role = 'result';
+          root = previous;
+        }
       }
     }
     return {...line, history: detail};

@@ -1,3 +1,4 @@
+export {phoneLog} from '../history.mjs';
 export * from '../engine.mjs';
 export {Game} from '../../../src/server/Game.ts';
 export {Server} from '../../../src/server/models/ServerModel.ts';

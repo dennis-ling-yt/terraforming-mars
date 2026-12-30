@@ -86,10 +86,11 @@ export function publicChange(line) {
   const drawn = draws(line);
   if (drawn) return {kind: 'draw', player: subject.value, amount: drawn};
 
-  // Arctic Algae writes its amount into the sentence itself.
-  const fixed = /^\$\{0\} gained (\d+):r:(\w+): from \$\{1\}$/.exec(line.message);
-  if (fixed && ALL_RESOURCES.includes(fixed[2])) {
-    return {kind: 'stock', player: subject.value, unit: fixed[2], amount: Number(fixed[1])};
+  // Some cards, such as Arctic Algae, write the amount into the sentence itself.
+  const fixed = /^\$\{0\} gained ([1-9]\d*):([rp]):(\w+): (?:from|for) /.exec(line.message);
+  const resource = fixed?.[3] === 'mc' ? 'megacredits' : fixed?.[3];
+  if (ALL_RESOURCES.includes(resource)) {
+    return {kind: fixed[2] === 'p' ? 'production' : 'stock', player: subject.value, unit: resource, amount: Number(fixed[1])};
   }
   const sign = /^\$\{0\} gained /.test(line.message) ? 1 :
     /^\$\{0\} lost /.test(line.message) || line.message === '${3} stole ${1} ${2} from ${0}' ? -1 : 0;

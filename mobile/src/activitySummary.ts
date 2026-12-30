@@ -50,7 +50,7 @@ export function opponents({turnWindow, color, game, thisPlayer}: PlayerView) {
     }
   }
   return entries.slice(start).filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
-    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || [e.actor, color].includes(e.history.actor)));
+    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor));
 }
 
 const units: Record<string, keyof Units> = {
@@ -266,7 +266,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
   const actions = list.map(({display, history: h, private: hidden, kind}, i) => {
     if (kind === 'pass' || kind === 'end' || display && ends(display)) open.clear();
     if (hidden) return;
-    if (!h?.actor) return h?.action;
+    if (!h?.actor) return h?.of;
     const root = display?.actor === h.actor && (display.play ? !display.purchase && !display.references : !!h.effects);
     if (h.action) {
       open.delete(h.actor);
@@ -278,6 +278,14 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     return action;
   });
 
+  // The log takes a card resource before it names the play that it pays for.
+  for (const [i, action] of actions.entries()) {
+    if (!action || list[i].history?.action || !roots.get(action)?.includes(i)) continue;
+    const price = payments(list[i]);
+    for (let j = i - 1; j >= 0 && !actions[j] && list[j].history?.actor === list[i].history?.actor &&
+        list[j].display?.changes?.every(c => price.some(e => paidFor(c, e))); j--) actions[j] = action;
+  }
+
   const placed = new Map<ActivityEntry, PlacementLink[]>();
 
   // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
@@ -285,7 +293,11 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     const {display, history: h} = entry;
     const action = actions[i];
     const plays = action ? roots.get(action) ?? [] : [];
-    const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
+    const before = plays.filter(n => n < i);
+
+    // The opening pays for its cards after the corporation, which can still add resources to itself.
+    const holder = display?.title === 'Added to' ? before.findLast(n => list[n].display?.card === display.card) : undefined;
+    const index = holder ?? before.at(-1) ?? plays[0] ?? -1;
     if (action && !h?.actor) {
       const root = list[index];
       if (!root?.display || root.display.actor === viewer) return i;
@@ -313,10 +325,12 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       return index;
     }
 
-    // A total is what the action came to, so a line that is part of it can hold more than the total.
+    // A total is what the action came to, so a line that is part of it can hold more than the total. A counted gain
+    // and loss can even cancel, which leaves no total at all.
     const missing = display.changes.filter(c => c.kind === 'tile' ? c.space !== root.history?.tile?.id :
-      display.purchase || !saved.some(e => repeated ? sameUnit(c, e) || paidFor(c, e) :
-        (sameTotal(c, e) || c.kind === 'resource' && paidFor(c, e)) && Math.abs(e.amount) >= Math.abs(c.amount)));
+      display.purchase || !(h?.counted && measured && ['stock', 'production', 'tr'].includes(c.kind)) &&
+        !saved.some(e => repeated ? sameUnit(c, e) || paidFor(c, e) :
+          (sameTotal(c, e) || c.kind === 'resource' && paidFor(c, e)) && Math.abs(e.amount) >= Math.abs(c.amount)));
 
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;

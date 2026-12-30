@@ -363,8 +363,8 @@ function visibleRows(id, log, marker, state) {
   if (state.tail.length && state.saved.phase === Phase.ACTION) {
     const unresolved = new Set(log.slice(state.saved.gameLog.length));
     for (const [i, row] of rows.entries()) {
-      if (!row.history?.action || !unresolved.has(row)) continue;
-      const {action, turn, ...history} = row.history;
+      if (!row.history || !unresolved.has(row)) continue;
+      const {action, turn, of, ...history} = row.history;
       rows[i] = {...row, history};
     }
   }
@@ -380,7 +380,11 @@ export function turnWindowFor(view, log, state) {
   const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
 
   const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
-  return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
+  const window = turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
+
+  // Your own actions are not in your Recap, so what they gave or took from another player stands alone there.
+  return {...window, entries: window.entries.map(entry =>
+    entry.actor && entry.actor !== view.color && entry.history?.actor === view.color ? {...entry, history: undefined} : entry)};
 }
 
 // Always restores the save itself, so it also proves that a later request can.

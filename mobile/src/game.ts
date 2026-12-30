@@ -302,8 +302,10 @@ export type ActivityEntry = {
   parts?: ActivityPart[];
   history?: {
     turn?: string;
-    // Without an actor, the line is another player's result of this action.
     action?: string;
+
+    // The action of another player that this line belongs to. Earlier apps count every line with an action as one.
+    of?: string;
     actor?: string;
     role?: 'action' | 'result';
     effects?: ActionEffect[];

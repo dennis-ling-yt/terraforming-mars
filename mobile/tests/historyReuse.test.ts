@@ -180,3 +180,19 @@ test('private History never crosses a table, account, seat or signed-in session 
     assert.ok(main.textContent!.includes('private draw ' + n));
   }
 });
+
+test('an earlier generation is read once until the service is updated, also when History is opened again', async t => {
+  const reads: number[] = [];
+  t.mock.method(globalThis, 'fetch', async (_: string, {body}: RequestInit) => {
+    const {generation} = JSON.parse(String(body));
+    return Response.json([row('event ' + reads.push(generation))]);
+  });
+  const at = (version: string, visible = true) => h(Activity, {...props, visible, revision: version, view: {...historyTab(2), version}});
+  const {render, tap, get} = await draw(t, at('aaaaaaaa1'));
+  await tap(get('[aria-label="Previous generation"]'));
+  assert.deepEqual(reads, [2, 1]);
+  for (const version of ['aaaaaaaa1', 'aaaaaaaa2']) for (const visible of [false, true]) await render(at(version, visible));
+  assert.deepEqual(reads, [2, 1]);
+  await render(at('bbbbbbbb2'));
+  assert.deepEqual(reads, [2, 1, 1]);
+});
