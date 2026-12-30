@@ -123,7 +123,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (body === 'passed' || body === 'ended turn') return {actor, title: body === 'passed' ? 'Passed' : 'Ended turn'};
   const purchase = /^(bought|drew|kept) (\d+) (?:project )?card(?:s|\(s\))?$/.exec(body);
   if (purchase) {
-    const title = purchase[1] === 'bought' ? (purchase[2] === '1' ? 'Bought a card' : 'Bought cards') : purchase[1] === 'kept' ? 'Kept' : 'Drew';
+    const title = purchase[1] === 'drew' ? 'Drew' : (purchase[1] === 'bought' ? 'Bought ' : 'Kept ') + (purchase[2] === '1' ? 'a card' : 'cards');
     return {actor, title, play: purchase[1] === 'bought', purchase: purchase[1] === 'bought',
       changes: [{kind: 'draw', player: actor, amount: Number(purchase[2])}]};
   }

@@ -91,7 +91,7 @@ test('what a play did to the deck shows on it, also when a later line has the sa
     {...row('kept 5 project cards', 'blue', 3), history: {...opening,
       effects: [{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -15}]}},
   ], names, () => undefined);
-  assert.deepEqual(rows.map(r => [r.display?.title, r.notes?.length]), [['Played', 1], ['Kept', undefined]]);
+  assert.deepEqual(rows.map(r => [r.display?.title, r.notes?.length]), [['Played', 1], ['Kept cards', undefined]]);
 });
 
 test('a card resource spent on a play shows once, as its price', () => {
@@ -129,7 +129,7 @@ test('a resource that a corporation adds to itself stays with it when its player
       parts: [{text: 'Luna added 1 Science to '}, {text: 'Spire', card: 'Spire'}]},
   ], names, () => undefined);
   const science = rows.map(r => r.display?.changes?.filter(change => change.kind === 'resource').length ?? 0);
-  assert.deepEqual([rows.map(r => r.display?.title), science], [['Played', 'Kept'], [1, 0]]);
+  assert.deepEqual([rows.map(r => r.display?.title), science], [['Played', 'Kept cards'], [1, 0]]);
 });
 
 test('an unfinished action takes its saved lines until its player goes on', () => {
