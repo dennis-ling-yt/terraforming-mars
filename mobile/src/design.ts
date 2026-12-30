@@ -13,6 +13,7 @@ export const c = {
   lens: '#fff2',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
+  lockedCard: '#ff6846',
   cardCheck: '#005445',
   selectedText: '#004c3f',
   caution: '#603306',

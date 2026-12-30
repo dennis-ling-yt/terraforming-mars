@@ -48,6 +48,9 @@ type Props = {
   useAction?: boolean;
   shortcut?: {label: string; onPress: () => void};
 
+  // The pick already made this pass, shown while other players choose.
+  draftPick?: boolean;
+
   // Set when the parent draws the open card's details, so they survive the row moving.
   detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
 };
@@ -321,7 +324,7 @@ export function CardRow(props: Props) {
     reduced={reduced} effect={effect} measurements={measurements} form="column"
     width={width} owner={owner} actionStatus={played ? props.actionStatus : undefined} />;
   return (
-    <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, selected && s.selected]}>
+    <LinearGradient colors={plate.body} style={[s.box, {width}, fresh && {borderColor: c.gold}, props.draftPick && s.draftPick, selected && s.selected]}>
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
@@ -535,6 +538,7 @@ const s = StyleSheet.create({
   warnings: {backgroundColor: c.panel, paddingHorizontal: layout.gap},
   stock: {...type.small, color: c.mint, fontWeight: '700'},
   selected: {borderColor:c.selectedCard},
+  draftPick: {borderColor: c.lockedCard},
   kind: {...type.label, color:c.cardText},
   printed: {flexGrow:1,padding:10,gap:6,justifyContent:'center'},
   pressed: {opacity: 0.65},
