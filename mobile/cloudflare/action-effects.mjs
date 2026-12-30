@@ -85,6 +85,12 @@ export function publicChange(line) {
   if (line.playerId !== undefined || subject?.type !== LogMessageDataType.PLAYER) return;
   const drawn = draws(line);
   if (drawn) return {kind: 'draw', player: subject.value, amount: drawn};
+
+  // Arctic Algae writes its amount into the sentence itself.
+  const fixed = /^\$\{0\} gained (\d+):r:(\w+): from \$\{1\}$/.exec(line.message);
+  if (fixed && ALL_RESOURCES.includes(fixed[2])) {
+    return {kind: 'stock', player: subject.value, unit: fixed[2], amount: Number(fixed[1])};
+  }
   const sign = /^\$\{0\} gained /.test(line.message) ? 1 :
     /^\$\{0\} lost /.test(line.message) || line.message === '${3} stole ${1} ${2} from ${0}' ? -1 : 0;
   const n = sign * Number(amount?.value);

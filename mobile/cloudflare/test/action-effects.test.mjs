@@ -117,6 +117,21 @@ test('the mandatory first action and final greenery each have their own placemen
   assert.equal(bonus.history.turn, greenery.history.turn);
   assert.equal(bonus.history.action, greenery.history.action);
   assert.ok(result.some(e => e.kind === 'payment' && e.unit === 'plants' && e.amount === -8));
+
+  // An earlier release saved the totals without an action and nothing for the bonus.
+  const older = cold(placed);
+  for (const [index, row] of Object.entries(older.history.rows)) {
+    if (row.action !== greenery.history.action) continue;
+    if (row.outcomes) older.history.rows[index] = {...row, turn: undefined, action: undefined};
+    else delete older.history.rows[index];
+  }
+  const rows = read(older).log;
+  const {history} = rows.find(line => line.history?.tile?.id === spaceId);
+  assert.deepEqual(history.effects, greenery.history.effects);
+  assert.ok(history.action && history.turn);
+  const income = rows.find(line => line.message.endsWith('ocean(s)')).history;
+  assert.ok(income.counted);
+  assert.equal(income.action, history.action);
 });
 
 test('claiming a milestone and funding an award keep their separate automatic payments', () => {
@@ -496,6 +511,28 @@ test('a rival line repeats an action only while its total still holds that chang
       if (outcomes?.some(o => o[0] === 'production' && o[1] === 1)) outcomes.push(['production', 0, 'megacredits', 1]);
     }
     assert.equal(read(state).log.at(-1).history?.counted, expected, name);
+  }
+});
+
+test('Arctic Algae counts in the ocean that fed it, also when the same action removed plants', () => {
+  const start = opening('Donation', 'Helion');
+  start.saved.players[1].playedCards.push({name: 'Arctic Algae'});
+  start.saved.players[1].plants = 5;
+  for (const [name, cost, expected] of [['Ice Asteroid', 23, 4], ['Comet', 21, -1]]) {
+    const state = cold(start);
+    state.saved.players[0].cardsInHand = [name];
+    let next = play(state, project(state, name, cost));
+    while (next.tail.length) {
+      const input = prompt(next);
+      next = play(next, input.type === 'space' ? {type: 'space', spaceId: input.spaces[0]} :
+        choose(input.options.findIndex(o => /plants/.test(JSON.stringify(o)))));
+    }
+    const log = read(next).log.slice(start.saved.gameLog.length);
+    const lines = log.filter(row => row.data[0]?.value === 'green' && /plants/.test(JSON.stringify(row)));
+    assert.deepEqual(log.flatMap(row => row.history?.effects ?? []).filter(e => e.player === 'green'),
+      [{kind: 'stock', player: 'green', unit: 'plants', amount: expected}], name);
+    assert.equal(lines.length, 2, name);
+    assert.ok(lines.every(row => row.history?.counted), name);
   }
 });
 
