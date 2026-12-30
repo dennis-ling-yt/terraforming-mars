@@ -30,7 +30,10 @@ test('rollback requires a predecessor and prevents automatic re-offer until a ma
 const head='f'.repeat(40);
 const dennis={id:111656202,login:'dennis-ling-yt'};
 const aki={id:4529199,login:'heyitaki'};
-function fixture(user) {
+const settings=people=>({id:31805747626,name:'terraformars-ota',can_admins_bypass:false,
+  protection_rules:[{type:'required_reviewers',prevent_self_review:false,
+    reviewers:people.map(reviewer=>({type:'User',reviewer}))}]});
+function fixture(user,people=[dennis,aki]) {
   const repo={id:1504671740};
   const run={id:42,run_attempt:1,workflow_id:464355607,event:'push',head_branch:'main',head_sha:head,
     conclusion:'success',repository:repo,head_repository:repo,actor:{...user}};
@@ -39,16 +42,25 @@ function fixture(user) {
   const pr={...merged,merged:true,merged_by:{...user}};
   return {list,pr,run,verify:()=>trustedMerge(head,'42-1',{workflow_run:run},async path=>{
     if (path==='/commits/'+head+'/pulls') return list;
+    if (path==='/environments/terraformars-ota') return settings(people);
     assert.equal(path,'/pulls/9');
     return pr;
   })};
 }
 test('accept the exact successful main push for either trusted merger',async()=>{
   for (const user of [dennis,aki]) {
-    assert.deepEqual(await fixture(user).verify(),{number:9,merger:user.login});
+    assert.deepEqual(await fixture(user).verify(),{number:9,merger:user.login,trusted:true});
   }
 });
-test('stop automatic publishing for an unknown merger, direct push or mismatched validation',async()=>{
+test('hold a valid merge by anyone outside the environment reviewers without failing',async()=>{
+  const kim={id:7,login:'kim'};
+  assert.deepEqual(await fixture(kim).verify(),{number:9,merger:'kim',trusted:false});
+  assert.equal((await fixture(kim,[dennis,kim]).verify()).trusted,true);
+  assert.equal((await fixture(aki,[dennis]).verify()).trusted,false);
+  assert.equal((await fixture({...aki,id:33}).verify()).trusted,false);
+  await assert.rejects(fixture(aki,[]).verify(),/approval settings/);
+});
+test('stop automatic publishing for a mismatched merger, direct push or mismatched validation',async()=>{
   for (const mutate of [
     f=>f.run.id++,f=>f.run.run_attempt++,f=>f.run.workflow_id++,f=>f.run.event='workflow_dispatch',
     f=>f.run.head_branch='preview',f=>f.run.head_repository={id:11},f=>f.run.conclusion='failure',
@@ -60,7 +72,6 @@ test('stop automatic publishing for an unknown merger, direct push or mismatched
     mutate(f);
     await assert.rejects(f.verify());
   }
-  await assert.rejects(fixture({...aki,id:33}).verify(),/Dennis or Aki/);
 });
 
 test('Build 8 uses its own pinned baseline, current revision and native fingerprint', () => {
