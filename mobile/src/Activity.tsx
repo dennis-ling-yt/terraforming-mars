@@ -40,10 +40,11 @@ type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   viewer?: string;
   owner?: string;
   live: boolean;
+  release?: string;
   firstBottom: (value: number) => void;
 };
 
-function Log({id, token, viewer, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
+function Log({id, token, viewer, generation, live, revision, release, foreground, visible, expired, ...targets}: LogProps) {
   const [log, setLog] = useState<{
     id: string; token: string; viewer?: string; attempt?: number; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token, viewer});
@@ -77,7 +78,7 @@ function Log({id, token, viewer, generation, live, revision, foreground, visible
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, token, viewer, generation, live, revision, current, foreground, expired, attempt]);
+  }, [id, token, viewer, generation, live, revision, release, current, foreground, expired, attempt]);
 
   const retry = log.error && (
     <LogPart style={[s.panel, {marginTop: layout.gap}]}>
@@ -309,7 +310,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
       <Picking value={menu}>
         <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} owner={view.color} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
-          firstBottom={setFirst} revision={current === generation ? revision : undefined} />
+          firstBottom={setFirst} revision={current === generation ? revision : undefined} release={view.version?.slice(0, 8)} />
       </Picking>
     </ScrollView>
   );

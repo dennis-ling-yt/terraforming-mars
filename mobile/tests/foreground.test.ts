@@ -618,6 +618,28 @@ test('History is read again when an updated service sends the same game with a n
   take('/changes');
 });
 
+test('an open page of an earlier generation is read again after an update of the service, not after a move', async t => {
+  const {open, respond, take, run, calls} = await render(t);
+  await open();
+  await run(ui.play.onActivity);
+  const entries = (text: string) => [{text, timestamp: 1, private: false}];
+  let check = take('/changes');
+  await respond('/activity', entries('First'));
+  const update = (marker: string, version: string) =>
+    run(() => check.reply({changed: true, view: {...view(marker, 2), version}}));
+  await update('rollover', 'aaaaaaaa1');
+  check = take('/changes');
+  await respond('/activity', entries('Second'));
+  await run(ui.tools.get('Previous generation')!);
+  await respond('/activity', entries('Earlier'));
+  await update('move', 'aaaaaaaa2');
+  check = take('/changes');
+  assert.equal(calls.length, 0);
+  await update('move', 'bbbbbbbb2');
+  await respond('/activity', entries('Told differently'));
+  assert.match(window.document.body.textContent, /Told differently/);
+});
+
 test('going back shows a usable lobby before it is checked again', async t => {
   const {run, take, respond, open, calls} = await render(t);
   await open();
