@@ -49,8 +49,11 @@ export function opponents({turnWindow, color, game, thisPlayer}: PlayerView) {
       }
     }
   }
-  return entries.slice(start).filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
-    e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor));
+
+  // An earlier service still ties what your own action gave another player to that action, which is not in this list.
+  return entries.slice(start).map(e => e.actor !== color && e.history?.actor === color ? {...e, history: undefined} : e)
+    .filter((e): e is TurnEntry & {actor: string} => !e.private && !!e.actor && e.actor !== color &&
+      e.kind !== 'pass' && e.kind !== 'end' && (!e.history?.actor || e.history.actor === e.actor));
 }
 
 const units: Record<string, keyof Units> = {

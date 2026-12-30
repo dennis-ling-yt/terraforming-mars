@@ -18,6 +18,15 @@ test('a viewer action in an earlier generation keeps all later plays, including 
   }
 });
 
+test('what your own action gave another player stands alone in Recap, which does not list that action', () => {
+  const history = {actor: 'red', turn: 't', action: 'a'};
+  const entries = [{...row('played Mine', 'red', 1, 'card'), history: {...history, effects: []}},
+    {...row('gained 2 M€', 'blue', 2, 'change'), history: {...history, counted: true}}];
+  const view = {turnWindow: {entries, scope: 'turn'}, thisPlayer: {name: 'Sol'}, color: 'red', game: {generation: 6}};
+  const {rows} = presentRows(opponents(view as PlayerView), names, () => undefined, 'red');
+  assert.deepEqual(rows.map(r => [r.display?.title, r.history]), [['Received credits', undefined]]);
+});
+
 test('short action wording retains recorded quantities without supplying a price', () => {
   assert.equal(summary(row('bought 1 card(s)', 'blue', 1), names)?.title, 'Bought a card');
   assert.equal(summary(row('bought 3 card(s)', 'blue', 1), names)?.title, 'Bought cards');

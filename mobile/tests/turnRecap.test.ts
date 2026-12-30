@@ -327,6 +327,18 @@ test('Recap announces the action count, addresses the viewer and folds to one li
   assert.match(text(id('recap.panel')), /Hired Raiders/);
 });
 
+test('Recap drops the link of a tile that was placed again, with the same lines', async t => {
+  const placed = row('Luna played Noctis City', {actor: 'green', kind: 'card', history: {...first, tile,
+    effects: [{kind: 'tile', player: 'green', tileType: 2, space: '34'}]},
+  parts: [{text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'}]});
+  const view = game([placed], true);
+  const {get, render} = await draw(t, play(view));
+  assert.ok(get('[aria-label="Show city on Mars"]'));
+  const spaces = view.game.spaces.map(space => ({...space, placement: space.placement && {id: '34', event: 'later'}}));
+  await render(play({...view, game: {...view.game, spaces}}));
+  assert.ok(!get('[aria-label="Show city on Mars"]'));
+});
+
 test('Recap keeps its lines during a choice until an update of the service tells them differently', async t => {
   const at = (version: string | undefined, entries: TurnEntry[]) => play({...game(entries), version});
   const {id, text, render} = await draw(t, at(undefined, plays));
