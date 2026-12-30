@@ -327,15 +327,16 @@ test('Recap announces the action count, addresses the viewer and folds to one li
   assert.match(text(id('recap.panel')), /Hired Raiders/);
 });
 
-test('Recap drops the link of a tile that was placed again, with the same lines', async t => {
-  const placed = row('Luna played Noctis City', {actor: 'green', kind: 'card', history: {...first, tile,
-    effects: [{kind: 'tile', player: 'green', tileType: 2, space: '34'}]},
-  parts: [{text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'}]});
-  const view = game([placed], true);
+test('Recap drops the link of a tile that its placement no longer names, on the same board', async t => {
+  const played = row('Luna played Noctis City', {actor: 'green', kind: 'card',
+    history: {...first, role: 'action', effects: [{kind: 'tile', player: 'green', tileType: 2, space: '34'}]},
+    parts: [{text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'}]});
+  const placed = (event: string) => row('Luna placed city tile at 34', {actor: 'green', kind: 'change', history: {...first, tile: {...tile, event}}});
+  const view = game([played, placed('city')], true);
   const {get, render} = await draw(t, play(view));
   assert.ok(get('[aria-label="Show city on Mars"]'));
-  const spaces = view.game.spaces.map(space => ({...space, placement: space.placement && {id: '34', event: 'later'}}));
-  await render(play({...view, game: {...view.game, spaces}}));
+  const {entries} = game([played, placed('later')]).turnWindow!;
+  await render(play({...view, turnWindow: {...view.turnWindow!, entries}}));
   assert.ok(!get('[aria-label="Show city on Mars"]'));
 });
 
