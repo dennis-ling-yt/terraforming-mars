@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {ActivityIndicator, Platform, type LayoutChangeEvent, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, Platform, type LayoutChangeEvent, PixelRatio, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
@@ -156,7 +156,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
     onLayout: (event: LayoutChangeEvent) => {
       if (currentSizing.current !== sizing) return;
       const width = event.nativeEvent.layout.width;
-      measure(prev => prev[key] === width ? prev : {...prev, [key]: width});
+
+      // Native layout rounds both edges to the pixel grid, so moving a stat can change its width by one pixel.
+      // Storing that change would move the stats again, and the row could alternate between two gaps forever.
+      const pixel = 1 / PixelRatio.get() + 0.01;
+      measure(prev => Math.abs(prev[key] - width) <= pixel ? prev : {...prev, [key]: width});
     },
   });
   function stat(key: string, value: string, label: string, target?: string, complete?: boolean) {
