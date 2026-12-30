@@ -258,7 +258,8 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
   const roots = new Map<string, number[]>();
   const actions = list.map(({display, history: h, private: hidden, kind}, i) => {
     if (kind === 'pass' || kind === 'end' || display && ends(display)) open.clear();
-    if (hidden || !h?.actor) return;
+    if (hidden) return;
+    if (!h?.actor) return h?.action;
     const root = display?.actor === h.actor && (display.play ? !display.purchase && !display.references : !!h.effects);
     if (h.action) {
       open.delete(h.actor);
@@ -275,8 +276,10 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
   // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
   function place(entry: T & DisplayEntry, i: number): number {
     const {display, history: h} = entry;
+    const action = actions[i];
+    const plays = action ? roots.get(action) ?? [] : [];
+    const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
     if (h?.action && !h.actor && !entry.private) {
-      const index = roots.get(h.action)?.at(-1) ?? -1;
       const root = list[index];
       if (!root?.display || root.display.actor === viewer) return i;
       if (display?.changes) addChanges(root.display, display.changes);
@@ -284,9 +287,6 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       return index;
     }
 
-    const action = actions[i];
-    const plays = action ? roots.get(action) ?? [] : [];
-    const index = plays.findLast(n => n < i) ?? plays[0] ?? -1;
     const repeated = !included.has(entries[i]);
     if (repeated && (index < 0 || h?.tile || display?.global || !display?.changes || display.actor !== h?.actor)) return index;
     const play = list[index]?.display;

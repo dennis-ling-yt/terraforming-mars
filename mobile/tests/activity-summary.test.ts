@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {opponents, presentRows, summary} from '../src/activitySummary.ts';
-import type {PlayerView, TurnEntry} from '../src/game.ts';
+import type {ActivityEntry, PlayerView, TurnEntry} from '../src/game.ts';
 
 const names = {red: 'Sol', blue: 'Luna'};
 function row(text: string, actor: keyof typeof names, ordinal: number, kind?: TurnEntry['kind']): TurnEntry {
@@ -73,6 +73,17 @@ test('card resources of the same action show on it, and a line without its id st
 
 const played = (card: string, ordinal: number, history: TurnEntry['history']) => ({...row('played ' + card, 'blue', ordinal, 'card'), history,
   parts: [{text: 'Luna played '}, {text: card, card}]});
+
+test('what a play did to the deck shows on it, also when a later line has the same id', () => {
+  const opening = {actor: 'blue', action: 'opening', turn: 'opening'};
+  const {rows} = presentRows<ActivityEntry>([
+    played('Ecoline', 1, {...opening, effects: []}),
+    {text: 'Discarded 2 cards Pets, Birds', private: false, timestamp: 1, history: {action: 'opening'}},
+    {...row('kept 5 project cards', 'blue', 3), history: {...opening,
+      effects: [{kind: 'payment', player: 'blue', unit: 'megacredits', amount: -15}]}},
+  ], names, () => undefined);
+  assert.deepEqual(rows.map(r => [r.display?.title, r.notes?.length]), [['Played', 1], ['Kept', undefined]]);
+});
 
 test('an unfinished action takes its saved lines until its player goes on', () => {
   const pending = {actor: 'blue'};
