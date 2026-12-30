@@ -275,12 +275,22 @@ function ownCards(note: ActivityEntry) {
   return 'Only you · ' + (verb === 'discarded' ? 'Discarded ' : verb === 'drew' ? 'Drew ' : '') + names;
 }
 
+// Recap gives an action one line, so it leaves out the names of drawn cards that the line already counts.
+function countedDraw({display, history, notes = []}: DisplayEntry, note: DisplayEntry) {
+  const player = note.display?.actor;
+  const names = (n: DisplayEntry) => !n.private && n.display?.title === 'drew' && n.display.actor === player ?
+    verifiedParts(n)?.filter(p => p.card).length ?? 0 : 0;
+  const drawn = [...history?.effects ?? [], ...display?.changes ?? []].reduce((total, e) =>
+    total + (e.kind === 'draw' && e.player === player && e.amount > 0 ? e.amount : 0), 0);
+  return names(note) > 0 && drawn >= notes.reduce((total, n) => total + names(n), 0);
+}
+
 export function ActionResults({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const {display, notes} = entry;
   return <>
     {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
       <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
-    {notes?.map((note, i) => note.private ? <Text key={i} pointerEvents="none" style={type.small}>{ownCards(note)}</Text> :
+    {(compact ? notes?.filter(note => !countedDraw(entry, note)) : notes)?.map((note, i) => note.private ? <Text key={i} pointerEvents="none" style={type.small}>{ownCards(note)}</Text> :
       <View key={i} pointerEvents="box-none" style={compact && !note.display?.references && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
   </>;
 }

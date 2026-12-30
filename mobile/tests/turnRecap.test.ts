@@ -340,6 +340,26 @@ test('Recap drops the link of a tile that its placement no longer names, on the 
   assert.ok(!get('[aria-label="Show city on Mars"]'));
 });
 
+test('Recap leaves out the names of drawn cards only when the line of the play counts them', async t => {
+  const draw1 = {kind: 'draw' as const, player: 'green', amount: 1};
+  const names = (...list: string[]) => row('Luna drew ' + list.join(', '), {actor: 'green', history: first,
+    parts: [{text: 'Luna drew '}, ...list.flatMap((card, i) => [...i ? [{text: ', '}] : [], {text: card, card}])]});
+  const root = (effects?: typeof draw1[]) => ({...plays[0], history: {...first, role: 'action' as const, effects}});
+  for (const {rows, shown} of [
+    {rows: [root([draw1]), names('Hackers')], shown: false},
+    {rows: [root([{...draw1, amount: 2}]), names('Hackers'), names('Pets')], shown: false},
+    {rows: [root([draw1]), names('Hackers', 'Pets')], shown: true},
+    {rows: [root([{...draw1, player: 'red'}]), names('Hackers')], shown: true},
+    {rows: [root([]), names('Hackers')], shown: true},
+    {rows: [root(), names('Hackers')], shown: true},
+  ]) {
+    const {id, text, close} = await draw(t, play(game(rows)));
+    assert.match(text(id('recap.panel')), /Hired Raiders/);
+    assert.equal(/Hackers/.test(text(id('recap.panel'))), shown, JSON.stringify(rows));
+    await close();
+  }
+});
+
 test('Recap keeps its lines during a choice until an update of the service tells them differently', async t => {
   const at = (version: string | undefined, entries: TurnEntry[]) => play({...game(entries), version});
   const {id, text, render} = await draw(t, at(undefined, plays));
