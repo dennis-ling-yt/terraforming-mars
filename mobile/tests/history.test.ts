@@ -1432,11 +1432,51 @@ test('History totals the action, lists each ocean with its bonus and gives a riv
 
   // Two tile links share the space between them, so neither covers the other.
   const [first, second] = Array.from(list.querySelectorAll('[aria-label$="on Mars"]'), node => native(node).style);
-  for (const {minHeight, marginTop, marginBottom} of [first, second]) {
+  for (const {minHeight, minWidth, marginTop, marginBottom, marginRight, paddingRight} of [first, second]) {
     assert.equal(minHeight, 44);
     assert.equal(minHeight + marginTop + marginBottom, 26);
+
+    // A short position leaves the same gap before its bonus as a long one.
+    assert.equal(minWidth, 44);
+    assert.ok(paddingRight >= 14 && marginRight === -paddingRight);
   }
   assert.ok(first.marginBottom + second.marginTop === 0);
+});
+
+test('every tile link of one action reaches 44 points without covering another link', async t => {
+  const view = game();
+  const ids = ['34', '35', '36'];
+  view.game.spaces = ids.map((id, i) => ({...city(id), tileType: 1, a9: 'E' + i}));
+  const tiles = ids.map(space => ({kind: 'tile' as const, player: 'red', tileType: 1, space}));
+  const stock = (player: string) => ({kind: 'stock' as const, player, unit: 'plants' as const, amount: -1});
+  for (const [count, summed] of [[1, false], [2, false], [2, true], [3, true]] as const) {
+    const root = entry('Luna used Aquifer standard project');
+    root.parts = [{text: 'Luna used '}, {text: 'Aquifer', card: 'Aquifer'}, {text: ' standard project'}];
+    root.history = {...root.history, role: 'action',
+      effects: [...summed ? [stock('red')] : [], ...tiles.slice(0, count), stock('blue')]};
+    log(t, [...ids.slice(0, count).map(id => ({...entry('Luna placed ocean tile at ' + id),
+      history: {...entry('').history, tile: tile(id)}})), root]);
+    const {id, tap, close} = await draw(t, play(view));
+    await tap('tab.3');
+    const links = Array.from(id('history.entries').querySelectorAll('[aria-label$="on Mars"]'), link => native(link).style);
+    assert.equal(links.length, count);
+    for (const [i, {minHeight, marginTop}] of links.entries()) {
+      assert.ok(minHeight >= 44, count + ' tiles');
+      assert.ok(marginTop <= 0 && (!i || links[i - 1].marginBottom + marginTop === 0));
+    }
+
+    // Without totals the first link follows the project's own, and the last one ends above the next entry.
+    assert.equal(!!links[0].marginTop, summed);
+    const last = native(Array.from(id('history.entries').querySelectorAll('[data-id="history.placement"]')).at(-1)!).style;
+    assert.ok(-links[count - 1].marginBottom - (last.marginBottom ?? 0) <= native(id('history.entry')).style.paddingBottom);
+
+    // The lines around a link cannot be tapped, so they take nothing from its edges.
+    for (const line of [id('history.summary'), id('history.other')].filter(Boolean)) {
+      assert.equal(Reflect.get(native(line), 'pointerEvents'), 'none');
+    }
+    assert.equal(!!id('history.summary'), summed);
+    await close();
+  }
 });
 
 test('every row about a player leads with that player and the time, including private and unmeasured rows', async t => {

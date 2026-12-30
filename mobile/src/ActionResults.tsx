@@ -218,6 +218,9 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
 
 const formula = [wrap, {columnGap: 8, minHeight: line}];
 
+// Reaches the minimum width over the amounts after a short position, so the gap before them stays the same.
+const reach = {paddingRight: 14, marginRight: -14};
+
 // Total the action first, then list each placement and each other player on a separate line.
 function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: boolean}) {
   const actor = entry.display?.actor ?? entry.history?.actor;
@@ -225,7 +228,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
   const summary = !!costs.length || !!gains.length;
   if (!summary && !tiles.length && !others.length) return null;
   return <View pointerEvents="box-none" style={{gap: 2}}>
-    {summary && <View testID="history.summary" style={formula}>
+    {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
       {!!costs.length && !!gains.length && arrow}
       {gains.map((e, i) => <Amount key={i} effect={e} />)}
@@ -234,19 +237,22 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       const other = e.player === actor ? '' : playerName(targets.names[e.player] ?? e.player);
 
       // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
+      // A link between two others has none, and the last one can need part of the space before the next entry.
       const above = i || underLink && !summary ? 0 : inset * 2;
-      const below = i < tiles.length - 1 ? 0 : inset * 2;
-      return <View key={e.space} testID="history.placement" pointerEvents="box-none" style={formula}>
+      const below = i < tiles.length - 1 ? 0 : above ? inset : inset * 2;
+      const height = above || below ? line : layout.tap;
+      return <View key={e.space} testID="history.placement" pointerEvents="box-none"
+        style={[formula, {minHeight: height}, !above && !!below && {marginBottom: 8}]}>
         <Text accessible={false} style={{color: c.muted}}>•</Text>
         {!!other && ownerLabel(other)}
         <Tile owner={other} effect={e} justifyContent="flex-start" {...targets}
-          target={{minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below}} />
+          target={{minHeight: height + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
         {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
       </View>;
     })}
     {others.map(([player, changes]) => {
       const name = targets.names[player] ?? player;
-      return <View key={player} testID="history.other" style={formula}>
+      return <View key={player} testID="history.other" pointerEvents="none" style={formula}>
         <ActionActor actor={player} name={name} />
         {changes.map((e, i) => <Amount key={i} effect={e} other={playerName(name)} />)}
       </View>;
@@ -266,7 +272,7 @@ export function ActionResults({entry, compact, attached, ...targets}: Targets & 
   return <>
     {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
       <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
-    {notes?.map((note, i) => note.private ? <Text key={i} style={type.small}>{ownCards(note)}</Text> :
+    {notes?.map((note, i) => note.private ? <View key={i} pointerEvents="none"><Text style={type.small}>{ownCards(note)}</Text></View> :
       <View key={i} pointerEvents="box-none" style={compact && !note.display?.references && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
   </>;
 }
