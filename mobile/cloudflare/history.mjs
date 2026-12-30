@@ -169,8 +169,10 @@ export function phoneLog(game, history) {
           line.message === '${0} gained ${1}:i:tr:' || line.message === '${0} lost ${1}:i:tr:') {
         counts.push(detail);
       } else {
-        // The totals hold every change of the player who acts, also one that names its source.
-        if (publicChange(line)) counts.push(detail);
+        // The totals hold every change of the player who acts, also one that names its source. They cannot name the
+        // cards of a public draw.
+        const change = publicChange(line);
+        if (change && change.kind !== 'draw') counts.push(detail);
         if (previous?.action === action && previous.turn === turn && previous.actor === actor && !duplicates.has(action) &&
             directResult(line, row, previous.card, cards.get(action).size > 1, game.board.spaces, history.placements)) {
           detail.role = 'result';

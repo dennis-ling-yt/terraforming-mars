@@ -671,6 +671,17 @@ test('cards that a search discards in the open are linked to its action', () => 
   assert.deepEqual(log.find(line => line.message === message).history, {of: root.history.action});
 });
 
+test('the cards that a search reveals keep their names beside the count of its action', () => {
+  const state = opening('Acquired Space Agency');
+  const {log} = read(state);
+  const root = log.find(line => line.data[1]?.value === 'Acquired Space Agency');
+  const draw = log.find(line => line.message === '${0} drew ${1}' && line.playerId === undefined);
+  assert.equal(draw.data[1].value.length, 2);
+  assert.ok(root.history.effects.some(e => e.kind === 'draw' && e.amount === 2));
+  assert.equal(draw.history.action, root.history.action);
+  assert.equal(draw.history.counted, undefined);
+});
+
 for (const {corp, fee, heat} of [
   {corp: 'CrediCor', fee: 3},
   {corp: 'Teractor', fee: 5},
