@@ -14,7 +14,7 @@ Anyone trusted to merge can change release code. Review workflow and dependency 
 
 ## Friends iPhone updates
 
-**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible client updates for the iOS build on main after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed.
+**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible client updates for the iOS build on main after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed. Merges by anyone else skip this workflow. Their client changes stay unpublished until the next eligible maintainer merge or a manual **publish**.
 
 1. Check for changes since the active package, including any held work. Ordinary fixes and refinements need no label or extra approval. Either maintainer can reserve a change for TestFlight by adding or updating `mobile/testflight.txt` in that PR with a unique description or PR number. Keep it in the tree. Its difference from the native baseline holds subsequent updates until a new build includes it. Never use this marker to defer a server change.
 2. After merging, open **Actions → Terraformars iOS updates**. **Prepare compatible iOS update** verifies the exact PR, merger and successful main validation. It compares the unpublished changes with the original build and the current package. A green run may have skipped publishing. Read the summary if the automatic job did not run.
