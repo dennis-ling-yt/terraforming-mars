@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
+import {c} from '../src/design.ts';
 import type {Card, PlayerView, Prompt, PublicPlayer} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -94,6 +95,25 @@ test('ranking shares the payout and inspecting it leaves the order alone', async
   await tap('rank.Toll Station');
   assert.deepEqual(changes, [['Toll Station']]);
 });
+
+for (const type of ['rankPack', 'card'] as const) {
+  test('drafting shows a discounted price in green, ' + type, async t => {
+    const view = game();
+    view.game.phase = 'drafting';
+    view.requestId = 'pack';
+    const price = type === 'card' ? 'calculatedCost' : 'comparison';
+    view.waitingFor = {type, title: 'Draft', buttonLabel: 'Select', index: 0, total: 3, generation: 3, min: 1, max: 1,
+      cards: [{name: 'AI Central', [price]: 19, savings: [{name: 'Earth Catapult', amount: 2}]}, {name: 'Birds', [price]: 10}]};
+    const {main} = await draw(t, play(view));
+    const card = (name: string) => main.querySelector('button[aria-label^="' + name + ',"]')!;
+    const green = (name: string) => Array.from(card(name).parentElement!.querySelectorAll('span'))
+      .filter(el => (native(el).style.color as unknown) === c.discount).map(el => el.textContent);
+    assert.deepEqual(green('AI Central'), ['19']);
+    assert.match(card('AI Central').getAttribute('aria-label')!, /19 megacredits, Reduced from 21 megacredits/);
+    assert.deepEqual(green('Birds'), []);
+    assert.doesNotMatch(card('Birds').getAttribute('aria-label')!, /Reduced/);
+  });
+}
 
 for (const [width, height, fontScale, across] of [[375, 667, 1, 2], [440, 956, 1, 2], [375, 667, 2.4, 1]] as const) {
   test('a pack keeps two cards a row until large text needs one, at ' + width + ' pt, scale ' + fontScale, async t => {
