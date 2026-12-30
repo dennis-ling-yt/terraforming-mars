@@ -277,12 +277,17 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     await refresh({...pick, optional: true, cards: [{...cards[0], isDisabled: true}, ...cards.slice(1)]});
     assert.equal(id('select.Mine').dataset.role, 'button');
     assert.equal(id('card.picker').textContent, 'Locked');
+    const edges = () => cards.map(({name}) =>
+      native(id('details.' + name).parentElement!.parentElement!).style.borderColor);
+    assert.deepEqual(edges(), [c.lockedCard, c.metal, c.metal]);
     action('Choose card', true);
     await tap('select.Birds');
     action('Draft');
+    assert.deepEqual(edges(), [c.lockedCard, c.metal, c.selectedCard]);
     const pair = {...pick, optional: true, min: 2, max: 2};
     await refresh(pair);
     assert.doesNotMatch(id('cards.picker').textContent!, /Locked/);
+    assert.deepEqual(edges(), [c.metal, c.metal, c.metal]);
     for (const {name} of cards) {
       assert.equal(id('select.' + name).dataset.role, 'checkbox');
       assert.equal(Reflect.get(native(id('select.' + name)), 'accessibilityState').checked, false);
