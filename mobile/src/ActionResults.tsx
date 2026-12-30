@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
 import ActivityLine from './ActivityLine';
-import {type DisplayEntry, ownVerb, payments} from './activitySummary';
+import {type DisplayEntry, cardResource, ownVerb, payments} from './activitySummary';
 import {actorLine, splitEffects, verifiedParts, type Counted} from './activityGroups';
 import {standardDescriptions} from './effects';
 import {cardName, type ActionEffect, type ActivityEntry, type Space, type TileGain} from './game';
@@ -151,9 +151,9 @@ function Amount({effect: e, other, label, compact, linked}: {
   effect: Counted | TileGain; other?: string; label?: React.ReactNode; compact?: boolean; linked?: boolean;
 }) {
   const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
-  const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
+  const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + cardResource(unit) : unit;
   const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-  const spokenUnit = Math.abs(e.amount) === 1 && (e.kind === 'draw' || unit === 'oceans') ? unit.slice(0, -1) : unit;
+  const spokenUnit = Math.abs(e.amount) === 1 && (e.kind === 'draw' || unit === 'oceans') ? unit.slice(0, -1) : unit === 'spireScience' ? cardResource(unit) : unit;
   const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
   return <View pointerEvents="none" accessible accessibilityLabel={speech}
     style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
@@ -272,7 +272,7 @@ export function ActionResults({entry, compact, attached, ...targets}: Targets & 
   return <>
     {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat /> :
       <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
-    {notes?.map((note, i) => note.private ? <View key={i} pointerEvents="none"><Text style={type.small}>{ownCards(note)}</Text></View> :
+    {notes?.map((note, i) => note.private ? <Text key={i} pointerEvents="none" style={type.small}>{ownCards(note)}</Text> :
       <View key={i} pointerEvents="box-none" style={compact && !note.display?.references && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
   </>;
 }

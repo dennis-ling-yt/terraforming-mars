@@ -96,12 +96,17 @@ test('what a play did to the deck shows on it, also when a later line has the sa
 
 test('a card resource spent on a play shows once, as its price', () => {
   const history = {actor: 'blue', action: 'a', turn: 't'};
-  const spent = {...row("removed 1 Microbe from Luna's Psychrophiles", 'blue', 2), history,
-    parts: [{text: "Luna removed 1 Microbe from Luna's "}, {text: 'Psychrophiles', card: 'Psychrophiles'}]};
-  const payment = {kind: 'payment' as const, player: 'blue', unit: 'microbes' as const, amount: -1};
-  for (const price of [{effects: [payment]}, {paid: {microbes: 1}}]) {
-    const {rows} = presentRows([played('Farming', 1, {...history, role: 'action', ...price}), spent], names, () => undefined);
-    assert.deepEqual(rows.map(r => r.display?.changes), [[]]);
+  for (const {unit, resource, card} of [
+    {unit: 'microbes', resource: 'Microbe', card: 'Psychrophiles'},
+    {unit: 'spireScience', resource: 'Science', card: 'Spire'},
+  ] as const) {
+    const spent = {...row('removed 1 ' + resource + " from Luna's " + card, 'blue', 2), history,
+      parts: [{text: 'Luna removed 1 ' + resource + " from Luna's "}, {text: card, card}]};
+    const payment = {kind: 'payment' as const, player: 'blue', unit, amount: -1};
+    for (const price of [{effects: [payment]}, {paid: {[unit]: 1}}]) {
+      const {rows} = presentRows([played('Farming', 1, {...history, role: 'action', ...price}), spent], names, () => undefined);
+      assert.deepEqual(rows.map(r => r.display?.changes), [[]], card);
+    }
   }
 });
 
