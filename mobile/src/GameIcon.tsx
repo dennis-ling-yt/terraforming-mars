@@ -40,9 +40,6 @@ function isControl(name: GameGlyph): name is React.ComponentProps<typeof Ionicon
 }
 
 export function GameIcon({name, color, size}: {name: GameGlyph; color: string; size: number}) {
-  if (name === 'volcano') {
-    return <Image accessible={false} source={require('./art/volcano.png')} style={{width: size, height: size}} />;
-  }
   if (!Object.hasOwn(boardArt, name) && isControl(name)) return <Ionicons name={name} color={color} size={size} />;
   return <BoardIcon name={name} size={size} />;
 }
