@@ -264,6 +264,7 @@ type GameOptions = {
   startingCorporations: number;
   startingPreludes: number;
   showVP: string;
+  fastModeOption?: boolean;
 };
 // A newer server can send a bonus this build does not know.
 export type GlobalTrack = {steps: number[]; bonuses: {value: number; bonus: string}[]};
@@ -399,12 +400,13 @@ export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
 
 // Mirror NewGameConfig. The server reads players[].first to set the first seat.
 // Drafting applies to research in later generations only.
-export function gameConfig(names: readonly string[], draft = false, showVP: 'all' | 'yours' = 'yours') {
+export function gameConfig(names: readonly string[], draft = false, showVP: 'all' | 'yours' = 'yours', fastMode = false) {
   if (showVP !== 'all' && showVP !== 'yours') throw new GameError(400, 'Choose who can see scores.');
   if (!Array.isArray(names) || names.length < 2 || names.length > colors.length) {
     throw new GameError(400, 'Choose two to five players.');
   }
   if (typeof draft !== 'boolean') throw new GameError(400, 'Choose whether to draft.');
+  if (typeof fastMode !== 'boolean') throw new GameError(400, 'Choose whether to use Fast mode.');
   const players = names.map((raw, index) => {
     const name = typeof raw === 'string' ? raw.trim() : '';
     if (!name || name.length > 20) {
@@ -447,7 +449,7 @@ export function gameConfig(names: readonly string[], draft = false, showVP: 'all
     ceosDraftVariant: false,
     undoOption: false,
     showTimers: false,
-    fastModeOption: false,
+    fastModeOption: fastMode,
     showVP,
     shuffleMapOption: false,
     randomMA: 'No randomization',
@@ -576,8 +578,9 @@ export async function createGame(
   names: readonly string[],
   draft = false,
   showVP: 'all' | 'yours' = 'yours',
+  fastMode = false,
 ): Promise<CreatedGame> {
-  const config = gameConfig(names, draft, showVP);
+  const config = gameConfig(names, draft, showVP, fastMode);
   const data = await request(normalizeServer(server) + '/api/creategame', config);
   // Never assign invites by index unless the response preserves the expected seats.
   if (

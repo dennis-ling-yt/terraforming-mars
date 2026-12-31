@@ -85,6 +85,7 @@ export function service({
       UNIQUE(token,environment,bundle));
     CREATE TABLE IF NOT EXISTS tables (id TEXT PRIMARY KEY, title TEXT, host TEXT, created INTEGER);
     CREATE TABLE IF NOT EXISTS auto_titles (id TEXT PRIMARY KEY REFERENCES tables);
+    CREATE TABLE IF NOT EXISTS fast_mode (id TEXT PRIMARY KEY REFERENCES tables);
     CREATE TABLE IF NOT EXISTS seats (
       id TEXT REFERENCES tables, name TEXT REFERENCES accounts, seat TEXT UNIQUE,
       joined INTEGER DEFAULT 0, muted INTEGER DEFAULT 0, since INTEGER, stage INTEGER DEFAULT 0,
@@ -303,7 +304,8 @@ export function service({
     }
     if (path === '/home') {
       const rows = all(
-        `SELECT s.*,t.title,t.host,t.created,a.id AS automatic FROM seats s JOIN tables t USING(id) LEFT JOIN auto_titles a USING(id)
+        `SELECT s.*,t.title,t.host,t.created,a.id AS automatic,f.id AS fastMode FROM seats s JOIN tables t USING(id)
+        LEFT JOIN auto_titles a USING(id) LEFT JOIN fast_mode f USING(id)
         WHERE s.name=? ORDER BY t.created DESC`,
         name,
       );
@@ -313,6 +315,7 @@ export function service({
             id: row.id,
             title: row.title,
             ...(row.automatic ? {automatic:true, createdAt:row.created} : {}),
+            ...(row.fastMode ? {fastMode: true} : {}),
             host: row.host,
             joined: !!row.joined,
             muted: !!row.muted,
@@ -331,6 +334,7 @@ export function service({
         name,
         games,
         automaticTitles: true,
+        supportsFastMode: true,
         pushAvailable: !!deliver,
         enabled:
           !!deliver &&
@@ -360,12 +364,13 @@ export function service({
           get('SELECT 1 FROM accounts WHERE name=?', n),
           'Ask @' + n + ' to create an account first.',
         );
-      const created = await createGame(engine, seatOrder(names), !!b.draft, b.showVP);
+      const created = await createGame(engine, seatOrder(names), !!b.draft, b.showVP, b.fastMode);
       const id = randomUUID();
       db.exec('BEGIN');
       try {
         run('INSERT INTO tables VALUES(?,?,?,?)', id, b.title.trim(), name, now());
         if (b.automatic === true) run('INSERT INTO auto_titles VALUES(?)', id);
+        if (b.fastMode) run('INSERT INTO fast_mode VALUES(?)', id);
         for (const n of names) {
           const player = created.players.find((p) => p.name === n);
           check(player, 'A seat could not be assigned.', 502);

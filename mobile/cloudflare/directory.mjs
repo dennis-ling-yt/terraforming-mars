@@ -163,12 +163,15 @@ export class Directory extends DurableObject {
     const draft = body.draft ?? false;
     const {showVP = 'yours'} = body;
     check(showVP === 'all' || showVP === 'yours', 'Choose who can see scores.');
+    const {fastMode = false} = body;
+    check(typeof fastMode === 'boolean', 'Choose whether to use Fast mode.');
     check(body.requestId === undefined || (typeof body.requestId === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)),
     'Invalid creation request ID.');
     const request = body.requestId?.toLowerCase();
     // Retain the original shape for a retry sent by a previous client.
-    const payload = JSON.stringify(linked ? {title, names, computers, open, draft, showVP} : computers.length ? [title, names, draft, showVP, computers] :
+    const payload = JSON.stringify(linked ? {title, names, computers, open, draft, showVP, ...(fastMode && {fastMode})} :
+      fastMode ? [title, names, draft, showVP, computers, true] : computers.length ? [title, names, draft, showVP, computers] :
       showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
     const prior = request && this.sql.exec('SELECT c.*,o.state FROM creations c LEFT JOIN open_games o USING(game) WHERE c.host=? AND request=?',
       name, request).toArray()[0];
@@ -191,17 +194,17 @@ export class Directory extends DurableObject {
       this.notify(id, [name]);
       return {id};
     }
-    return this.publish(id, {names, title, computers, draft, showVP}, !!request);
+    return this.publish(id, {names, title, computers, draft, showVP, fastMode}, !!request);
   }
 
-  async publish(id, {names, title, computers, draft, showVP, claims, actor}, hasRequest) {
+  async publish(id, {names, title, computers, draft, showVP, fastMode, claims, actor}, hasRequest) {
     const name = names[0];
     const players = names.map(n => ({name: n, profile: this.profile(n)}));
     computers.forEach((computer, i) => players.push({
       name: computerName(i, computer), computer, strategyVersion: rules().newStrategyVersion(computer),
     }));
     const table = this.table(id);
-    const result = await table.initialize(id, title, players, draft, showVP, claims, actor);
+    const result = await table.initialize(id, title, players, draft, showVP, claims, actor, fastMode);
     if (hasRequest && result.status === 409) {
       // Initialization may have finished before its response was lost.
       const {game} = unwrap(await table.seat('/summary', name, players[0].profile, {publishing:true}));
@@ -441,7 +444,7 @@ export class Directory extends DurableObject {
       if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
     }
     return {
-      name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+      name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, supportsFastMode: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
       pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
       enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
       simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),

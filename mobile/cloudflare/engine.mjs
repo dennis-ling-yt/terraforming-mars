@@ -191,9 +191,9 @@ function isCommand(action) {
   }
 }
 
-export function create(names, draft = false, showVP = 'yours') {
+export function create(names, draft = false, showVP = 'yours', fastMode = false) {
   const stackRanking = draft === 'stack';
-  const {players, options} = preset(names, stackRanking || draft, showVP);
+  const {players, options} = preset(names, stackRanking || draft, showVP, fastMode);
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());

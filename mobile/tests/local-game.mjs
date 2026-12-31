@@ -128,6 +128,26 @@ if (process.send && process.argv[2] === '--test-gateway') {
   });
   server.listen(0, HOST, () => process.send('http://' + HOST + ':' + server.address().port));
 } else if (process.argv[1]?.endsWith('local-game.mjs')) {
+  test('Fast mode is dealt, listed for every seat and refused unless it is a boolean', async (t) => {
+    const stack = await localStack(process.argv[2]);
+    t.after(stack.close);
+    const request = requests(() => stack.url);
+    const account = async (name) => (await request('', 'signup', {name, password: randomUUID()})).token;
+    const host = await account('alex'),
+      friend = await account('joel');
+    assert.equal((await request(host, 'home')).supportsFastMode, true);
+    for (const fastMode of ['yes', 1, 0, null]) {
+      await request(host, 'create', {friends: ['joel'], title: 'Refused', fastMode}, 400);
+    }
+    assert.equal((await request(host, 'home')).games.length, 0);
+    for (const fastMode of [true, false, undefined]) {
+      const {id} = await request(host, 'create', {friends: ['joel'], title: 'Dealt', fastMode});
+      for (const token of [host, friend]) {
+        assert.equal((await request(token, 'home')).games.find((game) => game.id === id).fastMode, fastMode || undefined);
+      }
+      assert.equal((await request(host, 'view', {id})).game.gameOptions.fastModeOption, !!fastMode);
+    }
+  });
   test('two accounts, private invitations, reminder cancellation, restart, resume, and both hands submitted', async (t) => {
     let clock = Date.UTC(2026, 6, 4, 12);
     const sent = [];

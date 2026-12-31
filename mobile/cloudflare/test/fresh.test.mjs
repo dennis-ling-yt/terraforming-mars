@@ -56,12 +56,13 @@ async function compare({api, fixture, id, held, keep}, title) {
   }
 }
 
-for (const {title, people, computers = [], draft, moves = 45} of [
+for (const {title, people, computers = [], draft, fastMode, moves = 45} of [
   {title: 'two people', people: 2},
   {title: 'a person and two computers', people: 1, computers: ['hard', 'easy']},
   {title: 'three people and two computers in a draft', people: 3, computers: ['hard', 'normal'], draft: true},
   {title: 'two people and a computer in Stack Ranking', people: 2, computers: ['easy'], draft: 'stack'},
   {title: 'five people in Stack Ranking', people: 5, draft: 'stack', moves: 80},
+  {title: 'two people and a computer in Fast mode', people: 2, computers: ['hard'], fastMode: true},
 ]) {
   for (const prepared of ['always', 'never', 'until a restart']) {
     test(title + ' always see the stored game, prepared ' + prepared, async t => {
@@ -69,7 +70,7 @@ for (const {title, people, computers = [], draft, moves = 45} of [
       const random = new SeededRandom(seed);
       const pick = list => list[Math.floor(random.next() * list.length)];
       await api(null, 'fixture', {seed, timers: prepared !== 'never'});
-      const {id} = await api(0, 'create', {title, friends: names.slice(1, people), computers, draft});
+      const {id} = await api(0, 'create', {title, friends: names.slice(1, people), computers, draft, fastMode});
       const table = {api, id, held: {}, keep: () => random.next() < 0.6, fixture: data => api(null, 'fixture', {id, ...data})};
       await compare(table, 'created');
       for (let seat = 1; seat < people; seat++) {

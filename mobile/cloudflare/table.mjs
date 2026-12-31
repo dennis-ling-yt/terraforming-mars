@@ -141,6 +141,7 @@ function summary(table, seat) {
     ...(solo(table) ? {solo: true, muted: true} : {muted: seat.muted}),
     names: invites.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
   };
+  if (table.fastMode) game.fastMode = true;
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
   if (seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
   return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
@@ -326,7 +327,7 @@ export class Table extends DurableObject {
 
   static seatOrder = seatOrder;
 
-  initialize(id, title, profiles, draft, showVP = 'yours', claims = [], actor) {
+  initialize(id, title, profiles, draft, showVP = 'yours', claims = [], actor, fastMode = false) {
     return respond(async () => {
       check(!this.sql.exec('SELECT id FROM game LIMIT 1').toArray().length, 'Table already exists.', 409);
       const invites = profiles.map((p, inviteIndex) => ({
@@ -335,9 +336,10 @@ export class Table extends DurableObject {
       }));
       // Shuffle once, before dealing. All private views and computer turns use this order.
       const players = this.constructor.seatOrder(invites);
-      const state = rules().create(players.map(p => p.name), draft, showVP);
+      const state = rules().create(players.map(p => p.name), draft, showVP, fastMode);
       const table = {id, title, players, jobs: [], responseRevision: state.revision};
       if (draft === 'stack') table.stackRanking = true;
+      if (fastMode) table.fastMode = true;
       // A link game starts while its host can be away.
       await this.progress(table, state, {actor: actor ?? (this.live ? invites[0].name : undefined), limit: 12});
       return {};
