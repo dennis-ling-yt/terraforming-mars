@@ -208,31 +208,23 @@ for (const count of [4, 5]) {
     for (const player of view.players) assert.ok(id('players.switch.' + player.color));
   });
 
-  test(`each of ${count} player buttons keeps 44 pt clear beside the disclosure at 375 pt`, async t => {
+  test(`each of ${count} player buttons keeps its size below the disclosure at 375 pt`, async t => {
     Object.assign(screen, {width: 375, fontScale: 1});
     const view = fixture(count);
     for (const [i, player] of view.players.entries()) player.name = 'P' + i;
     const {id, tap} = await draw(t, play(view));
     await tap('tab.4');
     assert.ok(!id('players.menu'));
-    const rail = native(id('players.switcher')).style;
-    const all = native(id('players.all')).style.maxWidth;
     const disclosure = native(id('game.disclosure'));
     assert.equal(Reflect.get(disclosure, 'pointerEvents'), 'box-none');
-    const iconSize = Reflect.get(disclosure, 'children').props.size;
-    const iconLeft = (screen.width - iconSize) / 2;
-    const iconRight = iconLeft + iconSize;
 
-    // Phone scales the 1 pt gap on narrower screens.
-    for (const gap of [1, rail.gap]) {
-      const width = (screen.width - 2 * rail.marginHorizontal - all - count * gap) / count;
-      for (const [i, player] of view.players.entries()) {
-        assert.ok(id('players.switch.' + player.color));
-        const left = rail.marginHorizontal + all + gap + i * (width + gap);
-        const right = left + width;
-        const clear = Math.max(Math.min(right, iconLeft) - left, right - Math.max(left, iconRight));
-        assert.ok(clear >= 44, player.color + ' has ' + clear + ' pt clear');
-      }
+    // Only the arrow itself takes touches. The buttons are as wide as their names, so it can stand over any of them.
+    const {height, bottom} = disclosure.style;
+    const reach = (Reflect.get(disclosure, 'children').props.size - height) / 2 - bottom;
+    for (const player of view.players) {
+      const {minWidth, minHeight} = native(id('players.switch.' + player.color)).style;
+      assert.ok(minWidth >= 44 && minHeight >= 44);
+      assert.ok(minHeight - reach >= 36, player.color + ' has ' + (minHeight - reach) + ' pt below the arrow');
     }
   });
 }
