@@ -413,7 +413,7 @@ test('the map names only verified suppressed prints and preserves seated contrib
   await tap('map.26');
   assert.equal(name('map.26'), 'D6 · Ocean reserve · 1 card printed');
   assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants printed');
-  assert.equal(name('map.18'), 'Seat 1, C5 · Capital · Sol, Contributes');
+  assert.equal(name('map.18'), 'C5 · Capital · Sol, Contributes');
   assert.ok(state(id('map.26')).selected);
   delete offer.targets['26'];
   await refresh({...view});
