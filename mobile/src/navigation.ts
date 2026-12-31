@@ -31,7 +31,7 @@ export function useStepBack(step?: StepBack) {
   }, [publish, label, path]);
 }
 
-export function preference(event: 'screenReaderChanged' | 'reduceMotionChanged',
+export function preference(event: 'screenReaderChanged' | 'reduceMotionChanged' | 'reduceTransparencyChanged',
   read: () => Promise<boolean>, update: (value: boolean) => void) {
   if (typeof read !== 'function') return;
   let active = true;
