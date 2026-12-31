@@ -77,7 +77,9 @@ async function mount(t: TestContext) {
   const ui = await draw(t, play());
   const {id} = ui;
   const bar = () => id('game.tabs');
-  const resize = (width: number, height = 52) => act(() => measure(bar(), width, height));
+
+  // The bar pads the tabs by 4 on each side.
+  const resize = (tabs: number, height = 52) => act(() => measure(bar(), tabs + 8, height));
   const frame = (i: number) => tabFrame(id, i);
   const position = () => frame(0).position;
   const selected = (index: number) => {
@@ -89,6 +91,7 @@ async function mount(t: TestContext) {
     const pill = native(id('game.pill'));
     assert.equal(Reflect.get(pill, 'pointerEvents'), 'none');
     assert.equal(pill.style.backgroundColor, c.revisionSurface);
+    assert.deepEqual([pill.style.top, pill.style.bottom, pill.style.left], [4, 4, 4]);
     assert.ok(pill.style.borderRadius >= 40);
     for (const i of routes) {
       const button = id('tab.' + i);
@@ -147,7 +150,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     first.frame(0.45);
     const midway = position();
     const pill = native(id('game.pill')).style;
-    assert.equal(pill.width + 2 * pill.left, room / 5);
+    assert.equal(pill.width, room / 5);
     assert.equal(pillPosition(id), midway);
     assert.ok(frame(2).lift < frame(1).lift);
     assert.ok(midway !== undefined && midway > room / 5 && midway < first.to);
@@ -224,7 +227,7 @@ test('oversized Web captions fit together inside the pill and recover after shri
   const label = (index: number) => id('tab.' + index).querySelector('span')!;
   await act(() => {measure(label(3), 70, 24); measure(label(4), 69, 24);});
   for (const i of [0, 1, 2, 4, 3]) {
-    assert.deepEqual(native(label(i)).style.transform, [{scale: 56 / 70}]);
+    assert.deepEqual(native(label(i)).style.transform, [{scale: 52 / 70}]);
   }
   await act(() => {measure(label(3), 41, 15); measure(label(4), 40, 15);});
   assert.equal(native(label(3)).style.transform, undefined);

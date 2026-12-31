@@ -70,8 +70,9 @@ const mocks: Record<string, string> = {
   './ActivityLine': 'export default () => null',
   './ActionResults': `
     export const actionCard = () => undefined, describedAction = () => false;
-    export const ActionActor = () => null, ActionResults = () => null, Tile = () => null;
+    export const ActionResults = () => null, Tile = () => null;
   `,
+  './NamedPlayer': 'export const NamedPlayer = () => null',
   './StockTable': `
     export const UnderStock = p => p.children;
     export class StockState {subscribe = () => () => undefined; set() {}}

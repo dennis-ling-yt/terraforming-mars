@@ -10,7 +10,8 @@ import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
 import {Covered} from './cover';
 import {CardRow} from './CardRow';
-import {ActionActor, ActionResults, actionCard, describedAction} from './ActionResults';
+import {NamedPlayer} from './NamedPlayer';
+import {ActionResults, actionCard, describedAction} from './ActionResults';
 import {presentRows, type DisplayEntry} from './activitySummary';
 import {actorLine, groups} from './activityGroups';
 import ActivityLine from './ActivityLine';
@@ -154,7 +155,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
         }}>
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
             <View style={[s.row, {gap: 6, flexWrap: 'wrap'}]}>
-              {actor && name && <ActionActor actor={actor} name={name} />}
+              {actor && name && <NamedPlayer color={actor} name={name} />}
               <Text style={type.small}>{clock}</Text>
             </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}

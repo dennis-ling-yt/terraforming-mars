@@ -377,20 +377,33 @@ test('an empty rival keeps their rating and inventory, and one Prelude needs no 
   assert.match(text(id('board.blue')), /Played · 0/);
 });
 
-test('the same long name can fit alone or need a menu in a crowded row', async t => {
-  screen.width = 320;
+test('a long name needs a menu among five players and shortens among four or fewer', async t => {
+  screen.width = 375;
   const view = game();
   view.players[1].name = 'Alexander';
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select() {}});
   const {id, render, text} = await draw(t, bar());
   assert.match(text(id('players.menu')), /Alexander/);
-  view.players = view.players.slice(0, 2);
+  view.players = view.players.slice(0, 4);
   await render(bar());
-  assert.equal(text(id('players.switch.blue')), '2Alexander');
-  await act(() => measure(id('players.measure.Alexander'), 224, 16));
-  assert.ok(id('players.menu'));
-  await act(() => measure(id('players.measure.Alexander'), 76, 16));
-  assert.ok(id('players.switch.blue') && !id('players.menu'));
+  assert.ok(!id('players.menu'));
+  assert.equal(text(id('players.switch.blue')), '2Alexa…');
+  assert.match(label(id('players.switch.blue')), /^Alexander, Seat /);
+  assert.equal(text(id('players.switch.green')), '3Sol');
+  view.players[1].name = 'martian_researcher_1';
+  view.players[2].name = 'martian_researcher_2';
+  await render(bar());
+  assert.match(text(id('players.switch.blue')), /…_1$/);
+  assert.match(text(id('players.switch.green')), /…_2$/);
+});
+
+test('four long names return to the menu when enlarged text leaves too few letters', async t => {
+  Object.assign(screen, {width: 375, fontScale: 1.8});
+  const view = game();
+  view.players = view.players.slice(0, 4);
+  view.players[1].name = 'Alexander';
+  const {id, text} = await draw(t, h(PlayerSwitcher, {view, player: view.players[1], select() {}}));
+  assert.match(text(id('players.menu')), /Alexander/);
 });
 
 for (const width of [375, 440]) {
@@ -684,6 +697,28 @@ test('Players updates positions and Passed with turn order in tabs and the picke
   assert.equal(text(id('players.switch.black')), 'Nova35 TR');
   assert.ok(id('players.switch.black').querySelector('[data-id="seat.check"]'));
   assert.match(label(id('players.switch.black')), /Position 5 of 5, Passed/);
+});
+
+test('the player menu drops down below its button and closes without changing the player', async t => {
+  screen.width = 375;
+  const view = game();
+  view.players[1].name = 'a_very_long_name';
+  const visits: Array<string | undefined> = [];
+  const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select: (p?: PublicPlayer) => visits.push(p?.color)});
+  const {id, tap, get, render} = await draw(t, bar());
+  Object.assign(id('players.menu'), {measureInWindow: (done: (...frame: number[]) => void) => done(61, 150, 298, 44)});
+  await tap('players.menu');
+  const list = id('dropdown');
+  assert.equal(native(list.parentElement!).style.paddingTop, 194);
+  assert.equal(native(list).style.marginLeft, 61);
+  assert.equal(native(list).style.width, 298);
+  await tap(get('[aria-label="Close player list"]'));
+  assert.ok(!id('dropdown'));
+  assert.deepEqual(visits, []);
+  await tap('players.menu');
+  screen.width = 440;
+  await render(bar());
+  assert.ok(!id('dropdown'));
 });
 
 test('Done returns to the expanded board breakdown after search', async t => {

@@ -16,7 +16,7 @@ import {Control} from './UI';
 import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
-import {playerColor} from './PlayMap';
+import {NamedPlayer, PlayerInText} from './NamedPlayer';
 import {playerName} from './computers';
 import {activityText} from './promptWords';
 
@@ -59,13 +59,6 @@ const resultType = {...type.strong, lineHeight: titleHeight};
 const titleInset = (layout.tap - titleHeight) / 2;
 const inset = (layout.tap - line) / 2;
 const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 2, maxWidth: '100%'} as const;
-export function ActionActor({actor, name}: {actor: string; name: string}) {
-  return <View style={[row, {maxWidth: '100%'}]}>
-    <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
-      borderColor: c.body, borderWidth: actor === 'black' ? 1 : 0}} />
-    <Text style={[type.strong, {flexShrink: 1}]}>{playerName(name)}</Text>
-  </View>;
-}
 
 export function tileArt(tileType: number) {
   const tile = tileNames[tileType]?.toLowerCase();
@@ -147,14 +140,16 @@ function recordedResults(entry: DisplayEntry, targets: Pick<Targets, 'spaces' | 
 
 type Targeted = Targets & {entry: DisplayEntry};
 
+type Other = {color: string; name: string};
+
 function Amount({effect: e, other, label, compact, linked}: {
-  effect: Counted | TileGain; other?: string; label?: React.ReactNode; compact?: boolean; linked?: boolean;
+  effect: Counted | TileGain; other?: Other; label?: React.ReactNode; compact?: boolean; linked?: boolean;
 }) {
   const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
   const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + cardResource(unit) : unit;
   const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
   const spokenUnit = Math.abs(e.amount) === 1 && (e.kind === 'draw' || unit === 'oceans') ? unit.slice(0, -1) : unit === 'spireScience' ? cardResource(unit) : unit;
-  const speech = [other, e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+  const speech = [other && playerName(other.name), e.kind === 'payment' && 'paid', amount, spokenUnit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
   return <View pointerEvents="none" accessible accessibilityLabel={speech}
     style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
     {label}
@@ -164,8 +159,6 @@ function Amount({effect: e, other, label, compact, linked}: {
 }
 
 const arrow = <Ionicons name="arrow-forward" size={15} color={c.muted} accessible={false} allowFontScaling={false} />;
-
-const ownerLabel = (name: string) => <Text accessible={false} style={[type.small, {flexShrink: 1, marginRight: 2}]}>{name}</Text>;
 
 function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnType<typeof useRecapLinks>}) {
   const actor = entry.display?.actor ?? entry.history?.actor;
@@ -186,13 +179,13 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
     const inline = i === 1 && !costs.length;
     const group = inline || !i ? undefined : 'gains' + i;
     const items = side.map((e, j) => {
-      const other = 'player' in e && e.player !== actor ? playerName(targets.names[e.player] ?? e.player) : '';
-      const label = other && (!i || !j) ? ownerLabel(other) : null;
+      const other = 'player' in e && e.player !== actor ? {color: e.player, name: targets.names[e.player] ?? e.player} : undefined;
+      const label = other && (!i || !j) ? <NamedPlayer small {...other} /> : null;
       if (e.kind !== 'tile') return <Amount key={j} compact effect={e} other={other} label={label} linked={linked} />;
       return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space, group)}
         style={[row, {minHeight: line, maxWidth: '100%'}, linked && extended]}>
         {label}
-        <Tile owner={other} target={links.bounds(e.space) ?? extended} effect={e} justifyContent="flex-end" {...targets} />
+        <Tile owner={other && playerName(other.name)} target={links.bounds(e.space) ?? extended} effect={e} justifyContent="flex-end" {...targets} />
       </View>;
     });
     if (inline) return items;
@@ -242,7 +235,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       {gains.map((e, i) => <Amount key={i} effect={e} />)}
     </View>}
     {tiles.map((e, i) => {
-      const other = e.player === actor ? '' : playerName(targets.names[e.player] ?? e.player);
+      const other = e.player === actor ? undefined : {color: e.player, name: targets.names[e.player] ?? e.player};
 
       // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
       // The last one can need part of the space before the next entry.
@@ -252,17 +245,17 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       const below = reachDown ? (reachUp ? inset : inset * 2 - between) : between;
       return <View key={e.space} testID="history.placement" pointerEvents="box-none"
         style={[formula, !reachUp && reachDown && {marginBottom: 8}]}>
-        {!!other && ownerLabel(other)}
-        <Tile owner={other} effect={e} justifyContent="flex-start" {...targets}
+        {other && <NamedPlayer small {...other} />}
+        <Tile owner={other && playerName(other.name)} effect={e} justifyContent="flex-start" {...targets}
           target={{minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
         {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
       </View>;
     })}
     {others.map(([player, changes]) => {
-      const name = targets.names[player] ?? player;
+      const other = {color: player, name: targets.names[player] ?? player};
       return <View key={player} testID="history.other" pointerEvents="none" style={formula}>
-        <ActionActor actor={player} name={name} />
-        {changes.map((e, i) => <Amount key={i} effect={e} other={playerName(name)} />)}
+        <NamedPlayer {...other} />
+        {changes.map((e, i) => <Amount key={i} effect={e} other={other} />)}
       </View>;
     })}
   </View>;
@@ -295,6 +288,13 @@ export function ActionResults({entry, compact, attached, ...targets}: Targets & 
   </>;
 }
 
+// Marks the other player whom a title names.
+function Title({text, rival}: {text: string; rival?: Other}) {
+  const at = rival ? text.lastIndexOf(rival.name) : -1;
+  if (!rival || at < 0) return activityText(text);
+  return <>{activityText(text.slice(0, at))}<PlayerInText {...rival} />{text.slice(at + rival.name.length)}</>;
+}
+
 function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const card = actionCard(entry);
   const actor = entry.history?.actor && targets.names[entry.history.actor];
@@ -305,13 +305,13 @@ function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: Dis
   const [open, setOpen] = useSheet(JSON.stringify([entry.timestamp, entry.text, card?.name,
     entry.history?.actor, entry.history?.turn, entry.history?.action]));
   const trigger = useDetailFocus(open);
-  const verb = card?.name === 'Sell Patents' ? '' : activityText(card?.verb ?? '');
-  const reference = entry.display && !entry.display.play && verb && verb !== 'From' ? verb + ' ' : '';
+  const verb = card?.name === 'Sell Patents' ? '' : card?.verb ?? '';
+  const reference = entry.display && !entry.display.play && verb && verb !== 'From' ? activityText(verb) + ' ' : '';
   const at = entry.display?.space;
   const plain = entry.display ? [entry.display.title, entry.display.card,
     at && 'at ' + spaceName(targets.spaces.find(s => s.id === at) ?? {id: at})].filter(Boolean).join(' ') : actorLine(entry, actor).text;
-  const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{verb && verb + ' '}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
-    : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}>{activityText(plain)}</Text>;
+  const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{!!verb && <><Title text={verb} rival={entry.display?.rival} /> </>}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
+    : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}><Title text={plain} rival={entry.display?.rival} /></Text>;
   const inlinePrice = !!card && !compact && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
   const links = useRecapLinks(compact ? targets.tiles : []);
   const historyLink = targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :

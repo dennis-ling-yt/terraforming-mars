@@ -12,6 +12,7 @@ export const screen = {width: 375, height: 667, fontScale: 1};
 Object.assign(globalThis, {window, document: window.document, screen, react: React, require: String,
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
+window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, width: number, height: number) => void) => done(0, 0, 0, 0);
 
 // A card the filters hide, the closed resource table, the prepared project list and the header during a search
 // stay drawn out of sight. These tests ask what a player can see, unless they name one of the four.
