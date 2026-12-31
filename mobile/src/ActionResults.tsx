@@ -202,7 +202,7 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
   return <>
     {sections[0]}
     {sections[1]}
-    {!!others.size && <View pointerEvents="box-none" style={[wrap, {justifyContent: 'flex-end', columnGap: 10}]}
+    {!!others.size && <View pointerEvents="box-none" style={[wrap, {justifyContent: 'flex-end', columnGap: 10, marginLeft: 4}]}
       onLayout={linked && gains.some(e => e.kind === 'tile' && e.player !== actor) ? links.measure('others') : undefined}>
       {sections.slice(2)}
     </View>}

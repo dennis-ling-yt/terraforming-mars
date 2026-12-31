@@ -29,8 +29,7 @@ function useTabMotion(index: number, step: number) {
   const [motion, setMotion] = useState(false);
   React.useEffect(() => {
     const api = RN.Animated;
-    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' ||
-        typeof api.Value.prototype?.interpolate !== 'function') return;
+    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function') return;
     return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
   }, []);
   const x = index * step;
@@ -139,13 +138,7 @@ function useTabMotion(index: number, step: number) {
       if (swipes) swipes.motion = undefined;
     };
   }, [values, x, step, swipes]);
-  return React.useMemo(() => values && {
-    lift: tabs.map((_, i) => values.position.interpolate({
-      inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
-      outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
-    })),
-    pill: [{translateX: values.position}, {translateX: values.catchUp}],
-  }, [values, step]);
+  return React.useMemo(() => values && [{translateX: values.position}, {translateX: values.catchUp}], [values]);
 }
 
 export const tabBarHeight = (width: number, fontScale: number) => Math.max(52, Math.round(56 * phoneScale(width)), 26 + 13.5 * fontScale);
@@ -165,8 +158,8 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
     return () => {swipes.hover = undefined;};
   }, [swipes]);
   const index = tabs.findIndex(([id]) => id === tab);
-  const motion = useTabMotion(index, searching ? 0 : measured);
-  const TabContent = RN.Animated?.View ?? View;
+  const pill = useTabMotion(index, searching ? 0 : measured);
+  const Pill = RN.Animated?.View ?? View;
   const scale = phoneScale(width);
   const step = measured || (contentWidth(width) - 2 * inset) / tabs.length;
   const room = step - 16;
@@ -189,8 +182,8 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
       const page = swipes.page && {...swipes.page, select: (i: number) => select(tabs[i][0])};
       swipes.begin(event, page, undefined, {left: (width - tabs.length * step) / 2, step});
     })}>
-    <TabContent testID="game.pill" pointerEvents="none" aria-hidden
-      style={[s.pill, {width: step, transform: motion?.pill ?? [{translateX: index * step}]}]} />
+    <Pill testID="game.pill" pointerEvents="none" aria-hidden
+      style={[s.pill, {width: step, transform: pill ?? [{translateX: index * step}]}]} />
     {tabs.map(([i, name, icon], index) => {
       const selected = !searching && tab === i;
       const disabled = searching || i === 3 && busy;
@@ -201,7 +194,7 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
         accessibilityState={{selected}} disabled={disabled}
         onPress={() => select(i)}
         style={[s.tab, {minHeight: tabHeight}, disabled === true && {opacity: 0.55}]}>
-        <TabContent pointerEvents="none" style={[s.content, {transform: [{translateY: motion?.lift[index] ?? 0}]}]}>
+        <View pointerEvents="none" style={s.content}>
           <Ionicons name={icon} size={Math.round(20 * scale)} color={color} />
           <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
             onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
@@ -210,7 +203,7 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
             } : undefined}
             style={[{color, fontSize: caption, fontWeight: '500'}, fit]}>{name}</Text>
           {waiting && <View style={s.pending} />}
-        </TabContent>
+        </View>
       </Control>;
     })}
   </UnderStock>;

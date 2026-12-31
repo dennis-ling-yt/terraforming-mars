@@ -85,8 +85,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     const cards = native(id('cards.scroll'));
     levelTabs(frame);
     const touch = drag(24);
-    assert.ok(frame(2).lift < frame(4).lift && frame(4).lift < 0);
-    assert.equal(frame(1).lift, 0);
+    levelTabs(frame);
     assert.equal(position(), 2 * step + 24);
     assert.equal(pillPosition(id), 2 * step + 24);
     touch.move(130);
@@ -104,10 +103,9 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await touch.end(32);
     assert.equal(slides[1].from, 2 * step + 32);
     assert.equal(slides[1].to, 2 * step);
-    const returning = frame(4).lift;
-    assert.ok(returning < 0);
     slides[1].frame(0.5);
-    assert.ok(frame(4).lift > returning && frame(4).lift < 0);
+    assert.equal(position(), 2 * step + 16);
+    levelTabs(frame);
     slides[1].frame(1);
     levelTabs(frame);
     const commit = drag(81);

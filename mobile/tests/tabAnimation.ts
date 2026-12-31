@@ -6,12 +6,6 @@ export class Value {
   current: number;
   constructor(value: number) {this.current = value;}
   setValue(value: number) {this.current = value;}
-  interpolate({inputRange, outputRange, extrapolate}: {
-    inputRange: number[]; outputRange: number[]; extrapolate: string;
-  }) {
-    assert.equal(extrapolate, 'clamp');
-    return {value: this, inputRange, outputRange};
-  }
   stopAnimation(read: (value: number) => void) {
     const frame = this.current;
     frames.push(() => read(frame));
@@ -43,18 +37,12 @@ export function tabFrame(id: (name: string) => HTMLElement, index: number) {
   const tab = id('tab.' + index);
   const content = tab.firstElementChild!;
   assert.ok(content.contains(tab.querySelector('span')) && content.contains(tab.querySelector('u')));
-  const {transform} = native(content).style as {transform?: Array<{translateY: number | ReturnType<Value['interpolate']>}>};
-  assert.ok(transform);
-  const lift = transform[0].translateY;
-  if (typeof lift === 'number') return {lift, position: undefined};
-  const {value, inputRange, outputRange} = lift;
-  const position = value.current;
-  const x = Math.max(inputRange[0], Math.min(position, inputRange.at(-1)!));
-  const i = inputRange.findIndex((stop, i) => i > 0 && x <= stop);
-  const progress = (x - inputRange[i - 1]) / (inputRange[i] - inputRange[i - 1]);
-  return {position, lift: outputRange[i - 1] + progress * (outputRange[i] - outputRange[i - 1])};
+  const {transform} = native(id('game.pill')).style as {transform?: Array<{translateX: number | Value}>};
+  const x = transform?.[0].translateX;
+  return {still: native(content).style.transform === undefined, position: typeof x === 'object' ? x.current : undefined};
 }
 
+// Only the bubble moves. The captions stand still.
 export function levelTabs(frame: (index: number) => ReturnType<typeof tabFrame>) {
-  assert.deepEqual([0, 1, 2, 4, 3].map(i => frame(i).lift), [0, 0, 0, 0, 0]);
+  assert.ok([0, 1, 2, 4, 3].every(i => frame(i).still));
 }

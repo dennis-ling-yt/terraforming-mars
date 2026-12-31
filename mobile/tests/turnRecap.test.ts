@@ -290,6 +290,16 @@ test('Recap addresses the viewer beside their marker when a player steals from t
   assert.match(text(id('recap.entry')), /^LunaStole from\s+you\+2$/);
 });
 
+test('the first other player of a Recap line stands as far from the amounts as the next one', async t => {
+  const stock = (player: string, amount: number) => ({kind: 'stock' as const, player, unit: 'plants' as const, amount});
+  const view = game([row('Luna used City standard project', {actor: 'green', kind: 'standard', history: {...second, role: 'action',
+    effects: [stock('green', 2), stock('red', -1)]}})]);
+  const {id} = await draw(t, play(view));
+  const line = (node: Element): Element => native(node)?.style?.columnGap === 10 ? node : line(node.parentElement!);
+  const others = native(line(id('recap.entry').querySelector('[aria-label="You -1 plants"]')!)).style;
+  assert.equal(others.marginLeft + 6, others.columnGap);
+});
+
 test('a line under a rival called You does not say their name again', async t => {
   const view = game([row('You added 1 Microbe to Tardigrades from Viral Enhancers', {actor: 'green', parts: [{text: 'You added 1 Microbe to '},
     {text: 'Tardigrades', card: 'Tardigrades'}, {text: ' from '}, {text: 'Viral Enhancers', card: 'Viral Enhancers'}]})]);

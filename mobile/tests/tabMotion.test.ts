@@ -152,7 +152,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     const pill = native(id('game.pill')).style;
     assert.equal(pill.width, room / 5);
     assert.equal(pillPosition(id), midway);
-    assert.ok(frame(2).lift < frame(1).lift);
+    levelTabs(frame);
     assert.ok(midway !== undefined && midway > room / 5 && midway < first.to);
     await tap('tab.1');
     selected(1);
@@ -161,7 +161,6 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     assert.equal(slides[1].to, room / 5);
     slides[1].frame(0.7);
     const reversed = position();
-    assert.ok(frame(1).lift < frame(2).lift);
     assert.ok(reversed !== undefined && reversed < midway && reversed > room / 5);
     await tap('tab.2');
     selected(2);
@@ -204,7 +203,7 @@ test('resting captions center in the 440 pill on mount and return to Turn', asyn
       assert.ok(native(id('tab.' + i).firstElementChild!).style.gap <= 3);
       const previousLift = i === 0 ? -2 : 0;
       const shift = ((tab.paddingTop ?? 0) - (tab.paddingBottom ?? 0)) / 2;
-      return row + Math.round(3 * (shift + frame(i).lift - previousLift));
+      return row + Math.round(3 * (shift - previousLift));
     });
     assert.deepEqual(bottoms, [2740, 2740, 2741, 2741]);
   };
@@ -214,7 +213,7 @@ test('resting captions center in the 440 pill on mount and return to Turn', asyn
     selected(i);
     const slide = slides.at(-1)!;
     slide.frame(0.4);
-    assert.ok(frame(1).lift < 0);
+    levelTabs(frame);
     slide.frame(1);
     check();
   }
@@ -282,14 +281,10 @@ test('pending motion preference and a late read cannot override a live reduction
   assert.equal(position(), 136);
 });
 
-for (const missing of ['Animated', 'View', 'Value', 'timing', 'interpolate', 'motion reader', 'listener', 'rejected read', 'reduced']) {
+for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', 'listener', 'rejected read', 'reduced']) {
   test('selection snaps to Cards with motion unavailable, ' + missing, async t => {
     if (missing === 'Animated') device.animation();
-    else if (missing === 'interpolate') {
-      const interpolate = Value.prototype.interpolate;
-      Reflect.deleteProperty(Value.prototype, 'interpolate');
-      t.after(() => {Value.prototype.interpolate = interpolate;});
-    } else if (missing === 'motion reader') Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');
+    else if (missing === 'motion reader') Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');
     else if (missing === 'listener') {
       const listen = AccessibilityInfo.addEventListener;
       Object.assign(AccessibilityInfo, {addEventListener(event: string, fn: (value: boolean) => void) {
