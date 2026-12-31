@@ -11,7 +11,7 @@ import {App} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
 // Random games played by an app that stays open, compared with an app that has just opened the same save.
-// MARS_FRESH_LOAD=<games> plays that many games to the end and compares every step.
+// MARS_FRESH_LOAD=<games> plays that many games to the end and compares every step, MARS_FRESH_FAST=1 in Fast mode.
 const long = Number(process.env.MARS_FRESH_LOAD) || 0;
 const first = Number(process.env.MARS_FRESH_SEED) || 1;
 const names = ['sol', 'luna', 'nova'];
@@ -38,7 +38,7 @@ function generator(seed: number) {
 // What the service sends each seat after every move.
 function record(seed: number, length: number) {
   const pick = generator(seed);
-  let state: State = engine.create(names);
+  let state: State = engine.create(names, false, 'yours', !!process.env.MARS_FRESH_FAST);
   const steps: Array<Step> = [];
   while (steps.length < length) {
     const {views, log} = engine.inspect(state, true);
