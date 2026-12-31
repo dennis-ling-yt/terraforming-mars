@@ -4,7 +4,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {namedPlayerByColor, type PlayerView, type Space} from './game';
+import {namedPlayerByColor, turnNumber, type PlayerView, type Space} from './game';
 
 import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
@@ -504,6 +504,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const active = reveal === space.id;
     const fresh = placed?.includes(space);
     const contributes = onPick && !active && contributors?.includes(space.id);
+    const number = turnNumber(view, space.color);
     const disabled = !enabled(space);
     const alternative = picking && !disabled && !active && !contributes;
     const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
@@ -529,7 +530,9 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         {marker(space, active ? size-7 : size, onPick ? size : undefined)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {/* The next row paints its upper tip over the lower left corner. */}
-        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]} />}
+        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
+          {number > 0 && <Text allowFontScaling={false} style={[s.number, space.color === 'black' && {color: c.white}]}>{number}</Text>}
+        </View>}
       </Pressable>
     );
   }
@@ -608,13 +611,14 @@ const s = StyleSheet.create({
   hex: {alignItems: 'center', justifyContent: 'center'},
   dot: {
     position: 'absolute',
-    bottom: 0, left: 2,
+    bottom: 0, left: 2, alignItems: 'center', justifyContent: 'center',
     width: 13, height: 13, borderRadius: layout.small,
     borderColor: 'white',
     borderWidth: 1,
   },
   check: {position: 'absolute', right: 0, top: 2, width: 12, height: 12, borderRadius: layout.small,
     backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
+  number: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},

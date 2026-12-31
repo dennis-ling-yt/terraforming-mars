@@ -185,7 +185,7 @@ test('Mars marks stay behind seats and preserve zoom and offsets through expiry'
   assert.match(label(tile), /^C1.*City.*Just placed/);
   assert.match(label(id('map.15')), /Greenery.*Just placed/);
   assert.equal(native(tile.firstElementChild!.firstElementChild!).style.tintColor, c.gold);
-  assert.equal(tile.lastElementChild?.textContent, '');
+  assert.equal(tile.lastElementChild?.textContent, '1');
   assert.deepEqual(native(tile).style, bounds);
   assert.ok(!state(tile).selected && get('[aria-label="Fit"]') && !get('[aria-label="Clear highlight"]'));
   const caption = id('move.mars');

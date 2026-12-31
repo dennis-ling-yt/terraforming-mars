@@ -120,7 +120,7 @@ for (const width of [375, 440]) {
     const {tap, get, id, text, render} = await draw(t, play(view));
     await tap('tab.1');
     assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · luna');
-    assert.equal(text(id('map.36')), '');
+    assert.equal(text(id('map.36')), '2');
     await tap('map.36');
     assert.match(text(get('aside')), /luna/);
     assert.doesNotMatch(text(get('aside')), /Seat/);
@@ -137,11 +137,17 @@ for (const width of [375, 440]) {
         assert.match(label, /blue/);
         assert.doesNotMatch(label, /luna|terra|undefined|Seat |\byou\b/i);
       }
+      assert.equal(text(id('map.36')), '');
     }
     await render(play(view));
     assert.match(text(get('aside')), /luna/);
     assert.doesNotMatch(text(get('aside')), /Seat/);
     assert.match(id('map.36').getAttribute('aria-label')!, /luna/);
+    for (const [i, players] of [[sol, luna], [luna, sol]].entries()) {
+      await render(play({...view, players}));
+      assert.equal(text(id('map.36')), String(2 - i));
+      assert.equal(text(id('order.ring.blue')), text(id('map.36')));
+    }
   });
 
   test('opening deal tracks validity independently from ID rotation at ' + width, async t => {

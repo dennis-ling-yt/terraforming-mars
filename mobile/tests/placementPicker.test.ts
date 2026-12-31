@@ -96,8 +96,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.ok(cell.querySelector('i'));
       await tap(cell);
     }
-    assert.equal(text(id('map.18').lastElementChild as HTMLElement), '');
-    assert.equal(text(id('map.35').lastElementChild as HTMLElement), '');
+    assert.equal(text(id('map.18').lastElementChild as HTMLElement), '1');
+    assert.equal(text(id('map.35').lastElementChild as HTMLElement), '2');
     assert.equal(native(id('map.36')).style.opacity, 0.35);
     assert.equal(main.querySelectorAll('[aria-label*="Contributes"]').length, 3);
     assert.equal(save.mock.callCount(), 1);
@@ -674,7 +674,7 @@ test('each volcano and Noctis keep bonuses on the map and names in spoken labels
   for (const [key] of sites) Object.assign(spaces.find(s => s.id === key)!, {tileType: 2, color: 'red'});
   await refresh({...view});
   for (const [key, position, name] of sites) {
-    assert.equal(text(cell(key)), '');
+    assert.equal(text(cell(key)), '1');
     assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name + ' · City'));
     await tap(cell(key));
     assert.ok(text(get('aside')).includes(position + ' · ' + name));
