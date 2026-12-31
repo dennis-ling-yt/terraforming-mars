@@ -321,10 +321,9 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
           })}
         </View>;
       })}
-      <Text style={[type.small, all.note]} accessibilityLiveRegion="polite">
-        {active ? 'Sorted by ' + active.label + ' · Tap Reset for turn order.' :
-          seated ? 'Tap a column to sort or a player to open their board.' : 'Tap a column to sort.'}
-      </Text>
+      {(active || seated) && <Text style={[type.small, all.note]} accessibilityLiveRegion="polite">
+        {active ? 'Sorted by ' + active.label + ' · Tap Reset for turn order.' : 'Tap a player to open their board.'}
+      </Text>}
       {mode === 'resources' && <Text style={type.small}>M€ production excludes TR.</Text>}
     </View>
   );

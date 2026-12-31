@@ -51,6 +51,9 @@ test('Final scores names the viewer by color and name or leaves the personal fin
   assert.ok(get('[aria-label="#1  luna, 20 TR, 56 VP"]'));
   assert.ok(get('[aria-label="#2  sol (you), 20 TR, 47 VP"]'));
   assert.ok(id('review.open'));
+  await render(play(game([{...rival, name: 'Sol', color: 'blue'}, owner])));
+  assert.ok(get('[aria-label="#1  Sol, player 1, 20 TR, 56 VP"]'));
+  assert.ok(get('[aria-label="#2  sol, player 2 (you), 20 TR, 47 VP"]'));
   await render(play(game([owner, {...owner}])));
   assert.doesNotMatch(text(), /You finished|You tied|915/);
   assert.ok(!id('review.open') && !get('[aria-label*="(you)"]'));

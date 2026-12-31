@@ -121,11 +121,14 @@ test('target labels distinguish a person from a computer with the same displayed
   const view = game();
   view.players[1].name = 'atlas';
   view.players[2].name = 'Atlas · Hard CPU';
-  assert.equal(playerLabel(view, 'yellow'), 'atlas, yellow');
-  assert.equal(playerLabel(view, 'green'), 'Atlas, green');
+  assert.equal(playerLabel(view, 'yellow'), 'atlas, player 2');
+  assert.equal(playerLabel(view, 'green'), 'Atlas, player 3');
   assert.equal(playerLabel(view, 'red'), 'Sol (you)');
   view.players[2].color = 'orange';
-  assert.equal(playerLabel(view, 'orange'), 'Atlas, orange');
+  assert.equal(playerLabel(view, 'orange'), 'Atlas, player 3');
+  assert.deepEqual(review(view)!.rows.map(row => row.name).sort(), ['Atlas (orange)', 'Sol', 'atlas (yellow)']);
+  view.players[1].name = 'you';
+  assert.equal(playerLabel(view, 'yellow'), 'Player “you”');
 });
 
 test('a missing rival name leaves the target color and a readable tied review', () => {

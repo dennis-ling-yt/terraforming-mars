@@ -80,5 +80,5 @@ export function fitNames(view: PlayerView, room: number) {
   }
   const letters = shorten(3).map(name => fits(name) ? name : name.replace('…', ''));
   if (letters.every(fits) && clear(letters)) return letters;
-  return players.map((player, i) => fits(full[i]) ? full[i] : i + 1 + ' ' + Array.from(player.name ?? '')[0]);
+  return players.map((player, i) => fits(full[i]) ? full[i] : i + 1 + ' ' + Array.from(playerName(player.name))[0]);
 }

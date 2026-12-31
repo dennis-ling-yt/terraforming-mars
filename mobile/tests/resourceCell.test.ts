@@ -41,6 +41,7 @@ test('a name reduced to a number and a letter counts in turn order, which change
   const next = [...first.slice(1), first[0]];
   assert.deepEqual(fitNames({...view, players: first}, 2.2), ['1 M', 'You', '3 M', '4 M', '5 M']);
   assert.deepEqual(fitNames({...view, players: next}, 2.2), ['You', '2 M', '3 M', '4 M', '5 M']);
+  assert.deepEqual(fitNames({...view, players: next.map((p, i) => i === 2 ? {...p, name: ''} : p)}, 2.2), ['You', '2 M', '3 U', '4 M', '5 M']);
   assert.equal(shortName({...view, players: [players[4], ...players.slice(0, 4)]}, players[4], 6), '1 you');
 });
 

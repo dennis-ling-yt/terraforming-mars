@@ -1,6 +1,6 @@
 // A small, dependency-free boundary for the uploaded server's guest protocol.
 // Only the gateway needs the guest URLs. A seat ID grants control of that seat.
-import {playerName, type Difficulty} from './computers.ts';
+import {otherName, playerName, type Difficulty} from './computers.ts';
 
 export type Seat = {id: string; name: string; color: string};
 export type CreatedGame = {
@@ -124,10 +124,10 @@ export function turnPosition(view: PlayerView, color?: string) {
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;
-  let name = playerName(player.name);
-  const lower = name.toLowerCase();
+  const lower = playerName(player.name).toLowerCase();
+  let name = color === roster.color ? playerName(player.name) : otherName(playerName(player.name));
   if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
-    name += ', ' + color;
+    name += ', player ' + (roster.players.indexOf(player) + 1);
   }
   return name + (color === roster.color ? ' (you)' : '');
 }
