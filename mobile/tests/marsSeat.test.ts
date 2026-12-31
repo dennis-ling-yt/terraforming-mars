@@ -355,6 +355,19 @@ for (const width of [375, 440]) {
   });
 }
 
+test('a taken goal tells its owner from another player of the same name', async t => {
+  const view = turn();
+  const [own, rival] = view.players;
+  const goal = {color: rival.color, playerName: 'Atlas', scores: []};
+  const game = {...view.game, milestones: [{...goal, name: 'Mayor'}]};
+  const {id, render, tap, text} = await draw(t, play({...view, game,
+    players: [own, {...rival, name: 'Atlas'}, {...rival, name: 'Atlas', color: 'yellow'}]}));
+  await tap('tab.1');
+  assert.ok(text(id('goal.Mayor')).includes('Claimed · Atlas (blue)'));
+  await render(play({...view, game, players: [own, {...rival, name: 'Atlas'}]}));
+  assert.match(text(id('goal.Mayor')), /Claimed · Atlas$/);
+});
+
 test('a fresh Enter can reopen Standard projects after focus moved before release', async t => {
   const {id, tap, get} = await draw(t, play(turn()));
   await tap('tab.1');

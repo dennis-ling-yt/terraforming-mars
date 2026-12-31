@@ -120,7 +120,7 @@ function Scores({data}: {data: Review}) {
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, grid ?? {flexDirection: 'row'}]}>
       <View testID="review.labels" style={{...sharedRows, width: labelWidth}}>
-        <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8}]}>
+        <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8}, !overflow && {justifyContent: 'center'}]}>
           <Text style={type.strong}>Final VP</Text>
           {overflow && <View style={s.row}>
             <Text style={type.small}>{rows.length} players</Text>

@@ -151,6 +151,7 @@ for (const width of [375, 440]) {
     assert.ok(id('review.scores').closest('aside')?.querySelector('[data-art="backdrop"]'));
     assert.equal(native(id('review.green').firstElementChild!).style.justifyContent, 'flex-end');
     assert.equal(native(id('review.labels').firstElementChild!).style.alignItems, 'flex-start');
+    assert.equal(native(id('review.labels').firstElementChild!).style.justifyContent, 'flex-end');
     const scroller = id('review.columns');
     assert.equal(Reflect.get(native(scroller), 'showsHorizontalScrollIndicator'), true);
     assert.match(text(id('review.labels')), /5 players/);
@@ -262,6 +263,7 @@ test('three short score headings fit at 375 and scrolling columns accommodate lo
   const {id, tap, render} = await draw(t, play(game()));
   await tap('review.open');
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
+  assert.equal(native(id('review.labels').firstElementChild!).style.justifyContent, 'center');
   await render(play(game(5)));
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), true);
   const width = native(id('review.green')).style.width;

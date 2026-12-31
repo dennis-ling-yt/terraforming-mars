@@ -213,6 +213,15 @@ test('an opponent named you is distinct from the viewer in both draft cues', asy
   assert.match(id('seat.red').getAttribute('aria-label')!, /\(you\), Position 2 of 2/);
 });
 
+test('the draft tells the next player from another one shown with the same name', async t => {
+  await bundledArt(t);
+  const [self, blue, green] = view.players;
+  const {id, text} = await draw(t, play({...view, players: [self, {...blue, name: 'Atlas · Easy CPU'}, {...green, name: 'Atlas'}]}));
+  const scroll = id('turn.scroll');
+  assert.ok(text(scroll).includes('Pass to Atlas (blue)'));
+  assert.equal(scroll.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to Atlas (blue)');
+});
+
 test('a missing draft title keeps the usual heading fallback', async t => {
   await bundledArt(t);
   const {id, text} = await draw(t, play(offer({title: undefined})));

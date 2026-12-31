@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button} from './UI';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
-import type {Game, PlayerView} from './game';
+import {fullName, namedPlayerByColor, type Game, type PlayerView} from './game';
 import {same} from './same';
 import {turnOptions} from './cardGuide';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, projection, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
@@ -21,7 +21,10 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const {game} = view;
   const claim = action === 'Claim';
   const taken = !!(goal.playerName || goal.color);
-  const owner = goal.playerName?.trim() ? playerName(goal.playerName) : goal.color?.trim() && scoreName(view, goal.color, goal);
+  const taker = namedPlayerByColor(view, goal.color);
+  const owner = goal.playerName?.trim() ?
+    taker && playerName(taker.name) === playerName(goal.playerName) ? fullName(view, taker) : playerName(goal.playerName) :
+    goal.color?.trim() && scoreName(view, goal.color, goal);
   const status = claim ? 'Claimed' : 'Funded';
   const summary = owner ? status + ' · ' + owner : status;
   const detail = owner ? status + ' by ' + owner : status;
