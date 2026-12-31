@@ -142,9 +142,8 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
       let previousTime = clock;
       return <React.Fragment key={key}>
         {showDay && (
-          <LogPart style={[s.row, {justifyContent: 'space-between', flexWrap: 'wrap', marginTop: layout.gap}]}>
+          <LogPart style={{marginTop: layout.gap}}>
             <Text accessibilityRole="header" style={s.head}>{day}</Text>
-            {i === 0 && <Text style={type.small}>Newest actions first</Text>}
           </LogPart>
         )}
         <View collapsable={false} testID="history.entry" onLayout={i ? undefined : event => {
