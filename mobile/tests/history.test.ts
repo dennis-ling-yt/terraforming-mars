@@ -1553,7 +1553,7 @@ test('a resource on another card gets a line with that card, and a rival names t
   const own = entry('').history;
   log(t, [{...added('Sol', 'Animal', 'Pets', {of: 'two'}), actor: 'blue'}, added('Luna', 'Microbe', 'Decomposers', own), added('Luna', 'Microbe', 'Decomposers', own),
     {...entry('Luna placed city tile at 34'), history: {...own, tile: tile('34')}}, root]);
-  const {id, get, tap} = await draw(t, play(view));
+  const {id, get, tap, render} = await draw(t, play(view));
   await tap('tab.3');
   const list = id('history.entries');
   assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 1);
@@ -1565,6 +1565,9 @@ test('a resource on another card gets a line with that card, and a rival names t
   assert.deepEqual(links.map(link => link.minHeight), [44, 32, 44]);
   assert.ok(links.every((link, i) => !i || 6 + links[i - 1].marginBottom + link.marginTop >= 0));
 
+  // In a row that wraps, a phone counts uneven margins only for a link that is not centered.
+  assert.ok(links.every(({alignSelf}) => String(alignSelf) === 'flex-end'));
+
   // A card name stands closer to its own amount than to the amount before it.
   const rival = id('history.other');
   assert.deepEqual(Array.from(rival.children, node => node.textContent), ['Sol+1', 'Pets+1']);
@@ -1573,6 +1576,13 @@ test('a resource on another card gets a line with that card, and a rival names t
   // The last link ends above the next entry.
   const {marginBottom} = native(rival).style;
   assert.ok(-links[2].marginBottom - marginBottom <= native(id('history.entry')).style.paddingBottom);
+
+  // A tile that was replaced later opens nothing, so it leaves its touches to the links around it.
+  const replaced = structuredClone(view);
+  replaced.game.spaces[0].tileType = 0;
+  await render(play(replaced));
+  assert.ok(!get('[aria-label="Show city on Mars"]'));
+  assert.equal(Reflect.get(native(get('[aria-label^="city "]')), 'pointerEvents'), 'none');
   await tap(get('[aria-label="Sol, Pets"]'));
   assert.ok(id('reader.face'));
 });

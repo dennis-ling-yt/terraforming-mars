@@ -74,9 +74,12 @@ type Targets = {
   tiles: PlacementLink[];
 };
 
+// In a row that wraps, a phone centers a link without its margins, so one with uneven margins misses its line. Its end keeps both.
+const onLine = {alignSelf: 'flex-end'} as const;
+
 // Only remove the facing insets of links that share actual screen space.
 const extended = {minHeight: layout.tap, marginVertical: -inset};
-const below = {minHeight: layout.tap - inset, marginBottom: -inset, paddingBottom: inset};
+const below = {...onLine, minHeight: layout.tap - inset, marginBottom: -inset, paddingBottom: inset};
 function useRecapLinks(spaces: PlacementLink[]) {
   const [frames, setFrames] = React.useState<Record<string, LayoutRectangle & {parent?: string}>>({});
   const measure = (key: string, parent?: string) => spaces.length ? (event: LayoutChangeEvent) => {
@@ -103,7 +106,7 @@ function useRecapLinks(spaces: PlacementLink[]) {
     const below = near.some(link => link.y > rect.y && link.y < rect.y + Math.max(rect.height, layout.tap));
     if (!above && !below) return;
     const height = layout.tap - (above ? inset : 0) - (below ? inset : 0);
-    return {minHeight: height, height: id === 'title' ? undefined : height,
+    return {...onLine, minHeight: height, height: id === 'title' ? undefined : height,
       marginTop: above ? 0 : -inset, marginBottom: below ? 0 : -inset,
       paddingTop: above ? 0 : inset, paddingBottom: below ? 0 : inset};
   }
@@ -128,7 +131,7 @@ export function Tile({effect, tiles, spaces, locate, justifyContent, target, own
   const content = <><BoardIcon name={tileArt(effect.tileType)} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{at}</Text></>;
   return link ? <Control onPress={guardNextPress(() => locate(link))} accessibilityRole="link"
     accessibilityLabel={prefix + 'Show ' + tile + place + ' on Mars'} style={[row, {gap: 3, justifyContent}, target]}>{content}</Control>
-    : <View accessible accessibilityLabel={prefix + tile + ' ' + at}
+    : <View pointerEvents="none" accessible accessibilityLabel={prefix + tile + ' ' + at}
       style={[row, {gap: 3}]}>{content}</View>;
 }
 
@@ -263,7 +266,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
     const above = up ? inset * 2 - between : between;
     const below = down ? (up ? inset : inset * 2 - between) : between;
     return {style: [formula, !up && down && linked === rivals.length && {marginBottom: 8}],
-      target: {minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}};
+      target: {...onLine, minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}};
   }
   return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0, marginBottom: follows ? rowGap - 2 : 0} : {gap: 2}}>
     {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
