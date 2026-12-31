@@ -46,7 +46,7 @@ import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
-import {completeOffer, draftPrompt, isStandardPicker, singleCardChoice} from './turnGuide';
+import {completeOffer, draftPrompt, fastModeRule, isStandardPicker, secondActionOrPass, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, PlacementResult} from './PlayMap';
 
@@ -530,7 +530,10 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   const options = prompt.options ?? [];
   const count = options.length;
   const compact = useCompactOpening();
-  const title = <Text accessibilityRole="header" style={s.heading}>Opening deal</Text>;
+  const title = <>
+    <Text accessibilityRole="header" style={s.heading}>Opening deal</Text>
+    {view.game.gameOptions.fastModeOption === true && <Text style={s.body}>Fast mode: {fastModeRule.charAt(0).toLowerCase() + fastModeRule.slice(1)}</Text>}
+  </>;
   return (
     <View style={s.section}>
       {!compact && title}
@@ -909,7 +912,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
         </Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={inlineRecap ? s.menuHeading : s.heading}
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
-        {inlineRecap ? prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
+        {inlineRecap ? secondActionOrPass(view, prompt) ? 'Second action or pass' : prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
       </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && !amountOnly(fee, view) && <Text style={s.mint}>{cardName(fee.sourceCard)}</Text>}
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}

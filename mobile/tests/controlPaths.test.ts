@@ -668,3 +668,55 @@ test('computer difficulty shows the checked choice in bright text alone', async 
     assert.equal(native(button.firstElementChild!).style.color, level === 'Hard' ? c.cyan : c.muted);
   }
 });
+
+async function newGame(t: TestContext, homes: Home[]) {
+  storage.clear();
+  await remember('local');
+  // The app names each request and game with this.
+  Object.assign((await import('expo')).uuid, {v4: () => crypto.randomUUID()});
+  const sent: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: {body: string}) => {
+    if (new URL(url).pathname === '/home') return Response.json(homes.length > 1 ? homes.shift() : homes[0]);
+    sent.push(JSON.parse(init.body));
+    return Response.json({id: 'new'});
+  });
+  const ui = await draw(t, h(App));
+  const label = (text: string) => ui.get('[aria-label="' + text + '"]');
+  await ui.tap('lobby.create');
+  await ui.tap('table.computer');
+  return {
+    ...ui, label, sent,
+    turn: (on: boolean) => act(() => prop(label('Fast mode'), 'onValueChange')(on)),
+    create: async () => {
+      await ui.tap('table.invite');
+      for (let i = 0; i < 20; i++) await act(async () => {});
+    },
+  };
+}
+
+for (const on of [false, true]) {
+  test('New game has a Fast mode switch that starts off and sends only a choice, on ' + on, async t => {
+    const {label, text, turn, create, sent} = await newGame(t, [{...home, supportsFastMode: true}]);
+    const panel = (name: string) => label(name).parentElement!.parentElement;
+    assert.equal(prop(label('Fast mode'), 'value'), false);
+    assert.equal(panel('Fast mode'), panel('Show other players’ VP'));
+    assert.match(text(), /Fast modeTake two actions every turn, or pass for the generation\./);
+    if (on) await turn(true);
+    assert.equal(/Only your VP visible · Fast mode/.test(text()), on);
+    await create();
+    assert.deepEqual(sent.map(body => body.fastMode), [on ? true : undefined]);
+  });
+}
+
+test('Fast mode cannot be sent to a service without it, and the switch stays until it is off', async t => {
+  const {label, text, turn, create, sent} = await newGame(t, [{...home, supportsFastMode: true}, home]);
+  await turn(true);
+  await create();
+  assert.equal(sent.length, 0);
+  assert.match(text(), /Fast mode is unavailable\. Review the options\./);
+  assert.equal(prop(label('Fast mode'), 'value'), true);
+  await turn(false);
+  assert.ok(!label('Fast mode'));
+  await create();
+  assert.deepEqual(sent.map(body => body.fastMode), [undefined]);
+});

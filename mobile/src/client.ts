@@ -33,6 +33,7 @@ export type Table = {
   offline?: boolean;
   phase?: string;
   generation?: number;
+  fastMode?: true;
 };
 export type SimulatedAlert = {
   id: string;
@@ -52,10 +53,12 @@ export type PendingGame = {
   names?: string[];
   draft?: boolean | 'stack';
   expires?: number;
+  fastMode?: true;
 };
 export type Home = {
   supportsLinks?: boolean;
   supportsStackRanking?: boolean;
+  supportsFastMode?: boolean;
   automaticTitles?: boolean;
   pending?: PendingGame[];
   marker?: string;

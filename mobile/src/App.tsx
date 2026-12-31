@@ -24,6 +24,7 @@ import {authorizedDevice, listen, register, watchDevice} from './alerts';
 import {Control, styles as s, c, Backdrop, Banner, Tool, Button, Field, Toggle} from './UI';
 import {layout, phoneScale, size} from './design';
 import {DraftOptions, draftLabel} from './DraftOptions';
+import {fastModeRule} from './turnGuide';
 import {useAlertOffer} from './alertOffer';
 import {changeAlerts} from './alertRecovery';
 import {beta, currentView, moveNeedsRefresh, normalizeInvite, previousAlerts, recall, refused, remember, request, RequestFailure, requestView, type Home, type Table} from './client';
@@ -265,6 +266,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
   const [open, setOpen] = useState(0);
   const [draft, setDraft] = useState<boolean | 'stack'>(home.supportsStackRanking ? 'stack' : true);
   const [publicVP, setPublicVP] = useState(false);
+  const [fastMode, setFastMode] = useState(false);
   const {submit, recovery, blocked} = useCreation({home, busy, run, api, done, update, selected: friends});
   const seats = friendFields(friends, home.name);
   const count = friends.length + computers.length + 1 + open;
@@ -342,16 +344,17 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           disabled={busy}
           onChange={setPublicVP}
         />
+        {(home.supportsFastMode || fastMode) && <Toggle title="Fast mode" detail={fastModeRule} value={fastMode} disabled={busy} onChange={setFastMode} />}
       </View>
       <Text style={s.muted}>
-        {count} {count === 1 ? "player" : "players"} · {draftLabel(draft)} · {publicVP ? 'All VP visible' : 'Only your VP visible'}
+        {count} {count === 1 ? "player" : "players"} · {draftLabel(draft)} · {publicVP ? 'All VP visible' : 'Only your VP visible'}{fastMode && ' · Fast mode'}
       </Text>
       <Button
         testID="table.invite"
         label={open ? "Create game" : friends.length ? "Create and invite" : "Start game"}
         icon="people-outline"
         disabled={busy || blocked || lostLinks || (draft === 'stack' && !home.supportsStackRanking) || count < 2 || count > 5 || seats.some(seat => !!seat.issue)}
-        onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours'})}
+        onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours', ...(fastMode && {fastMode: true as const})})}
       />
     </>
   );
@@ -1018,7 +1021,7 @@ function AppContent({ready}: {ready: boolean}) {
         setHome(prev => {
           if (!prev) return next;
           if (includeSettings) return deviceChanged ? {...next, enabled: prev.enabled} : next;
-          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, supportsStackRanking:next.supportsStackRanking, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
+          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, supportsStackRanking:next.supportsStackRanking, supportsFastMode:next.supportsFastMode, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
         });
       }
       return screen === 'settings' ? null : next.marker;

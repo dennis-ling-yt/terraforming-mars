@@ -235,3 +235,95 @@ test('an uncertain open seat and cancellation do not show a generated title', as
   assert.match(text(), /was cancelled/);
   assert.ok(!text().includes(title));
 });
+
+for (const run of [
+  {name: 'a game', home: {...home, games: [{...game, fastMode: true as const}]}},
+  {name: 'an invitation', home: {...home, games: [{...game, host: 'lea', joined: false, fastMode: true as const}]}},
+  {name: 'a waiting game of the host', home: {...home, games: [], pending: [{id: 'one', host: true, open: 2, count: 4, createdAt: 1, frozen: false, draft: true, fastMode: true as const}]}},
+  {name: 'a waiting game of a player who took a seat', home: {...home, games: [], pending: [{id: 'one', host: false, open: 1, count: 4, createdAt: 1, frozen: false, fastMode: true as const}]}},
+]) {
+  test('the lobby says Fast mode once for ' + run.name, async t => {
+    const {OpenGame} = await import('../src/Setup.tsx');
+    const lobby = (next: Home) => h(Lobby, {home: next, busy: false, create() {}, open() {}, retry() {},
+      seats: g => h(OpenGame, {key: g.id, game: g, home, busy: false, api: async () => assert.fail(), run: async () => {}, reload: async () => {}})});
+    const {render, text, id} = await draw(t, lobby(run.home));
+    assert.equal(text().split('Fast mode').length, 2);
+    if (id('lobby.open')) assert.match(id('lobby.open').getAttribute('aria-label')!, /Fast mode/);
+    const off = <T extends object>(list?: T[]) => list?.map(item => ({...item, fastMode: undefined}));
+    await render(lobby({...run.home, games: off(run.home.games)!, pending: off('pending' in run.home ? run.home.pending : undefined)}));
+    assert.doesNotMatch(text(), /Fast mode/);
+  });
+}
+
+// A player whose service can lose support and replies.
+function fastSetup(service: {fast?: boolean; reply?: boolean}) {
+  const calls: string[] = [];
+  const bodies: object[] = [];
+  const failures: string[] = [];
+  const current = () => ({...home, games: [], supportsComputers: true, supportsFastMode: service.fast});
+  let hook: ReturnType<typeof useCreation>;
+  function Screen() {
+    hook = useCreation({
+      home: current(), selected: [], busy: false, update() {}, done: async () => {},
+      run: async job => {
+        try { await job(); } catch (e) { failures.push(String(e)); }
+      },
+      api: async <T,>(path: string, body?: object) => {
+        calls.push(path);
+        if (path === '/home') return current() as T;
+        if (path === '/create-status') return {} as T;
+        bodies.push(body!);
+        if (!service.reply) throw Error('Lost reply');
+        return {id: 'new'} as T;
+      },
+    });
+    return hook.recovery;
+  }
+  return {calls, bodies, failures, screen: () => h(Screen), submit: (body: Parameters<typeof hook.submit>[0]) => act(async () => {await hook.submit(body);})};
+}
+
+for (const open of [0, 2]) {
+  test('retrying a Fast mode game waits for a service that has it, open seats ' + open, async t => {
+    const service = {fast: true, reply: false};
+    const first = fastSetup(service);
+    const {render, get, text} = await draw(t, null);
+    await act(async () => {await render(first.screen());});
+    const retry = () => act(async () => get('[aria-label="Retry original game"]').click());
+    await first.submit({...form, friends: [], computers: ['normal'], open, fastMode: true});
+    assert.equal(first.bodies.length, 1);
+    assert.deepEqual(first.calls.slice(-2), ['/home', open ? '/open' : '/create']);
+
+    // An app without Fast mode never sends a record that does not start with a brace.
+    const [record] = storage.values();
+    assert.ok(record.startsWith('fast{'));
+
+    service.fast = false;
+    await retry();
+    await render(null);
+    clearBrowserFriends();
+    const later = fastSetup(service);
+    await act(async () => {await render(later.screen());});
+    assert.match(text(), /Previous game unconfirmed/);
+    await retry();
+    for (const flow of [first, later]) assert.equal(flow.failures.at(-1), 'Error: Fast mode is unavailable. Check again later.');
+    assert.equal(first.bodies.length + later.bodies.length, 1);
+    assert.deepEqual([...storage.values()], [record]);
+
+    Object.assign(service, {fast: true, reply: true});
+    await retry();
+    assert.deepEqual(later.bodies, first.bodies);
+    assert.equal(storage.size, 0);
+  });
+}
+
+test('a game without Fast mode is stored and retried as before', async t => {
+  const flow = fastSetup({});
+  const {get, render} = await draw(t, null);
+  await act(async () => {await render(flow.screen());});
+  await flow.submit({...form, friends: []});
+  assert.ok([...storage.values()][0].startsWith('{'));
+  flow.calls.length = 0;
+  await act(async () => get('[aria-label="Retry original game"]').click());
+  assert.deepEqual(flow.calls, ['/open']);
+  assert.deepEqual(flow.bodies[1], flow.bodies[0]);
+});

@@ -884,3 +884,50 @@ test('alternate payments and free offers remain available with no cash', async t
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
   }
 });
+
+const taken = (actionsTakenThisRound: number, gameOptions = {fastModeOption: true}) =>
+  ({...view, thisPlayer: {...player, actionsTakenThisRound}, game: {...view.game, gameOptions}}) as PlayerView;
+const second = menu([projects, pass], 'Take your next action');
+for (const run of [
+  {name: 'after one Fast mode action', root: second, state: taken(1), title: 'Take your second action or pass', short: 'Second action or pass'},
+  {name: 'before a Fast mode action', root: menu([projects, pass]), state: taken(0),
+    title: 'Take your first action', short: 'First action'},
+  {name: 'after two actions of the last player', root: second, state: taken(2),
+    title: 'Take your next action', short: 'Next action'},
+  {name: 'without Pass', root: menu([projects, heat], 'Take your next action'), state: taken(1), title: 'Take your next action', short: 'Next action'},
+  {name: 'without Fast mode', root: second, state: taken(1, {fastModeOption: false}), title: 'Take your next action', short: 'Next action'},
+]) {
+  test('the Turn heading ' + run.name + ' reads the same aloud at every text size', async t => {
+    const {main, id, tap, render} = await draw(t, null);
+    for (const [fontScale, shown] of [[1, run.title], [1.786, run.title], [3.571, run.short]] as const) {
+      Object.assign(screen, {width: 375, height: 667, fontScale});
+      await render(page(run.root, run.state));
+      const [heading, ...others] = Array.from(main.querySelectorAll<HTMLElement>('[data-role="header"]')).filter(node => /action/i.test(node.textContent!));
+      assert.equal(heading.textContent, shown);
+      assert.equal(heading.getAttribute('aria-label') ?? heading.textContent, run.title);
+      assert.deepEqual(others, []);
+      await tap('option.0');
+      assert.ok(id('choice.change').getAttribute('aria-label')!.startsWith(run.title + '. Play project card'));
+      await render(null);
+    }
+  });
+}
+
+test('passing after one action looks and works the same with Fast mode', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  const looks: string[] = [];
+  const {id, tap, text, render} = await draw(t, null);
+  for (const state of [taken(1), taken(1, {fastModeOption: false})]) {
+    const moves: Action[] = [];
+    await render(page(second, state, {onSubmit: move => moves.push(move)}));
+    const row = id('option.1').innerHTML;
+    await tap('option.1');
+    assert.equal(text(id('turn.submit')), 'Pass for this generation');
+    // A confirmation right after the choice is ignored as a double tap.
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'option'}}]);
+    looks.push(row);
+    await render(null);
+  }
+  assert.equal(looks[0], looks[1]);
+});

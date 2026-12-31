@@ -14,7 +14,7 @@ import type {Difficulty} from './computers';
 
 type Api = <T>(path: string, body?: object) => Promise<T>;
 type Run = (job: () => Promise<void>) => Promise<void>;
-export type Setup = {friends: string[]; computers: Difficulty[]; open: number; draft: boolean | 'stack'; showVP: 'all' | 'yours'};
+export type Setup = {friends: string[]; computers: Difficulty[]; open: number; draft: boolean | 'stack'; showVP: 'all' | 'yours'; fastMode?: true};
 type Attempt = Setup & {title: string; requestId: string; automatic?: boolean};
 type Props = {home: Home; busy: boolean; run: Run; api: Api; reload: () => Promise<void>};
 
@@ -62,6 +62,9 @@ function privateStore(name: string, purpose: string) {
 type Status = {id?: string; state?: 'cancelled' | 'open' | 'frozen' | 'published' | 'unavailable' | 'unpublished'};
 type Intent = {body: Attempt; fingerprint: string; matches: string[]};
 
+// In front of a stored request that has Fast mode. An app without the mode shows such a record as an old one and never sends it.
+const fastRecord = 'fast';
+
 export function useCreation({
   home,
   busy,
@@ -101,7 +104,8 @@ export function useCreation({
   async function read() {
     setFailed(false);
     try {
-      const raw = await store.read();
+      const stored = await store.read();
+      const raw = stored?.startsWith(fastRecord) ? stored.slice(fastRecord.length) : stored;
       if (!raw) return setAttempt(null);
       if (!raw.startsWith('{')) return setAttempt('legacy');
       const saved: Intent = JSON.parse(raw);
@@ -138,8 +142,10 @@ export function useCreation({
     if (first) {
       const raw = JSON.stringify(intent);
       if (raw.length >= 1800) throw Error('Too many matching games to verify this request.');
-      await store.write(raw);
+      await store.write((body.fastMode ? fastRecord : '') + raw);
       setAttempt(intent);
+    } else if (body.fastMode && !(await readHome()).supportsFastMode) {
+      throw Error('Fast mode is unavailable. Check again later.');
     }
     let result: Status;
     try {
@@ -167,6 +173,7 @@ export function useCreation({
       if (form.draft === 'stack' && !latest.supportsStackRanking) {
         throw Error('Stack Ranking is unavailable. Refresh and try again.');
       }
+      if (form.fastMode && !latest.supportsFastMode) throw Error('Fast mode is unavailable. Review the options.');
       const fresh = frequentFriends(latest.games, home.name);
       const lost = verified.current.filter(name => !fresh.includes(name));
       if (lost.length) {
@@ -463,6 +470,7 @@ export function OpenGame({game, home, busy, run, api, reload}: Props & {game: Pe
         {localDate(game.createdAt, true)} · {game.count} players
         {host && game.draft === 'stack' && ' · Stack Ranking'}
         {host && typeof game.draft === 'boolean' && (game.draft ? ' · Draft on' : ' · Draft off')}
+        {game.fastMode && ' · Fast mode'}
       </Text>
       {frozen ? (
         <Button label="Finish starting game" disabled={busy} onPress={() => change('/finish-open')} />
