@@ -1204,6 +1204,30 @@ test('a resource from a named source keeps its own row and card link', async t =
   assert.ok(id('reader.face'));
 });
 
+for (const {text: line, unit, card, label, expected} of [
+  {text: 'Luna added 2 Animal to Fish', unit: 'Animal', card: 'Fish', label: '+2 animal', expected: '+2 to Fish'},
+  {text: 'Luna removed 1 Microbe from Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe', expected: '-1 from Tardigrades'},
+  {text: 'Luna removed 1 Microbe from Sol\'s Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe',
+    expected: '-1 from Sol\'s Tardigrades'},
+  {text: 'Luna removed a science from Olympus Conference to draw a card', unit: 'science', card: 'Olympus Conference', label: '-1 science',
+    expected: '-1 from Olympus Conference to draw a card'},
+]) {
+  test('History shortens ' + line, async t => {
+    const [before, rest] = line.split(unit);
+    const [middle, after] = rest.split(card);
+    const icon = 'res-' + unit.toLowerCase();
+    const change = {...entry(line), parts: [{text: before}, {text: unit, icon}, {text: middle}, {text: card, card}, {text: after}].filter(p => p.text)};
+    log(t, [change]);
+    const {id, tap, text, get} = await draw(t, play(game()));
+    await tap('tab.3');
+    const row = id('history.entry');
+    assert.equal(text(row).replace(/\s+/g, ' '), ('Luna' + time.format(change.timestamp) + expected).replace(/\s+/g, ' '));
+    assert.ok(row.querySelector('[aria-label="' + label + '"] [data-art="' + icon + '"]'));
+    await tap(get('[aria-label="' + card + '"]'));
+    assert.ok(id('reader.face'));
+  });
+}
+
 test('History keeps the Phobos Space Haven price below its name when the city placement is revoked', async t => {
   const view = game();
   const root = played('Phobos Space Haven');

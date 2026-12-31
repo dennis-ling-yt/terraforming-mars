@@ -282,6 +282,14 @@ test('own stock, production, private and ambiguous rows stay out even when reope
   assert.equal(text(id('recap.entry')), 'LunaPublic action');
 });
 
+test('Recap shortens a resource added to a card', async t => {
+  const added = row('Luna added 2 Animal to Fish', {actor: 'green', history: second,
+    parts: [{text: 'Luna added 2 '}, {text: 'Animal', icon: 'res-animal'}, {text: ' to '}, {text: 'Fish', card: 'Fish'}]});
+  const {id, text} = await draw(t, play(game([added])));
+  assert.equal(text(id('recap.entry')).replace(/\s+/g, ' '), 'Luna+2 to Fish');
+  assert.ok(id('recap.entry').querySelector('[aria-label="+2 animal"]'));
+});
+
 test('leaving an open summary card closes the reader, and returning to the game fetches a fresh decision snapshot', async t => {
   const {get, tap, render, text, id} = await draw(t, play(game(many)));
   await tap(get('[aria-label="Terraforming Deal"]'));

@@ -92,9 +92,10 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
   const standard = cardIndex === 1 && parts.length === 3 && parts[2].text === ' standard project';
   const unit = parts[1]?.icon;
-  const delta = !entry.private && (history || (recap && parts.length === 2)) && unit && Object.hasOwn(boardArt, unit) &&
-    /^(Gained |Lost |[+])(\d+) $/.exec(parts[0].text);
-  const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
+  const stored = !!unit?.startsWith('res-');
+  const delta = !entry.private && (history || (recap && (stored || parts.length === 2))) && unit && Object.hasOwn(boardArt, unit) &&
+    (stored ? /^(Added |Removed )(\d+|a) $/ : /^(Gained |Lost |[+])(\d+) $/).exec(parts[0].text);
+  const source = !!delta && cardIndex === 3 && (stored ? /^ (to|from) / : /^ because of $/).test(parts[2].text);
   const runs = parts.map(({card, icon, text}, i) => {
     if (card && cardLink(parts[i])) {
       return <CardLink history={history} source={source} afterText={history && i > 0} leading={!!recap && i === 0}
@@ -103,15 +104,15 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     if (standard) return i === 0 ? <Text key={i} style={s.text}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {
-      const loss = delta[1] === 'Lost ';
-      const amount = (loss ? '-' : '+') + delta[2];
-      return <View key={i} accessible accessibilityLabel={amount + ' ' + icon + (production === i ? ' production' : '')}
+      const loss = delta[1] === 'Lost ' || delta[1] === 'Removed ';
+      const amount = (loss ? '-' : '+') + (delta[2] === 'a' ? 1 : delta[2]);
+      return <View key={i} accessible accessibilityLabel={amount + ' ' + (stored ? text.toLowerCase() : icon) + (production === i ? ' production' : '')}
         style={[s.row, {gap: 3}]}>
         <Text style={[type.strong, {color: loss ? c.hot : c.mint}]}>{amount}</Text>
         {production === i ? <ProductionIcon name={icon} size={19} /> : <BoardIcon name={icon} size={19} />}
       </View>;
     }
-    if (source && i === 2) return <Text key={i} style={type.body}> from </Text>;
+    if (source && i === 2) return <Text key={i} style={type.body}>{stored ? activityText(text) : ' from '}</Text>;
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
     if (i === production && icon) return <View key={i} accessible accessibilityLabel={icon + ' production'}>
       <ProductionIcon name={icon} size={16} />
@@ -119,7 +120,7 @@ export default function ActivityLine({entry, placement, visible, recap, history}
     if (production >= 0 && i === production + 1 && text === ' production') return null;
     const showIcon = icon && Object.hasOwn(boardArt, icon) && !(icon === 'megacredits' && text.includes('M€'));
     return (
-      <Text pointerEvents="none" key={i} style={s.text}>
+      <Text pointerEvents="none" key={i} style={stored && source ? type.body : s.text}>
         {showIcon && <BoardIcon name={icon} size={16} />}
         {showIcon ? ' ' : ''}
         {activityText(text)}
