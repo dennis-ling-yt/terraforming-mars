@@ -1286,6 +1286,9 @@ test('a wrapped card and city reserve independent tap areas', async t => {
 
   // A phone counts the uneven margins of the title only when it is not centered in its row, which wraps.
   assert.equal(native(title).style.alignSelf, 'flex-end');
+
+  // The row of the tile does not wrap, so there the margins already count.
+  assert.equal(native(city).style.alignSelf, undefined);
   await act(() => measure(title, 0, 0, 205));
   assert.equal(height(title), 44);
   assert.equal(height(city), 44);

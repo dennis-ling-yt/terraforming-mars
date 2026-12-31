@@ -106,7 +106,7 @@ function useRecapLinks(spaces: PlacementLink[]) {
     const below = near.some(link => link.y > rect.y && link.y < rect.y + Math.max(rect.height, layout.tap));
     if (!above && !below) return;
     const height = layout.tap - (above ? inset : 0) - (below ? inset : 0);
-    return {...onLine, minHeight: height, height: id === 'title' ? undefined : height,
+    return {...id === 'title' && onLine, minHeight: height, height: id === 'title' ? undefined : height,
       marginTop: above ? 0 : -inset, marginBottom: below ? 0 : -inset,
       paddingTop: above ? 0 : inset, paddingBottom: below ? 0 : inset};
   }
@@ -227,7 +227,9 @@ const known = (name: string) => !!cardInfo(name).type;
 
 // Names the card that holds a resource. A card that this app does not know has nothing to open.
 function Holder({name, owner, target}: {name: string; owner?: string; target?: ViewStyle}) {
-  return known(name) ? <CardLink name={name} owner={owner} history flat style={target} /> :
+  // A long name is wide enough by itself, and more could cover the printed card beside it.
+  const style = target && name.length > 7 ? {...target, paddingRight: 0, marginRight: 0} : target;
+  return known(name) ? <CardLink name={name} owner={owner} history flat style={style} /> :
     <Text pointerEvents="none" accessibilityLabel={[owner, cardName(name)].filter(Boolean).join(', ')} style={type.body}>{cardName(name)}</Text>;
 }
 
