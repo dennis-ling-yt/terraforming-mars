@@ -57,12 +57,6 @@ export type TurnAction = NonNullable<ReturnType<typeof turnAction>>;
 
 export const fastModeRule = 'Take two actions every turn, or pass for the generation.';
 
-/** True when `menu` is the menu after the first action of a Fast mode turn and offers Pass. */
-export function secondActionOrPass(view: PlayerView, menu: Prompt) {
-  return view.game?.gameOptions?.fastModeOption === true && menu.title === 'Take your next action' &&
-    view.thisPlayer?.actionsTakenThisRound === 1 && !!menu.options?.some(option => option && turnAction(menu, option) === 'pass');
-}
-
 // The mobile ruleset uses Tharsis. Keep the client independent of server imports.
 // Compare these values against the engine in turnGuide.test.ts.
 export const limits = {temperature: 8, oxygenLevel: 14, oceans: 9};

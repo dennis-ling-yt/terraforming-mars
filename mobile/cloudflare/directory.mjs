@@ -170,8 +170,8 @@ export class Directory extends DurableObject {
     'Invalid creation request ID.');
     const request = body.requestId?.toLowerCase();
     // Retain the original shape for a retry sent by a previous client.
-    const payload = JSON.stringify(linked ? {title, names, computers, open, draft, showVP, ...(fastMode && {fastMode})} :
-      fastMode ? [title, names, draft, showVP, computers, true] : computers.length ? [title, names, draft, showVP, computers] :
+    const payload = JSON.stringify(linked || fastMode ? {title, names, computers, open, draft, showVP, ...(fastMode && {fastMode})} :
+      computers.length ? [title, names, draft, showVP, computers] :
       showVP === 'all' ? [title, names, draft, showVP] : [title, names, draft]);
     const prior = request && this.sql.exec('SELECT c.*,o.state FROM creations c LEFT JOIN open_games o USING(game) WHERE c.host=? AND request=?',
       name, request).toArray()[0];

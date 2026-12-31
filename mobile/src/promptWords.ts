@@ -1,6 +1,6 @@
 import {inLog} from './computers.ts';
 import {cardName, messageText, type PlayerView, type Prompt} from './game.ts';
-import {secondActionOrPass} from './turnGuide.ts';
+import {turnAction} from './turnGuide.ts';
 
 export const generic = new Set(['', 'save', 'confirm', 'ok', 'select', 'select card', 'choose', 'choose card']);
 const countable = 'animal|asteroid|card|director|fighter|floater|microbe|plant|resource|step';
@@ -111,6 +111,12 @@ function fundedNow({color, game, turnWindow}: PlayerView) {
   const latest = turnWindow?.incomplete ? undefined : turnWindow?.entries.findLast(entry => entry.text.includes(' funded '))?.text;
   const award = mine.length === 1 ? mine[0] : mine.find(({name}) => latest?.endsWith(' funded ' + name + ' award'));
   return award && 'Fund ' + award.name;
+}
+
+// The menu after the first action of a Fast mode turn.
+function secondActionOrPass(view: PlayerView, menu: Prompt) {
+  return view.game?.gameOptions?.fastModeOption === true && menu.title === 'Take your next action' &&
+    view.thisPlayer?.actionsTakenThisRound === 1 && !!menu.options?.some(option => option && turnAction(menu, option) === 'pass');
 }
 
 export function promptTitle(prompt: Prompt, view?: PlayerView) {

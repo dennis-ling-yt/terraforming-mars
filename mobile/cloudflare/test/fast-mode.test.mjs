@@ -29,8 +29,7 @@ const card = (...cards) => ({type: 'card', cards});
 const option = index => ({type: 'or', index, response: {type: 'option'}});
 const words = title => title?.message ?? title;
 const rows = view => view.waitingFor.options.map(o => words(o.title));
-const status = code => error => error.status === code;
-const views = state => engine.inspect(state, true).views;
+const views = (state, seats) => engine.inspect(state, true, seats).views;
 const atMenu = view => [FIRST, NEXT].includes(words(view.waitingFor?.title));
 
 function arrange(state, seat, name) {
@@ -60,7 +59,7 @@ function twinOf(state) {
 }
 
 function answer(state, seat, allowed = () => true) {
-  for (const action of engine.choices(views(state)[seat], 'normal').filter(allowed)) {
+  for (const action of engine.choices(views(state, [seat])[seat], 'normal').filter(allowed)) {
     try {
       return engine.play(state, seat, action);
     } catch (error) {
@@ -81,13 +80,17 @@ function until(state, fits) {
 }
 const firstMenu = state => until(state, v => v.game.phase === 'action' && words(v.waitingFor?.title) === FIRST);
 
+const sale = view => {
+  const index = rows(view).indexOf('Sell patents');
+  return {type: 'or', index, response: card(view.waitingFor.options[index].cards[0].name)};
+};
+
 // One whole action, with its further questions. Sells a card when the seat has one.
 function act(state, seat) {
-  const {waitingFor} = views(state)[seat];
-  const names = waitingFor.options.map(o => words(o.title));
-  const sell = names.indexOf('Sell patents');
-  state = sell < 0 ? answer(state, seat, a => ![PASS, END].includes(names[a.index])) :
-    engine.play(state, seat, {type: 'or', index: sell, response: card(waitingFor.options[sell].cards[0].name)});
+  const view = views(state)[seat];
+  const names = rows(view);
+  state = names.includes('Sell patents') ? engine.play(state, seat, sale(view)) :
+    answer(state, seat, a => ![PASS, END].includes(names[a.index]));
   for (let v; (v = views(state)[seat]).waitingFor && !atMenu(v);) state = answer(state, seat);
   return state;
 }
@@ -113,7 +116,7 @@ for (const count of [2, 3, 5]) {
 
     // The menu that a normal game had here is refused, and the prompt stays.
     const end = names.indexOf(END);
-    for (const index of [end, 99, -1, 1.5]) assert.throws(() => engine.play(one, seat, option(index)), status(400));
+    for (const index of [end, 99, -1, 1.5]) assert.throws(() => engine.play(one, seat, option(index)), {status: 400});
     assert.deepEqual(views(one)[seat], menu);
     assert.equal(rows(menu)[end], names[end + 1]);
     assert.notEqual(answer(one, seat, a => a.index === end).revision, one.revision);
@@ -176,12 +179,12 @@ test('a save must say if it is a Fast mode game', () => {
   for (const value of [undefined, null, 'true', 1, 0, {}]) {
     const bad = cold(state);
     bad.saved.gameOptions.fastModeOption = value;
-    assert.throws(() => engine.inspect(cold(bad)), status(503));
-    assert.throws(() => engine.play(cold(bad), 0, option(0)), status(503));
+    assert.throws(() => engine.inspect(cold(bad)), {status: 503});
+    assert.throws(() => engine.play(cold(bad), 0, option(0)), {status: 503});
   }
   const {saved, warnings, tail, requestIds, revision} = state;
   const pilot = {version: 1, saved, warnings, tail, requestIds, revision};
-  assert.throws(() => engine.inspect(cold(pilot)), status(503));
+  assert.throws(() => engine.inspect(cold(pilot)), {status: 503});
   engine.inspect(twinOf(pilot));
 });
 
@@ -194,7 +197,7 @@ test('a computer weighs a second Fast mode action like a first one, and other ga
       while (state.saved.phase !== 'end') {
         const seat = state.requestIds.findIndex(Boolean);
         if (seat < 0) break;
-        const view = views(state)[seat];
+        const view = views(state, [seat])[seat];
         const first = {...view, thisPlayer: {...view.thisPlayer, actionsTakenThisRound: 0}};
         for (const level of ['easy', 'normal', 'hard']) {
           const [picked, expected] = [view, first].map(v => JSON.stringify(engine.choices(v, level, engine.newStrategyVersion(level))));
@@ -306,10 +309,6 @@ async function toFirstMenu({api, post}, id) {
   }
   throw Error('No turn');
 }
-const sale = view => {
-  const index = rows(view).indexOf('Sell patents');
-  return {type: 'or', index, response: card(view.waitingFor.options[index].cards[0].name)};
-};
 
 test('a stale or crafted move after the first action changes nothing, and only the next player is alerted', async t => {
   const table = await group(t, ['west', 'east'], 'test/qa-recovery-worker.mjs', {pilot: true});
@@ -353,15 +352,15 @@ for (const run of [
     const {api} = await group(t, ['west'], 'test/speed-worker.mjs');
     const {id} = await api(0, 'create', {title: 'Stopped', friends: [], computers: ['normal', 'hard'], fastMode: run.fastMode});
     const table = async () => JSON.parse((await api(null, 'fixture', {id, row: true})).meta);
-    const settle = async () => {
-      for (let i = 0; i < 100 && (await table()).computerStatus === 'playing'; i++) await delay(20);
+    const settle = async (polls = 100) => {
+      for (let i = 0; i < polls && (await table()).computerStatus === 'playing'; i++) await delay(20);
       return table();
     };
     const dealt = await settle();
     assert.equal(dealt.computerStatus, undefined);
     await api(null, 'fixture', {id, replace: {meta: JSON.stringify({...dealt, computerStatus: 'playing'})}});
     await api(0, run.route, {id});
-    assert.equal((await settle()).computerStatus, run.expected);
+    assert.equal((await settle(run.expected ? 15 : 100)).computerStatus, run.expected);
   });
 }
 

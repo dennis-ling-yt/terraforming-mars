@@ -60,7 +60,7 @@ export function pendingGames(sql, name) {
       frozen: row.state === 'frozen',
       count: names.length + computers.length + row.capacity,
       open: row.capacity - claimed.length,
-      ...(fastMode && {fastMode: true}),
+      fastMode,
       ...(host ? {names: [...names.slice(1), ...claimed], draft, expires: row.expires} : {}),
     };
   });

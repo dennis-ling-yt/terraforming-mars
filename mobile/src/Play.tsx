@@ -46,7 +46,7 @@ import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
 import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
-import {completeOffer, draftPrompt, fastModeRule, isStandardPicker, secondActionOrPass, singleCardChoice} from './turnGuide';
+import {completeOffer, draftPrompt, fastModeRule, isStandardPicker, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
 import PlayMap, {describe, PlacementResult} from './PlayMap';
 
@@ -912,7 +912,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
         </Text>}
       </View> : <Text ref={heading} accessible accessibilityRole="header" style={inlineRecap ? s.menuHeading : s.heading}
         accessibilityLabel={stackedMenu ? promptTitle : undefined}>
-        {inlineRecap ? secondActionOrPass(view, prompt) ? 'Second action or pass' : prompt.title === 'Take your first action' ? 'First action' : 'Next action' : promptTitle}
+        {inlineRecap ? promptTitle.replace(/^Take your (.)/, (_, first) => first.toUpperCase()) : promptTitle}
       </Text>}
       {!!fee?.sourceCard && fee.sourceCard !== prompt.sourceCard && !amountOnly(fee, view) && <Text style={s.mint}>{cardName(fee.sourceCard)}</Text>}
       {fee && titledPayment && fee !== chosen && <Text style={s.strong}>{questionTitle(fee, view)}</Text>}

@@ -62,8 +62,8 @@ function privateStore(name: string, purpose: string) {
 type Status = {id?: string; state?: 'cancelled' | 'open' | 'frozen' | 'published' | 'unavailable' | 'unpublished'};
 type Intent = {body: Attempt; fingerprint: string; matches: string[]};
 
-// In front of a stored request that has Fast mode. An app without the mode shows such a record as an old one and never sends it.
-const fastRecord = 'fast';
+// Prefix of a stored request that has Fast mode. An app without the mode shows such a record as an old one and never sends it.
+const fastPrefix = 'fast';
 
 export function useCreation({
   home,
@@ -105,7 +105,7 @@ export function useCreation({
     setFailed(false);
     try {
       const stored = await store.read();
-      const raw = stored?.startsWith(fastRecord) ? stored.slice(fastRecord.length) : stored;
+      const raw = stored?.startsWith(fastPrefix) ? stored.slice(fastPrefix.length) : stored;
       if (!raw) return setAttempt(null);
       if (!raw.startsWith('{')) return setAttempt('legacy');
       const saved: Intent = JSON.parse(raw);
@@ -142,7 +142,7 @@ export function useCreation({
     if (first) {
       const raw = JSON.stringify(intent);
       if (raw.length >= 1800) throw Error('Too many matching games to verify this request.');
-      await store.write((body.fastMode ? fastRecord : '') + raw);
+      await store.write((body.fastMode ? fastPrefix : '') + raw);
       setAttempt(intent);
     } else if (body.fastMode && !(await readHome()).supportsFastMode) {
       throw Error('Fast mode is unavailable. Check again later.');

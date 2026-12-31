@@ -354,7 +354,7 @@ function Create({home, initial, busy, run, api, done, update, all}: {
         label={open ? "Create game" : friends.length ? "Create and invite" : "Start game"}
         icon="people-outline"
         disabled={busy || blocked || lostLinks || (draft === 'stack' && !home.supportsStackRanking) || count < 2 || count > 5 || seats.some(seat => !!seat.issue)}
-        onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours', ...(fastMode && {fastMode: true as const})})}
+        onPress={() => submit({friends:seats.map(seat => seat.name), computers, draft, open, showVP:publicVP ? 'all' : 'yours', fastMode: fastMode || undefined})}
       />
     </>
   );

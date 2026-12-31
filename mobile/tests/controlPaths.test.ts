@@ -31,7 +31,7 @@ const modules: Record<string, string> = {
     }};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
-  'expo': 'export const uuid = {namespace: {}, v5: () => "local"}',
+  'expo': 'export const uuid = {namespace: {}, v5: () => "local", v4: () => crypto.randomUUID()}',
   'expo-status-bar': 'export const StatusBar = () => null',
   'expo-font': 'export const useFonts = () => [true]',
   'expo-secure-store': `
@@ -672,8 +672,6 @@ test('computer difficulty shows the checked choice in bright text alone', async 
 async function newGame(t: TestContext, homes: Home[]) {
   storage.clear();
   await remember('local');
-  // The app names each request and game with this.
-  Object.assign((await import('expo')).uuid, {v4: () => crypto.randomUUID()});
   const sent: Record<string, unknown>[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: {body: string}) => {
     if (new URL(url).pathname === '/home') return Response.json(homes.length > 1 ? homes.shift() : homes[0]);
