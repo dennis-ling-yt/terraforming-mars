@@ -80,7 +80,7 @@ export function PlayerSwitcher({view, player, select}: {
       <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={!unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
-        style={[all.tab, {paddingVertical}, !seat && all.allButton]}>
+        style={[all.tab, {paddingVertical}, seat ? all.player : all.allButton]}>
         {seat ? identity(seat) : <Text style={[label, active && all.current]}>All</Text>}
       </Control>
     );
@@ -338,6 +338,9 @@ const all = StyleSheet.create({
   rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1},
   tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
     flexDirection: 'row'},
+
+  // Each player takes the width of their name, so the gaps between them are even.
+  player: {flexBasis: 'auto', minWidth: layout.tap},
   allButton: {maxWidth: layout.tap},
   tabName: {flexShrink: 1, alignItems: 'center'},
   label: {fontSize: size.small, fontWeight: '600', color: c.muted, textAlign: 'center', flexShrink: 1},

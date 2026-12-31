@@ -5,11 +5,11 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c} from '../src/design.ts';
-import {frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {add, frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, View} = await import('react-native');
-Object.assign(globalThis, {animation: {Value, View, timing}});
+Object.assign(globalThis, {animation: {Value, View, add, timing}});
 const hooks = registerHooks({
   resolve(name, context, next) {
     if (name !== 'react-native') return next(name, context);
@@ -85,8 +85,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     const cards = native(id('cards.scroll'));
     levelTabs(frame);
     const touch = drag(24);
-    assert.ok(frame(2).lift < frame(4).lift && frame(4).lift < 0);
-    assert.equal(frame(1).lift, 0);
+    levelTabs(frame);
     assert.equal(position(), 2 * step + 24);
     assert.equal(pillPosition(id), 2 * step + 24);
     touch.move(130);
@@ -104,10 +103,9 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     await touch.end(32);
     assert.equal(slides[1].from, 2 * step + 32);
     assert.equal(slides[1].to, 2 * step);
-    const returning = frame(4).lift;
-    assert.ok(returning < 0);
     slides[1].frame(0.5);
-    assert.ok(frame(4).lift > returning && frame(4).lift < 0);
+    assert.equal(position(), 2 * step + 16);
+    levelTabs(frame);
     slides[1].frame(1);
     levelTabs(frame);
     const commit = drag(81);
@@ -180,9 +178,10 @@ test('a finger sliding along the bar carries the selection to any tab and opens 
 
   // The helper starts at 180 and moves left for a positive distance. Tabs start at 20 and are 80 wide.
   const touch = drag(-20, bar);
-  assert.equal(position(), 200 - 20 - 40);
+  assert.equal(position(), 0);
   assert.deepEqual(lit(), [2]);
   slides.forEach(slide => slide.frame(1));
+  assert.equal(position(), 200 - 20 - 40);
   await act(() => touch.move(-150));
   assert.equal(position(), 270);
   assert.deepEqual(lit(), [4]);
@@ -198,6 +197,20 @@ test('a finger sliding along the bar carries the selection to any tab and opens 
   assert.equal(position(), 240);
   await tap('tab.0');
   selected(0);
+});
+
+test('a finger that turns toward the end of the bar never pulls the bubble out of it', async t => {
+  const {id, drag, tap, position} = await mount(t, 440, 400);
+  for (const [tab, landed, moved, end] of [[3, -120, -140, 320], [0, 60, 90, 0]]) {
+    await tap('tab.' + tab);
+    slides.forEach(slide => slide.frame(1));
+    const touch = drag(landed, id('game.tabs'));
+    slides.at(-1)!.frame(0.2);
+    await act(() => touch.move(moved));
+    assert.equal(position(), end);
+    await act(() => touch.cancel());
+    slides.forEach(slide => slide.frame(1));
+  }
 });
 
 test('a finger that lands on a moving bubble takes it from where it is', async t => {

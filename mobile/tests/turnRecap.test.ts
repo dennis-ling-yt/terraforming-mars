@@ -290,12 +290,34 @@ test('Recap addresses the viewer beside their marker when a player steals from t
   assert.match(text(id('recap.entry')), /^LunaStole from\s+you\+2$/);
 });
 
+test('the first other player of a Recap line stands as far from the amounts as the next one', async t => {
+  const stock = (player: string, amount: number) => ({kind: 'stock' as const, player, unit: 'plants' as const, amount});
+  const view = game([row('Luna used City standard project', {actor: 'green', kind: 'standard', history: {...second, role: 'action',
+    effects: [stock('green', 2), stock('red', -1)]}})]);
+  const {id} = await draw(t, play(view));
+  const line = (node: Element): Element => native(node)?.style?.columnGap === 10 ? node : line(node.parentElement!);
+  const others = native(line(id('recap.entry').querySelector('[aria-label="You -1 plants"]')!)).style;
+  assert.equal(others.marginLeft + 6, others.columnGap);
+});
+
 test('a line under a rival called You does not say their name again', async t => {
   const view = game([row('You added 1 Microbe to Tardigrades from Viral Enhancers', {actor: 'green', parts: [{text: 'You added 1 Microbe to '},
     {text: 'Tardigrades', card: 'Tardigrades'}, {text: ' from '}, {text: 'Viral Enhancers', card: 'Viral Enhancers'}]})]);
   view.players.find(p => p.color === 'green')!.name = 'You';
   const {id, text} = await draw(t, play(view));
   assert.match(text(id('recap.entry')), /^Player “You”Added 1 Microbe to/);
+});
+
+test('the short Recap of a draft names a rival called You like the full one', async t => {
+  const view = game([], true);
+  view.game.phase = 'drafting';
+  view.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Draft', cards: cards('Birds', 'Fish'), min: 1, max: 1} as never;
+  view.turnWindow = undefined;
+  view.recap!.entries = [row('You gained 2 plants', {actor: 'green', history: {actor: 'green'}})];
+  view.players.find(p => p.color === 'green')!.name = 'You';
+  const {id, tap, text} = await draw(t, play(view));
+  await tap('recap.toggle');
+  assert.match(text(id('recap.toggle').parentElement!.parentElement!), /Player “You”Received plants/);
 });
 
 test('a placement that only its line assigns to a player shows their color', async t => {

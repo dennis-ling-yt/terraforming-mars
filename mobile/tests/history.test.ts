@@ -1528,10 +1528,10 @@ test('the tile links of one action stay evenly apart, reach far enough and never
     }
     assert.equal(gap, links.some(({minHeight}) => minHeight < 44) ? 6 : 2);
 
-    // Without totals the first link follows the project's own, and the last one ends above the next entry.
+    // Without totals the first link follows the project's own, and the last one ends in the rival's line, which stands as close as the others.
     assert.equal(-links[0].marginTop > gap, summed);
-    const last = native(Array.from(id('history.entries').querySelectorAll('[data-id="history.placement"]')).at(-1)!).style;
-    assert.ok(-links[count - 1].marginBottom - (last.marginBottom ?? 0) <= native(id('history.entry')).style.paddingBottom);
+    assert.equal(lines.at(-1)!.marginBottom, undefined);
+    assert.ok(-links[count - 1].marginBottom <= gap + native(id('history.other')).style.minHeight);
 
     // The lines around a link cannot be tapped, so they take nothing from its edges.
     for (const line of [id('history.summary'), id('history.other')].filter(Boolean)) {
@@ -1564,8 +1564,44 @@ test('a resource on another card gets a line with that card, and a rival names t
   const links = ['Show city on Mars', 'Decomposers', 'Sol, Pets'].map(label => native(get('[aria-label="' + label + '"]')).style);
   assert.deepEqual(links.map(link => link.minHeight), [44, 32, 44]);
   assert.ok(links.every((link, i) => !i || 6 + links[i - 1].marginBottom + link.marginTop >= 0));
+
+  // The last link ends above the next entry.
+  const {marginBottom} = native(id('history.other')).style;
+  assert.ok(-links[2].marginBottom - marginBottom <= native(id('history.entry')).style.paddingBottom);
   await tap(get('[aria-label="Sol, Pets"]'));
   assert.ok(id('reader.face'));
+});
+
+test('card links of one action never cover the title, each other or an unknown card', async t => {
+  const added = (name: string, card: string, history: ActivityEntry['history']) =>
+    ({...entry(name + ' added 1 Animal to ' + card), history, parts: [{text: name + ' added 1 Animal to '}, {text: card, card}]});
+  const open = {actor: 'red'};
+  const style = (get: (query: string) => HTMLElement, label: string) => native(get('[aria-label="' + label + '"]')).style;
+
+  // An unfinished action has a linked title. It reaches up, away from the card link below it.
+  for (const cost of [0, 16]) {
+    log(t, [added('Luna', 'Pets', open), {...played('Farming'), history: {...open, role: 'action', cost}}]);
+    const {get, tap, close} = await draw(t, play(game()));
+    await tap('tab.3');
+    const title = style(get, cost ? 'Farming, 16 megacredits' : 'Farming, 0 megacredits');
+    assert.ok(title.paddingBottom === undefined && title.paddingTop === 26, 'cost ' + cost);
+    assert.ok(style(get, 'Pets').minHeight >= 44);
+    await close();
+  }
+
+  // Two links on a line can wrap, and a card that the app does not know takes no space from the others.
+  const root = played('Farming');
+  root.history!.effects = [{kind: 'stock', player: 'red', unit: 'plants', amount: 1}];
+  const own = entry('').history;
+  log(t, [added('Sol', 'Fish', {of: 'two'}), added('Sol', 'Birds', {of: 'two'}), added('Luna', 'Card of Tomorrow', own), added('Luna', 'Pets', own), root]);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  for (const label of ['Sol, Fish', 'Sol, Birds']) {
+    const {minHeight = 44, marginTop = 0, marginBottom = 0} = style(get, label);
+    assert.deepEqual([minHeight, marginTop, marginBottom], [44, 0, 0]);
+  }
+  assert.equal(style(get, 'Pets').minHeight, 44);
+  assert.ok(get('[aria-label="Card of Tomorrow"]'));
 });
 
 test('a tile link leaves the space below it to a card link that follows', async t => {

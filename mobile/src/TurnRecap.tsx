@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
-import {otherName} from './computers.ts';
+import {addressed} from './computers.ts';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
@@ -64,8 +64,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   const names = React.useMemo(() => Object.fromEntries(players.filter(p => verified(p.color)).map(p => [p.color, p.name])), [players, verified]);
   const self = viewerSeat(view) && verified(color);
   const viewer = self ? color : undefined;
-  const labels = React.useMemo(() => Object.fromEntries(Object.entries(names)
-    .map(([key, name]) => [key, key === viewer ? 'You' : otherName(name)])), [names, viewer]);
+  const labels = React.useMemo(() => addressed(names, viewer), [names, viewer]);
   const {lines, start, end, links} = React.useMemo(() => {
     const entries = opponents(initial ?? view);
     const {rows, links} = presentRows(entries, names, entry => activityPlacement(entry, spaces, entry.actor, locate)?.tile, viewer);

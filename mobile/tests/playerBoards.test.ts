@@ -390,6 +390,9 @@ test('a long name needs a menu among five players and shortens among four or few
   assert.equal(text(id('players.switch.blue')), '2Alexa…');
   assert.match(label(id('players.switch.blue')), /^Alexander, Seat /);
   assert.equal(text(id('players.switch.green')), '3Sol');
+
+  // Each takes the width of its name, so the gaps between them are even.
+  for (const color of ['blue', 'green']) assert.equal(native(id('players.switch.' + color)).style.flexBasis, 'auto');
   view.players[1].name = 'martian_researcher_1';
   view.players[2].name = 'martian_researcher_2';
   await render(bar());

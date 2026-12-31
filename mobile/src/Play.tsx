@@ -4,6 +4,7 @@ import * as RN from 'react-native';
 import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {addressed} from './computers';
 import {cardName, namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
@@ -496,6 +497,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   if (!recap) return null;
   const names = Object.fromEntries(view.players.filter(p => namedPlayerByColor(view, p.color)).map(p => [p.color, p.name]));
   const {rows, links} = presentRows(recap.entries, names, entry => activityPlacement(entry, view.game.spaces, entry.history?.actor, locate)?.tile, view.color);
+  const labels = addressed(names, viewerSeat(view) ? view.color : undefined);
   const entries = rows.filter(({display, history, text, private: hidden}) => !hidden && history?.actor !== view.color &&
     (!display || display.actor && display.actor !== view.color) &&
     !view.players.some(p => text === p.name + ' passed' || text === p.name + ' ended turn'));
@@ -514,8 +516,8 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
             const last = i < all.length - 1 && actor !== all[i + 1].display?.actor;
             return entry.display && locate ? (
               <View key={i} style={groupedLine(first, last)}>
-                {actor && first && <NamedPlayer color={actor} name={names[actor]} />}
-                <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
+                {actor && first && <NamedPlayer color={actor} name={labels[actor]} />}
+                <ActionResults entry={entry} names={labels} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
               </View>
             ) : (
               <View key={i}>
