@@ -1546,7 +1546,9 @@ export default function Play(props: Props) {
           onPress={() => {
             if (i === 4 && !stockOpen) {
               if (browsing) browsing.comparison = undefined;
-              setRosterSeat(null);
+
+              // Returning from another tab keeps the player being viewed. A second tap opens All.
+              if (roster) setRosterSeat(null);
               setOverviewVisit(n => n + 1);
             }
             setTab(i);

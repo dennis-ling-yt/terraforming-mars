@@ -183,7 +183,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       'Northern_Observatory_2, Titanium, stock 10, production +0, worth 4 megacredits each');
     assert.equal(main.querySelectorAll('[data-id="game.stock"]').length, 1);
     assert.equal(stock(), 'Titanium, stock 0, production +0, worth 3 megacredits each');
-    assert.match(text(), /Northern_Observatory_2.*1 in hand/);
+    assert.match(label(id('players.switch.green')), /Northern_Observatory_2/);
+    assert.match(text(), /1 in hand/);
     assert.ok(!id('board.green').querySelector('[data-id="score.summary"]'));
     assert.doesNotMatch(text(), /39 VP|AI CENTRAL|Earth Catapult|Play price|Drafted|My board/);
     const board = id('board.green');
