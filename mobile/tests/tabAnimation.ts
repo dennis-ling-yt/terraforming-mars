@@ -18,10 +18,13 @@ export class Value {
   }
 }
 export const slides: Array<{from: number; to: number; stopped: boolean; frame: (progress: number) => void}> = [];
-export function timing(value: Value, {toValue, duration, useNativeDriver}: {
-  toValue: number; duration: number; useNativeDriver: boolean;
+export function spring(value: Value, {toValue, stiffness, damping, mass, useNativeDriver}: {
+  toValue: number; stiffness: number; damping: number; mass: number; useNativeDriver: boolean;
 }) {
-  assert.ok(useNativeDriver && duration > 0);
+  assert.ok(useNativeDriver);
+
+  // An overshoot past an end tab must stay inside the bar.
+  assert.ok(damping / (2 * Math.sqrt(stiffness * mass)) > 0.8);
   const from = value.current;
   let done: ((result: {finished: boolean}) => void) | undefined;
   const slide = {from, to: toValue, stopped: false, frame(progress: number) {
@@ -29,7 +32,7 @@ export function timing(value: Value, {toValue, duration, useNativeDriver}: {
     value.setValue(from + (toValue - from) * progress);
     if (progress === 1) done?.({finished: true});
   }};
-  return {start(callback: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
+  return {start(callback?: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
 }
 
 export function pillPosition(id: (name: string) => HTMLElement) {

@@ -11,6 +11,10 @@ export const boardIcons = {ocean: 'oceans', card: 'cards'} as const;
 export const c = {
   controlEdge: '#899ab0',
   lens: '#fff2',
+  glass: '#1a2230f2',
+  blurredGlass: '#1a223099',
+  glassRim: 'inset 0px 0px 0px 0.5px #ffffff2e, inset 0px 1px 0px 0px #ffffff1f',
+  glassShadow: '0px 8px 24px 0px #00000066',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
   lockedCard: '#ff6846',
