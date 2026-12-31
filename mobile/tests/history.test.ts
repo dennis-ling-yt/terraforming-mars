@@ -1260,7 +1260,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   const action = id('history.body').lastElementChild!;
   assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25•c02']);
   assert.equal(native(action).style.gap, 2 * phoneScale(screen.width));
-  assert.equal(native(city.parentElement!).style.minHeight, 44);
+  assert.equal(native(city.parentElement!).style.minHeight, 26);
   const replaced = structuredClone(view);
   replaced.game.spaces[2].placement = {event: 'replacement'};
   await render(play(replaced));
@@ -1270,7 +1270,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   assert.doesNotMatch(text(id('history.entry')), /c02/);
 });
 
-test('History reserves 44 points for the ocean below a measured Aquifer project', async t => {
+test('History keeps a 44-point target for the ocean close below a measured Aquifer project', async t => {
   const view = game();
   view.game.spaces[0].tileType = 1;
   const project = entry('Luna used Aquifer standard project');
@@ -1286,8 +1286,8 @@ test('History reserves 44 points for the ocean below a measured Aquifer project'
   const target = native(ocean).style;
   const tile = ocean.parentElement!;
   assert.equal(target.minHeight, 44);
-  assert.equal(target.marginVertical ?? 0, 0);
-  assert.equal(native(tile).style.minHeight, 44);
+  assert.equal(target.minHeight + target.marginTop + target.marginBottom, 26);
+  assert.equal(native(tile).style.minHeight, 26);
   assert.equal(native(tile).style.alignItems, 'center');
   assert.equal(native(tile.parentElement!).style.gap, 2 * phoneScale(screen.width));
   assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 26);
