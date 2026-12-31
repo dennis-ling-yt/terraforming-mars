@@ -1,5 +1,5 @@
 import {playerName} from './computers.ts';
-import {boardKey, boardSeat, viewerSeat, type PlayerView} from './game.ts';
+import {boardKey, boardSeat, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
 import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
 import {limits} from './turnGuide.ts';
 
@@ -82,7 +82,8 @@ export function review(view: PlayerView) {
     const key = boardKey(player);
     const rowKey = boardSeat(view, key) ? key : String(index);
     const header = playerName(player.name);
-    if (!view.players.some(other => other !== player && playerName(other.name) === header)) return {...row, rowKey, header};
+    const same = (other: PublicPlayer) => playerName(other.name).toLowerCase() === header.toLowerCase();
+    if (!view.players.some(other => other !== player && same(other))) return {...row, rowKey, header};
     return {...row, rowKey, header, player: {...player, name: header + ' (' + player.color + ')'}};
   });
   const rows = standings.map(({player, rank, shared, header, rowKey}) => {
