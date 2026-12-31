@@ -19,7 +19,7 @@ window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, wid
 // One that a player could reach after all counts as seen.
 export const parked = '[data-id="card.parked"]';
 const offstage = ['card.parked', 'stock.closed', 'choice.ready', 'game.header'];
-const unseen = offstage.map(name => '[data-id="' + name + '"][hidden][aria-hidden="true"]').join();
+export const unseen = offstage.map(name => '[data-id="' + name + '"][hidden][aria-hidden="true"]').join();
 for (const type of [window.Element, window.DocumentFragment]) {
   const all = type.prototype.querySelectorAll;
   type.prototype.querySelectorAll = function(query: string) {
