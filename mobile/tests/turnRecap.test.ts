@@ -282,6 +282,21 @@ test('own stock, production, private and ambiguous rows stay out even when reope
   assert.equal(text(id('recap.entry')), 'LunaPublic action');
 });
 
+test('Recap addresses the viewer beside their marker when a player steals from them', async t => {
+  const theft = row('Luna stole 2 steel from Sol', {actor: 'green', kind: 'change', history: second, change: {unit: 'steel', amount: 2, from: 'red'},
+    parts: [{text: 'Luna stole 2 '}, {text: 'steel', icon: 'steel'}, {text: ' from '}, {text: 'Sol', player: 'red'}]});
+  const {id, text} = await draw(t, play(game([theft])));
+  assert.match(text(id('recap.entry')), /^LunaStole from\s+you\+2$/);
+});
+
+test('Recap shortens a resource added to a card', async t => {
+  const added = row('Luna added 2 Animal to Fish', {actor: 'green', history: second,
+    parts: [{text: 'Luna added 2 '}, {text: 'Animal', icon: 'res-animal'}, {text: ' to '}, {text: 'Fish', card: 'Fish'}]});
+  const {id, text} = await draw(t, play(game([added])));
+  assert.equal(text(id('recap.entry')).replace(/\s+/g, ' '), 'LunaAdded to Fish+2');
+  assert.ok(id('recap.entry').querySelector('[aria-label="+2 animal"]'));
+});
+
 test('leaving an open summary card closes the reader, and returning to the game fetches a fresh decision snapshot', async t => {
   const {get, tap, render, text, id} = await draw(t, play(game(many)));
   await tap(get('[aria-label="Hired Raiders, 1 megacredit"]'));
@@ -318,7 +333,7 @@ test('Recap announces the action count, addresses the viewer and folds to one li
   const {id, text, tap} = await draw(t, play(game(plays)));
   const toggle = id('recap.toggle');
   assert.equal(toggle.getAttribute('aria-label'), 'Hide Recap, 2 actions');
-  assert.match(text(id('recap.panel')), /Stole from you\+2/);
+  assert.match(text(id('recap.panel')), /Stole from\s+you\+2/);
   assert.ok(id('recap.panel').querySelector('[aria-label="+2 steel"]'));
   assert.match(text(id('recap.panel')), /Played Hired Raiders/);
   await tap(toggle);

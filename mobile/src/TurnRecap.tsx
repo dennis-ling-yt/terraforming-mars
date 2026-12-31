@@ -3,7 +3,8 @@ import {Text, View} from './Phone';
 import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
-import {ActionActor, ActionResults, describedAction, Tile} from './ActionResults';
+import {NamedPlayer} from './NamedPlayer';
+import {ActionResults, describedAction, Tile} from './ActionResults';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
 import {c, layout, type} from './design';
@@ -22,6 +23,7 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   }
   const parts = checked.map((part, i, all) => {
     if (part.card || part.icon) return part;
+    if (part.player) return viewer === part.text ? {...part, text: 'you'} : part;
     if (source && i === all.length - 1) return {...part, text: address(part.text)};
     if (actor && entry.kind === 'card' && i === 0 && part.text === 'Played ' && all[1]?.card) return {...part, text: ''};
     if (actor && entry.change && i === 0 && all[1]?.icon && part.text === 'Gained ' + entry.change.amount + ' ') {
@@ -110,7 +112,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
     <ActivityLine recap flat entry={line} placement={placement} />;
   return <View testID="recap.entry" style={groupedLine(first, last)}>
-    {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
+    {first && <NamedPlayer color={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <View style={entry.kind === 'change' || tile ? {alignItems: 'flex-end'} : {minHeight: layout.tap, justifyContent: 'center'}}>
         {body}

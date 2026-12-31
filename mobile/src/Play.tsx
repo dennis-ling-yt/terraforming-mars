@@ -7,18 +7,20 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {cardName, namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
+import {TabBar, tabBarHeight, tabs} from './TabBar';
 import {tabGap, TabViewport} from './TabViewport.tsx';
-import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
+import {GameSwipes, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, useCover, useCovered, useLatest, useUntilLeft} from './cover';
 import {same} from './same';
-import {CardSearch, Check, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {CardSearch, Check, DraftedShown, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {printedTags, turnOptions} from './cardGuide';
 import {currentProjects} from './cardAdvice';
 import {ProjectAdvice, useProjectAdvice, cardPrice, ChosenCard, useChosenCard, useDetailFocus, useSheet, validAdjustments} from './CardRow';
 import {FilterSheet} from './FilterSheet';
-import {ActionActor, ActionResults, tileArt} from './ActionResults';
+import {ActionResults, tileArt} from './ActionResults';
+import {NamedPlayer} from './NamedPlayer';
 import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
@@ -110,99 +112,6 @@ type Props = {
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
-const tabs = [
-  [0, 'Turn', 'flash'],
-  [1, 'Mars', 'planet-outline'],
-  [2, 'Cards', 'albums-outline'],
-  [4, 'Players', 'people-outline'],
-  [3, 'History', 'time-outline'],
-] as const;
-
-function useTabMotion(index: number, step: number) {
-  const swipes = React.useContext(GameSwipes);
-  const [motion, setMotion] = useState(false);
-  React.useEffect(() => {
-    const api = RN.Animated;
-    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' ||
-        typeof api.Value.prototype?.interpolate !== 'function') return;
-    return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
-  }, []);
-  const x = index * step;
-  const position = React.useMemo(() => motion && step > 0 ? new RN.Animated.Value(0) : undefined, [motion, step]);
-  const target = useRef<{position: RN.Animated.Value; x: number}>(undefined);
-  React.useLayoutEffect(() => {
-    if (!position) return;
-    let slide: RN.Animated.CompositeAnimation | undefined;
-    let drag: {from?: number; distance: number; last?: number} | undefined;
-    const settle = () => {
-      const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
-      slide = next;
-      next.start(() => {
-        if (slide === next) slide = undefined;
-      });
-    };
-    const follow = () => {
-      if (drag?.from === undefined) return;
-      const left = Math.min(drag.from, Math.max(0, x - step));
-      const right = Math.max(drag.from, Math.min((tabs.length - 1) * step, x + step));
-      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
-      if (next === (drag.last ?? drag.from)) return;
-      drag.last = next;
-      position.setValue(next);
-    };
-    if (target.current?.position !== position) position.setValue(x);
-    else if (target.current.x !== x) settle();
-    target.current = {position, x};
-    if (swipes) swipes.motion = {
-      move(distance) {
-        if (drag) {
-          drag.distance = distance;
-        } else {
-          const running = slide;
-          running?.stop();
-          slide = undefined;
-          if (running && typeof position.stopAnimation === 'function') {
-            const pending = {distance};
-            drag = pending;
-
-            // A native frame can arrive after release or during a different drag.
-            position.stopAnimation(from => {
-              if (drag !== pending) return;
-              drag.from = from;
-              follow();
-            });
-            return;
-          }
-          drag = {from: x, distance};
-        }
-        follow();
-      },
-      finish(changing) {
-        if (!drag) return;
-        drag = undefined;
-        if (!changing) settle();
-      },
-      snap() {
-        if (!drag && !slide) return;
-        drag = undefined;
-        slide?.stop();
-        slide = undefined;
-        position.setValue(x);
-      },
-    };
-    return () => {
-      drag = undefined;
-      slide?.stop();
-      if (swipes) swipes.motion = undefined;
-    };
-  }, [position, x, step, swipes]);
-  const lift = React.useMemo(() => tabs.map((_, i) => position?.interpolate({
-    inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
-    outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
-  })), [position, step]);
-  return {position, lift};
-}
-
 const Cards = React.memo(function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
   if (!cards.length) return null;
   return (
@@ -602,7 +511,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
             const last = i < all.length - 1 && actor !== all[i + 1].display?.actor;
             return entry.display && locate ? (
               <View key={i} style={groupedLine(first, last)}>
-                {actor && first && <ActionActor actor={actor} name={names[actor]} />}
+                {actor && first && <NamedPlayer color={actor} name={names[actor]} />}
                 <ActionResults entry={entry} names={names} compact spaces={view.game.spaces} locate={locate} tiles={links(entry)} />
               </View>
             ) : (
@@ -1133,70 +1042,6 @@ function ResultLine({view, feedback, room, table}: {
 }
 
 const minimumRowHeight = 51;
-
-const tabBarHeight = (width: number, fontScale: number) => Math.max(52, Math.round(56 * phoneScale(width)), 26 + 13.5 * fontScale);
-
-// The bar draws again only for its own tab, size and turn mark.
-const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, pending, visit, select, onHeight}: {
-  table: StockState; tab: number; bottom: number; searching: boolean; busy: Off; pending: boolean;
-  visit: React.ComponentProps<typeof Control>['visit']; select: (tab: number) => void; onHeight: (height: number) => void;
-}) {
-  const swipes = React.useContext(GameSwipes);
-  const {width, fontScale} = useWindowDimensions();
-  const [step, setStep] = useState(0);
-  const index = tabs.findIndex(([id]) => id === tab);
-  const {position, lift} = useTabMotion(index, searching ? 0 : step);
-  const TabContent = RN.Animated?.View ?? View;
-  const scale = phoneScale(width);
-  const tabWidth = step || contentWidth(width) / tabs.length;
-
-  // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
-  const [playersWidth, setPlayersWidth] = useState(0);
-  const [historyWidth, setHistoryWidth] = useState(0);
-  const labelWidth = Math.max(playersWidth, historyWidth);
-  const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
-  const caption = Math.min(size.compact * fontScale, 15, tabWidth / (5.2 * scale));
-  const tabHeight = tabBarHeight(width, fontScale);
-  return <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
-    style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
-      const {width, height} = event.nativeEvent.layout;
-      if (swipes) {
-        swipes.interrupt();
-        swipes.barWidth = width;
-      }
-      setStep(width / tabs.length);
-      onHeight(height);
-    }} onTouchStart={swipes && (event => {
-      keepTouch(event);
-      swipes.begin(event, swipes.page, swipes.barWidth);
-    })}>
-    <TabContent testID="game.pill" pointerEvents="none" aria-hidden
-      style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
-    {tabs.map(([i, name, icon], index) => {
-      const selected = !searching && tab === i;
-      const disabled = searching || i === 3 && busy;
-      const color = selected ? c.cyan : c.muted;
-      const waiting = i === 0 && pending;
-      const translateY = lift[index] ?? 0;
-      return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={visit}
-        accessibilityLabel={waiting ? 'Your turn' : name}
-        accessibilityState={{selected}} disabled={disabled}
-        onPress={() => select(i)}
-        style={[s.tab, {minHeight: tabHeight}, disabled === true && {opacity: 0.55}]}>
-        <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
-          <Ionicons name={icon} size={Math.round(20 * scale)} color={color} />
-          <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-            onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
-              const update = i === 4 ? setPlayersWidth : setHistoryWidth;
-              update(event.nativeEvent.layout.width);
-            } : undefined}
-            style={[{color, fontSize: caption, fontWeight: '500'}, fit]}>{name}</Text>
-          {waiting && <View style={s.pending} />}
-        </TabContent>
-      </Control>;
-    })}
-  </UnderStock>;
-});
 
 function NextGame({offer: {message, action, announce}, bottom, height, measure}: {
   offer: NextGameOffer; bottom: number; height: number; measure: (height: number) => void;
@@ -1741,7 +1586,7 @@ export default function Play(props: Props) {
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
     {Platform.OS === 'web' && <WhileStock table={table} open><RN.Pressable testID="stock.dismissTabs" accessible={false}
-      tabIndex={-1} onPress={toggleStock} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} /></WhileStock>}
+      tabIndex={-1} onPress={toggleStock} style={[s.behind, {bottom, height: barHeight}]} /></WhileStock>}
   </StockDisclosure></Check></ShowCheck>;
 }
 
@@ -1773,12 +1618,7 @@ const s = StyleSheet.create({
   next: {position: 'absolute', left: layout.gutter, right: layout.gutter,
     flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row',
-    borderRadius: 50, backgroundColor: c.panel},
-  pill: {position: 'absolute', top: 3, bottom: 3, left: 4, borderRadius: 50, backgroundColor: c.revisionSurface},
-  tab: {flex: 1, justifyContent: 'center'},
-  tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
-  pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
+  behind: {position: 'absolute', left: layout.gutter, right: layout.gutter},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
   menuHeading: {...type.small, ...display, fontSize: size.caption},

@@ -29,7 +29,7 @@ export function timing(value: Value, {toValue, duration, useNativeDriver}: {
     value.setValue(from + (toValue - from) * progress);
     if (progress === 1) done?.({finished: true});
   }};
-  return {start(callback: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
+  return {start(callback?: typeof done) {done = callback; slides.push(slide);}, stop() {slide.stopped = true;}};
 }
 
 export function pillPosition(id: (name: string) => HTMLElement) {

@@ -6,6 +6,13 @@ const RAW_STRING = 1, PLAYER = 2, CARD = 3, CARDS = 14, RESOURCE = 15, PRODUCTIO
 function resource(name) {
   return ['mc', 'megacredits'].includes(name) ? 'M€' : name.replaceAll('-', ' ');
 }
+
+// Card resources share their icon names with the printed card faces.
+function icon(name, card) {
+  if (card) return 'res-' + name.toLowerCase().replaceAll(' ', '-');
+  return name === 'mc' ? 'megacredits' : name;
+}
+
 function normalize(value) {
   return value.replace(/:i:tr:/g, ' TR')
     .replace(/:(r|p|cr):([\w-]+):/gi, (_, kind, name) => ' ' + resource(name) + (kind === 'p' ? ' production' : ''))
@@ -15,6 +22,14 @@ function normalize(value) {
 
 const firstPlayer = 'First player this generation is ${0}';
 const goesFirst = '${0} goes first this generation';
+
+// The owner only matters when a player takes resources from someone else's card.
+const removed = '${0} removed ${1}${2} from ${3}\'s ${4}';
+const removedOwn = '${0} removed ${1}${2} from ${4}';
+function template({message, data}) {
+  if (message === firstPlayer) return goesFirst;
+  return message === removed && data[0]?.value === data[3]?.value ? removedOwn : message;
+}
 
 // Only mark placeholders actually rendered for this viewer. Drop the decoration
 // if the resulting runs do not reproduce the legacy text exactly.
@@ -26,7 +41,7 @@ export function activityEntry(item, players, symbols = false) {
     }
     return d;
   });
-  const message = item.message === firstPlayer ? goesFirst : item.message;
+  const message = template(item);
   const text = normalize(messageText({message,data}));
   const result = {text,private:!!item.playerId,timestamp:item.timestamp};
   if (item.history && !item.playerId) result.history = item.history;
@@ -35,22 +50,24 @@ export function activityEntry(item, players, symbols = false) {
   const tagged = data.map(({type,value},i) => {
     const mark = part => '\u0000' + (references.push(part)-1) + '\u0000';
     if (type === CARD && typeof value === 'string' && value) return {type,value:mark({text:value,card:value})};
+    if (symbols && type === PLAYER && !message.startsWith('${' + i + '}') && players.some(p => p.color === item.data[i].value)) {
+      return {type,value:mark({text:value,player:item.data[i].value})};
+    }
     if (type === CARDS && Array.isArray(value) && value.every(v => typeof v === 'string' && v)) {
       return {type,value:value.map(card => mark({text:card,card}))};
     }
-    if (symbols && (type === RESOURCE || type === PRODUCTION)) {
-      const unit = item.data[i].value;
-      return {type,value:' ' + mark({text:value.trim(),icon:unit === 'mc' ? 'megacredits' : unit})};
+    if (symbols && [RESOURCE, PRODUCTION, CARD_RESOURCE].includes(type)) {
+      return {type,value:' ' + mark({text:value.trim(),icon:icon(item.data[i].value, type === CARD_RESOURCE)})};
     }
     return {type,value};
   });
-  const decorated = messageText({message,data:tagged}).replace(/:(r|p):([\w-]+):/gi, (_,kind,unit) => {
+  const decorated = messageText({message,data:tagged}).replace(/:(r|p|cr):([\w-]+):/gi, (_,kind,unit) => {
     const text = resource(unit) + (kind === 'p' ? ' production' : '');
-    return ' \u0000' + (references.push({text,icon:unit === 'mc' ? 'megacredits' : unit})-1) + '\u0000';
+    return ' \u0000' + (references.push({text,icon:icon(unit, kind === 'cr')})-1) + '\u0000';
   });
   if (!references.length) return result;
   const parts = normalize(decorated).split('\u0000').map((value,i) => i%2 ? references[Number(value)] : {text:value});
-  if (parts.some(p => p?.card || p?.icon) && parts.every(Boolean) && parts.map(p => p.text).join('') === text) {
+  if (parts.some(p => p?.card || p?.icon || p?.player) && parts.every(Boolean) && parts.map(p => p.text).join('') === text) {
     result.parts = parts.filter(p => p.text);
   }
   return result;

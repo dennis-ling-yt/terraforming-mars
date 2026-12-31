@@ -13,7 +13,8 @@ type Summary = {
   sale?: boolean;
   purchase?: boolean;
   references?: boolean;
-  victim?: string;
+  // Another player whom the title names, in the words of the title.
+  rival?: {color: string; name: string};
   // The id of a named space, which the line puts after its title.
   space?: string;
   global?: 'temperature' | 'oxygen' | 'oceans';
@@ -96,6 +97,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     return;
   }
   const body = text.slice(names[actor].length + 1);
+  const named = entry.parts?.find(p => p.player)?.player;
   const convert = conversion.exec(body);
   if (convert) return {actor, title: 'Converted ' + convert[1].toLowerCase(), play: true};
   const claim = goal.exec(body);
@@ -139,14 +141,16 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const source = card && (from === ' from ' + card || from === ' because of ' + card);
     const discard = /^ by discarding (\d+) cards?$/.exec(from);
     const tags = card && from.startsWith(' for playing ' + card + ', which has ');
-    const victim = entry.change?.from;
+    const other = from.replace(/^ (?:from|because of) /, '');
+    const rival = entry.change?.from ?? named ?? Object.keys(names).find(key => names[key] === other);
+    const yours = verb === 'stole' && !!viewer && viewer === rival && other === names[rival];
     const measured = !!entry.history?.action && entry.history.actor === actor;
     let title: string;
     if (ocean) title = 'Ocean bonus';
     else if (source) title = 'From';
     else if (tags) title = from.endsWith('no tags.') ? 'No tags on' : 'One tag on';
     else if (discard) title = 'Discarded';
-    else if (verb === 'stole') title = 'Stole' + (victim && viewer === victim && from === ' from ' + names[victim] ? ' from you' : from);
+    else if (verb === 'stole') title = 'Stole' + (yours ? ' from you' : from);
     else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
     else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
     else if (from) return;
@@ -157,13 +161,13 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
       {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}];
     if (discard) changes.push({kind: 'draw', player: actor, amount: -Number(discard[1])});
     return {actor, title, card: source || tags ? card : undefined,
-      victim: verb === 'stole' ? victim ?? Object.keys(names).find(key => from === ' from ' + names[key]) : undefined, changes};
+      rival: rival && other && title.endsWith(yours ? 'you' : other) ? {color: rival, name: yours ? 'you' : other} : undefined, changes};
   }
   const resource = /^(added|removed) (\d+|a) (Animal|Microbe|Fighter|Science|Floater|Asteroid|Director) (?:to|from) (.+)$/i.exec(body);
   if (resource && card) {
     const [, verb, qty, unit, target] = resource;
     const owner = target.endsWith("'s " + card) ? target.slice(0, -card.length - 3) : undefined;
-    const victim = Object.keys(names).find(key => names[key] === owner);
+    const victim = named ?? Object.keys(names).find(key => names[key] === owner);
     if (owner ? !victim : target !== card) {
       if (target === card + ' to draw a card') return {actor, title: 'Draw with', card,
         changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount: -1}]};
@@ -172,7 +176,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const amount = (qty === 'a' ? 1 : Number(qty)) * (verb === 'added' ? 1 : -1);
     const title = verb === 'added' ? 'Added to' : 'Removed from';
     return {actor, title: owner && owner !== names[actor] ? title + ' ' + owner + '’s' : title, card,
-      victim: victim === actor ? undefined : victim,
+      rival: owner && victim && victim !== actor ? {color: victim, name: owner} : undefined,
       changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount}]};
   }
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);
@@ -338,7 +342,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
     if (!measured && display.purchase) addChanges(play, payments(entry));
-    addChanges(play, missing.map(c => c.kind === 'resource' && display.victim ? {...c, player: display.victim} : c));
+    addChanges(play, missing.map(c => c.kind === 'resource' && display.rival ? {...c, player: display.rival.color} : c));
     if (h?.tile && !h.action) placed.set(root, [...placed.get(root) ?? links(entries[index]), h.tile]);
     return index;
   }
