@@ -109,6 +109,12 @@ export function namedPlayerByColor(view: PlayerView, color?: string) {
   return typeof player?.name === 'string' && player.name.trim() ? player : undefined;
 }
 
+// Matches the numbers in the header, which follow turn order and change each generation.
+export function turnNumber(view: PlayerView, color?: string) {
+  const player = namedPlayerByColor(view, color);
+  return player ? view.players.indexOf(player) + 1 : 0;
+}
+
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;

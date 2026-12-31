@@ -12,11 +12,18 @@ export function openingLocked(view: PlayerView) {
     opening &&
     !(
       view.cardsInHand?.length ||
-      view.preludeCardsInHand?.length ||
       view.draftedCards?.length ||
+      startingCards(view).length ||
       view.thisPlayer.tableau?.length
     )
   );
+}
+
+// The engine plays every corporation together, so an early pick waits off the board until all seats choose.
+export function startingCards(view: PlayerView) {
+  const played = view.thisPlayer.tableau ?? [];
+  const corporation = (view.pickedCorporationCard ?? []).filter(pick => !played.some(card => card.name === pick.name));
+  return [...corporation, ...(view.preludeCardsInHand ?? [])];
 }
 
 export function contentWidth(width: number) {

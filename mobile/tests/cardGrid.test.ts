@@ -437,8 +437,8 @@ test('filtered hands rebalance by count when switching back to By type', async t
 
 for (const [drafted, preludes, suffix] of [
   [2, 0, ' · 2 drafted'],
-  [0, 1, ' · 1 Prelude'],
-  [1, 2, ' · 1 drafted · 2 Preludes'],
+  [0, 1, ' · 1 starting'],
+  [1, 2, ' · 1 drafted · 2 starting'],
 ] as const) {
   test('filtered Hand accounts for its separate groups' + suffix, async t => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});

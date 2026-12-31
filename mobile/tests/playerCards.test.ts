@@ -411,7 +411,7 @@ test('own stock stays pinned and public balances update separately and clear on 
   assert.ok(!id('details.Fish') && !balances());
 });
 
-test('Cards opens even on an empty deal from the tab, then shows draft and Preludes', async t => {
+test('Cards opens even on an empty deal from the tab, then shows draft and starting cards', async t => {
   const view = game();
   view.game.phase = 'research';
   view.game.generation = 1;
@@ -424,7 +424,7 @@ test('Cards opens even on an empty deal from the tab, then shows draft and Prelu
   assert.ok(id('details.Fish'));
   await tap('tab.2');
   await render(play({...view, preludeCardsInHand: [{name: 'Donation'}], draftedCards: [{name: 'Flooding'}]}));
-  assert.match(text(), /Preludes.*Drafted/);
+  assert.match(text(), /Starting cards.*Drafted/);
   assert.doesNotMatch(text(), /No cards yet/);
 });
 
