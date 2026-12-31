@@ -1493,9 +1493,9 @@ test('History totals the action, lists each ocean with its bonus and gives a riv
     assert.equal(minHeight, 44);
     assert.equal(minHeight + marginTop + marginBottom, 26);
 
-    // A short position leaves the same gap before its bonus as a long one.
+    // A short position, or a card name of 24 points, leaves the same gap before its amounts as a long one.
     assert.equal(minWidth, 44);
-    assert.ok(paddingRight >= 14 && marginRight === -paddingRight);
+    assert.ok(paddingRight >= 20 && marginRight === -paddingRight);
   }
   assert.ok(first.marginBottom + second.marginTop === 0);
 });
@@ -1565,8 +1565,13 @@ test('a resource on another card gets a line with that card, and a rival names t
   assert.deepEqual(links.map(link => link.minHeight), [44, 32, 44]);
   assert.ok(links.every((link, i) => !i || 6 + links[i - 1].marginBottom + link.marginTop >= 0));
 
+  // A card name stands closer to its own amount than to the amount before it.
+  const rival = id('history.other');
+  assert.deepEqual(Array.from(rival.children, node => node.textContent), ['Sol+1', 'Pets+1']);
+  assert.ok(Array.from(rival.children).every(node => native(node).style.columnGap < native(rival).style.columnGap));
+
   // The last link ends above the next entry.
-  const {marginBottom} = native(id('history.other')).style;
+  const {marginBottom} = native(rival).style;
   assert.ok(-links[2].marginBottom - marginBottom <= native(id('history.entry')).style.paddingBottom);
   await tap(get('[aria-label="Sol, Pets"]'));
   assert.ok(id('reader.face'));
