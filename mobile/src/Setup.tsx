@@ -198,7 +198,7 @@ export function useCreation({
           <Text style={s.head}>Previous game unconfirmed</Text>
           {pending && (
             <Text style={s.text}>
-              {[...pending.friends, computers > 0 && computers + (computers === 1 ? ' computer' : ' computers'), pending.open + ' open'].filter(Boolean).join(' · ')}
+              {[...pending.friends, computers > 0 && computers + (computers === 1 ? ' computer' : ' computers'), pending.open + ' open', pending.fastMode && 'Fast mode'].filter(Boolean).join(' · ')}
             </Text>
           )}
           <Text style={s.muted}>Check My games before creating another.</Text>

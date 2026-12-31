@@ -303,7 +303,7 @@ for (const open of [0, 2]) {
     clearBrowserFriends();
     const later = fastSetup(service);
     await act(async () => {await render(later.screen());});
-    assert.match(text(), /Previous game unconfirmed/);
+    assert.match(text(), new RegExp('Previous game unconfirmed.*1 computer · ' + open + ' open · Fast mode'));
     await retry();
     for (const flow of [first, later]) assert.equal(flow.failures.at(-1), 'Error: Fast mode is unavailable. Check again later.');
     assert.equal(first.bodies.length + later.bodies.length, 1);
