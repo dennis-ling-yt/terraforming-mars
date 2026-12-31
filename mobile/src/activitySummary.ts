@@ -1,9 +1,11 @@
+import {otherName} from './computers.ts';
 import {actionRows, verifiedParts, type Change, type Counted} from './activityGroups.ts';
 import type {PlacementLink} from './presentation';
 import type {ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.ts';
 
 type Names = Record<string, string>;
 type Event = ActivityEntry & Partial<TurnEntry>;
+export type Seat = {color: string; name: string};
 type Summary = {
   title: string;
   actor?: string;
@@ -14,12 +16,13 @@ type Summary = {
   purchase?: boolean;
   references?: boolean;
   // Another player whom the title names, in the words of the title.
-  rival?: {color: string; name: string};
+  rival?: Seat;
   // The id of a named space, which the line puts after its title.
   space?: string;
   global?: 'temperature' | 'oxygen' | 'oceans';
 };
-export type DisplayEntry = ActivityEntry & {display?: Summary; notes?: DisplayEntry[]};
+// `by` is the acting player's name as the log writes it, which a screen can show in other words.
+export type DisplayEntry = ActivityEntry & {display?: Summary; by?: string; notes?: DisplayEntry[]};
 
 const conversion = /^used Convert (Plants|Heat) standard action$/;
 const goal = /^(claimed|funded) (.+) (milestone|award)$/;
@@ -135,7 +138,11 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (placed) return {actor, title: body.slice(0, -placed[2].length - 4).replace('placed', 'Placed'), space: placed[2]};
   const gain = /^(gained|lost|stole) (\d+) (M€|steel|titanium|plants?|energy|heat|TR)( production)?(.*)$/.exec(body);
   if (gain) {
-    const [, verb, qty, unit, production, from] = gain;
+    const [, action, qty, unit, production, rest] = gain;
+
+    // A player who has to pick their own supply only loses it.
+    const own = action === 'stole' && rest === ' from ' + names[actor];
+    const [verb, from] = own ? ['lost', ''] : [action, rest];
     const amount = Number(qty) * (verb === 'lost' ? -1 : 1);
     const ocean = /^ from \d+ ocean\(s\)$/.test(from);
     const source = card && (from === ' from ' + card || from === ' because of ' + card);
@@ -143,16 +150,16 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const tags = card && from.startsWith(' for playing ' + card + ', which has ');
     const other = from.replace(/^ (?:from|because of) /, '');
     const rival = entry.change?.from ?? named ?? Object.keys(names).find(key => names[key] === other);
-    const yours = verb === 'stole' && !!viewer && viewer === rival && other === names[rival];
+    const who = !!viewer && viewer === rival && other === names[rival] ? 'you' : otherName(other);
     const measured = !!entry.history?.action && entry.history.actor === actor;
     let title: string;
     if (ocean) title = 'Ocean bonus';
     else if (source) title = 'From';
     else if (tags) title = from.endsWith('no tags.') ? 'No tags on' : 'One tag on';
     else if (discard) title = 'Discarded';
-    else if (verb === 'stole') title = 'Stole' + (yours ? ' from you' : from);
-    else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
-    else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
+    else if (verb === 'stole') title = 'Stole from ' + who;
+    else if (from.startsWith(' from ')) title = 'From ' + who;
+    else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + who;
     else if (from) return;
     else if (!measured && production) title = amount < 0 ? 'Production fell' : 'Production rose';
     else if (!measured && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
@@ -161,7 +168,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
       {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}];
     if (discard) changes.push({kind: 'draw', player: actor, amount: -Number(discard[1])});
     return {actor, title, card: source || tags ? card : undefined,
-      rival: rival && other && title.endsWith(yours ? 'you' : other) ? {color: rival, name: yours ? 'you' : other} : undefined, changes};
+      rival: rival && other && title.endsWith(' ' + who) ? {color: rival, name: who} : undefined, changes};
   }
   const resource = /^(added|removed) (\d+|a) (Animal|Microbe|Fighter|Science|Floater|Asteroid|Director) (?:to|from) (.+)$/i.exec(body);
   if (resource && card) {
@@ -175,8 +182,9 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     }
     const amount = (qty === 'a' ? 1 : Number(qty)) * (verb === 'added' ? 1 : -1);
     const title = verb === 'added' ? 'Added to' : 'Removed from';
-    return {actor, title: owner && owner !== names[actor] ? title + ' ' + owner + '’s' : title, card,
-      rival: owner && victim && victim !== actor ? {color: victim, name: owner} : undefined,
+    const rival = owner && victim && victim !== actor ?
+      {color: victim, name: victim === viewer ? 'your' : otherName(owner)} : undefined;
+    return {actor, title: rival ? title + ' ' + rival.name + (victim === viewer ? '' : '’s') : title, card, rival,
       changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount}]};
   }
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);
@@ -197,7 +205,8 @@ const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
 function sameUnit(change: Change, effect: Change): effect is Counted {
   if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind) return false;
   return ('player' in effect ? effect.player : undefined) === ('player' in change ? change.player : undefined) &&
-    ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined);
+    ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined) &&
+    ('on' in effect ? effect.on : undefined) === ('on' in change ? change.on : undefined);
 }
 
 function sameTotal(change: Change, effect: Change): effect is Counted {
@@ -249,7 +258,8 @@ function namesCards(entry: ActivityEntry, line?: DisplayEntry, owner?: string) {
 }
 
 // Both feeds enter in log order. The same action id can cover several opening cards.
-export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string, owner = viewer) {
+// With `nameCards`, a resource that an action puts on another card keeps the name of that card.
+export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string, owner = viewer, nameCards = false) {
   const {rows, links} = actionRows(entries);
   const included = new Set(rows);
   const list = entries.map((entry): T & DisplayEntry => {
@@ -264,7 +274,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
         }
       }
     }
-    return {...entry, display};
+    return {...entry, display, by: names[display?.actor ?? h?.actor ?? '']};
   });
 
   // An unfinished action has no number yet. Until its player goes on, all their saved lines belong to it.
@@ -295,6 +305,10 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
 
   const placed = new Map<ActivityEntry, PlacementLink[]>();
 
+  function named(changes: Change[], {card}: Summary, play: Summary) {
+    return !nameCards || !card || card === play.card ? changes : changes.map(c => c.kind === 'resource' ? {...c, on: card} : c);
+  }
+
   // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
   function place(entry: T & DisplayEntry, i: number): number {
     const {display, history: h} = entry;
@@ -308,7 +322,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     if (action && !h?.actor) {
       const root = list[index];
       if (!root?.display || root.display.actor === viewer) return i;
-      if (display?.changes) addChanges(root.display, display.changes);
+      if (display?.changes) addChanges(root.display, named(display.changes, display, root.display));
       else (root.notes ??= []).push(entry);
       return index;
     }
@@ -342,7 +356,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
     if (!measured && display.purchase) addChanges(play, payments(entry));
-    addChanges(play, missing.map(c => c.kind === 'resource' && display.rival ? {...c, player: display.rival.color} : c));
+    addChanges(play, named(missing.map(c => c.kind === 'resource' && display.rival ? {...c, player: display.rival.color} : c), display, play));
     if (h?.tile && !h.action) placed.set(root, [...placed.get(root) ?? links(entries[index]), h.tile]);
     return index;
   }

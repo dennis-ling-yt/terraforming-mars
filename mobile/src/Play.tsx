@@ -46,7 +46,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, type Off, Revision, ShowCheck, styles} from './UI';
 import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {activityPlacement, contentWidth, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
+import {activityPlacement, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
 import {child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, fastModeRule, isStandardPicker, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';

@@ -5,8 +5,7 @@ import {test, type TestContext} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {ActivityEntry, PlayerView, Space} from '../src/game.ts';
-import {playerColors} from '../src/design.ts';
-import {c, phoneScale} from '../src/design.ts';
+import {c, phoneScale, playerColors} from '../src/design.ts';
 import {localDate} from '../src/localDate.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -1246,10 +1245,11 @@ for (const {text: line, unit, card, label, expected} of [
   {text: 'Luna removed 1 Microbe from Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe', expected: 'Removed from Tardigrades-1'},
   {text: 'Luna removed 1 Microbe from Sol\'s Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe',
     expected: 'Removed from Sol’s Tardigrades-1'},
+  {text: 'Luna added 1 Microbe to Tardigrades from Viral Enhancers', unit: 'Microbe', card: 'Tardigrades', expected: 'Added 1 Microbe to Tardigrades from Viral Enhancers'},
   {text: 'Luna removed a science from Olympus Conference to draw a card', unit: 'science', card: 'Olympus Conference', label: '-1 science',
     expected: 'Draw with Olympus Conference-1'},
 ]) {
-  test('History shortens ' + line, async t => {
+  test('History shows ' + line, async t => {
     const [before, rest] = line.split(unit);
     const [middle, after] = rest.split(card);
     const icon = 'res-' + unit.toLowerCase();
@@ -1259,7 +1259,7 @@ for (const {text: line, unit, card, label, expected} of [
     await tap('tab.3');
     const row = id('history.entry');
     assert.equal(text(row).replace(/\s+/g, ' '), ('Luna' + time.format(change.timestamp) + expected).replace(/\s+/g, ' '));
-    assert.ok(row.querySelector('[aria-label="' + label + '"] [data-art="' + icon + '"]'));
+    assert.ok(row.querySelector((label ? '[aria-label="' + label + '"] ' : '') + '[data-art="' + icon + '"]'));
     await tap(row.querySelector('[data-role="link"][aria-label$="' + card + '"]')!);
     assert.ok(id('reader.face'));
   });
@@ -1540,6 +1540,32 @@ test('the tile links of one action stay evenly apart, reach far enough and never
     assert.equal(!!id('history.summary'), summed);
     await close();
   }
+});
+
+test('a resource on another card gets a line with that card, and a rival names theirs after the player', async t => {
+  const view = game();
+  view.game.spaces = [{...city('34'), tileType: 2}];
+  const root = played('Open City');
+  root.history!.effects = [{kind: 'stock', player: 'red', unit: 'plants', amount: 2}, {kind: 'tile', player: 'red', tileType: 2, space: '34'},
+    {kind: 'stock', player: 'blue', unit: 'megacredits', amount: 1}];
+  const added = (name: string, unit: string, card: string, history: ActivityEntry['history']) =>
+    ({...entry(name + ' added 1 ' + unit + ' to ' + card), history, parts: [{text: name + ' added 1 ' + unit + ' to '}, {text: card, card}]});
+  const own = entry('').history;
+  log(t, [{...added('Sol', 'Animal', 'Pets', {of: 'two'}), actor: 'blue'}, added('Luna', 'Microbe', 'Decomposers', own), added('Luna', 'Microbe', 'Decomposers', own),
+    {...entry('Luna placed city tile at 34'), history: {...own, tile: tile('34')}}, root]);
+  const {id, get, tap} = await draw(t, play(view));
+  await tap('tab.3');
+  const list = id('history.entries');
+  assert.equal(list.querySelectorAll('[data-id="history.entry"]').length, 1);
+  const lines = (name: string) => Array.from(list.querySelectorAll('[data-id="history.' + name + '"]'), node => node.textContent);
+  assert.deepEqual([lines('summary'), lines('card'), lines('other')], [['+2'], ['Decomposers+2'], ['Sol+1Pets+1']]);
+
+  // The three links share the space between them, and the outer ones keep their full height.
+  const links = ['Show city on Mars', 'Decomposers', 'Sol, Pets'].map(label => native(get('[aria-label="' + label + '"]')).style);
+  assert.deepEqual(links.map(link => link.minHeight), [44, 32, 44]);
+  assert.ok(links.every((link, i) => !i || 6 + links[i - 1].marginBottom + link.marginTop >= 0));
+  await tap(get('[aria-label="Sol, Pets"]'));
+  assert.ok(id('reader.face'));
 });
 
 test('a tile link leaves the space below it to a card link that follows', async t => {

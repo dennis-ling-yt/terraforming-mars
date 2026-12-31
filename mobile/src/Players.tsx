@@ -1,4 +1,4 @@
-import {playerName} from './computers.ts';
+import {otherName, playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {PhoneScale, Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
@@ -77,8 +77,7 @@ export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
 }
 
 export function opponentName(player: PublicPlayer) {
-  const name = seatName(player);
-  return name.trim().toLowerCase() === 'you' ? `Player “${name}”` : name;
+  return otherName(seatName(player));
 }
 
 export function draftColor({color}: PublicPlayer) {

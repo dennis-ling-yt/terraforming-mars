@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
+import {otherName} from './computers.ts';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
@@ -61,19 +62,21 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
     return p && playerByColor(view.players, key)?.name === p.name ? p : undefined;
   }, [players, view.players]);
   const names = React.useMemo(() => Object.fromEntries(players.filter(p => verified(p.color)).map(p => [p.color, p.name])), [players, verified]);
+  const self = viewerSeat(view) && verified(color);
+  const viewer = self ? color : undefined;
+  const labels = React.useMemo(() => Object.fromEntries(Object.entries(names)
+    .map(([key, name]) => [key, key === viewer ? 'You' : otherName(name)])), [names, viewer]);
   const {lines, start, end, links} = React.useMemo(() => {
     const entries = opponents(initial ?? view);
-    const {rows, links} = presentRows(entries, names, entry => activityPlacement(entry, spaces, entry.actor, locate)?.tile, viewerSeat(view) && verified(color) ? color : undefined);
+    const {rows, links} = presentRows(entries, names, entry => activityPlacement(entry, spaces, entry.actor, locate)?.tile, viewer);
     return {lines: newestFirst(rows), links, start: rows[0]?.generation, end: rows.at(-1)?.generation};
-  }, [initial, view, names, spaces, locate]);
+  }, [initial, view, names, spaces, locate, viewer]);
   if (!turnWindow) return null;
   if (!lines.length && !turnWindow.incomplete) return null;
   const count = new Set(lines.filter(e => e.display?.play || e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action')
     .map(e => e.actor + ':' + (e.history?.action || e.generation + '.' + e.ordinal))).size;
   const generation = turnWindow.scope !== 'history' && start && start < view.game.generation ? 'Generation ' + start +
     (end && start < end ? ' to Generation ' + end : '') : '';
-  const self = viewerSeat(view) && verified(color);
-  const labels = self ? {...names, [color]: 'You'} : names;
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex', width: '100%'}}>
     <RecapHeading count={count || lines.length} ungrouped={!count} expanded={!closed} toggle={toggle} />
     {!closed && <>
@@ -120,5 +123,5 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   </View>;
 }, (a, b) => a.first === b.first && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&
   a.locate === b.locate && (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)) &&
-  (!a.entry.history?.effects || JSON.stringify(a.names) === JSON.stringify(b.names)) &&
+  (a.names === b.names || !a.entry.history?.effects || JSON.stringify(a.names) === JSON.stringify(b.names)) &&
   (!a.tiles.length && !b.tiles.length && !a.entry.history?.effects || a.spaces === b.spaces && JSON.stringify(a.tiles) === JSON.stringify(b.tiles)));

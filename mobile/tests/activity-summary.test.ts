@@ -46,6 +46,23 @@ test('short action wording retains recorded quantities without supplying a price
   assert.deepEqual(summary(first, names), {actor: 'blue', title: 'Used', card: 'Vitor', play: true});
 });
 
+for (const {text, card, seats = names, expected} of [
+  {text: 'lost 3 plants because of Luna', expected: {title: 'Lost to you', rival: 'you', amount: -3}},
+  {text: 'removed 1 Animal from Luna\'s Birds', card: 'Birds', expected: {title: 'Removed from your', rival: 'your', amount: -1}},
+  {text: 'stole 2 steel from You', seats: {...names, green: 'You'}, expected: {title: 'Stole from Player “You”', rival: 'Player “You”', amount: 2}},
+  {text: 'removed 1 Animal from You\'s Birds', card: 'Birds', seats: {...names, green: 'You'},
+    expected: {title: 'Removed from Player “You”’s', rival: 'Player “You”', amount: -1}},
+  {text: 'stole 1 energy production from Sol', expected: {title: 'Production fell', rival: undefined, amount: -1}},
+]) {
+  test('a line for Luna names the other player and the sign in: Sol ' + text, () => {
+    const entry = {...row(text, 'red', 1), parts: card ? [{text: 'Sol ' + text.slice(0, -card.length)}, {text: card, card}] : undefined};
+    const line = summary(entry, seats, 'blue');
+    const [change] = line?.changes ?? [];
+    assert.equal(line?.changes?.length, 1);
+    assert.deepEqual({title: line.title, rival: line.rival?.name, amount: 'amount' in change && change.amount}, expected);
+  });
+}
+
 test('a rival gain that the service counts hides only while its action is in the same feed', () => {
   const root = {...row('played Noctis City', 'blue', 1, 'card'), parts: [
     {text: 'Luna played '}, {text: 'Noctis City', card: 'Noctis City'},
@@ -155,6 +172,20 @@ test('a loss, a theft and card resources that the service links to a rival show 
   assert.deepEqual(rows.map(r => r.text), [root.text]);
   assert.deepEqual(rows[0].display?.changes, [{kind: 'resource', player: 'red', unit: 'animal', amount: 1}]);
   assert.deepEqual(presentRows([root, pets], names, () => undefined, 'blue').rows.map(r => r.text), [root.text, pets.text]);
+});
+
+test('History names the other cards that an action puts resources on, and Recap only adds them up', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Imported Nitrogen', 1, {...history, role: 'action', effects: []});
+  const added = (ordinal: number, name: string, amount: number, card: string, more: object) =>
+    ({...row('added ' + amount + ' Animal to ' + card, name === 'Luna' ? 'blue' : 'red', ordinal), history: more,
+      text: name + ' added ' + amount + ' Animal to ' + card, parts: [{text: name + ' added ' + amount + ' Animal to '}, {text: card, card}]});
+  const lines = [root, added(2, 'Luna', 1, 'Pets', history), added(3, 'Luna', 2, 'Fish', history), added(4, 'Luna', 1, 'Pets', history),
+    added(5, 'Luna', 1, 'Imported Nitrogen', history), added(6, 'Sol', 1, 'Birds', {of: 'a'})];
+  const show = (nameCards: boolean) => presentRows(lines, names, () => undefined, undefined, undefined, nameCards).rows
+    .map(r => r.display?.changes?.map(c => c.kind === 'resource' ? [c.player, c.amount, c.on].filter(Boolean).join(' ') : c));
+  assert.deepEqual(show(true), [['blue 2 Pets', 'blue 2 Fish', 'blue 1', 'red 1 Birds']]);
+  assert.deepEqual(show(false), [['blue 5', 'red 1']]);
 });
 
 test('the names of your own cards join the public line before them and nothing else', () => {

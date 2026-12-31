@@ -1,5 +1,6 @@
 import {activityText} from './promptWords.ts';
 import React from 'react';
+import type {ViewStyle} from 'react-native';
 import {Text, View} from './Phone';
 import {guardNextPress} from './turnDraft';
 import {Control, styles as s, c} from './UI';
@@ -19,8 +20,8 @@ const link = {color: c.revision, fontWeight: '700'} as const;
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history, afterText, source, flat, comma, close}: {
-  name: string; comma?: boolean; close?: boolean; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
+export function CardLink({name, cost, leading, history, afterText, source, flat, comma, close, owner, style}: {
+  name: string; owner?: string; style?: ViewStyle; comma?: boolean; close?: boolean; cost?: number; leading?: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
   const [open, setOpen] = useSheet(name);
@@ -32,10 +33,10 @@ function CardLink({name, cost, leading, history, afterText, source, flat, comma,
         ref={trigger}
         accessibilityRole="link"
         onPress={guardNextPress(() => setOpen(true))}
-        accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
+        accessibilityLabel={(owner ? owner + ', ' : '') + name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
-        style={[target, !history && inset, leading && {paddingLeft: 0}, close && {minHeight: layout.near}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
+        style={[target, !history && inset, leading && {paddingLeft: 0}, close && {minHeight: layout.near}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}, style]}
       >
         <Text style={source || flat ? type.body : s.text}>
           <Text style={source || flat ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
@@ -81,7 +82,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} color={entry.history?.actor} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} color={entry.actor ?? entry.history?.actor} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const linked = parts.map(p => !!cardLink(p));
@@ -93,11 +94,10 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
     (text.endsWith(' production') || parts[i + 1]?.text === ' production'));
   const standard = cardIndex === 1 && parts.length === 3 && parts[2].text === ' standard project';
   const unit = parts[1]?.icon;
-  const stored = !!unit?.startsWith('res-');
-  const delta = !entry.private && (history || (recap && (stored || parts.length === 2))) && unit && Object.hasOwn(boardArt, unit) &&
-    (stored ? /^(Added |Removed )(\d+|a) $/ : /^(Gained |Lost |[+])(\d+) $/).exec(parts[0].text);
-  const source = !!delta && cardIndex === (parts[3]?.player ? 5 : 3) && (stored ? /^ (to|from) / : /^ because of $/).test(parts[2].text);
-  const plain = flat || stored && source ? type.body : s.text;
+  const delta = !entry.private && (history || (recap && parts.length === 2)) && unit && Object.hasOwn(boardArt, unit) &&
+    /^(Gained |Lost |[+])(\d+) $/.exec(parts[0].text);
+  const source = !!delta && cardIndex === 3 && parts[2].text === ' because of ';
+  const plain = flat ? type.body : s.text;
   const runs = parts.map(({card, icon, player, text}, i) => {
     if (card && linked[i]) {
       return <CardLink flat={flat} history={history} close={close && listed} source={source} afterText={history && i > 0 && only} leading={!!recap && i === 0}
@@ -105,18 +105,18 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
     }
     if (player) return <Text pointerEvents="none" key={i} style={plain}><PlayerInText color={player} name={text} /></Text>;
     if (text === ', ' && i && linked[i - 1]) return <Text key={i}> </Text>;
-    if (standard) return i === 0 ? <Text key={i} style={flat ? type.body : s.text}>{activityText(text)}standard project </Text> : null;
+    if (standard) return i === 0 ? <Text key={i} style={plain}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {
-      const loss = delta[1] === 'Lost ' || delta[1] === 'Removed ';
-      const amount = (loss ? '-' : '+') + (delta[2] === 'a' ? 1 : delta[2]);
-      return <View key={i} accessible accessibilityLabel={amount + ' ' + (stored ? text.toLowerCase() : icon) + (production === i ? ' production' : '')}
+      const loss = delta[1] === 'Lost ';
+      const amount = (loss ? '-' : '+') + delta[2];
+      return <View key={i} accessible accessibilityLabel={amount + ' ' + icon + (production === i ? ' production' : '')}
         style={[s.row, {gap: 3}]}>
         <Text style={[type.strong, {color: loss ? c.hot : c.mint}]}>{amount}</Text>
         {production === i ? <ProductionIcon name={icon} size={19} /> : <BoardIcon name={icon} size={19} />}
       </View>;
     }
-    if (source && i === 2) return <Text key={i} style={type.body}>{stored ? activityText(text) : ' from '}</Text>;
+    if (source && i === 2) return <Text key={i} style={type.body}> from </Text>;
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
     if (i === production && icon) return <View key={i} accessible accessibilityLabel={icon + ' production'}>
       <ProductionIcon name={icon} size={16} />
@@ -139,7 +139,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}
       {!!tender && <Text pointerEvents="none" style={s.muted}>Paid {tender}</Text>}
-      {placement && <PlacementLink {...placement} color={entry.history?.actor} history={history} />}
+      {placement && <PlacementLink {...placement} color={entry.actor ?? entry.history?.actor} history={history} />}
     </>
   );
 }

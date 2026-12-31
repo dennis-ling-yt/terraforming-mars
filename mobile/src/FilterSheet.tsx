@@ -1,6 +1,6 @@
 import React from 'react';
 import {Text, View} from './Phone';
-import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent, type StyleProp, type ViewStyle} from 'react-native';
+import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent, type LayoutRectangle, type StyleProp, type ViewStyle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {keepTouch, useTap} from './gameSwipes';
@@ -103,11 +103,9 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
   );
 }
 
-export type Anchor = {x: number; y: number; width: number; height: number};
-
 // Opens a list directly below the control at `anchor`, which stays in view under the shade.
 export function Dropdown({label, anchor, heading, onClose, children}: Pick<OverlayProps, 'heading' | 'onClose' | 'children'> & {
-  label: string; anchor: Anchor;
+  label: string; anchor: LayoutRectangle;
 }) {
   const {bottom} = useSafeAreaInsets();
   return (

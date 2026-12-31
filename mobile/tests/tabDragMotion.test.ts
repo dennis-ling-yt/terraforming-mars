@@ -52,7 +52,7 @@ async function mount(t: TestContext, width = 375, room = 333) {
 
   // The bar pads the tabs by 4 on each side.
   const resize = (tabs: number) => act(() => measure(track(), tabs + 8, 52));
-  await resize(room);
+  if (room) await resize(room);
   const frame = (i: number) => tabFrame(ui.id, i);
   const position = () => frame(0).position;
   const selected = (i: number) => assert.ok(Reflect.get(native(ui.id('tab.' + i)), 'accessibilityState').selected);
@@ -198,6 +198,44 @@ test('a finger sliding along the bar carries the selection to any tab and opens 
   assert.equal(position(), 240);
   await tap('tab.0');
   selected(0);
+});
+
+test('a finger that lands on a moving bubble takes it from where it is', async t => {
+  const {id, drag, tap} = await mount(t, 440, 400);
+  const bubble = () => (native(id('game.pill')).style.transform as unknown as Array<{translateX: Value}>)
+    .reduce((sum, {translateX}) => sum + translateX.current, 0);
+  const read = () => {while (frames.length) frames.shift()!();};
+  await tap('tab.2');
+  slides[0].frame(0.5);
+  assert.equal(bubble(), 80);
+  const touch = drag(-20, id('game.tabs'));
+  assert.equal(bubble(), 80);
+  read();
+  assert.equal(bubble(), 80);
+  slides.at(-1)!.frame(0.5);
+  await act(() => touch.cancel());
+  const between = bubble();
+  const next = drag(-150, id('game.tabs'));
+  read();
+  assert.equal(bubble(), between);
+  slides.at(-1)!.frame(1);
+  assert.equal(bubble(), 270);
+
+  // Lift the finger before the position arrives.
+  await act(() => next.cancel());
+  slides.at(-1)!.frame(0.5);
+  const last = drag(-20, id('game.tabs'));
+  await act(() => last.cancel());
+  read();
+  slides.forEach(slide => slide.frame(1));
+  assert.equal(bubble(), 160);
+});
+
+test('the bubble marks the open tab before the bar is measured', async t => {
+  const {id, tap} = await mount(t, 440, 0);
+  await tap('tab.3');
+  const {transform, width} = native(id('game.pill')).style as unknown as {transform: Array<{translateX: number}>; width: number};
+  assert.deepEqual(transform, [{translateX: 4 * width}]);
 });
 
 test('an interrupted or refused slide along the bar returns to the open tab', async t => {

@@ -1,13 +1,13 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {StyleSheet, useWindowDimensions, type Pressable} from 'react-native';
+import {StyleSheet, useWindowDimensions, type LayoutRectangle, type Pressable} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, resources, size, tags, type} from './design';
 import {contentWidth} from './presentation';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
-import {Dropdown, type Anchor} from './FilterSheet';
+import {Dropdown} from './FilterSheet';
 import {guardNextPress} from './turnDraft';
 import {useDetailFocus, useSheet} from './CardRow';
 import {cardInfo} from './cards';
@@ -37,18 +37,18 @@ export function PlayerSwitcher({view, player, select}: {
   // Leave room for the All button, the gaps, and the number beside each name.
   const textScale = scale * fontScale;
   const available = (contentWidth(width) - layout.tap - count) / Math.max(1, count);
-  const room = available < layout.tap ? 0 : (available - orderDiameter * textScale - 4) / (size.body * textScale);
+  const room = (available - orderDiameter * textScale - 4) / (size.body * textScale);
   const full = fitNames(view, Infinity);
   const names = fitNames(view, room);
 
   // Up to four players share the strip with shortened names while a few letters of each still show.
   // Below 375 pt the resource arrow leaves less than 44 pt clear on a crowded player button.
-  const menu = (width < 375 && count >= 4) || names.some((name, i) => name !== full[i] &&
+  const menu = available < layout.tap || (width < 375 && count >= 4) || names.some((name, i) => name !== full[i] &&
     (count > 4 || Array.from(name.replace('…', '')).length < 4));
 
-  // A resize moves the menu button, so it closes a list placed below the old position.
-  const [open, show] = useSheet(width + ':' + (player ? boardKey(player) : ''));
-  const [anchor, setAnchor] = useState<Anchor>({x: 0, y: 0, width: 0, height: 0});
+  // A resize or another text size moves the menu button, so it closes a list placed below the old position.
+  const [open, show] = useSheet(width + ':' + fontScale + ':' + (player ? boardKey(player) : ''));
+  const [anchor, setAnchor] = useState<LayoutRectangle>({x: 0, y: 0, width: 0, height: 0});
   const trigger = useDetailFocus(open);
   const first = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const openMenu = () => trigger.current?.measureInWindow((x, y, width, height) => {
