@@ -74,7 +74,8 @@ for (const [name, width, fontScale, scale] of [
   ['tenletters', 440, 1, 1],
   ['long_player_name', 440, 1, 1],
   ['christina', 440, 1, 1],
-  ['bernadotte', 440, 1, (third - 10) / 85.2],
+  ['bernadotte', 440, 1, (third - 6) / 85.2],
+  ['bartholomew', 440, 1, (third - 6) / 100.2],
   ['mammothman', 440, 1, 1],
   ['alexanderthebrave', 440, 1.6, 1],
   ['terraformars', 375, 1, 1],
@@ -96,6 +97,8 @@ for (const [name, shown] of [
   ['alexander_ii', 'alexander_ii'],
   ['big_long_name_here', 'big_long_|name_|here'],
   ['bernadotte', 'bernadotte'],
+  ['Atlas', 'Atlas |(green)'],
+  ['bartholomew', 'bartholomew'],
 ] as const) {
   test('Web Scores breaks ' + name + ' only into readable parts', async t => {
     web(t, capable);

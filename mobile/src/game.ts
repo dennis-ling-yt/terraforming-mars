@@ -116,20 +116,26 @@ export function turnNumber(view: PlayerView, color?: string) {
 }
 
 // Speaks the same number beside a name that shows only its color.
-export function turnPosition(view: PlayerView, color?: string) {
-  const number = turnNumber(view, color);
+export function turnPosition(view: PlayerView, player: PublicPlayer) {
+  const number = view.players.indexOf(player) + 1;
   return number > 0 && `Position ${number} of ${view.players.length}`;
+}
+
+/*
+ * Names a player for a sentence or a list.
+ *
+ * Adds the color when two players have the same name. A turn number would change while a message is still on screen.
+ */
+export function fullName({players, color}: Roster, player: Roster['players'][number]) {
+  const name = playerName(player.name);
+  const shared = players.some(other => other !== player && playerName(other.name).toLowerCase() === name.toLowerCase());
+  return (player.color === color ? name : otherName(name)) + (shared ? ' (' + player.color + ')' : '');
 }
 
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;
-  const lower = playerName(player.name).toLowerCase();
-  let name = color === roster.color ? playerName(player.name) : otherName(playerName(player.name));
-  if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
-    name += ', player ' + (roster.players.indexOf(player) + 1);
-  }
-  return name + (color === roster.color ? ' (you)' : '');
+  return fullName(roster, player) + (color === roster.color ? ' (you)' : '');
 }
 
 // Two standard projects share their names with cards, so the engine marks them. Also cleans a sentence with such names.

@@ -3,7 +3,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {cardName, namedPlayerByColor, playerLabel, turnNumber, viewerSeat, type PlayerView, type Space} from './game';
+import {cardName, fullName, namedPlayerByColor, turnNumber, viewerSeat, type PlayerView, type Space} from './game';
 
 import {useLatest} from './cover';
 import {same} from './same';
@@ -114,8 +114,8 @@ function printed(space: Space, printedOnly = false) {
 export const noIncome = 'No placement income';
 
 export function place(space: Space, view: PlayerView) {
-  const owner = space.color && playerLabel({players: view.players, color: ''}, space.color);
-  return [location(space), terrain(space), owner].filter(Boolean).join(' · ');
+  const player = namedPlayerByColor(view, space.color);
+  return [location(space), terrain(space), player ? fullName(view, player) : space.color].filter(Boolean).join(' · ');
 }
 
 export function describe(space: Space, view: PlayerView, printedOnly = false) {
@@ -366,7 +366,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <NamedPlayer color={actor} name={owner?.name ?? actor} />}
+          {!!actor && <NamedPlayer color={actor} name={owner ? fullName(view, owner) : actor} />}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>

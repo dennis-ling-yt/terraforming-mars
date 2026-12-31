@@ -18,6 +18,7 @@ import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
 
 const scoreLabels = [...Object.values(categories), 'Total VP'];
+const namePadding = 3;
 const totalIndex = scoreLabels.length - 1;
 const art = ['tr', 'flag', 'trophy', 'greenery', 'city', 'cards'];
 const unavailable = {value: '?', spoken: 'Unavailable'};
@@ -30,7 +31,7 @@ function Scores({data}: {data: Review}) {
   const scale = Math.max(1, fontScale);
   const labelWidth = 136 * scale;
   const viewport = contentWidth(width) - labelWidth;
-  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.header.length)),
+  const minimum = Math.max(68, ...rows.map(row => 10 + 8 * Math.min(10, row.name.length)),
     ...rows.flatMap(row => row.responseValues?.map(v => 4 + 11 * v.value.length) ?? [])) * scale;
   const stacked = scale >= 1.5 || viewport < minimum ||
     (Platform.OS === 'web' && !globalThis.CSS?.supports?.('grid-template-rows', 'subgrid'));
@@ -41,8 +42,8 @@ function Scores({data}: {data: Review}) {
   const overflow = visible < rows.length;
 
   // A name part too long for its column is set up to a sixth smaller, and only then breaks. A short one only gets smaller.
-  const room = stacked ? Infinity : (column - 10) / (type.strong.fontSize * scale * phoneScale(width));
-  const parts = rows.map(row => nameParts(row.header, room * 6 / 5));
+  const room = stacked ? Infinity : (column - 2 * namePadding) / (type.strong.fontSize * scale * phoneScale(width));
+  const parts = rows.map(row => nameParts(row.name, room * 6 / 5));
   const nameSize = type.strong.fontSize * Math.min(1, room / Math.max(...parts.flat().map(nameWidth)));
 
   // Browser text can wrap independently of fontScale. Share each row through both scroll wrappers.
@@ -69,7 +70,7 @@ function Scores({data}: {data: Review}) {
       <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({rowKey, name, header, color, rank, shared, scores, total, computer, responseValues}, index) => {
+  const columns = rows.map(({rowKey, name, color, rank, shared, scores, total, computer, responseValues}, index) => {
     const rankLabel = rank === undefined ? undefined : (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     function reading(i: number) {
@@ -119,11 +120,11 @@ function Scores({data}: {data: Review}) {
     {notes.map(note => <Text style={type.body} key={note}>{note}</Text>)}
     {stacked ? columns : <View style={[s.panel, grid ?? {flexDirection: 'row'}]}>
       <View testID="review.labels" style={{...sharedRows, width: labelWidth}}>
-        <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8, justifyContent: 'center'}]}>
+        <View style={[s.person, {alignItems: 'flex-start', paddingLeft: 8}]}>
           <Text style={type.strong}>Final VP</Text>
           {overflow && <View style={s.row}>
             <Text style={type.small}>{rows.length} players</Text>
-            <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={18} />
+            <Ionicons name="swap-horizontal" aria-hidden accessible={false} color={c.muted} size={15} />
           </View>}
         </View>
         {labels.map((key, i) => <View key={key} style={[...cell(i), {alignItems: 'flex-start'}]}>{label(i)}</View>)}
@@ -194,7 +195,7 @@ const s = StyleSheet.create({
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   row: {flexDirection: 'row', gap: 6, alignItems: 'center'},
-  person: {flexGrow: 1, gap: 3, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: c.raised, padding: 5},
+  person: {flexGrow: 1, gap: 3, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: c.raised, paddingVertical: 5, paddingHorizontal: namePadding},
   mark: {width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: c.body},
   metric: {fontSize: size.metric, color: c.body},
   number: {...display, fontSize: size.amount, fontVariant: ['tabular-nums']},

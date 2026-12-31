@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createElement as h} from 'react';
-import {draw} from './draw.ts';
+import {draw, renders} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -34,6 +34,15 @@ test('the chosen corporation leads the starting cards until it is played', async
   assert.ok(!main.querySelector('[data-id="cards.body"] [data-id="details.Ecoline"]'));
   assert.match(text(id('cards.body')), /^Starting cards · 1/);
   assert.equal(text(id('cards.side.hand')), 'Hand · 2');
+});
+
+test('a change of side or tab draws no starting card again', async t => {
+  const {tap} = await draw(t, play(waiting));
+  for (const step of ['tab.2', 'cards.side.board', 'cards.side.hand', 'tab.1', 'tab.2']) await tap(step);
+  renders.length = 0;
+  for (const step of ['cards.side.board', 'cards.side.hand', 'tab.1', 'tab.2']) await tap(step);
+  assert.ok(renders.length);
+  assert.ok(!renders.some(({name}) => name === 'Cards' || name === 'CardRow'));
 });
 
 test('a corporation chosen without other cards replaces the opening message', async t => {

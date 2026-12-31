@@ -185,7 +185,7 @@ const StockRows = React.memo(function StockRows({view, heading, spare, clearance
             return <Control key={unique ? key : index} testID={'stock.row.' + player.color} accessibilityRole="button"
               disabled={!unique} accessibilityHint="Open player board"
               visit={visit} onPress={guardNextPress(() => select(player), visit)}
-              accessibilityLabel={[opponentName(player), passed && 'Passed', turnPosition(view, player.color),
+              accessibilityLabel={[opponentName(player), passed && 'Passed', turnPosition(view, player),
                 ...balances(player).map(item => stockLabel(player, item))].filter(Boolean).join('. ')} style={[s.row, {paddingTop: index ? paddingTop : Math.max(0, first), paddingBottom}]}>
               <View style={s.identity}>
                 <SeatMark seat={player} passed={passed} scale={scale} />

@@ -289,7 +289,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
             const status = (overview || passed) && state;
             return (
               <Control key={unique ? boardKey(player) : i} disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
-                accessibilityLabel={[seatLabel(view, player), turnPosition(view, player.color), status, general && 'All cards, ' + general + ' megacredits off',
+                accessibilityLabel={[seatLabel(view, player), turnPosition(view, player), status, general && 'All cards, ' + general + ' megacredits off',
                   ...group.map(f => f.resource ?
                   stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +
                     (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]

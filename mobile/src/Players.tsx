@@ -4,7 +4,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {boardKey, boardSeat, namedPlayerByColor, playerLabel, viewerSeat, type PlayerView, type PublicPlayer} from './game';
+import {boardKey, boardSeat, fullName, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {GameSwipes, keepTouch, useTap} from './gameSwipes';
 import {Cover, useCover} from './cover';
 import {SheetVisibility} from './navigation';
@@ -840,10 +840,7 @@ function PlayerRows({view, rows, select}: {
         const key = boardKey(player);
         const unique = boardSeat(view, key);
         const open = seated && unique ? select : undefined;
-        const you = viewerSeat(view, player) ? ' (you)' : '';
-        const title = seatName(player) + you;
-        const spoken = namedPlayerByColor(view, player.color) ?
-          playerLabel({players: view.players, color: ''}, player.color) + you : title;
+        const title = fullName(view, player) + (viewerSeat(view, player) ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
         const value = playerState(view, player);
         const scores = <>
@@ -852,7 +849,7 @@ function PlayerRows({view, rows, select}: {
         </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
-            accessibilityLabel={[place + spoken, player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
+            accessibilityLabel={[place + title, player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark seat={player} passed={value === 'Passed'} scale={fontScale} />
             {stacked ? <View style={[s.grow, s.stack]}>
@@ -884,7 +881,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
     return () => visibility(false);
   }, [canReview, reviewing, visibility]);
   if (!rows.length) return null;
-  const title = winners.map(row => seatName(row.player)).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
+  const title = winners.map(row => row.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>

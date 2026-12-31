@@ -123,7 +123,7 @@ const Cards = React.memo(function Cards({cards, title, feedback}: {cards: Card[]
       <CardRows feedback={feedback} rows={cards.map(card => ({card}))} />
     </View>
   );
-});
+}, same);
 
 type Browse = {
   focusBoard?: React.RefObject<boolean>;

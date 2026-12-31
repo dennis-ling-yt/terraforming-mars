@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {scoreName} from '../src/goalRules.ts';
 import {test} from 'node:test';
 import {playerLabel, type PlayerView, type PublicPlayer} from '../src/game.ts';
 import {review} from '../src/gameReview.ts';
@@ -121,11 +122,13 @@ test('target labels distinguish a person from a computer with the same displayed
   const view = game();
   view.players[1].name = 'atlas';
   view.players[2].name = 'Atlas · Hard CPU';
-  assert.equal(playerLabel(view, 'yellow'), 'atlas, player 2');
-  assert.equal(playerLabel(view, 'green'), 'Atlas, player 3');
+  assert.equal(playerLabel(view, 'yellow'), 'atlas (yellow)');
+  assert.equal(playerLabel(view, 'green'), 'Atlas (green)');
   assert.equal(playerLabel(view, 'red'), 'Sol (you)');
+  assert.equal(scoreName(view, 'yellow'), 'atlas (yellow)');
+  assert.equal(scoreName(view, 'red'), 'You');
   view.players[2].color = 'orange';
-  assert.equal(playerLabel(view, 'orange'), 'Atlas, player 3');
+  assert.equal(playerLabel(view, 'orange'), 'Atlas (orange)');
   assert.deepEqual(review(view)!.rows.map(row => row.name).sort(), ['Atlas (orange)', 'Sol', 'atlas (yellow)']);
   view.players[1].name = 'you';
   assert.equal(playerLabel(view, 'yellow'), 'Player “you”');
@@ -138,5 +141,5 @@ test('a missing rival name leaves the target color and a readable tied review', 
   rival.victoryPointsBreakdown.total = 44;
   assert.equal(playerLabel(view, rival.color), rival.color);
   const row = review(view)!.rows.find(row => row.color === rival.color);
-  assert.equal(row?.header, 'Unknown player');
+  assert.equal(row?.name, 'Unknown player');
 });
