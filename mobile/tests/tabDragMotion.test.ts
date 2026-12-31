@@ -5,11 +5,11 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c} from '../src/design.ts';
-import {frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {add, frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, View} = await import('react-native');
-Object.assign(globalThis, {animation: {Value, View, timing}});
+Object.assign(globalThis, {animation: {Value, View, add, timing}});
 const hooks = registerHooks({
   resolve(name, context, next) {
     if (name !== 'react-native') return next(name, context);
@@ -178,9 +178,10 @@ test('a finger sliding along the bar carries the selection to any tab and opens 
 
   // The helper starts at 180 and moves left for a positive distance. Tabs start at 20 and are 80 wide.
   const touch = drag(-20, bar);
-  assert.equal(position(), 200 - 20 - 40);
+  assert.equal(position(), 0);
   assert.deepEqual(lit(), [2]);
   slides.forEach(slide => slide.frame(1));
+  assert.equal(position(), 200 - 20 - 40);
   await act(() => touch.move(-150));
   assert.equal(position(), 270);
   assert.deepEqual(lit(), [4]);
@@ -196,6 +197,20 @@ test('a finger sliding along the bar carries the selection to any tab and opens 
   assert.equal(position(), 240);
   await tap('tab.0');
   selected(0);
+});
+
+test('a finger that turns toward the end of the bar never pulls the bubble out of it', async t => {
+  const {id, drag, tap, position} = await mount(t, 440, 400);
+  for (const [tab, landed, moved, end] of [[3, -120, -140, 320], [0, 60, 90, 0]]) {
+    await tap('tab.' + tab);
+    slides.forEach(slide => slide.frame(1));
+    const touch = drag(landed, id('game.tabs'));
+    slides.at(-1)!.frame(0.2);
+    await act(() => touch.move(moved));
+    assert.equal(position(), end);
+    await act(() => touch.cancel());
+    slides.forEach(slide => slide.frame(1));
+  }
 });
 
 test('a finger that lands on a moving bubble takes it from where it is', async t => {

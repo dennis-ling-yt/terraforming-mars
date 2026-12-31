@@ -1,5 +1,5 @@
 import React from 'react';
-import type {LayoutChangeEvent, LayoutRectangle, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
@@ -66,6 +66,7 @@ export function tileArt(tileType: number) {
   return ['greenery', 'oceans', 'city'][tileType] ?? (Object.hasOwn(boardArt, symbol) ? symbol : tile ?? 'Tile');
 }
 
+type TileEffect = Extract<ActionEffect, {kind: 'tile'}>;
 type Targets = {
   names: Record<string, string>;
   spaces: Space[];
@@ -109,14 +110,19 @@ function useRecapLinks(spaces: PlacementLink[]) {
   return {measure, bounds};
 }
 
+// Finds the placement that a tile still opens. Another tile can have replaced it.
+function tileLink(effect: TileEffect, tiles: PlacementLink[], spaces: Space[]) {
+  return tiles.find(t => t.id === effect.space && spaces.find(s => s.id === t.id)?.tileType === effect.tileType && placementTarget(spaces, t));
+}
+
 export function Tile({effect, tiles, spaces, locate, justifyContent, target, owner}: Targets & {
   owner?: string;
-  target?: ViewStyle; justifyContent: 'flex-start' | 'flex-end'; effect: Extract<ActionEffect, {kind: 'tile'}>;
+  target?: ViewStyle; justifyContent: 'flex-start' | 'flex-end'; effect: TileEffect;
 }) {
   const prefix = owner ? owner + ', ' : '';
   const tile = tileNames[effect.tileType]?.toLowerCase();
   const space = spaces.find(s => s.id === effect.space);
-  const link = tiles.find(t => t.id === effect.space && space?.tileType === effect.tileType && placementTarget(spaces, t));
+  const link = tileLink(effect, tiles, spaces);
   const at = spaceName(space ?? {id: effect.space});
   const place = tile === 'ocean' || tiles.length > 1 ? ' ' + at : '';
   const content = <><BoardIcon name={tileArt(effect.tileType)} size={20} /><Text style={[resultType, {color: link ? c.revision : c.body}]}>{at}</Text></>;
@@ -214,10 +220,12 @@ const formula = [wrap, {columnGap: 8, minHeight: line}];
 // Reaches the minimum width over the amounts after a short position, so the gap before them stays the same.
 const reach = {paddingRight: 14, marginRight: -14};
 
+const known = (name: string) => !!cardInfo(name).type;
+
 // Names the card that holds a resource. A card that this app does not know has nothing to open.
-function Holder({name, owner, target}: {name: string; owner?: string; target: ViewStyle}) {
-  return cardInfo(name).type ? <CardLink name={name} owner={owner} history flat style={target} /> :
-    <Text pointerEvents="none" style={type.body}>{cardName(name)}</Text>;
+function Holder({name, owner, target}: {name: string; owner?: string; target?: ViewStyle}) {
+  return known(name) ? <CardLink name={name} owner={owner} history flat style={target} /> :
+    <Text pointerEvents="none" accessibilityLabel={[owner, cardName(name)].filter(Boolean).join(', ')} style={type.body}>{cardName(name)}</Text>;
 }
 
 // Total the action first, then list each placement, each other card and each other player on a separate line.
@@ -230,9 +238,11 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
 
   // Lines with a link stand together, so that every link can reach over a line that has none.
   const rivals = others.map(([color, changes]) => ({...seatOf(targets.names, color), ...byCard(changes)}))
-    .sort((a, b) => Number(!a.cards.length) - Number(!b.cards.length));
-  const linked = rivals.filter(r => r.cards.length).length;
-  const count = tiles.length + own.cards.length + linked;
+    .map(rival => ({...rival, links: rival.cards.filter(([name]) => known(name)).length}))
+    .sort((a, b) => Number(!a.links) - Number(!b.links));
+  const linked = rivals.filter(r => r.links).length;
+  const opens = (e: TileEffect) => !!tileLink(e, targets.tiles, targets.spaces);
+  const count = tiles.filter(opens).length + own.cards.filter(([name]) => known(name)).length + linked;
   const [note] = entry.notes ?? [];
   const follows = linked === rivals.length && !!note && !note.private && !!note.parts?.some(p => p.card);
 
@@ -244,7 +254,10 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
 
   // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
   // The last one can need part of the space before the next entry.
-  function reachAt(i: number) {
+  let placed = 0;
+  function reachOf(link: boolean): {style: StyleProp<ViewStyle>; target?: ViewStyle} {
+    if (!link) return {style: formula};
+    const i = placed++;
     const up = !i && !afterLink;
     const down = i === count - 1 && !follows;
     const above = up ? inset * 2 - between : between;
@@ -258,29 +271,32 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       {!!costs.length && !!own.plain.length && arrow}
       {own.plain.map((e, i) => <Amount key={i} effect={e} />)}
     </View>}
-    {tiles.map((e, i) => {
+    {tiles.map(e => {
       const other = e.player === actor ? undefined : seatOf(targets.names, e.player);
-      const {style, target} = reachAt(i);
+      const {style, target} = reachOf(opens(e));
       return <View key={e.space} testID="history.placement" pointerEvents="box-none" style={style}>
         {other && <NamedPlayer small {...other} />}
         <Tile owner={other && playerName(other.name)} effect={e} justifyContent="flex-start" {...targets} target={target} />
         {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
       </View>;
     })}
-    {own.cards.map(([name, changes], i) => {
-      const {style, target} = reachAt(tiles.length + i);
+    {own.cards.map(([name, changes]) => {
+      const {style, target} = reachOf(known(name));
       return <View key={name} testID="history.card" pointerEvents="box-none" style={style}>
         <Holder name={name} target={target} />
         {changes.map((e, j) => <Amount key={j} effect={e} />)}
       </View>;
     })}
-    {rivals.map(({plain, cards, ...other}, i) => {
-      const {style, target} = reachAt(tiles.length + own.cards.length + i);
-      return <View key={other.color} testID="history.other" pointerEvents={cards.length ? 'box-none' : 'none'} style={cards.length ? style : formula}>
+    {rivals.map(({plain, cards, links, ...other}) => {
+      const {style, target} = reachOf(!!links);
+
+      // Several links on one line can wrap below each other, so each keeps to its own height.
+      const alone = links === 1;
+      return <View key={other.color} testID="history.other" pointerEvents={links ? 'box-none' : 'none'} style={alone ? style : formula}>
         <NamedPlayer quiet {...other} />
         {plain.map((e, j) => <Amount key={j} effect={e} other={other} />)}
         {cards.map(([name, changes]) => <React.Fragment key={name}>
-          <Holder name={name} owner={playerName(other.name)} target={target} />
+          <Holder name={name} owner={playerName(other.name)} target={alone ? target : undefined} />
           {changes.map((e, j) => <Amount key={j} effect={e} />)}
         </React.Fragment>)}
       </View>;
@@ -340,7 +356,8 @@ function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: Dis
     : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}><Title text={plain} rival={entry.display?.rival} /></Text>;
   const inlinePrice = !!card && !compact && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
   const links = useRecapLinks(compact ? targets.tiles : []);
-  const historyLink = targets.tiles.length ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
+  const linksBelow = !!targets.tiles.length || !!entry.display?.changes?.some(e => e.kind === 'resource' && e.on);
+  const historyLink = linksBelow ? {paddingTop: titleInset * 2, marginTop: -titleInset * 2} :
     {paddingVertical: titleInset, marginVertical: -titleInset};
   const titled = !!card && (compact || !card.printed || price !== undefined && !entry.history?.tile);
   const results = compact ? <CompactResults links={links} entry={entry} {...targets} /> :

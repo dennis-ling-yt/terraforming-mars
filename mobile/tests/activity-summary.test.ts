@@ -174,6 +174,14 @@ test('a loss, a theft and card resources that the service links to a rival show 
   assert.deepEqual(presentRows([root, pets], names, () => undefined, 'blue').rows.map(r => r.text), [root.text, pets.text]);
 });
 
+test('production taken from yourself is no change when the card leaves out what it gives', () => {
+  for (const [card, expected] of [['Energy Tapping', undefined], ['Hackers', [-1]]] as const) {
+    const taken = {...row('stole 1 energy production from Luna', 'blue', 2, 'change'), history: {actor: 'blue', action: 'a', turn: 't'}};
+    const {rows} = presentRows([played(card, 1, {...taken.history, role: 'action'}), taken], names, () => undefined);
+    assert.deepEqual([rows.length, rows[0].display?.changes?.map(c => 'amount' in c && c.amount)], [1, expected]);
+  }
+});
+
 test('History names the other cards that an action puts resources on, and Recap only adds them up', () => {
   const history = {actor: 'blue', action: 'a', turn: 't'};
   const root = played('Imported Nitrogen', 1, {...history, role: 'action', effects: []});

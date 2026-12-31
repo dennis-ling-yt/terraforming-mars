@@ -1572,6 +1572,38 @@ test('a resource on another card gets a line with that card, and a rival names t
   assert.ok(id('reader.face'));
 });
 
+test('card links of one action never cover the title, each other or an unknown card', async t => {
+  const added = (name: string, card: string, history: ActivityEntry['history']) =>
+    ({...entry(name + ' added 1 Animal to ' + card), history, parts: [{text: name + ' added 1 Animal to '}, {text: card, card}]});
+  const open = {actor: 'red'};
+  const style = (get: (query: string) => HTMLElement, label: string) => native(get('[aria-label="' + label + '"]')).style;
+
+  // An unfinished action has a linked title. It reaches up, away from the card link below it.
+  for (const cost of [0, 16]) {
+    log(t, [added('Luna', 'Pets', open), {...played('Farming'), history: {...open, role: 'action', cost}}]);
+    const {get, tap, close} = await draw(t, play(game()));
+    await tap('tab.3');
+    const title = style(get, cost ? 'Farming, 16 megacredits' : 'Farming, 0 megacredits');
+    assert.ok(title.paddingBottom === undefined && title.paddingTop === 26, 'cost ' + cost);
+    assert.ok(style(get, 'Pets').minHeight >= 44);
+    await close();
+  }
+
+  // Two links on a line can wrap, and a card that the app does not know takes no space from the others.
+  const root = played('Farming');
+  root.history!.effects = [{kind: 'stock', player: 'red', unit: 'plants', amount: 1}];
+  const own = entry('').history;
+  log(t, [added('Sol', 'Fish', {of: 'two'}), added('Sol', 'Birds', {of: 'two'}), added('Luna', 'Card of Tomorrow', own), added('Luna', 'Pets', own), root]);
+  const {get, tap} = await draw(t, play(game()));
+  await tap('tab.3');
+  for (const label of ['Sol, Fish', 'Sol, Birds']) {
+    const {minHeight = 44, marginTop = 0, marginBottom = 0} = style(get, label);
+    assert.deepEqual([minHeight, marginTop, marginBottom], [44, 0, 0]);
+  }
+  assert.equal(style(get, 'Pets').minHeight, 44);
+  assert.ok(get('[aria-label="Card of Tomorrow"]'));
+});
+
 test('a tile link leaves the space below it to a card link that follows', async t => {
   const view = game();
   view.game.spaces = [{...city('34'), tileType: 0}];

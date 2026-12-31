@@ -29,7 +29,7 @@ function useTabMotion(index: number, step: number) {
   const [motion, setMotion] = useState(false);
   React.useEffect(() => {
     const api = RN.Animated;
-    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function') return;
+    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' || typeof api.add !== 'function') return;
     return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
   }, []);
   const x = index * step;
@@ -138,7 +138,13 @@ function useTabMotion(index: number, step: number) {
       if (swipes) swipes.motion = undefined;
     };
   }, [values, x, step, swipes]);
-  return React.useMemo(() => values && [{translateX: values.position}, {translateX: values.catchUp}], [values]);
+  return React.useMemo(() => {
+    if (!values) return;
+    const range = [0, (tabs.length - 1) * step];
+
+    // A finger that turns back toward the end of the bar can outrun the gap that is still closing.
+    return [{translateX: RN.Animated.add(values.position, values.catchUp).interpolate({inputRange: range, outputRange: range, extrapolate: 'clamp'})}];
+  }, [values, step]);
 }
 
 export const tabBarHeight = (width: number, fontScale: number) => Math.max(52, Math.round(56 * phoneScale(width)), 26 + 13.5 * fontScale);

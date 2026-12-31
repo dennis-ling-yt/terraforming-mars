@@ -308,6 +308,18 @@ test('a line under a rival called You does not say their name again', async t =>
   assert.match(text(id('recap.entry')), /^Player “You”Added 1 Microbe to/);
 });
 
+test('the short Recap of a draft names a rival called You like the full one', async t => {
+  const view = game([], true);
+  view.game.phase = 'drafting';
+  view.waitingFor = {type: 'card', title: 'Choose', buttonLabel: 'Draft', cards: cards('Birds', 'Fish'), min: 1, max: 1} as never;
+  view.turnWindow = undefined;
+  view.recap!.entries = [row('You gained 2 plants', {actor: 'green', history: {actor: 'green'}})];
+  view.players.find(p => p.color === 'green')!.name = 'You';
+  const {id, tap, text} = await draw(t, play(view));
+  await tap('recap.toggle');
+  assert.match(text(id('recap.toggle').parentElement!.parentElement!), /Player “You”Received plants/);
+});
+
 test('a placement that only its line assigns to a player shows their color', async t => {
   const view = game([row('Luna played Noctis City', {actor: 'green', history: {tile}})]);
   const {id} = await draw(t, play(view));

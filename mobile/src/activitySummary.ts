@@ -200,6 +200,9 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (card && /^(drew|bought|discarded|copied) /.test(body)) return {actor, title: body.split(' ')[0], references: true};
 }
 
+// These cards log what they take and leave out what they give, so taking from yourself changes nothing.
+const silentGain = new Set(['Asteroid Mining Consortium', 'Energy Tapping', 'Power Supply Consortium']);
+
 const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
 
 function sameUnit(change: Change, effect: Change): effect is Counted {
@@ -345,6 +348,9 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
       (root.notes ??= []).push(entry);
       return index;
     }
+
+    if (!measured && silentGain.has(play.card ?? '') && / stole \d+ \w+ production from /.test(entry.text) &&
+        display.changes.every(c => c.kind === 'production' && c.amount < 0)) return index;
 
     // A total is what the action came to, so a line that is part of it can hold more than the total. A counted gain
     // and loss can even cancel, which leaves no total at all.

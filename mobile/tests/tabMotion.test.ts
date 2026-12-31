@@ -5,11 +5,11 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
-import {levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {add, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, Keyboard, Platform, StyleSheet, View} = await import('react-native');
-const animated = {Value, View, timing};
+const animated = {Value, View, add, timing};
 const device = {pressed: '', animation: (_api?: Partial<typeof animated>) => {}};
 Object.assign(globalThis, {device});
 const hooks = registerHooks({
@@ -281,7 +281,7 @@ test('pending motion preference and a late read cannot override a live reduction
   assert.equal(position(), 136);
 });
 
-for (const missing of ['Animated', 'View', 'Value', 'timing', 'motion reader', 'listener', 'rejected read', 'reduced']) {
+for (const missing of ['Animated', 'View', 'Value', 'timing', 'add', 'motion reader', 'listener', 'rejected read', 'reduced']) {
   test('selection snaps to Cards with motion unavailable, ' + missing, async t => {
     if (missing === 'Animated') device.animation();
     else if (missing === 'motion reader') Reflect.deleteProperty(AccessibilityInfo, 'isReduceMotionEnabled');
