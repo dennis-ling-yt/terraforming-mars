@@ -4,6 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {bundle} from '../build.mjs';
 import {group} from './qa-group.mjs';
@@ -341,6 +342,28 @@ test('a stale or crafted move after the first action changes nothing, and only t
   assert.ok(!(await api(seat, 'move', {id, requestId: menu.requestId, action: sale(menu)})).waitingFor);
   assert.deepEqual([await alerts(seat), await alerts(other)], [before[0], before[1] + 1]);
 });
+
+for (const run of [
+  {fastMode: true, route: 'home', expected: undefined},
+  {fastMode: true, route: 'view', expected: undefined},
+  {fastMode: false, route: 'home', expected: 'playing'},
+  {fastMode: false, route: 'view', expected: 'playing'},
+]) {
+  test('computers left without an alarm by an older service ' + JSON.stringify(run), async t => {
+    const {api} = await group(t, ['west'], 'test/speed-worker.mjs');
+    const {id} = await api(0, 'create', {title: 'Stopped', friends: [], computers: ['normal', 'hard'], fastMode: run.fastMode});
+    const table = async () => JSON.parse((await api(null, 'fixture', {id, row: true})).meta);
+    const settle = async () => {
+      for (let i = 0; i < 100 && (await table()).computerStatus === 'playing'; i++) await delay(20);
+      return table();
+    };
+    const dealt = await settle();
+    assert.equal(dealt.computerStatus, undefined);
+    await api(null, 'fixture', {id, replace: {meta: JSON.stringify({...dealt, computerStatus: 'playing'})}});
+    await api(0, run.route, {id});
+    assert.equal((await settle()).computerStatus, run.expected);
+  });
+}
 
 test('the actions of a turn are one wait, and every answer counts, with Fast mode as without', async t => {
   const table = await group(t, ['west', 'east'], 'test/response-time-worker.mjs', {pilot: true});

@@ -399,7 +399,14 @@ export class Table extends DurableObject {
 
   seat(path, name, profile, body, careful) {
     return respond(async () => {
-      const table = ['/summary', '/join', '/mute'].includes(path) ? this.metadata() : this.current();
+      const read = () => ['/summary', '/join', '/mute'].includes(path) ? this.metadata() : this.current();
+      let table = read();
+
+      // A service that cannot load a Fast mode game gives up on the alarm of its computers. Set it again.
+      if (table.fastMode && table.computerStatus === 'playing') {
+        if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now());
+        table = read();
+      }
       const index = table.players.findIndex(p => p.name === name);
       const seat = table.players[index];
       check(seat && !seat.computer, 'Table unavailable.', 404);
