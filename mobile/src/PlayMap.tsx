@@ -4,12 +4,13 @@ import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {cardName, namedPlayerByColor, seatNumber, viewerSeat, type PlayerView, type Space} from './game';
+import {cardName, namedPlayerByColor, turnNumber, viewerSeat, type PlayerView, type Space} from './game';
 
 import {useLatest} from './cover';
 import {same} from './same';
 import {keepTouch, usePressVisit, useTap} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
+import {NamedPlayer} from './NamedPlayer';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {boardArt} from './boardArt';
@@ -366,7 +367,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <Text style={type.body}>{owner ? playerName(owner.name) + ' · Seat ' + seatNumber(owner.color) : actor}</Text>}
+          {!!actor && <NamedPlayer color={actor} name={owner?.name ?? actor} />}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
@@ -412,8 +413,8 @@ type Props = {
 };
 
 // One space on the map. Only a space whose own look has changed draws again.
-const MapCell = React.memo(function MapCell({space, size, seat, label, active, fresh, contributes, disabled, alternative, picker, press, node}: {
-  space: Space; size: number; seat: number; label: string; active: boolean; fresh: boolean; contributes: boolean;
+const MapCell = React.memo(function MapCell({space, size, number, label, active, fresh, contributes, disabled, alternative, picker, press, node}: {
+  space: Space; size: number; number: number; label: string; active: boolean; fresh: boolean; contributes: boolean;
   disabled: boolean; alternative: boolean; picker: boolean;
   press: (id: string) => void; node: (id: string, node: React.ComponentRef<typeof Pressable> | null) => void;
 }) {
@@ -440,7 +441,7 @@ const MapCell = React.memo(function MapCell({space, size, seat, label, active, f
       {active && picker && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
       {/* The next row paints its upper tip over the lower left corner. */}
       {!!space.color && <View style={[s.dot, picker && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
-        {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
+        {number > 0 && <Text allowFontScaling={false} style={[s.number, space.color === 'black' && {color: c.white}]}>{number}</Text>}
       </View>}
     </Pressable>
   );
@@ -556,11 +557,11 @@ export default React.memo(function PlayMap({view, feedback, highlight, viewport,
     const active = reveal === space.id;
     const fresh = !!placed?.includes(space);
     const contributes = !!onPick && !active && !!contributors?.includes(space.id);
-    const seat = seatNumber(namedPlayerByColor(view, space.color)?.color);
+    const number = turnNumber(view, space.color);
     const disabled = !enabled(space);
-    return <MapCell key={space.id} space={space} size={size} seat={seat} active={active} fresh={fresh} contributes={contributes}
+    return <MapCell key={space.id} space={space} size={size} number={number} active={active} fresh={fresh} contributes={contributes}
       disabled={disabled} alternative={picking && !disabled && !active && !contributes} picker={!!onPick} press={press} node={node}
-      label={(seat ? 'Seat ' + seat + ', ' : '') + spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')} />;
+      label={spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')} />;
   }
   // The Tharsis board is serialized north to south, west to east.
   const rows: Space[][] = [];
@@ -644,7 +645,7 @@ const s = StyleSheet.create({
   },
   check: {position: 'absolute', right: 0, top: 2, width: 12, height: 12, borderRadius: layout.small,
     backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
-  seat: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
+  number: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},

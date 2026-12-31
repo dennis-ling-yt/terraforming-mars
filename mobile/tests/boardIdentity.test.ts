@@ -45,11 +45,11 @@ test('Draft shows the private score only for a uniquely seated viewer', async t 
   }
 });
 
-test('Final scores names the viewer by seat and name or leaves the personal finish out', async t => {
+test('Final scores names the viewer by color and name or leaves the personal finish out', async t => {
   const {render, id, text, get} = await draw(t, play(game()));
   assert.match(text(), /luna wins.*56\sVP.*You finished #2 of 2/);
-  assert.ok(get('[aria-label="#1  luna, Seat 1, 20 TR, 56 VP"]'));
-  assert.ok(get('[aria-label="#2  sol (you), Seat 1, 20 TR, 47 VP"]'));
+  assert.ok(get('[aria-label="#1  luna, 20 TR, 56 VP"]'));
+  assert.ok(get('[aria-label="#2  sol (you), 20 TR, 47 VP"]'));
   assert.ok(id('review.open'));
   await render(play(game([owner, {...owner}])));
   assert.doesNotMatch(text(), /You finished|You tied|915/);
@@ -74,12 +74,12 @@ test('same-color boards keep distinct stock, owner controls and scroll positions
   const scroll = (list: HTMLElement, y: number) => act(() => {
     Reflect.get(native(list), 'onScroll')({nativeEvent: {contentOffset: {y}}});
   });
-  await tap(get('[aria-label^="#1  luna, Seat 1"]'));
+  await tap(get('[aria-label^="#1  luna"]'));
   const other = board('luna', 56);
   assert.ok(get('[aria-label^="luna, Megacredits, stock 11"]'));
   assert.ok(get('[aria-label*="stock 11,"]'));
   await scroll(other, 85);
-  await seat('sol (you), Seat 1');
+  await seat('sol (you)');
   const self = board('You', 47);
   assert.ok(id('board.stock.red').closest('[hidden]'));
   await scroll(self, 36);
@@ -91,18 +91,18 @@ test('same-color boards keep distinct stock, owner controls and scroll positions
     assert.deepEqual(restore.mock.calls.map(call => call.arguments), [[{y, animated: false}]]);
   }
   await tap('tab.0');
-  await tap(get('[aria-label^="#2  sol (you), Seat 1"]'));
+  await tap(get('[aria-label^="#2  sol (you)"]'));
   board('You', 47);
 });
 
 for (const missing of [true, false]) {
   test('a rival becoming ' + (missing ? 'absent' : 'ambiguous') + ' returns to Final scores', async t => {
     const {get, tap, render, text} = await draw(t, play(game()));
-    await tap(get('[aria-label^="#1  luna, Seat 1"]'));
+    await tap(get('[aria-label^="#1  luna"]'));
     await render(play(game(missing ? [owner] : [rival, {...rival}, owner])));
     assert.match(text(), /Final scores/);
     assert.doesNotMatch(text(), /My board/);
-    if (!missing) assert.ok(Reflect.get(native(get('[aria-label*="luna, Seat 1"][data-role="button"]')), 'disabled'));
+    if (!missing) assert.ok(Reflect.get(native(get('[aria-label*="luna"][data-role="button"]')), 'disabled'));
   });
 }
 
@@ -392,7 +392,7 @@ for (const width of [375, 440]) {
     for (const players of [view.players, [...view.players].reverse()]) {
       await render(play({...view, players}));
       assert.match(text(), /luna’s turn/);
-      assert.ok(get('[data-id="seat.red"][aria-label^="luna, Seat 1, Active"]'));
+      assert.ok(get('[data-id="seat.red"][aria-label^="luna, Active"]'));
       assert.ok(!get('[aria-label*="Passed"]'));
       assert.doesNotMatch(text(), /Passed|915/);
     }

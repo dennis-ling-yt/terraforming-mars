@@ -46,8 +46,8 @@ test('finished and reopened games offer the review, preserving Rematch and the o
     assert.match(text(id('review.scores')), /Fern wins by 1 VP/);
     assert.match(text(id('review.scores')), /Terraform rating.*Milestones.*Awards.*Greenery.*Cities.*Cards.*Total/);
     assert.doesNotMatch(text(get('aside')), /Private card/);
-    assert.match(text(id('review.yellow')), /Fern.*Seat 3.*#1/);
-    assert.match(text(id('review.blue')), /Sol.*Seat 4.*#3/);
+    assert.match(text(id('review.yellow')), /^Fern#1/);
+    assert.match(text(id('review.blue')), /^Sol#3/);
     assert.ok(get('[aria-label="Sol, Cards, -1 VP"]'));
     assert.ok(!id('review.pace'));
     await tap('review.tab.pace');
@@ -183,18 +183,18 @@ test('a surviving global series keeps the generation axis when VP and oceans are
   assert.ok(id('review.chart.oxygen').querySelector('[data-id="review.tick.3"]'));
 });
 
-test('coincident values and shared names keep distinct spoken seats and black keeps a visible outline', async t => {
+test('coincident values and shared names keep distinct spoken colors and black keeps a visible outline', async t => {
   const view = game(5);
   view.players[0].name = view.players[4].name;
   const {tap, get, id, text} = await draw(t, play(view));
   await tap('review.open');
-  assert.match(text(id('review.scores')), /Orion \(Seat 5\) wins/);
-  assert.ok(get('[aria-label="Orion, Seat 5, #1"]'));
-  assert.ok(get('[aria-label="Orion (Seat 4), Total VP, 42"]'));
+  assert.match(text(id('review.scores')), /Orion \(black\) wins/);
+  assert.ok(get('[aria-label="Orion (black), #1"]'));
+  assert.ok(get('[aria-label="Orion (blue), Total VP, 42"]'));
   await tap('review.tab.pace');
   await tap('review.generation');
   await tap(get('[aria-label="Go to generation 1"]'));
-  for (const seat of [4, 5]) assert.ok(get('[aria-label="Orion (Seat ' + seat + '), 22 VP"]'));
+  for (const color of ['blue', 'black']) assert.ok(get('[aria-label="Orion (' + color + '), 22 VP"]'));
   assert.ok(id('review.outline.black'));
 });
 

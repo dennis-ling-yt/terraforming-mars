@@ -47,7 +47,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, type Off, Revision, ShowCheck, styles} from './UI';
 import {c, display, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {activityPlacement, openingLocked, referenceProjects, placementTarget, spaceName, type PlacementLink} from './presentation';
+import {activityPlacement, openingLocked, referenceProjects, placementTarget, spaceName, startingCards, type PlacementLink} from './presentation';
 import {child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, fastModeRule, isStandardPicker, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
@@ -219,7 +219,7 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
 });
 
 function handSize(view: PlayerView) {
-  return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
+  return view.cardsInHand.length + startingCards(view).length + (view.draftedCards?.length ?? 0);
 }
 
 function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'view' | 'active' | 'clearance' | 'refresh'> & {
@@ -292,7 +292,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
             {showHand && !finding && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
-              <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
+              <Cards cards={startingCards(view)} title="Starting cards" feedback={feedback} />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback} scroll={scroll} draft={draft} onChoose={onChoose} />
               <Cards key={decision} cards={view.draftedCards ?? []} title="Drafted" />
               {!hand && (opening ? <>

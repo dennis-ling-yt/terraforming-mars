@@ -1576,6 +1576,9 @@ test('a resource on another card gets a line with that card, and a rival names t
   assert.deepEqual(Array.from(rival.children, node => node.textContent), ['Sol+1', 'Pets+1']);
   assert.ok(Array.from(rival.children).every(node => native(node).style.columnGap < native(rival).style.columnGap));
 
+  // Each part of the line is as tall as the line and centers what it holds, so the player's name is level with the card's.
+  assert.ok(Array.from(rival.children).every(node => String(native(node).style.alignContent) === 'center'));
+
   // The last link ends above the next entry.
   const {marginBottom} = native(rival).style;
   assert.ok(-links[2].marginBottom - marginBottom <= native(id('history.entry')).style.paddingBottom);

@@ -511,9 +511,9 @@ final class MarsUITests: XCTestCase {
         try lobby(seat, alerts: alerts)
         if seat == 0 && !returning {
             let owner = find("seat.red").label
-            XCTAssertTrue(owner.contains("sol (you), Seat 1") && owner.contains(" TR"))
+            XCTAssertTrue(owner.contains("sol (you), Position 1 of 2") && owner.contains(" TR"))
             XCTAssertTrue(owner.contains("victory points") || control("game.ownScore").label.contains("victory points"))
-            XCTAssertTrue(find("seat.green").label.contains("luna, Seat 2"))
+            XCTAssertTrue(find("seat.green").label.contains("luna, Position 2 of 2"))
             find("game.stock")
             checkTable("luna")
             tap("tab.1")

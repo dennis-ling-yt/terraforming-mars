@@ -353,7 +353,7 @@ test('the space retains its accessible name when selected', async t => {
   assert.ok(state(cell).selected);
   assert.equal(label(cell), '60 · Ocean reserve');
   await tap('tab.1');
-  assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'Seat 1, E8 · City · Sol');
+  assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'E8 · City · Sol');
 });
 
 test('every Tharsis space has a named button in Fit and Zoom without placement facts', async t => {

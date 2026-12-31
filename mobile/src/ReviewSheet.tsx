@@ -69,7 +69,7 @@ function Scores({data}: {data: Review}) {
       <Text style={[i === totalIndex ? type.strong : s.metric, {flexShrink: 1}]}>{labels[i]}</Text>
     </View>;
   }
-  const columns = rows.map(({rowKey, name, header, color, seat, rank, shared, scores, total, computer, responseValues}, index) => {
+  const columns = rows.map(({rowKey, name, header, color, rank, shared, scores, total, computer, responseValues}, index) => {
     const rankLabel = rank === undefined ? undefined : (shared ? 'Tied #' : '#') + rank;
     const reveal = !stacked && overflow ? focus : undefined;
     function reading(i: number) {
@@ -81,16 +81,15 @@ function Scores({data}: {data: Review}) {
       return value == null ? unavailable : {value, spoken: value + (i === totalIndex ? '' : ' VP')};
     }
     return <View key={rowKey} testID={'review.' + color} style={stacked ? s.panel : {...sharedRows, width: column}}>
-      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[header, 'Seat ' + seat, rankLabel].filter(Boolean).join(', ')}
+      <View style={s.person} accessible accessibilityRole="header" accessibilityLabel={[name, rankLabel].filter(Boolean).join(', ')}
         focusable tabIndex={0} onFocus={reveal}>
         <Text style={[type.strong, {fontSize: nameSize, textAlign: 'center', maxWidth: '100%'}]}>
           {parts[index].join('\u200b')}
         </Text>
         <View style={s.row}>
           <View style={[s.mark, {backgroundColor: playerColors[color]}]} />
-          <Text style={type.small}>Seat {seat}</Text>
+          {rankLabel && <Text style={type.small}>{rankLabel}</Text>}
         </View>
-        {rankLabel && <Text style={type.small}>{rankLabel}</Text>}
       </View>
       {labels.map((metric, i) => {
         const final = i === totalIndex;

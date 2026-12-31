@@ -218,7 +218,7 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
   </>;
 }
 
-const formula = [wrap, {columnGap: 8, minHeight: line}];
+const formula = [wrap, {columnGap: 8, minHeight: line, alignContent: 'center'}] as const;
 
 // Reaches the minimum width over the amounts after a short position or card name, so the gap before them stays the same.
 const reach = {paddingRight: 20, marginRight: -20};

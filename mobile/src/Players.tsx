@@ -4,7 +4,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
+import {boardKey, boardSeat, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {GameSwipes, keepTouch, useTap} from './gameSwipes';
 import {Cover, useCover} from './cover';
 import {SheetVisibility} from './navigation';
@@ -227,7 +227,6 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
     const {seat, own, tr, vp} = seats[i];
     const key = boardKey(seat);
     const unique = boardSeat(view, key);
-    const number = seatNumber(seat.color);
     const name = ordered && !own ? opponentName(seat) : seatName(seat);
     const position = numbered && `Position ${i + 1} of ${count}`;
     const emphasis = ordered && own && {color: c.cyan};
@@ -238,7 +237,7 @@ export const Seats = React.memo(function Seats({view, player, select: onSelect, 
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
     const title = titles[i];
     const muted = passed && {opacity: 0.76};
-    const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+    const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
       accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
@@ -656,7 +655,7 @@ export const Inventory = React.memo(function Inventory({player, rival, owner, ch
     <>
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
         <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
-          accessibilityLabel={seatName(player) + ', Seat ' + seatNumber(player.color) + ', Resources'}>
+          accessibilityLabel={seatName(player) + ', Resources'}>
           <SeatMark seat={player} />
           <Text style={s.ownerName}>{seatName(player)} <Text style={type.small}>Resources</Text></Text>
         </View>
@@ -850,7 +849,7 @@ function PlayerRows({view, rows, select}: {
         </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
-            accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
+            accessibilityLabel={[place + title, player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark seat={player} passed={value === 'Passed'} scale={fontScale} />
             {stacked ? <View style={[s.grow, s.stack]}>

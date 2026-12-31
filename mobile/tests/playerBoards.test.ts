@@ -120,7 +120,7 @@ test('a rival named You stays distinct from the owner in All and in the switcher
   const view = game();
   view.players[1].name = 'You';
   const {id, text, render, tap} = await draw(t, h(AllPlayers, {view, select() {}}));
-  assert.match(text(id('comparison.row.blue')), /^4 You/);
+  assert.match(text(id('comparison.row.blue')), /^2 You/);
   assert.match(label(id('comparison.row.blue')), /Player “You”/);
   await render(h(PlayerSwitcher, {view, select() {}}));
   await tap('players.menu');
@@ -389,7 +389,7 @@ test('a long name needs a menu among five players and shortens among four or few
   await render(bar());
   assert.ok(!id('players.menu'));
   assert.equal(text(id('players.switch.blue')), '2Alexa…');
-  assert.match(label(id('players.switch.blue')), /^Alexander, Seat /);
+  assert.match(label(id('players.switch.blue')), /^Alexander, Position 2 of 4/);
   assert.equal(text(id('players.switch.green')), '3Sol');
 
   // Each takes the width of its name, so the gaps between them are even.
@@ -434,7 +434,7 @@ for (const width of [375, 440]) {
       if (p.color === 'blue') {
         assert.ok(name);
         assert.equal(Reflect.get(native(name), 'numberOfLines'), 1);
-        assert.match(label(cell), /^alexandramontgomery, Seat /);
+        assert.match(label(cell), /^alexandramontgomery, Position 2 of 5/);
       }
       return native(cell).style.width;
     });
@@ -453,8 +453,8 @@ test('matching rival names keep distinct endings, labels and board targets', asy
   const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, select: p => visits.push(p.color)}));
   const blue = id('seat.blue');
   const green = id('seat.green');
-  assert.match(label(blue), /^martian_researcher_1, Seat /);
-  assert.match(label(green), /^martian_researcher_2, Seat /);
+  assert.match(label(blue), /^martian_researcher_1, Position 2 of 5/);
+  assert.match(label(green), /^martian_researcher_2, Position 3 of 5/);
   assert.match(text(blue), /^2ma.*…_1/);
   assert.match(text(green), /^3ma.*…_2/);
   assert.notEqual(text(blue).split('…')[1][1], text(green).split('…')[1][1]);
@@ -485,7 +485,7 @@ test('accessibility text keeps full labels and a focusable scrolling row', async
   view.players[1].name = 'martian_researcher_1';
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, select() {}}));
   assert.ok(id('cards.overflow'));
-  assert.match(label(id('seat.blue')), /^martian_researcher_1, Seat /);
+  assert.match(label(id('seat.blue')), /^martian_researcher_1, Position 2 of 5/);
   assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), native(id('seat.blue')).style.width + 2);
 });
 

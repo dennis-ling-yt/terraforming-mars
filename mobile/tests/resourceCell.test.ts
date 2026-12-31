@@ -28,10 +28,20 @@ test('short names keep the differing part and distinguish the viewer from a play
   assert.equal(shortName(view, {...players[2], name: '😀abcde'}, 4), '😀ab…');
 });
 
-test('names with too little room keep three telling letters before they fall back to a seat number', () => {
+test('names with too little room keep three telling letters before they fall back to a number', () => {
   const names = ['AlexandertheBrave', 'AlexandertheFirst', 'AlexandertheFourth', 'AlexandertheFifth'];
   const roster = {...view, players: [players[0], ...names.map((name, i) => ({...players[i + 1], name}))]};
   assert.deepEqual(fitNames(roster, 2.6), ['You', 'Aav', 'Ars', 'Art', 'Aft']);
+});
+
+test('a name reduced to a number and a letter counts in turn order, which changes each generation', () => {
+  const names = ['MMWWMMMM', 'MWMWMMMM', 'MWWMMMMM', 'MMMWWMMM'];
+  const roster = [players[0], ...names.map((name, i) => ({...players[i + 1], name}))];
+  const first = [roster[3], roster[0], roster[1], roster[4], roster[2]];
+  const next = [...first.slice(1), first[0]];
+  assert.deepEqual(fitNames({...view, players: first}, 2.2), ['1 M', 'You', '3 M', '4 M', '5 M']);
+  assert.deepEqual(fitNames({...view, players: next}, 2.2), ['You', '2 M', '3 M', '4 M', '5 M']);
+  assert.equal(shortName({...view, players: [players[4], ...players.slice(0, 4)]}, players[4], 6), '1 you');
 });
 
 test('no two names read the same without their dots, and no rival reads as You', () => {
