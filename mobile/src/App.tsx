@@ -344,7 +344,9 @@ function Create({home, initial, busy, run, api, done, update, all}: {
           disabled={busy}
           onChange={setPublicVP}
         />
-        {(home.supportsFastMode || fastMode) && <Toggle title="Fast mode" detail={fastModeRule} value={fastMode} disabled={busy} onChange={setFastMode} />}
+        {(home.supportsFastMode || fastMode) && <View style={{borderTopWidth: 1, borderColor: c.line, paddingTop: 10}}>
+          <Toggle title="Fast mode" detail={fastModeRule} value={fastMode} disabled={busy} onChange={setFastMode} />
+        </View>}
       </View>
       <Text style={s.muted}>
         {count} {count === 1 ? "player" : "players"} · {draftLabel(draft)} · {publicVP ? 'All VP visible' : 'Only your VP visible'}{fastMode && ' · Fast mode'}

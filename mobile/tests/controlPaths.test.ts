@@ -695,9 +695,9 @@ async function newGame(t: TestContext, homes: Home[]) {
 for (const on of [false, true]) {
   test('New game has a Fast mode switch that starts off and sends only a choice, on ' + on, async t => {
     const {label, text, turn, create, sent} = await newGame(t, [{...home, supportsFastMode: true}]);
-    const panel = (name: string) => label(name).parentElement!.parentElement;
+    const row = (name: string) => label(name).parentElement!;
     assert.equal(prop(label('Fast mode'), 'value'), false);
-    assert.equal(panel('Fast mode'), panel('Show other players’ VP'));
+    assert.equal(row('Fast mode').parentElement!.parentElement, row('Show other players’ VP').parentElement);
     assert.match(text(), /Fast modeTake two actions every turn, or pass for the generation\./);
     if (on) await turn(true);
     assert.equal(/Only your VP visible · Fast mode/.test(text()), on);
