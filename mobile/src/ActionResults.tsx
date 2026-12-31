@@ -57,6 +57,12 @@ type Targets = {
 
 // Only remove the facing insets of links that share actual screen space.
 const extended = {minHeight: layout.tap, marginVertical: -inset};
+function facing(above: boolean, below: boolean) {
+  const height = layout.tap - (above ? inset : 0) - (below ? inset : 0);
+  return {minHeight: height, height, marginTop: above ? 0 : -inset, marginBottom: below ? 0 : -inset,
+    paddingTop: above ? 0 : inset, paddingBottom: below ? 0 : inset};
+}
+
 function useRecapLinks(spaces: PlacementLink[], grouped: boolean) {
   const [frames, setFrames] = React.useState<Record<string, LayoutRectangle>>({});
   const measure = (key: string) => spaces.length ? (event: LayoutChangeEvent) => {
@@ -80,10 +86,7 @@ function useRecapLinks(spaces: PlacementLink[], grouped: boolean) {
     const above = near.some(link => link.y < rect.y && link.y + Math.max(link.height, layout.tap) > rect.y);
     const below = near.some(link => link.y > rect.y && link.y < rect.y + Math.max(rect.height, layout.tap));
     if (!above && !below) return;
-    const height = layout.tap - (above ? inset : 0) - (below ? inset : 0);
-    return {minHeight: height, height: id === 'title' ? undefined : height,
-      marginTop: above ? 0 : -inset, marginBottom: below ? 0 : -inset,
-      paddingTop: above ? 0 : inset, paddingBottom: below ? 0 : inset};
+    return id === 'title' ? {...facing(above, below), height: undefined} : facing(above, below);
   }
   return {measure, bounds};
 }
@@ -178,17 +181,18 @@ const formula = [wrap, {columnGap: 8}];
 function HistoryResults({entry, ...targets}: Targets & {entry: ActivityEntry}) {
   const actor = entry.history?.actor;
   const {costs, gains, tiles, others} = splitEffects(recordedResults(entry, targets), actor);
+  const summary = !!costs.length || !!gains.length;
   return <View pointerEvents="box-none" style={{gap: 2}}>
-    {(!!costs.length || !!gains.length) && <View testID="history.summary" style={formula}>
+    {summary && <View testID="history.summary" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
       {!!costs.length && !!gains.length && arrow}
       {gains.map((e, i) => <Amount key={i} effect={e} />)}
     </View>}
-    {tiles.map(e => <View key={e.space} testID="history.placement" pointerEvents="box-none" style={[formula, {minHeight: layout.tap}]}>
+    {tiles.map((e, i) => <View key={e.space} testID="history.placement" pointerEvents="box-none" style={[formula, {minHeight: line}]}>
       <Text accessible={false} style={{color: c.muted}}>•</Text>
       {e.player !== actor && <NamedPlayer small color={e.player} name={targets.names[e.player] ?? e.player} />}
-      <Tile effect={e} justifyContent="flex-start" {...targets} />
-      {e.gains?.map((gain, i) => <Amount key={i} effect={gain} />)}
+      <Tile inline bounds={facing(i > 0 || !summary, i < tiles.length - 1)} effect={e} justifyContent="flex-start" {...targets} />
+      {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
     </View>)}
     {others.map(([player, changes]) => {
       const other = {color: player, name: targets.names[player] ?? player};
