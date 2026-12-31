@@ -8,6 +8,7 @@ import {namedPlayerByColor, type PlayerView, type Space} from './game';
 
 import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
+import {NamedPlayer} from './NamedPlayer';
 import {BoardIcon, GameIcon} from './GameIcon';
 import {CardDetails, useDetailFocus, useSheet} from './CardRow';
 import {boardArt} from './boardArt';
@@ -356,7 +357,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <Text style={type.body}>{owner ? playerName(owner.name) : actor}</Text>}
+          {!!actor && <NamedPlayer color={actor} name={owner?.name ?? actor} />}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>

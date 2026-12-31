@@ -6,6 +6,7 @@ import {before, waiting} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo} = await import('react-native');
+const {playerColor} = await import('../src/design.ts');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 
 function play(view: PlayerView, save = () => {}, service = 'local', refreshing = false) {
@@ -123,6 +124,8 @@ for (const width of [375, 440]) {
     await tap('map.36');
     assert.match(text(get('aside')), /luna/);
     assert.doesNotMatch(text(get('aside')), /Seat/);
+    const name = Array.from(get('aside').querySelectorAll('span')).find(node => node.textContent === 'luna')!;
+    assert.equal(native(name.previousElementSibling!).style.backgroundColor, playerColor('blue'));
     const players = [...view.players, {...view.players[1], name: 'terra'}];
     const [sol, luna] = view.players;
     const unnamed = {...luna};
