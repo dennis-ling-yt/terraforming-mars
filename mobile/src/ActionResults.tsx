@@ -217,8 +217,8 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
 
 const formula = [wrap, {columnGap: 8, minHeight: line}];
 
-// Reaches the minimum width over the amounts after a short position, so the gap before them stays the same.
-const reach = {paddingRight: 14, marginRight: -14};
+// Reaches the minimum width over the amounts after a short position or card name, so the gap before them stays the same.
+const reach = {paddingRight: 20, marginRight: -20};
 
 const known = (name: string) => !!cardInfo(name).type;
 
@@ -292,13 +292,15 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
 
       // Several links on one line can wrap below each other, so each keeps to its own height.
       const alone = links === 1;
-      return <View key={other.color} testID="history.other" pointerEvents={links ? 'box-none' : 'none'} style={alone ? style : formula}>
-        <NamedPlayer quiet {...other} />
-        {plain.map((e, j) => <Amount key={j} effect={e} other={other} />)}
-        {cards.map(([name, changes]) => <React.Fragment key={name}>
+      return <View key={other.color} testID="history.other" pointerEvents={links ? 'box-none' : 'none'} style={[alone ? style : formula, {columnGap: 16}]}>
+        <View pointerEvents="none" style={formula}>
+          <NamedPlayer quiet {...other} />
+          {plain.map((e, j) => <Amount key={j} effect={e} other={other} />)}
+        </View>
+        {cards.map(([name, changes]) => <View key={name} pointerEvents="box-none" style={formula}>
           <Holder name={name} owner={playerName(other.name)} target={alone ? target : undefined} />
           {changes.map((e, j) => <Amount key={j} effect={e} />)}
-        </React.Fragment>)}
+        </View>)}
       </View>;
     })}
   </View>;

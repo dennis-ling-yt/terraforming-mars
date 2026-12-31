@@ -80,7 +80,7 @@ export function PlayerSwitcher({view, player, select}: {
       <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={!unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
-        style={[all.tab, {paddingVertical}, seat ? all.player : all.allButton]}>
+        style={[all.tab, {paddingVertical}]}>
         {seat ? identity(seat) : <Text style={[label, active && all.current]}>All</Text>}
       </Control>
     );
@@ -336,12 +336,10 @@ const all = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   pickerName: {flex: 1, minWidth: 0},
   rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1},
-  tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
-    flexDirection: 'row'},
 
-  // Each player takes the width of their name, so the gaps between them are even.
-  player: {flexBasis: 'auto', minWidth: layout.tap},
-  allButton: {maxWidth: layout.tap},
+  // Each button takes the width of its name, so the gaps between them are even. `flex: 1` would make them equally wide.
+  tab: {flexGrow: 1, flexShrink: 1, minWidth: layout.tap, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
+    flexDirection: 'row'},
   tabName: {flexShrink: 1, alignItems: 'center'},
   label: {fontSize: size.small, fontWeight: '600', color: c.muted, textAlign: 'center', flexShrink: 1},
   current: {color: c.cyan},
