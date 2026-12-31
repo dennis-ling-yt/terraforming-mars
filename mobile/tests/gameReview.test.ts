@@ -28,11 +28,11 @@ test('only a joined, finished seat can derive the review, even after Mars is com
   assert.equal(review({...view, players: []}), undefined);
 });
 
-test('keep engine totals, negative cards, zero awards and ranks separate from physical seats', () => {
+test('keep engine totals, negative cards, zero awards and ranks in the order of the scores', () => {
   const v = game();
   const {rows, moments} = review(v)!;
-  assert.deepEqual(rows.map(r => [r.name, r.seat, r.rank, r.total]), [
-    ['Luna', 3, 1, 50], ['Sol', 1, 2, 44], ['Fern', 2, 3, 36],
+  assert.deepEqual(rows.map(r => [r.name, r.color, r.rank, r.total]), [
+    ['Luna', 'yellow', 1, 50], ['Sol', 'red', 2, 44], ['Fern', 'green', 3, 36],
   ]);
   assert.deepEqual(rows[2].scores, [32, 5, 0, 2, 1, -4]);
   assert.deepEqual(moments.map(m => m.generation), [2, 4]);
@@ -99,12 +99,12 @@ test('a final board reading is separate from missing samples, with no historical
   }
 });
 
-test('seat identity keeps even duplicate display names distinct through a lead change', () => {
+test('the color keeps even duplicate display names distinct through a lead change', () => {
   const view = game();
   view.players[1].name = view.players[0].name;
   const result = review(view)!;
   assert.deepEqual(result.moments.map(m => m.generation), [2, 4]);
-  assert.match(result.moments[0].text, /Seat 3.*Seat 1/);
+  assert.match(result.moments[0].text, /^Sol \(yellow\).*Sol \(red\)/);
 });
 
 test('invalid generation counts and impossible final global fallback readings are unavailable', () => {
@@ -121,8 +121,8 @@ test('target labels distinguish a person from a computer with the same displayed
   const view = game();
   view.players[1].name = 'atlas';
   view.players[2].name = 'Atlas · Hard CPU';
-  assert.equal(playerLabel(view, 'yellow'), 'atlas, Seat 3');
-  assert.equal(playerLabel(view, 'green'), 'Atlas, Seat 2');
+  assert.equal(playerLabel(view, 'yellow'), 'atlas, yellow');
+  assert.equal(playerLabel(view, 'green'), 'Atlas, green');
   assert.equal(playerLabel(view, 'red'), 'Sol (you)');
   view.players[2].color = 'orange';
   assert.equal(playerLabel(view, 'orange'), 'Atlas, orange');

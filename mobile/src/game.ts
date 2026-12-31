@@ -115,14 +115,19 @@ export function turnNumber(view: PlayerView, color?: string) {
   return player ? view.players.indexOf(player) + 1 : 0;
 }
 
+// Speaks the same number beside a name that shows only its color.
+export function turnPosition(view: PlayerView, color?: string) {
+  const number = turnNumber(view, color);
+  return number > 0 && `Position ${number} of ${view.players.length}`;
+}
+
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;
   let name = playerName(player.name);
   const lower = name.toLowerCase();
   if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
-    const seat = seatNumber(color);
-    name += ', ' + (seat ? 'Seat ' + seat : color);
+    name += ', ' + color;
   }
   return name + (color === roster.color ? ' (you)' : '');
 }
@@ -400,7 +405,7 @@ export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPla
     !!boardSeat(view, boardKey(player));
 }
 
-// Unlike turn order, the seat assigned at creation never rotates.
+// Unlike turn order, the seat assigned at creation never rotates. Players only see turn order, so never show this number.
 const colors = ['red', 'green', 'yellow', 'blue', 'black'];
 export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
 

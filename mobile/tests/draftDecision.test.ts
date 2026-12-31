@@ -302,7 +302,7 @@ test('a repeated viewer color cannot label another player as You or copy the vie
     game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'all'}}}));
   const rival = id('cards.seats').lastElementChild!;
   assert.match(id('cards.seats').firstElementChild!.getAttribute('aria-label')!, /Player 1 \(you\).*26 victory points/);
-  assert.match(rival.getAttribute('aria-label')!, /^Player 3, Seat 1, Drafting, TR unavailable, 31 victory points$/);
+  assert.match(rival.getAttribute('aria-label')!, /^Player 3, Drafting, TR unavailable, 31 victory points$/);
   assert.match(rival.textContent!, /Player 3/);
   assert.ok(!id('draft.ring.red') && !id('draft.arrow.0'));
   assert.match(text(id('turn.scroll')), /Pass to Player 2/);
@@ -386,14 +386,14 @@ test('large text leaves room between rings and arrows and Cards restores fixed s
   assert.ok(turn.contains(slot));
   assert.equal(native(slot).style.height, 118);
   assert.match(text(id('seat.blue')), /^1a.*…er\? TR$/);
-  assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Seat 2/);
+  assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Position 2 of 5/);
   await tap('tab.0');
   assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
   assert.ok(turn === id('turn.scroll') && turn.contains(id('cards.seats')));
   assert.deepEqual(moves, []);
   await render(play({...view, waitingFor: undefined}));
   assert.ok(!id('draft.ring.red'));
-  assert.match(id('seat.red').getAttribute('aria-label')!, /Seat 1/);
+  assert.match(id('seat.red').getAttribute('aria-label')!, /Position 1 of 5/);
 });
 
 test('covered and unconfirmed drafts return to a single header roster', async t => {
@@ -404,7 +404,7 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
     await render(cloneElement(page, props));
     assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
     assert.ok(!id('turn.scroll').contains(id('cards.seats')));
-    assert.match(id('seat.red').getAttribute('aria-label')!, /Seat 1/);
+    assert.match(id('seat.red').getAttribute('aria-label')!, /Position 1 of 5/);
     await render(page);
     assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
     assert.ok(id('turn.scroll').contains(id('cards.seats')));

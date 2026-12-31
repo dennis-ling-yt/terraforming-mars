@@ -4,7 +4,7 @@ import {StyleSheet, useWindowDimensions, type LayoutRectangle, type Pressable} f
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, resources, size, tags, type} from './design';
 import {contentWidth} from './presentation';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
+import {boardKey, boardSeat, turnPosition, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
 import {Dropdown} from './FilterSheet';
@@ -19,9 +19,7 @@ import {fitNames} from './shortName';
 import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName, stripSpacing} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
-  const number = seatNumber(seat.color);
-  const name = viewerSeat(view, seat) ? seatName(seat) + ' (you)' : opponentName(seat);
-  return number ? name + ', Seat ' + number : name;
+  return viewerSeat(view, seat) ? seatName(seat) + ' (you)' : opponentName(seat);
 }
 
 export function PlayerSwitcher({view, player, select}: {
@@ -291,7 +289,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
             const status = (overview || passed) && state;
             return (
               <Control key={unique ? boardKey(player) : i} disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
-                accessibilityLabel={[seatLabel(view, player), status, general && 'All cards, ' + general + ' megacredits off',
+                accessibilityLabel={[seatLabel(view, player), turnPosition(view, player.color), status, general && 'All cards, ' + general + ' megacredits off',
                   ...group.map(f => f.resource ?
                   stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +
                     (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]

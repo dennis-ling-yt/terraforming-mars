@@ -1,5 +1,5 @@
 import {playerName} from './computers.ts';
-import {seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
+import {turnNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
 
 export function shortName(view: PlayerView, player: PublicPlayer, maxChars: number) {
   if (viewerSeat(view, player)) return 'You';
@@ -7,8 +7,8 @@ export function shortName(view: PlayerView, player: PublicPlayer, maxChars: numb
   const letters = (seat: PublicPlayer) => Array.from(playerName(seat.name?.trim()).normalize());
   const name = letters(player);
   const full = name.join('');
-  const seat = seatNumber(player.color);
-  const numbered = () => seat ? seat + ' ' + name.slice(0, Math.max(full.toLowerCase() === 'you' ? 3 : 1, limit - 2)).join('') : full;
+  const number = turnNumber(view, player.color);
+  const numbered = () => number ? number + ' ' + name.slice(0, Math.max(full.toLowerCase() === 'you' ? 3 : 1, limit - 2)).join('') : full;
   const rivals = view.players.filter(p => !viewerSeat(view, p)).map(letters);
   if (full.toLowerCase() === 'you' && limit >= 12) return 'Player “' + full + '”';
   if (full.toLowerCase() === 'you' || rivals.filter(other => other.join('').toLowerCase() === full.toLowerCase()).length > 1) return numbered();
@@ -80,5 +80,5 @@ export function fitNames(view: PlayerView, room: number) {
   }
   const letters = shorten(3).map(name => fits(name) ? name : name.replace('…', ''));
   if (letters.every(fits) && clear(letters)) return letters;
-  return players.map((player, i) => fits(full[i]) ? full[i] : (seatNumber(player.color) ?? '') + ' ' + Array.from(player.name ?? '')[0]);
+  return players.map((player, i) => fits(full[i]) ? full[i] : i + 1 + ' ' + Array.from(player.name ?? '')[0]);
 }

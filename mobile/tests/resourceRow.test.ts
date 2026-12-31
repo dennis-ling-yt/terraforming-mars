@@ -246,7 +246,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
-    assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
+    assert.match(label(id('players.menu'))!, /North_Observatory, Position 1 of 5/);
     assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
@@ -265,7 +265,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(label(groups(stock())[2]), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await tap('players.menu');
     await tap('players.switch.yellow');
-    assert.match(label(id('players.menu'))!, /Io, Seat 3/);
+    assert.match(label(id('players.menu'))!, /Io, Position 2 of 5/);
     assert.ok(get('[aria-label^="Io, Titanium, stock"]'));
     await tap('players.menu');
     await tap('players.switch.green');
@@ -366,7 +366,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.notEqual(rival, row);
       assert.equal(groups(stock)[0].parentElement, row);
       const name = id('players.menu');
-      assert.match(label(name)!, /North_Observatory, Seat 2/);
+      assert.match(label(name)!, /North_Observatory, Position 1 of 5/);
       assert.equal(name.textContent, '1North_Observatory');
       assert.ok(!name.parentElement!.contains(rival), 'the selector stays outside the scrolling inventory');
     });

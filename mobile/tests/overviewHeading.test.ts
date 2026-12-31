@@ -18,7 +18,7 @@ for (const width of [375, 440]) {
     const view = {players, color: 'black', thisPlayer: players[2], game: {phase: 'action', gameOptions: {showVP: 'yours'}}} as PlayerView;
     const {id, text} = await draw(t, h(AllPlayers, {view, select() {}}));
     const heading = id('comparison.green.name');
-    assert.match(id('comparison.row.green').getAttribute('aria-label')!, /^alexandramontgomery, Seat 2/);
+    assert.match(id('comparison.row.green').getAttribute('aria-label')!, /^alexandramontgomery, Position 2 of 3/);
     assert.match(text(heading), /^alex.*…$/);
     assert.equal(text(id('comparison.green.vp')), 'Hidden');
     assert.equal(text(id('comparison.black.vp')), '26');

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
 import {c, display, size} from '../src/design.ts';
-import {seatNumber} from '../src/game.ts';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
@@ -59,7 +58,7 @@ test('one header roster opens resources from every tab with an owner', async t =
     assert.equal(main.querySelectorAll('[data-id^="seat."]').length, 5);
     assert.ok(row.parentElement!.nextElementSibling === id('game.stock'));
     assert.ok(!row.closest('[aria-hidden="true"]') && !id('cards.scroll').contains(row));
-    for (const seat of view.players) {
+    for (const [i, seat] of view.players.entries()) {
       const node = id('seat.' + seat.color);
       assert.equal(node.dataset.role, 'button');
       assert.equal(typeof Reflect.get(native(node), 'onPress'), 'function');
@@ -67,7 +66,7 @@ test('one header roster opens resources from every tab with an owner', async t =
       assert.ok(!id('game.underline'));
       assert.ok(native(node).style.width >= 44);
       assert.doesNotMatch(label(node), /Showing resources/);
-      assert.match(label(node), new RegExp('Seat ' + seatNumber(seat.color) + '.*' + seat.terraformRating + ' TR'));
+      assert.match(label(node), new RegExp('Position ' + (i + 1) + ' of 5.*' + seat.terraformRating + ' TR'));
       assert.equal(native(node).style.minHeight, 44);
     }
   };
@@ -149,9 +148,9 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   assert.ok(id('board.green'));
   await tap('tab.2');
   assert.match(text(id('seat.blue')), /^1You20/);
-  assert.match(text(id('seat.green')), /^42 you23/);
-  assert.match(label(id('seat.green')), /^you, Seat 2, /);
-  assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
+  assert.match(text(id('seat.green')), /^44 you23/);
+  assert.match(label(id('seat.green')), /^you, Position 4 of 5, /);
+  assert.match(label(id('seat.red')), /^wwest_outpost, Position 2 of 5/);
 });
 
 test('a shortened rival name cannot resemble You', async t => {
@@ -160,7 +159,7 @@ test('a shortened rival name cannot resemble You', async t => {
   view.players[3].name = 'Youssef';
   const {id, text} = await draw(t, play(view));
   assert.doesNotMatch(id('order.ring.green').nextElementSibling!.textContent!, /^You(?:…|\d)/i);
-  assert.match(label(id('seat.green')), /^Youssef, Seat 2/);
+  assert.match(label(id('seat.green')), /^Youssef, Position 4 of 5/);
 });
 
 test('a header with an obsolete owner cannot show that player’s private data', async t => {
@@ -194,7 +193,7 @@ test('same-color replacements never receive private scores, resources or ownersh
     assert.ok(!id('game.underline'));
     assert.ok(!id('game.stock') && !id('game.ownScore'));
     assert.ok(!main.querySelector('[data-id^="seat."][data-role="tab"]'));
-    assert.match(label(seat), /Replacement, Seat 4/);
+    assert.match(label(seat), /Replacement, Position 1 of 5/);
     const output = text(id('cards.seats')) + label(seat) + text(id('game.stats'));
     assert.doesNotMatch(output, /915|919|you|showing resources/i);
     if (mode === 'yours') assert.doesNotMatch(output, /817|VP|victory/);
@@ -337,7 +336,7 @@ for (const width of [375, 440]) {
     assert.deepEqual(names.map(e => e.getAttribute('data-id')), view.players.map(p => 'seat.' + p.color));
     for (const [i, node] of names.entries()) {
       assert.ok(label(node).includes(view.players[i].name));
-      assert.match(label(node), /Seat [1-5]/);
+      assert.ok(label(node).includes('Position ' + (i + 1) + ' of 5'));
       assert.equal(label(node).includes('(you)'), i === 0);
       assert.ok(native(node).style.minHeight >= 44);
       assert.ok(native(node).style.width >= 44);

@@ -1,5 +1,5 @@
 import {playerName} from './computers.ts';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView} from './game.ts';
+import {boardKey, boardSeat, viewerSeat, type PlayerView} from './game.ts';
 import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
 import {limits} from './turnGuide.ts';
 
@@ -83,13 +83,13 @@ export function review(view: PlayerView) {
     const rowKey = boardSeat(view, key) ? key : String(index);
     const header = playerName(player.name);
     if (!view.players.some(other => other !== player && playerName(other.name) === header)) return {...row, rowKey, header};
-    return {...row, rowKey, header, player: {...player, name: header + ' (Seat ' + seatNumber(player.color) + ')'}};
+    return {...row, rowKey, header, player: {...player, name: header + ' (' + player.color + ')'}};
   });
   const rows = standings.map(({player, rank, shared, header, rowKey}) => {
     const {name, color} = player;
     const points = visiblePoints(view, player);
     const total = points?.total;
-    return {rowKey, name: playerName(name), header, color, rank, shared, seat: seatNumber(color), total,
+    return {rowKey, name: playerName(name), header, color, rank, shared, total,
       computer: player.computer, responseValues: responseValues(player),
       scores: points && scoreBreakdown(points), values: samples(player.victoryPointsByGeneration, n, total)};
   });
