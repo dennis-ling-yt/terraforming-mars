@@ -1246,10 +1246,11 @@ for (const {text: line, unit, card, label, expected} of [
   {text: 'Luna removed 1 Microbe from Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe', expected: 'Removed from Tardigrades-1'},
   {text: 'Luna removed 1 Microbe from Sol\'s Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe',
     expected: 'Removed from Sol’s Tardigrades-1'},
+  {text: 'Luna added 1 Microbe to Tardigrades from Viral Enhancers', unit: 'Microbe', card: 'Tardigrades', expected: 'Added 1 Microbe to Tardigrades from Viral Enhancers'},
   {text: 'Luna removed a science from Olympus Conference to draw a card', unit: 'science', card: 'Olympus Conference', label: '-1 science',
     expected: 'Draw with Olympus Conference-1'},
 ]) {
-  test('History shortens ' + line, async t => {
+  test('History shows ' + line, async t => {
     const [before, rest] = line.split(unit);
     const [middle, after] = rest.split(card);
     const icon = 'res-' + unit.toLowerCase();
@@ -1259,7 +1260,7 @@ for (const {text: line, unit, card, label, expected} of [
     await tap('tab.3');
     const row = id('history.entry');
     assert.equal(text(row).replace(/\s+/g, ' '), ('Luna' + time.format(change.timestamp) + expected).replace(/\s+/g, ' '));
-    assert.ok(row.querySelector('[aria-label="' + label + '"] [data-art="' + icon + '"]'));
+    assert.ok(row.querySelector((label ? '[aria-label="' + label + '"] ' : '') + '[data-art="' + icon + '"]'));
     await tap(row.querySelector('[data-role="link"][aria-label$="' + card + '"]')!);
     assert.ok(id('reader.face'));
   });

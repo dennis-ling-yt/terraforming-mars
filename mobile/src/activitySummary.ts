@@ -1,3 +1,4 @@
+import {otherName} from './computers.ts';
 import {actionRows, verifiedParts, type Change, type Counted} from './activityGroups.ts';
 import type {PlacementLink} from './presentation';
 import type {ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.ts';
@@ -135,7 +136,11 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
   if (placed) return {actor, title: body.slice(0, -placed[2].length - 4).replace('placed', 'Placed'), space: placed[2]};
   const gain = /^(gained|lost|stole) (\d+) (M€|steel|titanium|plants?|energy|heat|TR)( production)?(.*)$/.exec(body);
   if (gain) {
-    const [, verb, qty, unit, production, from] = gain;
+    const [, action, qty, unit, production, rest] = gain;
+
+    // A player who has to pick their own supply only loses it.
+    const own = action === 'stole' && rest === ' from ' + names[actor];
+    const [verb, from] = own ? ['lost', ''] : [action, rest];
     const amount = Number(qty) * (verb === 'lost' ? -1 : 1);
     const ocean = /^ from \d+ ocean\(s\)$/.test(from);
     const source = card && (from === ' from ' + card || from === ' because of ' + card);
@@ -143,16 +148,16 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     const tags = card && from.startsWith(' for playing ' + card + ', which has ');
     const other = from.replace(/^ (?:from|because of) /, '');
     const rival = entry.change?.from ?? named ?? Object.keys(names).find(key => names[key] === other);
-    const yours = verb === 'stole' && !!viewer && viewer === rival && other === names[rival];
+    const who = !!viewer && viewer === rival && other === names[rival] ? 'you' : otherName(other);
     const measured = !!entry.history?.action && entry.history.actor === actor;
     let title: string;
     if (ocean) title = 'Ocean bonus';
     else if (source) title = 'From';
     else if (tags) title = from.endsWith('no tags.') ? 'No tags on' : 'One tag on';
     else if (discard) title = 'Discarded';
-    else if (verb === 'stole') title = 'Stole' + (yours ? ' from you' : from);
-    else if (from.startsWith(' from ')) title = 'From ' + from.slice(6);
-    else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + from.slice(12);
+    else if (verb === 'stole') title = 'Stole from ' + who;
+    else if (from.startsWith(' from ')) title = 'From ' + who;
+    else if (from.startsWith(' because of ')) title = (verb === 'lost' ? 'Lost to ' : 'From ') + who;
     else if (from) return;
     else if (!measured && production) title = amount < 0 ? 'Production fell' : 'Production rose';
     else if (!measured && unit !== 'TR') title = (amount < 0 ? 'Lost ' : 'Received ') + (unit === 'M€' ? 'credits' : units[unit]);
@@ -161,7 +166,7 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
       {kind: production ? 'production' : 'stock', player: actor, unit: units[unit], amount}];
     if (discard) changes.push({kind: 'draw', player: actor, amount: -Number(discard[1])});
     return {actor, title, card: source || tags ? card : undefined,
-      rival: rival && other && title.endsWith(yours ? 'you' : other) ? {color: rival, name: yours ? 'you' : other} : undefined, changes};
+      rival: rival && other && title.endsWith(' ' + who) ? {color: rival, name: who} : undefined, changes};
   }
   const resource = /^(added|removed) (\d+|a) (Animal|Microbe|Fighter|Science|Floater|Asteroid|Director) (?:to|from) (.+)$/i.exec(body);
   if (resource && card) {
@@ -175,8 +180,9 @@ export function summary(entry: Event, names: Names, viewer?: string): Summary | 
     }
     const amount = (qty === 'a' ? 1 : Number(qty)) * (verb === 'added' ? 1 : -1);
     const title = verb === 'added' ? 'Added to' : 'Removed from';
-    return {actor, title: owner && owner !== names[actor] ? title + ' ' + owner + '’s' : title, card,
-      rival: owner && victim && victim !== actor ? {color: victim, name: owner} : undefined,
+    const rival = owner && victim && victim !== actor ?
+      {color: victim, name: victim === viewer ? 'your' : otherName(owner)} : undefined;
+    return {actor, title: rival ? title + ' ' + rival.name + (victim === viewer ? '' : '’s') : title, card, rival,
       changes: [{kind: 'resource', player: actor, unit: unit.toLowerCase(), amount}]};
   }
   const government = /^acted as World Government and (increased oxygen level|increased temperature|placed an ocean)$/.exec(body);

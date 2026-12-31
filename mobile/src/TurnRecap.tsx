@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
+import {otherName} from './computers.ts';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
@@ -73,7 +74,7 @@ export default function TurnRecap({view, closed, toggle, locate, hidden}: Props)
   const generation = turnWindow.scope !== 'history' && start && start < view.game.generation ? 'Generation ' + start +
     (end && start < end ? ' to Generation ' + end : '') : '';
   const self = viewerSeat(view) && verified(color);
-  const labels = self ? {...names, [color]: 'You'} : names;
+  const labels = Object.fromEntries(Object.entries(names).map(([key, name]) => [key, self && key === color ? 'You' : otherName(name)]));
   return <View testID="recap.panel" style={{display: hidden ? 'none' : 'flex', width: '100%'}}>
     <RecapHeading count={count || lines.length} ungrouped={!count} expanded={!closed} toggle={toggle} />
     {!closed && <>

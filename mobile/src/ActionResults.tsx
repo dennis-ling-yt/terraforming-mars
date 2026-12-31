@@ -254,7 +254,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
     {others.map(([player, changes]) => {
       const other = {color: player, name: targets.names[player] ?? player};
       return <View key={player} testID="history.other" pointerEvents="none" style={formula}>
-        <NamedPlayer {...other} />
+        <NamedPlayer quiet {...other} />
         {changes.map((e, i) => <Amount key={i} effect={e} other={other} />)}
       </View>;
     })}
@@ -290,9 +290,9 @@ export function ActionResults({entry, compact, attached, ...targets}: Targets & 
 
 // Marks the other player whom a title names.
 function Title({text, rival}: {text: string; rival?: Other}) {
-  const at = rival ? text.lastIndexOf(rival.name) : -1;
-  if (!rival || at < 0) return activityText(text);
-  return <>{activityText(text.slice(0, at))}<PlayerInText {...rival} />{text.slice(at + rival.name.length)}</>;
+  const end = rival && text.endsWith(rival.name + '’s') ? '’s' : '';
+  if (!rival || !text.endsWith(rival.name + end)) return activityText(text);
+  return <>{activityText(text.slice(0, -(rival.name + end).length))}<PlayerInText {...rival} />{end}</>;
 }
 
 function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
