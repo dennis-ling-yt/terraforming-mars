@@ -116,7 +116,7 @@ test('separate confirmations each count and an optional draft change leaves the 
   ]);
 });
 
-test('an action with a question of its own is two answers and one wait in Fast mode', async t => {
+test('a Fast mode turn whose first action asks a question is three answers and one wait', async t => {
   const {api, id, at, step, view} = await projects(t, true, true);
   const before = times(await at(80));
   for (const revision of [6, 7]) {
@@ -128,6 +128,11 @@ test('an action with a question of its own is two answers and one wait in Fast m
   const {waitingFor} = await view(0);
   assert.equal(waitingFor.title, 'Take your next action');
   assert.ok(!waitingFor.options.some(o => o.title === 'End Turn'));
+  await api(0, 'move', (await step(8)).move);
+  assert.deepEqual(times(await at(100)), [
+    {elapsedMs: before[0].elapsedMs + 10, responses: before[0].responses + 3},
+    {...before[1], startedAt: start + 90},
+  ]);
 });
 
 test('each locked pack counts once and only the last lock ends that player\'s wait', async t => {

@@ -86,6 +86,7 @@ for (const {title, people, computers = [], draft, fastMode, moves = 45} of [
         if (prepared === 'always') await table.fixture({step: true});
         const {seats, expected: {phase, pending}} = await compare(table, at);
         phases.add(phase);
+        assert.equal(seats[0].view.game.gameOptions.fastModeOption, !!fastMode);
         if (phase === 'end') break;
         const waiting = seats.flatMap(({reads}, i) => reads && pending[i] ? [i] : []);
         if (!waiting.length) {

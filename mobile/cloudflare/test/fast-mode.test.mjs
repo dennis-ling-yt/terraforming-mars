@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {after, before, test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {deal as arrange} from '../../tests/native/projects.mjs';
 import {bundle} from '../build.mjs';
 import {group} from './qa-group.mjs';
 
@@ -32,22 +33,19 @@ const rows = view => view.waitingFor.options.map(o => words(o.title));
 const views = (state, seats) => engine.inspect(state, true, seats).views;
 const atMenu = view => [FIRST, NEXT].includes(words(view.waitingFor?.title));
 
-function arrange(state, seat, name) {
-  const hand = state.saved.players[seat].dealtCorporationCards;
-  const pile = [...state.saved.players.map(p => p.dealtCorporationCards), state.saved.corporationDeck.drawPile]
-    .find(cards => cards.includes(name));
-  pile[pile.indexOf(name)] = hand[0];
-  hand[0] = name;
-}
+const name = dealt => dealt.name ?? dealt;
+const opening = ({dealtCorporationCards, dealtPreludeCards, dealtProjectCards}) => ({type: 'initialCards', responses: [
+  card(name(dealtCorporationCards[0])), card(...dealtPreludeCards.slice(0, 2).map(name)), card(...dealtProjectCards.slice(0, 3).map(name))]});
 
-// Every seat takes the named corporation and keeps three cards to sell.
+// Every seat has the money for a standard project and three cards to sell. No Prelude takes them away.
 function deal(count, corporation = 'CrediCor') {
   let state = cold(engine.create(Array.from({length: count}, (_, i) => 'Seat' + i), false, 'yours', true));
-  [corporation, 'Helion', 'Ecoline', 'Teractor', 'PhoboLog'].slice(0, count).forEach((name, seat) => arrange(state, seat, name));
-  for (const [seat, p] of state.saved.players.entries()) {
-    state = engine.play(state, seat, {type: 'initialCards', responses: [
-      card(p.dealtCorporationCards[0]), card(...p.dealtPreludeCards.slice(0, 2)), card(...p.dealtProjectCards.slice(0, 3))]});
-  }
+  arrange(state.saved, 'Corporation', [corporation, 'Helion', 'Ecoline', 'Teractor', 'PhoboLog'].slice(0, count).map(name => [name]));
+  arrange(state.saved, 'Prelude', [
+    ['Donation', 'Power Generation'], ['Mining Operations', 'Supply Drop'], ['Biofuels', 'Great Aquifer'],
+    ['Allied Bank', 'Metals Company'], ['Mohole', 'Orbital Construction Yard'],
+  ].slice(0, count));
+  for (const [seat, p] of state.saved.players.entries()) state = engine.play(state, seat, opening(p));
   return state;
 }
 
@@ -293,14 +291,14 @@ for (const fastMode of [true, undefined]) {
   });
 }
 
-// Answers for both people until one of them is at the first menu of a turn.
+// Answers for both people until one of them is at the first menu of a turn. Each keeps three cards.
 async function toFirstMenu({api, post}, id) {
   for (let i = 0; i < 200; i++) {
     for (const seat of [0, 1]) {
       const view = await api(seat, 'view', {id});
       if (view.game.phase === 'action' && words(view.waitingFor?.title) === FIRST) return {seat, view};
       if (!view.waitingFor) continue;
-      for (const action of engine.choices(view, 'normal')) {
+      for (const action of view.waitingFor.type === 'initialCards' ? [opening(view)] : engine.choices(view, 'normal')) {
         const response = await post(seat, 'move', {id, requestId: view.requestId, action});
         if (response.ok) break;
         assert.equal(response.status, 400);
@@ -317,7 +315,7 @@ test('a stale or crafted move after the first action changes nothing, and only t
     await api(seat, 'simulation', {zone: 'UTC', enabled: true});
     await api(seat, 'preferences', {zone: 'UTC', reminder: 24, sleep: false});
   }
-  const {id} = await api(0, 'create', form({fastMode: true}));
+  const {id} = await api(0, 'create', form({title: 'Multiplayer', fastMode: true}));
   await api(1, 'join', {id});
   const {seat, view} = await toFirstMenu(table, id);
   const other = 1 - seat;
@@ -368,9 +366,10 @@ test('the actions of a turn are one wait, and every answer counts, with Fast mod
   const table = await group(t, ['west', 'east'], 'test/response-time-worker.mjs', {pilot: true});
   const {api} = table;
   for (const fastMode of [true, false]) {
-    const {id} = await api(0, 'create', form({fastMode}));
+    const {id} = await api(0, 'create', form({title: 'Multiplayer', fastMode}));
     await api(1, 'join', {id});
     const {view, seat} = await toFirstMenu(table, id);
+    assert.equal(view.game.gameOptions.fastModeOption, fastMode);
     const other = 1 - seat;
     const start = Date.UTC(2099, 0, 1);
     const clock = async at => {
