@@ -5,8 +5,7 @@ import {test, type TestContext} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {ActivityEntry, PlayerView, Space} from '../src/game.ts';
-import {playerColors} from '../src/design.ts';
-import {c, phoneScale} from '../src/design.ts';
+import {c, phoneScale, playerColors} from '../src/design.ts';
 import {localDate} from '../src/localDate.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');

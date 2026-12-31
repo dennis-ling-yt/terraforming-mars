@@ -5,6 +5,7 @@ import type {ActivityEntry, PlayerView, TurnEntry, Units, Payment} from './game.
 
 type Names = Record<string, string>;
 type Event = ActivityEntry & Partial<TurnEntry>;
+export type Seat = {color: string; name: string};
 type Summary = {
   title: string;
   actor?: string;
@@ -15,12 +16,13 @@ type Summary = {
   purchase?: boolean;
   references?: boolean;
   // Another player whom the title names, in the words of the title.
-  rival?: {color: string; name: string};
+  rival?: Seat;
   // The id of a named space, which the line puts after its title.
   space?: string;
   global?: 'temperature' | 'oxygen' | 'oceans';
 };
-export type DisplayEntry = ActivityEntry & {display?: Summary; notes?: DisplayEntry[]};
+// `by` is the acting player's name as the log writes it, which a screen can show in other words.
+export type DisplayEntry = ActivityEntry & {display?: Summary; by?: string; notes?: DisplayEntry[]};
 
 const conversion = /^used Convert (Plants|Heat) standard action$/;
 const goal = /^(claimed|funded) (.+) (milestone|award)$/;
@@ -272,7 +274,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
         }
       }
     }
-    return {...entry, display};
+    return {...entry, display, by: names[display?.actor ?? h?.actor ?? '']};
   });
 
   // An unfinished action has no number yet. Until its player goes on, all their saved lines belong to it.

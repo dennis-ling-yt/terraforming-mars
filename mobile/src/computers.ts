@@ -10,7 +10,7 @@ const generated = '(' + computerNames.join('|') + ') · (?:' + Object.values(dif
 const seat = new RegExp('^' + generated + '$');
 export const inLog = new RegExp('\\b' + generated + '\\b', 'g');
 
-// Another player can be called "you", which the app says to its own player.
+// Quotes the name of a player called "you", which the app says to its own player.
 export const otherName = (name: string) => name.trim().toLowerCase() === 'you' ? `Player “${name}”` : name;
 
 export function playerName(name: string) {

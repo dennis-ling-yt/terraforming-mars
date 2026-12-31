@@ -82,7 +82,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
     Object.entries(paid)
       .map(([unit, count]) => count + ' ' + (unit === 'megacredits' ? 'M€' : unit))
       .join(' · ');
-  if (!parts) return placement ? <PlacementLink {...placement} color={entry.history?.actor} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
+  if (!parts) return placement ? <PlacementLink {...placement} color={entry.actor ?? entry.history?.actor} history={history} /> : <Text style={recap ? type.body : s.text}>{activityText(entry.text)}</Text>;
   const cardLink = ({card, text}: ActivityPart) =>
     card && card === text && (cardInfo(card).type || Object.hasOwn(standardDescriptions, card));
   const linked = parts.map(p => !!cardLink(p));
@@ -105,7 +105,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
     }
     if (player) return <Text pointerEvents="none" key={i} style={plain}><PlayerInText color={player} name={text} /></Text>;
     if (text === ', ' && i && linked[i - 1]) return <Text key={i}> </Text>;
-    if (standard) return i === 0 ? <Text key={i} style={flat ? type.body : s.text}>{activityText(text)}standard project </Text> : null;
+    if (standard) return i === 0 ? <Text key={i} style={plain}>{activityText(text)}standard project </Text> : null;
     if (delta && i === 0) return null;
     if (delta && i === 1 && icon) {
       const loss = delta[1] === 'Lost ';
@@ -116,7 +116,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
         {production === i ? <ProductionIcon name={icon} size={19} /> : <BoardIcon name={icon} size={19} />}
       </View>;
     }
-    if (source && i === 2) return <Text key={i} style={type.body}>{' from '}</Text>;
+    if (source && i === 2) return <Text key={i} style={type.body}> from </Text>;
     if (cost !== undefined && i > cardIndex && entry.text.includes(' [ ')) return null;
     if (i === production && icon) return <View key={i} accessible accessibilityLabel={icon + ' production'}>
       <ProductionIcon name={icon} size={16} />
@@ -139,7 +139,7 @@ export default function ActivityLine({entry, placement, recap, history, flat, cl
         <Text pointerEvents="none" style={s.text}>{runs}</Text>
       )}
       {!!tender && <Text pointerEvents="none" style={s.muted}>Paid {tender}</Text>}
-      {placement && <PlacementLink {...placement} color={entry.history?.actor} history={history} />}
+      {placement && <PlacementLink {...placement} color={entry.actor ?? entry.history?.actor} history={history} />}
     </>
   );
 }

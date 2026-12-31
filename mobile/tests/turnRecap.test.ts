@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, native, screen} from './draw.ts';
 import {newestFirst} from '../src/activityGroups.ts';
+import {playerColors} from '../src/design.ts';
 import type {PlayerView, TurnEntry, TurnWindow} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -287,6 +288,21 @@ test('Recap addresses the viewer beside their marker when a player steals from t
     parts: [{text: 'Luna stole 2 '}, {text: 'steel', icon: 'steel'}, {text: ' from '}, {text: 'Sol', player: 'red'}]});
   const {id, text} = await draw(t, play(game([theft])));
   assert.match(text(id('recap.entry')), /^LunaStole from\s+you\+2$/);
+});
+
+test('a line under a rival called You does not say their name again', async t => {
+  const view = game([row('You added 1 Microbe to Tardigrades from Viral Enhancers', {actor: 'green', parts: [{text: 'You added 1 Microbe to '},
+    {text: 'Tardigrades', card: 'Tardigrades'}, {text: ' from '}, {text: 'Viral Enhancers', card: 'Viral Enhancers'}]})]);
+  view.players.find(p => p.color === 'green')!.name = 'You';
+  const {id, text} = await draw(t, play(view));
+  assert.match(text(id('recap.entry')), /^Player “You”Added 1 Microbe to/);
+});
+
+test('a placement that only its line assigns to a player shows their color', async t => {
+  const view = game([row('Luna played Noctis City', {actor: 'green', history: {tile}})]);
+  const {id} = await draw(t, play(view));
+  const dots = Array.from(id('recap.entry').querySelectorAll<HTMLElement>('*'), node => native(node)?.style?.backgroundColor).filter(Boolean);
+  assert.deepEqual(new Set(dots), new Set([playerColors.green]));
 });
 
 test('Recap shortens a resource added to a card', async t => {

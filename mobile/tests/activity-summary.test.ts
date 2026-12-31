@@ -46,18 +46,20 @@ test('short action wording retains recorded quantities without supplying a price
   assert.deepEqual(summary(first, names), {actor: 'blue', title: 'Used', card: 'Vitor', play: true});
 });
 
-for (const {text, card, seats = names, title, rival, amount} of [
-  {text: 'lost 3 plants because of Luna', title: 'Lost to you', rival: 'you', amount: -3},
-  {text: 'removed 1 Animal from Luna\'s Birds', card: 'Birds', title: 'Removed from your', rival: 'your', amount: -1},
-  {text: 'stole 2 steel from You', seats: {...names, green: 'You'}, title: 'Stole from Player “You”', rival: 'Player “You”', amount: 2},
+for (const {text, card, seats = names, expected} of [
+  {text: 'lost 3 plants because of Luna', expected: {title: 'Lost to you', rival: 'you', amount: -3}},
+  {text: 'removed 1 Animal from Luna\'s Birds', card: 'Birds', expected: {title: 'Removed from your', rival: 'your', amount: -1}},
+  {text: 'stole 2 steel from You', seats: {...names, green: 'You'}, expected: {title: 'Stole from Player “You”', rival: 'Player “You”', amount: 2}},
   {text: 'removed 1 Animal from You\'s Birds', card: 'Birds', seats: {...names, green: 'You'},
-    title: 'Removed from Player “You”’s', rival: 'Player “You”', amount: -1},
-  {text: 'stole 1 energy production from Sol', title: 'Production fell', rival: undefined, amount: -1},
+    expected: {title: 'Removed from Player “You”’s', rival: 'Player “You”', amount: -1}},
+  {text: 'stole 1 energy production from Sol', expected: {title: 'Production fell', rival: undefined, amount: -1}},
 ]) {
   test('a line for Luna names the other player and the sign in: Sol ' + text, () => {
     const entry = {...row(text, 'red', 1), parts: card ? [{text: 'Sol ' + text.slice(0, -card.length)}, {text: card, card}] : undefined};
     const line = summary(entry, seats, 'blue');
-    assert.deepEqual([line?.title, line?.rival?.name, line?.changes?.map(change => 'amount' in change && change.amount)], [title, rival, [amount]]);
+    const [change] = line?.changes ?? [];
+    assert.equal(line?.changes?.length, 1);
+    assert.deepEqual({title: line.title, rival: line.rival?.name, amount: 'amount' in change && change.amount}, expected);
   });
 }
 

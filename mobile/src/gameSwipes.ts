@@ -277,7 +277,7 @@ export class Swipes {
       const drag = this.drag;
       if (drag?.state !== 'claimed' || !this.matches(nativeEvent, drag, 0)) return;
       if (drag.track) {
-        const under = this.slot(drag, nativeEvent);
+        const under = this.slot(drag.track, drag.route.count, nativeEvent.pageX);
         if (under !== drag.route.index) drag.route.select(under);
         return this.cancel();
       }
@@ -290,16 +290,16 @@ export class Swipes {
     },
   };
 
-  // The tab under the finger, or the nearest one past either end.
-  private slot({track, route}: Drag, {pageX}: NativeTouchEvent) {
-    return track ? Math.max(0, Math.min(route.count - 1, Math.floor((pageX - track.left) / track.step))) : route.index;
+  // Finds the tab under the finger, or the nearest one past either end.
+  private slot({left, step}: Track, count: number, pageX: number) {
+    return Math.max(0, Math.min(count - 1, Math.floor((pageX - left) / step)));
   }
 
-  // A page drag moves the selection with the page. A drag along the bar keeps it under the finger.
+  // Moves the selection with the page, or keeps it under a finger on the bar.
   private follow(drag: Drag, event: NativeTouchEvent) {
     const {track, route, motion} = drag;
     if (!track) return motion?.move(drag.start.pageX - event.pageX);
-    this.hover?.(this.slot(drag, event));
+    this.hover?.(this.slot(track, route.count, event.pageX));
     motion?.follow(Math.max(0, Math.min((route.count - 1) * track.step, event.pageX - track.left - track.step / 2)));
   }
 

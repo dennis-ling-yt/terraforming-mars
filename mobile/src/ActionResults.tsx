@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
 import ActivityLine, {CardLink} from './ActivityLine';
-import {type DisplayEntry, cardResource, ownVerb, payments} from './activitySummary';
+import {type DisplayEntry, type Seat, cardResource, ownVerb, payments} from './activitySummary';
 import {actorLine, byCard, splitEffects, verifiedParts, type Counted} from './activityGroups';
 import {standardDescriptions} from './effects';
 import {cardName, type ActionEffect, type ActivityEntry, type Space, type TileGain} from './game';
@@ -140,10 +140,10 @@ function recordedResults(entry: DisplayEntry, targets: Pick<Targets, 'spaces' | 
 
 type Targeted = Targets & {entry: DisplayEntry};
 
-type Other = {color: string; name: string};
+const seatOf = (names: Targets['names'], color: string): Seat => ({color, name: names[color] ?? color});
 
 function Amount({effect: e, other, label, compact, linked}: {
-  effect: Counted | TileGain; other?: Other; label?: React.ReactNode; compact?: boolean; linked?: boolean;
+  effect: Counted | TileGain; other?: Seat; label?: React.ReactNode; compact?: boolean; linked?: boolean;
 }) {
   const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
   const image = e.kind === 'resource' ? 'res-' + unit : e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + cardResource(unit) : unit;
@@ -179,7 +179,7 @@ function CompactResults({entry, links, ...targets}: Targeted & {links: ReturnTyp
     const inline = i === 1 && !costs.length;
     const group = inline || !i ? undefined : 'gains' + i;
     const items = side.map((e, j) => {
-      const other = 'player' in e && e.player !== actor ? {color: e.player, name: targets.names[e.player] ?? e.player} : undefined;
+      const other = 'player' in e && e.player !== actor ? seatOf(targets.names, e.player) : undefined;
       const label = other && (!i || !j) ? <NamedPlayer small {...other} /> : null;
       if (e.kind !== 'tile') return <Amount key={j} compact effect={e} other={other} label={label} linked={linked} />;
       return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space, group)}
@@ -229,7 +229,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
   if (!summary && !gains.length && !tiles.length && !others.length) return null;
 
   // Lines with a link stand together, so that every link can reach over a line that has none.
-  const rivals = others.map(([color, changes]) => ({color, name: targets.names[color] ?? color, ...byCard(changes)}))
+  const rivals = others.map(([color, changes]) => ({...seatOf(targets.names, color), ...byCard(changes)}))
     .sort((a, b) => Number(!a.cards.length) - Number(!b.cards.length));
   const linked = rivals.filter(r => r.cards.length).length;
   const count = tiles.length + own.cards.length + linked;
@@ -259,7 +259,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
       {own.plain.map((e, i) => <Amount key={i} effect={e} />)}
     </View>}
     {tiles.map((e, i) => {
-      const other = e.player === actor ? undefined : {color: e.player, name: targets.names[e.player] ?? e.player};
+      const other = e.player === actor ? undefined : seatOf(targets.names, e.player);
       const {style, target} = reachAt(i);
       return <View key={e.space} testID="history.placement" pointerEvents="box-none" style={style}>
         {other && <NamedPlayer small {...other} />}
@@ -308,7 +308,7 @@ function countedDraw({history, notes = []}: DisplayEntry, note: DisplayEntry) {
 export function ActionResults({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const {display, notes} = entry;
   return <>
-    {display?.references ? <ActivityLine entry={actorLine(entry, display.actor && targets.names[display.actor])} history flat close={!compact} /> :
+    {display?.references ? <ActivityLine entry={actorLine(entry, entry.by)} history flat close={!compact} /> :
       <ActionRow entry={entry} compact={compact} attached={attached} {...targets} />}
     {(compact ? notes?.filter(note => !countedDraw(entry, note)) : notes)?.map((note, i) => note.private ? <Text key={i} pointerEvents="none" style={type.small}>{ownCards(note)}</Text> :
       <View key={i} pointerEvents="box-none" style={compact && !note.display?.references && {marginTop: -inset}}><ActionResults attached={compact} entry={note} compact={compact} {...targets} tiles={[]} /></View>)}
@@ -316,7 +316,7 @@ export function ActionResults({entry, compact, attached, ...targets}: Targets & 
 }
 
 // Marks the other player whom a title names.
-function Title({text, rival}: {text: string; rival?: Other}) {
+function Title({text, rival}: {text: string; rival?: Seat}) {
   const end = rival && text.endsWith(rival.name + '’s') ? '’s' : '';
   if (!rival || !text.endsWith(rival.name + end)) return activityText(text);
   return <>{activityText(text.slice(0, -(rival.name + end).length))}<PlayerInText {...rival} />{end}</>;
@@ -324,7 +324,6 @@ function Title({text, rival}: {text: string; rival?: Other}) {
 
 function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: DisplayEntry; compact?: boolean; attached?: boolean}) {
   const card = actionCard(entry);
-  const actor = entry.history?.actor && targets.names[entry.history.actor];
   const price = entry.history?.effects || compact && entry.display?.changes ? undefined : entry.history?.cost;
   const label = card?.name === 'Sell Patents' ? card.verb : card && cardName(card.name);
 
@@ -336,7 +335,7 @@ function ActionRow({entry, compact, attached, ...targets}: Targets & {entry: Dis
   const reference = entry.display && !entry.display.play && verb && verb !== 'From' ? activityText(verb) + ' ' : '';
   const at = entry.display?.space;
   const plain = entry.display ? [entry.display.title, entry.display.card,
-    at && 'at ' + spaceName(targets.spaces.find(s => s.id === at) ?? {id: at})].filter(Boolean).join(' ') : actorLine(entry, actor).text;
+    at && 'at ' + spaceName(targets.spaces.find(s => s.id === at) ?? {id: at})].filter(Boolean).join(' ') : actorLine(entry, entry.by).text;
   const title = card ? <Text style={[type.body, {lineHeight: titleHeight}]}>{!!verb && <><Title text={verb} rival={entry.display?.rival} /> </>}<Text style={{color: c.revision, fontWeight: '600'}}>{label}</Text></Text>
     : <Text style={[type.body, {lineHeight: titleHeight, maxWidth: '100%'}, compact && {marginRight: 'auto'}]}><Title text={plain} rival={entry.display?.rival} /></Text>;
   const inlinePrice = !!card && !compact && price !== undefined && !entry.history?.tile && !entry.display?.changes?.length;
