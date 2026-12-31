@@ -384,6 +384,7 @@ test('a long name needs a menu among five players and shortens among four or few
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select() {}});
   const {id, render, text} = await draw(t, bar());
   assert.match(text(id('players.menu')), /Alexander/);
+  assert.equal(native(id('players.all')).style.flexGrow, 0, 'the list keeps the space beside All');
   view.players = view.players.slice(0, 4);
   await render(bar());
   assert.ok(!id('players.menu'));
@@ -397,6 +398,12 @@ test('a long name needs a menu among five players and shortens among four or few
     const {flex, flexGrow, flexBasis = 'auto', maxWidth} = native(id('players.' + key)).style;
     assert.deepEqual({flex, flexGrow, flexBasis, maxWidth}, {flex: undefined, flexGrow: 1, flexBasis: 'auto', maxWidth: undefined});
   }
+
+  // The minimum width of All takes no more of the row than the word itself, about 18 points.
+  const {minWidth, marginLeft, marginRight, paddingLeft, paddingRight} = native(id('players.all')).style;
+  assert.equal(minWidth, 44);
+  assert.ok(minWidth + marginLeft + marginRight <= 18);
+  assert.deepEqual([paddingLeft, paddingRight], [-marginLeft, -marginRight]);
   view.players[1].name = 'martian_researcher_1';
   view.players[2].name = 'martian_researcher_2';
   await render(bar());
