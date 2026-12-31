@@ -194,7 +194,8 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
     const context = 'seed ' + seed + ', seat ' + seat + ', step ' + at;
     const {view: shown} = session(live);
     assert.deepEqual(shown, view(), context);
-    if (at % every && at + 1 < steps.length) continue;
+    // Steps 2 and 3 are the opening before and after the last player has picked.
+    if (at % every && at !== 2 && at !== 3 && at + 1 < steps.length) continue;
     const place = window.document.createElement('main');
     const fresh = await open(place);
 
@@ -212,6 +213,7 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
       const [there, back] = tab < 2 ? ['Zoom', 'Fit'].map(name => '[data-id="' + map + '"] [aria-label="' + name + '"]') :
         tab === 2 ? ['board', 'hand'].map(side => '[data-id="cards.side.' + side + '"]') : [];
       if (!there || !live.get(there)) continue;
+      if (tab < 2) checkNumbers(live.id(map), shown);
       for (const ui of [live, fresh]) await ui.tap(ui.get(there));
       await rest(500);
       assert.deepEqual(seen(live), seen(fresh), context + ', tab ' + tab + ' ' + there);

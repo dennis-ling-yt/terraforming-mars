@@ -66,7 +66,7 @@ for (const count of [2, 3, 4, 5]) {
     assert.match(stock.getAttribute('aria-label')!, /Close resource table/);
     assert.match(text(table), /Northern_Observatory_1/);
     assert.doesNotMatch(text(table), /83|VP|undefined|NaN/);
-    assert.match(id('stock.row.blue').getAttribute('aria-label')!, /stock 43, production -1.*Heat, stock unavailable, production unavailable/);
+    assert.match(id('stock.row.blue').getAttribute('aria-label')!, /Position 2 of \d.*stock 43, production -1.*Heat, stock unavailable, production unavailable/);
     await tap('stock.dismiss');
     assert.ok(!id('stock.table'));
     await tap(stock);

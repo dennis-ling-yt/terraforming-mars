@@ -31,7 +31,7 @@ test('the chosen corporation leads the starting cards until it is played', async
 
   const played = {...player, tableau: [{name: 'Ecoline'}]} as unknown as PlayerView['thisPlayer'];
   await render(play({...waiting, thisPlayer: played, players: [played, waiting.players[1]]}));
-  assert.equal(main.querySelector('[data-id="cards.body"] [data-id="details.Ecoline"]'), null);
+  assert.ok(!main.querySelector('[data-id="cards.body"] [data-id="details.Ecoline"]'));
   assert.match(text(id('cards.body')), /^Starting cards · 1/);
   assert.equal(text(id('cards.side.hand')), 'Hand · 2');
 });

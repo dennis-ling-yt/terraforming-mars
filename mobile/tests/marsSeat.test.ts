@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
-import {act, createElement as h} from 'react';
-import {draw, measure, native, screen} from './draw.ts';
+import {act, createElement as h, Profiler} from 'react';
+import {draw, measure, native, screen, unseen} from './draw.ts';
 import {before, waiting} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -397,7 +397,13 @@ for (const [place, path, back, prompt] of [
     view.waitingFor = (prompt ?? undefined) as PlayerView['waitingFor'];
     view.game.spaces = Array.from({length: 62}, (_, id) => ({id: id < 61 ? String(id) : 'c01', spaceType: id < 61 ? 'land' : 'colony', bonus: [],
       ...(id === 61 || !(id % 4)) && {tileType: 2, color: id % 8 ? 'blue' : 'red'}}));
-    const page = (next: PlayerView) => play(next);
+
+    // Reads the page after every commit, because each one can reach the screen.
+    const drawn: Array<[string, string]> = [];
+    const page = (next: PlayerView) => h(Profiler, {id: 'page', onRender: () => {
+      const shown = Array.from(window.document.querySelectorAll('[data-id="map.8"]')).filter(cell => !cell.closest('[hidden], ' + unseen));
+      for (const cell of shown) drawn.push([cell.textContent!, window.document.querySelector('[data-id="order.ring.red"]')!.textContent!]);
+    }}, play(next));
     const {main, id, get, tap, text, render} = await draw(t, page(view));
     for (const step of path) await tap(step === 'Zoom' ? get('[aria-label="Zoom"]') : step);
     const maps = () => Array.from(main.querySelectorAll('[data-id="map.board"]'));
@@ -423,7 +429,10 @@ for (const [place, path, back, prompt] of [
     await render(page(later));
     if (back) await tap(back);
     check(players);
-    assert.deepEqual(maps().map(map => map.querySelector('[data-id="map.8"]')).slice(0, cells.length), cells);
+    const now = maps().map(map => map.querySelector('[data-id="map.8"]'));
+    assert.ok(cells.every((cell, i) => cell === now[i]), 'the map was drawn anew');
+    assert.ok(drawn.length);
+    for (const [tile, ring] of drawn) assert.equal(tile, ring);
     if (path.some(step => step === 'Zoom')) assert.ok(get('[aria-label="Fit"]'));
   });
 }
