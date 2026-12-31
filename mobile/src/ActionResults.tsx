@@ -3,9 +3,9 @@ import type {LayoutChangeEvent, LayoutRectangle, ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Text, View} from './Phone';
 import {cardInfo} from './cards';
-import ActivityLine from './ActivityLine';
+import ActivityLine, {CardLink} from './ActivityLine';
 import {type DisplayEntry, cardResource, ownVerb, payments} from './activitySummary';
-import {actorLine, splitEffects, verifiedParts, type Counted} from './activityGroups';
+import {actorLine, byCard, splitEffects, verifiedParts, type Counted} from './activityGroups';
 import {standardDescriptions} from './effects';
 import {cardName, type ActionEffect, type ActivityEntry, type Space, type TileGain} from './game';
 import {boardArt} from './boardArt';
@@ -214,48 +214,75 @@ const formula = [wrap, {columnGap: 8, minHeight: line}];
 // Reaches the minimum width over the amounts after a short position, so the gap before them stays the same.
 const reach = {paddingRight: 14, marginRight: -14};
 
-// Total the action first, then list each placement and each other player on a separate line.
+// Names the card that holds a resource. A card that this app does not know has nothing to open.
+function Holder({name, owner, target}: {name: string; owner?: string; target: ViewStyle}) {
+  return cardInfo(name).type ? <CardLink name={name} owner={owner} history flat style={target} /> :
+    <Text pointerEvents="none" style={type.body}>{cardName(name)}</Text>;
+}
+
+// Total the action first, then list each placement, each other card and each other player on a separate line.
 function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: boolean}) {
   const actor = entry.display?.actor ?? entry.history?.actor;
   const {costs, gains, tiles, others} = splitEffects(recordedResults(entry, targets), actor);
-  const summary = !!costs.length || !!gains.length;
-  if (!summary && !tiles.length && !others.length) return null;
+  const own = byCard(gains);
+  const summary = !!costs.length || !!own.plain.length;
+  if (!summary && !gains.length && !tiles.length && !others.length) return null;
+
+  // Lines with a link stand together, so that every link can reach over a line that has none.
+  const rivals = others.map(([color, changes]) => ({color, name: targets.names[color] ?? color, ...byCard(changes)}))
+    .sort((a, b) => Number(!a.cards.length) - Number(!b.cards.length));
+  const linked = rivals.filter(r => r.cards.length).length;
+  const count = tiles.length + own.cards.length + linked;
   const [note] = entry.notes ?? [];
-  const follows = !others.length && !!note && !note.private && !!note.parts?.some(p => p.card);
+  const follows = linked === rivals.length && !!note && !note.private && !!note.parts?.some(p => p.card);
 
   // A link between two others cannot reach past its own line, so all lines of such an action move apart evenly.
   const afterLink = underLink && !summary;
-  const tight = tiles.length + Number(afterLink) + Number(follows) > 2;
+  const tight = count + Number(afterLink) + Number(follows) > 2;
   const rowGap = layout.near - line;
   const between = tight ? rowGap / 2 : 0;
+
+  // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
+  // The last one can need part of the space before the next entry.
+  function reachAt(i: number) {
+    const up = !i && !afterLink;
+    const down = i === count - 1 && !follows;
+    const above = up ? inset * 2 - between : between;
+    const below = down ? (up ? inset : inset * 2 - between) : between;
+    return {style: [formula, !up && down && {marginBottom: 8}],
+      target: {minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}};
+  }
   return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0, marginBottom: follows ? rowGap - 2 : 0} : {gap: 2}}>
     {summary && <View testID="history.summary" pointerEvents="none" style={formula}>
       {costs.map((e, i) => <Amount key={'cost' + i} effect={e} />)}
-      {!!costs.length && !!gains.length && arrow}
-      {gains.map((e, i) => <Amount key={i} effect={e} />)}
+      {!!costs.length && !!own.plain.length && arrow}
+      {own.plain.map((e, i) => <Amount key={i} effect={e} />)}
     </View>}
     {tiles.map((e, i) => {
       const other = e.player === actor ? undefined : {color: e.player, name: targets.names[e.player] ?? e.player};
-
-      // The lines of one action stay close, so its links reach over the lines around them that cannot be tapped.
-      // The last one can need part of the space before the next entry.
-      const reachUp = !i && !afterLink;
-      const reachDown = i === tiles.length - 1 && !follows;
-      const above = reachUp ? inset * 2 - between : between;
-      const below = reachDown ? (reachUp ? inset : inset * 2 - between) : between;
-      return <View key={e.space} testID="history.placement" pointerEvents="box-none"
-        style={[formula, !reachUp && reachDown && {marginBottom: 8}]}>
+      const {style, target} = reachAt(i);
+      return <View key={e.space} testID="history.placement" pointerEvents="box-none" style={style}>
         {other && <NamedPlayer small {...other} />}
-        <Tile owner={other && playerName(other.name)} effect={e} justifyContent="flex-start" {...targets}
-          target={{minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}} />
+        <Tile owner={other && playerName(other.name)} effect={e} justifyContent="flex-start" {...targets} target={target} />
         {e.gains?.map((gain, j) => <Amount key={j} effect={gain} />)}
       </View>;
     })}
-    {others.map(([player, changes]) => {
-      const other = {color: player, name: targets.names[player] ?? player};
-      return <View key={player} testID="history.other" pointerEvents="none" style={formula}>
+    {own.cards.map(([name, changes], i) => {
+      const {style, target} = reachAt(tiles.length + i);
+      return <View key={name} testID="history.card" pointerEvents="box-none" style={style}>
+        <Holder name={name} target={target} />
+        {changes.map((e, j) => <Amount key={j} effect={e} />)}
+      </View>;
+    })}
+    {rivals.map(({plain, cards, ...other}, i) => {
+      const {style, target} = reachAt(tiles.length + own.cards.length + i);
+      return <View key={other.color} testID="history.other" pointerEvents={cards.length ? 'box-none' : 'none'} style={cards.length ? style : formula}>
         <NamedPlayer quiet {...other} />
-        {changes.map((e, i) => <Amount key={i} effect={e} other={other} />)}
+        {plain.map((e, j) => <Amount key={j} effect={e} other={other} />)}
+        {cards.map(([name, changes]) => <React.Fragment key={name}>
+          <Holder name={name} owner={playerName(other.name)} target={target} />
+          {changes.map((e, j) => <Amount key={j} effect={e} />)}
+        </React.Fragment>)}
       </View>;
     })}
   </View>;

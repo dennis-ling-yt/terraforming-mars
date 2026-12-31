@@ -106,7 +106,7 @@ const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-dig
 const Entries = React.memo(function Entries({entries, spaces, locate, names, owner, year, firstBottom}: {
   entries: ActivityEntry[]; year: number; owner?: string; firstBottom: LogProps['firstBottom'];
 } & Targets) {
-  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile, undefined, owner);
+  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile, undefined, owner, true);
   const rows = groups(actions.reverse());
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
@@ -150,7 +150,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, own
         }} style={{
           flexDirection: column ? 'column' : 'row', gap: printed ? 12 : column ? 0 : layout.small,
           paddingTop: printed ? 11 : layout.small,
-          paddingBottom: printed || tiles.length ? 11 : layout.small,
+          paddingBottom: printed || tiles.length || root.display?.changes?.some(e => e.kind === 'resource' && e.on) ? 11 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">

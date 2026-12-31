@@ -203,7 +203,8 @@ const ends = ({title}: Summary) => title === 'Passed' || title === 'Ended turn';
 function sameUnit(change: Change, effect: Change): effect is Counted {
   if (change.kind === 'tile' || effect.kind === 'tile' || effect.kind !== change.kind) return false;
   return ('player' in effect ? effect.player : undefined) === ('player' in change ? change.player : undefined) &&
-    ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined);
+    ('unit' in effect ? effect.unit : undefined) === ('unit' in change ? change.unit : undefined) &&
+    ('on' in effect ? effect.on : undefined) === ('on' in change ? change.on : undefined);
 }
 
 function sameTotal(change: Change, effect: Change): effect is Counted {
@@ -255,7 +256,8 @@ function namesCards(entry: ActivityEntry, line?: DisplayEntry, owner?: string) {
 }
 
 // Both feeds enter in log order. The same action id can cover several opening cards.
-export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string, owner = viewer) {
+// With `nameCards`, a resource that an action puts on another card keeps the name of that card.
+export function presentRows<T extends Event>(entries: T[], names: Names, tileAt: (entry: T) => number | undefined, viewer?: string, owner = viewer, nameCards = false) {
   const {rows, links} = actionRows(entries);
   const included = new Set(rows);
   const list = entries.map((entry): T & DisplayEntry => {
@@ -301,6 +303,10 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
 
   const placed = new Map<ActivityEntry, PlacementLink[]>();
 
+  function named(changes: Change[], {card}: Summary, play: Summary) {
+    return !nameCards || !card || card === play.card ? changes : changes.map(c => c.kind === 'resource' ? {...c, on: card} : c);
+  }
+
   // Returns the row that shows this line, or -1 when the line repeats an action outside this list.
   function place(entry: T & DisplayEntry, i: number): number {
     const {display, history: h} = entry;
@@ -314,7 +320,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     if (action && !h?.actor) {
       const root = list[index];
       if (!root?.display || root.display.actor === viewer) return i;
-      if (display?.changes) addChanges(root.display, display.changes);
+      if (display?.changes) addChanges(root.display, named(display.changes, display, root.display));
       else (root.notes ??= []).push(entry);
       return index;
     }
@@ -348,7 +354,7 @@ export function presentRows<T extends Event>(entries: T[], names: Names, tileAt:
     // The totals leave out what sits on cards, and cards that are bought or given up.
     if (measured && !missing.every(c => c.kind === 'resource' || c.kind === 'draw' && (c.amount < 0 || display.purchase))) return i;
     if (!measured && display.purchase) addChanges(play, payments(entry));
-    addChanges(play, missing.map(c => c.kind === 'resource' && display.rival ? {...c, player: display.rival.color} : c));
+    addChanges(play, named(missing.map(c => c.kind === 'resource' && display.rival ? {...c, player: display.rival.color} : c), display, play));
     if (h?.tile && !h.action) placed.set(root, [...placed.get(root) ?? links(entries[index]), h.tile]);
     return index;
   }

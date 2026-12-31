@@ -14,7 +14,8 @@ export function actorLine<T extends ActivityEntry>(entry: T, actor?: string): T 
   return {...entry, text: address(entry.text), parts: parts?.map((p, i) => (i ? p : {...p, text: address(p.text)}))};
 }
 
-export type Change = ActionEffect | {kind: 'resource'; player: string; unit: string; amount: number};
+// `on` is the card that holds the resource, when the line has to name it.
+export type Change = ActionEffect | {kind: 'resource'; player: string; unit: string; amount: number; on?: string};
 export type Counted = Exclude<Change, {kind: 'tile'}>;
 
 // Separate what an action changed overall from each tile it placed and from its effect on every other player.
@@ -40,6 +41,17 @@ export function splitEffects(effects: ReadonlyArray<Change>, actor?: string) {
     else others.set(change.player, [...(others.get(change.player) ?? []), change]);
   }
   return {costs: own.filter(e => e.kind === 'payment'), gains: own.filter(e => e.kind !== 'payment'), tiles, others: [...others]};
+}
+
+// Groups the changes that name a card by that card, and keeps the others apart.
+export function byCard(changes: ReadonlyArray<Counted>) {
+  const plain: Array<Counted> = [];
+  const cards = new Map<string, Array<Counted>>();
+  for (const change of changes) {
+    if (change.kind !== 'resource' || !change.on) plain.push(change);
+    else cards.set(change.on, [...(cards.get(change.on) ?? []), change]);
+  }
+  return {plain, cards: [...cards]};
 }
 
 // Reverse whole actions so their costs and results keep their original reading order.

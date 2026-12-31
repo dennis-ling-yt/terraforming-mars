@@ -172,6 +172,20 @@ test('a loss, a theft and card resources that the service links to a rival show 
   assert.deepEqual(presentRows([root, pets], names, () => undefined, 'blue').rows.map(r => r.text), [root.text, pets.text]);
 });
 
+test('History names the other cards that an action puts resources on, and Recap only adds them up', () => {
+  const history = {actor: 'blue', action: 'a', turn: 't'};
+  const root = played('Imported Nitrogen', 1, {...history, role: 'action', effects: []});
+  const added = (ordinal: number, name: string, amount: number, card: string, more: object) =>
+    ({...row('added ' + amount + ' Animal to ' + card, name === 'Luna' ? 'blue' : 'red', ordinal), history: more,
+      text: name + ' added ' + amount + ' Animal to ' + card, parts: [{text: name + ' added ' + amount + ' Animal to '}, {text: card, card}]});
+  const lines = [root, added(2, 'Luna', 1, 'Pets', history), added(3, 'Luna', 2, 'Fish', history), added(4, 'Luna', 1, 'Pets', history),
+    added(5, 'Luna', 1, 'Imported Nitrogen', history), added(6, 'Sol', 1, 'Birds', {of: 'a'})];
+  const show = (nameCards: boolean) => presentRows(lines, names, () => undefined, undefined, undefined, nameCards).rows
+    .map(r => r.display?.changes?.map(c => c.kind === 'resource' ? [c.player, c.amount, c.on].filter(Boolean).join(' ') : c));
+  assert.deepEqual(show(true), [['blue 2 Pets', 'blue 2 Fish', 'blue 1', 'red 1 Birds']]);
+  assert.deepEqual(show(false), [['blue 5', 'red 1']]);
+});
+
 test('the names of your own cards join the public line before them and nothing else', () => {
   const bought = {...row('bought 2 card(s)', 'blue', 1), history: {actor: 'blue', paid: {megacredits: 6}}};
   const secret = {text: 'You bought Mine, Pets', actor: undefined, private: true, history: undefined,

@@ -1,5 +1,6 @@
 import {activityText} from './promptWords.ts';
 import React from 'react';
+import type {ViewStyle} from 'react-native';
 import {Text, View} from './Phone';
 import {guardNextPress} from './turnDraft';
 import {Control, styles as s, c} from './UI';
@@ -19,8 +20,8 @@ const link = {color: c.revision, fontWeight: '700'} as const;
 const inset = {paddingVertical: layout.small, paddingHorizontal: 2 * layout.small};
 const target = {flexShrink: 1, justifyContent: 'center'} as const;
 
-function CardLink({name, cost, leading, history, afterText, source, flat, comma, close}: {
-  name: string; comma?: boolean; close?: boolean; cost?: number; leading: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
+export function CardLink({name, cost, leading, history, afterText, source, flat, comma, close, owner, style}: {
+  name: string; owner?: string; style?: ViewStyle; comma?: boolean; close?: boolean; cost?: number; leading?: boolean; history?: boolean; afterText?: boolean; source?: boolean; flat?: boolean;
 }) {
   const [wrapped, setWrapped] = React.useState(false);
   const [open, setOpen] = useSheet(name);
@@ -32,10 +33,10 @@ function CardLink({name, cost, leading, history, afterText, source, flat, comma,
         ref={trigger}
         accessibilityRole="link"
         onPress={guardNextPress(() => setOpen(true))}
-        accessibilityLabel={name.replace(/:SP$/, ', Standard project') +
+        accessibilityLabel={(owner ? owner + ', ' : '') + name.replace(/:SP$/, ', Standard project') +
           (cost === undefined ? '' : ', ' + cost + (cost === 1 ? ' megacredit' : ' megacredits'))}
         onLayout={afterText ? event => setWrapped(event.nativeEvent.layout.x === 0) : undefined}
-        style={[target, !history && inset, leading && {paddingLeft: 0}, close && {minHeight: layout.near}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}]}
+        style={[target, !history && inset, leading && {paddingLeft: 0}, close && {minHeight: layout.near}, source ? {marginVertical: -layout.small} : wrapped && {justifyContent: 'flex-start'}, style]}
       >
         <Text style={source || flat ? type.body : s.text}>
           <Text style={source || flat ? {color: c.revision, fontWeight: '600'} : link}>{label}</Text>
