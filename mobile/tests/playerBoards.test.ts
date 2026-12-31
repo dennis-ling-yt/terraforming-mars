@@ -715,10 +715,13 @@ test('the player menu drops down below its button and closes without changing th
   await tap(get('[aria-label="Close player list"]'));
   assert.ok(!id('dropdown'));
   assert.deepEqual(visits, []);
-  await tap('players.menu');
-  screen.width = 440;
-  await render(bar());
-  assert.ok(!id('dropdown'));
+  for (const next of [{fontScale: 1.3}, {width: 440}]) {
+    await tap('players.menu');
+    assert.ok(id('dropdown'));
+    Object.assign(screen, next);
+    await render(bar());
+    assert.ok(!id('dropdown'));
+  }
 });
 
 test('Done returns to the expanded board breakdown after search', async t => {

@@ -21,6 +21,7 @@ export const tabs = [
 
 // Space between the bar and its selection on every side, so both curves share a center.
 const inset = 4;
+type Grip = {finger: number; held?: boolean};
 const pace = {duration: 220, useNativeDriver: true};
 
 function useTabMotion(index: number, step: number) {
@@ -43,14 +44,22 @@ function useTabMotion(index: number, step: number) {
   React.useLayoutEffect(() => {
     if (!values) return;
     const {position, catchUp} = values;
-    let sliding = false;
     let slide: RN.Animated.CompositeAnimation | undefined;
+    let chase: RN.Animated.CompositeAnimation | undefined;
+    let grip: Grip | undefined;
     let drag: {from?: number; distance: number; last?: number} | undefined;
     const settle = () => {
       const next = RN.Animated.timing(position, {...pace, toValue: x});
       slide = next;
       next.start(() => {
         if (slide === next) slide = undefined;
+      });
+    };
+    const close = () => {
+      const next = RN.Animated.timing(catchUp, {...pace, toValue: 0});
+      chase = next;
+      next.start(() => {
+        if (chase === next) chase = undefined;
       });
     };
     const follow = () => {
@@ -90,25 +99,41 @@ function useTabMotion(index: number, step: number) {
         follow();
       },
       follow(finger) {
-        if (!sliding) {
-          sliding = true;
-          slide?.stop();
-          slide = undefined;
-          catchUp.setValue(x - finger);
-          RN.Animated.timing(catchUp, {...pace, toValue: 0}).start();
+        if (grip) {
+          grip.finger = finger;
+          if (grip.held) position.setValue(finger);
+          return;
         }
-        position.setValue(finger);
+        const taken: Grip = {finger};
+        grip = taken;
+        const hold = (from: number) => {
+          if (grip !== taken) return;
+          taken.held = true;
+          catchUp.setValue(from - taken.finger);
+          close();
+          position.setValue(taken.finger);
+        };
+        if (!slide && !chase) return hold(x);
+
+        // Take the bubble from where it is now, which can be between two tabs.
+        slide?.stop();
+        chase?.stop();
+        slide = chase = undefined;
+        catchUp.stopAnimation(gap => {
+          if (grip === taken) position.stopAnimation(at => hold(at + gap));
+        });
       },
       finish(changing) {
-        if (!drag && !sliding) return;
-        drag = undefined;
-        sliding = false;
+        if (!drag && !grip) return;
+        if (grip && !grip.held) close();
+        drag = grip = undefined;
         if (!changing) settle();
       },
       snap() {
-        if (!drag && !slide && !sliding) return;
-        drag = undefined;
-        sliding = false;
+        if (!drag && !slide && !grip && !chase) return;
+        drag = grip = undefined;
+        chase?.stop();
+        chase = undefined;
         catchUp.setValue(0);
         slide?.stop();
         slide = undefined;
@@ -116,7 +141,7 @@ function useTabMotion(index: number, step: number) {
       },
     };
     return () => {
-      drag = undefined;
+      drag = grip = undefined;
       slide?.stop();
       if (swipes) swipes.motion = undefined;
     };
@@ -172,7 +197,7 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
       swipes.begin(event, page, undefined, {left: (width - contentWidth(width)) / 2 + inset, step});
     })}>
     <TabContent testID="game.pill" pointerEvents="none" aria-hidden
-      style={[s.pill, {width: step, transform: searching ? [{translateX: index * step}] : pill}]} />
+      style={[s.pill, {width: step, transform: searching || !measured ? [{translateX: index * step}] : pill}]} />
     {tabs.map(([i, name, icon], index) => {
       const selected = !searching && tab === i;
       const disabled = searching || i === 3 && busy;

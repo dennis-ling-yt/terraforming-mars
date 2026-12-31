@@ -46,8 +46,8 @@ export function PlayerSwitcher({view, player, select}: {
   const menu = (width < 375 && count >= 4) || names.some((name, i) => name !== full[i] &&
     (count > 4 || Array.from(name.replace('…', '')).length < 4));
 
-  // A resize moves the menu button, so it closes a list placed below the old position.
-  const [open, show] = useSheet(width + ':' + (player ? boardKey(player) : ''));
+  // A resize or another text size moves the menu button, so it closes a list placed below the old position.
+  const [open, show] = useSheet(width + ':' + fontScale + ':' + (player ? boardKey(player) : ''));
   const [anchor, setAnchor] = useState<Anchor>({x: 0, y: 0, width: 0, height: 0});
   const trigger = useDetailFocus(open);
   const first = React.useRef<React.ComponentRef<typeof Pressable>>(null);
