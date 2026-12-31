@@ -1283,6 +1283,9 @@ test('a wrapped card and city reserve independent tap areas', async t => {
   assert.ok(height(title) <= 28 + native(city.parentElement!).style.minHeight - height(city));
   assert.equal(height(title) + native(title).style.marginTop, 26);
   assert.equal(height(city) + native(city).style.marginBottom, 26);
+
+  // A phone counts the uneven margins of the title only when it is not centered in its row, which wraps.
+  assert.equal(native(title).style.alignSelf, 'flex-end');
   await act(() => measure(title, 0, 0, 205));
   assert.equal(height(title), 44);
   assert.equal(height(city), 44);
