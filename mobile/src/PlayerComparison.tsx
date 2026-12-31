@@ -1,12 +1,12 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {StyleSheet, useWindowDimensions} from 'react-native';
+import {StyleSheet, useWindowDimensions, type Pressable} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, resources, size, tags, type} from './design';
 import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
-import {FilterSheet} from './FilterSheet';
+import {Dropdown, type Anchor} from './FilterSheet';
 import {guardNextPress} from './turnDraft';
 import {useDetailFocus, useSheet} from './CardRow';
 import {cardInfo} from './cards';
@@ -41,13 +41,29 @@ export function PlayerSwitcher({view, player, select}: {
   const label = [all.label, {fontSize: size.body}];
   const paddingVertical = stripSpacing(width, fontScale).inset;
 
+  const textScale = scale * fontScale;
+  const identityWidth = orderDiameter * textScale + 4;
+  const fits = (p: PublicPlayer) => {
+    const textWidth = widths[key(p)] ?? name(p).length * size.body * textScale * 0.55;
+    return available >= Math.max(layout.tap, identityWidth + Math.ceil(textWidth));
+  };
+
+  // Up to four players share the strip with shortened names while a few letters of each still show.
+  const chars = (available - identityWidth) / (size.body * textScale * 0.62);
+  const shorten = view.players.length <= 4 && chars >= 4;
+
   // Below 375 pt the resource arrow leaves less than 44 pt clear on a crowded player button.
-  const menu = (width < 375 && view.players.length >= 4) || view.players.some(p => {
-    const textWidth = widths[key(p)] ?? name(p).length * size.body * scale * fontScale * 0.55;
-    return available < Math.max(layout.tap, orderDiameter * scale * fontScale + 4 + Math.ceil(textWidth));
-  });
-  const [open, show] = useSheet(player && boardKey(player));
+  const menu = (width < 375 && view.players.length >= 4) || (!shorten && !view.players.every(fits));
+
+  // A resize moves the menu button, so it closes a list placed below the old position.
+  const [open, show] = useSheet(width + ':' + (player ? boardKey(player) : ''));
+  const [anchor, setAnchor] = useState<Anchor>({x: 0, y: 0, width: 0, height: 0});
   const trigger = useDetailFocus(open);
+  const first = React.useRef<React.ComponentRef<typeof Pressable>>(null);
+  const openMenu = () => trigger.current?.measureInWindow((x, y, width, height) => {
+    setAnchor({x, y, width, height});
+    show(true);
+  });
   const position = (seat: PublicPlayer) => view.players.indexOf(seat);
   const passed = (seat: PublicPlayer) => view.game.phase !== 'end' && view.game.passedPlayers &&
     playerState(view, seat) === 'Passed';
@@ -55,12 +71,14 @@ export function PlayerSwitcher({view, player, select}: {
     passed(seat) && 'Passed'].filter(Boolean).join(', ');
   function identity(seat: PublicPlayer, picker = false) {
     const done = passed(seat);
+    const title = menu || fits(seat) ? name(seat) : shortName(view, seat, chars);
     return <>
-      <SeatMark seat={seat} passed={done} index={position(seat)} scale={scale * fontScale}
+      <SeatMark seat={seat} passed={done} index={position(seat)} scale={textScale}
         testID={(picker ? 'picker.ring.' : 'players.ring.') + seat.color} />
       <View style={picker ? all.pickerName : all.tabName}>
-        <Text style={[picker ? type.strong : label, !picker && seat === player && all.current, done && {opacity: 0.76}]}>
-          {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : name(seat)}
+        <Text numberOfLines={menu ? undefined : 1} ellipsizeMode="middle"
+          style={[picker ? [all.name, {fontSize: size.body}] : label, !picker && seat === player && all.current, done && {opacity: 0.76}]}>
+          {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : title}
         </Text>
       </View>
     </>;
@@ -92,16 +110,16 @@ export function PlayerSwitcher({view, player, select}: {
       {tab()}
       {!menu ? view.players.map(tab) : (
         <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
-          accessibilityState={{expanded: open}} onPress={guardNextPress(() => show(true), visit)}
+          accessibilityState={{expanded: open}} onPress={guardNextPress(openMenu, visit)}
           accessibilityLabel={player ? 'Choose a player, ' + describe(player) : 'Choose a player'}
           style={[all.tab, all.menu, {paddingVertical}]}>
           {player ? identity(player) : <Text style={[label, all.pickerName]}>Choose a player</Text>}
           <Ionicons name="chevron-down" size={size.body} color={c.muted} />
         </Control>
       )}
-      {open && <FilterSheet title="Choose a player" onClose={() => show(false)}>
+      {open && <Dropdown label="player list" anchor={anchor} heading={first} onClose={() => show(false)}>
         {close => view.players.map((p, i) => (
-          <Control key={boardKey(p) + i} disabled={!boardSeat(view, boardKey(p))} testID={'players.switch.' + p.color} accessibilityRole="button"
+          <Control key={boardKey(p) + i} ref={p === (player ?? view.players[0]) ? first : undefined} disabled={!boardSeat(view, boardKey(p))} testID={'players.switch.' + p.color} accessibilityRole="button"
             accessibilityLabel={describe(p) + ', ' + p.terraformRating + ' TR'}
             accessibilityState={{selected: player === p}}
             onPress={event => close(event, () => {if (visit.live) select(p);})} style={all.person}>
@@ -110,7 +128,7 @@ export function PlayerSwitcher({view, player, select}: {
             <Ionicons name={player === p ? 'checkmark' : 'chevron-forward'} size={size.head} color={c.muted} />
           </Control>
         ))}
-      </FilterSheet>}
+      </Dropdown>}
     </View>
   );
 }
