@@ -38,7 +38,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {activityPlacement, openingLocked, referenceProjects, placementTarget, startingCards, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
@@ -183,7 +183,7 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
 }
 
 function handSize(view: PlayerView) {
-  return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
+  return view.cardsInHand.length + startingCards(view).length + (view.draftedCards?.length ?? 0);
 }
 
 function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'view' | 'active' | 'clearance' | 'refresh'> & {
@@ -256,7 +256,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
             {showHand && !finding && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
-              <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
+              <Cards cards={startingCards(view)} title="Starting cards" feedback={feedback} />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}
                 scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight, setSearchHeight}} draft={draft} onChoose={onChoose} />
               <Cards key={decision} cards={view.draftedCards ?? []} title="Drafted" />

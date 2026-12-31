@@ -15,6 +15,7 @@ import {hasActiveTurn} from './turnDraft';
 import {draftPrompt} from './turnGuide';
 import {Mosaic, useCardGrid, type GridAnchor, type GridScroll} from './Mosaic';
 import {layout, type} from './design';
+import {startingCards} from './presentation';
 import type {TimedFeedback} from './moveFeedback';
 import {viewerSeat, type Card, type PlayerView, type Prompt, type PublicPlayer} from './game';
 
@@ -142,9 +143,9 @@ function List(props: Props) {
     };
   }
   const drafted = view.draftedCards?.length;
-  const preludes = view.preludeCardsInHand?.length;
+  const starting = startingCards(view).length;
   const groups = mode === 'hand' && result.filtered ?
-    (drafted ? ' · ' + drafted + ' drafted' : '') + (preludes ? ' · ' + preludes + (preludes === 1 ? ' Prelude' : ' Preludes') : '') : '';
+    (drafted ? ' · ' + drafted + ' drafted' : '') + (starting ? ' · ' + starting + ' starting' : '') : '';
   const controls = (heading?: React.ReactNode) => <CardFilters key={mode === 'hand' ? view.requestId : undefined}
     scroll={props.scroll} handOffer={handOffer} groupsLabel={groups} boardTotals={board?.tags}
     {...{mode, filters, change, result, actions, choices, rival, heading, sortable}} eligible={showReady} total={cards.length} />;

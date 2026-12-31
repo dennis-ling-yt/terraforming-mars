@@ -10,7 +10,7 @@ test('empty deals alone lock Cards, including the waiting shortcut', () => {
     thisPlayer: {tableau: []},
   } as unknown as PlayerView;
   assert.equal(openingLocked(view), true);
-  for (const key of ['cardsInHand', 'preludeCardsInHand', 'draftedCards']) {
+  for (const key of ['cardsInHand', 'preludeCardsInHand', 'draftedCards', 'pickedCorporationCard']) {
     assert.equal(openingLocked({...view, [key]: [{name: 'Fish'}]}), false);
   }
   assert.equal(openingLocked({...view, thisPlayer: {...view.thisPlayer, tableau: [{name: 'Fish'}]}}), false);
