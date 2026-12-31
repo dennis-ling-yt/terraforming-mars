@@ -1568,6 +1568,9 @@ test('a resource on another card gets a line with that card, and a rival names t
   // In a row that wraps, a phone counts uneven margins only for a link that is not centered.
   assert.ok(links.every(({alignSelf}) => String(alignSelf) === 'flex-end'));
 
+  // Only a short name needs more width, and a long one leaves the printed card beside it alone.
+  assert.deepEqual(links.slice(1).map(({paddingRight}) => paddingRight > 0), [false, true]);
+
   // A card name stands closer to its own amount than to the amount before it.
   const rival = id('history.other');
   assert.deepEqual(Array.from(rival.children, node => node.textContent), ['Sol+1', 'Pets+1']);
