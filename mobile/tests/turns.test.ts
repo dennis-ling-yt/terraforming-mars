@@ -35,7 +35,7 @@ test('each device waits the selected interval after its first accepted alert', (
 });
 
 import {turnKey} from '../src/turnKey.ts';
-import type {PlayerView} from '../src/game.ts';
+import type {ActivityEntry, PlayerView} from '../src/game.ts';
 test('a restored opening draft survives only identical choices and prices', () => {
   const v = {
     color: 'green',
@@ -68,3 +68,37 @@ test('activity formats player and resource labels without disclosing seat IDs', 
     private: true,
   });
 });
+
+for (const [message, data, text, icon] of [
+  ['${0} added ${1}${2} to ${3}', [{type: 1, value: '2'}, {type: 17, value: 'Animal'}, {type: 3, value: 'Fish'}],
+    'Alex added 2 Animal to Fish', 'res-animal'],
+  ['${0} removed ${1}${2} from ${3}\'s ${4}', [{type: 1, value: '1'}, {type: 17, value: 'Microbe'}, {type: 2, value: 'red'}, {type: 3, value: 'Tardigrades'}],
+    'Alex removed 1 Microbe from Tardigrades', 'res-microbe'],
+  ['${0} removed ${1}${2} from ${3}\'s ${4}', [{type: 1, value: '1'}, {type: 17, value: 'Microbe'}, {type: 2, value: 'blue'}, {type: 3, value: 'Tardigrades'}],
+    'Alex removed 1 Microbe from Sam\'s Tardigrades', 'res-microbe'],
+  ['${0} removed a:cr:science: from ${1} to draw a card', [{type: 3, value: 'Olympus Conference'}],
+    'Alex removed a science from Olympus Conference to draw a card', 'res-science'],
+] as const) {
+  test('activity marks the card resource in ' + text, () => {
+    const players = [{color: 'red', name: 'Alex'}, {color: 'blue', name: 'Sam'}];
+    const entry: ActivityEntry = activityEntry({timestamp: 123, message, data: [{type: 2, value: 'red'}, ...data]}, players, true);
+    assert.equal(entry.text, text);
+    assert.equal(entry.parts!.map(part => part.text).join(''), text);
+    assert.equal(entry.parts![1].icon, icon);
+    assert.ok(entry.parts!.some(part => part.card));
+  });
+}
+
+for (const [message, unit, named] of [
+  ['${3} stole ${1} ${2} from ${0}', 15, {text: 'Sam', player: 'blue'}],
+  ['${0} lost ${1}${2} because of ${3}', 15, {text: 'Alex', player: 'red'}],
+  ['${0} removed ${1}${2} from ${3}\'s card', 17, {text: 'Alex', player: 'red'}],
+] as const) {
+  test('activity marks only the player after the start of ' + message, () => {
+    const players = [{color: 'red', name: 'Alex'}, {color: 'blue', name: 'Sam'}];
+    const data = [{type: 2, value: 'blue'}, {type: 1, value: '2'}, {type: unit, value: 'steel'}, {type: 2, value: 'red'}];
+    const entry: ActivityEntry = activityEntry({timestamp: 123, message, data}, players, true);
+    assert.equal(entry.parts!.map(part => part.text).join(''), entry.text);
+    assert.deepEqual(entry.parts!.filter(part => part.player), [named]);
+  });
+}

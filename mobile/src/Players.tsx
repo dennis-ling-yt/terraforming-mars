@@ -10,8 +10,8 @@ import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
-import {playerColor} from './PlayMap';
-import {tags, resources, c, display, type, layout, phoneScale, size} from './design';
+import {PlayerDot} from './NamedPlayer';
+import {tags, resources, c, display, type, layout, phoneScale, size, playerColor} from './design';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances, stockLabel} from './inventory';
 import {shortName} from './shortName';
@@ -59,7 +59,7 @@ export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
   const ring = (draft ? ringSize : orderDiameter) * scale;
   if (!passed && index === undefined) {
     return <View style={{width: ring, height: ring, alignItems: 'center', justifyContent: 'center'}}>
-      <View style={[s.dot, {backgroundColor: playerColor(color)}, color === 'black' && {borderWidth: 1}]} />
+      <PlayerDot color={color} />
     </View>;
   }
   return <View testID={testID}
@@ -844,7 +844,6 @@ const s = StyleSheet.create({
   review: {paddingVertical: 3, paddingHorizontal: 10, flexShrink: 1},
   section: {gap: 12},
   stack: {gap: 8},
-  dot: {width: 8, height: 8, borderRadius: 4, borderColor: c.body},
   boardStock: {paddingVertical: 6, gap: 4, borderRadius: layout.radius, backgroundColor: c.panel},
   metrics: {paddingHorizontal: layout.gap, gap: 4},
   metricRow: {flexWrap: 'wrap', rowGap: 4},
