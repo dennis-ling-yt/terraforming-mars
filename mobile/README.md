@@ -132,6 +132,8 @@ History shows the newest actions and effects first. It opens on the new generati
 
 `src/CardFace.tsx` draws the cost, requirements, tags, effects, production and points from the engine data. Played projects keep their printed production changes and one-time gains alongside stored resources and action status. A red outline means any player. The brown box shows production, with losses above gains. The caption from `src/effects.ts` is part of the spoken label. `src/design.ts` defines the colors, sizes and spacing. Prototype sets names and numbers. Its author marked it free for personal use, so replace it or get permission before any public release. Captions and rules use the system font.
 
+Use `NamedPlayer` from `src/NamedPlayer.tsx` wherever History or Recap names a player, including the target of a theft or removal. It puts the player's color beside their name. Use `PlayerDot` from the same file for the marker alone. Do not print a player's name as plain text or draw another dot. In log lines, `activityEntry` in `server/log.mjs` marks each player named after the start of the line with a `player` color, and `ActivityLine` renders those with `NamedPlayer`. New log messages need no extra work if they pass the player with `b.player(...)`.
+
 After changing the deck, rebuild the engine and run `npm run cards` in `mobile/`. Review the generated faces and update the captions. Run `node scripts/board-art.cjs` to refresh the bundled game icons, font and backdrop from the repository assets. Run `npm test` and `npm run test:cards`, then follow the [resource icon checklist](tests/native/README.md#resource-icon-review).
 
 ## Apple notification configuration for the Node backend

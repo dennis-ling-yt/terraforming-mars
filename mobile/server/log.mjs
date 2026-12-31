@@ -50,6 +50,9 @@ export function activityEntry(item, players, symbols = false) {
   const tagged = data.map(({type,value},i) => {
     const mark = part => '\u0000' + (references.push(part)-1) + '\u0000';
     if (type === CARD && typeof value === 'string' && value) return {type,value:mark({text:value,card:value})};
+    if (symbols && type === PLAYER && !message.startsWith('${' + i + '}') && players.some(p => p.color === item.data[i].value)) {
+      return {type,value:mark({text:value,player:item.data[i].value})};
+    }
     if (type === CARDS && Array.isArray(value) && value.every(v => typeof v === 'string' && v)) {
       return {type,value:value.map(card => mark({text:card,card}))};
     }
@@ -64,7 +67,7 @@ export function activityEntry(item, players, symbols = false) {
   });
   if (!references.length) return result;
   const parts = normalize(decorated).split('\u0000').map((value,i) => i%2 ? references[Number(value)] : {text:value});
-  if (parts.some(p => p?.card || p?.icon) && parts.every(Boolean) && parts.map(p => p.text).join('') === text) {
+  if (parts.some(p => p?.card || p?.icon || p?.player) && parts.every(Boolean) && parts.map(p => p.text).join('') === text) {
     result.parts = parts.filter(p => p.text);
   }
   return result;

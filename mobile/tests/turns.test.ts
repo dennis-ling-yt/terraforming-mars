@@ -85,6 +85,20 @@ for (const [message, data, text, icon] of [
     assert.equal(entry.text, text);
     assert.equal(entry.parts!.map(part => part.text).join(''), text);
     assert.equal(entry.parts![1].icon, icon);
-    assert.ok(entry.parts![3].card);
+    assert.ok(entry.parts!.some(part => part.card));
+  });
+}
+
+for (const [message, unit, named] of [
+  ['${3} stole ${1} ${2} from ${0}', 15, {text: 'Sam', player: 'blue'}],
+  ['${0} lost ${1}${2} because of ${3}', 15, {text: 'Alex', player: 'red'}],
+  ['${0} removed ${1}${2} from ${3}\'s card', 17, {text: 'Alex', player: 'red'}],
+] as const) {
+  test('activity marks only the player after the start of ' + message, () => {
+    const players = [{color: 'red', name: 'Alex'}, {color: 'blue', name: 'Sam'}];
+    const data = [{type: 2, value: 'blue'}, {type: 1, value: '2'}, {type: unit, value: 'steel'}, {type: 2, value: 'red'}];
+    const entry: ActivityEntry = activityEntry({timestamp: 123, message, data}, players, true);
+    assert.equal(entry.parts!.map(part => part.text).join(''), entry.text);
+    assert.deepEqual(entry.parts!.filter(part => part.player), [named]);
   });
 }

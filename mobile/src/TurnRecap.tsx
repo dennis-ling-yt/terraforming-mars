@@ -2,7 +2,8 @@ import React, {useState} from 'react';
 import {Text, View} from './Phone';
 import ActivityLine from './ActivityLine';
 import {actionRows, actorLine, newestFirst, verifiedParts} from './activityGroups';
-import {ActionActor, ActionResults, actionCard, describedAction, recordedResults, Tile} from './ActionResults';
+import {NamedPlayer} from './NamedPlayer';
+import {ActionResults, actionCard, describedAction, recordedResults, Tile} from './ActionResults';
 import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
@@ -22,6 +23,7 @@ function visibleLine(entry: TurnEntry, actor: string | undefined, viewer: string
   }
   const parts = checked.map((part, i, all) => {
     if (part.card || part.icon) return part;
+    if (part.player) return viewer === part.text ? {...part, text: 'you'} : part;
     if (source && i === all.length - 1) return {...part, text: address(part.text)};
     if (actor && entry.kind === 'card' && i === 0 && part.text === 'Played ' && all[1]?.card) return {...part, text: ''};
     if (actor && entry.change && i === 0 && all[1]?.icon && part.text === 'Gained ' + entry.change.amount + ' ') {
@@ -157,7 +159,7 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
     {paddingTop: first ? 10 : 0, marginTop: first || entry.kind === 'change' ? 0 : 2},
     last && {borderBottomColor: c.line, borderBottomWidth: 1, paddingBottom: 2},
   ]}>
-    {first && <ActionActor actor={actor} name={targets.names[actor] ?? actor} />}
+    {first && <NamedPlayer color={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <View style={entry.kind === 'change' || tile ? {alignItems: 'flex-end'} : {minHeight: layout.tap, justifyContent: 'center'}}>
         {body}

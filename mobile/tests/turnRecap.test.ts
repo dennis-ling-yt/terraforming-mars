@@ -282,6 +282,13 @@ test('own stock, production, private and ambiguous rows stay out even when reope
   assert.equal(text(id('recap.entry')), 'LunaPublic action');
 });
 
+test('Recap addresses the viewer beside their marker when a player steals from them', async t => {
+  const theft = row('Luna stole 2 steel from Sol', {actor: 'green', kind: 'change', history: second, change: {unit: 'steel', amount: 2, from: 'red'},
+    parts: [{text: 'Luna stole 2 '}, {text: 'steel', icon: 'steel'}, {text: ' from '}, {text: 'Sol', player: 'red'}]});
+  const {id, text} = await draw(t, play(game([theft])));
+  assert.match(text(id('recap.entry')), /^LunaStole 2\s+steel from you$/);
+});
+
 test('Recap shortens a resource added to a card', async t => {
   const added = row('Luna added 2 Animal to Fish', {actor: 'green', history: second,
     parts: [{text: 'Luna added 2 '}, {text: 'Animal', icon: 'res-animal'}, {text: ' to '}, {text: 'Fish', card: 'Fish'}]});

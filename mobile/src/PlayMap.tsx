@@ -20,10 +20,7 @@ import {signed} from './turnGuide';
 import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
 import {placementTarget, tileNames} from './presentation';
-import {boardIcons, c, layout, playerColors, resources, size as textSize, type, type GameGlyph} from './design';
-export function playerColor(color: string) {
-  return playerColors[color] ?? c.muted;
-}
+import {boardIcons, c, layout, playerColor, resources, size as textSize, type, type GameGlyph} from './design';
 
 const specialTiles: Record<number, number> = {
   3: require('./art/tile-capital.png'),

@@ -15,7 +15,7 @@ import {Covered} from './navigation';
 import {guardNextPress} from './turnDraft';
 import {tileNames, activityPlacement, placementTarget, type PlacementLink} from './presentation';
 import {CardDetails, credits, useDetailFocus, useSheet} from './CardRow';
-import {playerColor} from './PlayMap';
+import {NamedPlayer} from './NamedPlayer';
 import {activityText, playerName} from './computers';
 
 // A reference to a source on a later gain is not a second play of that card.
@@ -47,13 +47,6 @@ const row = {flexDirection: 'row', alignItems: 'center', gap: 6} as const;
 const line = 26;
 const inset = (layout.tap - line) / 2;
 const wrap = {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 2, maxWidth: '100%'} as const;
-export function ActionActor({actor, name}: {actor: string; name: string}) {
-  return <View style={[row, {maxWidth: '100%'}]}>
-    <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: playerColor(actor),
-      borderColor: c.body, borderWidth: actor === 'black' ? 1 : 0}} />
-    <Text style={[type.strong, {flexShrink: 1}]}>{playerName(name)}</Text>
-  </View>;
-}
 
 type Targets = {
   names: Record<string, string>;
@@ -131,14 +124,16 @@ export function recordedResults(entry: ActivityEntry, targets: Pick<Targets, 'sp
 
 type Amounts = Exclude<ActionEffect, {kind: 'tile'}> | TileGain;
 
-function Amount({effect: e, other, compact, linked}: {effect: Amounts; other?: string; compact?: boolean; linked?: boolean}) {
+type Other = {color: string; name: string};
+
+function Amount({effect: e, other, compact, linked}: {effect: Amounts; other?: Other; compact?: boolean; linked?: boolean}) {
   const unit = 'unit' in e ? e.unit : e.kind === 'draw' ? 'cards' : 'tr';
   const image = e.kind === 'payment' && !Object.hasOwn(boardArt, unit) ? 'res-' + unit.replace(/s$/, '') : unit;
   const amount = (e.amount > 0 ? '+' : '') + e.amount + (unit === 'temperature' ? '°C' : '');
-  const speech = [other, e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
+  const speech = [other && playerName(other.name), e.kind === 'payment' && 'paid', amount, unit, e.kind === 'production' && 'production'].filter(Boolean).join(' ');
   return <View pointerEvents="none" accessible accessibilityLabel={speech}
     style={[row, {gap: compact ? 1 : 3, minHeight: line, maxWidth: '100%'}, linked && extended]}>
-    {compact && !!other && <Text style={[type.small, {flexShrink: 1}]}>{other}</Text>}
+    {compact && other && <NamedPlayer small {...other} />}
     <Text style={[type.strong, {color: e.amount < 0 ? c.hot : c.mint}]}>{amount}</Text>
     {e.kind === 'production' ? <ProductionIcon name={unit} size={19} /> : <BoardIcon name={Object.hasOwn(boardArt, image) ? image : unit} size={19} />}
   </View>;
@@ -155,11 +150,11 @@ function CompactResults({entry, links, ...targets}: Targets & {links: ReturnType
     {[costs, gains].map((side, i) => {
       if (!side.length) return null;
       const items = side.map((e, j) => {
-        const other = 'player' in e && e.player !== entry.history?.actor ? playerName(targets.names[e.player] ?? e.player) : '';
+        const other = 'player' in e && e.player !== entry.history?.actor ? {color: e.player, name: targets.names[e.player] ?? e.player} : undefined;
         if (e.kind !== 'tile') return <Amount key={j} compact effect={e} other={other} linked={linked} />;
         return <View key={j} pointerEvents="box-none" onLayout={links.measure(e.space)}
           style={[row, {minHeight: line, maxWidth: '100%'}, linked && extended]}>
-          {!!other && <Text style={[type.small, {flexShrink: 1}]}>{other}</Text>}
+          {other && <NamedPlayer small {...other} />}
           <Tile bounds={links.bounds(e.space)} inline effect={e} justifyContent="flex-end" {...targets} />
         </View>;
       });
@@ -191,15 +186,15 @@ function HistoryResults({entry, ...targets}: Targets & {entry: ActivityEntry}) {
     </View>}
     {tiles.map(e => <View key={e.space} testID="history.placement" pointerEvents="box-none" style={[formula, {minHeight: layout.tap}]}>
       <Text accessible={false} style={{color: c.muted}}>•</Text>
-      {e.player !== actor && <Text style={[type.small, {flexShrink: 1}]}>{playerName(targets.names[e.player] ?? e.player)}</Text>}
+      {e.player !== actor && <NamedPlayer small color={e.player} name={targets.names[e.player] ?? e.player} />}
       <Tile effect={e} justifyContent="flex-start" {...targets} />
       {e.gains?.map((gain, i) => <Amount key={i} effect={gain} />)}
     </View>)}
     {others.map(([player, changes]) => {
-      const name = targets.names[player] ?? player;
+      const other = {color: player, name: targets.names[player] ?? player};
       return <View key={player} testID="history.other" style={formula}>
-        <ActionActor actor={player} name={name} />
-        {changes.map((e, i) => <Amount key={i} effect={e} other={playerName(name)} />)}
+        <NamedPlayer {...other} />
+        {changes.map((e, i) => <Amount key={i} effect={e} other={other} />)}
       </View>;
     })}
   </View>;
