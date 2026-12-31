@@ -1,5 +1,4 @@
-import {playerName} from './computers.ts';
-import {boardKey, boardSeat, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
+import {boardKey, boardSeat, viewerSeat, type PlayerView} from './game.ts';
 import {finalRanking, scoreBreakdown, tiebreaks, visiblePoints} from './standings.ts';
 import {limits} from './turnGuide.ts';
 
@@ -78,19 +77,14 @@ export function review(view: PlayerView) {
   if (game.phase !== 'end' || !viewerSeat(view) || view.players.length < 2) return;
   const n = Number.isSafeInteger(game.generation) && game.generation > 0 ? game.generation : 0;
   const standings = finalRanking(view).map((row, index) => {
-    const {player} = row;
-    const key = boardKey(player);
-    const rowKey = boardSeat(view, key) ? key : String(index);
-    const header = playerName(player.name);
-    const same = (other: PublicPlayer) => playerName(other.name).toLowerCase() === header.toLowerCase();
-    if (!view.players.some(other => other !== player && same(other))) return {...row, rowKey, header};
-    return {...row, rowKey, header, player: {...player, name: header + ' (' + player.color + ')'}};
+    const key = boardKey(row.player);
+    return {...row, rowKey: boardSeat(view, key) ? key : String(index)};
   });
-  const rows = standings.map(({player, rank, shared, header, rowKey}) => {
-    const {name, color} = player;
+  const rows = standings.map(({player, name, rank, shared, rowKey}) => {
+    const {color} = player;
     const points = visiblePoints(view, player);
     const total = points?.total;
-    return {rowKey, name: playerName(name), header, color, rank, shared, total,
+    return {rowKey, name, color, rank, shared, total,
       computer: player.computer, responseValues: responseValues(player),
       scores: points && scoreBreakdown(points), values: samples(player.victoryPointsByGeneration, n, total)};
   });

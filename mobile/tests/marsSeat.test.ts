@@ -122,12 +122,13 @@ for (const width of [375, 440]) {
     await tap('tab.1');
     assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · luna');
     assert.equal(text(id('map.36')), '2');
-    for (const [name, spoken] of [['Sol', 'Sol, player 2'], ['you', 'Player “you”']]) {
+    await tap('map.36');
+    for (const [name, shown] of [['Sol', 'Sol (blue)'], ['you', 'Player “you”']]) {
       await render(play({...view, players: [view.players[0], {...view.players[1], name}]}));
-      assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · ' + spoken);
+      assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · ' + shown);
+      assert.ok(text(get('aside')).includes(shown));
     }
     await render(play(view));
-    await tap('map.36');
     assert.match(text(get('aside')), /luna/);
     assert.doesNotMatch(text(get('aside')), /Seat/);
     const name = Array.from(get('aside').querySelectorAll('span')).find(node => node.textContent === 'luna')!;
