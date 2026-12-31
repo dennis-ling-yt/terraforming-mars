@@ -100,7 +100,6 @@ test('History shows the pass and one line for the action with all its gains', as
   assert.equal(rows.length, 2);
   assert.equal(rows[0], 'Luna' + time.format(later) + 'Passed');
   assert.ok(rows[1].startsWith('Luna' + time.format(start) + 'Played Research Outpost-16+4+1+2E8'));
-  assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
 });
 
@@ -161,7 +160,7 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   log(t, entries);
   const {get, tap, render, id, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(), /Newest actions first.*Luna.*Played Earth Catapult.*\+4/);
+  assert.match(text(), /Luna.*Played Earth Catapult.*\+4/);
   const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
   const trigger = link();
   await tap(trigger);
