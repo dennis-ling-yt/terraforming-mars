@@ -249,7 +249,7 @@ function HistoryResults({entry, underLink, ...targets}: Targeted & {underLink: b
     const down = i === count - 1 && !follows;
     const above = up ? inset * 2 - between : between;
     const below = down ? (up ? inset : inset * 2 - between) : between;
-    return {style: [formula, !up && down && {marginBottom: 8}],
+    return {style: [formula, !up && down && linked === rivals.length && {marginBottom: 8}],
       target: {minHeight: line + above + below, marginTop: -above, paddingTop: above, marginBottom: -below, paddingBottom: below, ...reach}};
   }
   return <View pointerEvents="box-none" style={tight ? {rowGap, marginTop: afterLink ? rowGap - 2 : 0, marginBottom: follows ? rowGap - 2 : 0} : {gap: 2}}>
