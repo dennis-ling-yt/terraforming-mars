@@ -24,7 +24,7 @@ for (const width of [375, 440]) {
       const ocean = id('map.33');
       const badge = native(ocean.querySelector('[data-icon="checkmark"]')!.parentElement!).style;
       assert.equal(native(ocean).style.width, size);
-      assert.equal(seat.textContent, '1');
+      assert.equal(seat.textContent, '');
       assert.equal(ocean.querySelectorAll('[data-art="plants"]').length, 2);
       assert.ok(native(seat).style.bottom + badge.top >= 2, 'separate the seat rim and check');
       assert.ok(badge.top + badge.height <= native(ocean).style.height / 2, 'stay above the printed plants');

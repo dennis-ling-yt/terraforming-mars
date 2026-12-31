@@ -4,7 +4,7 @@ import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {namedPlayerByColor, seatNumber, type PlayerView, type Space} from './game';
+import {namedPlayerByColor, type PlayerView, type Space} from './game';
 
 import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
@@ -356,7 +356,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <Text style={type.body}>{owner ? playerName(owner.name) + ' · Seat ' + seatNumber(owner.color) : actor}</Text>}
+          {!!actor && <Text style={type.body}>{owner ? playerName(owner.name) : actor}</Text>}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
@@ -503,7 +503,6 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const active = reveal === space.id;
     const fresh = placed?.includes(space);
     const contributes = onPick && !active && contributors?.includes(space.id);
-    const seat = seatNumber(namedPlayerByColor(view, space.color)?.color);
     const disabled = !enabled(space);
     const alternative = picking && !disabled && !active && !contributes;
     const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
@@ -516,7 +515,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         accessibilityRole="button"
         testID={`map.${space.id}`}
         aria-pressed={active}
-        accessibilityLabel={(seat ? 'Seat ' + seat + ', ' : '') + spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
+        accessibilityLabel={spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
         accessibilityState={{selected: active, disabled}}
         onPress={event => {if (!swipes?.dragged(event)) press(event);}}
         style={({pressed}) => [
@@ -529,9 +528,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
         {marker(space, active ? size-7 : size, onPick ? size : undefined)}
         {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
         {/* The next row paints its upper tip over the lower left corner. */}
-        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
-          {seat > 0 && <Text allowFontScaling={false} style={[s.seat, space.color === 'black' && {color: c.white}]}>{seat}</Text>}
-        </View>}
+        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]} />}
       </Pressable>
     );
   }
@@ -610,14 +607,13 @@ const s = StyleSheet.create({
   hex: {alignItems: 'center', justifyContent: 'center'},
   dot: {
     position: 'absolute',
-    bottom: 0, left: 2, alignItems: 'center', justifyContent: 'center',
+    bottom: 0, left: 2,
     width: 13, height: 13, borderRadius: layout.small,
     borderColor: 'white',
     borderWidth: 1,
   },
   check: {position: 'absolute', right: 0, top: 2, width: 12, height: 12, borderRadius: layout.small,
     backgroundColor: c.hot, alignItems: 'center', justifyContent: 'center'},
-  seat: {fontSize: textSize.fine, lineHeight: 11, fontWeight: '800', color: c.bg},
   code: {fontSize: textSize.caption, fontWeight: '800', color: c.mapMark},
   body: {fontSize: textSize.small, lineHeight: 20, color: c.muted},
   reserve: {fontSize: textSize.small, lineHeight: 15, fontWeight: '800', color: c.white},

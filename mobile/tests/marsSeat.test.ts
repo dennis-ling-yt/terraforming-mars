@@ -118,10 +118,11 @@ for (const width of [375, 440]) {
     Object.assign(view.game.spaces[36], {tileType: 2, a9: 'E8', color: 'blue'});
     const {tap, get, id, text, render} = await draw(t, play(view));
     await tap('tab.1');
-    assert.match(id('map.36').getAttribute('aria-label')!, /Seat 4/);
-    assert.match(text(id('map.36')), /4/);
+    assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · luna');
+    assert.equal(text(id('map.36')), '');
     await tap('map.36');
-    assert.match(text(get('aside')), /luna · Seat 4/);
+    assert.match(text(get('aside')), /luna/);
+    assert.doesNotMatch(text(get('aside')), /Seat/);
     const players = [...view.players, {...view.players[1], name: 'terra'}];
     const [sol, luna] = view.players;
     const unnamed = {...luna};
@@ -133,11 +134,11 @@ for (const width of [375, 440]) {
         assert.match(label, /blue/);
         assert.doesNotMatch(label, /luna|terra|undefined|Seat |\byou\b/i);
       }
-      assert.doesNotMatch(text(id('map.36')), /4/);
     }
     await render(play(view));
-    assert.match(text(get('aside')), /luna · Seat 4/);
-    assert.match(id('map.36').getAttribute('aria-label')!, /Seat 4.*luna/);
+    assert.match(text(get('aside')), /luna/);
+    assert.doesNotMatch(text(get('aside')), /Seat/);
+    assert.match(id('map.36').getAttribute('aria-label')!, /luna/);
   });
 
   test('opening deal tracks validity independently from ID rotation at ' + width, async t => {
@@ -276,7 +277,7 @@ for (const width of [375, 440]) {
       const owner = rival === luna ? 'luna' : 'blue';
       await render(play({...view, players: [sol, rival]}));
       const cell = get('[data-id="mars.scroll"] [data-id="map.35"]');
-      assert.equal(cell.getAttribute('aria-label'), (rival === luna ? 'Seat 4, ' : '') + 'E7 · City · ' + owner);
+      assert.equal(cell.getAttribute('aria-label'), 'E7 · City · ' + owner);
       assert.match(text(id('mars.scroll')), new RegExp(owner + '5.*You2'));
       assert.ok(id('goal.Banker').getAttribute('aria-label')!.includes(owner + ' · 5'));
       await tap('tab.0');

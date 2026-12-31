@@ -96,8 +96,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.ok(cell.querySelector('i'));
       await tap(cell);
     }
-    assert.equal(text(id('map.18').lastElementChild as HTMLElement), '1');
-    assert.equal(text(id('map.35').lastElementChild as HTMLElement), '2');
+    assert.equal(text(id('map.18').lastElementChild as HTMLElement), '');
+    assert.equal(text(id('map.35').lastElementChild as HTMLElement), '');
     assert.equal(native(id('map.36')).style.opacity, 0.35);
     assert.equal(main.querySelectorAll('[aria-label*="Contributes"]').length, 3);
     assert.equal(save.mock.callCount(), 1);
@@ -413,7 +413,7 @@ test('the map names only verified suppressed prints and preserves seated contrib
   await tap('map.26');
   assert.equal(name('map.26'), 'D6 · Ocean reserve · 1 card printed');
   assert.equal(name('map.25'), 'D5 · Ocean reserve · 2 plants printed');
-  assert.equal(name('map.18'), 'Seat 1, C5 · Capital · Sol, Contributes');
+  assert.equal(name('map.18'), 'C5 · Capital · Sol, Contributes');
   assert.ok(state(id('map.26')).selected);
   delete offer.targets['26'];
   await refresh({...view});
@@ -674,7 +674,7 @@ test('each volcano and Noctis keep bonuses on the map and names in spoken labels
   for (const [key] of sites) Object.assign(spaces.find(s => s.id === key)!, {tileType: 2, color: 'red'});
   await refresh({...view});
   for (const [key, position, name] of sites) {
-    assert.equal(text(cell(key)), '1');
+    assert.equal(text(cell(key)), '');
     assert.ok(cell(key).getAttribute('aria-label')!.includes(position + ' · ' + name + ' · City'));
     await tap(cell(key));
     assert.ok(text(get('aside')).includes(position + ' · ' + name));
