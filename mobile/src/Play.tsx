@@ -5,7 +5,7 @@ import type {GestureResponderEvent, LayoutChangeEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {addressed} from './computers';
-import {cardName, namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
+import {cardName, fullName, namedPlayerByColor, boardKey, boardSeat, hasRequest, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {TabBar, tabBarHeight, tabs} from './TabBar';
@@ -37,7 +37,7 @@ import {RankPack} from './RankPack';
 import {StagedMove} from './StagedMove';
 import {GameHeader} from './GameHeader';
 import {Goals} from './Goals';
-import {BoardSummary, draftColor, opponentName, seatName, Seats, StockDisclosure, Waiting} from './Players';
+import {BoardSummary, draftColor, seatName, Seats, StockDisclosure, Waiting} from './Players';
 import {AllPlayers, type ComparisonState, PlayerSwitcher} from './PlayerComparison';
 import {offstage, StockState, StockTable, UnderStock, WhileStock} from './StockTable';
 import {afterScreen} from './afterScreen';
@@ -600,7 +600,8 @@ function distinctPlayer(players: ReadonlyArray<PublicPlayer>, player: PublicPlay
     other.color === player.color || other.name?.trim().toLowerCase() === name).length === 1;
 }
 
-function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, optional}: Prompt) {
+function draftOffer(view: PlayerView, {title, min, max, optional}: Prompt) {
+  const {players, color, thisPlayer} = view;
   if (!title || typeof title === 'string' || min !== max || (min !== 1 && min !== 2)) return;
   const deadline = 'You can change your selection until all players have selected a card.';
   const expected = optional ? deadline + ' Passing to ${0}' : min === 1 ?
@@ -614,7 +615,8 @@ function draftOffer({players, color, thisPlayer}: PlayerView, {title, min, max, 
   const pass = recipient && distinctPlayer(players, recipient) ? recipient : undefined;
   const quantity = (optional ? 'Change pick · ' : 'Keep ') + (min === 1 ? '1 card' : '2 cards');
   const note = optional ? plainWords(deadline) : undefined;
-  return {quantity, pass, note, label: [quantity, pass && 'Pass to ' + opponentName(pass), note].filter(Boolean).join('. ')};
+  const passName = pass && fullName(view, pass);
+  return {quantity, pass, passName, note, label: [quantity, pass && 'Pass to ' + passName, note].filter(Boolean).join('. ')};
 }
 
 function DraftOrder({view, active, recipient, ref}: {
@@ -815,7 +817,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           <Text ref={heading} accessible accessibilityRole="header" accessibilityLabel={promptTitle}
             style={type.title}>{offer.quantity}</Text>
           {offer.pass && <Text aria-hidden style={{fontWeight: '700', fontSize: size.head, color: c.muted, maxWidth: '100%'}}>
-            Pass to <Text style={{color: draftColor(offer.pass)}}>{opponentName(offer.pass)}</Text>
+            Pass to <Text style={{color: draftColor(offer.pass)}}>{offer.passName}</Text>
           </Text>}
         </View>
         {!!offer.note && <Text aria-hidden style={type.body}>
