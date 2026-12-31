@@ -34,8 +34,12 @@ function contents(id: (name: string) => HTMLElement) {
 
 for (let tab = 0; tab < 5; tab++) {
   test('opening and closing the resource table renders no contents of tab ' + tab, async t => {
+    t.mock.timers.enable({apis: ['setTimeout']});
     const {id, tap} = await draw(t, h(PlaySession, {...handlers, view: game()}));
     for (const other of [0, 1, 2, 3, 4, tab]) await tap('tab.' + other);
+
+    // Cards without a height wait 400 ms for one and then draw again, which on a slow machine fell between the taps.
+    await act(() => t.mock.timers.tick(400));
     for (const open of [true, false]) {
       renders.length = 0;
       await tap('game.stock');
