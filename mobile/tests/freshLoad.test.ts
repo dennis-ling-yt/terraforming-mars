@@ -81,6 +81,14 @@ function picture(node: Element, except?: Element | null): unknown {
     accessibilityValue, accessibilityHint, pointerEvents}, own];
 }
 
+// Every tile carries the number that the header gives its owner.
+function checkNumbers(ui: Awaited<ReturnType<typeof draw>>, {game, players}: PlayerView) {
+  const map = ui.id('mars.scroll');
+  for (const {id, color} of game.spaces) {
+    if (color) assert.equal(map.querySelector('[data-id="map.' + id + '"]')!.lastElementChild!.textContent, String(players.findIndex(p => p.color === color) + 1));
+  }
+}
+
 async function follow(t: TestContext, steps: Array<Step>, seat: number, versions: boolean, every: number, seed: number) {
   await bundledArt(t);
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
@@ -198,6 +206,16 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
       for (const ui of [live, fresh]) await ui.tap('tab.' + tab);
       await rest(500);
       assert.deepEqual(seen(live), seen(fresh), context + ', tab ' + tab);
+
+      // The whole map, zoomed too, and both sides of Cards. Each goes back to where the player had it.
+      const [there, back] = tab === 1 ? ['Zoom', 'Fit'].map(name => '[aria-label="' + name + '"]') :
+        tab === 2 ? ['board', 'hand'].map(side => '[data-id="cards.side.' + side + '"]') : [];
+      if (!there || !live.get(there)) continue;
+      for (const ui of [live, fresh]) await ui.tap(ui.get(there));
+      await rest(500);
+      assert.deepEqual(seen(live), seen(fresh), context + ', tab ' + tab + ' ' + there);
+      if (tab === 1) checkNumbers(live, shown);
+      for (const ui of [live, fresh]) await ui.tap(ui.get(back));
     }
     for (const ui of [live, fresh]) await ui.tap('game.stock');
     assert.deepEqual(seen(live), seen(fresh), context + ', resource table');

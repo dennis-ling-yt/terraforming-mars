@@ -8,6 +8,7 @@ import type {PlayerView} from '../src/game.ts';
 const {AccessibilityInfo} = await import('react-native');
 const {playerColor} = await import('../src/design.ts');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
+const {share} = await import('../src/same.ts');
 
 function play(view: PlayerView, save = () => {}, service = 'local', refreshing = false) {
   return h(PlaySession, {service, view, account: 'sol', table: 'one', refreshing,
@@ -373,3 +374,51 @@ test('a fresh Enter can reopen Standard projects after focus moved before releas
   });
   assert.ok(id('details.Power Plant:SP'));
 });
+
+const placing = {type: 'space', title: 'Choose a space', buttonLabel: 'Place greenery', spaces: ['28', '30']};
+for (const [place, path, back, prompt] of [
+  ['in view', ['tab.1'], undefined],
+  ['zoomed', ['tab.1', 'Zoom'], undefined],
+  ['behind another tab', ['tab.1', 'tab.2'], 'tab.1'],
+  ['zoomed behind another tab', ['tab.1', 'Zoom', 'tab.2'], 'tab.1'],
+  ['prepared before its first visit', [], 'tab.1'],
+  ['open for placing a tile', [], undefined, placing],
+  ['zoomed for placing a tile', ['Zoom'], undefined, placing],
+  ['open for placing behind another tab', ['tab.3'], 'tab.0', placing],
+] as const) {
+  test('every tile of a map ' + place + ' takes the numbers of the next generation', async t => {
+    Object.assign(screen, {width: 440, height: 956});
+    const view = structuredClone(before) as unknown as PlayerView;
+    view.waitingFor = (prompt ?? undefined) as PlayerView['waitingFor'];
+    view.game.spaces = Array.from({length: 62}, (_, id) => ({id: id < 61 ? String(id) : 'c01', spaceType: id < 61 ? 'land' : 'colony', bonus: [],
+      ...(id === 61 || !(id % 4)) && {tileType: 2, color: id % 8 ? 'blue' : 'red'}}));
+    const page = (next: PlayerView) => play(next);
+    const {main, id, get, tap, text, render} = await draw(t, page(view));
+    for (const step of path) await tap(step === 'Zoom' ? get('[aria-label="Zoom"]') : step);
+    const maps = () => Array.from(main.querySelectorAll('[data-id="map.board"]'));
+    const check = (players: PlayerView['players']) => {
+      assert.ok(maps().length);
+      for (const map of maps()) {
+        for (const {id: space, color} of view.game.spaces) {
+          const number = String(players.findIndex(player => player.color === color) + 1 || '');
+          const cell = map.querySelector<HTMLElement>('[data-id="map.' + space + '"]');
+          assert.ok(cell, space);
+          assert.equal(text(cell), number, space);
+        }
+      }
+      for (const [i, {color}] of players.entries()) assert.equal(text(id('order.ring.' + color)), String(i + 1));
+    };
+    check(view.players);
+    const cells = maps().map(map => map.querySelector('[data-id="map.8"]'));
+
+    // The app keeps the unchanged parts of a refreshed game, so every tile is the same object as before.
+    const players = [...view.players].reverse();
+    const later = share(view, structuredClone({...view, players, game: {...view.game, generation: 3}}));
+    assert.equal(later.game.spaces, view.game.spaces);
+    await render(page(later));
+    if (back) await tap(back);
+    check(players);
+    assert.deepEqual(maps().map(map => map.querySelector('[data-id="map.8"]')).slice(0, cells.length), cells);
+    if (path.some(step => step === 'Zoom')) assert.ok(get('[aria-label="Fit"]'));
+  });
+}
