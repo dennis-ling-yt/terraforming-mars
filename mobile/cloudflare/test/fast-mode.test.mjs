@@ -184,6 +184,31 @@ test('a save must say if it is a Fast mode game', () => {
   engine.inspect(twinOf(pilot));
 });
 
+test('a computer weighs a second Fast mode action like a first one, and other games as before', () => {
+  let differs = 0;
+  let ends = 0;
+  for (const fast of [true, false]) {
+    for (let game = 0; game < 2; game++) {
+      let state = engine.create(['A', 'B', 'C'], false, 'yours', fast);
+      while (state.saved.phase !== 'end') {
+        const seat = state.requestIds.findIndex(Boolean);
+        if (seat < 0) break;
+        const view = views(state)[seat];
+        const first = {...view, thisPlayer: {...view.thisPlayer, actionsTakenThisRound: 0}};
+        for (const level of ['easy', 'normal', 'hard']) {
+          const [picked, expected] = [view, first].map(v => JSON.stringify(engine.choices(v, level, engine.newStrategyVersion(level))));
+          if (fast || level !== 'hard') assert.equal(picked, expected);
+          else if (picked !== expected) differs++;
+        }
+        const [{index}] = engine.choices(view, 'hard', 3);
+        if (atMenu(view) && rows(view)[index] === END) ends++;
+        state = answer(state, seat);
+      }
+    }
+  }
+  assert.ok(differs && ends);
+});
+
 for (const levels of [
   ['easy', 'normal'],
   ['hard', 'hard'],
