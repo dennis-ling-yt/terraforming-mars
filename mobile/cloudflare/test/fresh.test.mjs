@@ -62,7 +62,7 @@ for (const {title, people, computers = [], draft, fastMode, moves = 45} of [
   {title: 'three people and two computers in a draft', people: 3, computers: ['hard', 'normal'], draft: true},
   {title: 'two people and a computer in Stack Ranking', people: 2, computers: ['easy'], draft: 'stack'},
   {title: 'five people in Stack Ranking', people: 5, draft: 'stack', moves: 80},
-  {title: 'two people and a computer in Fast mode', people: 2, computers: ['hard'], fastMode: true},
+  {title: 'two people and a computer in Fast mode', people: 2, computers: ['hard'], draft: 'stack', fastMode: true, moves: 80},
 ]) {
   for (const prepared of ['always', 'never', 'until a restart']) {
     test(title + ' always see the stored game, prepared ' + prepared, async t => {

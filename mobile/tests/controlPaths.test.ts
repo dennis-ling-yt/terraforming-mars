@@ -720,3 +720,18 @@ test('Fast mode cannot be sent to a service without it, and the switch stays unt
   await create();
   assert.deepEqual(sent.map(body => body.fastMode), [undefined]);
 });
+
+test('an open lobby learns that the service has Fast mode', async t => {
+  await remember('local');
+  let homes = 0;
+  let changes = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/home') return Response.json({...home, marker: String(homes), supportsFastMode: homes++ > 0});
+    return changes++ ? new Promise<Response>(() => {}) : Response.json({changed: true});
+  });
+  const {get, tap} = await draw(t, h(App));
+  for (let i = 0; i < 20; i++) await act(async () => {});
+  assert.equal(homes, 2);
+  await tap('lobby.create');
+  assert.ok(get('[aria-label="Fast mode"]'));
+});
