@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, measure, native, recapLayout, screen} from './draw.ts';
+import {draw, measure, native, recapLayout, renders, screen} from './draw.ts';
 import type {PlayerView, TurnEntry} from '../src/game.ts';
 
+const {AccessibilityInfo, Platform} = await import('react-native');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 type Session = React.ComponentProps<typeof PlaySession>;
 
@@ -137,10 +138,12 @@ test('nothing fits: one line with the count and its button', async t => {
 });
 
 test('everything fits: every action without a button, also when one more line would not', async t => {
+  screen.height = 667;
   const {id, text, shown, main} = await show(t, page(view(3)), {room: 44 + 3 * 50 + 10, action: 50});
   assert.equal(shown().length, 3);
   assert.ok(!id('recap.toggle') && !id('recap.more') && !id('recap.fold'));
   assert.match(text(id('recap.panel')), /^RecapLuna/);
+  assert.equal(native(id('recap.panel')).style.paddingBottom, 10);
   assert.ok(main.querySelector('[aria-label="Recap, 3 actions"][data-role="header"]'));
 });
 
@@ -174,6 +177,89 @@ test('waiting shows the whole Recap with its button, and the turn that follows s
   assert.deepEqual(named(shown()), newest(3, 20));
 });
 
+test('a turn starts short and a wait in full whatever the player did with the same Recap in the other', async t => {
+  let saved: string | undefined;
+  const recapPreference = (_: string, value?: string) => saved = value ?? saved;
+  const at = (waitingFor?: null) => page(view(19, {waitingFor}), {recapPreference});
+  const {tap, render, shown} = await show(t, at(null));
+  await tap('recap.toggle');
+  await tap('recap.toggle');
+  await render(at());
+  assert.deepEqual(named(shown()), newest(3));
+  await render(null);
+  await render(at());
+  assert.deepEqual(named(shown()), newest(3));
+  await tap('recap.more');
+  await render(at(null));
+  assert.equal(shown().length, 19);
+  await render(at());
+  await tap('recap.toggle');
+  await render(at(null));
+  assert.equal(shown().length, 19);
+  await tap('recap.toggle');
+  await render(null);
+  await render(at(null));
+  assert.equal(shown().length, 0);
+});
+
+test('a Recap opened in full stays open after the next action adds a line to it, also when the app starts again', async t => {
+  let saved: string | undefined;
+  const recapPreference = (_: string, value?: string) => saved = value ?? saved;
+  const {tap, render, shown} = await show(t, page(view(19), {recapPreference}));
+  await tap('recap.more');
+  const next = view(19, {requestId: 'second'});
+  next.turnWindow!.entries.push({timestamp: 2, generation: 2, private: false, actor: 'green', ordinal: 50, text: 'Luna lost 2 plants', kind: 'change'} as TurnEntry);
+  await render(page(next, {recapPreference}));
+  assert.equal(shown().length, 19);
+  await render(null);
+  await render(page(next, {recapPreference}));
+  assert.equal(shown().length, 19);
+});
+
+test('between rivals who took turns the short Recap shows the last actions of each, under their names', async t => {
+  const game = view(6);
+  game.players.push({...game.players[1], color: 'blue', name: 'Ann'});
+  for (const entry of game.turnWindow!.entries) {
+    if (Math.floor(entry.ordinal / 2) % 2 === 0) continue;
+    Object.assign(entry, {actor: 'blue', text: entry.text.replace('Luna', 'Ann'), history: {...entry.history, actor: 'blue'}});
+  }
+  const {id, tap, text, shown} = await show(t, page(game));
+  assert.deepEqual(shown().map(line => line.match(/^(Ann|Luna)?.*?(Fish \d)/)?.slice(1)), [['Ann', 'Fish 5'], [undefined, 'Fish 3'], ['Luna', 'Fish 4']]);
+  assert.equal(text(id('recap.more')), 'Show 3 more');
+  const ruled = () => [...id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]')].filter(e => native(e).style.borderTopWidth).map(e => text(e).match(/Fish \d/)?.[0]);
+  assert.deepEqual(ruled(), ['Fish 4']);
+  await tap('recap.more');
+  assert.deepEqual(named(shown()), ['Fish 5', 'Fish 3', 'Fish 1', 'Fish 4', 'Fish 2', 'Fish 0']);
+  assert.deepEqual(ruled(), ['Fish 4']);
+});
+
+test('the button at the end hands the focus to one that stays', async t => {
+  const focused: Array<string | undefined> = [];
+  t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: HTMLElement) => focused.push(node.dataset.id));
+  const {tap, id} = await show(t, page(view(19)));
+  focused.length = 0;
+  await tap('recap.more');
+  assert.deepEqual(focused.splice(0), ['recap.toggle']);
+  await tap('recap.toggle');
+  await tap('recap.toggle');
+  assert.deepEqual(focused, []);
+  t.mock.property(Platform, 'OS', 'web');
+  let web = 0;
+  Object.assign(id('recap.toggle'), {focus: () => web++});
+  await tap('recap.fold');
+  assert.equal(web, 1);
+});
+
+test('nothing shows until the room is known', async t => {
+  const {id, render, shown} = await show(t, page(view(19)), {room: -216, action: 50});
+  const list = () => id('recap.action').parentElement!;
+  assert.equal(native(list()).style.opacity, 0);
+  recapLayout.room = 88 + 3 * 50 + 49;
+  await render(page(view(19)));
+  assert.notEqual(native(list()).style?.opacity, 0);
+  assert.deepEqual(named(shown()), newest(3));
+});
+
 test('a question that opens by itself keeps Recap on one line until the player opens it', async t => {
   const {id, tap, text, shown} = await show(t, page(view(19, {waitingFor: question})));
   assert.equal(text(id('recap.panel')), 'Recap · 19 actionsShow');
@@ -183,9 +269,8 @@ test('a question that opens by itself keeps Recap on one line until the player o
   assert.equal(text(id('recap.panel')), 'Recap · 19 actionsShow');
 });
 
-test('a changed text size or tab bar measures again, and a message above the tab bar does not', async t => {
-  const node = page(view(19));
-  const {id, render, shown} = await show(t, node);
+test('a changed text size or tab bar measures again, also while the whole Recap is open', async t => {
+  const {id, tap, text, render, shown} = await show(t, page(view(19)));
   recapLayout.action = 80;
   Object.assign(screen, {fontScale: 1.3});
   await render(page(view(19)));
@@ -193,8 +278,13 @@ test('a changed text size or tab bar measures again, and a message above the tab
   recapLayout.room -= 60;
   await act(() => measure(id('recap.area'), 375, recapLayout.room));
   assert.equal(shown().length, 1);
-  await render(page(view(19), {notice: 'Offline'}));
-  assert.equal(shown().length, 1);
+  await tap('recap.more');
+  Object.assign(recapLayout, {room: 88 + 2 * 80 + 49, panel: 44 + 19 * 80 + 44});
+  await act(() => measure(id('recap.area'), 375, recapLayout.room));
+  assert.match(text(id('recap.toggle')), /Show less$/);
+  recapLayout.panel = 0;
+  await tap('recap.toggle');
+  assert.equal(shown().length, 2);
 });
 
 for (const height of [667, 956]) {
@@ -203,7 +293,11 @@ for (const height of [667, 956]) {
     const {id, tap, shown} = await show(t, page(view(19)));
     await tap('option.0');
     assert.ok(id('recap.panel').hidden);
-    await act(() => measure(id('recap.area'), 375, 0));
+    recapLayout.room -= 100;
+    renders.length = 0;
+    await act(() => measure(id('recap.area'), 375, recapLayout.room));
+    assert.ok(!renders.some(({name}) => name === 'TurnRecap'));
+    recapLayout.room += 100;
     await tap('choice.change');
     assert.deepEqual(named(shown()), newest(3));
   });

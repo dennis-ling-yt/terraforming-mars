@@ -16,12 +16,12 @@ window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, wid
 
 // jsdom lays nothing out. These are the heights Recap reads on Turn: what is free above the turn buttons, and each action.
 // By default every action fits. As on iOS, what a box cuts off has no height.
-export const recapLayout = {room: 500, action: 0};
+export const recapLayout = {room: 500, action: 0, panel: 0};
 const bounds = window.HTMLElement.prototype.getBoundingClientRect;
 window.HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement) {
   const rect = bounds.call(this);
   const cut = this.parentElement && String(native(this.parentElement)?.style.overflow) === 'hidden';
-  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216, 'turn.page': 200, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
+  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216, 'turn.page': 200 + recapLayout.panel, 'recap.panel': recapLayout.panel, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
     'recap.action': this.hidden || cut ? 0 : recapLayout.action};
   const height = heights[this.dataset.id ?? ''];
   return height === undefined ? rect : {...rect, height};
@@ -144,7 +144,7 @@ export async function draw(t: TestContext, node: React.ReactNode, place: HTMLEle
   const root = createRoot(place);
   t.after(() => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
-    Object.assign(recapLayout, {room: 500, action: 0});
+    Object.assign(recapLayout, {room: 500, action: 0, panel: 0});
     return act(() => root.unmount());
   });
   const render = (next: React.ReactNode) => act(() => {

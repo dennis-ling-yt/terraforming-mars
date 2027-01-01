@@ -27,15 +27,15 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
   const rows = React.useMemo(() => opponents(view), [view]);
   const last = rows.at(-1);
 
+  // Each Recap has its own boundary. An earlier service gives none, so there the lines tell one Recap from the next.
   // A pending play can gain public effects without adding another opponent row.
-  const completed = rows.filter(e => e.history?.effects).length;
-  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp, completed]);
+  const marker = turnWindow?.boundary ?? JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp,
+    rows.filter(e => e.history?.effects).length]);
   const waiting = !view.waitingFor;
   const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
-  const opened = 'full:' + marker;
-  const known = (value?: string | null) => value === marker || value === opened ? value : undefined;
+  const known = (value?: string | null) => value === 'full:' + marker || value === 'hidden:' + marker ? value : undefined;
 
-  // What the player last did with this Recap. `marker` stands for folding it, `opened` for opening it in full.
+  // What the player changed about this Recap: opened in full on a turn, or hidden while waiting. Neither affects the other.
   const [choice, choose] = useState(() => key ? known(preference?.(identity)) : undefined);
   const generation = valid ? current : prior.generation;
   const reset = key !== prior.key || generation < prior.generation;
@@ -48,10 +48,10 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
   const [unfolded, unfold] = useState<string>();
-  const full = asked ? unfolded === decision : choice ? choice.startsWith('full:') : waiting;
+  const full = asked ? unfolded === decision : waiting ? !choice?.startsWith('hidden:') : !!choice?.startsWith('full:');
   const toggle = useLatest(() => {
     if (asked) return unfold(full ? undefined : decision);
-    const next = full ? marker : opened;
+    const next = full !== waiting ? '' : (waiting ? 'hidden:' : 'full:') + marker;
     choose(next);
     if (key) preference?.(identity, next);
   });

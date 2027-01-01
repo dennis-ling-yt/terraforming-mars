@@ -662,8 +662,9 @@ test('a new phone or a table without a reliable cutoff shows Recap', async t => 
   assert.ok(state(id('recap.toggle')).expanded);
   const turn = game();
   turn.turnWindow = old.turnWindow;
+  recapLayout.room = 0;
   await render(play(turn));
-  assert.ok(id('recap.entry'));
+  assert.ok(!state(id('recap.toggle')).expanded);
 });
 
 test('on a short large-text screen Hide and Show keep 44 point targets', async t => {
@@ -681,8 +682,9 @@ test('a refresh gaining a turn boundary for the first time does not prove contin
   const legacy = game();
   delete legacy.turnWindow;
   const {id, render} = await draw(t, play(legacy));
+  recapLayout.room = 0;
   await render(play(game(plays)));
-  assert.ok(id('recap.entry'));
+  assert.ok(!state(id('recap.toggle')).expanded);
 });
 
 test('Recap and player tables keep distinct computer names without changing saved seats', async t => {

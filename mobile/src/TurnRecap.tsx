@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {useWindowDimensions} from 'react-native';
+import {Platform, useWindowDimensions} from 'react-native';
 import {Text, View} from './Phone';
 import {opponents, presentRows, type DisplayEntry} from './activitySummary';
 import ActivityLine from './ActivityLine';
@@ -9,6 +9,7 @@ import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
+import {focusOn} from './FilterSheet';
 import {c, layout, type} from './design';
 import {playerByColor, viewerSeat, type PlayerView, type TurnEntry} from './game';
 import {activityPlacement} from './presentation';
@@ -80,8 +81,8 @@ const lastGap = 10;
 // Out of sight until the first frame. A clipped list would not do, since iOS reports no height for what it cuts off.
 const unmeasured = {position: 'absolute', width: '100%', opacity: 0} as const;
 
-/* Counts the newest actions that fit above the turn buttons. `fit` is undefined until they are measured, before the first frame. */
-function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, actions: ReadonlyArray<unknown>, end: number) {
+/* Finds the newest actions that fit above the turn buttons. `fit` is undefined until they are measured, before the first frame. */
+function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, actions: ReadonlyArray<Action>, end: number) {
   const {width, height, fontScale} = useWindowDimensions();
   const panel = React.useRef<React.ComponentRef<typeof View>>(null);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
@@ -89,7 +90,7 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   const button = React.useRef<React.ComponentRef<typeof View>>(null);
   const [resized, resize] = useState(0);
   const key = React.useMemo(() => ({}), [actions, width, height, fontScale, end, resized]);
-  const [fit, setFit] = useState<{key: object; shown: number; all: boolean}>();
+  const [fit, setFit] = useState<{key: object; shown: ReadonlySet<Action>; all: boolean}>();
   const measured = React.useRef<number>(undefined);
   const space = () => {
     const area = heightOf(room?.area.current);
@@ -110,9 +111,13 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     let used = intro.reduce((sum, size) => sum + size, heightOf(heading.current));
     const all = sizes.reduce((sum, size) => sum + size, used + end) <= left;
     used += heightOf(button.current);
-    let shown = 0;
-    while (shown < sizes.length && used + sizes[shown] <= left) used += sizes[shown++];
-    setFit({key, all, shown: all ? sizes.length : shown});
+    const shown = new Set<Action>();
+    for (const action of [...actions].sort((a, b) => b.at - a.at)) {
+      used += sizes[actions.indexOf(action)];
+      if (!all && used > left) break;
+      shown.add(action);
+    }
+    setFit({key, all, shown});
   }, [key, hidden, room, known]);
   React.useLayoutEffect(() => {
     if (!room || hidden) return;
@@ -127,10 +132,13 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   return {panel, heading, list, button, fit: known ? fit : undefined};
 }
 
-/* The runs of lines that each tell one whole action, and the number of actions. Without a known action every line stands alone. */
+/* The lines from `from` up to `to` that tell one whole action. A larger `at` is newer. */
+type Action = {id?: string; from: number; to: number; counted: boolean; at: number};
+
+/* The actions of a Recap, grouped by player with the newest first, and how many there are. Without a known action every line stands alone. */
 function wholeActions(lines: ReadonlyArray<TurnEntry & DisplayEntry>) {
   const seen = new Set<string>();
-  const actions: Array<{id?: string; from: number; to: number; counted: boolean}> = [];
+  const actions: Array<Action> = [];
   const ids = lines.map(e => e.display?.play || e.history?.action || e.kind === 'card' || e.kind === 'standard' || e.kind === 'action' ?
     e.actor + ':' + (e.history?.action || e.generation + '.' + e.ordinal) : undefined);
   const known = ids.some(Boolean);
@@ -142,9 +150,17 @@ function wholeActions(lines: ReadonlyArray<TurnEntry & DisplayEntry>) {
       prior.to = i + 1;
       return;
     }
-    actions.push({id, from: i, to: i + 1, counted: known ? !!id && !seen.has(id) : true});
+    actions.push({id, from: i, to: i + 1, counted: known ? !!id && !seen.has(id) : true, at: 0});
     if (id) seen.add(id);
   });
+
+  // The log numbers the entries of a generation in order. The first action of a player carries the name, so no other action
+  // of that player counts as newer. The top of the list is who acted last.
+  for (let i = actions.length - 1; i >= 0; i--) {
+    const {generation, ordinal, actor} = lines[actions[i].from];
+    const next = actions[i + 1];
+    actions[i].at = i ? Math.max(generation * 1e6 + ordinal, next && lines[next.from].actor === actor ? next.at : 0) : Infinity;
+  }
   return {actions, count: seen.size};
 }
 
@@ -170,18 +186,26 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
     return {...wholeActions(lines), lines, links, start: rows[0]?.generation, end: rows.at(-1)?.generation};
   }, [initial, view, names, spaces, locate, viewer]);
   const {panel, heading, list, button, fit} = useFit(room, hidden, actions, tight ? lastGap : 0);
+
+  // The button at the end leaves with the press. Folding returns an iPhone to the title of the turn instead.
+  const fromEnd = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (fromEnd.current && (full || Platform.OS !== 'ios')) focusOn(heading.current);
+    fromEnd.current = false;
+  }, [full, heading]);
   if (!turnWindow) return null;
   if (!lines.length && !turnWindow.incomplete) return null;
   const generation = turnWindow.scope !== 'history' && start && start < view.game.generation ? 'Generation ' + start +
     (end && start < end ? ' to Generation ' + end : '') : '';
-  const mode: Mode = fit?.all ? 'all' : full ? 'full' : !room || fit && !fit.shown ? 'line' : 'short';
-  const shown = mode === 'short' && fit ? fit.shown : actions.length;
-  const hiding = actions.slice(shown).filter(action => action.counted).length;
-  const foldsToLine = !room || fit?.shown === 0;
+  const mode: Mode = fit?.all ? 'all' : full ? 'full' : !room || fit && !fit.shown.size ? 'line' : 'short';
+  const shown = mode === 'short' ? fit?.shown : undefined;
+  const hiding = shown ? actions.filter(action => action.counted && !shown.has(action)).length : 0;
+  const foldsToLine = !room || fit?.shown.size === 0;
   const less = foldsToLine ? 'Hide' : 'Show less';
   const total = count || lines.length;
-  const press = (fromEnd: boolean) => () => {
-    if (full) onFold?.(fromEnd);
+  const press = (atEnd: boolean) => () => {
+    fromEnd.current = atEnd;
+    if (full) onFold?.(atEnd);
     toggle();
   };
   const line = (testID: string, label: string, spoken: string) => <Control ref={button} testID={testID} accessibilityRole="button"
@@ -197,17 +221,16 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
         {!!generation && <Text style={type.small}>{generation}</Text>}
         {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
       </View>}
-      {actions.map(({from, to}, n) => <View key={lines[from].generation + ':' + lines[from].ordinal} testID="recap.action" collapsable={false}
-        style={n >= shown && {display: 'none'}}>
-        {lines.slice(from, to).map((entry, j) => {
-          const i = from + j;
+      {actions.map(action => <View key={lines[action.from].generation + ':' + lines[action.from].ordinal} testID="recap.action" collapsable={false}
+        style={shown && !shown.has(action) && {display: 'none'}}>
+        {lines.slice(action.from, action.to).map((entry, j) => {
+          const i = action.from + j;
           const actor = entry.actor;
           const seat = verified(actor);
           const first = actor !== lines[i - 1]?.actor;
-          const last = actor !== lines[i + 1]?.actor;
           return <Line key={entry.generation + ':' + entry.ordinal} entry={entry} actor={actor} seat={seat}
             viewer={entry.change?.from === color && self ? self.name : undefined}
-            first={first} last={last} names={labels} spaces={spaces} locate={locate} tiles={links(entry)} />;
+            first={first} ruled={first && i > 0} last={i === lines.length - 1} names={labels} spaces={spaces} locate={locate} tiles={links(entry)} />;
         })}
       </View>)}
     </View>}
@@ -224,10 +247,10 @@ export const groupedLine = (first: boolean, last: boolean) => [
 ];
 
 type LineProps = {
-  entry: TurnEntry & DisplayEntry; actor: string; seat?: PlayerView['thisPlayer']; viewer?: string; first: boolean; last: boolean;
+  entry: TurnEntry & DisplayEntry; actor: string; seat?: PlayerView['thisPlayer']; viewer?: string; first: boolean; ruled: boolean; last: boolean;
 } & Omit<React.ComponentProps<typeof ActionResults>, 'entry' | 'compact'>;
 
-const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, ...targets}: LineProps) {
+const Line = React.memo(function Line({entry, actor, seat, viewer, first, ruled, last, ...targets}: LineProps) {
   const described = (entry.display || describedAction(entry)) && !!seat;
   const placed = seat && entry.text.startsWith(seat.name + ' placed ');
   const line = described ? entry : visibleLine(entry, entry.parts && !verifiedParts(entry) ? undefined : seat?.name, viewer);
@@ -236,14 +259,16 @@ const Line = React.memo(function Line({entry, actor, seat, viewer, first, last, 
   const body = tile ? <Tile {...targets} justifyContent="flex-end"
     effect={{kind: 'tile', player: actor, tileType: placement.tile, space: tile.id}} /> :
     <ActivityLine recap flat entry={line} placement={placement} />;
-  return <View testID="recap.entry" style={groupedLine(first, last)}>
+
+  // The rule between two players belongs to the lower one, whose first action can follow a hidden one.
+  return <View testID="recap.entry" style={[groupedLine(first, last), ruled && {marginTop: 2, borderTopColor: c.line, borderTopWidth: 1}]}>
     {first && <NamedPlayer color={actor} name={targets.names[actor] ?? actor} />}
     {described ? <ActionResults compact entry={entry} {...targets} /> :
       <View style={entry.kind === 'change' || tile ? {alignItems: 'flex-end'} : {minHeight: layout.tap, justifyContent: 'center'}}>
         {body}
       </View>}
   </View>;
-}, (a, b) => a.first === b.first && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&
+}, (a, b) => a.first === b.first && a.ruled === b.ruled && a.last === b.last && a.seat?.name === b.seat?.name && a.viewer === b.viewer &&
   a.locate === b.locate && (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry)) &&
   (a.names === b.names || !a.entry.history?.effects || JSON.stringify(a.names) === JSON.stringify(b.names)) &&
   (!a.tiles.length && !b.tiles.length && !a.entry.history?.effects || a.spaces === b.spaces && JSON.stringify(a.tiles) === JSON.stringify(b.tiles)));
