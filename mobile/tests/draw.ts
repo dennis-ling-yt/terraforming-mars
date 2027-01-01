@@ -22,7 +22,7 @@ const bounds = window.HTMLElement.prototype.getBoundingClientRect;
 window.HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement) {
   const rect = bounds.call(this);
   const cut = this.parentElement && String(native(this.parentElement)?.style.overflow) === 'hidden';
-  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216 - recapLayout.footer - (native(this)?.style.bottom ?? 0), 'turn.page': 200 + recapLayout.panel, 'recap.panel': recapLayout.panel, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
+  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216 - recapLayout.footer - (native(this)?.style.bottom ?? 0), 'turn.page': 200 + recapLayout.panel, 'recap.panel': recapLayout.panel, 'recap.toggle': 44, 'recap.fold': 44,
     'recap.action': this.hidden || cut ? 0 : recapLayout.action};
   const height = heights[this.dataset.id ?? ''];
   return height === undefined ? rect : {...rect, height};

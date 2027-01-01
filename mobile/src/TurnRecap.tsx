@@ -60,7 +60,7 @@ export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hid
       <Text accessibilityRole="header" accessibilityLabel={'Recap, ' + total} style={[type.head, {flexShrink: 1}]}>Recap</Text>
     </View>;
   }
-  const verb = mode === 'short' ? 'Show all' : mode === 'line' ? 'Show' : less;
+  const verb = mode === 'short' ? hiding ? 'Show ' + hiding + ' more' : 'Show all' : mode === 'line' ? 'Show' : less;
   const spoken = ofRecap(verb) + (mode === 'short' && hiding < count ? count - hiding + ' of ' + total + ' shown' : total);
   return <Control ref={ref} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: mode === 'full'}}
     accessibilityLabel={spoken} onPress={guardNextPress(toggle)} style={row}>
@@ -78,7 +78,7 @@ export function heightOf(node: unknown) {
   return (node as Partial<Element> | null)?.getBoundingClientRect?.().height ?? 0;
 }
 
-// Space between the last action and the turn buttons when no button of Recap stands between them.
+// Space between the last action and the turn buttons when Recap does not end in a button.
 const lastGap = 10;
 
 // Out of sight until the first frame. A clipped list would not do, since iOS reports no height for what it cuts off.
@@ -91,7 +91,6 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   const panel = React.useRef<React.ComponentRef<typeof View>>(null);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   const list = React.useRef<React.ComponentRef<typeof View>>(null);
-  const button = React.useRef<React.ComponentRef<typeof View>>(null);
   const [resized, resize] = useState(0);
   const key = React.useMemo(() => ({}), [actions, width, height, fontScale, end, resized]);
   const [fit, setFit] = useState<{key: object; shown: ReadonlySet<string>; all: boolean}>();
@@ -112,13 +111,12 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
 
     // What stands above the first action comes with it.
     const intro = sizes.splice(0, sizes.length - actions.length);
-    let used = intro.reduce((sum, size) => sum + size, heightOf(heading.current));
-    const all = sizes.reduce((sum, size) => sum + size, used + end) <= left;
-    used += heightOf(button.current);
+    let used = intro.reduce((sum, size) => sum + size, heightOf(heading.current) + end);
+    const all = sizes.reduce((sum, size) => sum + size, used) <= left;
     const shown = new Set<string>();
     for (const action of [...actions].sort((a, b) => b.at - a.at)) {
       used += sizes[actions.indexOf(action)];
-      if (!all && used > left) break;
+      if (used > left) break;
       shown.add(action.key);
     }
     setFit({key, all, shown});
@@ -135,7 +133,7 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     };
     return () => {room.check = undefined;};
   }, [room, hidden]);
-  return {panel, heading, list, button, fit: known ? fit : undefined};
+  return {panel, heading, list, fit: known ? fit : undefined};
 }
 
 /* The lines from `from` up to `to` that tell one whole action. A larger `at` is newer, and `key` stays when the game is read again. */
@@ -192,12 +190,12 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
     const lines = newestFirst(rows);
     return {...wholeActions(lines), lines, links, start: rows[0]?.generation, end: rows.at(-1)?.generation};
   }, [initial, view, names, spaces, locate, viewer]);
-  const {panel, heading, list, button, fit} = useFit(room, hidden, actions, tight ? lastGap : 0, held);
+  const {panel, heading, list, fit} = useFit(room, hidden, actions, tight ? lastGap : 0, held);
 
-  // The button at the end leaves with the press. Folding returns an iPhone to the title of the turn instead.
+  // The button at the end leaves with the press. An iPhone returns to the title of the turn instead.
   const fromEnd = React.useRef(false);
   React.useLayoutEffect(() => {
-    if (fromEnd.current && (full || Platform.OS !== 'ios')) focusOn(heading.current);
+    if (fromEnd.current && Platform.OS !== 'ios') focusOn(heading.current);
     fromEnd.current = false;
   }, [full, heading]);
   if (!turnWindow) return null;
@@ -215,12 +213,8 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
     if (full) onFold?.(atEnd);
     toggle();
   };
-  const line = (testID: string, label: string, spoken: string) => <Control ref={button} testID={testID} accessibilityRole="button"
-    accessibilityState={{expanded: full}} accessibilityLabel={spoken} onPress={guardNextPress(press(true))} style={{justifyContent: 'center'}}>
-    <Text style={[type.strong, {color: c.mint}]}>{label}</Text>
-  </Control>;
   return <View testID="recap.panel" ref={panel} collapsable={false}
-    style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: mode === 'all' && tight ? lastGap : 0}}>
+    style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: (mode === 'all' || mode === 'short') && tight ? lastGap : 0}}>
     <RecapHeading ref={heading} count={total} ungrouped={!count} mode={mode} less={less} hiding={hiding}
       toggle={press(false)} />
     {mode !== 'line' && <View ref={list} collapsable={false} aria-hidden={measuring} pointerEvents={measuring ? 'none' : 'auto'} style={measuring && unmeasured}>
@@ -240,9 +234,10 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
         })}
       </ActionLines>)}
     </View>}
-    {mode === 'short' && line('recap.more', hiding ? 'Show ' + hiding + ' more' : 'Show more',
-      hiding ? 'Show ' + counted(hiding, !count).replace(' ', ' more ') : 'Show more')}
-    {mode === 'full' && !!view.waitingFor && line('recap.fold', less, ofRecap(less) + counted(total, !count))}
+    {mode === 'full' && !!view.waitingFor && <Control testID="recap.fold" accessibilityRole="button" accessibilityState={{expanded: true}}
+      accessibilityLabel={ofRecap(less) + counted(total, !count)} onPress={guardNextPress(press(true))} style={{justifyContent: 'center'}}>
+      <Text style={[type.strong, {color: c.mint}]}>{less}</Text>
+    </Control>}
   </View>;
 }
 
